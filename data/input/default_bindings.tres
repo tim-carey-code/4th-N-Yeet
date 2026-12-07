@@ -1,0 +1,124 @@
+[gd_resource type="Resource" script_class="InputDefaults" format=3]
+
+[ext_resource type="Script" path="res://scripts/input/input_defaults.gd" id="1_inpdef"]
+
+[resource]
+script = ExtResource("1_inpdef")
+actions = Dictionary[StringName, Dictionary]({
+&"move_left": {
+"controller": PackedStringArray("joy_axis:left_x-"),
+"keyboard": PackedStringArray("key:A"), "deadzone": 0.2
+},
+&"move_right": {
+"controller": PackedStringArray("joy_axis:left_x+"),
+"keyboard": PackedStringArray("key:D"), "deadzone": 0.2
+},
+&"move_up": {
+"controller": PackedStringArray("joy_axis:left_y-"),
+"keyboard": PackedStringArray("key:W"), "deadzone": 0.2
+},
+&"move_down": {
+"controller": PackedStringArray("joy_axis:left_y+"),
+"keyboard": PackedStringArray("key:S"), "deadzone": 0.2
+},
+&"turbo": {
+"controller": PackedStringArray("joy_axis:trigger_right+"),
+"keyboard": PackedStringArray("key:Shift")
+},
+&"pass_1": {
+"controller": PackedStringArray("joy_button:a"),
+"keyboard": PackedStringArray("key:1")
+},
+&"pass_2": {
+"controller": PackedStringArray("joy_button:b"),
+"keyboard": PackedStringArray("key:2")
+},
+&"pass_3": {
+"controller": PackedStringArray("joy_button:x"),
+"keyboard": PackedStringArray("key:3")
+},
+&"pass_4": {
+"controller": PackedStringArray("joy_button:y"),
+"keyboard": PackedStringArray("key:4")
+},
+&"pass_5": {
+"controller": PackedStringArray("joy_button:right_shoulder"),
+"keyboard": PackedStringArray("key:5")
+},
+&"pump_fake": {
+"controller": PackedStringArray("joy_button:left_shoulder"),
+"keyboard": PackedStringArray("key:Alt")
+},
+&"throw_away": {
+"controller": PackedStringArray("joy_button:right_stick"),
+"keyboard": PackedStringArray("key:G")
+},
+&"jump": {
+"controller": PackedStringArray("joy_button:a"),
+"keyboard": PackedStringArray("key:Space")
+},
+&"spin": {
+"controller": PackedStringArray("joy_button:b"),
+"keyboard": PackedStringArray("key:E")
+},
+&"dive": {
+"controller": PackedStringArray("joy_button:x"),
+"keyboard": PackedStringArray("key:C")
+},
+&"stiff_arm": {
+"controller": PackedStringArray("joy_button:y"),
+"keyboard": PackedStringArray("key:F")
+},
+&"juke_left": {
+"controller": PackedStringArray("joy_axis:right_x-"),
+"keyboard": PackedStringArray("key:Q"), "deadzone": 0.2
+},
+&"juke_right": {
+"controller": PackedStringArray("joy_axis:right_x+"),
+"keyboard": PackedStringArray("key:R"), "deadzone": 0.2
+},
+&"lateral": {
+"controller": PackedStringArray("joy_button:left_shoulder"),
+"keyboard": PackedStringArray("key:Tab")
+},
+&"style": {
+"controller": PackedStringArray("joy_axis:trigger_left+"),
+"keyboard": PackedStringArray("key:Ctrl")
+},
+&"switch_defender": {
+"controller": PackedStringArray("joy_button:a"),
+"keyboard": PackedStringArray("key:Space")
+},
+&"tackle": {
+"controller": PackedStringArray("joy_button:x"),
+"keyboard": PackedStringArray("key:J")
+},
+&"dive_tackle": {
+"controller": PackedStringArray("joy_button:b"),
+"keyboard": PackedStringArray("key:K")
+},
+&"swat": {
+"controller": PackedStringArray("joy_button:y"),
+"keyboard": PackedStringArray("key:L")
+},
+&"strip": {
+"controller": PackedStringArray("joy_button:right_shoulder"),
+"keyboard": PackedStringArray("key:U")
+},
+&"audible": {
+"controller": PackedStringArray("joy_button:y"),
+"keyboard": PackedStringArray("key:Z")
+},
+&"flip_play": {
+"controller": PackedStringArray("joy_button:right_shoulder"),
+"keyboard": PackedStringArray("key:X")
+},
+&"snap": {
+"controller": PackedStringArray("joy_button:a"),
+"keyboard": PackedStringArray("key:Space")
+},
+&"pause": {
+"controller": PackedStringArray("joy_button:start"),
+"keyboard": PackedStringArray("key:Escape")
+}
+})

@@ -5,6 +5,10 @@
 [resource]
 script = ExtResource("1_r4fnq")
 values = Dictionary[StringName, Dictionary]({
+&"controls": {
+&"bindings": "",
+&"prompt_style": &"auto"
+},
 &"audio": {
 &"announcer_volume": 1.0,
 &"crowd_volume": 1.0,
@@ -15,6 +19,11 @@ values = Dictionary[StringName, Dictionary]({
 }
 })
 limits = Dictionary[StringName, Dictionary]({
+&"controls": {
+&"prompt_style": {
+"options": [&"auto", &"xbox", &"playstation", &"steam_deck"]
+}
+},
 &"audio": {
 &"announcer_volume": {
 "max": 1.0,

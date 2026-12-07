@@ -25,3 +25,15 @@ signal save_completed(slot: int)
 
 ## SaveService.save_slot() could not write the slot; error is a Godot Error.
 signal save_failed(slot: int, error: int)
+
+# --- Input (emitted by InputService) ---
+
+## The player used a different device than last time (keyboard and mouse, or a
+## gamepad). device_type is "keyboard", "xbox", "playstation" or "steam_deck";
+## device_id is -1 for the keyboard and mouse, else the gamepad's id. Prompts
+## listen to this to switch glyphs.
+signal input_device_changed(device_type: StringName, device_id: int)
+
+## An action's bindings changed (rebind, reset, or settings reloaded). Emitted
+## once per action, so prompts showing that action can redraw.
+signal input_binding_changed(action: StringName)
