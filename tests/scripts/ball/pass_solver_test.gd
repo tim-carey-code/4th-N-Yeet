@@ -233,11 +233,13 @@ func _assert_finite_lob_lands(from: Vector3, target: Vector3, min_apex: float) -
 func test_lob_from_above_the_floor_is_finite() -> void:
 	# A thrower above the 4.5 m floor (a future wall throw) used to get NaN.
 	_assert_finite_lob_lands(Vector3(0, 6, 0), Vector3(0, 6.5, 1.5), 4.5)
+	# Sanity check only: a downward lob takes the plain branch, never the float.
 	_assert_finite_lob_lands(Vector3(0, 6, 0), Vector3(0, 1.5, 3), 4.5)
 
 
 func test_lob_with_zero_min_apex_is_finite() -> void:
 	_assert_finite_lob_lands(QB, Vector3(0, 2.5, 1.5), 0.0)
+	# Sanity check only: this one takes the plain branch.
 	_assert_finite_lob_lands(QB, Vector3(0, 1.5, 12), 0.0)
 
 
