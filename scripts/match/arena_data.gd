@@ -50,3 +50,28 @@ func first_down_lines_m() -> PackedFloat32Array:
 	for yards: float in first_down_lines_yd:
 		lines.append(yd_to_m(yards))
 	return lines
+
+
+## Problems with this arena's data, one line each. Empty means valid.
+func validate() -> PackedStringArray:
+	var errors := PackedStringArray()
+	if field_length_yd <= 0.0 or field_width_yd <= 0.0:
+		errors.append("field length and width must be positive")
+	if end_zone_depth_yd <= 0.0:
+		errors.append("end zone depth must be positive")
+	if apron_yd < 0.0:
+		errors.append("apron can't be negative")
+	if wall_height_m <= 0.0:
+		errors.append("wall height must be positive")
+	if corner_no_wall_moves_m < 0.0:
+		errors.append("corner distance can't be negative")
+	if first_down_lines_yd.is_empty():
+		errors.append("arena has no first-down lines")
+	var previous := 0.0
+	for yards: float in first_down_lines_yd:
+		if yards <= previous:
+			errors.append("first-down line %s is not after %s" % [yards, previous])
+		if yards >= field_length_yd:
+			errors.append("first-down line %s is not inside the field" % yards)
+		previous = yards
+	return errors

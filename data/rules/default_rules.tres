@@ -1,6 +1,6 @@
 [gd_resource type="Resource" script_class="RulesConfig" load_steps=2 format=3]
 
-[ext_resource type="Script" path="res://scripts/match/rules_config.gd" id="1_rules"]
+[ext_resource type="Script" uid="uid://cuvvbfrl65q82" path="res://scripts/match/rules_config.gd" id="1_rules"]
 
 [resource]
 script = ExtResource("1_rules")
