@@ -212,3 +212,81 @@ func test_missing_config_means_no_slots() -> void:
 	assert_int(broken.get_slot_count()).is_equal(0)
 	assert_int(broken.save_slot(0, {})).is_equal(ERR_INVALID_PARAMETER)
 	broken.free()
+
+
+# --- Save robustness (Lead Engineer review on PR #45) ---
+
+func _main_path(slot: int) -> String:
+	return SAVE_DIR.path_join("slot_%d.json" % slot)
+
+
+func _file_text(path: String) -> String:
+	return FileAccess.get_file_as_string(path) if FileAccess.file_exists(path) else ""
+
+
+func test_corrupt_main_never_overwrites_a_good_backup() -> void:
+	_service.save_slot(0, {"season": 1})
+	_service.save_slot(0, {"season": 2})
+	_write_raw(_main_path(0), "{trunc")
+	assert_int(_service.load_slot(0)["season"]).is_equal(1)
+	assert_int(_service.save_slot(0, {"season": 3})).is_equal(OK)
+	# The good backup survived; the corrupt file was dropped, not rotated in.
+	assert_str(_file_text(_main_path(0) + ".bak")).contains("\"season\": 1")
+	assert_int(_service.load_slot(0)["season"]).is_equal(3)
+
+
+func test_newer_version_save_is_never_overwritten() -> void:
+	var newer: Node = _make_service()
+	newer.format_version = SaveServiceScript.FORMAT_VERSION + 1
+	newer.save_slot(0, {"season": 9})
+	newer.free()
+	var before := _file_text(_main_path(0))
+	_completed.clear()
+	assert_int(_service.save_slot(0, {"season": 1})).is_equal(ERR_ALREADY_EXISTS)
+	assert_int(_service.save_slot(0, {"season": 1})).is_equal(ERR_ALREADY_EXISTS)
+	assert_str(_file_text(_main_path(0))).is_equal(before)
+	assert_bool(FileAccess.file_exists(_main_path(0) + ".bak")).is_false()
+	assert_array(_completed).is_empty()
+	assert_array(_failed).has_size(2)
+
+
+func test_newer_version_in_backup_also_blocks_overwrite() -> void:
+	var newer: Node = _make_service()
+	newer.format_version = SaveServiceScript.FORMAT_VERSION + 1
+	newer.save_slot(0, {"season": 9})
+	newer.free()
+	DirAccess.rename_absolute(ProjectSettings.globalize_path(_main_path(0)),
+		ProjectSettings.globalize_path(_main_path(0) + ".bak"))
+	assert_int(_service.save_slot(0, {"season": 1})).is_equal(ERR_ALREADY_EXISTS)
+
+
+func test_slot_status_covers_every_case() -> void:
+	var S := SaveServiceScript.SlotStatus
+	assert_int(_service.get_slot_status(0)).is_equal(S.EMPTY)
+	_service.save_slot(0, {"season": 1})
+	assert_int(_service.get_slot_status(0)).is_equal(S.OK)
+	_write_raw(_main_path(1), "not json")
+	assert_int(_service.get_slot_status(1)).is_equal(S.CORRUPT)
+	var newer: Node = _make_service()
+	newer.format_version = SaveServiceScript.FORMAT_VERSION + 1
+	newer.save_slot(2, {"season": 9})
+	assert_int(_service.get_slot_status(2)).is_equal(S.NEWER)
+	# Seen from a build one version ahead with no migration, slot 0 needs one.
+	assert_int(newer.get_slot_status(0)).is_equal(S.NEEDS_MIGRATION)
+	newer.register_migration(SaveServiceScript.FORMAT_VERSION, func(d: Dictionary) -> Dictionary: return d)
+	assert_int(newer.get_slot_status(0)).is_equal(S.OK)
+	newer.free()
+	var statuses: Array = _service.list_slots().map(func(e: Dictionary) -> int: return e["status"])
+	assert_array(statuses).is_equal([S.OK, S.CORRUPT, S.NEWER])
+
+
+func test_failed_write_keeps_the_previous_save() -> void:
+	_service.save_slot(0, {"season": 1})
+	# A folder where the temp file goes makes opening it for writing fail.
+	var tmp := ProjectSettings.globalize_path(_main_path(0) + ".tmp")
+	DirAccess.make_dir_absolute(tmp)
+	assert_int(_service.save_slot(0, {"season": 2})).is_not_equal(OK)
+	DirAccess.remove_absolute(tmp)
+	assert_int(_service.load_slot(0)["season"]).is_equal(1)
+	assert_bool(FileAccess.file_exists(_main_path(0) + ".tmp")).is_false()
+	assert_array(_failed).has_size(1)
