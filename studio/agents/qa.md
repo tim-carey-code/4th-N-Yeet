@@ -3,7 +3,7 @@
 **Reports to:** Producer
 
 ## Owns
-Test plans, gdUnit4/GUT tests, AI-vs-AI runs, bug triage, Steam Deck performance checks.
+Test plans, gdUnit4 tests, AI-vs-AI runs, bug triage, Steam Deck performance checks.
 
 ## Inputs
 - `docs/gdd/` pages for its area

@@ -5,6 +5,9 @@ Read [`AGENTS.md`](AGENTS.md) first. It holds the rules for every agent and huma
 ## Studio agents
 Each studio role is a Claude Code subagent in `.claude/agents/` (producer, game-designer, lead-engineer, gameplay-programmer, ai-programmer, ui-ux-engineer, tools-engineer, art-director, technical-artist, audio-designer, qa, release-manager). Each one reads its role file in `studio/agents/` before working. Hand a task to the role that owns it.
 
+## Guardrails
+`.claude/settings.json` denies pushes to `main`, force-pushes and PR merges for every Claude Code session in this repo. It is a backstop for the rules in `AGENTS.md`, not a replacement for the `main` branch ruleset on GitHub.
+
 ## Skills
 Recurring studio workflows are Claude Code skills in `.claude/skills/`, each in its own folder with a `SKILL.md`. Any role can use them:
 

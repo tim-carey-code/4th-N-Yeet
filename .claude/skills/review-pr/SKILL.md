@@ -10,6 +10,8 @@ The Lead Engineer reviews every code PR; the Art Director reviews anything visua
 1. Read the linked issue, its acceptance criteria and the GDD page it cites. Read any `docs/decisions/` record it touches.
 2. Check the diff against `AGENTS.md`:
    - [ ] Branch name and one-issue scope are right.
+   - [ ] The PR only changes paths its role owns (`AGENTS.md`, "Who owns which path"), and follows "Shared files": `project.godot` and autoloads in their own PR, no edits to another role's `.tscn`, no binary another open PR also changes.
+   - [ ] No edits to the rules files (`AGENTS.md`, `CLAUDE.md`, `studio/`, `.claude/`, `.github/`) without a CEO asking for them.
    - [ ] Every acceptance criterion is met, or the gap is named.
    - [ ] Numbers, rules, teams and plays live in `data/`; no hard-coded team size (7v7 and 11v11 both work).
    - [ ] GDScript is statically typed where possible; `snake_case` files and functions, `PascalCase` classes and scenes.
