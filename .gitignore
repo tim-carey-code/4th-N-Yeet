@@ -13,3 +13,6 @@ Thumbs.db
 # Raw vendor downloads (keep out of public repos; Mixamo FBX terms forbid redistribution)
 /assets/_raw/
 *.fbx
+
+# gdUnit4 test reports
+/reports/

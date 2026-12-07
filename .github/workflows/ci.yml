@@ -35,8 +35,13 @@ jobs:
 
       - name: Run gdUnit4 tests
         run: |
-          if [ ! -d addons/gdUnit4 ]; then
-            echo "::notice::gdUnit4 is not in addons/ yet, so no tests ran."
-            exit 0
-          fi
+          # gdUnit4 exits 0 when every test passes and non-zero (100) when one fails, which fails this step.
           godot --headless --path . -s res://addons/gdUnit4/bin/GdUnitCmdTool.gd -a res://tests --ignoreHeadlessMode -c
+
+      - name: Upload test report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: gdunit4-report
+          path: reports/
+          if-no-files-found: ignore

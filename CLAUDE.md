@@ -11,7 +11,8 @@ Godot 4.7.x is pinned (CI uses 4.7.2). With `godot` on your PATH:
 - Import the project and check that it loads: `godot --headless --path . --import`
 - Open the editor: `godot --path . -e`
 - Run the game: `godot --path .` (no main scene is set yet)
-- Tests: gdUnit4 goes in `addons/gdUnit4/` (not added yet). Once it is there: `godot --headless --path . -s res://addons/gdUnit4/bin/GdUnitCmdTool.gd -a res://tests`
+- Tests: gdUnit4 6.2.3 is vendored in `addons/gdUnit4/`. Import once, then run all tests: `godot --headless --path . -s res://addons/gdUnit4/bin/GdUnitCmdTool.gd -a res://tests --ignoreHeadlessMode -c`. Exit code 0 means pass; 100 means a test failed. Reports go to `reports/` (ignored by git).
+- Run one suite: swap `res://tests` for its path, e.g. `-a res://tests/smoke_test.gd`.
 
 ## Conventions
 - GDScript, static typing where possible, `snake_case` files and functions, `PascalCase` classes and scenes.
