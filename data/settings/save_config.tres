@@ -1,0 +1,7 @@
+[gd_resource type="Resource" script_class="SaveConfig" format=3 uid="uid://drm1pmlujm6xk"]
+
+[ext_resource type="Script" uid="uid://betb4axyar4hf" path="res://scripts/save/save_config.gd" id="1_h1ox4"]
+
+[resource]
+script = ExtResource("1_h1ox4")
+slot_count = 3

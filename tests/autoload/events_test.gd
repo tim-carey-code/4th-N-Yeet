@@ -15,3 +15,8 @@ func test_events_loads_before_game_settings() -> void:
 	# GameSettings emits on Events in _ready, so Events must be first.
 	var root := get_tree().root
 	assert_int(root.get_node("Events").get_index()).is_less(root.get_node("GameSettings").get_index())
+
+
+func test_save_signals_exist() -> void:
+	assert_bool(Events.has_signal("save_completed")).is_true()
+	assert_bool(Events.has_signal("save_failed")).is_true()

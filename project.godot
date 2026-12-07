@@ -12,6 +12,7 @@ run/main_scene=""
 
 Events="*res://scripts/autoload/events.gd"
 GameSettings="*res://scripts/autoload/game_settings.gd"
+SaveService="*res://scripts/autoload/save_service.gd"
 
 [rendering]
 
