@@ -1,0 +1,69 @@
+# Tests for scripts/match/arena_data.gd and the arena files in data/arenas/.
+extends GdUnitTestSuite
+
+const CAPSULE_7V7 := "res://data/arenas/capsule_7v7.tres"
+const STANDARD_11V11 := "res://data/arenas/standard_11v11.tres"
+
+
+func test_yards_convert_to_meters() -> void:
+	assert_float(ArenaData.yd_to_m(1.0)).is_equal_approx(0.9144, 0.00001)
+	assert_float(ArenaData.yd_to_m(80.0)).is_equal_approx(73.152, 0.001)
+	assert_float(ArenaData.yd_to_m(0.0)).is_equal(0.0)
+
+
+func test_capsule_7v7_has_gdd_values() -> void:
+	var arena: ArenaData = load(CAPSULE_7V7)
+	assert_object(arena).is_not_null()
+	assert_float(arena.field_length_yd).is_equal(80.0)
+	assert_float(arena.field_width_yd).is_equal(40.0)
+	assert_float(arena.end_zone_depth_yd).is_equal(10.0)
+	assert_float(arena.apron_yd).is_equal(1.0)
+	assert_float(arena.wall_height_m).is_equal(3.0)
+	assert_float(arena.corner_no_wall_moves_m).is_equal(2.0)
+	assert_array(Array(arena.first_down_lines_yd)).contains_exactly([30.0, 50.0, 70.0])
+
+
+func test_capsule_7v7_sizes_in_meters() -> void:
+	var arena: ArenaData = load(CAPSULE_7V7)
+	# GDD 04: 80 yd x 40 yd is 73.2 m x 36.6 m.
+	assert_float(arena.field_length_m()).is_equal_approx(73.152, 0.001)
+	assert_float(arena.field_width_m()).is_equal_approx(36.576, 0.001)
+	assert_float(arena.total_length_m()).is_equal_approx(91.44, 0.001)
+	assert_float(arena.total_width_m()).is_equal_approx(38.405, 0.001)
+	var lines := arena.first_down_lines_m()
+	assert_int(lines.size()).is_equal(3)
+	assert_float(lines[0]).is_equal_approx(27.432, 0.001)
+
+
+func test_standard_11v11_loads_with_bigger_field() -> void:
+	var small: ArenaData = load(CAPSULE_7V7)
+	var big: ArenaData = load(STANDARD_11V11)
+	assert_object(big).is_not_null()
+	assert_float(big.field_length_yd).is_equal(100.0)
+	assert_float(big.field_width_yd).is_equal_approx(53.3, 0.001)
+	assert_float(big.field_length_m()).is_greater(small.field_length_m())
+	assert_float(big.field_width_m()).is_greater(small.field_width_m())
+	# Every first-down line sits inside the field.
+	for yards: float in big.first_down_lines_yd:
+		assert_float(yards).is_between(0.0, big.field_length_yd)
+
+
+func test_both_arenas_validate() -> void:
+	assert_array(Array((load(CAPSULE_7V7) as ArenaData).validate())).is_empty()
+	assert_array(Array((load(STANDARD_11V11) as ArenaData).validate())).is_empty()
+
+
+func test_validate_catches_lines_out_of_order() -> void:
+	var arena: ArenaData = (load(CAPSULE_7V7) as ArenaData).duplicate()
+	arena.first_down_lines_yd = PackedFloat32Array([30, 70, 50])
+	assert_array(Array(arena.validate())).is_not_empty()
+
+
+func test_validate_catches_line_outside_field() -> void:
+	var arena: ArenaData = (load(CAPSULE_7V7) as ArenaData).duplicate()
+	arena.first_down_lines_yd = PackedFloat32Array([30, 50, 85])
+	assert_array(Array(arena.validate())).is_not_empty()
+
+
+func test_validate_catches_empty_arena() -> void:
+	assert_array(Array(ArenaData.new().validate())).is_not_empty()

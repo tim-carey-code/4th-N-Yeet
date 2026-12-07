@@ -1,0 +1,8 @@
+[gd_resource type="Resource" script_class="TeamConfig" load_steps=2 format=3]
+
+[ext_resource type="Script" uid="uid://bwbq60r5fuptq" path="res://scripts/match/team_config.gd" id="1_team"]
+
+[resource]
+script = ExtResource("1_team")
+players_on_field = 11
+bench_size = 0

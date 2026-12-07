@@ -1,0 +1,26 @@
+# Pass tuning from docs/gdd/04-field-walls-and-physics.md ("Starting tuning values").
+# The game-designer owns the values; the data file is data/rules/pass_tuning.tres.
+class_name PassTuning
+extends Resource
+
+## Downfield (horizontal) speed of a lob (tap), in m/s (docs/decisions/0010).
+@export var lob_speed: float = 0.0
+## Lowest peak height of a lob above the ground, in meters, so short lobs still
+## float over defenders.
+@export var lob_min_apex_m: float = 0.0
+## Launch speed of a bullet (hold), in m/s.
+@export var bullet_speed: float = 0.0
+## Ball gravity as a multiple of the project's default gravity.
+@export var gravity_scale: float = 1.0
+## Passes that would stay in the air longer than this, in seconds, are not thrown.
+@export var max_flight_time: float = 0.0
+## Refinement passes when leading a moving receiver.
+@export var lead_iterations: int = 0
+## A lead whose arrival time still moves by more than this, in seconds, is rejected.
+@export var lead_tolerance_s: float = 0.0
+
+
+## Gravity acting on the ball, in m/s^2.
+func ball_gravity() -> float:
+	var base: float = ProjectSettings.get_setting("physics/3d/default_gravity", 9.8)
+	return base * gravity_scale

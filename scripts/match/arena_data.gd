@@ -1,0 +1,77 @@
+# Field dimensions for one arena, from docs/gdd/04-field-walls-and-physics.md.
+# Football sizes are stored in yards (as designers think about them) and
+# converted to meters here, since 1 Godot unit = 1 meter.
+class_name ArenaData
+extends Resource
+
+## Meters in one yard. A unit conversion, not a tuning value.
+const YARDS_TO_METERS: float = 0.9144
+
+## Distance between the two goal lines, in yards.
+@export var field_length_yd: float = 0.0
+## Width of the playing field between the painted sidelines, in yards.
+@export var field_width_yd: float = 0.0
+## Depth of each end zone, in yards.
+@export var end_zone_depth_yd: float = 0.0
+## Strip between each painted sideline and the wall, in yards. Still in play.
+@export var apron_yd: float = 0.0
+## Fixed first-down lines, as yards from the attacking team's own goal line.
+@export var first_down_lines_yd: PackedFloat32Array = PackedFloat32Array()
+## Height of the enclosing walls, in meters.
+@export var wall_height_m: float = 0.0
+## No wall moves within this distance of a corner, in meters.
+@export var corner_no_wall_moves_m: float = 0.0
+
+
+static func yd_to_m(yards: float) -> float:
+	return yards * YARDS_TO_METERS
+
+
+func field_length_m() -> float:
+	return yd_to_m(field_length_yd)
+
+
+func field_width_m() -> float:
+	return yd_to_m(field_width_yd)
+
+
+## Goal line to goal line plus both end zones, in meters.
+func total_length_m() -> float:
+	return yd_to_m(field_length_yd + 2.0 * end_zone_depth_yd)
+
+
+## Wall to wall across the field, sidelines plus both aprons, in meters.
+func total_width_m() -> float:
+	return yd_to_m(field_width_yd + 2.0 * apron_yd)
+
+
+func first_down_lines_m() -> PackedFloat32Array:
+	var lines := PackedFloat32Array()
+	for yards: float in first_down_lines_yd:
+		lines.append(yd_to_m(yards))
+	return lines
+
+
+## Problems with this arena's data, one line each. Empty means valid.
+func validate() -> PackedStringArray:
+	var errors := PackedStringArray()
+	if field_length_yd <= 0.0 or field_width_yd <= 0.0:
+		errors.append("field length and width must be positive")
+	if end_zone_depth_yd <= 0.0:
+		errors.append("end zone depth must be positive")
+	if apron_yd < 0.0:
+		errors.append("apron can't be negative")
+	if wall_height_m <= 0.0:
+		errors.append("wall height must be positive")
+	if corner_no_wall_moves_m < 0.0:
+		errors.append("corner distance can't be negative")
+	if first_down_lines_yd.is_empty():
+		errors.append("arena has no first-down lines")
+	var previous := 0.0
+	for yards: float in first_down_lines_yd:
+		if yards <= previous:
+			errors.append("first-down line %s is not after %s" % [yards, previous])
+		if yards >= field_length_yd:
+			errors.append("first-down line %s is not inside the field" % yards)
+		previous = yards
+	return errors
