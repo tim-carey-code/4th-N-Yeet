@@ -8,7 +8,7 @@ const CONFIG_FILE := "user://test_steam_config.tres"
 
 ## Stands in for the GodotSteam singleton, with its method names.
 class FakeSteam extends RefCounted:
-	signal gamepad_text_input_dismissed(submitted: bool, text: String)
+	signal gamepad_text_input_dismissed(submitted: bool, text: String, app_id: int)
 	var init_status := 0
 	var running := true
 	var deck := false
@@ -19,6 +19,7 @@ class FakeSteam extends RefCounted:
 	var stored := 0
 	var callbacks := 0
 	var keyboard_args: Array = []
+	var keyboard_refuses := false
 
 	func steamInitEx() -> Dictionary:
 		return {"status": init_status, "verbal": "test"}
@@ -44,7 +45,7 @@ class FakeSteam extends RefCounted:
 		callbacks += 1
 	func showGamepadTextInput(input_mode: int, line_mode: int, description: String, max_chars: int, existing: String) -> bool:
 		keyboard_args = [input_mode, line_mode, description, max_chars, existing]
-		return true
+		return not keyboard_refuses
 
 var _steam: Node
 var _fake: FakeSteam
@@ -84,11 +85,43 @@ func test_without_addon_everything_is_a_safe_no_op() -> void:
 	assert_bool(s.connect_backend()).is_false()
 
 
-func test_real_project_config_loads_and_game_runs_without_steam() -> void:
+func test_real_project_config_loads() -> void:
+	# Only the config is checked: once the GodotSteam addon is installed, the
+	# real "Steam" singleton exists and availability depends on the machine.
 	_steam = SteamServiceScript.new()
+	_steam._load_config()
+	assert_str(_steam._config.singleton_name).is_equal("Steam")
+
+
+func test_no_singleton_found_means_unavailable() -> void:
+	var config := SteamConfig.new()
+	config.singleton_name = &"NoSuchSingletonForTests"
+	ResourceSaver.save(config, CONFIG_FILE)
+	_steam = SteamServiceScript.new()
+	_steam.config_path = CONFIG_FILE
 	_steam._ready()
 	assert_bool(_steam.is_available()).is_false()
-	assert_str(_steam._config.singleton_name).is_equal("Steam")
+
+
+## Fakes with the older steamInit() that returns a bool.
+class LegacySteam extends RefCounted:
+	var ok := true
+	func steamInit() -> bool:
+		return ok
+
+
+func test_legacy_steam_init_bool() -> void:
+	var legacy := LegacySteam.new()
+	assert_bool(_make(legacy).is_available()).is_true()
+	_steam.free()
+	legacy.ok = false
+	assert_bool(_make(legacy).is_available()).is_false()
+
+
+func test_keyboard_refused_by_steam_returns_false() -> void:
+	var s := _make(_fake)
+	_fake.keyboard_refuses = true
+	assert_bool(s.show_keyboard("Name")).is_false()
 
 
 func test_failed_init_stays_unavailable() -> void:
@@ -147,8 +180,8 @@ func test_keyboard_uses_config_and_reports_result() -> void:
 	s.keyboard_dismissed.connect(func() -> void: results.append("cancel"))
 	assert_bool(s.show_keyboard("Name your player", "Bob")).is_true()
 	assert_array(_fake.keyboard_args).is_equal([0, 0, "Name your player", 12, "Bob"])
-	_fake.gamepad_text_input_dismissed.emit(true, "Rex")
-	_fake.gamepad_text_input_dismissed.emit(false, "")
+	_fake.gamepad_text_input_dismissed.emit(true, "Rex", 480)
+	_fake.gamepad_text_input_dismissed.emit(false, "", 480)
 	assert_array(results).is_equal(["ok:Rex", "cancel"])
 
 

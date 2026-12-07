@@ -61,18 +61,20 @@ func _process(delta: float) -> void:
 
 
 ## Tries to start Steam through the backend. Returns the new is_available().
-## Safe to call again.
+## Safe to call again. With reconnect_seconds at 0 (the default) a failed start
+## is never retried on its own.
 func connect_backend() -> bool:
 	if _available or backend == null:
 		return _available
 	var ok := false
 	if backend.has_method(&"steamInitEx"):
-		# GodotSteam 4.x returns { "status": int, "verbal": String }; 0 is OK.
+		# Returns { "status": int, "verbal": String }; 0 is STEAM_API_INIT_RESULT_OK,
+		# 1 failed, 2 no Steam client, 3 Steam client out of date.
 		var result: Variant = backend.call(&"steamInitEx")
 		ok = result is Dictionary and int(result.get("status", -1)) == 0
 	elif backend.has_method(&"steamInit"):
-		var result: Variant = backend.call(&"steamInit")
-		ok = result is Dictionary and int(result.get("status", -1)) in [0, 1]
+		# Older GodotSteam 4.x: steamInit() returns a bool (true = started).
+		ok = backend.call(&"steamInit") == true
 	if ok and backend.has_method(&"isSteamRunning"):
 		ok = bool(backend.call(&"isSteamRunning"))
 	if ok:
@@ -138,7 +140,9 @@ func _call(method: StringName, args: Array = [], fallback: Variant = null) -> Va
 	return backend.callv(method, args)
 
 
-func _on_text_input_dismissed(submitted: bool, text: String = "") -> void:
+## GodotSteam's signal is (submitted, text, app_id); app_id is ignored, and
+## it stays optional in case a release sends fewer arguments.
+func _on_text_input_dismissed(submitted: bool, text: String = "", _app_id: int = 0) -> void:
 	if submitted:
 		keyboard_submitted.emit(text)
 	else:
