@@ -1,6 +1,6 @@
 # 0009: Game data is stored as Godot .tres resources
 
-**Status:** proposed (Dec 2026)
+**Status:** accepted (Dec 2026). Accepted by Tim in the team chat, 2026-12-07.
 
 **Decision:** Teams, players, plays, formations, difficulty profiles, cosmetics and other game data in `data/` are Godot `.tres` resources, not JSON. Save games stay JSON in `user://`, versioned with migrations (`docs/gdd/14-godot-technical-architecture.md`).
 
