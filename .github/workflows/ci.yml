@@ -2,21 +2,14 @@ name: CI
 
 # Kept cheap on purpose (see CLAUDE.md, "CI cost"):
 # - runs on pull requests only, plus a manual "Run workflow" button
-# - skips PRs that only touch docs, design notes or prompts
+# - always reports "Import and test", so it can be a required check, but a PR
+#   that only touches docs, design notes or prompts passes in seconds without
+#   downloading Godot or LFS files
 # - cancels an older run on the same branch when a new commit is pushed
 # - caches the Godot binary and Git LFS files so each run downloads little
 # - export builds never run here
 on:
   pull_request:
-    paths-ignore:
-      - "**/*.md"
-      - "docs/**"
-      - "studio/**"
-      - "art/prompts/**"
-      - ".github/ISSUE_TEMPLATE/**"
-      - ".github/pull_request_template.md"
-      - ".github/CODEOWNERS"
-      - "LICENSE"
   workflow_dispatch:
 
 concurrency:
@@ -38,21 +31,44 @@ jobs:
       - uses: actions/checkout@v4
         with:
           lfs: false
+          # The PR merge commit plus its first parent (the base), to list changed files.
+          fetch-depth: 2
+
+      # Docs-only PRs skip every step below, so the required check still reports green.
+      - name: Check for non-docs changes
+        id: changes
+        run: |
+          if [ "${{ github.event_name }}" != "pull_request" ]; then
+            echo "code=true" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          code=false
+          while IFS= read -r f; do
+            case "$f" in
+              *.md|docs/*|studio/*|art/prompts/*|.github/ISSUE_TEMPLATE/*|.github/pull_request_template.md|.github/CODEOWNERS|LICENSE) ;;
+              *) echo "Non-docs change: $f"; code=true ;;
+            esac
+          done < <(git diff --name-only HEAD^1 HEAD)
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+          if [ "$code" = false ]; then echo "Docs-only change: skipping import and tests."; fi
 
       # Pull LFS files through a cache, so repeat runs don't spend the LFS bandwidth quota.
       - name: List LFS files
+        if: steps.changes.outputs.code == 'true'
         run: git lfs ls-files --long | cut -d ' ' -f1 | sort > .lfs-assets-id
 
       - name: Cache LFS files
+        if: steps.changes.outputs.code == 'true'
         uses: actions/cache@v4
         with:
           path: .git/lfs
           key: lfs-${{ hashFiles('.lfs-assets-id') }}
 
       - name: Pull LFS files
+        if: steps.changes.outputs.code == 'true'
         run: git lfs pull
 
       - name: Cache Godot
+        if: steps.changes.outputs.code == 'true'
         id: cache-godot
         uses: actions/cache@v4
         with:
@@ -60,7 +76,7 @@ jobs:
           key: godot-${{ env.GODOT_VERSION }}-linux-x86_64
 
       - name: Download Godot ${{ env.GODOT_VERSION }}
-        if: steps.cache-godot.outputs.cache-hit != 'true'
+        if: steps.changes.outputs.code == 'true' && steps.cache-godot.outputs.cache-hit != 'true'
         run: |
           mkdir -p ~/godot
           curl -sSL -o godot.zip "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-stable/Godot_v${GODOT_VERSION}-stable_linux.x86_64.zip"
@@ -69,11 +85,13 @@ jobs:
           rm godot.zip
 
       - name: Install Godot
+        if: steps.changes.outputs.code == 'true'
         run: |
           sudo ln -sf ~/godot/godot /usr/local/bin/godot
           godot --version
 
       - name: Import project
+        if: steps.changes.outputs.code == 'true'
         run: |
           godot --headless --path . --import 2>&1 | tee import.log
           if grep -E "SCRIPT ERROR|Parse Error|ERROR:" import.log; then
@@ -82,12 +100,13 @@ jobs:
           fi
 
       - name: Run gdUnit4 tests
+        if: steps.changes.outputs.code == 'true'
         run: |
           # gdUnit4 exits 0 when every test passes and non-zero (100) when one fails, which fails this step.
           godot --headless --path . -s res://addons/gdUnit4/bin/GdUnitCmdTool.gd -a res://tests --ignoreHeadlessMode -c
 
       - name: Upload test report
-        if: always()
+        if: always() && steps.changes.outputs.code == 'true'
         uses: actions/upload-artifact@v4
         with:
           name: gdunit4-report

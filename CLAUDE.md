@@ -38,7 +38,8 @@ Godot 4.7.x is pinned (CI uses 4.7.2). With `godot` on your PATH:
 
 ## CI cost
 Keep GitHub Actions inside the free tier. Do not add a workflow or trigger that breaks these rules without a CEO OK.
-- `CI` (`.github/workflows/ci.yml`) runs only on pull requests that touch code, data, scenes or assets, and on demand. It does not run on push to `main`, since every change reaches `main` through a tested PR.
+- `CI` (`.github/workflows/ci.yml`) runs on pull requests and on demand. It does not run on push to `main`, since every change reaches `main` through a tested PR.
+- Its "Import and test" check reports on every PR so it can be a required check. A PR that only touches docs, design notes or prompts passes in seconds: a first step lists the changed files and skips the Godot, LFS and test steps. Do not add `paths-ignore` back, or docs-only PRs will wait forever for the required check.
 - Superseded runs are cancelled. Jobs have a 10-minute timeout. Godot and Git LFS files are cached.
 - Windows and Linux export builds never run on PRs or on every merge. When they are added, they run only by hand (`workflow_dispatch`) or on a release tag.
 - Use `ubuntu-latest` runners. Windows runners cost 2x and macOS 10x on private repos.
