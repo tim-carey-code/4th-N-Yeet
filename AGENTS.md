@@ -51,6 +51,8 @@ The owner writes and edits these paths; other roles ask the owner or open an iss
 | `assets/characters/`, `assets/animations/`, `assets/arenas/` | technical-artist |
 | `assets/ui/` | ui-ux-engineer (the Art Director reviews logos and art) |
 | `assets/audio/`, `data/audio/` | audio-designer |
+| `scripts/steam/` | lead-engineer |
+| `data/steam/` | release-manager |
 | `art/` | art-director |
 | `scripts/match/`, `scripts/audio/`, `docs/decisions/`, `project.godot`, autoloads | lead-engineer (decision records: agents propose, CEOs accept) |
 | `docs/gdd/` | game-designer (rule pages need a decision record first) |
