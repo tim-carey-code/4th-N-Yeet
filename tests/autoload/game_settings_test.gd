@@ -1,52 +1,88 @@
 # Tests for the GameSettings autoload (scripts/autoload/game_settings.gd).
-# Each test uses its own GameSettings node, defaults file and settings file in
-# user://, so it never touches the player's real settings.
+# Each test uses its own GameSettings node, Events bus, defaults file and
+# settings file in user://, so it never touches the real settings or the real
+# Events autoload (and so never reaches services that listen to it).
 extends GdUnitTestSuite
 
 const GameSettingsScript := preload("res://scripts/autoload/game_settings.gd")
+const EventsScript := preload("res://scripts/autoload/events.gd")
 const DEFAULTS_FILE := "user://test_settings_defaults.tres"
 const SETTINGS_FILE := "user://test_settings.cfg"
 
 var _settings: Node
+var _bus: Node
 var _changes: Array = []
+var _reloads := 0
 
 
 func before_test() -> void:
 	var defaults := SettingsDefaults.new()
 	defaults.values = {
-		"audio": {"master_volume": 1.0, "music_volume": 0.8},
-		"gameplay": {"difficulty": &"pro", "quarter_minutes": 3, "yeet_meter": true},
+		&"audio": {&"master_volume": 1.0, &"music_volume": 0.8},
+		&"gameplay": {&"difficulty": &"pro", &"quarter_minutes": 3, &"yeet_meter": true},
+	}
+	defaults.limits = {
+		&"audio": {&"master_volume": {"min": 0.0, "max": 1.0}, &"music_volume": {"min": 0.0, "max": 1.0}},
+		&"gameplay": {&"difficulty": {"options": [&"rookie", &"pro", &"legend"]}, &"quarter_minutes": {"min": 1, "max": 15}},
 	}
 	ResourceSaver.save(defaults, DEFAULTS_FILE)
-	DirAccess.remove_absolute(ProjectSettings.globalize_path(SETTINGS_FILE))
+	_remove(SETTINGS_FILE)
 	_changes.clear()
-	Events.setting_changed.connect(_on_setting_changed)
+	_reloads = 0
+	_bus = EventsScript.new()
+	_bus.setting_changed.connect(_on_setting_changed)
+	_bus.settings_reloaded.connect(_on_settings_reloaded)
 	_settings = _make_settings()
 
 
 func after_test() -> void:
-	Events.setting_changed.disconnect(_on_setting_changed)
 	_settings.free()
-	DirAccess.remove_absolute(ProjectSettings.globalize_path(SETTINGS_FILE))
-	DirAccess.remove_absolute(ProjectSettings.globalize_path(DEFAULTS_FILE))
+	_bus.free()
+	_remove(SETTINGS_FILE)
+	_remove(DEFAULTS_FILE)
 
 
-func _make_settings() -> Node:
+func _remove(path: String) -> void:
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+
+
+func _make_settings(defaults_path := DEFAULTS_FILE) -> Node:
 	var node: Node = GameSettingsScript.new()
-	node.defaults_path = DEFAULTS_FILE
+	node.events = _bus
+	node.defaults_path = defaults_path
 	node.settings_path = SETTINGS_FILE
 	node.load_settings()
 	return node
+
+
+func _write_cfg(entries: Dictionary) -> void:
+	var file := ConfigFile.new()
+	for section: String in entries:
+		for key: String in entries[section]:
+			file.set_value(section, key, entries[section][key])
+	file.save(SETTINGS_FILE)
 
 
 func _on_setting_changed(section: StringName, key: StringName, value: Variant) -> void:
 	_changes.append([section, key, value])
 
 
+func _on_settings_reloaded() -> void:
+	_reloads += 1
+
+
 func test_returns_defaults_with_no_file() -> void:
 	assert_float(_settings.get_value(&"audio", &"music_volume")).is_equal(0.8)
 	assert_str(_settings.get_value(&"gameplay", &"difficulty")).is_equal("pro")
 	assert_bool(_settings.get_value(&"gameplay", &"yeet_meter")).is_true()
+
+
+func test_load_emits_settings_reloaded_not_setting_changed() -> void:
+	assert_int(_reloads).is_equal(1)
+	_write_cfg({"audio": {"music_volume": 0.3}})
+	_settings.load_settings()
+	assert_int(_reloads).is_equal(2)
+	assert_array(_changes).is_empty()
 
 
 func test_set_value_changes_value_and_emits() -> void:
@@ -78,6 +114,50 @@ func test_int_is_accepted_for_a_float_setting() -> void:
 	assert_that(typeof(_settings.get_value(&"audio", &"master_volume"))).is_equal(TYPE_FLOAT)
 
 
+func test_non_whole_float_is_rejected_for_an_int_setting() -> void:
+	assert_bool(_settings.set_value(&"gameplay", &"quarter_minutes", 4.5)).is_false()
+	assert_bool(_settings.set_value(&"gameplay", &"quarter_minutes", 4.0)).is_true()
+	assert_that(_settings.get_value(&"gameplay", &"quarter_minutes")).is_equal(4)
+
+
+func test_string_is_accepted_for_a_string_name_setting() -> void:
+	assert_bool(_settings.set_value(&"gameplay", &"difficulty", "legend")).is_true()
+	assert_that(typeof(_settings.get_value(&"gameplay", &"difficulty"))).is_equal(TYPE_STRING_NAME)
+
+
+func test_out_of_range_numbers_are_rejected() -> void:
+	for bad: float in [50.0, -1.0, 1.01, NAN, INF, -INF]:
+		assert_bool(_settings.set_value(&"audio", &"master_volume", bad)).is_false()
+	assert_bool(_settings.set_value(&"gameplay", &"quarter_minutes", 0)).is_false()
+	assert_bool(_settings.set_value(&"gameplay", &"quarter_minutes", 16)).is_false()
+	assert_float(_settings.get_value(&"audio", &"master_volume")).is_equal(1.0)
+	assert_int(_settings.get_value(&"gameplay", &"quarter_minutes")).is_equal(3)
+	assert_array(_changes).is_empty()
+
+
+func test_limits_are_inclusive() -> void:
+	assert_bool(_settings.set_value(&"audio", &"master_volume", 0.0)).is_true()
+	assert_bool(_settings.set_value(&"gameplay", &"quarter_minutes", 15)).is_true()
+
+
+func test_value_not_in_options_is_rejected() -> void:
+	assert_bool(_settings.set_value(&"gameplay", &"difficulty", &"godlike")).is_false()
+	assert_str(_settings.get_value(&"gameplay", &"difficulty")).is_equal("pro")
+
+
+func test_load_replaces_out_of_range_values_with_defaults() -> void:
+	_write_cfg({
+		"audio": {"master_volume": 50.0, "music_volume": NAN},
+		"gameplay": {"quarter_minutes": -2, "difficulty": "godlike"},
+	})
+	var reloaded := _make_settings()
+	assert_float(reloaded.get_value(&"audio", &"master_volume")).is_equal(1.0)
+	assert_float(reloaded.get_value(&"audio", &"music_volume")).is_equal(0.8)
+	assert_int(reloaded.get_value(&"gameplay", &"quarter_minutes")).is_equal(3)
+	assert_str(reloaded.get_value(&"gameplay", &"difficulty")).is_equal("pro")
+	reloaded.free()
+
+
 func test_values_survive_save_and_load() -> void:
 	_settings.set_value(&"audio", &"music_volume", 0.25)
 	_settings.set_value(&"gameplay", &"quarter_minutes", 5)
@@ -103,18 +183,55 @@ func test_file_has_a_version_and_only_changed_values() -> void:
 
 
 func test_load_ignores_unknown_keys_and_wrong_types() -> void:
-	var file := ConfigFile.new()
-	file.set_value("audio", "music_volume", 0.3)
-	file.set_value("audio", "removed_in_an_update", 1.0)
-	file.set_value("old_section", "thing", 1)
-	file.set_value("gameplay", "yeet_meter", "corrupt")
-	file.save(SETTINGS_FILE)
-
+	_write_cfg({
+		"audio": {"music_volume": 0.3, "removed_in_an_update": 1.0},
+		"old_section": {"thing": 1},
+		"gameplay": {"yeet_meter": "corrupt"},
+	})
 	var reloaded := _make_settings()
 	assert_float(reloaded.get_value(&"audio", &"music_volume")).is_equal(0.3)
 	assert_bool(reloaded.get_value(&"gameplay", &"yeet_meter")).is_true()
 	assert_bool(reloaded.has_setting(&"old_section", &"thing")).is_false()
 	reloaded.free()
+
+
+func test_corrupt_file_falls_back_to_defaults() -> void:
+	var file := FileAccess.open(SETTINGS_FILE, FileAccess.WRITE)
+	file.store_string("this is [not a config file\n\u0001\u0002 = = =\n[audio\nmusic_volume=")
+	file.close()
+	_reloads = 0
+	var reloaded := _make_settings()
+	assert_int(_reloads).is_equal(1)
+	assert_float(reloaded.get_value(&"audio", &"music_volume")).is_equal(0.8)
+	assert_bool(reloaded.get_value(&"gameplay", &"yeet_meter")).is_true()
+	# The game can still change and save settings afterwards.
+	assert_bool(reloaded.set_value(&"audio", &"music_volume", 0.4)).is_true()
+	assert_int(reloaded.save_settings()).is_equal(OK)
+	reloaded.free()
+
+
+func test_file_from_a_newer_version_uses_defaults() -> void:
+	_write_cfg({
+		"_meta": {"version": GameSettingsScript.FILE_VERSION + 1},
+		"audio": {"music_volume": 0.3},
+	})
+	var reloaded := _make_settings()
+	assert_float(reloaded.get_value(&"audio", &"music_volume")).is_equal(0.8)
+	reloaded.free()
+
+
+func test_missing_defaults_file_does_not_crash() -> void:
+	var broken := _make_settings("user://no_such_defaults.tres")
+	assert_array(broken.get_sections()).is_empty()
+	assert_bool(broken.set_value(&"audio", &"music_volume", 0.5)).is_false()
+	broken.free()
+
+
+func test_save_to_unwritable_path_returns_an_error() -> void:
+	_settings.settings_path = "user://no_such_folder/settings.cfg"
+	_settings.set_value(&"audio", &"music_volume", 0.5)
+	assert_int(_settings.save_settings()).is_not_equal(OK)
+	assert_bool(_settings.has_unsaved_changes()).is_true()
 
 
 func test_reset_section_restores_defaults_and_emits() -> void:
@@ -125,6 +242,7 @@ func test_reset_section_restores_defaults_and_emits() -> void:
 	assert_float(_settings.get_value(&"audio", &"music_volume")).is_equal(0.8)
 	assert_int(_settings.get_value(&"gameplay", &"quarter_minutes")).is_equal(7)
 	assert_array(_changes).is_equal([[&"audio", &"music_volume", 0.8]])
+	assert_int(_reloads).is_equal(1)
 
 
 func test_reset_all_restores_every_default() -> void:
@@ -140,8 +258,11 @@ func test_lists_sections_and_keys() -> void:
 	assert_array(_settings.get_keys(&"audio")).contains_exactly_in_any_order([&"master_volume", &"music_volume"])
 
 
-func test_shipped_defaults_load() -> void:
+func test_shipped_defaults_load_and_fit_their_limits() -> void:
 	var defaults := load(GameSettingsScript.DEFAULTS_PATH) as SettingsDefaults
 	assert_object(defaults).is_not_null()
 	for bus in ["master", "music", "sfx", "announcer", "crowd", "ui"]:
-		assert_bool((defaults.values["audio"] as Dictionary).has(bus + "_volume")).is_true()
+		var key := StringName(bus + "_volume")
+		assert_bool(defaults.values[&"audio"].has(key)).is_true()
+		var rule: Dictionary = defaults.limits[&"audio"][key]
+		assert_float(defaults.values[&"audio"][key]).is_between(rule["min"], rule["max"])

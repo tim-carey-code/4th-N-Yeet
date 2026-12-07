@@ -6,19 +6,31 @@ extends Node
 ## in user:// (docs/gdd/12-pause-menu-and-options.md). Systems read options with
 ## get_value() and react to Events.setting_changed, so a change applies at once.
 ##
-## Only keys that have a default can be set. Values of the wrong type, and keys
-## that no longer exist after an update, are ignored when the file is loaded.
+## Only keys that have a default can be set. A value of the wrong type, or
+## outside the limits in the defaults file, is rejected by set_value() and
+## ignored when the file is loaded (the default is used instead), as are keys
+## that no longer exist after an update. An unreadable file, or one written by
+## a newer version of the game, means all defaults.
+##
+## Startup order: GameSettings loads in its own _ready(), before the autoloads
+## after it exist, so they miss that settings_reloaded. Read the values you use
+## in your own _ready(), then listen to Events.setting_changed.
 
 const DEFAULTS_PATH := "res://data/settings/default_settings.tres"
 const SETTINGS_PATH := "user://settings.cfg"
 ## Bumped when the file layout changes, so a later load can migrate it.
 const FILE_VERSION := 1
 const META_SECTION := "_meta"
+const EventsBus := preload("res://scripts/autoload/events.gd")
 
 var defaults_path: String = DEFAULTS_PATH
 var settings_path: String = SETTINGS_PATH
+## The bus to emit on. Null means the Events autoload; tests pass their own.
+var events: EventsBus = null
 
 var _defaults: Dictionary = {}
+## section -> { key -> limit rule }, see SettingsDefaults.limits.
+var _limits: Dictionary = {}
 ## Player overrides only: section -> { key -> value }.
 var _values: Dictionary = {}
 var _dirty := false
@@ -41,7 +53,10 @@ func load_settings() -> void:
 	_dirty = false
 	var file := ConfigFile.new()
 	var err := file.load(settings_path)
-	if err == OK:
+	if err == OK and int(file.get_value(META_SECTION, "version", 0)) > FILE_VERSION:
+		push_warning("GameSettings: %s is from a newer version (%s), using defaults" % [
+			settings_path, file.get_value(META_SECTION, "version")])
+	elif err == OK:
 		for section: String in file.get_sections():
 			if section == META_SECTION:
 				continue
@@ -49,7 +64,7 @@ func load_settings() -> void:
 				_store(StringName(section), StringName(key), file.get_value(section, key))
 	elif err != ERR_FILE_NOT_FOUND:
 		push_warning("GameSettings: could not read %s (error %d), using defaults" % [settings_path, err])
-	Events.settings_reloaded.emit()
+	_bus().settings_reloaded.emit()
 
 
 ## Writes the player's changes to disk. Returns OK or the file error.
@@ -90,7 +105,7 @@ func get_default(section: StringName, key: StringName) -> Variant:
 
 
 ## Sets a value and emits Events.setting_changed if it changed. Returns false
-## for an unknown key or a value of the wrong type. Call save_settings() when
+## for an unknown key, a value of the wrong type or one outside its limits. Call save_settings() when
 ## the player leaves the options screen; unsaved changes are also saved on quit.
 func set_value(section: StringName, key: StringName, value: Variant) -> bool:
 	if not has_setting(section, key):
@@ -98,13 +113,13 @@ func set_value(section: StringName, key: StringName, value: Variant) -> bool:
 		return false
 	var before: Variant = get_value(section, key)
 	if not _store(section, key, value):
-		push_error("GameSettings: %s/%s expects %s, got %s" % [
-			section, key, type_string(typeof(_defaults[section][key])), type_string(typeof(value))])
+		push_error("GameSettings: %s/%s does not accept %s (%s)" % [
+			section, key, var_to_str(value), type_string(typeof(value))])
 		return false
 	var after: Variant = get_value(section, key)
 	if before != after:
 		_dirty = true
-		Events.setting_changed.emit(section, key, after)
+		_bus().setting_changed.emit(section, key, after)
 	return true
 
 
@@ -141,18 +156,64 @@ func has_unsaved_changes() -> bool:
 	return _dirty
 
 
+## Returns the limit rule for a setting, or an empty dictionary if it has none.
+func get_limits(section: StringName, key: StringName) -> Dictionary:
+	if _limits.has(section) and (_limits[section] as Dictionary).has(key):
+		return _limits[section][key]
+	return {}
+
+
+func _bus() -> EventsBus:
+	return events if events != null else Events
+
+
 func _load_defaults() -> void:
 	_defaults.clear()
-	var res := load(defaults_path) as SettingsDefaults
+	_limits.clear()
+	var res: SettingsDefaults = null
+	if ResourceLoader.exists(defaults_path):
+		res = load(defaults_path) as SettingsDefaults
 	if res == null:
 		push_error("GameSettings: missing or invalid defaults at %s" % defaults_path)
 		return
-	for section: Variant in res.values:
+	_defaults = _string_name_keys(res.values)
+	_limits = _string_name_keys(res.limits)
+	for section: StringName in _limits:
+		for key: StringName in _limits[section]:
+			if not has_setting(section, key):
+				push_error("GameSettings: limit for unknown setting %s/%s" % [section, key])
+			elif not _within_limits(section, key, _defaults[section][key]):
+				push_error("GameSettings: default for %s/%s is outside its limits" % [section, key])
+
+
+static func _string_name_keys(src: Dictionary) -> Dictionary:
+	var out: Dictionary = {}
+	for section: Variant in src:
 		var keys: Dictionary = {}
-		var src: Dictionary = res.values[section]
-		for key: Variant in src:
-			keys[StringName(str(key))] = src[key]
-		_defaults[StringName(str(section))] = keys
+		var inner: Dictionary = src[section]
+		for key: Variant in inner:
+			keys[StringName(str(key))] = inner[key]
+		out[StringName(str(section))] = keys
+	return out
+
+
+func _within_limits(section: StringName, key: StringName, value: Variant) -> bool:
+	if typeof(value) == TYPE_FLOAT and not is_finite(value):
+		return false
+	var rule := get_limits(section, key)
+	if rule.has("options"):
+		for option: Variant in rule["options"]:
+			if option is String or option is StringName:
+				if (value is String or value is StringName) and str(option) == str(value):
+					return true
+			elif typeof(option) == typeof(value) and option == value:
+				return true
+		return false
+	if rule.has("min") and value < rule["min"]:
+		return false
+	if rule.has("max") and value > rule["max"]:
+		return false
+	return true
 
 
 ## Stores a value if the key exists and its type fits the default. Values equal
@@ -162,7 +223,7 @@ func _store(section: StringName, key: StringName, value: Variant) -> bool:
 		return false
 	var default_value: Variant = _defaults[section][key]
 	var typed: Variant = _coerce(value, typeof(default_value))
-	if typed == null:
+	if typed == null or not _within_limits(section, key, typed):
 		return false
 	if not _values.has(section):
 		_values[section] = {}

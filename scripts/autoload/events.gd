@@ -2,12 +2,18 @@ extends Node
 ## Global signal bus (autoload "Events").
 ##
 ## Systems emit and listen here instead of calling each other
-## (docs/gdd/14-godot-technical-architecture.md). Add a signal only when a
-## system needs it, with a comment saying who emits it. Match flow signals
-## belong to the match state machine and are added with it.
+## (docs/gdd/14-godot-technical-architecture.md). Rules for this file:
+## - Signals are grouped under a header per emitter.
+## - A signal is added in the PR that first emits it, with a comment saying
+##   exactly when it fires. Match flow signals come with the match state machine.
 
-## GameSettings: a setting's value changed (by the player, a reset or a load).
+# --- Settings (emitted by GameSettings) ---
+
+## One setting changed through GameSettings.set_value(), including each key
+## that reset_section() or reset_all() puts back to its default. Not emitted
+## by load_settings(); listen to settings_reloaded for that.
 signal setting_changed(section: StringName, key: StringName, value: Variant)
 
-## GameSettings: settings were loaded from disk or reset, so read them all again.
+## load_settings() finished (at startup, or when called again). Every value
+## may have changed, so read the ones you use again.
 signal settings_reloaded
