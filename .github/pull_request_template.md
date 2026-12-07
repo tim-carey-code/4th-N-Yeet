@@ -1,0 +1,18 @@
+## What changed
+
+Closes #
+
+## How it was tested
+<!-- test output, headless sim results, manual steps -->
+
+## Demo
+<!-- GIF or test output; required if this touches gameplay or UI -->
+
+## Checklist
+- [ ] Runs in the editor with no errors or warnings
+- [ ] Tests added or updated, and passing
+- [ ] No hard-coded numbers or team size; data lives in `data/`
+- [ ] Player-facing text goes through translation tables
+- [ ] AI-generated assets have their prompt logged in `art/prompts/`
+- [ ] Steam Deck check (1280x800, controller only) for UI or performance changes
+- [ ] Needs a CEO decision? Say what, below.
