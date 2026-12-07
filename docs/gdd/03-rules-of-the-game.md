@@ -1,0 +1,41 @@
+# Rules of the game
+
+Our rules follow NFL Street's spirit: 7v7, no penalties, no kicking game, fixed first-down lines painted on the field, and a 1-point run or 2-point pass after touchdowns. We add a game clock and a 40-second play clock, which Street did not have.
+
+**Core rules**
+
+| Rule | Our version |
+| --- | --- |
+| Team size | 7v7 on the field. Roster of 10 (7 starters + 3 bench). Players go both ways: each has an offense and a defense position. |
+| Start of drive | No kickoffs. Every drive (game start, after scores, start of 2nd half) begins at the receiving team's own 10. |
+| First downs | Fixed first-down lines at own 30, opponent 30 and opponent 10 (20 yards apart). Cross one and you get a fresh set of 4 downs to reach the next. Pass two lines on one play and you skip ahead. |
+| Downs | 4 downs to reach the next line. Fail and the other team takes over at the spot. No punts, no field goals. |
+| Forward passes | One per play, thrown from behind the line of scrimmage. |
+| Laterals | Unlimited backward or sideways pitches, any time, by anyone. A dropped lateral is a live fumble. |
+| Penalties | None. No holding, no pass interference, no late-hit flags. |
+| Turnovers | Interceptions and fumbles are returnable. Turnover on downs at the spot. |
+| Touchdown | 6 points. |
+| Safety | 2 points; the scoring team then starts a drive at its own 10. |
+| Out of bounds | There is none: walls are the boundary. A carrier pinned against a wall by a defender for 1 second is down. |
+| Injuries | None. |
+
+**Conversions after a touchdown** (the scoring team picks before the play-call screen):
+
+| Try | Spot | Rule | Points |
+| --- | --- | --- | --- |
+| Run try | Opponent 5 | Forward passes disabled. Run, scramble or lateral it in. | 1 |
+| Pass try | Opponent 10 | Ball must cross the goal line via a completed forward pass (yards after catch and laterals after the catch count). | 2 |
+| Defensive return | Either try | Defense returns an interception or fumble to the other end zone. | 2 to defense |
+
+**Clocks**
+
+- **Game clock:** 4 quarters, 3:00 each by default (option: 2 to 5 minutes). The clock runs only during live play, plus a 5-second runoff after each play to keep games near 20 minutes. No runoff in the final 1:00 of each half.
+- **Timeouts:** 2 per team per half. A timeout cancels the runoff.
+- **Play clock:** 40 seconds, starting at the whistle. It covers play selection and the pre-snap phase. If it hits 0 during selection, the AI-suggested play is chosen. If it hits 0 at the line, the ball is snapped automatically. No delay-of-game penalty.
+- **Alternative game length (option):** "First to X" (21, 28 or 35 points), no game clock, like Street's score-target games.
+
+**Overtime:** alternating possessions from the opponent 30, each followed by a conversion, until one team leads after equal possessions. No game clock in OT; play clock still applies.
+
+**Mercy rule (option, off by default):** game ends if a team leads by 35 or more after the 3rd quarter.
+
+**Yeet Meter (our take on Street's Gamebreaker; working name, the other option is The Sauce Pan):** style moves, big hits, wall plays and taunts fill a team meter. When full, the team can cash it in for one possession: +10% to speed, break-tackle and catch ratings, and one unstoppable move (offense) or a guaranteed strip attempt (defense). Taunting in the open field before the end zone can be punished: a taunting carrier is easier to strip.

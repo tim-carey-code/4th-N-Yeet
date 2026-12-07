@@ -1,0 +1,45 @@
+# Field, walls and physics
+
+The field is 80 yards between goal lines plus two 10-yard end zones, 40 yards wide, fully enclosed by walls. That is shorter and narrower than an NFL field (100 x 53.3 yards), which suits 7 players and keeps big plays frequent. All sizes live in an arena data file so 11v11 can use a wider field later.
+
+**Field layout**
+
+| Element | Size | Notes |
+| --- | --- | --- |
+| Playing field | 80 yd x 40 yd (73.2 m x 36.6 m) | 1 Godot unit = 1 meter. Store yards in data, convert in code. |
+| End zones | 10 yd deep each | Back walls double as wall-catch surfaces. |
+| First-down lines | Own 30, opponent 30, opponent 10 | Painted bold on the turf, visible from the camera. |
+| Apron | 1 yd between painted sideline and wall | Still in play. |
+| Walls | 3 m (about 10 ft) tall | Height tuned so wall runs look big but stay readable. |
+| 11v11 option (later) | 100 yd x 53.3 yd | Same arena system, different data file. |
+
+**Wall types** (tagged by physics layer, so code reads the surface type):
+
+- **Concrete / brick:** wall run, wall jump, wall catch, wall throw all allowed.
+- **Padded billboard:** same as concrete, softer hit sound, ad space for fictional sponsors.
+- **Chain-link fence:** no wall run. Players bounce off with a rattle. Creates "dead" zones that change strategy per arena.
+- **Corners:** no wall moves within 2 m of a corner, to stop camera and animation glitches.
+
+**Physics approach**
+
+- **Players are kinematic** (`CharacterBody3D`), moved by our own code using ratings for speed and acceleration. Rigid-body players feel floaty and are hard to control.
+- **Contact is resolved by rules, then shown by animation.** When a tackler reaches a carrier, a contest compares momentum (mass x speed) plus ratings and picks an outcome: broken tackle, stumble, wrap, or big hit. The outcome plays a paired animation. Big hits blend into a short ragdoll (`PhysicalBoneSimulator3D`) for the arcade wow.
+- **Passes fly on a solved arc**, not a free rigid body. At throw time we compute the landing point (receiver's predicted position + lead) and solve a parabola for the chosen speed. This keeps passes fair and lets the camera track them.
+- **Loose balls** (fumbles, tipped passes, dropped laterals) switch to a rigid body with an oblong collision shape and high bounce for chaos.
+- **Jolt physics** (built into Godot 4) for collisions and ragdolls.
+
+**Starting tuning values** (designer agent owns these as data; CEOs tune by feel):
+
+| Value | Start at | Range by rating |
+| --- | --- | --- |
+| Top speed, no turbo | 8.0 m/s | 6.5 to 9.0 m/s |
+| Turbo multiplier | 1.2x | Fixed |
+| Time to top speed | 1.2 s | 0.8 to 1.8 s |
+| Lob pass speed | 16 m/s | 13 to 19 m/s |
+| Bullet pass speed | 24 m/s | 19 to 28 m/s |
+| Gravity on the ball | 1.15x real | Tune for snappier arcs |
+| Standing jump reach (hands) | 2.6 m | Height + jumping rating |
+| Wall jump extra height | +1.2 m | Fixed, + jumping rating |
+| Hit-stop on big hit | 80 ms | Option slider 0 to 120 ms |
+
+**Juice that makes physics feel good:** hit-stop frames, camera shake, rumble, dust and turf particles, slow-mo on wall catches and big hits (option), and crowd reaction spikes.

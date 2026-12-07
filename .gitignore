@@ -1,0 +1,15 @@
+# Godot
+.godot/
+*.import
+export_presets.cfg
+/builds/
+
+# OS and editors
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# Raw vendor downloads (keep out of public repos; Mixamo FBX terms forbid redistribution)
+/assets/_raw/
+*.fbx
