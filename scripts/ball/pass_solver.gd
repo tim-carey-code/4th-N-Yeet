@@ -55,7 +55,9 @@ static func solve_lob(from: Vector3, to: Vector3, ground_speed: float, gravity: 
 	var t := d / ground_speed
 	var vy := (h + 0.5 * gravity * t * t) / t
 	var apex := from.y + maxf(vy, 0.0) * maxf(vy, 0.0) / (2.0 * gravity)
-	if apex < min_apex_m:
+	# vy > gravity * t means the ball would arrive still rising, before its apex,
+	# so the apex above is never reached: float it too.
+	if apex < min_apex_m or vy > gravity * t:
 		# Float it: launch fast enough upward to reach the floor, then land on the way down.
 		vy = sqrt(2.0 * gravity * (min_apex_m - from.y))
 		var under := vy * vy - 2.0 * gravity * h

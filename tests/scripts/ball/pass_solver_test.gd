@@ -61,7 +61,7 @@ func test_lands_on_target_above_and_below_release() -> void:
 	_assert_hits(PassSolver.solve(QB, Vector3(0, 0.3, 12), 24.0, g, true), QB, 24.0, g)
 
 
-func test_high_root_is_the_lob_at_the_same_speed() -> void:
+func test_solve_high_and_low_roots_at_the_same_speed() -> void:
 	var g := _tuning().ball_gravity()
 	var target := Vector3(0, 1.8, 15)
 	var high := PassSolver.solve(QB, target, 16.0, g, true)
@@ -186,3 +186,35 @@ func test_lob_degenerate_inputs_are_invalid() -> void:
 	assert_bool(PassSolver.solve_lob(QB, QB, 16.0, g, 4.5).valid).is_false()
 	assert_bool(PassSolver.solve_lob(QB, Vector3(0, 1.5, 10), 0.0, g, 4.5).valid).is_false()
 	assert_bool(PassSolver.solve_lob(QB, Vector3(0, 1.5, 10), 16.0, 0.0, 4.5).valid).is_false()
+
+
+func test_short_lob_matches_hand_worked_numbers() -> void:
+	# 8 m lob from 1.8 m to 1.5 m under 9.8 x 1.15 gravity with a 4.5 m floor:
+	# vy = sqrt(2 g (4.5 - 1.8)) = 7.801 m/s, T = (vy + sqrt(vy^2 + 2 g 0.3)) / g = 1.422 s,
+	# and the peak is exactly the 4.5 m floor.
+	var g := 9.8 * 1.15
+	var s := PassSolver.solve_lob(QB, Vector3(0, 1.5, 8), 16.0, g, 4.5)
+	assert_bool(s.valid).is_true()
+	assert_float(s.velocity.y).is_equal_approx(7.801, 0.001)
+	assert_float(s.flight_time).is_equal_approx(1.422, 0.001)
+	var peak := QB.y + s.velocity.y * s.velocity.y / (2.0 * g)
+	assert_float(peak).is_equal_approx(4.5, 0.001)
+
+
+func test_close_high_catch_still_floats() -> void:
+	# A jumping receiver 2 m away and 4.4 m up: without the rising check the ball
+	# would be fired almost straight up and caught on the way up.
+	var g := 9.8 * 1.15
+	var target := Vector3(0, 4.4, 2)
+	var s := PassSolver.solve_lob(QB, target, 16.0, g, 4.5)
+	assert_bool(s.valid).is_true()
+	# Caught on the way down, after the peak.
+	assert_float(s.velocity.y - g * s.flight_time).is_less_equal(0.0)
+	var landed := PassSolver.position_at(QB, s.velocity, g, s.flight_time)
+	assert_float(landed.distance_to(target)).is_less(TOLERANCE_M)
+
+
+func test_too_deep_lob_is_rejected_by_shipped_tuning() -> void:
+	# 85 m at 16 m/s is 5.3 s in the air, over the 5 s max_flight_time.
+	var t := _tuning()
+	assert_bool(PassSolver.throw_to(QB, Vector3(0, 1.5, 85), Vector3.ZERO, t, true).valid).is_false()
