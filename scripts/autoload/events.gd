@@ -25,3 +25,13 @@ signal save_completed(slot: int)
 
 ## SaveService.save_slot() could not write the slot; error is a Godot Error.
 signal save_failed(slot: int, error: int)
+
+# --- Audio (emitted by AudioService) ---
+
+## An announcer line started playing. line_id is the id given to
+## AudioService.queue_announcer_line() (empty if none).
+signal announcer_line_started(line_id: StringName)
+
+## An announcer line ended or was skipped. Fires before the next queued line
+## starts, and once more lines are done the music is coming back up.
+signal announcer_line_finished(line_id: StringName)
