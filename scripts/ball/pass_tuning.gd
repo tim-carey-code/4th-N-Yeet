@@ -13,6 +13,8 @@ extends Resource
 @export var max_flight_time: float = 0.0
 ## Refinement passes when leading a moving receiver.
 @export var lead_iterations: int = 0
+## A lead whose arrival time still moves by more than this, in seconds, is rejected.
+@export var lead_tolerance_s: float = 0.0
 
 
 ## Gravity acting on the ball, in m/s^2.

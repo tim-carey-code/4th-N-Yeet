@@ -39,17 +39,25 @@ static func solve(from: Vector3, to: Vector3, speed: float, gravity: float, high
 
 
 ## Like solve(), but aims where a receiver moving at constant velocity will be when
-## the ball arrives. Refines the flight time `iterations` times.
+## the ball arrives. Refines the flight time `iterations` times, starting from the
+## receiver's spot after a straight-line flight, then checks the lead has settled:
+## if one more refinement would move the arrival time by more than `tolerance_s`,
+## the pass is rejected rather than thrown at a guess.
 static func solve_lead(from: Vector3, receiver_pos: Vector3, receiver_vel: Vector3,
-		speed: float, gravity: float, high_arc: bool, iterations: int) -> PassSolution:
-	var s := solve(from, receiver_pos, speed, gravity, high_arc)
-	if not s.valid:
-		return s
-	for i in iterations:
-		var predicted := receiver_pos + receiver_vel * s.flight_time
-		s = solve(from, predicted, speed, gravity, high_arc)
+		speed: float, gravity: float, high_arc: bool, iterations: int,
+		tolerance_s: float) -> PassSolution:
+	if speed <= 0.0:
+		return PassSolution.invalid(receiver_pos)
+	var t := Vector2(receiver_pos.x - from.x, receiver_pos.z - from.z).length() / speed
+	var s := PassSolution.invalid(receiver_pos)
+	for i in maxi(iterations, 1):
+		s = solve(from, receiver_pos + receiver_vel * t, speed, gravity, high_arc)
 		if not s.valid:
 			return s
+		t = s.flight_time
+	var check := solve(from, receiver_pos + receiver_vel * t, speed, gravity, high_arc)
+	if not check.valid or absf(check.flight_time - s.flight_time) > tolerance_s:
+		return PassSolution.invalid(s.target)
 	return s
 
 
@@ -58,7 +66,7 @@ static func throw_to(from: Vector3, receiver_pos: Vector3, receiver_vel: Vector3
 		tuning: PassTuning, is_lob: bool) -> PassSolution:
 	var speed := tuning.lob_speed if is_lob else tuning.bullet_speed
 	var s := solve_lead(from, receiver_pos, receiver_vel, speed, tuning.ball_gravity(),
-		is_lob, tuning.lead_iterations)
+		is_lob, tuning.lead_iterations, tuning.lead_tolerance_s)
 	if s.valid and tuning.max_flight_time > 0.0 and s.flight_time > tuning.max_flight_time:
 		s.valid = false
 	return s

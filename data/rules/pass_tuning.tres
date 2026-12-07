@@ -8,4 +8,5 @@ lob_speed = 16.0
 bullet_speed = 24.0
 gravity_scale = 1.15
 max_flight_time = 4.0
-lead_iterations = 4
+lead_iterations = 6
+lead_tolerance_s = 0.02
