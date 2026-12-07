@@ -37,3 +37,13 @@ signal input_device_changed(device_type: StringName, device_id: int)
 ## An action's bindings changed (rebind, reset, or settings reloaded). Emitted
 ## once per action, so prompts showing that action can redraw.
 signal input_binding_changed(action: StringName)
+
+# --- Audio (emitted by AudioService) ---
+
+## An announcer line started playing. line_id is the id given to
+## AudioService.queue_announcer_line() (empty if none).
+signal announcer_line_started(line_id: StringName)
+
+## An announcer line ended or was skipped. Fires before the next queued line
+## starts. The music fades back up once the queue is empty.
+signal announcer_line_finished(line_id: StringName)
