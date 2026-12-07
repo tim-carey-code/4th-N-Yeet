@@ -47,3 +47,40 @@ signal announcer_line_started(line_id: StringName)
 ## An announcer line ended or was skipped. Fires before the next queued line
 ## starts. The music fades back up once the queue is empty.
 signal announcer_line_finished(line_id: StringName)
+
+# --- Match flow (emitted by MatchStateMachine, scripts/match/) ---
+# Phases and outcomes are MatchStateMachine.Phase and MatchStateMachine.Outcome
+# values. Phase changes are announced in order: a request made by a listener
+# while a phase change is being announced runs after every listener has heard it.
+
+## The match moved to a new phase. is_try is true when the play being called,
+## lined up, run or whistled is a try after a touchdown.
+signal match_phase_changed(phase: int, previous_phase: int, is_try: bool)
+
+## The whistle was resolved into an outcome (from match_play_outcome_decided).
+## Fires just before the phase changes back to PLAY_CALL. was_try is true when
+## the play that just ended was a try.
+signal match_play_resolved(outcome: int, was_try: bool)
+
+## A request did not fit the current phase (or carried an unknown outcome) and
+## was ignored. request is the request signal's name without "match_" (for
+## example &"ball_snapped"), or &"start_match" for a second start.
+signal match_transition_rejected(request: StringName, phase: int)
+
+# --- Match flow requests (emitted by other systems, heard by MatchStateMachine) ---
+
+## Both sides have a play (picked by a human, by the AI, or by the play clock).
+## Moves PLAY_CALL to PRE_SNAP.
+signal match_play_calls_locked
+
+## The ball was snapped (by the snap button or by the play clock). Moves
+## PRE_SNAP to LIVE.
+signal match_ball_snapped
+
+## The ball is dead: tackle, wall pin, score, incomplete pass. Moves LIVE to
+## WHISTLE.
+signal match_play_ended
+
+## The rules looked at the whistled play and picked its outcome
+## (MatchStateMachine.Outcome). Moves WHISTLE back to PLAY_CALL.
+signal match_play_outcome_decided(outcome: int)

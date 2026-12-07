@@ -1,0 +1,155 @@
+# The match flow from docs/gdd/14-godot-technical-architecture.md: four phases
+# (PlayCall, PreSnap, Live, Whistle) and three outcomes at the whistle (normal
+# play, turnover, touchdown). Every outcome loops back to the next play call; a
+# touchdown makes that next play a try, and the play after a try is a normal one
+# again ("Try, then restart at own 10").
+#
+# The machine knows nothing about rendering, players, the ball or the rules. It
+# only checks that each request fits the current phase and announces the result:
+# - Other systems ask for a transition by emitting a request signal on Events
+#   (match_play_calls_locked, match_ball_snapped, match_play_ended,
+#   match_play_outcome_decided). The request methods below do the same thing for
+#   code that holds the machine.
+# - The machine announces every change on Events (match_phase_changed,
+#   match_play_resolved) and every refused request (match_transition_rejected).
+#
+# A request made while a change is being announced (for example an AI that locks
+# its play the moment PLAY_CALL starts) waits until every listener has heard the
+# change, so listeners always hear phases in order.
+#
+# Not here yet: the game and play clocks, quarter/half/game end and overtime
+# (issue #30), downs, lines, possession and scoring (issue #22).
+class_name MatchStateMachine
+extends Node
+
+## NONE is before start_match(); the other four are the GDD's phases.
+enum Phase { NONE, PLAY_CALL, PRE_SNAP, LIVE, WHISTLE }
+## What the whistle decided (GDD 14, "What happened?").
+enum Outcome { NORMAL, TURNOVER, TOUCHDOWN }
+
+const EventsBus := preload("res://scripts/autoload/events.gd")
+
+## The bus to listen and emit on. Null means the Events autoload; tests pass
+## their own. Set it before the machine enters the tree.
+var events: EventsBus = null
+
+var _phase: Phase = Phase.NONE
+var _is_try := false
+## True while a phase change or outcome is being announced.
+var _announcing := false
+## Requests that arrived while announcing, run in order afterwards.
+var _pending: Array[Callable] = []
+## The bus this machine is connected to, so it can disconnect from the same one.
+var _connected_bus: EventsBus = null
+
+
+func _enter_tree() -> void:
+	_connected_bus = _bus()
+	_connected_bus.match_play_calls_locked.connect(lock_play_calls)
+	_connected_bus.match_ball_snapped.connect(snap_ball)
+	_connected_bus.match_play_ended.connect(end_play)
+	_connected_bus.match_play_outcome_decided.connect(decide_outcome)
+
+
+func _exit_tree() -> void:
+	if _connected_bus == null:
+		return
+	_connected_bus.match_play_calls_locked.disconnect(lock_play_calls)
+	_connected_bus.match_ball_snapped.disconnect(snap_ball)
+	_connected_bus.match_play_ended.disconnect(end_play)
+	_connected_bus.match_play_outcome_decided.disconnect(decide_outcome)
+	_connected_bus = null
+
+
+func get_phase() -> Phase:
+	return _phase
+
+
+## True when the current play (being called, lined up, run or whistled) is a try
+## after a touchdown.
+func is_try() -> bool:
+	return _is_try
+
+
+## Starts the first play call. Only works once, from NONE.
+func start_match() -> bool:
+	return _request(&"start_match", Phase.NONE, _do_start)
+
+
+## PLAY_CALL -> PRE_SNAP. Also runs on Events.match_play_calls_locked.
+func lock_play_calls() -> bool:
+	return _request(&"play_calls_locked", Phase.PLAY_CALL, _change_phase.bind(Phase.PRE_SNAP))
+
+
+## PRE_SNAP -> LIVE. Also runs on Events.match_ball_snapped.
+func snap_ball() -> bool:
+	return _request(&"ball_snapped", Phase.PRE_SNAP, _change_phase.bind(Phase.LIVE))
+
+
+## LIVE -> WHISTLE. Also runs on Events.match_play_ended.
+func end_play() -> bool:
+	return _request(&"play_ended", Phase.LIVE, _change_phase.bind(Phase.WHISTLE))
+
+
+## WHISTLE -> PLAY_CALL with an Outcome. Also runs on
+## Events.match_play_outcome_decided. An unknown outcome is rejected.
+func decide_outcome(outcome: int) -> bool:
+	if not Outcome.values().has(outcome):
+		if _announcing:
+			_pending.append(decide_outcome.bind(outcome))
+			return true
+		_reject(&"play_outcome_decided")
+		return false
+	return _request(&"play_outcome_decided", Phase.WHISTLE, _do_resolve.bind(outcome))
+
+
+## Runs action if the machine is in from_phase, else announces a rejection.
+## While a change is being announced the request is queued and checked when it
+## runs, so this returns true for it.
+func _request(request: StringName, from_phase: Phase, action: Callable) -> bool:
+	if _announcing:
+		_pending.append(_request.bind(request, from_phase, action))
+		return true
+	if _phase != from_phase:
+		_reject(request)
+		return false
+	_announcing = true
+	action.call()
+	_announcing = false
+	_run_pending()
+	return true
+
+
+func _do_start() -> void:
+	_is_try = false
+	_change_phase(Phase.PLAY_CALL)
+
+
+func _do_resolve(outcome: int) -> void:
+	var was_try := _is_try
+	# A touchdown on a normal play earns a try; anything after a try restarts.
+	_is_try = outcome == Outcome.TOUCHDOWN and not was_try
+	_bus().match_play_resolved.emit(outcome, was_try)
+	_change_phase(Phase.PLAY_CALL)
+
+
+func _change_phase(phase: Phase) -> void:
+	var previous := _phase
+	_phase = phase
+	_bus().match_phase_changed.emit(phase, previous, _is_try)
+
+
+func _reject(request: StringName) -> void:
+	_bus().match_transition_rejected.emit(request, _phase)
+
+
+func _run_pending() -> void:
+	while not _pending.is_empty() and not _announcing:
+		var next: Callable = _pending.pop_front()
+		next.call()
+
+
+func _bus() -> EventsBus:
+	if events != null:
+		return events
+	return get_node("/root/Events") as EventsBus
