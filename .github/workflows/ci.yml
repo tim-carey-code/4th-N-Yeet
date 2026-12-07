@@ -1,9 +1,30 @@
 name: CI
 
+# Kept cheap on purpose (see CLAUDE.md, "CI cost"):
+# - runs on pull requests only, plus a manual "Run workflow" button
+# - skips PRs that only touch docs, design notes or prompts
+# - cancels an older run on the same branch when a new commit is pushed
+# - caches the Godot binary and Git LFS files so each run downloads little
+# - export builds never run here
 on:
   pull_request:
-  push:
-    branches: [main]
+    paths-ignore:
+      - "**/*.md"
+      - "docs/**"
+      - "studio/**"
+      - "art/prompts/**"
+      - ".github/ISSUE_TEMPLATE/**"
+      - ".github/pull_request_template.md"
+      - ".github/CODEOWNERS"
+      - "LICENSE"
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
 
 env:
   GODOT_VERSION: 4.7.2
@@ -12,17 +33,44 @@ jobs:
   check:
     name: Import and test
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
         with:
-          lfs: true
+          lfs: false
 
-      - name: Install Godot ${{ env.GODOT_VERSION }}
+      # Pull LFS files through a cache, so repeat runs don't spend the LFS bandwidth quota.
+      - name: List LFS files
+        run: git lfs ls-files --long | cut -d ' ' -f1 | sort > .lfs-assets-id
+
+      - name: Cache LFS files
+        uses: actions/cache@v4
+        with:
+          path: .git/lfs
+          key: lfs-${{ hashFiles('.lfs-assets-id') }}
+
+      - name: Pull LFS files
+        run: git lfs pull
+
+      - name: Cache Godot
+        id: cache-godot
+        uses: actions/cache@v4
+        with:
+          path: ~/godot
+          key: godot-${{ env.GODOT_VERSION }}-linux-x86_64
+
+      - name: Download Godot ${{ env.GODOT_VERSION }}
+        if: steps.cache-godot.outputs.cache-hit != 'true'
         run: |
+          mkdir -p ~/godot
           curl -sSL -o godot.zip "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-stable/Godot_v${GODOT_VERSION}-stable_linux.x86_64.zip"
-          unzip -q godot.zip
-          sudo mv "Godot_v${GODOT_VERSION}-stable_linux.x86_64" /usr/local/bin/godot
+          unzip -q godot.zip -d ~/godot
+          mv ~/godot/Godot_v${GODOT_VERSION}-stable_linux.x86_64 ~/godot/godot
           rm godot.zip
+
+      - name: Install Godot
+        run: |
+          sudo ln -sf ~/godot/godot /usr/local/bin/godot
           godot --version
 
       - name: Import project
