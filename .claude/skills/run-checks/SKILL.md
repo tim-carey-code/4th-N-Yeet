@@ -13,11 +13,11 @@ Run what `.github/workflows/ci.yml` runs, locally, so a PR is green before a CEO
    godot --headless --path . --import 2>&1 | tee /tmp/import.log
    grep -E "SCRIPT ERROR|Parse Error|ERROR:" /tmp/import.log && echo "IMPORT FAILED"
    ```
-3. If `addons/gdUnit4/` exists, run the tests:
+3. Run the tests. gdUnit4 is vendored in `addons/gdUnit4/`; if it is missing, that is a failure, not a skip.
    ```sh
    godot --headless --path . -s res://addons/gdUnit4/bin/GdUnitCmdTool.gd -a res://tests --ignoreHeadlessMode -c
    ```
-   If it does not exist yet, say "gdUnit4 not added yet, no tests ran" in the report. Do not count that as passing tests for gameplay logic.
+   Exit code 0 means pass; 100 means a test failed.
 4. While fixing failures, re-run only the failing test file (`-a res://tests/<path>`), then the whole suite once at the end.
 5. If the change touches AI, also run the `ai-sim-report` skill.
 

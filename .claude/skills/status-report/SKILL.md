@@ -7,7 +7,7 @@ description: Write the Producer's daily status note or weekly milestone report, 
 
 The Producer reports to both CEOs (`studio/agents/producer.md`).
 
-1. Gather facts, do not guess: open and recently closed issues and PRs, CI state on `main`, the current phase in `docs/gdd/17-roadmap-and-milestones.md` and its must-have list, and `docs/gdd/18-things-we-might-have-overlooked-risks-and-legal.md` for risks.
+1. Gather facts, do not guess: open and recently closed issues and PRs, CI on open PRs and the last merged PR (CI does not run on `main`; see CLAUDE.md "CI cost"), the current phase in `docs/gdd/17-roadmap-and-milestones.md` and its must-have list, and `docs/gdd/18-things-we-might-have-overlooked-risks-and-legal.md` for risks.
 2. **Daily note** (short): done since last note, in progress (issue, owner agent), blocked and what unblocks it, what needs a CEO.
 3. **Weekly milestone report**:
    - Milestone and weeks to its gate.
