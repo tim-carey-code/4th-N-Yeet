@@ -17,3 +17,11 @@ signal setting_changed(section: StringName, key: StringName, value: Variant)
 ## load_settings() finished (at startup, or when called again). Every value
 ## may have changed, so read the ones you use again.
 signal settings_reloaded
+
+# --- Saves (emitted by SaveService) ---
+
+## SaveService.save_slot() wrote the slot to disk.
+signal save_completed(slot: int)
+
+## SaveService.save_slot() could not write the slot; error is a Godot Error.
+signal save_failed(slot: int, error: int)
