@@ -2,7 +2,21 @@
 
 You and Nick are co-CEOs. You set direction, approve anything players see or feel, and merge to main. A Producer agent runs the AI team day to day and reports to both of you. Agents write code, data, docs and prompts. Humans judge fun, look and sound, because agents cannot playtest.
 
-&#91;embedded content: studio structure · 2 CEOs, 12 agents in 3 groups\]
+**Studio structure** (2 CEOs, 12 agents in 3 groups). A Producer agent runs the team; CEOs approve every visual and every merge.
+
+- **Co-CEOs: you and Nick.** Set direction, approve art and feel, playtest every Friday, merge to main, sign off milestones.
+- Three groups report to both CEOs:
+
+| Creative | Production | Engineering |
+| --- | --- | --- |
+| Art Director | **Producer** | **Lead Engineer** |
+| Technical Artist | Game Designer | Gameplay Programmer |
+| Audio Designer | QA | AI Programmer |
+| | | UI/UX Engineer |
+| | | Tools Engineer |
+| | | Release Manager |
+
+The Producer turns CEO goals into issues for all three groups; the Lead Engineer reviews code before a CEO merges it.
 
 **No fixed split between the two CEOs.** You and Nick share every area: art, feel, code, builds, money and legal. Either of you can approve work and merge to main; anything big (milestone scope, team names, store page, release) needs both of you.
 
