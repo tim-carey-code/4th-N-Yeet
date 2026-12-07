@@ -15,5 +15,5 @@ This is step 2 of "How work flows" in `docs/gdd/02-studio-setup-two-ceos-and-an-
    - **Balance change** (`balance`): data files and old to new values, why, how it is checked.
 3. Pick the owner from the roles in `.claude/agents/`. If a task spans roles, split it.
 4. Anything new that is not on the current phase's must-have list goes to the next phase. Do not change a milestone's scope or gate criteria: ask both CEOs.
-5. For feel notes, quote the CEO's note in the issue so the owner sees the original wording.
+5. For feel notes, quote the CEO's note in the issue so the owner sees the original wording. Don't turn feel notes into specific numbers: leave values to the Game Designer and the `balance-change` flow.
 6. List the issues you created (number, title, owner, size) in your report, plus any question for the CEOs.

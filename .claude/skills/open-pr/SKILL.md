@@ -7,12 +7,13 @@ description: Take a finished change from branch to pull request the studio way -
 
 Rules come from `AGENTS.md` and `.github/pull_request_template.md`. Follow them exactly.
 
-1. **One issue, one branch, one PR.** The branch is `feature/<short-name>`, `fix/<short-name>` or `asset/<short-name>`. If there is no issue yet, create one first (see the `plan-issues` skill) or ask the Producer.
+1. **One issue, one branch, one PR.** The branch is `feature/<short-name>`, `fix/<short-name>` or `asset/<short-name>`. If there is no issue yet, create one first (see the `plan-issues` skill) or ask the Producer. If your tool picks the branch name for you (Claude Code cloud sessions use `claude/...`), keep it and name the issue in the PR title and with `Closes #<issue>`.
 2. **Self-check against the Definition of done** before pushing:
    - Runs in the editor with no errors or warnings (run the `run-checks` skill).
    - Tests added or updated for any gameplay logic, in `tests/` mirroring `scripts/`.
    - No hard-coded numbers or team size: values live in `data/`, and it works for 7v7 and 11v11.
    - Player-facing text goes through the translation tables.
+   - Binaries are Git LFS pointers (`git lfs status`).
    - Any AI-generated asset has its prompt logged (`log-asset-prompt` skill).
    - Nothing from the "Never" list in `AGENTS.md` (Mixamo FBX or raw downloads, real NFL/EA names or likenesses, paid gameplay advantages, online multiplayer).
 3. **Fill the PR template** (`.github/pull_request_template.md`) with no section left blank:
