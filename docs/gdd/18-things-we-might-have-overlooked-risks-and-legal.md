@@ -35,7 +35,8 @@ The biggest gaps in the original brief are a tutorial, couch multiplayer, the 6 
 - **Company and co-founder agreement:** form an LLC; put in writing ownership split, IP assigned to the company, who decides what, vesting, and what happens if one of you leaves.
 - **Trademarks:** don't use "NFL", "NFL Street", "Blitz", real team names, logos or players anywhere in the game or its title. Don't copy EA's playbook names, diagrams, menus or the "Gamebreaker" name. Run trademark searches on the game title and all team names; consider registering the game title.
 - **AI tools:** use a paid Meshy plan for private ownership; read the current commercial terms of GPT and Gemini image generation; keep a log of prompts and outputs. In the US, purely AI-generated images may get weak copyright protection, so meaningful human edits (vector cleanup, repainting, rigging) also protect us.
-- **Mixamo:** fine inside the shipped game; never publish the raw files (private repo, no asset-pack mods containing them).
+- **Mixamo:** fine inside the shipped game; never publish the raw files (never commit them to our public repo; no asset-pack mods containing them).
+- **Public repo:** the GitHub repo is public (CEO decision, December 2026) under an "All rights reserved" notice (`LICENSE`). Anyone can see the code, design docs, AI art and prompt log. Never commit Mixamo or other files we may not redistribute, and run trademark searches before a title or team name is committed. Ask the lawyer whether the notice is enough, who it should name as owner once the company exists, and what the public AI art means for copyright. Who owns the IP, and whether to ever use an open license, waits for the co-founder agreement.
 - **Fonts, music, voice:** keep license files for every font (open-license fonts are fine), and written licenses for music and voice work.
 - **Steam AI disclosure:** list AI-generated player-facing content honestly in the content survey.
 

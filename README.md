@@ -1,6 +1,6 @@
 # 4th N Yeet
 
-A 3D arcade football game: NFL Street meets NFL Blitz. Single-player season mode, 7v7 with two fictional teams, built in Godot 4.7 for Windows, Linux and Steam Deck.
+A 3D arcade street football game: over-the-top moves, wall plays and big hits. Single-player season mode, 7v7 with two fictional teams, built in Godot 4.7 for Windows, Linux and Steam Deck.
 
 ## Start here
 - Design: [`docs/gdd/`](docs/gdd/README.md)
@@ -18,6 +18,9 @@ A 3D arcade football game: NFL Street meets NFL Blitz. Single-player season mode
 
 ## Working in the studio
 File work with the issue templates (feature, bug, asset request, balance change). Each PR follows the PR template and the rules in `AGENTS.md`. CI imports the project with Godot and runs the gdUnit4 tests on pull requests (docs-only PRs pass in seconds) and on demand. It does not run on push to `main` (see `CLAUDE.md`, "CI cost").
+
+## License
+All rights reserved; this repo is public to view, not to reuse. See [`LICENSE`](LICENSE). Third-party parts such as `addons/gdUnit4/` keep their own licenses.
 
 ## Status
 Pre-production. Next milestone: prototype (see the roadmap in `docs/gdd/17-roadmap-and-milestones.md`).
