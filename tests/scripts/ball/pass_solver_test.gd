@@ -218,3 +218,30 @@ func test_too_deep_lob_is_rejected_by_shipped_tuning() -> void:
 	# 85 m at 16 m/s is 5.3 s in the air, over the 5 s max_flight_time.
 	var t := _tuning()
 	assert_bool(PassSolver.throw_to(QB, Vector3(0, 1.5, 85), Vector3.ZERO, t, true).valid).is_false()
+
+
+func _assert_finite_lob_lands(from: Vector3, target: Vector3, min_apex: float) -> PassSolution:
+	var g := 9.8 * 1.15
+	var s := PassSolver.solve_lob(from, target, 16.0, g, min_apex)
+	assert_bool(s.valid).is_true()
+	assert_bool(s.velocity.is_finite() and is_finite(s.flight_time)).is_true()
+	var landed := PassSolver.position_at(from, s.velocity, g, s.flight_time)
+	assert_float(landed.distance_to(target)).is_less(TOLERANCE_M)
+	return s
+
+
+func test_lob_from_above_the_floor_is_finite() -> void:
+	# A thrower above the 4.5 m floor (a future wall throw) used to get NaN.
+	_assert_finite_lob_lands(Vector3(0, 6, 0), Vector3(0, 6.5, 1.5), 4.5)
+	_assert_finite_lob_lands(Vector3(0, 6, 0), Vector3(0, 1.5, 3), 4.5)
+
+
+func test_lob_with_zero_min_apex_is_finite() -> void:
+	_assert_finite_lob_lands(QB, Vector3(0, 2.5, 1.5), 0.0)
+	_assert_finite_lob_lands(QB, Vector3(0, 1.5, 12), 0.0)
+
+
+func test_close_target_above_the_floor_is_reachable() -> void:
+	var s := _assert_finite_lob_lands(QB, Vector3(0, 5, 2), 4.5)
+	# Caught at or after the peak (the target is the peak here, so allow rounding).
+	assert_float(s.velocity.y - 9.8 * 1.15 * s.flight_time).is_less_equal(0.001)

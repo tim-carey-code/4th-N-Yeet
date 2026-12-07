@@ -58,12 +58,14 @@ static func solve_lob(from: Vector3, to: Vector3, ground_speed: float, gravity: 
 	# vy > gravity * t means the ball would arrive still rising, before its apex,
 	# so the apex above is never reached: float it too.
 	if apex < min_apex_m or vy > gravity * t:
-		# Float it: launch fast enough upward to reach the floor, then land on the way down.
-		vy = sqrt(2.0 * gravity * (min_apex_m - from.y))
-		var under := vy * vy - 2.0 * gravity * h
-		if under < 0.0:
+		# Float it: peak at the floor, but never below the thrower or the target (so
+		# the sqrt can't go negative and the catch is always on the way down), then
+		# land on the way down.
+		var peak := maxf(min_apex_m, maxf(from.y, to.y))
+		vy = sqrt(2.0 * gravity * (peak - from.y))
+		t = (vy + sqrt(2.0 * gravity * (peak - to.y))) / gravity
+		if t <= 0.0:
 			return PassSolution.invalid(to)
-		t = (vy + sqrt(under)) / gravity
 
 	var dir := flat / d
 	var horizontal := d / t
