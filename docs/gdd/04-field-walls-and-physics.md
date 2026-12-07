@@ -1,6 +1,6 @@
 # Field, walls and physics
 
-The field is 80 yards between goal lines plus two 10-yard end zones, 40 yards wide, fully enclosed by walls. That is shorter and narrower than an NFL field (100 x 53.3 yards), which suits 7 players and keeps big plays frequent. All sizes live in an arena data file so 11v11 can use a wider field later.
+The field is 80 yards between goal lines plus two 10-yard end zones, 40 yards wide, fully enclosed by walls. That is shorter and narrower than a regulation pro field (100 x 53.3 yards), which suits 7 players and keeps big plays frequent. All sizes live in an arena data file so 11v11 can use a wider field later.
 
 **Field layout**
 

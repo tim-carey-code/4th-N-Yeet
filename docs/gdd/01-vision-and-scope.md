@@ -1,6 +1,6 @@
 # Vision and scope
 
-We are building a 3D arcade football game in Godot 4: NFL Street's walls, style moves and season mode, with NFL Blitz's speed, big hits and turbo. It is single-player only, ships on Windows, Linux and Steam Deck, and launches with 2 fictional teams playing 7v7.
+We are building a 3D arcade football game in Godot 4: arcade street football with walls, style moves and a season mode, plus fast play, big hits and turbo. It is single-player only, ships on Windows, Linux and Steam Deck, and launches with 2 fictional teams playing 7v7.
 
 **Elevator pitch:** Seven-on-seven street football in walled urban arenas. Run up the wall, catch off the wall, hurdle a linebacker, then lateral to a teammate before the hit lands.
 

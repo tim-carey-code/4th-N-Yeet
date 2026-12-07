@@ -1,6 +1,6 @@
 # Rules of the game
 
-Our rules follow NFL Street's spirit: 7v7, no penalties, no kicking game, fixed first-down lines painted on the field, and a 1-point run or 2-point pass after touchdowns. We add a game clock and a 40-second play clock, which Street did not have.
+Our rules follow the spirit of arcade street football: 7v7, no penalties, no kicking game, fixed first-down lines painted on the field, and a 1-point run or 2-point pass after touchdowns. We add a game clock and a 40-second play clock, which arcade street football often leaves out.
 
 **Core rules**
 
@@ -32,10 +32,10 @@ Our rules follow NFL Street's spirit: 7v7, no penalties, no kicking game, fixed 
 - **Game clock:** 4 quarters, 3:00 each by default (option: 2 to 5 minutes). The clock runs only during live play, plus a 5-second runoff after each play to keep games near 20 minutes. No runoff in the final 1:00 of each half.
 - **Timeouts:** 2 per team per half. A timeout cancels the runoff.
 - **Play clock:** 40 seconds, starting at the whistle. It covers play selection and the pre-snap phase. If it hits 0 during selection, the AI-suggested play is chosen. If it hits 0 at the line, the ball is snapped automatically. No delay-of-game penalty.
-- **Alternative game length (option):** "First to X" (21, 28 or 35 points), no game clock, like Street's score-target games.
+- **Alternative game length (option):** "First to X" (21, 28 or 35 points), no game clock, as a score-target game.
 
 **Overtime:** alternating possessions from the opponent 30, each followed by a conversion, until one team leads after equal possessions. No game clock in OT; play clock still applies.
 
 **Mercy rule (option, off by default):** game ends if a team leads by 35 or more after the 3rd quarter.
 
-**Yeet Meter (our take on Street's Gamebreaker; working name, the other option is The Sauce Pan):** style moves, big hits, wall plays and taunts fill a team meter. When full, the team can cash it in for one possession: +10% to speed, break-tackle and catch ratings, and one unstoppable move (offense) or a guaranteed strip attempt (defense). Taunting in the open field before the end zone can be punished: a taunting carrier is easier to strip.
+**Yeet Meter (our take on the arcade hype meter; working name, the other option is The Sauce Pan):** style moves, big hits, wall plays and taunts fill a team meter. When full, the team can cash it in for one possession: +10% to speed, break-tackle and catch ratings, and one unstoppable move (offense) or a guaranteed strip attempt (defense). Taunting in the open field before the end zone can be punished: a taunting carrier is easier to strip.

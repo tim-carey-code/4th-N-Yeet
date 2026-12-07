@@ -1,6 +1,6 @@
 # Play calling, audibles and playbooks
 
-We write our own 7v7 playbooks, inspired by NFL Street's feel but not copied from it. Football concepts like slants or four verticals belong to everyone; EA's play names, diagrams and playbook layouts do not. Each team gets a 14-play shared core book plus 4 signature plays, on both offense and defense.
+We write our own 7v7 playbooks, inspired by the feel of arcade street football but not copied from any existing game. Football concepts like slants or four verticals belong to everyone; another game's play names, diagrams and playbook layouts do not. Each team gets a 14-play shared core book plus 4 signature plays, on both offense and defense.
 
 **Play-call flow**
 
