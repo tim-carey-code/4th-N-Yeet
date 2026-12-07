@@ -9,4 +9,4 @@ func test_project_name_is_set() -> void:
 
 
 func test_physics_engine_is_jolt() -> void:
-	assert_str(ProjectSettings.get_setting("physics/3d/physics_engine")).is_equal("GodotPhysics3D")
+	assert_str(ProjectSettings.get_setting("physics/3d/physics_engine")).is_equal("Jolt Physics")
