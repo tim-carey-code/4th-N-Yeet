@@ -89,7 +89,6 @@ func test_set_value_changes_value_and_emits() -> void:
 	assert_bool(_settings.set_value(&"audio", &"music_volume", 0.5)).is_true()
 	assert_float(_settings.get_value(&"audio", &"music_volume")).is_equal(0.5)
 	assert_array(_changes).is_equal([[&"audio", &"music_volume", 0.5]])
-	assert_bool(_settings.has_unsaved_changes()).is_true()
 
 
 func test_setting_the_same_value_does_not_emit() -> void:
@@ -156,6 +155,49 @@ func test_load_replaces_out_of_range_values_with_defaults() -> void:
 	assert_int(reloaded.get_value(&"gameplay", &"quarter_minutes")).is_equal(3)
 	assert_str(reloaded.get_value(&"gameplay", &"difficulty")).is_equal("pro")
 	reloaded.free()
+
+
+func test_every_change_is_saved_without_calling_save() -> void:
+	_settings.set_value(&"audio", &"music_volume", 0.25)
+	assert_bool(_settings.has_unsaved_changes()).is_false()
+	var reloaded := _make_settings()
+	assert_float(reloaded.get_value(&"audio", &"music_volume")).is_equal(0.25)
+	reloaded.free()
+
+
+func test_quick_changes_in_the_tree_are_written_once_after_the_delay() -> void:
+	var node: Node = auto_free(GameSettingsScript.new())
+	node.events = _bus
+	node.defaults_path = DEFAULTS_FILE
+	node.settings_path = SETTINGS_FILE
+	node.save_delay = 0.2
+	add_child(node)
+	for v: float in [0.1, 0.2, 0.3]:
+		node.set_value(&"audio", &"music_volume", v)
+	# Nothing written yet: the slider is still moving.
+	assert_bool(FileAccess.file_exists(SETTINGS_FILE)).is_false()
+	assert_bool(node.has_unsaved_changes()).is_true()
+	await await_millis(400)
+	assert_bool(node.has_unsaved_changes()).is_false()
+	var file := ConfigFile.new()
+	assert_int(file.load(SETTINGS_FILE)).is_equal(OK)
+	assert_float(file.get_value("audio", "music_volume")).is_equal(0.3)
+
+
+func test_flush_writes_pending_changes_at_once() -> void:
+	var node: Node = auto_free(GameSettingsScript.new())
+	node.events = _bus
+	node.defaults_path = DEFAULTS_FILE
+	node.settings_path = SETTINGS_FILE
+	node.save_delay = 60.0
+	add_child(node)
+	node.set_value(&"audio", &"music_volume", 0.6)
+	assert_bool(FileAccess.file_exists(SETTINGS_FILE)).is_false()
+	node.flush()
+	assert_bool(node.has_unsaved_changes()).is_false()
+	var file := ConfigFile.new()
+	assert_int(file.load(SETTINGS_FILE)).is_equal(OK)
+	assert_float(file.get_value("audio", "music_volume")).is_equal(0.6)
 
 
 func test_values_survive_save_and_load() -> void:

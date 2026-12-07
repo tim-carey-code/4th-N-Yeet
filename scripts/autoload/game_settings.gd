@@ -6,6 +6,11 @@ extends Node
 ## in user:// (docs/gdd/12-pause-menu-and-options.md). Systems read options with
 ## get_value() and react to Events.setting_changed, so a change applies at once.
 ##
+## Every change is saved to disk on its own (CEO decision on PR #13). Changes
+## that come close together, like a slider being dragged, are written once,
+## save_delay seconds after the last one. Unsaved changes are also flushed on
+## quit; call flush() before a manual get_tree().quit() to be sure.
+##
 ## Only keys that have a default can be set. A value of the wrong type, or
 ## outside the limits in the defaults file, is rejected by set_value() and
 ## ignored when the file is loaded (the default is used instead), as are keys
@@ -22,11 +27,17 @@ const SETTINGS_PATH := "user://settings.cfg"
 const FILE_VERSION := 1
 const META_SECTION := "_meta"
 const EventsBus := preload("res://scripts/autoload/events.gd")
+## Seconds to wait after the last change before writing. Engine timing, not a
+## game rule, so it lives here rather than in data/.
+const SAVE_DELAY := 0.5
 
 var defaults_path: String = DEFAULTS_PATH
 var settings_path: String = SETTINGS_PATH
 ## The bus to emit on. Null means the Events autoload; tests pass their own.
 var events: EventsBus = null
+## 0 or less writes on every change. Outside the scene tree (tests that build
+## this node alone) changes are always written at once.
+var save_delay: float = SAVE_DELAY
 
 var _defaults: Dictionary = {}
 ## section -> { key -> limit rule }, see SettingsDefaults.limits.
@@ -34,6 +45,7 @@ var _limits: Dictionary = {}
 ## Player overrides only: section -> { key -> value }.
 var _values: Dictionary = {}
 var _dirty := false
+var _save_timer: Timer
 
 
 func _ready() -> void:
@@ -42,8 +54,15 @@ func _ready() -> void:
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_CLOSE_REQUEST or what == NOTIFICATION_PREDELETE:
-		if _dirty:
-			save_settings()
+		flush()
+
+
+## Writes pending changes now, if there are any.
+func flush() -> void:
+	if _save_timer != null:
+		_save_timer.stop()
+	if _dirty:
+		save_settings()
 
 
 ## Loads defaults and the player's saved file. Missing file means all defaults.
@@ -105,8 +124,8 @@ func get_default(section: StringName, key: StringName) -> Variant:
 
 
 ## Sets a value and emits Events.setting_changed if it changed. Returns false
-## for an unknown key, a value of the wrong type or one outside its limits. Call save_settings() when
-## the player leaves the options screen; unsaved changes are also saved on quit.
+## for an unknown key, a value of the wrong type or one outside its limits.
+## The change is saved to disk shortly after (see save_delay).
 func set_value(section: StringName, key: StringName, value: Variant) -> bool:
 	if not has_setting(section, key):
 		push_error("GameSettings: unknown setting %s/%s" % [section, key])
@@ -120,6 +139,7 @@ func set_value(section: StringName, key: StringName, value: Variant) -> bool:
 	if before != after:
 		_dirty = true
 		_bus().setting_changed.emit(section, key, after)
+		_schedule_save()
 	return true
 
 
@@ -161,6 +181,18 @@ func get_limits(section: StringName, key: StringName) -> Dictionary:
 	if _limits.has(section) and (_limits[section] as Dictionary).has(key):
 		return _limits[section][key]
 	return {}
+
+
+func _schedule_save() -> void:
+	if save_delay <= 0.0 or not is_inside_tree():
+		save_settings()
+		return
+	if _save_timer == null:
+		_save_timer = Timer.new()
+		_save_timer.one_shot = true
+		_save_timer.timeout.connect(flush)
+		add_child(_save_timer)
+	_save_timer.start(save_delay)
 
 
 func _bus() -> EventsBus:
