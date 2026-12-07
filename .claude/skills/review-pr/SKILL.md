@@ -22,7 +22,7 @@ The Lead Engineer reviews every code PR; the Art Director reviews anything visua
    - [ ] Visual assets: prompt logged in `art/prompts/`, budget met, no Mixamo FBX committed, style matches the art bible.
    - [ ] Binary assets are tracked by Git LFS (`.gitattributes` patterns). No `.fbx` and nothing from `assets/_raw/`.
    - [ ] Workflow changes follow CLAUDE.md "CI cost": PR and manual triggers only, `ubuntu-latest`, 10-minute timeout, and export builds only by hand or on a release tag.
-   - [ ] UI or performance changes: Steam Deck check at 1280x800, controller only.
+   - [ ] UI or performance changes: desktop Deck-readiness check at 1280x800 with the Steam Deck preset, text at least 9 px, controller-only pass noted. No claim of a real Deck test.
    - [ ] Nothing on the "Never" list.
 3. Flag, do not decide, anything that needs a human: changes to autoloads, the match state machine or the Godot version, rule changes without a decision record, and every approval gate in GDD page 02.
 4. Write the review as: **Verdict** (approve / request changes), **Must fix** (numbered, with file:line), **Nice to have**, **Needs a CEO**.

@@ -13,7 +13,7 @@ This is 4th N Yeet, a 3D arcade football game in Godot 4.7 (GDScript). Read `doc
 - One issue, one branch, one PR. Branch names: `feature/<issue#>-<short-name>`, `fix/<issue#>-<short-name>`, `asset/<issue#>-<short-name>`. If your tool picks the branch name (Claude Code cloud sessions use `claude/...`), keep it and name the branch in your claim comment.
 - Every PR needs: what changed, how it was tested, and a short demo (GIF or test output) if it touches gameplay or UI.
 - Tests are required for gameplay logic. Use gdUnit4 (vendored in `addons/gdUnit4/`; CI runs only gdUnit4); headless AI-vs-AI runs for AI changes.
-- Rules, balance and teams live in `data/` as `.tres` or JSON. Do not hard-code numbers in scripts.
+- Rules, balance and teams live in `data/` as Godot `.tres` resources (`docs/decisions/0009-game-data-as-tres.md`). Save games stay JSON in `user://`. Do not hard-code numbers in scripts.
 - No hard-coded team size. Everything must work for 7v7 and the future 11v11 (see `docs/gdd/04-field-walls-and-physics.md`).
 - Player-facing text goes through the translation tables, never hard-coded in scenes.
 - Keep every player-facing AI-generated asset's prompt and chosen output in `art/prompts/` with date and tool (needed for the Steam AI disclosure).
@@ -38,22 +38,23 @@ Some files are touched by every system. Two agents editing them at once means me
 - Translation tables: one file per area (for example `menus`, `hud`, `announcer`), not one file for the whole game.
 
 ## Who owns which path
-The owner writes and edits these paths; other roles ask the owner or open an issue for them. Paths marked **TBD** have no owner yet and wait for a CEO decision; until then, ask before editing them.
+The owner writes and edits these paths; other roles ask the owner or open an issue for them. Every path has exactly one owner.
 
 | Path | Owner role |
 | --- | --- |
-| `scripts/player/`, `scripts/ball/` | gameplay-programmer |
+| `scripts/player/`, `scripts/ball/`, `scripts/franchise/` | gameplay-programmer |
 | `scripts/ai/`, `data/difficulty/` | ai-programmer |
-| `data/plays/` | game-designer |
-| `scenes/menus/`, `scenes/match/` (UI scenes) | ui-ux-engineer |
+| `data/plays/`, `data/formations/`, `data/teams/`, `data/players/`, `data/cosmetics/` | game-designer |
+| `scenes/menus/`, `scenes/match/hud/` (HUD, Scoreboard, PlayCall) | ui-ux-engineer |
+| `scenes/match/` (except `hud/`: `Match.tscn`, Field) | gameplay-programmer |
 | `addons/` (except vendored `addons/gdUnit4/`), `.github/workflows/` | tools-engineer |
 | `assets/characters/`, `assets/animations/`, `assets/arenas/` | technical-artist |
+| `assets/ui/` | ui-ux-engineer (the Art Director reviews logos and art) |
 | `assets/audio/` | audio-designer |
 | `art/` | art-director |
-| `docs/decisions/`, `project.godot`, autoloads | lead-engineer (agents propose, CEOs accept) |
+| `scripts/match/`, `docs/decisions/`, `project.godot`, autoloads | lead-engineer (decision records: agents propose, CEOs accept) |
 | `docs/gdd/` | game-designer (rule pages need a decision record first) |
 | `tests/` | whoever wrote the code it tests; QA owns test plans and sim tests |
-| `scripts/match/`, `scripts/franchise/`, `data/teams/`, `data/players/`, `data/formations/`, `data/cosmetics/`, `assets/ui/`, gameplay scenes in `scenes/match/` | **TBD** |
 
 ## Ask a CEO first
 Beyond your role file's "Must ask a human before" list, every agent stops and asks before it:
@@ -73,7 +74,8 @@ Beyond your role file's "Must ask a human before" list, every agent stops and as
 ## Definition of done
 - Code runs in the editor with no errors or warnings.
 - Tests pass locally and in CI.
-- Steam Deck check for UI or performance changes (1280x800, controller only).
+- Deck-readiness check for UI or performance changes, on a desktop: run at 1280x800 (16:10) with the Steam Deck video preset, play it controller only, and check the smallest text is at least 9 px tall (`docs/gdd/15-platforms-and-release.md`). Use the native Linux build, and also the Windows build under Proton once export builds exist. Agents check layout and text size with screenshots at 1280x800; a CEO does the controller-only pass.
+- This is **not** a real Steam Deck test. Nobody on the team has a Deck yet, so Deck performance and the Verified checklist stay unverified until one is available. Never tick or claim a Deck test.
 - A CEO has reviewed and merged.
 
 ## Role files

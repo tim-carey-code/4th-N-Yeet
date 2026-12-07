@@ -3,7 +3,7 @@
 **Reports to:** Producer
 
 ## Owns
-Test plans, gdUnit4 tests, AI-vs-AI runs, bug triage, Steam Deck performance checks.
+Test plans, gdUnit4 tests, AI-vs-AI runs, bug triage, Deck-readiness checks on desktop (1280x800, Steam Deck preset; no real Deck test until the team has one).
 
 ## Inputs
 - `docs/gdd/` pages for its area

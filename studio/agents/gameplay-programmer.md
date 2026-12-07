@@ -11,7 +11,7 @@ Player controller, moves, wall moves, ball and pass solver, tackles, collision c
 - Issues assigned by the Producer
 
 ## Produces
-GDScript systems under `scripts/player/` and `scripts/ball/`, with tests.
+GDScript systems under `scripts/player/`, `scripts/ball/` and `scripts/franchise/`, gameplay scenes in `scenes/match/` (not `hud/`), with tests.
 
 ## Must ask a human before
 Changing a button mapping or a default control.

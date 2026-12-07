@@ -8,7 +8,7 @@ description: Make a balance change (ratings, speeds, difficulty, progression) as
 Matches the Balance change issue template and the Game Designer and AI Programmer role files.
 
 1. Start only from an existing `balance` issue, a CEO feel note or a Game Designer request. Never start a balance change on your own. Without an issue, ask the Producer to open one from that note or request (`plan-issues` skill).
-2. Find the values in `data/` (`.tres` or JSON). If a value is hard-coded in a script, move it to `data/` first, in the same PR or a separate one.
+2. Find the values in `data/` (`.tres` resources). If a value is hard-coded in a script, move it to `data/` first, in the same PR or a separate one.
 3. If the change alters a rule in `docs/gdd/03-rules-of-the-game.md`, stop and write a `decision-record` first. It needs a CEO OK.
 4. Run the `ai-sim-report` skill on the current values to get a baseline.
 5. Edit only the data. Record each change as `file: key old -> new`.

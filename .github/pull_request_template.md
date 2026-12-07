@@ -14,5 +14,5 @@ Closes #
 - [ ] No hard-coded numbers or team size; data lives in `data/`
 - [ ] Player-facing text goes through translation tables
 - [ ] AI-generated assets have their prompt logged in `art/prompts/`
-- [ ] Steam Deck check (1280x800, controller only) for UI or performance changes
+- [ ] Deck-readiness check on desktop for UI or performance changes (1280x800, Steam Deck preset, controller only, text at least 9 px). Not a real Deck test
 - [ ] Needs a CEO decision? Say what, below.
