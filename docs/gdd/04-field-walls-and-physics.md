@@ -35,11 +35,14 @@ The field is 80 yards between goal lines plus two 10-yard end zones, 40 yards wi
 | Top speed, no turbo | 8.0 m/s | 6.5 to 9.0 m/s |
 | Turbo multiplier | 1.2x | Fixed |
 | Time to top speed | 1.2 s | 0.8 to 1.8 s |
-| Lob pass speed | 16 m/s | 13 to 19 m/s |
+| Lob pass speed (downfield) | 16 m/s | 13 to 19 m/s |
+| Lob minimum apex | 4.5 m | Fixed |
 | Bullet pass speed | 24 m/s | 19 to 28 m/s |
 | Gravity on the ball | 1.15x real | Tune for snappier arcs |
 | Standing jump reach (hands) | 2.6 m | Height + jumping rating |
 | Wall jump extra height | +1.2 m | Fixed, + jumping rating |
 | Hit-stop on big hit | 80 ms | Option slider 0 to 120 ms |
+
+Lob speed is how fast the ball travels downfield, not how fast it leaves the hand; short lobs are floated up to the minimum apex so they clear defenders. Bullet speed is the launch speed. See `docs/decisions/0010-lob-speed-is-downfield-speed.md`.
 
 **Juice that makes physics feel good:** hit-stop frames, camera shake, rumble, dust and turf particles, slow-mo on wall catches and big hits (option), and crowd reaction spikes.
