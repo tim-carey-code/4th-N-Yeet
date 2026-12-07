@@ -50,9 +50,9 @@ The owner writes and edits these paths; other roles ask the owner or open an iss
 | `addons/` (except vendored `addons/gdUnit4/`), `.github/workflows/` | tools-engineer |
 | `assets/characters/`, `assets/animations/`, `assets/arenas/` | technical-artist |
 | `assets/ui/` | ui-ux-engineer (the Art Director reviews logos and art) |
-| `assets/audio/` | audio-designer |
+| `assets/audio/`, `data/audio/` | audio-designer |
 | `art/` | art-director |
-| `scripts/match/`, `docs/decisions/`, `project.godot`, autoloads | lead-engineer (decision records: agents propose, CEOs accept) |
+| `scripts/match/`, `scripts/audio/`, `docs/decisions/`, `project.godot`, autoloads | lead-engineer (decision records: agents propose, CEOs accept) |
 | `docs/gdd/` | game-designer (rule pages need a decision record first) |
 | `tests/` | whoever wrote the code it tests; QA owns test plans and sim tests |
 
