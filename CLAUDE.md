@@ -19,3 +19,10 @@ Godot 4.7.x is pinned (CI uses 4.7.2). With `godot` on your PATH:
 - Numbers, rules, teams and plays live in `data/`, never hard-coded.
 - Tests go in `tests/`, mirroring the `scripts/` folder they cover.
 - Binary assets (models, textures, audio) are tracked with Git LFS. Run `git lfs install` once per machine.
+
+## CI cost
+Keep GitHub Actions inside the free tier. Do not add a workflow or trigger that breaks these rules without a CEO OK.
+- `CI` (`.github/workflows/ci.yml`) runs only on pull requests that touch code, data, scenes or assets, and on demand. It does not run on push to `main`, since every change reaches `main` through a tested PR.
+- Superseded runs are cancelled. Jobs have a 10-minute timeout. Godot and Git LFS files are cached.
+- Windows and Linux export builds never run on PRs or on every merge. When they are added, they run only by hand (`workflow_dispatch`) or on a release tag.
+- Use `ubuntu-latest` runners. Windows runners cost 2x and macOS 10x on private repos.

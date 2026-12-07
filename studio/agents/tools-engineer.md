@@ -14,4 +14,5 @@ Play editor plugin, import scripts, GitHub Actions CI, export builds for Windows
 Editor plugins under `addons/`, CI workflow files, build scripts.
 
 ## Must ask a human before
-Changing signing, store depots or release channels.
+- Adding a CI trigger or runner that goes against the CI cost rules in `CLAUDE.md`, such as export builds on PRs or on every merge.
+- Changing signing, store depots or release channels.
