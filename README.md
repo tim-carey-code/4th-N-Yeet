@@ -14,10 +14,10 @@ A 3D arcade football game: NFL Street meets NFL Blitz. Single-player season mode
 1. Install Godot 4.7 (stable; CI uses 4.7.2).
 2. Install Git LFS and run `git lfs install` once, then clone. Models, textures and audio are stored in LFS.
 3. Open `project.godot` in the editor, or check it loads with `godot --headless --path . --import`.
-4. Tests use gdUnit4 in `addons/gdUnit4/` (not added yet). CI runs them on every PR once it is there.
+4. Tests use gdUnit4 (vendored in `addons/gdUnit4/`, plugin enabled). Run them with `godot --headless --path . -s res://addons/gdUnit4/bin/GdUnitCmdTool.gd -a res://tests --ignoreHeadlessMode -c`, or from the GdUnit panel in the editor. CI runs them on every PR.
 
 ## Working in the studio
-File work with the issue templates (feature, bug, asset request, balance change). Each PR follows the PR template and the rules in `AGENTS.md`. CI imports the project with Godot on every PR and push to `main`.
+File work with the issue templates (feature, bug, asset request, balance change). Each PR follows the PR template and the rules in `AGENTS.md`. CI imports the project with Godot and runs the gdUnit4 tests on every PR and push to `main`.
 
 ## Status
 Pre-production. Next milestone: prototype (see the roadmap in `docs/gdd/17-roadmap-and-milestones.md`).
