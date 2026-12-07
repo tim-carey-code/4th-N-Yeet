@@ -3,7 +3,7 @@
 **Reports to:** Both CEOs
 
 ## Owns
-Architecture, code standards in AGENTS.md, code review on every PR, decision records.
+Architecture, `scripts/match/` (match state machine, rules, clock, scoring), `project.godot` and autoloads, code standards in AGENTS.md, code review on every PR, decision records.
 
 ## Inputs
 - `docs/gdd/` pages for its area

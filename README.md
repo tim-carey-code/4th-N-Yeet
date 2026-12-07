@@ -17,7 +17,7 @@ A 3D arcade football game: NFL Street meets NFL Blitz. Single-player season mode
 4. Tests use gdUnit4 (vendored in `addons/gdUnit4/`, plugin enabled). Run them with `godot --headless --path . -s res://addons/gdUnit4/bin/GdUnitCmdTool.gd -a res://tests --ignoreHeadlessMode -c`, or from the GdUnit panel in the editor. CI runs them on every PR.
 
 ## Working in the studio
-File work with the issue templates (feature, bug, asset request, balance change). Each PR follows the PR template and the rules in `AGENTS.md`. CI imports the project with Godot and runs the gdUnit4 tests on every PR and push to `main`.
+File work with the issue templates (feature, bug, asset request, balance change). Each PR follows the PR template and the rules in `AGENTS.md`. CI imports the project with Godot and runs the gdUnit4 tests on pull requests (docs-only PRs pass in seconds) and on demand. It does not run on push to `main` (see `CLAUDE.md`, "CI cost").
 
 ## Status
 Pre-production. Next milestone: prototype (see the roadmap in `docs/gdd/17-roadmap-and-milestones.md`).

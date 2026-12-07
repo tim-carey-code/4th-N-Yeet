@@ -5,6 +5,9 @@ Read [`AGENTS.md`](AGENTS.md) first. It holds the rules for every agent and huma
 ## Studio agents
 Each studio role is a Claude Code subagent in `.claude/agents/` (producer, game-designer, lead-engineer, gameplay-programmer, ai-programmer, ui-ux-engineer, tools-engineer, art-director, technical-artist, audio-designer, qa, release-manager). Each one reads its role file in `studio/agents/` before working. Hand a task to the role that owns it.
 
+## Guardrails
+`.claude/settings.json` denies pushes to `main`, force-pushes and PR merges for every Claude Code session in this repo. It is a backstop for the rules in `AGENTS.md`, not a replacement for the `main` branch ruleset on GitHub.
+
 ## Skills
 Recurring studio workflows are Claude Code skills in `.claude/skills/`, each in its own folder with a `SKILL.md`. Any role can use them:
 
@@ -35,7 +38,8 @@ Godot 4.7.x is pinned (CI uses 4.7.2). With `godot` on your PATH:
 
 ## CI cost
 Keep GitHub Actions inside the free tier. Do not add a workflow or trigger that breaks these rules without a CEO OK.
-- `CI` (`.github/workflows/ci.yml`) runs only on pull requests that touch code, data, scenes or assets, and on demand. It does not run on push to `main`, since every change reaches `main` through a tested PR.
+- `CI` (`.github/workflows/ci.yml`) runs on pull requests and on demand. It does not run on push to `main`, since every change reaches `main` through a tested PR.
+- Its "Import and test" check reports on every PR so it can be a required check. A PR that only touches docs, design notes or prompts passes in seconds: a first step lists the changed files and skips the Godot, LFS and test steps. Do not add `paths-ignore` back, or docs-only PRs will wait forever for the required check.
 - Superseded runs are cancelled. Jobs have a 10-minute timeout. Godot and Git LFS files are cached.
 - Windows and Linux export builds never run on PRs or on every merge. When they are added, they run only by hand (`workflow_dispatch`) or on a release tag.
 - Use `ubuntu-latest` runners. Windows runners cost 2x and macOS 10x on private repos.

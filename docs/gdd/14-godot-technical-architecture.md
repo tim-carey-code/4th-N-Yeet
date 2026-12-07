@@ -14,9 +14,9 @@ We build on the current stable Godot 4 release (4.7.x as of December 2026), pinn
 | Saves | JSON in `user://`, versioned, with migrations | Survives updates |
 | Input | Godot InputMap + per-device player slots | Rebinding now, couch co-op later |
 | Steam | GodotSteam (GDExtension): achievements, cloud saves, on-screen keyboard, Steam Input | Standard for Godot on Steam |
-| Tests | gdUnit4 (or GUT) + headless AI-vs-AI simulations | Agents can verify their own work |
+| Tests | gdUnit4 + headless AI-vs-AI simulations | Agents can verify their own work |
 | Version control | Git + Git LFS for models, textures, audio; private GitHub repo | Large binaries; Mixamo terms |
-| CI | GitHub Actions: run tests, export Windows and Linux builds on every merge to main | Always have a playable build |
+| CI | GitHub Actions: import and run tests on pull requests; export Windows and Linux builds only by hand or on a release tag (see `CLAUDE.md`, "CI cost") | Stay inside the free tier and still get a playable build on demand |
 
 **Project layout**
 

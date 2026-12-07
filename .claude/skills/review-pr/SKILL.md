@@ -10,6 +10,8 @@ The Lead Engineer reviews every code PR; the Art Director reviews anything visua
 1. Read the linked issue, its acceptance criteria and the GDD page it cites. Read any `docs/decisions/` record it touches.
 2. Check the diff against `AGENTS.md`:
    - [ ] Branch name and one-issue scope are right.
+   - [ ] The PR only changes paths its role owns (`AGENTS.md`, "Who owns which path"), and follows "Shared files": `project.godot` and autoloads in their own PR, no edits to another role's `.tscn`, no binary another open PR also changes.
+   - [ ] No edits to the rules files (`AGENTS.md`, `CLAUDE.md`, `studio/`, `.claude/`, `.github/`) without a CEO asking for them.
    - [ ] Every acceptance criterion is met, or the gap is named.
    - [ ] Numbers, rules, teams and plays live in `data/`; no hard-coded team size (7v7 and 11v11 both work).
    - [ ] GDScript is statically typed where possible; `snake_case` files and functions, `PascalCase` classes and scenes.
@@ -19,8 +21,8 @@ The Lead Engineer reviews every code PR; the Art Director reviews anything visua
    - [ ] Player-facing text goes through translation tables.
    - [ ] Visual assets: prompt logged in `art/prompts/`, budget met, no Mixamo FBX committed, style matches the art bible.
    - [ ] Binary assets are tracked by Git LFS (`.gitattributes` patterns). No `.fbx` and nothing from `assets/_raw/`.
-   - [ ] Workflow changes follow CLAUDE.md "CI cost": PR and manual triggers only, `ubuntu-latest`, 10-minute timeout, and export builds only by hand or on a release tag.
-   - [ ] UI or performance changes: Steam Deck check at 1280x800, controller only.
+   - [ ] Workflow changes follow CLAUDE.md "CI cost": PR and manual triggers only, no `paths-ignore` (docs-only PRs skip inside the job), `ubuntu-latest`, 10-minute timeout, and export builds only by hand or on a release tag.
+   - [ ] UI or performance changes: desktop Deck-readiness check at 1280x800 with the Steam Deck preset, text at least 9 px, controller-only pass noted. No claim of a real Deck test.
    - [ ] Nothing on the "Never" list.
 3. Flag, do not decide, anything that needs a human: changes to autoloads, the match state machine or the Godot version, rule changes without a decision record, and every approval gate in GDD page 02.
 4. Write the review as: **Verdict** (approve / request changes), **Must fix** (numbered, with file:line), **Nice to have**, **Needs a CEO**.
