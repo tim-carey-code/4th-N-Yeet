@@ -50,7 +50,20 @@ We build on the current stable Godot 4 release (4.7.x as of December 2026), pinn
 
 **Match state machine:** PlayCall, PreSnap (audibles, shifts), Live, Whistle (spot the ball, check first-down lines, check score), then either Conversion, Turnover or the next PlayCall; Quarter/Half/Game end and Overtime hang off Whistle. Rules, clock, camera, HUD, AI and audio all react to its signals instead of calling each other.
 
-&#91;embedded content: match flow · 4 phases, 3 outcomes\]
+**Match flow** (4 phases, 3 outcomes). Every play loops back to the 40-second play call.
+
+1. **Play call (40 s)**
+2. **Pre-snap, audibles**
+3. **Live play**
+4. **Whistle**, then "What happened?" picks one of three outcomes:
+
+| Outcome | What happens | Next |
+| --- | --- | --- |
+| Normal play | Spot ball, check lines | Back to Play call |
+| Turnover | Ball flips at the spot | Back to Play call |
+| Touchdown | Try, then restart at own 10 | Back to Play call |
+
+Quarter, half, game and overtime ends are checked at the whistle before the next play call.
 
 **Built for 11v11 from day one:** team size, roster size, field size, formation slots and receiver button count all come from data. No code assumes 7.
 
