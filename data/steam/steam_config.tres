@@ -1,0 +1,11 @@
+[gd_resource type="Resource" script_class="SteamConfig" format=3]
+
+[ext_resource type="Script" path="res://scripts/steam/steam_config.gd" id="1_cfg"]
+
+[resource]
+script = ExtResource("1_cfg")
+singleton_name = &"Steam"
+reconnect_seconds = 0.0
+keyboard_line_mode = 0
+keyboard_input_mode = 0
+keyboard_max_characters = 32

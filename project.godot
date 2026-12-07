@@ -15,6 +15,7 @@ GameSettings="*res://scripts/autoload/game_settings.gd"
 SaveService="*res://scripts/autoload/save_service.gd"
 InputService="*res://scripts/autoload/input_service.gd"
 AudioService="*res://scripts/autoload/audio_service.gd"
+SteamService="*res://scripts/autoload/steam_service.gd"
 
 [rendering]
 
