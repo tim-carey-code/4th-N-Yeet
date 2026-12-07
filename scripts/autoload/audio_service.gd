@@ -73,7 +73,9 @@ func _process(delta: float) -> void:
 		set_process(false)
 
 
-## Adds any of the six buses the layout lacks. Safe to call again.
+## Adds any of the six buses the layout lacks. Safe to call again. A bus that
+## already exists is left as it is (its order and send are not enforced), so a
+## future bus layout file takes over.
 func ensure_buses() -> void:
 	for bus_name: StringName in BUS_SETTINGS:
 		if AudioServer.get_bus_index(bus_name) != -1:
@@ -146,6 +148,10 @@ func get_bus_volume_db(bus_name: StringName) -> float:
 
 
 func _play_next() -> void:
+	# A listener of announcer_line_finished may have queued a line, which
+	# already started the next one; don't start another over it.
+	if _playing:
+		return
 	if _queue.is_empty():
 		_playing = false
 		_set_duck_target(0.0)
@@ -213,6 +219,10 @@ func _load_tuning() -> void:
 	if _tuning == null:
 		push_error("AudioService: missing or invalid tuning at %s, using built-in values" % tuning_path)
 		_tuning = AudioTuning.new()
+	if _tuning.duck_db > 0.0 or _tuning.max_queued_lines < 1:
+		push_error("AudioService: tuning at %s has a positive duck_db or max_queued_lines below 1, clamped" % tuning_path)
+		_tuning.duck_db = minf(_tuning.duck_db, 0.0)
+		_tuning.max_queued_lines = maxi(_tuning.max_queued_lines, 1)
 
 
 func _bus() -> EventsBus:

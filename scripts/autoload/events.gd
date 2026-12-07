@@ -33,5 +33,5 @@ signal save_failed(slot: int, error: int)
 signal announcer_line_started(line_id: StringName)
 
 ## An announcer line ended or was skipped. Fires before the next queued line
-## starts, and once more lines are done the music is coming back up.
+## starts. The music fades back up once the queue is empty.
 signal announcer_line_finished(line_id: StringName)

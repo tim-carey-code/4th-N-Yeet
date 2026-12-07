@@ -1,7 +1,9 @@
 # Tests for the AudioService autoload (scripts/autoload/audio_service.gd).
 # Each test builds its own AudioService, GameSettings and Events bus, so the
 # real autoloads are untouched. The buses are global in AudioServer, so
-# the volumes are reset after each test.
+# the volumes are reset after each test. Tests call _on_player_finished() and
+# _process() directly, so the real AudioStreamPlayer.finished signal and real
+# playback are not exercised (not reliable in headless CI).
 extends GdUnitTestSuite
 
 const AudioServiceScript := preload("res://scripts/autoload/audio_service.gd")
@@ -9,6 +11,7 @@ const GameSettingsScript := preload("res://scripts/autoload/game_settings.gd")
 const EventsScript := preload("res://scripts/autoload/events.gd")
 const SETTINGS_FILE := "user://test_audio_settings.cfg"
 const TUNING_FILE := "user://test_audio_tuning.tres"
+const BAD_TUNING_FILE := "user://test_audio_tuning_bad.tres"
 
 var _audio: Node
 var _settings: Node
@@ -91,13 +94,12 @@ func test_zero_volume_is_silent() -> void:
 
 func test_reload_applies_saved_volumes() -> void:
 	_settings.set_value(&"audio", &"ui_volume", 0.25)
-	_settings.set_value(&"audio", &"ui_volume", 1.0)
-	_settings.set_value(&"audio", &"ui_volume", 0.25)
-	_settings.save_settings()
+	assert_float(_audio.get_bus_volume_db(&"UI")).is_equal_approx(-12.0412, 0.001)
 	_settings.reset_all()
 	assert_float(_audio.get_bus_volume_db(&"UI")).is_equal_approx(0.0, 0.001)
-	_settings.set_value(&"audio", &"ui_volume", 0.25)
-	_settings.save_settings()
+	var file := ConfigFile.new()
+	file.set_value("audio", "ui_volume", 0.25)
+	file.save(SETTINGS_FILE)
 	_settings.load_settings()
 	assert_float(_audio.get_bus_volume_db(&"UI")).is_equal_approx(-12.0412, 0.001)
 
@@ -158,6 +160,30 @@ func test_full_queue_drops_new_lines() -> void:
 		assert_bool(_audio.queue_announcer_line(_stream(), &"q")).is_true()
 	assert_bool(_audio.queue_announcer_line(_stream(), &"extra")).is_false()
 	assert_int(_audio.get_queued_line_count()).is_equal(3)
+
+
+func test_line_queued_from_finished_handler_plays_once() -> void:
+	_bus.announcer_line_finished.connect(func(id: StringName) -> void:
+		if id == &"a":
+			_audio.queue_announcer_line(_stream(), &"c"))
+	_audio.queue_announcer_line(_stream(), &"a")
+	_audio.queue_announcer_line(_stream(), &"b")
+	_audio._on_player_finished()
+	assert_array(_events).is_equal(["start:a", "end:a", "start:b"])
+	_audio._on_player_finished()
+	assert_array(_events).is_equal(["start:a", "end:a", "start:b", "end:b", "start:c"])
+	assert_int(_audio.get_queued_line_count()).is_equal(0)
+
+
+func test_bad_tuning_is_clamped() -> void:
+	var tuning := AudioTuning.new()
+	tuning.duck_db = 6.0
+	tuning.max_queued_lines = 0
+	ResourceSaver.save(tuning, BAD_TUNING_FILE)
+	_audio.tuning_path = BAD_TUNING_FILE
+	_audio._load_tuning()
+	assert_bool(_audio.queue_announcer_line(_stream(), &"a")).is_true()
+	assert_float(_audio.get_bus_volume_db(&"Music")).is_equal_approx(0.0, 0.001)
 
 
 func test_null_stream_is_refused() -> void:
