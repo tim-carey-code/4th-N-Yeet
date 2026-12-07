@@ -83,3 +83,34 @@ func test_validate_catches_button_on_ineligible_player() -> void:
 func test_validate_catches_empty_formation() -> void:
 	var f := FormationFixtures.formation("Empty", Formation.Side.OFFENSE, [])
 	assert_array(Array(f.validate())).is_not_empty()
+
+
+func test_validate_checks_expected_slot_count() -> void:
+	assert_array(Array(FormationFixtures.gun_spread_7().validate(7))).is_empty()
+	assert_array(Array(FormationFixtures.gun_spread_7().validate(11))).is_not_empty()
+
+
+func test_validate_catches_offense_past_the_line() -> void:
+	var f := FormationFixtures.gun_spread_7()
+	f.slot_for(&"WR1").offset_yd = Vector2(-15, -1)
+	assert_array(Array(f.validate())).is_not_empty()
+
+
+func test_validate_catches_two_players_on_one_spot() -> void:
+	var f := FormationFixtures.gun_spread_7()
+	f.slot_for(&"HB").offset_yd = Vector2(0, 5)
+	assert_array(Array(f.validate())).is_not_empty()
+
+
+func test_validate_catches_eligible_defender() -> void:
+	var f := FormationFixtures.cover_7()
+	f.slot_for(&"S").eligible_receiver = true
+	assert_array(Array(f.validate())).is_not_empty()
+
+
+func test_null_slot_is_reported_not_crashed() -> void:
+	var f := FormationFixtures.gun_spread_7()
+	f.slots[3] = null
+	assert_array(Array(f.validate())).is_not_empty()
+	assert_object(f.slot_for(&"WR2")).is_not_null()
+	assert_int(f.mirrored().slot_count()).is_equal(6)

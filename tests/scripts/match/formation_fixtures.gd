@@ -61,7 +61,8 @@ static func assignment(role: StringName, kind: PlayAssignment.Kind, points: Pack
 	return a
 
 
-## A valid quick pass for gun_spread_7: slants plus a flat.
+## A valid quick pass for gun_spread_7: slants plus a flat. Waypoints use the
+## GDD 06 convention: relative to the player's start, x toward the middle, y downfield.
 static func slant_flat() -> Play:
 	var p := Play.new()
 	p.display_name = "Test Slant Flat"
@@ -70,11 +71,11 @@ static func slant_flat() -> Play:
 	var list: Array[PlayAssignment] = [
 		assignment(&"C", PlayAssignment.Kind.BLOCK),
 		assignment(&"G", PlayAssignment.Kind.BLOCK),
-		assignment(&"QB", PlayAssignment.Kind.QB_DROP, PackedVector2Array([Vector2(0, 7)])),
-		assignment(&"HB", PlayAssignment.Kind.ROUTE, PackedVector2Array([Vector2(6, 4), Vector2(12, 2)])),
-		assignment(&"WR1", PlayAssignment.Kind.ROUTE, PackedVector2Array([Vector2(-15, -3), Vector2(-9, -8)])),
-		assignment(&"SL", PlayAssignment.Kind.ROUTE, PackedVector2Array([Vector2(-14, -1)])),
-		assignment(&"WR2", PlayAssignment.Kind.ROUTE, PackedVector2Array([Vector2(15, -3), Vector2(9, -8)])),
+		assignment(&"QB", PlayAssignment.Kind.QB_DROP, PackedVector2Array([Vector2(0, -3)])),
+		assignment(&"HB", PlayAssignment.Kind.ROUTE, PackedVector2Array([Vector2(-6, 2)])),
+		assignment(&"WR1", PlayAssignment.Kind.ROUTE, PackedVector2Array([Vector2(0, 3), Vector2(4, 8)])),
+		assignment(&"SL", PlayAssignment.Kind.ROUTE, PackedVector2Array([Vector2(-2, 2), Vector2(-8, 3)])),
+		assignment(&"WR2", PlayAssignment.Kind.ROUTE, PackedVector2Array([Vector2(0, 3), Vector2(4, 8)])),
 	]
 	p.assignments = list
 	var reads: Array[StringName] = [&"WR1", &"SL", &"WR2", &"HB"]

@@ -1,6 +1,6 @@
 # A called play: a formation plus every player's assignment
 # (docs/gdd/06-play-calling-audibles-and-playbooks.md). The plays themselves are
-# data in data/plays/; this class only checks and flips them.
+# data in data/plays/; this class only checks, converts and flips them.
 class_name Play
 extends Resource
 
@@ -8,12 +8,15 @@ enum Category { RUN, SHORT, DEEP, TRICK, MAN, ZONE, BLITZ, SPECIAL }
 
 const OFFENSE_CATEGORIES: Array[Play.Category] = [Play.Category.RUN, Play.Category.SHORT, Play.Category.DEEP, Play.Category.TRICK]
 const DEFENSE_CATEGORIES: Array[Play.Category] = [Play.Category.MAN, Play.Category.ZONE, Play.Category.BLITZ, Play.Category.SPECIAL]
+## Pass plays the QB must have someone to read on.
+const PASS_CATEGORIES: Array[Play.Category] = [Play.Category.SHORT, Play.Category.DEEP]
 
 @export var display_name: String = ""
 @export var category: Play.Category = Play.Category.RUN
 @export var formation: Formation
 @export var assignments: Array[PlayAssignment] = []
-## Order the QB reads receivers in (offense only). Roles must be eligible receivers.
+## Order the QB reads receivers in (offense only). Each role must be an eligible
+## receiver running a route, listed once.
 @export var read_order: Array[StringName] = []
 
 
@@ -21,24 +24,42 @@ func is_offense() -> bool:
 	return formation != null and formation.side == Formation.Side.OFFENSE
 
 
+## The assignment for this role, or null. Skips empty entries.
 func assignment_for(role: StringName) -> PlayAssignment:
 	for assignment: PlayAssignment in assignments:
-		if assignment.role == role:
+		if assignment != null and assignment.role == role:
 			return assignment
 	return null
 
 
+## A role's waypoints converted to formation space (see formation_slot.gd), ready
+## for Formation.to_field(). Empty if the role or its assignment is missing.
+func waypoints_in_formation_space(role: StringName) -> PackedVector2Array:
+	var points := PackedVector2Array()
+	var slot := formation.slot_for(role) if formation != null else null
+	var assignment := assignment_for(role)
+	if slot == null or assignment == null:
+		return points
+	# Toward the middle is the opposite of the side the player lines up on.
+	var inward := 1.0 if slot.offset_yd.x == 0.0 else -signf(slot.offset_yd.x)
+	for p: Vector2 in assignment.waypoints_yd:
+		points.append(slot.offset_yd + Vector2(p.x * inward, -p.y))
+	return points
+
+
 ## Problems with this play, one line each. Empty means valid.
-func validate() -> PackedStringArray:
+## expected_slots > 0 also checks the formation against the game format.
+func validate(expected_slots: int = 0) -> PackedStringArray:
 	var errors := PackedStringArray()
 	if formation == null:
 		errors.append("play '%s' has no formation" % display_name)
 		return errors
-	errors.append_array(formation.validate())
+	errors.append_array(formation.validate(expected_slots))
 
 	var offense := is_offense()
-	var allowed_categories := OFFENSE_CATEGORIES if offense else DEFENSE_CATEGORIES
-	if category not in allowed_categories:
+	if category < 0 or category >= Play.Category.size():
+		errors.append("play '%s' has an unknown category %d" % [display_name, category])
+	elif category not in (OFFENSE_CATEGORIES if offense else DEFENSE_CATEGORIES):
 		errors.append("play '%s': category %s does not fit a %s formation" % [
 			display_name, Play.Category.keys()[category], Formation.Side.keys()[formation.side]])
 
@@ -53,12 +74,15 @@ func validate() -> PackedStringArray:
 		if assigned.has(assignment.role):
 			errors.append("play '%s': role %s has two assignments" % [display_name, assignment.role])
 		assigned[assignment.role] = true
+		if assignment.kind < 0 or assignment.kind >= PlayAssignment.Kind.size():
+			errors.append("play '%s': role %s has an unknown assignment kind %d" % [display_name, assignment.role, assignment.kind])
+			continue
 		if assignment.kind not in allowed_kinds:
 			errors.append("play '%s': role %s has a %s assignment on the wrong side" % [
 				display_name, assignment.role, PlayAssignment.Kind.keys()[assignment.kind]])
 		if assignment.kind == PlayAssignment.Kind.MAN and assignment.target_role == &"":
 			errors.append("play '%s': role %s is in man coverage with no target" % [display_name, assignment.role])
-		if assignment.kind in [PlayAssignment.Kind.ROUTE, PlayAssignment.Kind.CARRY] and assignment.waypoints_yd.is_empty():
+		if assignment.kind in PlayAssignment.WAYPOINT_KINDS and assignment.waypoints_yd.is_empty():
 			errors.append("play '%s': role %s has no waypoints" % [display_name, assignment.role])
 
 	for slot: FormationSlot in formation.slots:
@@ -67,24 +91,36 @@ func validate() -> PackedStringArray:
 
 	if not offense and not read_order.is_empty():
 		errors.append("play '%s': a defensive play has a read order" % display_name)
+	if offense and category in PASS_CATEGORIES and read_order.is_empty():
+		errors.append("play '%s': a pass play needs a read order" % display_name)
+	var read: Dictionary[StringName, bool] = {}
 	for role: StringName in read_order:
+		if read.has(role):
+			errors.append("play '%s': read order lists %s twice" % [display_name, role])
+		read[role] = true
 		var slot := formation.slot_for(role)
+		var assignment := assignment_for(role)
 		if slot == null:
 			errors.append("play '%s': read order role %s is not in the formation" % [display_name, role])
 		elif not slot.eligible_receiver:
 			errors.append("play '%s': read order role %s is not an eligible receiver" % [display_name, role])
+		elif assignment == null or assignment.kind != PlayAssignment.Kind.ROUTE:
+			errors.append("play '%s': read order role %s is not running a route" % [display_name, role])
 	return errors
 
 
 ## The same play run to the other side of the field (GDD 06, "flip").
+## Empty entries are dropped; validate() reports them on the original.
 func flipped() -> Play:
-	var copy := Play.new()
-	copy.display_name = display_name
-	copy.category = category
+	var copy: Play = duplicate()
 	copy.formation = formation.mirrored() if formation != null else null
 	var flipped_assignments: Array[PlayAssignment] = []
 	for assignment: PlayAssignment in assignments:
-		flipped_assignments.append(assignment.mirrored())
+		if assignment == null:
+			continue
+		var slot := formation.slot_for(assignment.role) if formation != null else null
+		var on_ball := slot != null and slot.offset_yd.x == 0.0
+		flipped_assignments.append(assignment.mirrored(on_ball))
 	copy.assignments = flipped_assignments
 	copy.read_order = read_order.duplicate()
 	return copy
