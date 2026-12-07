@@ -15,8 +15,15 @@ We build on the current stable Godot 4 release (4.7.x as of December 2026), pinn
 | Input | Godot InputMap + per-device player slots | Rebinding now, couch co-op later |
 | Steam | GodotSteam (GDExtension): achievements, cloud saves, on-screen keyboard, Steam Input | Standard for Godot on Steam |
 | Tests | gdUnit4 + headless AI-vs-AI simulations | Agents can verify their own work |
-| Version control | Git + Git LFS for models, textures, audio; private GitHub repo | Large binaries; Mixamo terms |
+| Version control | Git + Git LFS for models, textures, audio; GitHub repo, public since December 2026 (see note below) | Large binaries |
 | CI | GitHub Actions: import and run tests on pull requests; export Windows and Linux builds only by hand or on a release tag (see `CLAUDE.md`, "CI cost") | Stay inside the free tier and still get a playable build on demand |
+
+**The repo is public.** The CEOs chose to keep the GitHub repo public (December 2026), so anyone can read everything in it. That means:
+
+- Never commit Mixamo FBX files, raw downloads or any other file whose license forbids publishing it. Only our own exported `.glb` files go in `assets/`. Check an asset's license allows public redistribution before committing it.
+- Team names, the game title and other names become public the moment they are committed. Run trademark searches before a new name lands in the repo.
+- AI-generated art and its prompt log in `art/prompts/` are visible to anyone.
+- The code and assets are "All rights reserved" (see `LICENSE`), not open source. Whether that notice is enough is a question for the lawyer (see GDD 18).
 
 **Project layout**
 
