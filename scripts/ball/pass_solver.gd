@@ -1,6 +1,9 @@
 # Solves pass arcs (docs/gdd/04-field-walls-and-physics.md, "Passes fly on a solved
 # arc"). At throw time we pick the landing point (the receiver's predicted spot) and
-# solve the launch velocity for a fixed speed, so passes are fair and predictable.
+# solve the launch velocity, so passes are fair and predictable.
+# - Bullets (hold) leave the hand at a fixed launch speed on the low, flat arc.
+# - Lobs (tap) travel downfield at a fixed ground speed, with a minimum peak height
+#   so short lobs still float over defenders (docs/decisions/0010).
 # Pure math: no nodes, no scene. Y is up, in meters.
 class_name PassSolver
 extends RefCounted
@@ -9,8 +12,8 @@ extends RefCounted
 const MIN_DISTANCE_M: float = 0.01
 
 
-## Launch velocity to hit `to` from `from` at `speed` under `gravity` (m/s^2, positive).
-## high_arc picks the lob (high) root; otherwise the bullet (low) root.
+## Launch velocity to hit `to` from `from` at launch `speed` under `gravity`
+## (m/s^2, positive). high_arc picks the high root; otherwise the low (bullet) root.
 static func solve(from: Vector3, to: Vector3, speed: float, gravity: float, high_arc: bool) -> PassSolution:
 	var offset := to - from
 	var flat := Vector2(offset.x, offset.z)
@@ -38,35 +41,68 @@ static func solve(from: Vector3, to: Vector3, speed: float, gravity: float, high
 	return s
 
 
+## A lob to `to` that travels downfield at `ground_speed` (m/s), peaking at least
+## `min_apex_m` above the ground (y = 0). When the plain arc would peak lower, the
+## lob is floated higher and so travels downfield slower.
+static func solve_lob(from: Vector3, to: Vector3, ground_speed: float, gravity: float, min_apex_m: float) -> PassSolution:
+	var offset := to - from
+	var flat := Vector2(offset.x, offset.z)
+	var d := flat.length()
+	var h := offset.y
+	if d < MIN_DISTANCE_M or ground_speed <= 0.0 or gravity <= 0.0:
+		return PassSolution.invalid(to)
+
+	var t := d / ground_speed
+	var vy := (h + 0.5 * gravity * t * t) / t
+	var apex := from.y + maxf(vy, 0.0) * maxf(vy, 0.0) / (2.0 * gravity)
+	if apex < min_apex_m:
+		# Float it: launch fast enough upward to reach the floor, then land on the way down.
+		vy = sqrt(2.0 * gravity * (min_apex_m - from.y))
+		var under := vy * vy - 2.0 * gravity * h
+		if under < 0.0:
+			return PassSolution.invalid(to)
+		t = (vy + sqrt(under)) / gravity
+
+	var dir := flat / d
+	var horizontal := d / t
+	var s := PassSolution.new()
+	s.valid = true
+	s.velocity = Vector3(dir.x * horizontal, vy, dir.y * horizontal)
+	s.flight_time = t
+	s.target = to
+	return s
+
+
 ## Like solve(), but aims where a receiver moving at constant velocity will be when
-## the ball arrives. Refines the flight time `iterations` times, starting from the
-## receiver's spot after a straight-line flight, then checks the lead has settled:
-## if one more refinement would move the arrival time by more than `tolerance_s`,
-## the pass is rejected rather than thrown at a guess.
+## the ball arrives. See _lead() for how the lead is refined and checked.
 static func solve_lead(from: Vector3, receiver_pos: Vector3, receiver_vel: Vector3,
 		speed: float, gravity: float, high_arc: bool, iterations: int,
 		tolerance_s: float) -> PassSolution:
-	if speed <= 0.0:
-		return PassSolution.invalid(receiver_pos)
-	var t := Vector2(receiver_pos.x - from.x, receiver_pos.z - from.z).length() / speed
-	var s := PassSolution.invalid(receiver_pos)
-	for i in maxi(iterations, 1):
-		s = solve(from, receiver_pos + receiver_vel * t, speed, gravity, high_arc)
-		if not s.valid:
-			return s
-		t = s.flight_time
-	var check := solve(from, receiver_pos + receiver_vel * t, speed, gravity, high_arc)
-	if not check.valid or absf(check.flight_time - s.flight_time) > tolerance_s:
-		return PassSolution.invalid(s.target)
-	return s
+	var solver := func(target: Vector3) -> PassSolution:
+		return solve(from, target, speed, gravity, high_arc)
+	return _lead(solver, from, receiver_pos, receiver_vel, speed, iterations, tolerance_s)
+
+
+## Like solve_lob(), but aims where a moving receiver will be when the ball arrives.
+static func solve_lob_lead(from: Vector3, receiver_pos: Vector3, receiver_vel: Vector3,
+		ground_speed: float, gravity: float, min_apex_m: float, iterations: int,
+		tolerance_s: float) -> PassSolution:
+	var solver := func(target: Vector3) -> PassSolution:
+		return solve_lob(from, target, ground_speed, gravity, min_apex_m)
+	return _lead(solver, from, receiver_pos, receiver_vel, ground_speed, iterations, tolerance_s)
 
 
 ## A lob (tap) or bullet (hold) to a receiver, using the tuning data.
 static func throw_to(from: Vector3, receiver_pos: Vector3, receiver_vel: Vector3,
 		tuning: PassTuning, is_lob: bool) -> PassSolution:
-	var speed := tuning.lob_speed if is_lob else tuning.bullet_speed
-	var s := solve_lead(from, receiver_pos, receiver_vel, speed, tuning.ball_gravity(),
-		is_lob, tuning.lead_iterations, tuning.lead_tolerance_s)
+	var g := tuning.ball_gravity()
+	var s: PassSolution
+	if is_lob:
+		s = solve_lob_lead(from, receiver_pos, receiver_vel, tuning.lob_speed, g,
+			tuning.lob_min_apex_m, tuning.lead_iterations, tuning.lead_tolerance_s)
+	else:
+		s = solve_lead(from, receiver_pos, receiver_vel, tuning.bullet_speed, g,
+			false, tuning.lead_iterations, tuning.lead_tolerance_s)
 	if s.valid and tuning.max_flight_time > 0.0 and s.flight_time > tuning.max_flight_time:
 		s.valid = false
 	return s
@@ -75,3 +111,38 @@ static func throw_to(from: Vector3, receiver_pos: Vector3, receiver_vel: Vector3
 ## Ball position `t` seconds after release, for checks and camera tracking.
 static func position_at(from: Vector3, velocity: Vector3, gravity: float, t: float) -> Vector3:
 	return from + velocity * t + Vector3(0.0, -0.5 * gravity * t * t, 0.0)
+
+
+## Shared lead logic. Finds the arrival time t where the ball, aimed at the
+## receiver's spot after t seconds, takes exactly t seconds to get there.
+## `solver` maps a target to a PassSolution. Starts from a straight-line estimate
+## and runs up to `iterations` secant steps on (flight_time(t) - t). The pass is
+## only thrown once that gap is within `tolerance_s`; otherwise it's rejected
+## rather than thrown at a guess.
+static func _lead(solver: Callable, from: Vector3, receiver_pos: Vector3, receiver_vel: Vector3,
+		speed: float, iterations: int, tolerance_s: float) -> PassSolution:
+	if speed <= 0.0:
+		return PassSolution.invalid(receiver_pos)
+	var t0 := Vector2(receiver_pos.x - from.x, receiver_pos.z - from.z).length() / speed
+	var s0: PassSolution = solver.call(receiver_pos + receiver_vel * t0)
+	if not s0.valid:
+		return s0
+	var gap0 := s0.flight_time - t0
+	if absf(gap0) <= tolerance_s:
+		return s0
+	var t1 := s0.flight_time
+	for i in maxi(iterations, 1):
+		var s1: PassSolution = solver.call(receiver_pos + receiver_vel * t1)
+		if not s1.valid:
+			return s1
+		var gap1 := s1.flight_time - t1
+		if absf(gap1) <= tolerance_s:
+			return s1
+		var slope := gap1 - gap0
+		var t2 := t1 - gap1 * (t1 - t0) / slope if absf(slope) > 1e-9 else s1.flight_time
+		if t2 <= 0.0:
+			t2 = s1.flight_time
+		t0 = t1
+		gap0 = gap1
+		t1 = t2
+	return PassSolution.invalid(receiver_pos + receiver_vel * t1)

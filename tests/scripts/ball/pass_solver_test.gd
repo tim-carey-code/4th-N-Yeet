@@ -32,6 +32,7 @@ func test_tuning_loads_with_values_in_gdd_ranges() -> void:
 	assert_float(t.gravity_scale).is_greater(0.0)
 	assert_int(t.lead_iterations).is_greater(0)
 	assert_float(t.lead_tolerance_s).is_greater(0.0)
+	assert_float(t.lob_min_apex_m).is_greater(0.0)
 
 
 func test_ball_gravity_scales_project_gravity() -> void:
@@ -52,13 +53,6 @@ func test_bullet_lands_on_target_short_medium_deep() -> void:
 	var g := t.ball_gravity()
 	for target: Vector3 in [Vector3(4, 1.5, 8), Vector3(-6, 1.5, 20), Vector3(5, 1.5, 40)]:
 		_assert_hits(PassSolver.solve(QB, target, t.bullet_speed, g, false), QB, t.bullet_speed, g)
-
-
-func test_lob_lands_on_target_short_and_medium() -> void:
-	var t := _tuning()
-	var g := t.ball_gravity()
-	for target: Vector3 in [Vector3(2, 1.5, 8), Vector3(-5, 1.5, 18)]:
-		_assert_hits(PassSolver.solve(QB, target, t.lob_speed, g, true), QB, t.lob_speed, g)
 
 
 func test_lands_on_target_above_and_below_release() -> void:
@@ -108,21 +102,6 @@ func test_bullet_leads_a_receiver_at_turbo_speed() -> void:
 	_assert_leads(t, Vector3(6, 1.5, 20), Vector3(-TURBO_SPEED, 0, 0), false)
 
 
-func test_lob_leads_a_slow_receiver() -> void:
-	# Kept inside the lob's reach: at 16 m/s it can't go much past 22 m.
-	_assert_leads(_tuning(), Vector3(-4, 1.5, 10), Vector3(4, 0, 2), true)
-
-
-func test_lead_reaches_a_receiver_running_back_into_range() -> void:
-	# Out of lob range now, but coming back toward the QB.
-	_assert_leads(_tuning(), Vector3(0, 1.5, 26), Vector3(0, 0, -6), true)
-
-
-func test_lead_out_of_reach_is_invalid() -> void:
-	# A deep receiver at full turbo outruns any 16 m/s lob.
-	assert_bool(PassSolver.throw_to(QB, Vector3(0, 1.5, 15), Vector3(0, 0, TURBO_SPEED), _tuning(), true).valid).is_false()
-
-
 func test_unsettled_lead_is_rejected() -> void:
 	var t: PassTuning = _tuning().duplicate()
 	t.lead_iterations = 1
@@ -134,3 +113,76 @@ func test_max_flight_time_rejects_long_hang_time() -> void:
 	var t: PassTuning = _tuning().duplicate()
 	t.max_flight_time = 0.5
 	assert_bool(PassSolver.throw_to(QB, Vector3(0, 1.5, 18), Vector3.ZERO, t, true).valid).is_false()
+
+
+# --- Lobs: downfield speed with a minimum apex (docs/decisions/0010) ---
+
+func _peak(from: Vector3, s: PassSolution, g: float) -> float:
+	return from.y + maxf(s.velocity.y, 0.0) * maxf(s.velocity.y, 0.0) / (2.0 * g)
+
+
+func test_lob_lands_on_target_short_to_deep() -> void:
+	var t := _tuning()
+	var g := t.ball_gravity()
+	for target: Vector3 in [Vector3(2, 1.5, 10), Vector3(-6, 1.5, 30), Vector3(4, 1.5, 50)]:
+		var s := PassSolver.solve_lob(QB, target, t.lob_speed, g, t.lob_min_apex_m)
+		assert_bool(s.valid).is_true()
+		var landed := PassSolver.position_at(QB, s.velocity, g, s.flight_time)
+		assert_float(landed.distance_to(target)).is_less(TOLERANCE_M)
+
+
+func test_deep_lob_travels_at_ground_speed() -> void:
+	var t := _tuning()
+	var s := PassSolver.solve_lob(QB, Vector3(0, 1.5, 40), t.lob_speed, t.ball_gravity(), t.lob_min_apex_m)
+	assert_bool(s.valid).is_true()
+	assert_float(Vector2(s.velocity.x, s.velocity.z).length()).is_equal_approx(t.lob_speed, 0.001)
+	assert_float(s.flight_time).is_equal_approx(40.0 / t.lob_speed, 0.001)
+
+
+func test_40m_lob_matches_hand_worked_numbers() -> void:
+	# 40 m at 16 m/s downfield under 9.8 x 1.15 gravity, released at 1.8 m and caught
+	# at 1.8 m: T = 2.5 s, vy = g * T / 2 = 14.09 m/s, peak = 1.8 + vy^2 / 2g = 10.6 m.
+	var g := 9.8 * 1.15
+	var s := PassSolver.solve_lob(QB, Vector3(0, 1.8, 40), 16.0, g, 4.5)
+	assert_float(s.flight_time).is_equal_approx(2.5, 0.001)
+	assert_float(s.velocity.y).is_equal_approx(14.0875, 0.001)
+	assert_float(_peak(QB, s, g)).is_equal_approx(10.605, 0.01)
+
+
+func test_short_lob_floats_over_defenders() -> void:
+	var t := _tuning()
+	var g := t.ball_gravity()
+	var target := Vector3(0, 1.5, 8)
+	var s := PassSolver.solve_lob(QB, target, t.lob_speed, g, t.lob_min_apex_m)
+	assert_bool(s.valid).is_true()
+	assert_float(_peak(QB, s, g)).is_greater_equal(t.lob_min_apex_m - 0.001)
+	# Floated higher, so slower downfield than the deep lob.
+	assert_float(Vector2(s.velocity.x, s.velocity.z).length()).is_less(t.lob_speed)
+	var landed := PassSolver.position_at(QB, s.velocity, g, s.flight_time)
+	assert_float(landed.distance_to(target)).is_less(TOLERANCE_M)
+
+
+func test_lob_is_higher_than_bullet() -> void:
+	var t := _tuning()
+	var g := t.ball_gravity()
+	for target: Vector3 in [Vector3(0, 1.5, 8), Vector3(0, 1.5, 25), Vector3(0, 1.5, 45)]:
+		var lob := PassSolver.solve_lob(QB, target, t.lob_speed, g, t.lob_min_apex_m)
+		var bullet := PassSolver.solve(QB, target, t.bullet_speed, g, false)
+		assert_bool(lob.valid and bullet.valid).is_true()
+		assert_float(_peak(QB, lob, g)).is_greater(_peak(QB, bullet, g))
+
+
+func test_lob_leads_a_deep_receiver_at_turbo() -> void:
+	_assert_leads(_tuning(), Vector3(-4, 1.5, 15), Vector3(0, 0, TURBO_SPEED), true)
+	_assert_leads(_tuning(), Vector3(8, 1.5, 30), Vector3(-3, 0, TURBO_SPEED), true)
+
+
+func test_lob_reaches_a_receiver_coming_back() -> void:
+	_assert_leads(_tuning(), Vector3(0, 1.5, 26), Vector3(0, 0, -6), true)
+
+
+func test_lob_degenerate_inputs_are_invalid() -> void:
+	var g := _tuning().ball_gravity()
+	assert_bool(PassSolver.solve_lob(QB, QB, 16.0, g, 4.5).valid).is_false()
+	assert_bool(PassSolver.solve_lob(QB, Vector3(0, 1.5, 10), 0.0, g, 4.5).valid).is_false()
+	assert_bool(PassSolver.solve_lob(QB, Vector3(0, 1.5, 10), 16.0, 0.0, 4.5).valid).is_false()

@@ -3,8 +3,11 @@
 class_name PassTuning
 extends Resource
 
-## Launch speed of a lob (tap), in m/s.
+## Downfield (horizontal) speed of a lob (tap), in m/s (docs/decisions/0010).
 @export var lob_speed: float = 0.0
+## Lowest peak height of a lob above the ground, in meters, so short lobs still
+## float over defenders.
+@export var lob_min_apex_m: float = 0.0
 ## Launch speed of a bullet (hold), in m/s.
 @export var bullet_speed: float = 0.0
 ## Ball gravity as a multiple of the project's default gravity.
