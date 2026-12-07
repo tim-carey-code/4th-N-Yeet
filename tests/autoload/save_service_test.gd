@@ -230,8 +230,9 @@ func test_corrupt_main_never_overwrites_a_good_backup() -> void:
 	_write_raw(_main_path(0), "{trunc")
 	assert_int(_service.load_slot(0)["season"]).is_equal(1)
 	assert_int(_service.save_slot(0, {"season": 3})).is_equal(OK)
-	# The good backup survived; the corrupt file was dropped, not rotated in.
+	# The good backup survived; the corrupt file was set aside, not rotated in.
 	assert_str(_file_text(_main_path(0) + ".bak")).contains("\"season\": 1")
+	assert_str(_file_text(_main_path(0) + ".corrupt")).is_equal("{trunc")
 	assert_int(_service.load_slot(0)["season"]).is_equal(3)
 
 
@@ -288,5 +289,35 @@ func test_failed_write_keeps_the_previous_save() -> void:
 	assert_int(_service.save_slot(0, {"season": 2})).is_not_equal(OK)
 	DirAccess.remove_absolute(tmp)
 	assert_int(_service.load_slot(0)["season"]).is_equal(1)
-	assert_bool(FileAccess.file_exists(_main_path(0) + ".tmp")).is_false()
+	assert_bool(DirAccess.dir_exists_absolute(tmp) or FileAccess.file_exists(_main_path(0) + ".tmp")).is_false()
 	assert_array(_failed).has_size(1)
+
+
+func test_newer_save_with_a_changed_layout_is_never_overwritten() -> void:
+	# A future format may not have "data"; only its version tells us it's newer.
+	var text := '{"version": %d, "payload": {"season": 9}}' % (SaveServiceScript.FORMAT_VERSION + 1)
+	_write_raw(_main_path(0), text)
+	assert_int(_service.get_slot_status(0)).is_equal(SaveServiceScript.SlotStatus.NEWER)
+	assert_int(_service.save_slot(0, {"season": 1})).is_equal(ERR_ALREADY_EXISTS)
+	assert_str(_file_text(_main_path(0))).is_equal(text)
+
+
+func test_newer_backup_marks_the_slot_newer() -> void:
+	var newer: Node = _make_service()
+	newer.format_version = SaveServiceScript.FORMAT_VERSION + 1
+	newer.save_slot(0, {"season": 9})
+	newer.free()
+	DirAccess.rename_absolute(ProjectSettings.globalize_path(_main_path(0)),
+		ProjectSettings.globalize_path(_main_path(0) + ".bak"))
+	_service.format_version = SaveServiceScript.FORMAT_VERSION
+	_write_raw(_main_path(0), '{"version": 1, "saved_at": 0, "data": {"season": 1}}')
+	# Main loads, but the slot can't be saved over, so a load screen must say so.
+	assert_int(_service.get_slot_status(0)).is_equal(SaveServiceScript.SlotStatus.NEWER)
+
+
+func test_list_slots_exists_matches_files_on_disk() -> void:
+	_write_raw(_main_path(1), "not json")
+	var slots: Array[Dictionary] = _service.list_slots()
+	assert_bool(slots[1]["exists"]).is_true()
+	assert_int(slots[1]["status"]).is_equal(SaveServiceScript.SlotStatus.CORRUPT)
+	assert_bool(slots[0]["exists"]).is_false()

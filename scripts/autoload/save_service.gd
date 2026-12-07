@@ -17,7 +17,8 @@ extends Node
 ## Writes are safe against a crash: the new file is written next to the old one,
 ## read back to check it parses, and only then swapped in. The previous good save
 ## is kept as a .bak that load_slot() falls back to if the main file is missing or
-## unreadable; a corrupt main file is never rotated over a good .bak. Godot has no
+## unreadable; a corrupt main file is never rotated over a good .bak (it is kept
+## aside as slot_N.json.corrupt). Godot has no
 ## fsync, so a power cut right after a save can still lose that save: the .bak is
 ## the safety net.
 ##
@@ -114,6 +115,9 @@ func load_slot(slot: int) -> Dictionary:
 func get_slot_status(slot: int) -> SlotStatus:
 	if not is_valid_slot(slot):
 		return SlotStatus.EMPTY
+	# Newer first: a newer save can't be saved over even if the other file loads.
+	if _holds_newer(_path(slot)) or _holds_newer(_backup_path(slot)):
+		return SlotStatus.NEWER
 	var envelope := _read(_path(slot))
 	if envelope.is_empty():
 		envelope = _read(_backup_path(slot))
@@ -121,8 +125,6 @@ func get_slot_status(slot: int) -> SlotStatus:
 		var any_file := FileAccess.file_exists(_path(slot)) or FileAccess.file_exists(_backup_path(slot))
 		return SlotStatus.CORRUPT if any_file else SlotStatus.EMPTY
 	var version := int(envelope["version"])
-	if version > format_version:
-		return SlotStatus.NEWER
 	for v in range(version, format_version):
 		if not _migrations.has(v):
 			return SlotStatus.NEEDS_MIGRATION
@@ -135,12 +137,12 @@ func get_slot_status(slot: int) -> SlotStatus:
 func list_slots() -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	for slot in _slot_count:
-		var info := {"slot": slot, "exists": false, "status": get_slot_status(slot)}
-		var envelope := _read(_path(slot))
-		if envelope.is_empty():
-			envelope = _read(_backup_path(slot))
-		if not envelope.is_empty():
-			info["exists"] = true
+		var status := get_slot_status(slot)
+		var info := {"slot": slot, "exists": slot_exists(slot), "status": status}
+		if status == SlotStatus.OK or status == SlotStatus.NEEDS_MIGRATION:
+			var envelope := _read(_path(slot))
+			if envelope.is_empty():
+				envelope = _read(_backup_path(slot))
 			info["version"] = int(envelope["version"])
 			info["saved_at"] = int(envelope.get("saved_at", 0))
 		out.append(info)
@@ -151,7 +153,7 @@ func list_slots() -> Array[Dictionary]:
 func delete_slot(slot: int) -> Error:
 	if not is_valid_slot(slot):
 		return ERR_INVALID_PARAMETER
-	for path in [_path(slot), _backup_path(slot), _temp_path(slot)]:
+	for path in [_path(slot), _backup_path(slot), _temp_path(slot), _path(slot) + ".corrupt"]:
 		if FileAccess.file_exists(path):
 			var err := DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
 			if err != OK:
@@ -225,20 +227,33 @@ func _write(slot: int, data: Dictionary) -> Error:
 	var backup := ProjectSettings.globalize_path(_backup_path(slot))
 	if FileAccess.file_exists(_path(slot)):
 		if _read(_path(slot)).is_empty():
-			err = DirAccess.remove_absolute(main)
+			# Unreadable: keep it aside as .corrupt (for support or recovery) rather
+			# than rotating it over the good backup or deleting it.
+			var corrupt := main + ".corrupt"
+			if FileAccess.file_exists(_path(slot) + ".corrupt"):
+				DirAccess.remove_absolute(corrupt)
+			err = DirAccess.rename_absolute(main, corrupt)
 		else:
 			if FileAccess.file_exists(_backup_path(slot)):
-				DirAccess.remove_absolute(backup)
+				err = DirAccess.remove_absolute(backup)
+				if err != OK:
+					return err
 			err = DirAccess.rename_absolute(main, backup)
 		if err != OK:
 			return err
 	return DirAccess.rename_absolute(ProjectSettings.globalize_path(temp), main)
 
 
-## True if the file at path is a readable save from a newer format version.
+## True if the file at path is JSON with a numeric "version" above ours. Looks at
+## the version only, so a newer save whose layout changed is still protected.
 func _holds_newer(path: String) -> bool:
-	var envelope := _read(path)
-	return not envelope.is_empty() and int(envelope["version"]) > format_version
+	if not FileAccess.file_exists(path):
+		return false
+	var json := JSON.new()
+	if json.parse(FileAccess.get_file_as_string(path)) != OK or typeof(json.data) != TYPE_DICTIONARY:
+		return false
+	var version: Variant = (json.data as Dictionary).get("version")
+	return typeof(version) == TYPE_FLOAT and float(version) > float(format_version)
 
 
 ## Parses a save file. Empty dictionary if missing or not a valid save.
