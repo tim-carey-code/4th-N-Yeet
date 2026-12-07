@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="SettingsDefaults" format=3]
+
+[ext_resource type="Script" path="res://scripts/autoload/settings_defaults.gd" id="1_defaults"]
+
+[resource]
+script = ExtResource("1_defaults")
+values = {
+"audio": {
+"announcer_volume": 1.0,
+"crowd_volume": 1.0,
+"master_volume": 1.0,
+"music_volume": 1.0,
+"sfx_volume": 1.0,
+"ui_volume": 1.0
+}
+}
