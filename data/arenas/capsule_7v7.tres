@@ -1,0 +1,13 @@
+[gd_resource type="Resource" script_class="ArenaData" load_steps=2 format=3]
+
+[ext_resource type="Script" uid="uid://b854thuy4f4i5" path="res://scripts/match/arena_data.gd" id="1_arena"]
+
+[resource]
+script = ExtResource("1_arena")
+field_length_yd = 80.0
+field_width_yd = 40.0
+end_zone_depth_yd = 10.0
+apron_yd = 1.0
+first_down_lines_yd = PackedFloat32Array(30, 50, 70)
+wall_height_m = 3.0
+corner_no_wall_moves_m = 2.0
