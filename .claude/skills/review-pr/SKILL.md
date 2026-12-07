@@ -1,0 +1,24 @@
+---
+name: review-pr
+description: Review a pull request or diff against the studio rules and Definition of done, and write a clear approve / request-changes note. Use for Lead Engineer code review and Art Director visual review.
+---
+
+# Review a PR
+
+The Lead Engineer reviews every code PR; the Art Director reviews anything visual (`docs/gdd/02-studio-setup-two-ceos-and-an-ai-dev-team.md`). A review is advice to the CEOs: it never merges.
+
+1. Read the linked issue, its acceptance criteria and the GDD page it cites. Read any `docs/decisions/` record it touches.
+2. Check the diff against `AGENTS.md`:
+   - [ ] Branch name and one-issue scope are right.
+   - [ ] Every acceptance criterion is met, or the gap is named.
+   - [ ] Numbers, rules, teams and plays live in `data/`; no hard-coded team size (7v7 and 11v11 both work).
+   - [ ] GDScript is statically typed where possible; `snake_case` files and functions, `PascalCase` classes and scenes.
+   - [ ] Systems talk through the match state machine signals and the `Events` bus, not by calling each other (`docs/gdd/14-godot-technical-architecture.md`).
+   - [ ] Tests exist for gameplay logic, in `tests/` mirroring `scripts/`, and CI is green.
+   - [ ] AI changes include a 500-game sim report (`ai-sim-report` skill).
+   - [ ] Player-facing text goes through translation tables.
+   - [ ] Visual assets: prompt logged in `art/prompts/`, budget met, no Mixamo FBX committed, style matches the art bible.
+   - [ ] UI or performance changes: Steam Deck check at 1280x800, controller only.
+   - [ ] Nothing on the "Never" list.
+3. Flag, do not decide, anything that needs a human: changes to autoloads, the match state machine or the Godot version, rule changes without a decision record, and every approval gate in GDD page 02.
+4. Write the review as: **Verdict** (approve / request changes), **Must fix** (numbered, with file:line), **Nice to have**, **Needs a CEO**.
