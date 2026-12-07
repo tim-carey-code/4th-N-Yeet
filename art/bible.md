@@ -9,7 +9,7 @@ Sources: `docs/gdd/10-teams-logos-uniforms-and-asset-prompts.md` (teams, colors,
 
 ## 1. Style pillars
 
-1. **Readable at a glance.** Two teams, 14 players, and a camera pulled back above the field. A player has to read who is who and where the ball is in under a second, including on a Steam Deck's 7" screen at 1280x800. Bold silhouettes and strong team color beat detail.
+1. **Readable at a glance.** Two teams (7v7 now, 11v11 later), and a camera pulled back above the field. A player has to read who is who and where the ball is in under a second, including on a Steam Deck's 7" screen at 1280x800. Bold silhouettes and strong team color beat detail.
 2. **Street, not stadium.** Games happen in walled lots, yards and rooftops, not NFL stadiums. Worn concrete, murals, chain-link, string lights, floodlights, and crowds on fire escapes and shipping containers.
 3. **Stylized, a little heroic.** Characters are stylized semi-realistic: real anatomy, pushed proportions (broad shoulders, big hands, chunky shoes), painted-looking materials, not photoreal skin or cloth. Logos and UI are flat vector with thick dark outlines.
 4. **Arcade energy.** Saturated team colors against dark, desaturated environments. Effects (sparks, turf spray, speed lines, the Yeet Meter) may glow; the world does not.
@@ -25,49 +25,60 @@ Sources: `docs/gdd/10-teams-logos-uniforms-and-asset-prompts.md` (teams, colors,
 | Boardwalk Bandits | Riptide Teal `#0FA3B1` | Night Navy `#14213D` | Neon Coral `#FF4F79` | Sand `#F2E2C4` |
 
 **Rules**
-- A team's primary color must cover the biggest area of its home uniform, so the two teams read apart from the camera.
-- Wreckers orange and Bandits coral are both warm. Never put the two teams' warm colors next to each other as the main read: the main read is orange/gunmetal vs. teal/navy.
+- **The teams are told apart by brightness first, hue second.** Both home bodies in GDD 10 are near-black (Gunmetal and Night Navy), and Molten Orange vs. Riptide Teal differ in hue but hardly in brightness (relative luminance about 0.24 vs. 0.30). So hue alone fails for colorblind players and at a distance.
+- **Matchup rule (proposed, needs a CEO):** in every game the home team wears its dark home set and the visitors wear their light away set (Wreckers white, Bandits sand). One team is always dark and one always light.
+- Team accent colors (orange, teal, coral, silver) are trim and panels; they help, but they never carry the team read on their own.
 - Environments use desaturated base colors (concrete grey, brick, asphalt, worn turf) so the team colors pop. An arena may carry its home team's colors in murals, signs and lights, not on the playing surface lines.
 - Field lines are off-white. First-down lines (own 30, opp 30, opp 10) are bold and must stay visible from the gameplay camera (GDD 04).
 - Every team color pair used to tell players apart must also differ in brightness, not only hue, for colorblind players (GDD 05 gives receiver icons a shape as well as a color for the same reason).
 
 ## 3. Characters
 
-- **One base body, one skeleton.** Every player is built on the shared base body and rig from GDD 13. Rosters are all male (decision 0006). Reference height is **1.83 m**; lean and heavy builds are blend shapes on the same mesh, not new models.
+- **One base body, one skeleton.** Every player is built on the shared base body and rig from GDD 13. Rosters are all male for 1.0 (decision 0006, to be revisited before 1.0). Reference height is **1.83 m**; lean and heavy builds are blend shapes on the same mesh, not new models.
 - **Proportions:** athletic and slightly heroic, as in the turnaround reference: broad shoulders, thick forearms, large hands, normal head size (no big-head chibi). Faces are stylized but human; no caricature.
 - **Pose for modeling:** A-pose, arms about 45 degrees down, feet shoulder width, as in the turnaround reference. Meshy works from the front view.
-- **Helmets:** helmet looks are randomized per player (decision 0005); face masks come from 3 to 4 styles (GDD 10). Team color shows on the shell and stripe.
+- **Helmets:** each generated player rolls helmet on or off, and create-a-player has a toggle (decision 0005, GDD 08). So **every head and hair style needs a helmet-on version**, and **helmets carry the team logo as a decal**. Face masks come from 3 to 4 styles (GDD 10).
 - **Silhouette test:** a player must still be recognizable as a football player, and his team must be readable, as a flat black silhouette plus a single team-color fill at 64 px tall.
 - **Budget:** 20k to 30k triangles per player after cleanup, with LODs (GDD 13 and 14). Body, head, hair and gear are separate meshes on the one skeleton.
 
 ## 4. Uniforms
 
-Each team has a home and an away set: jersey, pants, socks and headband, as on the existing uniform sheets.
+**One jersey model for every team** (GDD 10, GDD 08). The Technical Artist paints color masks on its UV layout (base, trim, stripe, panel), and a shader fills them with team colors. Numbers come from a 0 to 99 number atlas, drawn live by the shader. So:
+- **Every uniform design must map onto those mask regions.** A detail that isn't a mask region (for example the Wreckers' riveted silver shoulder plates, or a Bandits wave stripe) needs either its own mask region or a decal, agreed with the Technical Artist before the design is final.
+- Concept sheets are mood references for color and pattern; they are not the model.
+
+**The spec (GDD 10, the source of truth):**
 
 | | Home | Away |
 | --- | --- | --- |
-| Wreckers | Gunmetal body, orange riveted shoulder yokes with silver plates, orange side panels, orange numbers. Full-length pants. | Light body, orange and black panels, black numbers. |
-| Bandits | Teal and navy with coral stripes, sand numbers. Short pants with navy panels. | Sand body, teal shoulders and stripes, navy numbers. |
+| Wreckers | Gunmetal body, orange riveted shoulder yokes, silver trim | White body, orange and gunmetal sleeve stripes |
+| Bandits | Night navy body, teal and coral wave stripe across the chest | Sand body, teal sleeves, coral numbers |
 
-- Numbers are made by hand in the team's font (section 6), never by AI.
-- Pads and knee pads are part of the uniform model, in the uniform's base color.
-- **Differences from GDD 10 that a CEO should settle** (the concept sheets drifted from the written spec):
-  - Bandits home: GDD 10 says a *night navy body with a teal and coral wave stripe across the chest*; the concept sheet has a *teal body with navy sleeves and coral stripes*, and no wave.
-  - Bandits away: GDD 10 says *coral numbers*; the sheet has *navy numbers*.
-  - Wreckers away: GDD 10 says a *white body*; the sheet is *light grey*.
-  Until a CEO picks, the written GDD 10 spec is the source of truth and the sheets are mood references.
+**Where the concept sheets drifted from the spec** (compared side by side; a CEO decides whether to keep the spec or adopt the sheets):
+
+| Set | GDD 10 says | The sheet shows |
+| --- | --- | --- |
+| Wreckers home | Silver trim | Orange trim; silver only on the shoulder and hip plates |
+| Wreckers away | White body; orange and gunmetal sleeve stripes | Light grey body; black cuffs, orange shoulder panels, no sleeve stripes; black instead of gunmetal, including the numbers |
+| Bandits home | Night navy body; teal and coral wave stripe across the chest | Teal body, navy sleeves, coral stripes; no wave; navy pants with coral and teal panels |
+| Bandits away | Teal sleeves; coral numbers | Sand sleeves with teal and navy stripes; navy numbers; no coral anywhere |
+
+Until a CEO picks, build to the GDD 10 spec.
 
 ## 5. Arenas
 
-- **Layout first, art second.** Field size, wall height and wall types come from the arena data (`docs/gdd/04-field-walls-and-physics.md`): 80 x 40 yd plus 10 yd end zones, walls 3 m tall, all around. Concept art sets the mood; it does not change the field.
-- **Wall surfaces must read as their type**, because they change gameplay: concrete or brick (wall moves allowed), padded billboards (wall moves allowed, fictional sponsors only), chain-link (no wall runs; players bounce off). A player must be able to tell from the camera which walls he can run on.
+- **Layout first, art second.** Field size, wall height and wall types come from the arena data (`docs/gdd/04-field-walls-and-physics.md`): 80 x 40 yd plus 10 yd end zones, a 1 yd apron inside the walls, walls 3 m tall all around, and no wall moves within 2 m of a corner. Concept art sets the mood; it does not change the field.
+- **The playing surface stays neutral:** worn, desaturated turf with off-white lines. No team color on the turf and no big logo at midfield, or players in that color blend into the field. Team colors go on walls, murals, signs and lights.
+- **Wall surfaces must read as their type**, because they change gameplay: concrete or brick (wall moves allowed), padded billboards (wall moves allowed, fictional sponsors only), chain-link (no wall runs; players bounce off). A player must be able to tell from the camera which walls he can run on. GDD 10 also lists riveted steel plates for the Wreckers arena, which GDD 04 doesn't name as a wall type; the game-designer decides which type it counts as.
 - **Lighting:** dusk or night, warm floodlights and string lights, one shadowed light for Steam Deck (GDD 14). Baked lighting where possible.
 - **Crowd:** low-poly or billboard spectators above the walls (fire escapes, containers, rooftops), never on the field.
-- **Home arenas** (GDD 10): Wreckers in a rust-belt steel mill yard (brick, rail cars, sparks); Bandits on a seaside boardwalk at night (neon arcade signs, Ferris wheel). The Bandits concept is a rooftop lot above the boardwalk; that fits, as long as the Ferris wheel, neon and sea stay in view.
+- **Home arenas** (GDD 10): Wreckers in a rust-belt steel mill yard (brick, rail cars, sparks); Bandits on a seaside boardwalk at night (neon arcade signs, Ferris wheel). 
+- **The Bandits arena concept drifted from GDD 10** (a CEO decides): it is a rooftop lot at sunset with painted concrete mural walls, teal turf with coral slashes and a raccoon logo at midfield. GDD 10 asks for night, padded neon billboards and chain-link toward the beach. The teal turf and midfield logo also break the neutral-surface rule above. Use it for mood (murals, lights, crowd placement) only.
 
 ## 6. Logos and type
 
-- **Flat vector, thick dark outlines, limited palette, strong silhouette at 64 px** (GDD 10). Both primary logos already in the repo meet this.
+- **Flat vector, thick dark outlines, limited palette, strong silhouette at 64 px** (GDD 10). Both primary logos read at 64 px as shapes, but their background detail (the Wreckers skyline and brickwork, the Bandits boardwalk) turns to noise at that size; simplify it in the vector cleanup.
+- Logos are not final until a CEO approves them; this page doesn't approve any.
 - **AI never makes letters.** Logos are generated without text. Wordmarks and jersey numbers are set by hand in open-license fonts: Wreckers in Anton or Bebas Neue, Bandits in Bungee.
 - The winning logo is cleaned up in a vector tool (Inkscape trace plus manual fixes) and recolored to the exact palette hex values before it ships.
 - Team names and logos need a trademark search before they go on a store page (GDD 10 and 18).
@@ -82,29 +93,35 @@ Each team has a home and an away set: jersey, pants, socks and headband, as on t
 
 ## 8. Reference sheet
 
-What is already in the repo and what it gets right:
+What is already in the repo, with the Art Director's verdict. **Keep** = use as is for its purpose; **mood only** = use for feel, not as a spec; **redo** = make again before it ships. Logos and uniform or arena looks still need a CEO.
 
-| File | Use it for | Notes |
+| File | Verdict | Notes |
 | --- | --- | --- |
-| `art/concept/Athletic Character Turnaround Reference.png` | Base body proportions, A-pose, front and side views | The proportions and level of realism to aim for. Plain workout clothes, so Meshy gets a clean body. |
-| `art/concept/Steel Alley Wreckers Uniform Sheet-1.png` | Wreckers home and away uniforms | Riveted silver shoulder plates and molten-orange panels nail the team; away body is grey, not white (see section 4). |
-| `art/concept/Boardwalk Bandits Uniform Collection-2.png` | Bandits home and away uniforms | Good contrast with the Wreckers; drifts from GDD 10 (see section 4). |
-| `art/concept/Neon Raccoon Boardwalk Arena.png` | Arena mood: walls, murals, lights, crowd placement | Shows concrete walls with team murals, chain-link sections and the crowd above the walls. Field proportions in the image are not to scale. |
-| `assets/ui/logos/Molten Wrecking Ball Shield.png` | Wreckers primary logo | Flat vector, thick outlines, reads at small sizes. |
-| `assets/ui/logos/Riveted Molten Steel W Logo.png` | Wreckers secondary mark | |
-| `assets/ui/logos/Boardwalk Bandit Raccoon Emblem.png` | Bandits primary logo | Flat vector, thick outlines; the Ferris wheel ties it to the arena. |
-| `assets/ui/logos/Mischievous Raccoon Football Emblem.png` | Bandits secondary mark | |
+| `art/concept/Athletic Character Turnaround Reference.png` | Keep (proportions); redo before Meshy | The proportions, A-pose and level of realism to aim for. The baggy striped joggers hide the leg shape; for the Meshy base body, regenerate with fitted shorts or tights. |
+| `art/concept/Steel Alley Wreckers Uniform Sheet-1.png` | Mood only | Gets the team's feel (riveted plates, molten-orange panels); drifts from the GDD 10 spec (section 4). |
+| `art/concept/Boardwalk Bandits Uniform Collection-2.png` | Mood only | Good contrast with the Wreckers; drifts from the GDD 10 spec (section 4). |
+| `art/concept/Neon Raccoon Boardwalk Arena.png` | Mood only | Murals, lights and crowd above the walls are right; teal turf, midfield logo, sunset and mural walls drift from GDD 10 (section 5). Not to scale. |
+| `assets/ui/logos/Molten Wrecking Ball Shield.png` | Keep, simplify in cleanup | Flat vector, thick outlines, reads at small sizes; simplify the skyline and brickwork. |
+| `assets/ui/logos/Riveted Molten Steel W Logo.png` | Keep | Bevel-shaded rather than flat; intended, as its prompt asks for a slight bevel. |
+| `assets/ui/logos/Boardwalk Bandit Raccoon Emblem.png` | Keep, recolor in cleanup | Reads well; the taupe and grey fur are off-palette, so recolor to the Bandits hex values. |
+| `assets/ui/logos/Mischievous Raccoon Football Emblem.png` | Keep, recolor in cleanup | Recolor to the palette like the primary. |
 
 The prompts behind these are logged in `art/prompts/2026-12-07-team-concept-art.md`. The prompt library is `art/prompts/README.md`.
 
-## 9. Review checklist (Art Director)
+## 9. Not covered yet
+
+Texture and material rules (resolution, texel density, painted vs. PBR), triangle counts per LOD level, crowd and prop budgets, VFX and UI icon style, and a screenshot test from the gameplay camera. The Art Director and Technical Artist add these before the vertical slice.
+
+## 10. Review checklist (Art Director)
 
 For every visual asset or PR, check:
 
 - [ ] Matches the style pillars (section 1): readable, street, stylized, arcade.
-- [ ] Uses the exact team hex values; the two teams still read apart, in color and in brightness.
+- [ ] Uses the exact team hex values; the two teams read apart by brightness (matchup rule), not only by hue.
+- [ ] Uniforms map onto the shared jersey's mask regions (or a planned decal).
 - [ ] Characters: built on the shared base body and skeleton, 1.83 m reference, 20k to 30k triangles with LODs.
-- [ ] Arenas: field and walls match the arena data; wall types read correctly from the camera.
+- [ ] Arenas: field and walls match the arena data; wall types read correctly from the camera; the turf is neutral.
+- [ ] Helmets: helmet-on versions of heads and hair exist; the team logo decal is on the helmet.
 - [ ] No AI-made text; wordmarks and numbers use the team fonts.
 - [ ] Nothing from the "Never" list (section 7).
 - [ ] Prompt, tool, date and chosen output logged in `art/prompts/` (`log-asset-prompt` skill).

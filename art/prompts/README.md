@@ -13,6 +13,8 @@ Every player-facing AI-generated asset gets a log entry here, for the Steam AI c
 
 Older entries: `2026-12-07-team-concept-art.md` (the first logos and concepts; written before this layout, kept as is).
 
+**Settings that worked:** none recorded yet. The first batch didn't log the exact prompts, seeds or settings (see that file). From now on, note in each log entry what worked and what didn't, and copy anything reusable into the templates below.
+
 ## Rules for every prompt
 
 - Say **"fictional"** and use only our own team names. Never name the NFL, EA, a real team, stadium, player or brand, and add "no real brands" to the prompt.
@@ -28,7 +30,7 @@ Fill the `[BRACKETS]`. Per-team values for the two launch teams are in GDD 10.
 ### Team logo (primary or secondary mark)
 
 ```text
-Sports team logo for a fictional street football team, the [TEAM NAME]. [MASCOT OR SYMBOL, ONE SENTENCE], set inside [BADGE SHAPE]. Bold flat vector style, thick black outlines, clean geometric shapes, strong silhouette that reads at 64 pixels. Limited palette: [COLOR NAME #HEX], [COLOR NAME #HEX], [COLOR NAME #HEX], [COLOR NAME #HEX]. Centered on a plain white background, no text, no letters, no real brands.
+Sports team logo for a fictional street football team, the [TEAM NAME]. [MASCOT OR SYMBOL, ONE SENTENCE], set inside [BADGE SHAPE]. Bold flat vector style, thick black outlines, clean geometric shapes, strong silhouette that reads at 64 pixels. Limited palette: [COLOR NAME #HEX], [COLOR NAME #HEX], [COLOR NAME #HEX], [COLOR NAME #HEX]. No text, no letters, no gradients, no photorealism, plain white background. Original design, not based on any real team's logo.
 ```
 
 ### Uniform concept sheet
@@ -37,12 +39,12 @@ Sports team logo for a fictional street football team, the [TEAM NAME]. [MASCOT 
 Uniform design sheet for a fictional 7-on-7 street football team, the [TEAM NAME]. Show front and back views of a home jersey and an away jersey side by side as flat-lay orthographic illustrations on a plain light gray background. Home: [HOME DESCRIPTION WITH #HEX COLORS]. Away: [AWAY DESCRIPTION WITH #HEX COLORS]. Short-sleeve athletic jersey cut, matching pants, socks and headband. Large plain block numbers front and back. Clean vector illustration, even lighting, no real brands, no logos from real teams, no extra text.
 ```
 
-Check the result against the written uniform spec in GDD 10, not only against the mood. The first sheets drifted from it (art bible, section 4).
+The numbers in the sheet are for mood only; shipped numbers come from the hand-made number atlas (art bible, sections 4 and 6). Check the result against the written uniform spec in GDD 10, not only against the mood; the first sheets drifted from it (art bible, section 4). The design must map onto the shared jersey's mask regions.
 
 ### Home arena concept art
 
 ```text
-Concept art, wide high-angle establishing shot of a walled street football field inside [SETTING]. Painted turf field with bold yard lines, 10-foot walls of [WALL MATERIALS] all around, a small crowd watching from rooftops, stacked containers and fire escapes, [LIGHTING]. Stylized realism like a modern arcade sports game, saturated colors, readable layout from above, no players, no text, no real brands.
+Concept art, wide high-angle establishing shot of a walled street football field inside [SETTING]. Painted turf field with bold yard lines, 10-foot walls of [WALL MATERIALS] all around, a small crowd watching from rooftops, stacked containers and fire escapes, [LIGHTING]. Stylized realism like a modern arcade sports game, saturated colors on the walls and lights, worn desaturated turf with off-white lines, team colors only on walls and murals, no logo on the field, readable layout from above, no players, no text, no real brands.
 ```
 
 Name at least one wall-run surface (concrete, brick or padded billboard) and one chain-link section, so the wall types read (GDD 04).
@@ -50,14 +52,16 @@ Name at least one wall-run surface (concrete, brick or padded billboard) and one
 ### Base player character (for Meshy)
 
 ```text
-Full-body character reference sheet of an athletic male street football player, front view and side view, A-pose with arms at 45 degrees, neutral expression, short hair, plain gray fitted tank top, plain athletic pants and sneakers, no helmet, no logos, no accessories. Stylized-realistic proportions like a modern arcade sports game. Even studio lighting, no shadows, plain white background, entire body visible from head to feet.
+Full-body character reference sheet of an athletic male street football player for a fictional game, front view and side view, A-pose with arms at 45 degrees, neutral expression, short hair, plain gray fitted tank top, fitted athletic shorts, plain unbranded sneakers, no helmet, no logos, no accessories, no text, no real brands. Stylized-realistic proportions like a modern arcade sports game. Even studio lighting, no shadows, plain white background, entire body visible from head to feet.
 ```
 
 ### Head bust (for Meshy, joined to the base body in Blender)
 
 ```text
-Head and neck bust of an athletic male street football player, front view, [HAIR], [FACIAL HAIR], [SKIN TONE], neutral expression, same lighting as a full-body character reference sheet: even studio lighting, no shadows, plain white background. Stylized-realistic proportions like a modern arcade sports game. No helmet, no accessories, no text.
+Head and neck bust of an athletic male street football player for a fictional game, front view, [HAIR], [FACIAL HAIR], [SKIN TONE], neutral expression, same lighting as a full-body character reference sheet: even studio lighting, no shadows, plain white background. Stylized-realistic proportions like a modern arcade sports game. No helmet, no accessories, no text, no real brands.
 ```
+
+Every head also needs a **helmet-on version** (decision 0005): run the same prompt with "wearing a plain football helmet with [FACE MASK STYLE], no logos" and keep the face and lighting the same.
 
 ### Meshy image-to-3D settings
 
@@ -77,4 +81,4 @@ Billboards use **fictional sponsors** only; any sponsor name is set by hand afte
 
 ### New league teams (Alpha)
 
-Reuse the logo and uniform templates with a new name, mascot, setting and 4-color palette. Add the palette to the art bible first, and check it reads apart from every other team in color and brightness.
+Reuse the logo and uniform templates with a new name, mascot, setting and 4-color palette. New teams and palettes are a CEO decision, recorded by the game-designer in GDD 10 and `data/teams/`; the art bible then lists the palette. Check it reads apart from every other team in brightness, not only hue.
