@@ -1,6 +1,6 @@
 """Bake the jersey colour mask for the base player (issue #127).
 
-Usage: python3 tools/art/bake_jersey_mask.py [albedo.jpg] [mask.tga]
+Usage: python3 tools/art/bake_jersey_mask.py [albedo.jpg] [mask.png]
 
 The Meshy base player has one mesh, one material and a fragmented UV atlas, so
 there is no painted mask. This script derives one from the baked base colour
@@ -21,7 +21,7 @@ import numpy as np
 from PIL import Image, ImageFilter
 
 src = sys.argv[1] if len(sys.argv) > 1 else "assets/characters/base_player_Image_0.jpg"
-dst = sys.argv[2] if len(sys.argv) > 2 else "assets/characters/base_player_jersey_mask.tga"
+dst = sys.argv[2] if len(sys.argv) > 2 else "assets/characters/base_player_jersey_mask.png"
 
 img = Image.open(src).convert("RGB")
 rgb = np.asarray(img).astype(np.float32) / 255.0
@@ -52,7 +52,7 @@ for i in range(3):
     region = has & (winner == i)
     out[..., i] = region * 255
     refs.append(float(luma[region].mean()) if region.any() else 1.0)
-Image.fromarray(out, "RGB").save(dst, compression="tga_rle")
+Image.fromarray(out, "RGB").save(dst, optimize=True)
 print("detail_reference = vec3(%.4f, %.4f, %.4f)" % tuple(refs))
 cover = [float((has & (winner == i)).mean()) for i in range(3)]
 print("texels primary %.1f%% secondary %.1f%% trim %.1f%%" % tuple(c * 100 for c in cover))
