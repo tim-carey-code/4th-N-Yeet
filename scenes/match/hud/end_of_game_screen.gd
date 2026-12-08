@@ -20,6 +20,11 @@ var _vbox: VBoxContainer
 var _title_label: Label
 var _headline_label: Label
 var _score_label: Label
+var _stats_grid: GridContainer
+var _potg_box: VBoxContainer
+var _potg_header_label: Label
+var _potg_name_label: Label
+var _potg_detail_label: Label
 var _actions: HBoxContainer
 var _rematch_btn: Button
 var _quit_btn: Button
@@ -40,11 +45,15 @@ func _ready() -> void:
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_TRANSLATION_CHANGED and _panel != null:
 		_refresh_texts()
+		apply_sizes(get_viewport_rect().size.y)
 
 
 ## Shows the final score screen and focuses Rematch for controller-only play.
-func show_result(score_0: int, score_1: int, home_name: String = "", away_name: String = "") -> void:
+## stats (optional) adds the box score and the Player of the Game (#170).
+func show_result(score_0: int, score_1: int, home_name: String = "", away_name: String = "",
+		stats: MatchStats = null) -> void:
 	model.set_result(score_0, score_1, home_name, away_name)
+	model.set_stats(stats)
 	if _panel != null:
 		_refresh_texts()
 		apply_sizes(get_viewport_rect().size.y)
@@ -81,6 +90,22 @@ func get_score_label() -> Label:
 	return _score_label
 
 
+func get_stats_grid() -> GridContainer:
+	return _stats_grid
+
+
+func get_potg_name_label() -> Label:
+	return _potg_name_label
+
+
+func get_potg_detail_label() -> Label:
+	return _potg_detail_label
+
+
+func get_potg_box() -> VBoxContainer:
+	return _potg_box
+
+
 func get_rematch_button() -> Button:
 	return _rematch_btn
 
@@ -103,6 +128,7 @@ func apply_sizes(screen_height: float) -> void:
 	_headline_label.add_theme_font_size_override(&"font_size", headline_px)
 	_score_label.add_theme_font_size_override(&"font_size", score_px)
 	_vbox.add_theme_constant_override(&"separation", roundi(tuning.content_gap_px * k))
+	_apply_stats_sizes(k)
 	_actions.add_theme_constant_override(&"separation", roundi(tuning.button_gap_px * k))
 
 	var btn_min := Vector2(tuning.button_min_size_px.x * k, tuning.button_min_size_px.y * k)
@@ -127,6 +153,26 @@ func apply_sizes(screen_height: float) -> void:
 	_panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER, Control.PRESET_MODE_MINSIZE)
 	_panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	_panel.grow_vertical = Control.GROW_DIRECTION_BOTH
+
+
+func _apply_stats_sizes(k: float) -> void:
+	var stats_px := maxi(tuning.min_font_px, roundi(tuning.stats_font_size * k))
+	_stats_grid.add_theme_constant_override(&"h_separation", roundi(tuning.stats_gap_px.x * k))
+	_stats_grid.add_theme_constant_override(&"v_separation", roundi(tuning.stats_gap_px.y * k))
+	var i := 0
+	for cell: Node in _stats_grid.get_children():
+		var lbl := cell as Label
+		lbl.add_theme_font_size_override(&"font_size", stats_px)
+		var w := tuning.stats_column_px.x if i % 3 == 0 else (tuning.stats_column_px.y if i % 3 == 1 else tuning.stats_column_px.z)
+		lbl.custom_minimum_size.x = w * k
+		i += 1
+	_potg_header_label.add_theme_font_size_override(&"font_size",
+			maxi(tuning.min_font_px, roundi(tuning.potg_header_font_size * k)))
+	_potg_name_label.add_theme_font_size_override(&"font_size",
+			maxi(tuning.min_font_px, roundi(tuning.potg_name_font_size * k)))
+	_potg_detail_label.add_theme_font_size_override(&"font_size",
+			maxi(tuning.min_font_px, roundi(tuning.potg_detail_font_size * k)))
+	_potg_box.add_theme_constant_override(&"separation", roundi(tuning.stats_gap_px.y * k))
 
 
 func _on_viewport_resized() -> void:
@@ -164,6 +210,22 @@ func _build() -> void:
 	_score_label = _make_label(&"Score", tuning.text_color)
 	_vbox.add_child(_score_label)
 
+	_stats_grid = GridContainer.new()
+	_stats_grid.name = &"BoxScore"
+	_stats_grid.columns = 3
+	_stats_grid.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	_vbox.add_child(_stats_grid)
+
+	_potg_box = VBoxContainer.new()
+	_potg_box.name = &"PlayerOfTheGame"
+	_vbox.add_child(_potg_box)
+	_potg_header_label = _make_label(&"PotgHeader", tuning.accent_color)
+	_potg_box.add_child(_potg_header_label)
+	_potg_name_label = _make_label(&"PotgName", tuning.text_color)
+	_potg_box.add_child(_potg_name_label)
+	_potg_detail_label = _make_label(&"PotgDetail", tuning.text_color)
+	_potg_box.add_child(_potg_detail_label)
+
 	_actions = HBoxContainer.new()
 	_actions.name = &"Actions"
 	_actions.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -200,8 +262,39 @@ func _refresh_texts() -> void:
 	_title_label.text = model.get_title()
 	_headline_label.text = model.get_headline()
 	_score_label.text = model.get_score_line()
+	_refresh_stats()
 	_rematch_btn.text = _t(&"HUD_REMATCH")
 	_quit_btn.text = _t(&"HUD_QUIT")
+
+
+## Rebuilds the box score grid (header row, then one row per stat) and the
+## Player of the Game block; both hide when there are no stats.
+func _refresh_stats() -> void:
+	for cell: Node in _stats_grid.get_children():
+		_stats_grid.remove_child(cell)
+		cell.free()
+	var show_stats := model.has_stats()
+	_stats_grid.visible = show_stats
+	_potg_box.visible = show_stats and not model.get_player_of_the_game().is_empty()
+	if not show_stats:
+		return
+	_add_cell("", HORIZONTAL_ALIGNMENT_LEFT, tuning.accent_color)
+	_add_cell(model.get_home_label(), HORIZONTAL_ALIGNMENT_CENTER, tuning.accent_color)
+	_add_cell(model.get_away_label(), HORIZONTAL_ALIGNMENT_CENTER, tuning.accent_color)
+	for row: PackedStringArray in model.get_stat_rows():
+		_add_cell(row[0], HORIZONTAL_ALIGNMENT_LEFT, tuning.text_color)
+		_add_cell(row[1], HORIZONTAL_ALIGNMENT_CENTER, tuning.text_color)
+		_add_cell(row[2], HORIZONTAL_ALIGNMENT_CENTER, tuning.text_color)
+	_potg_header_label.text = model.get_potg_header()
+	_potg_name_label.text = model.get_potg_name()
+	_potg_detail_label.text = model.get_potg_detail()
+
+
+func _add_cell(text: String, align: HorizontalAlignment, color: Color) -> void:
+	var lbl := _make_label(&"Cell", color)
+	lbl.text = text
+	lbl.horizontal_alignment = align
+	_stats_grid.add_child(lbl)
 
 
 func _make_label(label_name: StringName, color: Color) -> Label:
