@@ -483,3 +483,44 @@ func test_a_scripted_human_snaps_then_throws_the_ball_away() -> void:
 	assert_int(_match.rules.get_down()).is_equal(downs_before + 1)
 	assert_float(_spots.back()[0]).is_equal_approx(los_spot, 0.01)
 	assert_bool(_spots.back()[1]).is_false()
+
+
+func test_play_call_shows_both_formations_in_the_wide_shot_and_the_pick_cuts_back() -> void:
+	await _make(60.0, 1, 0, true)
+	_match.start()
+	assert_bool(_run(5, func() -> bool: return _match.picker.visible)).is_true()
+	assert_bool(_match.camera.play_call_shot).is_true()
+	# Both teams are already lined up at the line of scrimmage behind the picker.
+	var los_z := _match.los_field_yd
+	var near := 0
+	for team in 2:
+		for body: PlayerController in _match.rosters[team]:
+			var yd := LiveBallPort.world_to_yd(body.global_position, _match.setup.arena).y
+			if absf(yd - los_z) <= 16.0:
+				near += 1
+	assert_int(near).is_equal(_match.rosters[0].size() + _match.rosters[1].size())
+	# Highlighting another play re-forms the human's side.
+	var before: Array = _match.rosters[0].map(func(b: PlayerController) -> Vector3: return b.global_position)
+	_match.picker._focus_play(3)
+	var after: Array = _match.rosters[0].map(func(b: PlayerController) -> Vector3: return b.global_position)
+	assert_bool(before != after or _match.picker.get_shown_plays()[3].formation == _match.picker.get_shown_plays()[0].formation).is_true()
+	_match.picker.select_index(3)
+	assert_bool(_match.camera.play_call_shot).is_false()
+
+
+func test_a_snap_button_held_through_the_pause_menu_does_not_snap_on_resume() -> void:
+	await _make(60.0, 1, 0, true)
+	_human_to_pre_snap()
+	for i in 90:
+		_match.step(STEP)
+	assert_bool(_match.pause_game()).is_true()
+	Input.action_press(&"snap")
+	_match.resume_game()
+	_match.step(STEP)
+	assert_int(_match.get_phase()).is_equal(Phase.PRE_SNAP)
+	Input.action_release(&"snap")
+	_match.step(STEP)
+	Input.action_press(&"snap")
+	_match.step(STEP)
+	Input.action_release(&"snap")
+	assert_int(_match.get_phase()).is_equal(Phase.LIVE)

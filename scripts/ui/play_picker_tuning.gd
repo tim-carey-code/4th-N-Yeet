@@ -8,21 +8,26 @@ const REFERENCE_HEIGHT_PX := 720.0
 
 @export_group("Layout")
 ## Number of play columns in the picker grid.
-@export var columns: int = 3
+@export var columns: int = 2
 ## Minimum card size for each play button at 720 p height.
-@export var card_min_size_px: Vector2i = Vector2i(220, 68)
+@export var card_min_size_px: Vector2i = Vector2i(190, 56)
 ## Spacing between play cards (x: horizontal, y: vertical) at 720 p height.
-@export var grid_gap_px: Vector2i = Vector2i(14, 12)
+@export var grid_gap_px: Vector2i = Vector2i(10, 10)
 ## Inner padding of the picker panel at 720 p height.
 @export var panel_padding_px: Vector2i = Vector2i(20, 16)
 ## Rounded corner radius of the panel and buttons at 720 p height.
 @export var panel_corner_px: int = 10
 ## Bottom margin as a fraction of viewport height.
 @export_range(0.0, 0.25) var bottom_margin_frac: float = 0.04
+## Right margin as a fraction of viewport height. The picker sits at the lower
+## right so both formations stay visible on the field (issue #114).
+@export_range(0.0, 0.25) var side_margin_frac: float = 0.03
+## Height of the play diagram at 720 p height.
+@export var diagram_height_px: int = 150
 
 ## The play grid scrolls when taller than this fraction of viewport height, so
 ## big 7v7 / 11v11 playbooks still fit.
-@export_range(0.1, 0.8) var grid_max_height_frac: float = 0.45
+@export_range(0.1, 0.8) var grid_max_height_frac: float = 0.3
 ## Size of Coach Pick, Flip and Try buttons relative to a play card.
 @export var action_button_scale: Vector2 = Vector2(0.85, 0.7)
 
@@ -57,6 +62,10 @@ func validate() -> PackedStringArray:
 		errors.append("font sizes must be positive")
 	if bottom_margin_frac < 0.0 or bottom_margin_frac > 0.25:
 		errors.append("bottom_margin_frac must be between 0 and 0.25")
+	if side_margin_frac < 0.0 or side_margin_frac > 0.25:
+		errors.append("side_margin_frac must be between 0 and 0.25")
+	if diagram_height_px <= 0:
+		errors.append("diagram_height_px must be positive")
 	if grid_max_height_frac < 0.1 or grid_max_height_frac > 0.8:
 		errors.append("grid_max_height_frac must be between 0.1 and 0.8")
 	if action_button_scale.x <= 0.0 or action_button_scale.y <= 0.0:

@@ -53,6 +53,7 @@ const BALL_SCENE := preload("res://scenes/match/ball.tscn")
 const HUD_SCENE := preload("res://scenes/match/hud/hud.tscn")
 const PICKER_SCENE := preload("res://scenes/match/hud/play_picker.tscn")
 const END_SCREEN_SCENE := preload("res://scenes/match/hud/end_of_game_screen.tscn")
+const PAUSE_SCENE := preload("res://scenes/match/hud/pause_menu.tscn")
 const CAMERA_SCENE := preload("res://scenes/match/match_camera.tscn")
 const TEAM_COUNT := 2
 const Phase := MatchStateMachine.Phase
@@ -90,6 +91,7 @@ var camera: MatchCamera
 var hud: Hud
 var picker: PlayPicker
 var end_screen: EndOfGameScreen
+var pause_menu: PauseMenu
 var human_control: HumanControl
 var human_tackle := HumanTackle.new()
 var offense_drivers: Array[AIOffenseDriver] = []
@@ -122,6 +124,9 @@ var _los_marker: Marker3D
 var _human_calling := false
 var _snap_was_down := false
 var _snap_edge := false
+## The pause menu is up and the match is frozen (#122).
+var _game_paused := false
+var _focus_before_pause: Control = null
 
 
 ## Quarter length to play: the export if set, else the player's game length
@@ -146,6 +151,7 @@ func _ready() -> void:
 
 
 func _exit_tree() -> void:
+	_set_tree_paused(false)
 	if _connected_bus != null:
 		_connected_bus.match_phase_changed.disconnect(_on_phase_changed)
 		_connected_bus = null
@@ -164,6 +170,8 @@ func _physics_process(delta: float) -> void:
 ## One fixed step of the whole match, for tests (auto_run = false): AI, bodies,
 ## ball, clock, then the match flow.
 func step(delta: float) -> void:
+	if _game_paused:
+		return
 	for d in offense_drivers:
 		d.step(delta)
 	for d in defense_drivers:
@@ -181,11 +189,72 @@ func get_phase() -> int:
 	return _phase
 
 
+## True while the pause menu is up (#122).
+func is_game_paused() -> bool:
+	return _game_paused
+
+
+## Freezes the match (clock, play clock, AI, bodies, ball, picker) and opens the
+## pause menu. Refused with no menu, before the game starts and once it ends.
+func pause_game() -> bool:
+	if _game_paused or pause_menu == null or _phase == Phase.NONE or _phase == Phase.GAME_END:
+		return false
+	_game_paused = true
+	_focus_before_pause = get_viewport().gui_get_focus_owner()
+	_set_tree_paused(true)
+	var can_timeout := human_team >= 0 and clock.can_call_timeout(human_team)
+	pause_menu.open(can_timeout)
+	return true
+
+
+## Closes the menu and carries on exactly where the match stopped.
+func resume_game() -> void:
+	if not _game_paused:
+		return
+	_game_paused = false
+	pause_menu.close()
+	_set_tree_paused(false)
+	# The menu's confirm button is often the snap button: a press that began in
+	# the menu, still held on resume, must not snap the ball (#112).
+	_read_snap_edge()
+	if _focus_before_pause != null and is_instance_valid(_focus_before_pause) \
+			and _focus_before_pause.is_visible_in_tree():
+		_focus_before_pause.grab_focus()
+	_focus_before_pause = null
+
+
+func toggle_pause() -> void:
+	if _game_paused:
+		resume_game()
+	else:
+		pause_game()
+
+
+## The human calls a timeout from the pause menu, then play resumes. The
+## clock effects (runoff refund, timeout count) apply as the timeout is called;
+## the game clock only starts moving again once resume_game() unpauses.
+func _on_pause_timeout() -> void:
+	if human_team >= 0:
+		_bus().match_timeout_requested.emit(human_team)
+	resume_game()
+
+
+## The tree is only really paused when the match runs on engine frames: a match
+## stepped by hand (tests) is frozen by the flag alone.
+func _set_tree_paused(value: bool) -> void:
+	if auto_run and is_inside_tree():
+		get_tree().paused = value
+
+
 ## Reloads the match scene with the same setup, teams and settings (#121).
 ## Returns the replacement Match node, or null if this node is not in a tree.
 func rematch() -> Match:
 	if not is_inside_tree():
 		return null
+	_game_paused = false
+	if pause_menu != null:
+		pause_menu.close()
+	_set_tree_paused(false)
 	var parent := get_parent()
 	var tree := get_tree()
 	var packed: PackedScene = load(scene_file_path) as PackedScene if scene_file_path != "" else null
@@ -211,6 +280,7 @@ func rematch() -> Match:
 
 ## Closes the game from the end-of-game screen (menus come later, #121).
 func quit_game() -> void:
+	_set_tree_paused(false)
 	if quit_handler.is_valid():
 		quit_handler.call()
 		return
@@ -271,6 +341,9 @@ func _build() -> void:
 	rules.rules = setup.rules
 	rules.arena = setup.arena
 	add_child(rules)
+	state_machine.rules = rules
+	if auto_run:
+		rules.apply_settings(get_node_or_null(^"/root/GameSettings"))
 	# A caught forward pass counts toward a pass try.
 	ball.caught.connect(func(_catcher: BallCatcher) -> void: rules.report_forward_pass_completed())
 
@@ -340,6 +413,7 @@ func _build() -> void:
 			picker.events = events
 			layer.add_child(picker)
 			picker.play_selected.connect(_on_play_selected)
+			picker.play_focused.connect(_on_play_focused)
 		var end_layer := CanvasLayer.new()
 		end_layer.name = "EndOfGameLayer"
 		end_layer.layer = 2
@@ -348,6 +422,18 @@ func _build() -> void:
 		end_layer.add_child(end_screen)
 		end_screen.rematch_requested.connect(rematch)
 		end_screen.quit_requested.connect(quit_game)
+		var pause_layer := CanvasLayer.new()
+		pause_layer.name = "PauseLayer"
+		pause_layer.layer = 3
+		pause_layer.process_mode = Node.PROCESS_MODE_ALWAYS
+		add_child(pause_layer)
+		pause_menu = PAUSE_SCENE.instantiate() as PauseMenu
+		pause_layer.add_child(pause_menu)
+		pause_menu.toggle_requested.connect(toggle_pause)
+		pause_menu.resume_requested.connect(resume_game)
+		pause_menu.timeout_requested.connect(_on_pause_timeout)
+		pause_menu.restart_requested.connect(rematch, CONNECT_DEFERRED)
+		pause_menu.quit_requested.connect(quit_game)
 
 	if human_team >= 0:
 		human_control = HumanControl.new(human_team, setup.human_switch_margin_m)
@@ -449,7 +535,38 @@ func _call_plays() -> void:
 	var sit := _situation(offense_team, rules.get_spot_yd(), not human_offense)
 	_human_calling = true
 	var book: Array[Play] = setup.offense_playbook if human_offense else setup.defense_playbook
+	# Wide, high shot of both formations, left of the picker (GDD 11, issue #114).
+	los_field_yd = to_field_yd(rules.get_spot_yd(), offense_team)
+	_los_marker.global_position = LiveBallPort.yd_to_world(Vector2(0.0, los_field_yd), setup.arena)
+	_preview_formations(null)
+	camera.setup(ball, setup.arena, attack_dir_of(offense_team), _los_marker)
+	camera.set_play_call_shot(true)
 	picker.open(book, sit, _is_try and human_offense)
+
+
+## The play highlighted in the picker: show its formation on the field.
+func _on_play_focused(play: Play, _flipped: bool) -> void:
+	if _human_calling and _phase == Phase.PLAY_CALL:
+		_preview_formations(play)
+
+
+## Lines both teams up at the line of scrimmage while the human is choosing: the
+## human's side in the highlighted play's formation, the other side in the first
+## play of its playbook (a placeholder: the real call is made after the pick and
+## is not shown, so the preview gives nothing away).
+func _preview_formations(human_play: Play) -> void:
+	var defense_team := 1 - offense_team
+	var off_play: Play = setup.offense_playbook[0] if not setup.offense_playbook.is_empty() else null
+	var def_play: Play = setup.defense_playbook[0] if not setup.defense_playbook.is_empty() else null
+	if human_play != null:
+		if human_team == offense_team:
+			off_play = human_play
+		else:
+			def_play = human_play
+	if off_play != null and off_play.formation != null:
+		_line_up(offense_team, off_play, attack_dir_of(offense_team))
+	if def_play != null and def_play.formation != null:
+		_line_up(defense_team, def_play, -attack_dir_of(offense_team))
 
 
 ## The human picked (or the play clock picked for him).
@@ -502,6 +619,7 @@ func _finish_calls(human_play: Play, try_choice: int) -> void:
 	dd.setup(defense_play, setup.arena, setup.defense_ai, ball, def_bodies, off_bodies,
 			offense_play, defense_team, los_field_yd, dir, tackle, 0.0, seed_now + 1, od)
 	_los_marker.global_position = LiveBallPort.yd_to_world(Vector2(0.0, los_field_yd), setup.arena)
+	camera.set_play_call_shot(false)
 	camera.setup(ball, setup.arena, dir, _los_marker)
 	state_machine.lock_play_calls()
 

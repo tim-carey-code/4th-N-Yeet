@@ -22,6 +22,18 @@ extends Resource
 ## Distance ahead of the flying/loose ball the camera aims, in meters.
 @export var flight_look_ahead_m: float = 0.0
 
+@export_group("Play call shot")
+## Distance behind the line of scrimmage on the play-call screen, in meters.
+@export var play_call_back_m: float = 0.0
+## Elevation above the turf on the play-call screen, in meters (high and wide so
+## both formations are in view behind the picker).
+@export var play_call_height_m: float = 0.0
+## Sideways shift of the shot, in meters: the formations sit left of center so the
+## play picker at the lower right does not cover them.
+@export var play_call_shift_m: float = 0.0
+## Vertical field of view on the play-call screen, in degrees.
+@export var play_call_fov_deg: float = 0.0
+
 @export_group("Smoothing and bounds")
 ## Exponential position damping rate (Hz). Higher = snappier follow.
 @export var position_smooth_hz: float = 0.0
@@ -42,6 +54,13 @@ func validate() -> PackedStringArray:
 			"position_smooth_hz", "look_smooth_hz", "min_height_m"]:
 		if float(get(key)) <= 0.0:
 			errors.append("%s must be positive" % key)
+	for key: String in ["play_call_back_m", "play_call_height_m", "play_call_fov_deg"]:
+		if float(get(key)) <= 0.0:
+			errors.append("%s must be positive" % key)
+	if play_call_shift_m < 0.0:
+		errors.append("play_call_shift_m cannot be negative")
+	if play_call_fov_deg > 120.0:
+		errors.append("play_call_fov_deg cannot be above 120")
 	for key: String in ["look_ahead_m", "look_height_m", "flight_look_ahead_m", "wall_margin_m"]:
 		if float(get(key)) < 0.0:
 			errors.append("%s cannot be negative" % key)
