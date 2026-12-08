@@ -7,7 +7,9 @@ description: Run the headless 500-game AI-vs-AI simulation and write a report (c
 
 From `docs/gdd/07-ai-play-calling-players-and-difficulty.md`: "a headless mode runs AI-vs-AI games at high speed and writes a report ... The QA and AI agents run 500 games after every AI change."
 
-1. Check the headless sim mode exists. If it is not built yet, say so in your report and stop: do not fake numbers. Building it is an AI Programmer issue.
+1. The headless sim is `scenes/tools/ai_sim.tscn` (issue #26). Import once, then run:
+   `godot --headless --path . res://scenes/tools/ai_sim.tscn -- --games 500 --seed 1`
+   Options: `--config res://data/sim/<file>.tres` (default `sim_7v7.tres`), `--games N`, `--seed N`, `--out <folder>` (default `reports/ai_sim`, ignored by git). It writes a `.md` report and a `.json` with the same numbers, and exits 1 on timeouts, stuck games or plays that could not start (the report lists them with seeds). Same seed, same JSON, byte for byte.
 2. Run 500 games headless on the base branch (or `main`) with a fixed seed, then on your branch with the same seed, difficulty and team size. Run 7v7; add 11v11 once it exists.
 3. Report a before/after table with at least:
    - completion rate
