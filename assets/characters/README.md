@@ -2,7 +2,7 @@
 
 Owner: technical-artist. This page is the working recipe for taking one player from concept to a `.glb` that plays an animation in Godot 4.7.2. The design side is in `docs/gdd/13-art-animation-and-audio-pipeline.md` (Character pipeline); the look is in `art/bible.md` section 3. Keep notes on what broke at the bottom, so the next characters are faster.
 
-Status: the first model is cleaned, split and rigged with idle and jog (2026-12-08). The `.glb` is committed; still to do: a look on screen in Godot, a GIF, and the missing prompt log details.
+Status: the first model is cleaned, split and rigged with idle and jog (2026-12-08). The `.glb` is committed; still to do: a look on screen in Godot, a GIF, and the Meshy task id for the prompt log.
 
 ## Targets (from the issue)
 
@@ -86,3 +86,4 @@ Fill in as you go.
 | Date | Action | Credits | Balance after |
 | --- | --- | --- | --- |
 | 2026-12-08 | Starting balance (Tim) | 0 | 1200 |
+| 2026-12-08 | Image to 3D, base player | 35 | 1165 |
