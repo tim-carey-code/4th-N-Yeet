@@ -25,14 +25,21 @@
 # - Touchdown: the ball carried into the end zone it attacks. A takeaway
 #   returned into the offense's end zone is a touchdown for the defense. The
 #   scoring team runs the try (the next play).
+# - Tries: the try is a normal play marked is_try. choose_try() picks run (the
+#   default) or pass; it puts the ball at RulesConfig.run_try_spot_yd or
+#   pass_try_spot_yd from the goal line (get_spot_yd). A run try scores 1 when
+#   the carrier crosses the goal line. A pass try scores 2 only if a forward
+#   pass was completed first (report_forward_pass_completed, from the ball's
+#   `caught`); yards after the catch and laterals count. A takeaway returned to
+#   the other end zone scores 2 for the defense on either try. A failed try
+#   ends there, the team scored on starts at RulesConfig.drive_start_yd.
 # - Safety: a carrier downed in his own end zone. The other team scores, then
 #   starts a drive at RulesConfig.safety_restart_yd. Reported as a TURNOVER.
 #   A defender downed in his own end zone after a takeaway is a touchback, not a
 #   safety: no points, and his team starts at RulesConfig.drive_start_yd
 #   (docs/decisions/0012).
 #
-# Not here: the try's spot and points (conversions issue), overtime and
-# "First to X" (#30's follow-ups).
+# Not here: overtime and "First to X" (#30's follow-ups).
 class_name MatchRules
 extends Node
 
@@ -41,6 +48,9 @@ const DEFAULT_RULES := "res://data/rules/default_rules.tres"
 const DEFAULT_ARENA := "res://data/arenas/capsule_7v7.tres"
 const Phase := MatchStateMachine.Phase
 const Outcome := MatchStateMachine.Outcome
+
+## Which try the scoring team runs.
+enum TryKind { RUN, PASS }
 
 ## The bus to listen and emit on. Null means the Events autoload; tests pass
 ## their own. Set it before the rules enter the tree.
@@ -60,6 +70,9 @@ var _spot := 0.0
 var _line_to_gain := 0.0
 var _phase: int = Phase.NONE
 var _is_try := false
+var _try_kind: int = TryKind.RUN
+## A forward pass was completed on this play (a pass try needs one).
+var _pass_completed := false
 ## The ball was already spotted at this whistle.
 var _spotted := false
 var _connected_bus: EventsBus = null
@@ -107,6 +120,27 @@ func get_line_to_gain_yd() -> float:
 
 func get_yards_to_go() -> float:
 	return _line_to_gain - _spot
+
+
+## The try being played: a TryKind. Only meaningful while is_try.
+func get_try_kind() -> int:
+	return _try_kind
+
+
+## Picks the try for the try play now being called (the run try until chosen).
+## Moves the ball to that try's spot. Returns false, and changes nothing, when
+## it isn't PLAY_CALL of a try or the kind is unknown.
+func choose_try(kind: int) -> bool:
+	if _phase != Phase.PLAY_CALL or not _is_try or not TryKind.values().has(kind):
+		return false
+	_set_try_spot(kind)
+	return true
+
+
+## A forward pass was completed this play (Ball.caught). Counts toward a pass
+## try. Cleared at the next snap.
+func report_forward_pass_completed() -> void:
+	_pass_completed = true
 
 
 ## A team's points. 0 for an unknown team.
@@ -167,12 +201,26 @@ func _judge_play(spot_yd: float, defense_has_ball: bool) -> int:
 	return Outcome.NORMAL
 
 
-## The try's points come with the conversions issue; here it only decides the
-## outcome and gives the team that was scored on the next drive.
+## Scores the try, then gives the team that was scored on the next drive.
+## A takeaway returned to the other end zone scores for the defense on either
+## try; otherwise the try team scores by crossing the goal line (a pass try also
+## needs a completed forward pass).
 func _judge_try(spot_yd: float, defense_has_ball: bool) -> int:
-	var outcome: int = Outcome.TURNOVER if defense_has_ball else Outcome.NORMAL
-	if (not defense_has_ball and spot_yd >= arena.field_length_yd) or (defense_has_ball and spot_yd <= 0.0):
-		outcome = Outcome.TOUCHDOWN
+	var scorer := -1
+	var kind := MatchScore.Kind.TRY_RUN
+	if defense_has_ball:
+		if spot_yd <= 0.0:
+			scorer = 1 - _offense
+			kind = MatchScore.Kind.TRY_RETURN
+	elif spot_yd >= arena.field_length_yd:
+		if _try_kind == TryKind.RUN:
+			scorer = _offense
+		elif _pass_completed:
+			scorer = _offense
+			kind = MatchScore.Kind.TRY_PASS
+	var outcome: int = Outcome.TOUCHDOWN if scorer >= 0 else (Outcome.TURNOVER if defense_has_ball else Outcome.NORMAL)
+	if scorer >= 0:
+		_add_score(scorer, kind)
 	_new_series(1 - _offense, rules.drive_start_yd)
 	return outcome
 
@@ -181,6 +229,13 @@ func _begin_try(team: int) -> void:
 	_offense = team
 	_down = 1
 	_line_to_gain = arena.field_length_yd
+	_set_try_spot(TryKind.RUN)
+
+
+func _set_try_spot(kind: int) -> void:
+	_try_kind = kind
+	var from_goal := rules.run_try_spot_yd if kind == TryKind.RUN else rules.pass_try_spot_yd
+	_spot = arena.field_length_yd - from_goal
 
 
 ## A fresh set of downs for team, with the ball at spot_yd from its own goal line.
@@ -214,6 +269,8 @@ func _on_phase_changed(phase: int, previous: int, is_try: bool) -> void:
 	_phase = phase
 	_is_try = is_try
 	match phase:
+		Phase.PRE_SNAP:
+			_pass_completed = false
 		Phase.WHISTLE:
 			_spotted = false
 		Phase.PLAY_CALL:

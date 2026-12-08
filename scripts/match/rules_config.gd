@@ -1,5 +1,4 @@
 # Core rule numbers from docs/gdd/03-rules-of-the-game.md.
-# Conversions get their own fields when their issue lands.
 class_name RulesConfig
 extends Resource
 
@@ -13,6 +12,19 @@ extends Resource
 @export var safety_points: int = 0
 ## After a safety, the scoring team starts at this many yards from its own goal line.
 @export var safety_restart_yd: float = 0.0
+
+# --- Tries after a touchdown (docs/gdd/03-rules-of-the-game.md, "Conversions") ---
+
+## Run try: the ball is this many yards from the goal line it attacks.
+@export var run_try_spot_yd: float = 0.0
+## Pass try: the ball is this many yards from the goal line it attacks.
+@export var pass_try_spot_yd: float = 0.0
+## Points for a run try that crosses the goal line.
+@export var run_try_points: int = 0
+## Points for a pass try (a completed forward pass that crosses the goal line).
+@export var pass_try_points: int = 0
+## Points to the defense for returning an interception or fumble to the other end zone.
+@export var defensive_return_points: int = 0
 
 # --- Clocks (docs/gdd/03-rules-of-the-game.md, "Clocks") ---
 

@@ -31,9 +31,6 @@ defense_playbook = Array[ExtResource("play_script")]([ExtResource("14"), ExtReso
 offense_ai = ExtResource("5")
 defense_ai = ExtResource("6")
 coach_ai = ExtResource("7")
-; GDD 03: run try from the opponent 5, pass try from the opponent 10.
-run_try_spot_yd = 5.0
-pass_try_spot_yd = 10.0
 ; GUESS, GDD silent: flagged for the game designer.
 pre_snap_s = 1.0
 ; GUESS, GDD silent: flagged for the game designer.

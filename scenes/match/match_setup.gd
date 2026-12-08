@@ -15,12 +15,6 @@ extends Resource
 @export var defense_ai: DefenseAITuning
 @export var coach_ai: CoachAITuning
 
-@export_group("Tries (docs/gdd/03)")
-## Run try: from the opponent's 5.
-@export var run_try_spot_yd: float = 0.0
-## Pass try: from the opponent's 10.
-@export var pass_try_spot_yd: float = 0.0
-
 @export_group("Pacing (guesses, GDD silent)")
 ## Seconds the teams stand on the line in PRE_SNAP before the AI snaps.
 @export var pre_snap_s: float = 0.0
@@ -63,9 +57,6 @@ func validate() -> PackedStringArray:
 		elif team_config != null and p.formation.slots.size() != team_config.players_on_field:
 			errors.append("play '%s' has %d players, the team has %d" % [p.display_name,
 					p.formation.slots.size(), team_config.players_on_field])
-	if arena != null and (run_try_spot_yd <= 0.0 or pass_try_spot_yd <= 0.0 \
-			or run_try_spot_yd >= arena.field_length_yd or pass_try_spot_yd >= arena.field_length_yd):
-		errors.append("try spots must be inside the field")
 	if pre_snap_s < 0.0 or period_break_s < 0.0 or max_play_s <= 0.0:
 		errors.append("bad pacing values")
 	if team_colors.size() < 2:
