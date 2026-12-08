@@ -609,3 +609,51 @@ func test_a_forced_fumble_turns_the_held_ball_loose_and_keeps_the_play_live() ->
 	_match.tackle.forced_fumble.emit(holder, holder, Vector3(0, 2.5, 0))
 	assert_int(_match.ball.state).is_equal(Ball.State.LOOSE)
 	assert_int(_match.get_phase()).is_equal(Phase.LIVE)
+
+
+## Builds a match like _make(), with a difficulty level for the CPU team (#169).
+func _make_with_difficulty(level: StringName, human_team: int, setup: MatchSetup = null) -> Match:
+	_match = MATCH_SCENE.instantiate() as Match
+	_match.events = _bus
+	_match.auto_run = false
+	_match.auto_start = false
+	_match.with_hud = false
+	_match.human_team = human_team
+	_match.difficulty = level
+	if setup != null:
+		_match.setup = setup
+	add_child(_match)
+	await await_idle_frame()
+	await get_tree().physics_frame
+	return _match
+
+
+func test_the_cpu_team_plays_the_chosen_difficulty_and_the_human_team_its_own() -> void:
+	var m := await _make_with_difficulty(&"legend", 0)
+	var legend := m.setup.difficulty_levels.profile(&"legend")
+	# Human team 0: the setup's own (Pro) tunings, the very same resources.
+	assert_object(m.team_ai[0].coach).is_same(m.setup.coach_ai)
+	assert_object(m.team_ai[0].offense).is_same(m.setup.offense_ai)
+	assert_object(m.team_ai[0].defense).is_same(m.setup.defense_ai)
+	assert_bool(m.coaches[0].tuning.audible_enabled).is_false()
+	# CPU team 1: Legend.
+	assert_bool(m.coaches[1].tuning.audible_enabled).is_true()
+	assert_int(m.coaches[1].tuning.tendency_window).is_equal(legend.tendency_window)
+	assert_float(m.team_ai[1].defense.reaction_delay_s).is_equal_approx(legend.reaction_delay_s, 0.0001)
+	assert_float(m.team_ai[1].offense.qb_read_accuracy).is_equal_approx(legend.qb_read_accuracy, 0.0001)
+
+
+func test_cpu_vs_cpu_gives_both_teams_the_chosen_difficulty() -> void:
+	var m := await _make_with_difficulty(&"rookie", -1)
+	for team in 2:
+		assert_int(m.coaches[team].tuning.tendency_window).is_equal(0)
+		assert_float(m.team_ai[team].defense.reaction_delay_s).is_equal_approx(0.45, 0.0001)
+
+
+func test_without_difficulty_levels_every_team_plays_the_setup_tunings() -> void:
+	var setup := (load("res://data/match/capsule_match.tres") as MatchSetup).duplicate() as MatchSetup
+	setup.difficulty_levels = null
+	var m := await _make_with_difficulty(&"legend", 0, setup)
+	for team in 2:
+		assert_object(m.team_ai[team].coach).is_same(setup.coach_ai)
+		assert_object(m.team_ai[team].defense).is_same(setup.defense_ai)

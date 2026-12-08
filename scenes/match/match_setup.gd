@@ -14,6 +14,9 @@ extends Resource
 @export var offense_ai: OffenseAITuning
 @export var defense_ai: DefenseAITuning
 @export var coach_ai: CoachAITuning
+## Difficulty levels for the CPU team (issue #169). Null: every team plays the
+## tunings above.
+@export var difficulty_levels: DifficultyLevels
 
 @export_group("Pacing (guesses, GDD silent)")
 ## Seconds the teams stand on the line in PRE_SNAP before the AI snaps.
@@ -55,6 +58,9 @@ func validate() -> PackedStringArray:
 		errors.append("no rules")
 	if offense_ai == null or defense_ai == null or coach_ai == null:
 		errors.append("missing AI tuning")
+	if difficulty_levels != null:
+		for e in difficulty_levels.validate():
+			errors.append("difficulty: %s" % e)
 	if offense_playbook.is_empty() or defense_playbook.is_empty():
 		errors.append("empty playbook")
 	for p in offense_playbook:
