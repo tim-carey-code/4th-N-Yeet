@@ -49,10 +49,10 @@ func run(step_s: float = 1.0 / 30.0, max_s: float = 15.0) -> Result:
 			break
 		if defense.step(step_s, offense) == DefenseCoordinator.Status.TACKLED:
 			yards_gained = (defense.tackle_spot_yd.y - offense.los_yd) * offense.attack_dir
-			# Down in his own end zone: a safety.
+			# Down in his own end zone or on his goal line: a safety.
 			var own_goal_y := 0.0 if offense.attack_dir == 1 else offense.arena.field_length_yd
 			var past_own_goal := (own_goal_y - defense.tackle_spot_yd.y) * offense.attack_dir
-			result = Result.SAFETY if past_own_goal > 0.0 else Result.TACKLED
+			result = Result.SAFETY if past_own_goal >= 0.0 else Result.TACKLED
 	return result
 
 
