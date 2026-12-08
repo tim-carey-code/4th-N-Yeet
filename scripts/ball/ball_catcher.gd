@@ -1,6 +1,8 @@
 # Lets a node take part in catches (issue #20). Players add one as a child; the
 # ball finds them through the "ball_catchers" group. Its position is the
-# player's feet. Wall catches (#32) can raise reach_m while a player leaps.
+# player's feet. During a wall catch leap (#32) the hands reach
+# begin_leap()'s bonus higher than standing, measured from where the player
+# planted, so the body's own rise is not counted twice.
 class_name BallCatcher
 extends Node3D
 
@@ -18,6 +20,10 @@ const GROUP := &"ball_catchers"
 ## Velocity used when the parent isn't a CharacterBody3D (tests, dummies).
 var velocity: Vector3 = Vector3.ZERO
 
+var _leaping := false
+var _leap_bonus_m := 0.0
+var _plant_y := 0.0
+
 
 func _enter_tree() -> void:
 	add_to_group(GROUP)
@@ -27,3 +33,32 @@ func _enter_tree() -> void:
 func get_velocity() -> Vector3:
 	var body := get_parent() as CharacterBody3D
 	return body.velocity if body != null else velocity
+
+
+## Starts a wall catch leap: until end_leap(), the hands reach bonus_m higher
+## than standing reach above the spot where the player planted.
+func begin_leap(bonus_m: float) -> void:
+	_leaping = true
+	_leap_bonus_m = bonus_m
+	_plant_y = global_position.y if is_inside_tree() else 0.0
+
+
+func end_leap() -> void:
+	_leaping = false
+	_leap_bonus_m = 0.0
+
+
+func is_leaping() -> bool:
+	return _leaping
+
+
+## Highest point the hands reach without a wall catch leap, in world Y.
+func standing_top_y() -> float:
+	return global_position.y + reach_m
+
+
+## Highest point the hands reach right now, in world Y.
+func hands_top_y() -> float:
+	if _leaping:
+		return maxf(standing_top_y(), _plant_y + reach_m + _leap_bonus_m)
+	return standing_top_y()
