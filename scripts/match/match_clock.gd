@@ -138,17 +138,24 @@ func is_timeout_pending() -> bool:
 	return _timeout_pending
 
 
+## True when call_timeout(team) would be accepted now (the team has one left,
+## the phase allows it and the quarter has time left). The pause menu (#122)
+## lists Timeout only when this is true.
+func can_call_timeout(team: int) -> bool:
+	if team < 0 or team >= TEAM_COUNT or _timeouts_left[team] <= 0:
+		return false
+	if _phase == MatchStateMachine.Phase.NONE or _phase > MatchStateMachine.Phase.WHISTLE:
+		return false
+	return _game_clock > 0.0
+
+
 ## Calls a timeout for a team. Also runs on Events.match_timeout_requested.
 ## Allowed in PLAY_CALL, PRE_SNAP, LIVE and WHISTLE while the team has one left
 ## and the quarter has time left. Returns false (and changes nothing) otherwise.
 func call_timeout(team: int) -> bool:
-	if team < 0 or team >= TEAM_COUNT or _timeouts_left[team] <= 0:
+	if not can_call_timeout(team):
 		return false
 	var phase := _phase
-	if phase == MatchStateMachine.Phase.NONE or phase > MatchStateMachine.Phase.WHISTLE:
-		return false
-	if _game_clock <= 0.0:
-		return false
 	_timeouts_left[team] -= 1
 	if phase == MatchStateMachine.Phase.LIVE or phase == MatchStateMachine.Phase.WHISTLE:
 		_timeout_pending = true

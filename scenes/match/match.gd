@@ -52,6 +52,7 @@ const BALL_SCENE := preload("res://scenes/match/ball.tscn")
 const HUD_SCENE := preload("res://scenes/match/hud/hud.tscn")
 const PICKER_SCENE := preload("res://scenes/match/hud/play_picker.tscn")
 const END_SCREEN_SCENE := preload("res://scenes/match/hud/end_of_game_screen.tscn")
+const PAUSE_SCENE := preload("res://scenes/match/hud/pause_menu.tscn")
 const CAMERA_SCENE := preload("res://scenes/match/match_camera.tscn")
 const TEAM_COUNT := 2
 const Phase := MatchStateMachine.Phase
@@ -86,6 +87,7 @@ var camera: MatchCamera
 var hud: Hud
 var picker: PlayPicker
 var end_screen: EndOfGameScreen
+var pause_menu: PauseMenu
 var human_control: HumanControl
 var human_tackle := HumanTackle.new()
 var offense_drivers: Array[AIOffenseDriver] = []
@@ -116,6 +118,9 @@ var _whistled_in_flight := false
 var _connected_bus: EventsBus = null
 var _los_marker: Marker3D
 var _human_calling := false
+## The pause menu is up and the match is frozen (#122).
+var _game_paused := false
+var _focus_before_pause: Control = null
 
 
 ## Quarter length to play: the export if set, else the player's game length
@@ -140,6 +145,7 @@ func _ready() -> void:
 
 
 func _exit_tree() -> void:
+	_set_tree_paused(false)
 	if _connected_bus != null:
 		_connected_bus.match_phase_changed.disconnect(_on_phase_changed)
 		_connected_bus = null
@@ -158,6 +164,8 @@ func _physics_process(delta: float) -> void:
 ## One fixed step of the whole match, for tests (auto_run = false): AI, bodies,
 ## ball, clock, then the match flow.
 func step(delta: float) -> void:
+	if _game_paused:
+		return
 	for d in offense_drivers:
 		d.step(delta)
 	for d in defense_drivers:
@@ -175,11 +183,69 @@ func get_phase() -> int:
 	return _phase
 
 
+## True while the pause menu is up (#122).
+func is_game_paused() -> bool:
+	return _game_paused
+
+
+## Freezes the match (clock, play clock, AI, bodies, ball, picker) and opens the
+## pause menu. Refused with no menu, before the game starts and once it ends.
+func pause_game() -> bool:
+	if _game_paused or pause_menu == null or _phase == Phase.NONE or _phase == Phase.GAME_END:
+		return false
+	_game_paused = true
+	_focus_before_pause = get_viewport().gui_get_focus_owner()
+	_set_tree_paused(true)
+	var can_timeout := human_team >= 0 and clock.can_call_timeout(human_team)
+	pause_menu.open(can_timeout)
+	return true
+
+
+## Closes the menu and carries on exactly where the match stopped.
+func resume_game() -> void:
+	if not _game_paused:
+		return
+	_game_paused = false
+	pause_menu.close()
+	_set_tree_paused(false)
+	if _focus_before_pause != null and is_instance_valid(_focus_before_pause) \
+			and _focus_before_pause.is_visible_in_tree():
+		_focus_before_pause.grab_focus()
+	_focus_before_pause = null
+
+
+func toggle_pause() -> void:
+	if _game_paused:
+		resume_game()
+	else:
+		pause_game()
+
+
+## The human calls a timeout from the pause menu, then play resumes. The
+## clock effects (runoff refund, timeout count) apply as the timeout is called;
+## the game clock only starts moving again once resume_game() unpauses.
+func _on_pause_timeout() -> void:
+	if human_team >= 0:
+		_bus().match_timeout_requested.emit(human_team)
+	resume_game()
+
+
+## The tree is only really paused when the match runs on engine frames: a match
+## stepped by hand (tests) is frozen by the flag alone.
+func _set_tree_paused(value: bool) -> void:
+	if auto_run and is_inside_tree():
+		get_tree().paused = value
+
+
 ## Reloads the match scene with the same setup, teams and settings (#121).
 ## Returns the replacement Match node, or null if this node is not in a tree.
 func rematch() -> Match:
 	if not is_inside_tree():
 		return null
+	_game_paused = false
+	if pause_menu != null:
+		pause_menu.close()
+	_set_tree_paused(false)
 	var parent := get_parent()
 	var tree := get_tree()
 	var packed: PackedScene = load(scene_file_path) as PackedScene if scene_file_path != "" else null
@@ -204,6 +270,7 @@ func rematch() -> Match:
 
 ## Closes the game from the end-of-game screen (menus come later, #121).
 func quit_game() -> void:
+	_set_tree_paused(false)
 	if quit_handler.is_valid():
 		quit_handler.call()
 		return
@@ -343,6 +410,18 @@ func _build() -> void:
 		end_layer.add_child(end_screen)
 		end_screen.rematch_requested.connect(rematch)
 		end_screen.quit_requested.connect(quit_game)
+		var pause_layer := CanvasLayer.new()
+		pause_layer.name = "PauseLayer"
+		pause_layer.layer = 3
+		pause_layer.process_mode = Node.PROCESS_MODE_ALWAYS
+		add_child(pause_layer)
+		pause_menu = PAUSE_SCENE.instantiate() as PauseMenu
+		pause_layer.add_child(pause_menu)
+		pause_menu.toggle_requested.connect(toggle_pause)
+		pause_menu.resume_requested.connect(resume_game)
+		pause_menu.timeout_requested.connect(_on_pause_timeout)
+		pause_menu.restart_requested.connect(rematch, CONNECT_DEFERRED)
+		pause_menu.quit_requested.connect(quit_game)
 
 	if human_team >= 0:
 		human_control = HumanControl.new(human_team, setup.human_switch_margin_m)
