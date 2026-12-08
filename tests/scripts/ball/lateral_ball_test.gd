@@ -1,4 +1,5 @@
-# Tests for laterals and loose balls on scripts/ball/ball.gd (issue #31).
+# Tests for laterals and loose balls on scripts/ball/ball.gd (issue #31). The AI's
+# decision to pitch moved to scripts/ai (#72): tests/scripts/ai/live_ai_test.gd.
 extends GdUnitTestSuite
 
 const EventsScript := preload("res://scripts/autoload/events.gd")
@@ -266,35 +267,6 @@ func test_lateral_button_pitches_for_the_human_team_only() -> void:
 	assert_int(_events("lateraled").size()).is_equal(1)
 
 
-func test_ai_carrier_pitches_when_a_tackler_closes_in() -> void:
-	_ball.lateral_tuning.ai_lateral_chance = 1.0
-	_ball.human_team = DEFENSE
-	var carrier := _c(OFFENSE, Vector3(0, 0, 10))
-	var back := _c(OFFENSE, Vector3(4, 0, 6))
-	var tackler := _c(DEFENSE, Vector3(0, 0, 20))
-	_live(carrier)
-	for i in 60:
-		_ball.advance(STEP)
-	assert_int(_ball.state).is_equal(Ball.State.HELD)
-	tackler.global_position = Vector3(0, 0, 11.5)
-	for i in 60:
-		_ball.advance(STEP)
-		if _ball.state != Ball.State.HELD:
-			break
-	assert_array(_log.back()).is_equal(["lateraled", carrier, back])
-
-
-func test_human_carrier_is_never_auto_pitched() -> void:
-	_ball.lateral_tuning.ai_lateral_chance = 1.0
-	var carrier := _c(OFFENSE, Vector3(0, 0, 10))
-	_c(OFFENSE, Vector3(4, 0, 6))
-	_c(DEFENSE, Vector3(0, 0, 11))
-	_live(carrier)
-	for i in 120:
-		_ball.advance(STEP)
-	assert_array(_events("lateraled")).is_empty()
-
-
 func test_loose_ball_falls_and_bounces_under_physics() -> void:
 	var ground := StaticBody3D.new()
 	var shape := CollisionShape3D.new()
@@ -378,41 +350,3 @@ func test_fumble_outside_live_play_does_nothing() -> void:
 	_ball.fumble()
 	assert_int(_ball.state).is_equal(Ball.State.HELD)
 	assert_array(_events("fumbled")).is_empty()
-
-
-func test_ai_qb_who_can_still_pass_does_not_pitch() -> void:
-	_ball.lateral_tuning.ai_lateral_chance = 1.0
-	_ball.human_team = -1
-	var qb := _c(OFFENSE, Vector3(0, 0, -3))
-	_c(OFFENSE, Vector3(3, 0, -6))
-	_c(DEFENSE, Vector3(0, 0, -1.5))
-	_live(qb)
-	for i in 120:
-		_ball.advance(STEP)
-	assert_array(_events("lateraled")).is_empty()
-	# Once past the line he is a runner, and the rule applies (AI vs AI too).
-	qb.global_position = Vector3(0, 0, 1)
-	for i in 60:
-		_ball.advance(STEP)
-		if _ball.state != Ball.State.HELD:
-			break
-	assert_int(_events("lateraled").size()).is_equal(1)
-
-
-func test_new_carrier_waits_before_the_ai_pitches_again() -> void:
-	_ball.lateral_tuning.ai_lateral_chance = 1.0
-	_ball.human_team = DEFENSE
-	var carrier := _c(OFFENSE, Vector3(0, 0, 10))
-	var back := _c(OFFENSE, Vector3(1, 0, 8))
-	_c(OFFENSE, Vector3(2, 0, 5))
-	_c(DEFENSE, Vector3(0, 0, 11))
-	_live(carrier)
-	for i in 90:
-		_ball.advance(STEP)
-		if _ball.state == Ball.State.HELD and _ball.holder == back:
-			break
-	assert_object(_ball.holder).is_same(back)
-	var frames := int(_ball.lateral_tuning.ai_decision_interval_s / STEP) - 2
-	for i in frames:
-		_ball.advance(STEP)
-	assert_int(_events("lateraled").size()).is_equal(1)
