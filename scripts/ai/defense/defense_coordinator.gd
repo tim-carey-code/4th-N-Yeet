@@ -89,8 +89,14 @@ func setup(p_play: Play, p_arena: ArenaData, p_tuning: DefenseAITuning,
 	return true
 
 
-## Gives man defenders whose target role this offense doesn't have the nearest
-## receiver nobody else is covering. Call once the offense is known.
+## Pairs man defenders with receivers. Call once the offense is known, before
+## the snap.
+## - Formation x runs toward each team's own right, so a play's "CB1 on WR1"
+##   would send CB1 across the field. The play data says which receivers are
+##   covered; match_up swaps targets between man defenders whenever that
+##   shortens their starting distances, so each one takes the man on his side.
+## - A man target this offense doesn't have becomes the nearest receiver
+##   nobody else is covering.
 func match_up(offense: OffenseCoordinator) -> void:
 	var eligible := _eligible_roles(offense)
 	var taken: Array[StringName] = []
@@ -112,6 +118,32 @@ func match_up(offense: OffenseCoordinator) -> void:
 		(b as ManCoverageAI).target_role = best
 		if best != &"":
 			taken.append(best)
+	_pair_by_side(offense)
+
+
+func _pair_by_side(offense: OffenseCoordinator) -> void:
+	var men: Array[ManCoverageAI] = []
+	for b in brains:
+		if b is ManCoverageAI and offense.brains.has((b as ManCoverageAI).target_role):
+			men.append(b as ManCoverageAI)
+	# Pairwise swaps until none shortens the total; ends because the total only
+	# goes down and there are finitely many pairings.
+	var improved := true
+	while improved:
+		improved = false
+		for i in men.size():
+			for j in range(i + 1, men.size()):
+				var a := men[i]
+				var b := men[j]
+				var pa := offense.brains[a.target_role].position_yd
+				var pb := offense.brains[b.target_role].position_yd
+				var now := a.position_yd.distance_to(pa) + b.position_yd.distance_to(pb)
+				var swapped := a.position_yd.distance_to(pb) + b.position_yd.distance_to(pa)
+				if swapped < now - 0.01:
+					var t := a.target_role
+					a.target_role = b.target_role
+					b.target_role = t
+					improved = true
 
 
 func snap() -> void:

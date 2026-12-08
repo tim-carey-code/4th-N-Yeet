@@ -4,12 +4,13 @@
 class_name AIPlayHarness
 extends RefCounted
 
-enum Result { NONE, TACKLED, TOUCHDOWN, INCOMPLETE, INTERCEPTED, THROW_AWAY, TIMEOUT }
+enum Result { NONE, TACKLED, TOUCHDOWN, INCOMPLETE, INTERCEPTED, THROW_AWAY, TIMEOUT, SAFETY }
 
 var offense := OffenseCoordinator.new()
 var defense := DefenseCoordinator.new()
 var result: Result = Result.NONE
-## Yards gained toward the offense's goal (where the carrier went down).
+## Yards gained toward the offense's goal: to where the carrier went down, or
+## to the goal line on a touchdown.
 var yards_gained: float = 0.0
 var elapsed_s: float = 0.0
 
@@ -42,10 +43,16 @@ func run(step_s: float = 1.0 / 30.0, max_s: float = 15.0) -> Result:
 		var o := offense.step(step_s, defense.defender_positions())
 		if o in OffenseCoordinator.TERMINAL:
 			result = _result_for(o)
+			if result == Result.TOUCHDOWN:
+				var goal_y := offense.arena.field_length_yd if offense.attack_dir == 1 else 0.0
+				yards_gained = (goal_y - offense.los_yd) * offense.attack_dir
 			break
 		if defense.step(step_s, offense) == DefenseCoordinator.Status.TACKLED:
-			result = Result.TACKLED
 			yards_gained = (defense.tackle_spot_yd.y - offense.los_yd) * offense.attack_dir
+			# Down in his own end zone: a safety.
+			var own_goal_y := 0.0 if offense.attack_dir == 1 else offense.arena.field_length_yd
+			var past_own_goal := (own_goal_y - defense.tackle_spot_yd.y) * offense.attack_dir
+			result = Result.SAFETY if past_own_goal > 0.0 else Result.TACKLED
 	return result
 
 

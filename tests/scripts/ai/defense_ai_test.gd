@@ -198,6 +198,63 @@ func test_man_defender_whose_role_is_missing_takes_nearest_uncovered_receiver() 
 			assert_bool(h.offense.brains.has((b as ManCoverageAI).target_role)).is_true()
 
 
+func test_man_defenders_cover_the_receiver_on_their_side() -> void:
+	# Formation x runs toward each team's own right, so the data's CB1-on-WR1
+	# would cross the field; match_up pairs by side.
+	for path in ["res://data/plays/defense/cover_1_man.tres", "res://data/plays/defense/cover_0_all_out.tres"]:
+		for dir in [1, -1]:
+			var h := AIPlayHarness.new()
+			assert_bool(h.setup(load("res://data/plays/offense/four_verts.tres"), load(path), load(ARENA_7V7),
+				(load(OFFENSE_TUNING) as OffenseAITuning).duplicate(), _tuning(), 40.0, dir)).is_true()
+			var covered: Array[StringName] = []
+			for b in h.defense.brains:
+				if not b is ManCoverageAI:
+					continue
+				var target := (b as ManCoverageAI).target_role
+				covered.append(target)
+				var rec := h.offense.brains[target].position_yd
+				# Same side of the ball (or a receiver lined up on it).
+				assert_bool(signf(rec.x) == signf(b.position_yd.x) or absf(rec.x) < 1.0 or absf(b.position_yd.x) < 1.0) \
+					.override_failure_message("%s %s at %s covers %s at %s" % [path, b.role, b.position_yd, target, rec]).is_true()
+			# The same receivers the play data names are still covered.
+			var data_targets: Array[StringName] = []
+			for a in (load(path) as Play).assignments:
+				if a.kind == PlayAssignment.Kind.MAN:
+					data_targets.append(a.target_role)
+			assert_array(covered).contains_exactly_in_any_order(data_targets)
+
+
+func _mean_man_separation(path: String, use_data_targets: bool) -> float:
+	var h := _harness("res://data/plays/offense/four_verts.tres", path)
+	if use_data_targets:
+		# Undo match_up's side pairing: the targets exactly as the play data names them.
+		var play: Play = load(path)
+		for brain in h.defense.brains:
+			if brain is ManCoverageAI:
+				(brain as ManCoverageAI).target_role = play.assignment_for(brain.role).target_role
+	h.offense.snap()
+	h.defense.snap()
+	var total := 0.0
+	var n := 0
+	while not h.offense.ball_in_flight and h.offense.status not in OffenseCoordinator.TERMINAL and n < 300:
+		h.offense.step(STEP, h.defense.defender_positions())
+		h.defense.step(STEP, h.offense)
+		for brain in h.defense.brains:
+			if brain is ManCoverageAI:
+				total += brain.position_yd.distance_to(h.offense.brains[(brain as ManCoverageAI).target_role].position_yd)
+				n += 1
+	assert_int(n).is_greater(0)
+	return total / n
+
+
+func test_side_pairing_keeps_man_coverage_closer_than_crossing_the_field() -> void:
+	for path in ["res://data/plays/defense/cover_1_man.tres", "res://data/plays/defense/cover_0_all_out.tres"]:
+		var paired := _mean_man_separation(path, false)
+		var crossed := _mean_man_separation(path, true)
+		assert_float(paired).override_failure_message("%s: %.1f yd paired vs %.1f crossed" % [path, paired, crossed]) \
+			.is_less(crossed - 3.0)
+
+
 # --- Zone coverage and handoffs ---
 
 func test_zone_drops_to_its_landmark() -> void:
@@ -397,6 +454,29 @@ func test_inside_zone_gets_tackled_near_the_line() -> void:
 		gains.append(h.yards_gained)
 	for g in gains:
 		assert_float(g).is_between(-10.0, 20.0)
+
+
+func test_touchdowns_report_yards_and_own_end_zone_tackles_are_safeties() -> void:
+	var td_seen := false
+	for s in 20:
+		var h := _harness("res://data/plays/offense/wall_fade.tres", "res://data/plays/defense/cover_3.tres", null, s + 1)
+		if h.run() == AIPlayHarness.Result.TOUCHDOWN:
+			assert_float(h.yards_gained).is_equal_approx(80.0 - 25.0, 0.001)
+			td_seen = true
+	assert_bool(td_seen).is_true()
+	# A carrier pinned in his own end zone (line at the 2, run straight into a blitz).
+	var safety_seen := false
+	for s in 20:
+		var h := AIPlayHarness.new()
+		h.setup(load("res://data/plays/offense/inside_zone.tres"), load("res://data/plays/defense/cover_0_all_out.tres"),
+			load(ARENA_7V7), (load(OFFENSE_TUNING) as OffenseAITuning).duplicate(), _tuning(), 1.0, 1, s + 1)
+		var r := h.run()
+		if r == AIPlayHarness.Result.SAFETY:
+			safety_seen = true
+			assert_float(h.defense.tackle_spot_yd.y).is_less(0.0)
+		elif r == AIPlayHarness.Result.TACKLED:
+			assert_float(h.defense.tackle_spot_yd.y).is_greater_equal(0.0)
+	assert_bool(safety_seen).is_true()
 
 
 func test_harness_is_deterministic_per_seed() -> void:
