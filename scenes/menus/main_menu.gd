@@ -1,4 +1,4 @@
-# The main menu (issue #163): Exhibition, Tutorial (issue #173), Settings and Quit. Exhibition opens
+# The main menu (issue #163): Exhibition, Franchise (issue #195), Tutorial (issue #173), Settings and Quit. Exhibition opens
 # the setup screen; confirming it starts capsule match scene with the chosen
 # MatchSetup, Back returns here. Settings opens the shared options screen.
 # It is the project's main scene (#183); Pause and End-of-Game quit back here.
@@ -10,6 +10,7 @@ const MATCH_SCENE := preload("res://scenes/match/match.tscn")
 const EXHIBITION_SCENE := preload("res://scenes/menus/exhibition_menu.tscn")
 const TUTORIAL_SCENE := preload("res://scenes/tutorial/tutorial.tscn")
 const MAIN_MENU_PATH := "res://scenes/menus/main_menu.tscn"
+const FRANCHISE_PATH := "res://scenes/menus/franchise_menu.tscn"
 const OPTIONS_SCENE := preload("res://scenes/menus/options_menu.tscn")
 
 @export var tuning: EndOfGameTuning = DEFAULT_TUNING
@@ -19,6 +20,8 @@ var settings: Node = null
 var launch_handler: Callable = Callable()
 ## Called with the Tutorial node instead of switching scenes (tests).
 var tutorial_handler: Callable = Callable()
+## Called instead of switching to the Franchise screens (tests).
+var franchise_handler: Callable = Callable()
 ## Called instead of quitting (tests).
 var quit_handler: Callable = Callable()
 
@@ -27,6 +30,7 @@ var options: OptionsMenu
 var _buttons: VBoxContainer
 var _title: Label
 var _exhibition_btn: Button
+var _franchise_btn: Button
 var _tutorial_btn: Button
 var _settings_btn: Button
 var _quit_btn: Button
@@ -52,6 +56,7 @@ func _ready() -> void:
 	_title.add_theme_color_override(&"font_color", tuning.accent_color)
 	_buttons.add_child(_title)
 	_exhibition_btn = _add_button(_open_exhibition)
+	_franchise_btn = _add_button(open_franchise)
 	_tutorial_btn = _add_button(_open_tutorial)
 	_settings_btn = _add_button(_open_options)
 	_quit_btn = _add_button(_quit)
@@ -79,6 +84,10 @@ func _notification(what: int) -> void:
 
 func get_exhibition_button() -> Button:
 	return _exhibition_btn
+
+
+func get_franchise_button() -> Button:
+	return _franchise_btn
 
 
 func get_tutorial_button() -> Button:
@@ -120,6 +129,14 @@ func start_tutorial() -> Tutorial:
 	tree.current_scene = tutorial
 	queue_free()
 	return tutorial
+
+
+## Opens the Franchise screens (issue #195): the save slots first.
+func open_franchise() -> void:
+	if franchise_handler.is_valid():
+		franchise_handler.call()
+		return
+	get_tree().change_scene_to_file.call_deferred(FRANCHISE_PATH)
 
 
 func _open_tutorial() -> void:
@@ -173,6 +190,7 @@ func _add_button(on_pressed: Callable) -> Button:
 func _refresh_text() -> void:
 	_title.text = String(TranslationServer.translate(&"HUD_MENU_MAIN_TITLE"))
 	_exhibition_btn.text = String(TranslationServer.translate(&"HUD_MENU_MAIN_EXHIBITION"))
+	_franchise_btn.text = String(TranslationServer.translate(&"FR_MENU_ENTRY"))
 	_tutorial_btn.text = String(TranslationServer.translate(&"TUT_MENU_ENTRY"))
 	_settings_btn.text = String(TranslationServer.translate(&"HUD_MENU_MAIN_SETTINGS"))
 	_quit_btn.text = String(TranslationServer.translate(&"HUD_MENU_MAIN_QUIT"))
@@ -182,6 +200,6 @@ func _apply_sizes() -> void:
 	var k := maxf(get_viewport_rect().size.y, 1.0) / EndOfGameTuning.REFERENCE_HEIGHT_PX
 	_title.add_theme_font_size_override(&"font_size", maxi(tuning.min_font_px, roundi(tuning.headline_font_size * 1.6 * k)))
 	_buttons.add_theme_constant_override(&"separation", roundi(tuning.content_gap_px * k))
-	for btn: Button in [_exhibition_btn, _tutorial_btn, _settings_btn, _quit_btn]:
+	for btn: Button in [_exhibition_btn, _franchise_btn, _tutorial_btn, _settings_btn, _quit_btn]:
 		btn.custom_minimum_size = Vector2(tuning.button_min_size_px.x * 2.4 * k, tuning.button_min_size_px.y * k)
 		btn.add_theme_font_size_override(&"font_size", maxi(tuning.min_font_px, roundi(tuning.button_font_size * k)))

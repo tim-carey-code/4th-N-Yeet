@@ -58,8 +58,21 @@ func show_result(score_0: int, score_1: int, home_name: String = "", away_name: 
 		_refresh_texts()
 		apply_sizes(get_viewport_rect().size.y)
 	visible = true
-	if _rematch_btn != null:
+	if _rematch_btn != null and _rematch_btn.visible:
 		_rematch_btn.grab_focus()
+	elif _quit_btn != null:
+		_quit_btn.grab_focus()
+
+
+## Hides Rematch (a Franchise game can't be replayed, issue #195): Quit is the
+## only button and keeps the focus.
+func set_rematch_allowed(allowed: bool) -> void:
+	if _rematch_btn == null:
+		return
+	_rematch_btn.visible = allowed
+	var other := _rematch_btn if allowed else _quit_btn
+	for side: Side in [SIDE_LEFT, SIDE_RIGHT]:
+		_link(_quit_btn, side, other)
 
 
 func close() -> void:

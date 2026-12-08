@@ -1,0 +1,290 @@
+# Tests for the Franchise session the menus drive (issue #195, docs/gdd/09):
+# the league data, slots, autosave after every change, quick sims, match
+# launch configs with Heat, and match results coming back with a box score.
+# Uses its own SaveService, Events bus, config and save folder in user://.
+extends GdUnitTestSuite
+
+const SaveServiceScript := preload("res://scripts/autoload/save_service.gd")
+const EventsScript := preload("res://scripts/autoload/events.gd")
+const CONFIG_FILE := "user://test_franchise_session_config.tres"
+const SAVE_DIR := "user://test_franchise_session_saves"
+
+var _service: Node
+var _bus: Node
+var _saves: Array[int] = []
+
+
+func before_test() -> void:
+	var cfg := SaveConfig.new()
+	cfg.slot_count = 3
+	ResourceSaver.save(cfg, CONFIG_FILE)
+	_clear_dir()
+	_saves.clear()
+	_bus = EventsScript.new()
+	_bus.save_completed.connect(func(slot: int) -> void: _saves.append(slot))
+	_service = SaveServiceScript.new()
+	_service.events = _bus
+	_service.config_path = CONFIG_FILE
+	_service.save_dir = SAVE_DIR
+	_service.load_config()
+
+
+func after_test() -> void:
+	_service.free()
+	_bus.free()
+	_clear_dir()
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(CONFIG_FILE))
+
+
+func _clear_dir() -> void:
+	var dir := ProjectSettings.globalize_path(SAVE_DIR)
+	if DirAccess.dir_exists_absolute(dir):
+		for f in DirAccess.get_files_at(dir):
+			DirAccess.remove_absolute(dir.path_join(f))
+		DirAccess.remove_absolute(dir)
+
+
+func _session(slot := 0, team := "wreckers", seed_value := 7) -> FranchiseSession:
+	var s := FranchiseSession.new(_service)
+	assert_bool(s.new_run(slot, team, &"pro", seed_value)).is_true()
+	return s
+
+
+## Makes the user's draft picks (best board order) until no draft waits.
+func _finish_draft(s: FranchiseSession) -> void:
+	var guard := 0
+	while s.state.active_draft() != null and guard < 50:
+		guard += 1
+		if s.state.roster.size() >= s.tuning.roster_cap:
+			assert_bool(s.cut_player(s.state.roster.size() - 1)).is_true()
+		var board := s.state.active_draft().unpicked()
+		assert_bool(s.draft_pick(board[0].id)).is_true()
+
+
+# --- League ---
+
+func test_the_league_has_eight_valid_teams() -> void:
+	var league: FranchiseLeague = FranchiseSession.DEFAULT_LEAGUE
+	var tuning: FranchiseTuning = FranchiseSession.DEFAULT_TUNING
+	assert_array(league.validate(tuning)).is_empty()
+	assert_int(league.ids().size()).is_equal(8)
+	assert_str(league.display_name("wreckers")).is_equal("Wreckers")
+	assert_object(league.roster_for("wreckers", 1, tuning)).is_same(load("res://data/teams/roster_wreckers.tres"))
+
+
+func test_generated_rosters_are_seeded_full_and_valid() -> void:
+	var league: FranchiseLeague = FranchiseSession.DEFAULT_LEAGUE
+	var tuning: FranchiseTuning = FranchiseSession.DEFAULT_TUNING
+	var a := league.roster_for("cobras", 42, tuning)
+	var b := league.roster_for("cobras", 42, tuning)
+	var c := league.roster_for("cobras", 43, tuning)
+	assert_int(a.players.size()).is_equal(tuning.roster_cap)
+	assert_array(a.validate(tuning.roster_cap)).is_empty()
+	assert_str(a.players[0].display_name()).is_equal(b.players[0].display_name())
+	assert_int(a.players[3].speed).is_equal(b.players[3].speed)
+	assert_bool(a.players[0].display_name() != c.players[0].display_name()
+		or a.players[0].speed != c.players[0].speed).is_true()
+	# Positions follow the hand-made template slot by slot.
+	var template := league.position_template
+	for i in a.players.size():
+		assert_str(String(a.players[i].offense_position)).is_equal(String(template.players[i].offense_position))
+
+
+func test_every_team_can_start_a_run() -> void:
+	for id in FranchiseSession.DEFAULT_LEAGUE.ids():
+		var s := FranchiseSession.new(_service)
+		assert_bool(s.new_run(1, id, &"rookie", 3)).override_failure_message("team %s" % id).is_true()
+
+
+# --- Slots and autosave ---
+
+func test_new_run_saves_and_the_slot_summary_shows_it() -> void:
+	var s := _session(1)
+	assert_array(_saves).contains([1])
+	var summary := s.slot_summary(1)
+	assert_str(summary["status"]).is_equal(FranchiseSession.SLOT_FRANCHISE)
+	assert_str(summary["team"]).is_equal("wreckers")
+	assert_int(summary["season"]).is_equal(1)
+	assert_int(summary["phase"]).is_equal(FranchiseState.Phase.PRESEASON)
+	assert_str(s.slot_summary(0)["status"]).is_equal(FranchiseSession.SLOT_EMPTY)
+
+
+func test_a_corrupt_slot_reads_as_unreadable_and_can_be_deleted() -> void:
+	var s := _session(2)
+	var f := FileAccess.open(SAVE_DIR.path_join("slot_2.json"), FileAccess.WRITE)
+	f.store_string("{nope")
+	f.close()
+	var bak := SAVE_DIR.path_join("slot_2.json.bak")
+	if FileAccess.file_exists(bak):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(bak))
+	assert_str(s.slot_summary(2)["status"]).is_equal(FranchiseSession.SLOT_UNREADABLE)
+	assert_int(s.delete_run(2)).is_equal(OK)
+	assert_str(s.slot_summary(2)["status"]).is_equal(FranchiseSession.SLOT_EMPTY)
+	assert_object(s.state).is_null()
+
+
+func test_every_draft_pick_and_scout_autosaves() -> void:
+	var s := _session()
+	var draft := s.state.active_draft()
+	assert_object(draft).is_not_null()
+	assert_bool(draft.is_user_turn()).is_true()
+	assert_int(s.next_action()).is_equal(FranchiseSession.Action.DRAFT_PICK)
+	var id := draft.unpicked()[0].id
+	var before := _saves.size()
+	assert_bool(s.draft_scout(id)).is_true()
+	assert_int(_saves.size()).is_equal(before + 1)
+	assert_bool(s.draft_pick(id)).is_true()
+	assert_int(_saves.size()).is_equal(before + 2)
+	var loaded := FranchiseSession.new(_service)
+	assert_bool(loaded.load_run(0)).is_true()
+	assert_int(loaded.state.roster.size()).is_equal(s.state.roster.size())
+
+
+func test_a_full_draft_then_preseason_game_then_regular_season() -> void:
+	var s := _session()
+	_finish_draft(s)
+	assert_int(s.state.roster.size()).is_equal(s.tuning.roster_cap)
+	assert_int(s.next_action()).is_equal(FranchiseSession.Action.PLAY)
+	var g := s.next_user_game()
+	assert_str(g["kind"]).is_equal(FranchiseSchedule.PRESEASON)
+	assert_bool(s.sim_user_game(int(g["id"]))).is_true()
+	assert_int(s.next_action()).is_equal(FranchiseSession.Action.ADVANCE)
+	assert_bool(s.advance()).is_true()
+	assert_int(s.state.phase).is_equal(FranchiseState.Phase.REGULAR)
+
+
+func test_a_user_week_also_sims_the_other_games_of_that_week() -> void:
+	var s := _session()
+	_finish_draft(s)
+	s.sim_user_game(int(s.next_user_game()["id"]))
+	s.advance()
+	var g := s.next_user_game()
+	var week := int(g["week"])
+	assert_bool(s.sim_user_game(int(g["id"]))).is_true()
+	for other in s.state.games:
+		if other["kind"] == FranchiseSchedule.REGULAR and int(other["week"]) == week:
+			assert_bool(other["played"]).is_true()
+		elif other["kind"] == FranchiseSchedule.REGULAR and int(other["week"]) > week:
+			assert_bool(other["played"]).is_false()
+
+
+func test_a_whole_season_runs_through_the_session_into_season_two() -> void:
+	var s := _session(0, "bandits", 11)
+	var guard := 0
+	while s.state.season == 1 and guard < 200:
+		guard += 1
+		match s.next_action():
+			FranchiseSession.Action.DRAFT_PICK, FranchiseSession.Action.DRAFT_CUT:
+				_finish_draft(s)
+			FranchiseSession.Action.PLAY:
+				assert_bool(s.sim_user_game(int(s.next_user_game()["id"]))).is_true()
+			FranchiseSession.Action.SIM_OTHERS:
+				assert_int(s.sim_others()).is_greater(0)
+			FranchiseSession.Action.ADVANCE:
+				assert_bool(s.advance()).is_true()
+			_:
+				fail("stuck at %s" % s.next_action())
+				return
+	assert_int(s.state.season).is_equal(2)
+	assert_str(s.state.champion).is_equal("")
+	var loaded := FranchiseSession.new(_service)
+	assert_bool(loaded.load_run(0)).is_true()
+	assert_int(loaded.state.season).is_equal(2)
+	assert_object(loaded.state.rookie_draft).is_not_null()
+	assert_bool(loaded.state.rookie_draft.is_done()).is_true()
+
+
+# --- Match launch and results ---
+
+func test_match_config_carries_kits_side_heat_and_rosters() -> void:
+	var s := _session()
+	_finish_draft(s)
+	var g := s.next_user_game()
+	var cfg := s.match_config(int(g["id"]))
+	var setup: MatchSetup = cfg["setup"]
+	var user_home: bool = g["home"] == "wreckers"
+	assert_int(cfg["human_team"]).is_equal(0 if user_home else 1)
+	assert_str(setup.home_team.team_name).is_equal(s.team_name(g["home"]))
+	assert_str(setup.visitor_team.team_name).is_equal(s.team_name(g["away"]))
+	assert_int(setup.all_teams.size()).is_equal(8)
+	assert_array(setup.validate()).is_empty()
+	assert_float(cfg["heat_d"]).is_equal_approx(s.state.heat_d(g), 0.0001)
+	assert_int(cfg["opponent_bonus"]).is_equal(s.state.opponent_rating_bonus(g))
+	var rosters: Array = cfg["rosters"]
+	var user_roster: TeamRoster = rosters[0 if user_home else 1]
+	assert_int(user_roster.players.size()).is_equal(s.state.roster.size())
+	assert_str(user_roster.players[0].display_name()).is_equal(s.state.roster[0].display_name())
+	# The base setup is never changed.
+	assert_object(FranchiseSession.DEFAULT_SETUP.home_team).is_not_same(null)
+	assert_bool(setup != FranchiseSession.DEFAULT_SETUP).is_true()
+	assert_dict(s.match_config(-5)).is_empty()
+
+
+func test_record_match_takes_touchdowns_for_xp_and_keeps_a_box_score() -> void:
+	var s := _session()
+	_finish_draft(s)
+	var g := s.next_user_game()
+	var user_index := 0 if g["home"] == "wreckers" else 1
+	var stats := MatchStats.new()
+	stats.record(user_index, 2, MatchStats.REC_TD, 2)
+	stats.record(user_index, 0, MatchStats.PASS_TD, 2)
+	stats.record(user_index, 3, MatchStats.RUSH_TD, 1)
+	stats.record(1 - user_index, 1, MatchStats.RUSH_TD, 1)
+	assert_int(FranchiseSession.touchdowns(stats, user_index)).is_equal(3)
+	var xp_before := s.state.progress.xp_total
+	var us := 21
+	var them := 7
+	var before := _saves.size()
+	assert_bool(s.record_match(int(g["id"]), us if user_index == 0 else them,
+		them if user_index == 0 else us, stats)).is_true()
+	assert_int(_saves.size()).is_equal(before + 1)
+	assert_int(s.state.progress.xp_total - xp_before).is_equal(
+		s.tuning.xp_win + 3 * s.tuning.xp_per_touchdown)
+	var loaded := FranchiseSession.new(_service)
+	loaded.load_run(0)
+	var box: Dictionary = loaded.state.game(int(g["id"]))["box"]
+	assert_int(int(box["home" if user_index == 0 else "away"]["touchdowns"])).is_equal(3)
+	# A played game can't be recorded twice.
+	assert_bool(s.record_match(int(g["id"]), 1, 0, null)).is_false()
+
+
+func test_a_tied_playoff_match_is_not_recorded() -> void:
+	var s := _session()
+	_finish_draft(s)
+	s.sim_user_game(int(s.next_user_game()["id"]))
+	s.advance()
+	while s.state.phase == FranchiseState.Phase.REGULAR:
+		var g := s.next_user_game()
+		if g.is_empty():
+			s.advance()
+		else:
+			s.sim_user_game(int(g["id"]))
+	if s.next_user_game().is_empty():
+		return # Missed the playoffs with this seed: nothing to check.
+	var semi := s.next_user_game()
+	assert_bool(s.record_match(int(semi["id"]), 14, 14, null)).is_false()
+	assert_bool(s.state.game(int(semi["id"]))["played"]).is_false()
+
+
+# --- Quick sim ---
+
+func test_quick_sim_never_ties_when_ties_are_not_allowed_and_favours_the_stronger_team() -> void:
+	var sim: FranchiseQuickSim = FranchiseSession.DEFAULT_QUICK_SIM
+	assert_array(sim.validate()).is_empty()
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 5
+	var strong_wins := 0
+	for i in 400:
+		var r := sim.result(75.0, 60.0, rng, false)
+		assert_bool(r[0] != r[1]).is_true()
+		assert_int(r[0] % sim.points_per_score).is_equal(0)
+		if r[0] > r[1]:
+			strong_wins += 1
+	assert_int(strong_wins).is_greater(300)
+
+
+func test_heat_level_name_follows_the_ramp() -> void:
+	var s := FranchiseSession.new(_service)
+	assert_str(s.heat_level_name(0.0)).is_equal("Rookie")
+	assert_str(s.heat_level_name(0.35)).is_equal("Pro")
+	assert_str(s.heat_level_name(1.0)).is_equal("Legend")

@@ -1,0 +1,66 @@
+[gd_resource type="Resource" script_class="FranchiseLeague" load_steps=21 format=3]
+
+[ext_resource type="Script" path="res://scripts/franchise/franchise_league.gd" id="1_l"]
+[ext_resource type="Script" path="res://scripts/franchise/franchise_league_team.gd" id="1_t"]
+[ext_resource type="Resource" path="res://data/teams/team_wreckers.tres" id="u_wreckers"]
+[ext_resource type="Resource" path="res://data/teams/roster_wreckers.tres" id="r_wreckers"]
+[ext_resource type="Resource" path="res://data/teams/team_bandits.tres" id="u_bandits"]
+[ext_resource type="Resource" path="res://data/teams/roster_bandits.tres" id="r_bandits"]
+[ext_resource type="Resource" path="res://data/teams/team_rattlers.tres" id="u_rattlers"]
+[ext_resource type="Resource" path="res://data/teams/team_drifters.tres" id="u_drifters"]
+[ext_resource type="Resource" path="res://data/teams/team_foxes.tres" id="u_foxes"]
+[ext_resource type="Resource" path="res://data/teams/team_stingrays.tres" id="u_stingrays"]
+[ext_resource type="Resource" path="res://data/teams/team_cobras.tres" id="u_cobras"]
+[ext_resource type="Resource" path="res://data/teams/team_jackals.tres" id="u_jackals"]
+
+[sub_resource type="Resource" id="t_wreckers"]
+script = ExtResource("1_t")
+id = "wreckers"
+uniforms = ExtResource("u_wreckers")
+roster = ExtResource("r_wreckers")
+
+[sub_resource type="Resource" id="t_bandits"]
+script = ExtResource("1_t")
+id = "bandits"
+uniforms = ExtResource("u_bandits")
+roster = ExtResource("r_bandits")
+
+[sub_resource type="Resource" id="t_rattlers"]
+script = ExtResource("1_t")
+id = "rattlers"
+uniforms = ExtResource("u_rattlers")
+
+[sub_resource type="Resource" id="t_drifters"]
+script = ExtResource("1_t")
+id = "drifters"
+uniforms = ExtResource("u_drifters")
+
+[sub_resource type="Resource" id="t_foxes"]
+script = ExtResource("1_t")
+id = "foxes"
+uniforms = ExtResource("u_foxes")
+
+[sub_resource type="Resource" id="t_stingrays"]
+script = ExtResource("1_t")
+id = "stingrays"
+uniforms = ExtResource("u_stingrays")
+
+[sub_resource type="Resource" id="t_cobras"]
+script = ExtResource("1_t")
+id = "cobras"
+uniforms = ExtResource("u_cobras")
+
+[sub_resource type="Resource" id="t_jackals"]
+script = ExtResource("1_t")
+id = "jackals"
+uniforms = ExtResource("u_jackals")
+
+[resource]
+; Issue #195: the 8 league teams (GDD 09). Ids are save keys: never rename.
+; Teams with no roster get a generated one. Generated-roster values are guesses.
+script = ExtResource("1_l")
+teams = Array[ExtResource("1_t")]([SubResource("t_wreckers"), SubResource("t_bandits"), SubResource("t_rattlers"), SubResource("t_drifters"), SubResource("t_foxes"), SubResource("t_stingrays"), SubResource("t_cobras"), SubResource("t_jackals")])
+position_template = ExtResource("r_wreckers")
+generated_age_min = 23
+generated_age_max = 31
+generated_rating_bonus = -3
