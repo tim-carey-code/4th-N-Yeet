@@ -88,6 +88,9 @@ var _press_started_ms := 0
 var _connected_bus: EventsBus = null
 var _lateral_target: BallCatcher = null
 var _ai_cooldown := 0.0
+## The team of the last player to hold the ball, for while nobody holds it
+## (pitched or loose). -1 means nobody has held it since the snap.
+var _last_holding_team := -1
 @onready var _loose_body: RigidBody3D = get_node_or_null(^"Loose")
 
 
@@ -108,16 +111,23 @@ func give_to(new_holder: Node3D) -> void:
 	_lateral_target = null
 	_set_loose(false)
 	holder = new_holder
+	var carrier := _catcher_of(new_holder)
+	_last_holding_team = carrier.team if carrier != null else team
+	# A new carrier waits one decision interval before the AI thinks of pitching.
+	_ai_cooldown = lateral_tuning.ai_decision_interval_s if lateral_tuning != null else 0.0
 	state = State.HELD
 	if is_inside_tree():
 		global_basis = Basis.IDENTITY
 	_follow_holder()
 
 
-## The team of whoever holds the ball: `team` until a takeaway.
+## The team of whoever has the ball: `team` until a takeaway. While the ball is
+## pitched or loose, the team of the last player who held it.
 func holding_team() -> int:
 	var carrier := _catcher_of(holder)
-	return carrier.team if carrier != null else team
+	if carrier != null:
+		return carrier.team
+	return _last_holding_team if _last_holding_team >= 0 else team
 
 
 ## The way the holding team attacks: `attack_dir` for the offense, the other
@@ -155,6 +165,8 @@ func lateral() -> bool:
 ## Knocks the ball loose with this velocity: the Loose rigid body takes over
 ## and anyone can pick it up. The play stays live.
 func fumble(velocity := Vector3.ZERO) -> void:
+	if not _live:
+		return
 	_press_slot = -1
 	_lateral_target = null
 	holder = null
@@ -165,7 +177,7 @@ func fumble(velocity := Vector3.ZERO) -> void:
 
 ## True while a forward pass can still be thrown this play.
 func can_throw() -> bool:
-	return _live and state == State.HELD and not _forward_pass_thrown \
+	return _live and state == State.HELD and not _forward_pass_thrown and holding_team() == team \
 		and tuning != null and pass_tuning != null \
 		and holder != null and is_instance_valid(holder) and holder.is_inside_tree() \
 		and is_behind_line(holder.global_position)
@@ -348,6 +360,10 @@ func _ai_think(delta: float) -> void:
 	var carrier := _catcher_of(holder)
 	if carrier == null or carrier.team == human_team:
 		return
+	# A QB who can still throw the forward pass decides that first (the AI
+	# passing game, #24); the pitch rule is for runners and catchers.
+	if can_throw():
+		return
 	_ai_cooldown = lateral_tuning.ai_decision_interval_s
 	if Lateral.ai_wants_lateral(carrier, _catchers(), holding_dir(), lateral_tuning, rng):
 		lateral()
@@ -361,6 +377,7 @@ func _on_phase_changed(phase: int, _previous: int, _is_try: bool) -> void:
 		_forward_pass_thrown = false
 		_press_slot = -1
 		_ai_cooldown = 0.0
+		_last_holding_team = -1
 	if not _live and state in [State.IN_FLIGHT, State.LATERAL, State.LOOSE]:
 		# The play ended some other way while the ball was in the air or loose.
 		_lateral_target = null
@@ -411,8 +428,8 @@ func _catchers() -> Array:
 
 
 ## The BallCatcher for a holder: the holder itself, or its child component.
-static func _catcher_of(node: Node) -> BallCatcher:
-	if node == null or not is_instance_valid(node):
+static func _catcher_of(node: Variant) -> BallCatcher:
+	if typeof(node) != TYPE_OBJECT or not is_instance_valid(node) or not (node is Node):
 		return null
 	if node is BallCatcher:
 		return node

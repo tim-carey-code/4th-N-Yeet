@@ -4,6 +4,9 @@
 class_name LateralTuning
 extends Resource
 
+## The most slack "level" can have, in meters: more would allow forward pitches.
+const MAX_LEVEL_TOLERANCE_M := 0.5
+
 @export_group("Pitch")
 ## Farthest teammate a lateral can go to, in meters.
 @export var max_range_m: float = 12.0
@@ -49,8 +52,9 @@ func validate() -> PackedStringArray:
 			"recover_height_m", "ai_threat_radius_m", "ai_decision_interval_s"]:
 		if float(get(key)) <= 0.0:
 			errors.append("%s must be positive" % key)
-	if level_tolerance_m < 0.0:
-		errors.append("level_tolerance_m must be 0 or more")
+	# GDD 03: never forward. A little slack for "level" only.
+	if level_tolerance_m < 0.0 or level_tolerance_m > MAX_LEVEL_TOLERANCE_M:
+		errors.append("level_tolerance_m must be between 0 and %s" % MAX_LEVEL_TOLERANCE_M)
 	for key: String in ["catch_base", "catch_rating_weight", "loose_bounce", "loose_friction",
 			"drop_speed_keep", "ai_lateral_chance"]:
 		var v := float(get(key))

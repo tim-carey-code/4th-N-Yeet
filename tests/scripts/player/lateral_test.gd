@@ -43,7 +43,8 @@ func test_tuning_loads_valid() -> void:
 	bad.loose_bounce = 1.5
 	bad.catch_base = 0.9
 	bad.catch_rating_weight = 0.3
-	assert_int(bad.validate().size()).is_equal(3)
+	bad.level_tolerance_m = 2.0
+	assert_int(bad.validate().size()).is_equal(4)
 
 
 func test_picks_nearest_trailing_teammate() -> void:
@@ -61,11 +62,11 @@ func test_level_teammate_is_allowed() -> void:
 
 func test_no_forward_pitches() -> void:
 	var carrier := _c(OFFENSE, Vector3(0, 0, 10))
-	var ahead := _c(OFFENSE, Vector3(1, 0, 10.5))
+	var ahead := _c(OFFENSE, Vector3(1, 0, 10.4))
 	assert_object(Lateral.pick_target(carrier, [ahead], 1, _t)).is_null()
 	# A little ahead counts as level only when the tuning allows it.
 	var loose: LateralTuning = _t.duplicate()
-	loose.level_tolerance_m = 1.0
+	loose.level_tolerance_m = LateralTuning.MAX_LEVEL_TOLERANCE_M
 	assert_object(Lateral.pick_target(carrier, [ahead], 1, loose)).is_same(ahead)
 
 

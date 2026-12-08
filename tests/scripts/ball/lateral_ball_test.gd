@@ -326,3 +326,93 @@ func test_loose_ball_falls_and_bounces_under_physics() -> void:
 	assert_float(min_y).is_greater(-0.05)
 	assert_bool(rose).is_true()
 	assert_float(_ball.global_position.z).is_greater(0.1)
+
+
+func test_defense_that_recovers_cannot_throw_a_forward_pass() -> void:
+	var qb := _c(OFFENSE, Vector3(0, 0, -5))
+	var wr := _c(OFFENSE, Vector3(0, 0, 12))
+	_ball.receivers_by_slot = [wr]
+	_live(qb)
+	_ball.global_position = Vector3(0, 0.1, -6)
+	_ball.fumble()
+	_ball.get_node("Loose").freeze = true
+	var de := _c(DEFENSE, Vector3(0, 0, -6))
+	_ball.advance(STEP)
+	assert_object(_ball.holder).is_same(de)
+	assert_bool(_ball.can_throw()).is_false()
+	assert_bool(_ball.accepts_pass_input()).is_false()
+	assert_bool(_ball.throw_to_slot(0, true)).is_false()
+
+
+func test_holding_team_survives_a_loose_ball() -> void:
+	var lb := _c(DEFENSE, Vector3(0, 0, 5))
+	_live(lb)
+	assert_int(_ball.holding_team()).is_equal(DEFENSE)
+	_ball.fumble()
+	assert_object(_ball.holder).is_null()
+	assert_int(_ball.holding_team()).is_equal(DEFENSE)
+	assert_int(_ball.holding_dir()).is_equal(-1)
+	_bus.match_phase_changed.emit(MatchStateMachine.Phase.WHISTLE, MatchStateMachine.Phase.LIVE, false)
+	assert_int(_ball.holding_team()).is_equal(DEFENSE)
+	# The next snap starts over with the offense.
+	_bus.match_phase_changed.emit(MatchStateMachine.Phase.PRE_SNAP, MatchStateMachine.Phase.PLAY_CALL, false)
+	assert_int(_ball.holding_team()).is_equal(OFFENSE)
+
+
+func test_whistle_while_pitched_kills_the_ball() -> void:
+	var carrier := _c(OFFENSE, Vector3(0, 0, 10))
+	_c(OFFENSE, Vector3(4, 0, 6))
+	_live(carrier)
+	_ball.lateral()
+	_ball.advance(STEP)
+	_bus.match_phase_changed.emit(MatchStateMachine.Phase.WHISTLE, MatchStateMachine.Phase.LIVE, false)
+	assert_int(_ball.state).is_equal(Ball.State.DEAD)
+	_fly()
+	assert_array(_events("lateral_caught")).is_empty()
+	assert_array(_events("fumbled")).is_empty()
+
+
+func test_fumble_outside_live_play_does_nothing() -> void:
+	var carrier := _c(OFFENSE, Vector3(0, 0, 10))
+	_ball.give_to(carrier)
+	_ball.fumble()
+	assert_int(_ball.state).is_equal(Ball.State.HELD)
+	assert_array(_events("fumbled")).is_empty()
+
+
+func test_ai_qb_who_can_still_pass_does_not_pitch() -> void:
+	_ball.lateral_tuning.ai_lateral_chance = 1.0
+	_ball.human_team = -1
+	var qb := _c(OFFENSE, Vector3(0, 0, -3))
+	_c(OFFENSE, Vector3(3, 0, -6))
+	_c(DEFENSE, Vector3(0, 0, -1.5))
+	_live(qb)
+	for i in 120:
+		_ball.advance(STEP)
+	assert_array(_events("lateraled")).is_empty()
+	# Once past the line he is a runner, and the rule applies (AI vs AI too).
+	qb.global_position = Vector3(0, 0, 1)
+	for i in 60:
+		_ball.advance(STEP)
+		if _ball.state != Ball.State.HELD:
+			break
+	assert_int(_events("lateraled").size()).is_equal(1)
+
+
+func test_new_carrier_waits_before_the_ai_pitches_again() -> void:
+	_ball.lateral_tuning.ai_lateral_chance = 1.0
+	_ball.human_team = DEFENSE
+	var carrier := _c(OFFENSE, Vector3(0, 0, 10))
+	var back := _c(OFFENSE, Vector3(1, 0, 8))
+	_c(OFFENSE, Vector3(2, 0, 5))
+	_c(DEFENSE, Vector3(0, 0, 11))
+	_live(carrier)
+	for i in 90:
+		_ball.advance(STEP)
+		if _ball.state == Ball.State.HELD and _ball.holder == back:
+			break
+	assert_object(_ball.holder).is_same(back)
+	var frames := int(_ball.lateral_tuning.ai_decision_interval_s / STEP) - 2
+	for i in frames:
+		_ball.advance(STEP)
+	assert_int(_events("lateraled").size()).is_equal(1)
