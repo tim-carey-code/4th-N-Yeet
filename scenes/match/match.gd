@@ -57,6 +57,7 @@ const DEFAULT_SETUP := preload("res://data/match/capsule_match.tres")
 const DEFAULT_PRE_SNAP := preload("res://data/match/pre_snap_tuning.tres")
 const PLAYER_SCENE := preload("res://scenes/match/player_capsule.tscn")
 const BALL_SCENE := preload("res://scenes/match/ball.tscn")
+const MAIN_MENU_PATH := "res://scenes/menus/main_menu.tscn"
 const HUD_SCENE := preload("res://scenes/match/hud/hud.tscn")
 const PICKER_SCENE := preload("res://scenes/match/hud/play_picker.tscn")
 const END_SCREEN_SCENE := preload("res://scenes/match/hud/end_of_game_screen.tscn")
@@ -93,6 +94,8 @@ const Phase := MatchStateMachine.Phase
 var events: EventsBus = null
 ## Optional hook called instead of get_tree().quit() (used by tests).
 var quit_handler: Callable = Callable()
+## Optional hook called instead of switching to the main menu scene (used by tests).
+var main_menu_handler: Callable = Callable()
 
 var field: Field
 var ball: Ball
@@ -352,6 +355,7 @@ func rematch() -> Match:
 	next.auto_run = auto_run
 	next.events = events
 	next.quit_handler = quit_handler
+	next.main_menu_handler = main_menu_handler
 	var was_current := tree.current_scene == self
 	parent.remove_child(self)
 	parent.add_child(next)
@@ -361,7 +365,22 @@ func rematch() -> Match:
 	return next
 
 
-## Closes the game from the end-of-game screen (menus come later, #121).
+## Leaves the match for the Main Menu (#183), from Pause or the end-of-game
+## screen: unpauses the tree, drops the juice effects and frees this Match
+## (its exit hooks stop the crowd bed). The menu scene comes up deferred.
+func return_to_main_menu() -> void:
+	_game_paused = false
+	_set_tree_paused(false)
+	if juice != null:
+		juice.cancel_effects()
+	if main_menu_handler.is_valid():
+		main_menu_handler.call()
+		return
+	if is_inside_tree():
+		get_tree().change_scene_to_file.call_deferred(MAIN_MENU_PATH)
+
+
+## Closes the game to the desktop (no screen offers this now; the Main Menu does).
 func quit_game() -> void:
 	_set_tree_paused(false)
 	if quit_handler.is_valid():
@@ -565,7 +584,7 @@ func _build() -> void:
 		end_screen = END_SCREEN_SCENE.instantiate() as EndOfGameScreen
 		end_layer.add_child(end_screen)
 		end_screen.rematch_requested.connect(rematch)
-		end_screen.quit_requested.connect(quit_game)
+		end_screen.quit_requested.connect(return_to_main_menu)
 		var pause_layer := CanvasLayer.new()
 		pause_layer.name = "PauseLayer"
 		pause_layer.layer = 3
@@ -577,7 +596,7 @@ func _build() -> void:
 		pause_menu.resume_requested.connect(resume_game)
 		pause_menu.timeout_requested.connect(_on_pause_timeout)
 		pause_menu.restart_requested.connect(rematch, CONNECT_DEFERRED)
-		pause_menu.quit_requested.connect(quit_game)
+		pause_menu.quit_requested.connect(return_to_main_menu)
 		pause_menu.settings_requested.connect(_on_pause_settings)
 		options_menu = OPTIONS_SCENE.instantiate() as OptionsMenu
 		pause_layer.add_child(options_menu)
