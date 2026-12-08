@@ -1,5 +1,5 @@
 # Picks which of the human team's bodies the human plays (issue #28).
-# The match calls update() every physics frame of a live play; the answer is the
+# The match calls choose() and apply() every physics frame of a live play; the answer is the
 # one body with human_controlled set, every other body of the team is the AI's.
 # - The carrier, whenever the human's team holds the ball (the QB at the snap).
 # - A pass in the air: the teammate nearest where it comes down (the receiver
@@ -50,6 +50,11 @@ func choose(ball: Ball, roster: Array, manual_switch := false) -> PlayerControll
 	elif _flat_distance(nearest, at) + switch_margin_m < _flat_distance(current, at):
 		current = nearest
 	return current
+
+
+## Forgets the last body (a new play starts fresh).
+func reset() -> void:
+	current = null
 
 
 ## Sets human_controlled on exactly the chosen body (null: nobody).

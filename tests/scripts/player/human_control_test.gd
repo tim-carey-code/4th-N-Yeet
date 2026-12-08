@@ -65,7 +65,7 @@ func test_switch_jumps_to_the_nearest_other_body() -> void:
 	_ball.state = Ball.State.DEAD
 	_ball.holder = null
 	_ball.global_position = Vector3(11.0, 0, 0)
-	assert_object(hc.choose(_ball, _bodies, true)).is_not_same(_bodies[1])
+	assert_object(hc.choose(_ball, _bodies, true)).is_same(_bodies[2])
 
 
 func test_apply_sets_exactly_one() -> void:
@@ -75,3 +75,26 @@ func test_apply_sets_exactly_one() -> void:
 	assert_bool((_bodies[2] as PlayerController).human_controlled).is_true()
 	hc.apply(null, _bodies)
 	assert_int(_bodies.filter(func(b: PlayerController) -> bool: return b.human_controlled).size()).is_equal(0)
+
+
+func test_a_pass_in_the_air_goes_to_the_teammate_nearest_where_it_lands() -> void:
+	var hc := HumanControl.new(0, 3.0)
+	hc.current = _bodies[0]
+	_ball.global_position = Vector3(0, 0, 0)
+	_ball._start_flight(Vector3(0, 1, 0), Vector3(20, 5, 0), 9.8, 1.0)
+	_ball.state = Ball.State.IN_FLIGHT
+	var landing := _ball.position_in(_ball.flight_time_left())
+	var expected: PlayerController = _bodies[0]
+	for b: PlayerController in _bodies:
+		if Vector2(b.global_position.x - landing.x, b.global_position.z - landing.z).length() \
+				< Vector2(expected.global_position.x - landing.x, expected.global_position.z - landing.z).length():
+			expected = b
+	assert_object(hc.choose(_ball, _bodies)).is_same(expected)
+	assert_object(expected).is_not_same(_bodies[0])
+
+
+func test_reset_forgets_the_last_body() -> void:
+	var hc := HumanControl.new(0, 3.0)
+	hc.current = _bodies[2]
+	hc.reset()
+	assert_object(hc.current).is_null()

@@ -424,6 +424,7 @@ func _update_human_control() -> void:
 		return
 	var roster: Array = rosters[human_team]
 	if _phase != Phase.LIVE:
+		human_control.reset()
 		human_control.apply(null, roster)
 		return
 	var switch := InputMap.has_action(&"switch_defender") and Input.is_action_just_pressed(&"switch_defender")
