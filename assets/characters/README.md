@@ -34,7 +34,7 @@ Paste the exact prompt, tool and date into `art/prompts/characters/base-player-b
 
 ### 3. Blender cleanup
 
-Needs Blender 4.2 or newer. From a terminal, with the raw Meshy file as input:
+Needs Blender 4.2 or newer (5.x works). Paths may be relative to where you run the command. If Blender is a Flatpak, it only sees folders you grant, for example `flatpak override --user --filesystem=home org.blender.Blender`, and the binary is run as `flatpak run org.blender.Blender`. From a terminal, with the raw Meshy file as input:
 
 ```
 blender --background --python tools/blender/clean_character.py -- \

@@ -16,6 +16,7 @@ Written without a Blender install to test against: fix it in place if an API
 call has moved, and note the change in assets/characters/README.md.
 """
 import argparse
+import os
 import sys
 
 import bpy
@@ -36,6 +37,13 @@ def parse_args():
     args = p.parse_args(argv)
     if not args.report_only and not args.output:
         p.error("--output is required unless --report-only")
+    # Resolve against the shell's working directory, not Blender's.
+    args.input = os.path.abspath(os.path.expanduser(args.input))
+    if args.output:
+        args.output = os.path.abspath(os.path.expanduser(args.output))
+    if not os.path.isfile(args.input):
+        p.error(f"input file not found: {args.input} (if Blender is a Flatpak, "
+                "it cannot see folders outside its sandbox; see assets/characters/README.md)")
     return args
 
 
