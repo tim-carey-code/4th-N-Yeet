@@ -3,15 +3,15 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://ckr5sixbtdi5m"
-path="res://.godot/imported/base_player_jersey_mask.tga-6dfe5a927339ecc248cc8a4c7b427507.ctex"
+path="res://.godot/imported/base_player_jersey_mask.png-9b5f5450e21d985b904313497f7db03a.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/characters/base_player_jersey_mask.tga"
-dest_files=["res://.godot/imported/base_player_jersey_mask.tga-6dfe5a927339ecc248cc8a4c7b427507.ctex"]
+source_file="res://assets/characters/base_player_jersey_mask.png"
+dest_files=["res://.godot/imported/base_player_jersey_mask.png-9b5f5450e21d985b904313497f7db03a.ctex"]
 
 [params]
 
@@ -37,4 +37,4 @@ process/normal_map_invert_y=false
 process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
 process/size_limit=0
-detect_3d/compress_to=1
+detect_3d/compress_to=0
