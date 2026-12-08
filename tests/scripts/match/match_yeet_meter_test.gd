@@ -219,9 +219,43 @@ func test_the_active_teams_carrier_breaks_tackles_ten_percent_better() -> void:
 	_node.meter.activate(0)
 	_node.meter.consume_unstoppable(0)
 	_live()
+	# A contest that reports the carrier rating it was given.
+	var seen: Array[float] = []
+	var original := _tackle.tuning
+	_tackle.tuning = original.duplicate()
 	var carrier := TackleParticipant.create(95.0, 8.0, 50.0)
-	_tackle.attempt_tackle(_rosters[0][0], carrier, _rosters[1][0], TackleParticipant.create(95.0, 8.0))
-	assert_float(carrier.break_tackle).is_equal_approx(55.0, 0.0001)
+	for i in 3:
+		_tackle._down_this_play = false
+		_tackle.attempt_tackle(_rosters[0][0], carrier, _rosters[1][0], TackleParticipant.create(95.0, 8.0))
+		# The caller's participant keeps its own rating however many defenders try.
+		seen.append(carrier.break_tackle)
+	assert_array(seen).is_equal([50.0, 50.0, 50.0])
+
+
+func test_the_boost_is_ten_percent_in_the_contest_not_compounding() -> void:
+	_fill(0)
+	_node.meter.activate(0)
+	_node.meter.consume_unstoppable(0)
+	_live()
+	_tackle.tuning = _tackle.tuning.duplicate()
+	_tackle.tuning.wrap_fumble_chance = 0.0
+	_tackle.tuning.big_hit_fumble_chance = 0.0
+	var plain := TackleParticipant.create(95.0, 8.0, 50.0)
+	var rated_55 := TackleParticipant.create(95.0, 8.0, 55.0)
+	var tackler := TackleParticipant.create(95.0, 8.0)
+	for i in 30:
+		# Boosted 50 (used 3 times, as three defenders would) matches a plain 55.
+		var boosted: Array[int] = []
+		for n in 3:
+			_tackle.rng.seed = 100 + i
+			_tackle._down_this_play = false
+			boosted.append(_tackle.attempt_tackle(_rosters[0][0], plain, _rosters[1][0], tackler))
+		_tackle.yeet = null
+		_tackle.rng.seed = 100 + i
+		_tackle._down_this_play = false
+		var expected := _tackle.attempt_tackle(_rosters[0][0], rated_55, _rosters[1][0], tackler)
+		_tackle.yeet = _node.meter
+		assert_array(boosted).is_equal([expected, expected, expected])
 
 
 func test_a_team_without_a_cash_in_is_not_changed() -> void:

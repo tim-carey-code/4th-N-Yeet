@@ -154,10 +154,15 @@ func attempt_tackle(carrier_node: Node3D, carrier: TackleParticipant,
 		return Outcome.NONE
 	var outcome := Outcome.BROKEN_TACKLE
 	var carrier_team := _team_of(carrier_node)
-	if yeet != null and carrier != null:
-		carrier.break_tackle = minf(carrier.break_tackle * yeet.rating_scale(carrier_team), 100.0)
-	if not _evaded_by_move(carrier_node, tackler_node, attempt, carrier, tackler):
-		outcome = resolve_contest(carrier, tackler, tuning, rng, attempt)
+	# The cash-in boost goes on a copy: callers reuse one TackleParticipant for
+	# every defender who tries, so boosting the caller's object would compound.
+	var contest_carrier := carrier
+	if yeet != null and carrier != null and yeet.rating_scale(carrier_team) != 1.0:
+		contest_carrier = TackleParticipant.create(carrier.mass_kg, carrier.speed_mps,
+				minf(carrier.break_tackle * yeet.rating_scale(carrier_team), 100.0),
+				carrier.strength, carrier.tackling, carrier.hit_power)
+	if not _evaded_by_move(carrier_node, tackler_node, attempt, contest_carrier, tackler):
+		outcome = resolve_contest(contest_carrier, tackler, tuning, rng, attempt)
 		# The cash-in's unstoppable move is only spent on a tackle that would
 		# have brought the carrier down, never on one a move already beat.
 		if is_down_outcome(outcome) and yeet != null and yeet.consume_unstoppable(carrier_team):
