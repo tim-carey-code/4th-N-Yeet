@@ -1,0 +1,55 @@
+# Base per-player AI state machine (issue #24, docs/gdd/07).
+# Shared foundation for offensive (#24) and defensive (#25) player brains.
+# Coordinates are in field-space yards (see Formation.to_field):
+#   x = sideways (0 at middle of field), y = downfield (0 = home goal).
+class_name PlayerBrain
+extends RefCounted
+
+## States from docs/gdd/07-ai-play-calling-players-and-difficulty.md.
+enum State {
+	PRE_SNAP,
+	ASSIGNMENT,
+	REACT_TO_BALL,
+	PURSUE,
+	TACKLE_OR_BLOCK,
+	CELEBRATE,
+}
+
+var role: StringName = &""
+var state: State = State.PRE_SNAP
+var position_yd: Vector2 = Vector2.ZERO
+var velocity_yd: Vector2 = Vector2.ZERO
+var speed_yd_s: float = 0.0
+## Ratings (0 to 100). OffenseCoordinator.setup() fills them from the tuning
+## defaults or a per-role override; 50 is only a fallback for bare brains.
+var awareness: float = 50.0
+var catching: float = 50.0
+
+
+## Moves smoothly toward target_yd at speed_yd_s without overshooting.
+## Returns true if within arrival_yd after the step.
+func steer_toward(target_yd: Vector2, delta: float, arrival_yd: float) -> bool:
+	var to_target := target_yd - position_yd
+	var dist := to_target.length()
+	if dist <= arrival_yd or delta <= 0.0 or speed_yd_s <= 0.0:
+		velocity_yd = Vector2.ZERO
+		return dist <= arrival_yd
+	var step_dist := minf(speed_yd_s * delta, dist)
+	var dir := to_target / dist
+	position_yd += dir * step_dist
+	velocity_yd = dir * (step_dist / delta)
+	return position_yd.distance_to(target_yd) <= arrival_yd
+
+
+## Moves along a desired unit direction at speed_yd_s, clamped inside the walls.
+func steer_direction(direction: Vector2, delta: float, half_width_yd: float,
+		field_length_yd: float, end_zone_depth_yd: float) -> void:
+	if direction.length_squared() < 1e-6 or delta <= 0.0 or speed_yd_s <= 0.0:
+		velocity_yd = Vector2.ZERO
+		return
+	var dir := direction.normalized()
+	var next_pos := position_yd + dir * speed_yd_s * delta
+	next_pos.x = clampf(next_pos.x, -half_width_yd, half_width_yd)
+	next_pos.y = clampf(next_pos.y, -end_zone_depth_yd, field_length_yd + end_zone_depth_yd)
+	velocity_yd = (next_pos - position_yd) / delta
+	position_yd = next_pos

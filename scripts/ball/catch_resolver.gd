@@ -22,23 +22,50 @@ static func resolve(ball_pos: Vector3, throwing_team: int, catchers: Array,
 		tuning: BallTuning, rng: RandomNumberGenerator) -> Dictionary:
 	var receiver := nearest_eligible(ball_pos, catchers, tuning, throwing_team, true)
 	var defender := nearest_eligible(ball_pos, catchers, tuning, throwing_team, false)
-	var contested := receiver != null and defender != null
-	if defender != null and rng.randf() < interception_chance(defender, contested, tuning):
-		return {"result": Result.INTERCEPTION, "catcher": defender}
-	if receiver != null and rng.randf() < catch_chance(receiver, contested, tuning):
-		return {"result": Result.CATCH, "catcher": receiver}
+	var result := roll(receiver.catching if receiver != null else -1.0,
+		defender.catching if defender != null else -1.0, tuning, rng)
+	match result:
+		Result.INTERCEPTION:
+			return {"result": result, "catcher": defender}
+		Result.CATCH:
+			return {"result": result, "catcher": receiver}
 	return {"result": Result.INCOMPLETE, "catcher": null}
 
 
+## The contest itself, from Catching ratings (0 to 100) alone: -1 means nobody
+## from that side can reach the ball. Ball and the headless AI harness (#24)
+## both use it, so a sim's completion rate matches the live game's.
+static func roll(receiver_catching: float, defender_catching: float, tuning: BallTuning,
+		rng: RandomNumberGenerator) -> Result:
+	var has_receiver := receiver_catching >= 0.0
+	var has_defender := defender_catching >= 0.0
+	var contested := has_receiver and has_defender
+	if has_defender and rng.randf() < interception_chance_for(defender_catching, contested, tuning):
+		return Result.INTERCEPTION
+	if has_receiver and rng.randf() < catch_chance_for(receiver_catching, contested, tuning):
+		return Result.CATCH
+	return Result.INCOMPLETE
+
+
 static func catch_chance(c: BallCatcher, contested: bool, tuning: BallTuning) -> float:
-	var chance := tuning.catch_base + tuning.catch_rating_weight * c.catching / 100.0
+	return catch_chance_for(c.catching, contested, tuning)
+
+
+static func interception_chance(c: BallCatcher, contested: bool, tuning: BallTuning) -> float:
+	return interception_chance_for(c.catching, contested, tuning)
+
+
+## Catch chance for a receiver with this Catching rating (0 to 100).
+static func catch_chance_for(catching: float, contested: bool, tuning: BallTuning) -> float:
+	var chance := tuning.catch_base + tuning.catch_rating_weight * catching / 100.0
 	if contested:
 		chance -= tuning.contested_catch_penalty
 	return clampf(chance, 0.0, 1.0)
 
 
-static func interception_chance(c: BallCatcher, contested: bool, tuning: BallTuning) -> float:
-	var chance := tuning.interception_base + tuning.interception_rating_weight * c.catching / 100.0
+## Interception chance for a defender with this Catching rating (0 to 100).
+static func interception_chance_for(catching: float, contested: bool, tuning: BallTuning) -> float:
+	var chance := tuning.interception_base + tuning.interception_rating_weight * catching / 100.0
 	if not contested:
 		chance += tuning.uncontested_interception_bonus
 	return clampf(chance, 0.0, 1.0)

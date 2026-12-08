@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="MovementTuning" load_steps=2 format=3]
+
+[ext_resource type="Script" uid="uid://bylj3m6cadjxs" path="res://scripts/player/movement_tuning.gd" id="1_move"]
+
+[resource]
+script = ExtResource("1_move")
+top_speed_mps = 8.0
+time_to_top_speed_s = 1.2
+time_to_stop_s = 0.4
+turbo_multiplier = 1.2
+turbo_drain_per_s = 0.25
+turbo_walk_refill_per_s = 0.05
+walk_speed_share = 0.25
+gravity_mps2 = 9.8

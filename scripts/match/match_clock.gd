@@ -6,6 +6,8 @@
 #   play or the play ended in the last runoff_exempt_final_sec of a half. The
 #   clock never stops a play in progress: a quarter ends at the whistle that
 #   follows the clock reaching 0.
+#   A try is a normal play here: the clock runs while it is live and the runoff
+#   comes off after it (Tim, issue #22).
 # - Timeouts: timeouts_per_half per team, reset at the half. One cancels the
 #   runoff of the play it was called for (called during the play or at the
 #   whistle: no runoff is charged; called after the whistle: the runoff is
