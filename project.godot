@@ -37,3 +37,7 @@ renderer/rendering_method="forward_plus"
 [editor_plugins]
 
 enabled=PackedStringArray("res://addons/gdUnit4/plugin.cfg")
+
+[internationalization]
+
+locale/translations=PackedStringArray("res://translations/hud.en.translation")

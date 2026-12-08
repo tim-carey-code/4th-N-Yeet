@@ -12,10 +12,15 @@
 #   rules' job (#22), which listen to the signals below. An incomplete pass
 #   makes the ball dead and asks for the whistle (Events.match_play_ended).
 #
+# - Laterals (#31): lateral() pitches to the nearest trailing or level teammate
+#   (Lateral.pick_target), any time in a live play, by anyone, without using up
+#   the forward pass. A dropped lateral comes loose: the ball hands over to its
+#   Loose rigid body (oblong, high bounce, GDD 04) until a player of either team
+#   picks it up. fumble() is public so tackle fumbles can reuse it.
+#
 # The match sets team, line_of_scrimmage_z, attack_dir and receivers_by_slot
 # before each snap, and gives the ball to the QB with give_to(). Throws are only
-# taken while the match is LIVE (Events.match_phase_changed). Laterals and loose
-# balls add a LOOSE state in #31.
+# taken while the match is LIVE (Events.match_phase_changed).
 class_name Ball
 extends Node3D
 
@@ -28,13 +33,25 @@ signal incomplete
 ## A pass was caught by the other team. The play stays live. The ball's team
 ## is not changed here: the rules (#22) flip possession and set `team`.
 signal intercepted(catcher: BallCatcher)
+## A lateral was pitched from one teammate to another.
+signal lateraled(from: BallCatcher, to: BallCatcher)
+## A lateral was caught. The play stays live.
+signal lateral_caught(catcher: BallCatcher)
+## The ball came loose (a dropped lateral, later tackle fumbles). The play
+## stays live; anyone can pick it up.
+signal fumbled
+## A loose ball was picked up. by_defense is true when the player is not on
+## the team that had the ball at the snap (`team`): a turnover, returnable.
+## Like `intercepted`, possession is left to the rules (#22).
+signal recovered(catcher: BallCatcher, by_defense: bool)
 
-enum State { DEAD, HELD, IN_FLIGHT }
+enum State { DEAD, HELD, IN_FLIGHT, LATERAL, LOOSE }
 
 const EventsBus := preload("res://scripts/autoload/events.gd")
 
 @export var tuning: BallTuning = preload("res://data/rules/ball_tuning.tres")
 @export var pass_tuning: PassTuning = preload("res://data/rules/pass_tuning.tres")
+@export var lateral_tuning: LateralTuning = preload("res://data/rules/lateral_tuning.tres")
 
 ## The bus to listen and emit on. Null means the Events autoload; tests pass
 ## their own. Set it before the ball enters the tree.
@@ -69,6 +86,12 @@ var _t := 0.0
 var _press_slot := -1
 var _press_started_ms := 0
 var _connected_bus: EventsBus = null
+var _lateral_target: BallCatcher = null
+var _ai_cooldown := 0.0
+## The team of the last player to hold the ball, for while nobody holds it
+## (pitched or loose). -1 means nobody has held it since the snap.
+var _last_holding_team := -1
+@onready var _loose_body: RigidBody3D = get_node_or_null(^"Loose")
 
 
 func _enter_tree() -> void:
@@ -85,14 +108,76 @@ func _exit_tree() -> void:
 ## Puts the ball in someone's hands (the QB at the snap, a catcher after a catch).
 func give_to(new_holder: Node3D) -> void:
 	_press_slot = -1
+	_lateral_target = null
+	_set_loose(false)
 	holder = new_holder
+	var carrier := _catcher_of(new_holder)
+	_last_holding_team = carrier.team if carrier != null else team
+	# A new carrier waits one decision interval before the AI thinks of pitching.
+	_ai_cooldown = lateral_tuning.ai_decision_interval_s if lateral_tuning != null else 0.0
 	state = State.HELD
+	if is_inside_tree():
+		global_basis = Basis.IDENTITY
 	_follow_holder()
+
+
+## The team of whoever has the ball: `team` until a takeaway. While the ball is
+## pitched or loose, the team of the last player who held it.
+func holding_team() -> int:
+	var carrier := _catcher_of(holder)
+	if carrier != null:
+		return carrier.team
+	return _last_holding_team if _last_holding_team >= 0 else team
+
+
+## The way the holding team attacks: `attack_dir` for the offense, the other
+## way after an interception or a recovery by the defense.
+func holding_dir() -> int:
+	return attack_dir if holding_team() == team else -attack_dir
+
+
+## Pitches the ball to the nearest trailing or level teammate of the carrier.
+## Any time in a live play, past the line or not, and it doesn't use up the
+## forward pass. Returns false, and changes nothing, if nobody can take it.
+func lateral() -> bool:
+	if not _live or state != State.HELD or lateral_tuning == null or pass_tuning == null or tuning == null:
+		return false
+	var carrier := _catcher_of(holder)
+	if carrier == null or not carrier.is_inside_tree():
+		return false
+	var target := Lateral.pick_target(carrier, _catchers(), holding_dir(), lateral_tuning)
+	if target == null:
+		return false
+	# Aimed at where the teammate is now, with no lead, so it can't go forward.
+	var from := holder.global_position + Vector3.UP * tuning.catch_height_m
+	var to := target.global_position + Vector3.UP * tuning.catch_height_m
+	var gravity := pass_tuning.ball_gravity()
+	var solution := PassSolver.solve(from, to, lateral_tuning.pitch_speed_mps, gravity, false)
+	if not solution.valid:
+		return false
+	_start_flight(from, solution.velocity, gravity, solution.flight_time)
+	_lateral_target = target
+	state = State.LATERAL
+	lateraled.emit(carrier, target)
+	return true
+
+
+## Knocks the ball loose with this velocity: the Loose rigid body takes over
+## and anyone can pick it up. The play stays live.
+func fumble(velocity := Vector3.ZERO) -> void:
+	if not _live or lateral_tuning == null:
+		return
+	_press_slot = -1
+	_lateral_target = null
+	holder = null
+	state = State.LOOSE
+	_set_loose(true, velocity)
+	fumbled.emit()
 
 
 ## True while a forward pass can still be thrown this play.
 func can_throw() -> bool:
-	return _live and state == State.HELD and not _forward_pass_thrown \
+	return _live and state == State.HELD and not _forward_pass_thrown and holding_team() == team \
 		and tuning != null and pass_tuning != null \
 		and holder != null and is_instance_valid(holder) and holder.is_inside_tree() \
 		and is_behind_line(holder.global_position)
@@ -125,14 +210,8 @@ func throw_to_slot(slot: int, is_lob: bool) -> bool:
 	# Every throw from here counts as the play's forward pass, even a backward
 	# one. Laterals (#31) get their own path that doesn't use it up.
 	_forward_pass_thrown = true
-	_from = from
-	_velocity = solution.velocity
-	_gravity = pass_tuning.ball_gravity()
-	_flight_time = solution.flight_time
-	_t = 0.0
-	holder = null
+	_start_flight(from, solution.velocity, pass_tuning.ball_gravity(), solution.flight_time)
 	state = State.IN_FLIGHT
-	global_position = from
 	thrown.emit(receiver, is_lob)
 	return true
 
@@ -143,11 +222,19 @@ func advance(delta: float) -> void:
 	match state:
 		State.HELD:
 			_follow_holder()
-		State.IN_FLIGHT:
+			_ai_think(delta)
+		State.IN_FLIGHT, State.LATERAL:
 			_t = minf(_t + delta, _flight_time)
 			global_position = PassSolver.position_at(_from, _velocity, _gravity, _t)
 			if _t >= _flight_time:
-				_arrive()
+				if state == State.LATERAL:
+					_arrive_lateral()
+				else:
+					_arrive()
+		State.LOOSE:
+			if _loose_body != null:
+				global_transform = _loose_body.global_transform
+			_try_recover()
 
 
 func _physics_process(delta: float) -> void:
@@ -172,7 +259,20 @@ func accepts_pass_input() -> bool:
 	return human_team >= 0 and team == human_team and can_throw()
 
 
+## True while the local human's team holds the ball in a live play, so the
+## lateral button can pitch it.
+func accepts_lateral_input() -> bool:
+	return human_team >= 0 and _live and state == State.HELD and holding_team() == human_team
+
+
 func _unhandled_input(event: InputEvent) -> void:
+	# LB / Tab also does other things, so only mark it handled when a pitch goes.
+	if InputMap.has_action(&"lateral") and event.is_action_pressed(&"lateral", false) \
+			and accepts_lateral_input() \
+			and (input_player_slot < 0 or InputService.is_event_for_slot(event, input_player_slot)):
+		if lateral():
+			get_viewport().set_input_as_handled()
+			return
 	if not accepts_pass_input():
 		_press_slot = -1
 		return
@@ -216,6 +316,59 @@ func _arrive() -> void:
 			_bus().match_play_ended.emit()
 
 
+func _arrive_lateral() -> void:
+	var target := _lateral_target
+	_lateral_target = null
+	var at_arrival := _velocity + Vector3.DOWN * _gravity * _t
+	if target != null and is_instance_valid(target) and target.is_inside_tree():
+		var flat := Vector2(global_position.x - target.global_position.x,
+			global_position.z - target.global_position.z)
+		var in_reach := flat.length() <= tuning.catch_radius_m \
+			and global_position.y <= target.global_position.y + target.reach_m
+		if in_reach and rng.randf() < Lateral.catch_chance(target, lateral_tuning):
+			give_to(target)
+			lateral_caught.emit(target)
+			return
+	fumble(at_arrival * lateral_tuning.drop_speed_keep)
+
+
+func _try_recover() -> void:
+	if not _live or global_position.y > lateral_tuning.recover_height_m:
+		return
+	var best: BallCatcher = null
+	var best_d := INF
+	for node: Variant in _catchers():
+		if not is_instance_valid(node) or not (node is BallCatcher):
+			continue
+		var c := node as BallCatcher
+		var d := Vector2(global_position.x - c.global_position.x,
+			global_position.z - c.global_position.z).length()
+		if d <= lateral_tuning.recover_radius_m and d < best_d:
+			best = c
+			best_d = d
+	if best != null:
+		give_to(best)
+		recovered.emit(best, best.team != team)
+
+
+## The simple AI rule (#31): a carrier on a team the human doesn't play pitches
+## when a tackler closes in, checked every ai_decision_interval_s.
+func _ai_think(delta: float) -> void:
+	_ai_cooldown -= delta
+	if not _live or _ai_cooldown > 0.0 or lateral_tuning == null:
+		return
+	var carrier := _catcher_of(holder)
+	if carrier == null or carrier.team == human_team:
+		return
+	# A QB who can still throw the forward pass decides that first (the AI
+	# passing game, #24); the pitch rule is for runners and catchers.
+	if can_throw():
+		return
+	_ai_cooldown = lateral_tuning.ai_decision_interval_s
+	if Lateral.ai_wants_lateral(carrier, _catchers(), holding_dir(), lateral_tuning, rng):
+		lateral()
+
+
 func _on_phase_changed(phase: int, _previous: int, _is_try: bool) -> void:
 	_live = phase == MatchStateMachine.Phase.LIVE
 	if not _live:
@@ -223,14 +376,68 @@ func _on_phase_changed(phase: int, _previous: int, _is_try: bool) -> void:
 	if phase == MatchStateMachine.Phase.PRE_SNAP:
 		_forward_pass_thrown = false
 		_press_slot = -1
-	elif not _live and state == State.IN_FLIGHT:
-		# The play ended some other way while the ball was in the air.
+		_ai_cooldown = 0.0
+		_last_holding_team = -1
+	if not _live and state in [State.IN_FLIGHT, State.LATERAL, State.LOOSE]:
+		# The play ended some other way while the ball was in the air or loose.
+		_lateral_target = null
+		_set_loose(false)
 		state = State.DEAD
 
 
 func _follow_holder() -> void:
 	if holder != null and is_instance_valid(holder) and holder.is_inside_tree() and is_inside_tree():
 		global_position = holder.global_position + Vector3.UP * tuning.catch_height_m
+
+
+func _start_flight(from: Vector3, velocity: Vector3, gravity: float, flight_time: float) -> void:
+	_from = from
+	_velocity = velocity
+	_gravity = gravity
+	_flight_time = flight_time
+	_t = 0.0
+	holder = null
+	global_position = from
+
+
+## Turns the Loose rigid body on (taking over from here with this velocity) or
+## off (frozen, out of every collision).
+func _set_loose(on: bool, velocity := Vector3.ZERO) -> void:
+	if _loose_body == null:
+		return
+	if on:
+		var mat := PhysicsMaterial.new()
+		mat.bounce = lateral_tuning.loose_bounce
+		mat.friction = lateral_tuning.loose_friction
+		_loose_body.physics_material_override = mat
+		_loose_body.mass = lateral_tuning.loose_mass_kg
+		_loose_body.global_transform = global_transform
+		_loose_body.collision_layer = 1 << (Field.LAYER_BALL - 1)
+		_loose_body.freeze = false
+		_loose_body.sleeping = false
+		_loose_body.linear_velocity = velocity
+		_loose_body.angular_velocity = Vector3.ZERO
+	else:
+		_loose_body.freeze = true
+		_loose_body.collision_layer = 0
+		_loose_body.linear_velocity = Vector3.ZERO
+		_loose_body.angular_velocity = Vector3.ZERO
+
+
+func _catchers() -> Array:
+	return get_tree().get_nodes_in_group(BallCatcher.GROUP) if is_inside_tree() else []
+
+
+## The BallCatcher for a holder: the holder itself, or its child component.
+static func _catcher_of(node: Variant) -> BallCatcher:
+	if typeof(node) != TYPE_OBJECT or not is_instance_valid(node) or not (node is Node):
+		return null
+	if node is BallCatcher:
+		return node
+	for child in node.get_children():
+		if child is BallCatcher:
+			return child
+	return null
 
 
 func _held_seconds() -> float:
