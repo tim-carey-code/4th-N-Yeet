@@ -1,0 +1,25 @@
+[gd_resource type="Resource" script_class="SimConfig" load_steps=7 format=3]
+
+[ext_resource type="Script" path="res://scripts/ai/sim/sim_config.gd" id="1_sim"]
+[ext_resource type="Resource" path="res://data/arenas/capsule_7v7.tres" id="2_arena"]
+[ext_resource type="Resource" path="res://data/rules/default_rules.tres" id="3_rules"]
+[ext_resource type="Resource" path="res://data/difficulty/offense_ai_default.tres" id="4_off"]
+[ext_resource type="Resource" path="res://data/difficulty/defense_ai_default.tres" id="5_def"]
+[ext_resource type="Resource" path="res://data/difficulty/coach_ai_default.tres" id="6_coach"]
+
+[resource]
+script = ExtResource("1_sim")
+display_name = "7v7 capsule, Pro AI"
+games = 500
+seed_value = 1
+arena = ExtResource("2_arena")
+rules = ExtResource("3_rules")
+offense_playbook_dir = "res://data/plays/offense"
+defense_playbook_dir = "res://data/plays/defense"
+offense_tuning = ExtResource("4_off")
+defense_tuning = ExtResource("5_def")
+coach_tuning = ExtResource("6_coach")
+step_s = 0.0333333
+max_play_s = 15.0
+max_plays_per_game = 400
+success_yards = 4.0
