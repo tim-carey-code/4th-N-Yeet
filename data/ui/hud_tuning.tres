@@ -1,0 +1,20 @@
+[gd_resource type="Resource" script_class="HudTuning" load_steps=2 format=3]
+
+[ext_resource type="Script" uid="uid://48c7h5eyf7ds" path="res://scripts/ui/hud_tuning.gd" id="1_hud"]
+
+[resource]
+script = ExtResource("1_hud")
+scoreboard_font_size = 28
+score_bug_font_size = 22
+icon_font_size = 22
+text_outline_px = 6
+text_color = Color(1, 1, 1, 1)
+outline_color = Color(0, 0, 0, 1)
+panel_color = Color(0.05, 0.07, 0.12, 0.85)
+warning_color = Color(1, 0.82, 0.1, 1)
+play_clock_warning_sec = 5.0
+margin_frac = 0.025
+icon_size_px = 48
+icon_height_m = 2.4
+icon_shapes = PackedInt32Array(0, 1, 2, 3, 4)
+icon_colors = PackedColorArray(0.2, 0.75, 0.3, 1, 0.9, 0.25, 0.2, 1, 0.25, 0.5, 1, 1, 1, 0.8, 0.1, 1, 0.75, 0.4, 0.95, 1)
