@@ -137,3 +137,16 @@ signal match_timeout_used(team: int, timeouts_left: int)
 ## picked, then locks the play calls. At 0 on the line MatchClock snaps the ball
 ## itself, with match_ball_snapped.
 signal match_play_clock_expired(phase: int)
+
+# --- Yeet Meter (emitted by MatchYeetMeter, scripts/match/) ---
+
+## A team's (0 or 1) Yeet Meter value or active state changed. value is 0.0 to
+## 1.0 of a full meter; is_active is true while its cash-in is on.
+signal yeet_meter_changed(team: int, value: float, is_active: bool)
+
+## A team cashed in a full Yeet Meter: its boost runs until the possession
+## changes (or the tuning's play cap).
+signal yeet_meter_activated(team: int)
+
+## A team's cash-in ended.
+signal yeet_meter_ended(team: int)

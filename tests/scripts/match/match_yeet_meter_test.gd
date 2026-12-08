@@ -1,0 +1,325 @@
+# Tests for scripts/match/match_yeet_meter.gd and the Yeet Meter hooks in Tackle,
+# PlayerMovement and BallCatcher (issue #164). Runs on a private Events bus.
+extends GdUnitTestSuite
+
+const EventsScript := preload("res://scripts/autoload/events.gd")
+const Phase := MatchStateMachine.Phase
+const PLAYER_SCENE := preload("res://scenes/match/player_capsule.tscn")
+
+var _bus: Node
+var _node: MatchYeetMeter
+var _tackle: Tackle
+var _rosters: Array = []
+var _signals: Array = []
+var _freeable: Array[Node] = []
+
+
+func before_test() -> void:
+	_signals.clear()
+	_bus = EventsScript.new()
+	_bus.yeet_meter_changed.connect(func(t: int, v: float, a: bool) -> void: _signals.append(["changed", t, v, a]))
+	_bus.yeet_meter_activated.connect(func(t: int) -> void: _signals.append(["activated", t]))
+	_bus.yeet_meter_ended.connect(func(t: int) -> void: _signals.append(["ended", t]))
+	_node = MatchYeetMeter.new()
+	_node.events = _bus
+	add_child(_node)
+	_tackle = Tackle.new()
+	_tackle.events = _bus
+	_tackle.rng.seed = 5
+	add_child(_tackle)
+	_node.bind_tackle(_tackle)
+	_rosters = [[_body(0)], [_body(1)]]
+	_node.bind_rosters(_rosters)
+	_freeable.append_array([_node, _tackle])
+
+
+func after_test() -> void:
+	for n in _freeable:
+		if is_instance_valid(n):
+			n.get_parent().remove_child(n)
+			n.free()
+	_freeable.clear()
+	_bus.free()
+
+
+func _body(team: int) -> PlayerController:
+	var body := PLAYER_SCENE.instantiate() as PlayerController
+	body.events = _bus
+	body.human_controlled = false
+	var catcher := BallCatcher.new()
+	catcher.team = team
+	body.add_child(catcher)
+	add_child(body)
+	_freeable.append(body)
+	return body
+
+
+func _phase(p: int, previous := Phase.NONE) -> void:
+	_bus.match_phase_changed.emit(p, previous, false)
+
+
+func _fill(team: int) -> void:
+	_node.meter.add_points(team, 100.0)
+
+
+func test_a_touchdown_fills_the_scoring_teams_meter() -> void:
+	_bus.match_scored.emit(1, MatchScore.Kind.TOUCHDOWN, 6, 0, 6)
+	assert_float(_node.meter.get_value(1)).is_equal_approx(_node.tuning.fill_touchdown, 0.0001)
+	assert_float(_node.meter.get_value(0)).is_equal(0.0)
+
+
+func test_other_scores_do_not_fill_it() -> void:
+	_bus.match_scored.emit(0, MatchScore.Kind.SAFETY, 3, 3, 0)
+	assert_float(_node.meter.get_value(0)).is_equal(0.0)
+
+
+func test_a_fill_is_announced_on_the_bus() -> void:
+	_bus.match_scored.emit(0, MatchScore.Kind.TOUCHDOWN, 6, 6, 0)
+	assert_array(_signals).has_size(1)
+	assert_int(_signals[0][1]).is_equal(0)
+	assert_float(_signals[0][2]).is_equal_approx(_node.tuning.fill_touchdown / _node.tuning.max_value, 0.0001)
+	assert_bool(_signals[0][3]).is_false()
+
+
+func test_big_hits_fill_the_defenders_team() -> void:
+	# The carrier is on team 0, so the hit is team 1's.
+	_tackle.carrier_down.emit(_rosters[0][0], Tackle.Outcome.BIG_HIT)
+	assert_float(_node.meter.get_value(1)).is_equal_approx(_node.tuning.fill_big_hit, 0.0001)
+	_tackle.carrier_down.emit(_rosters[0][0], Tackle.Outcome.WRAP)
+	assert_float(_node.meter.get_value(1)).is_equal_approx(_node.tuning.fill_big_hit, 0.0001)
+
+
+func test_forced_fumbles_fill_the_tacklers_team() -> void:
+	_tackle.forced_fumble.emit(_rosters[0][0], _rosters[1][0], Vector3.ZERO)
+	assert_float(_node.meter.get_value(1)).is_equal_approx(_node.tuning.fill_forced_fumble, 0.0001)
+
+
+func test_a_move_that_beats_a_tackler_fills_the_carriers_team() -> void:
+	_tackle.move_beat_tackle.emit(_rosters[0][0], _rosters[1][0], CarrierMoves.State.JUKE)
+	assert_float(_node.meter.get_value(0)).is_equal_approx(_node.tuning.fill_move_beat_tackle, 0.0001)
+	_tackle.move_beat_tackle.emit(_rosters[0][0], _rosters[1][0], CarrierMoves.State.HURDLE)
+	assert_float(_node.meter.get_value(0)).is_equal_approx(
+			_node.tuning.fill_move_beat_tackle + _node.tuning.fill_hurdle_or_truck, 0.0001)
+	_tackle.move_beat_tackle.emit(_rosters[0][0], _rosters[1][0], CarrierMoves.State.DIVE)
+	assert_float(_node.meter.get_value(0)).is_equal_approx(
+			_node.tuning.fill_move_beat_tackle + _node.tuning.fill_hurdle_or_truck, 0.0001)
+
+
+func test_wall_catches_and_interceptions_fill_the_catchers_team() -> void:
+	var ball := Ball.new()
+	add_child(ball)
+	_freeable.append(ball)
+	_node.bind_ball(ball)
+	ball.wall_caught.emit(_rosters[1][0].get_catcher())
+	ball.intercepted.emit(_rosters[0][0].get_catcher())
+	assert_float(_node.meter.get_value(1)).is_equal_approx(_node.tuning.fill_wall_catch, 0.0001)
+	assert_float(_node.meter.get_value(0)).is_equal_approx(_node.tuning.fill_interception, 0.0001)
+
+
+func test_a_sack_hook_fills_the_sackers_team() -> void:
+	_node.add_sack(1)
+	assert_float(_node.meter.get_value(1)).is_equal_approx(_node.tuning.fill_sack, 0.0001)
+
+
+func test_a_cpu_team_cashes_in_by_itself_when_lining_up_with_a_full_meter() -> void:
+	_fill(0)
+	_phase(Phase.PRE_SNAP, Phase.PLAY_CALL)
+	assert_bool(_node.meter.is_active(0)).is_true()
+	assert_bool(_node.meter.is_active(1)).is_false()
+	assert_array(_signals.filter(func(s: Array) -> bool: return s[0] == "activated")).has_size(1)
+
+
+func test_a_human_team_waits_for_the_button() -> void:
+	_node.human_team = 0
+	_fill(0)
+	_phase(Phase.PRE_SNAP, Phase.PLAY_CALL)
+	assert_bool(_node.meter.is_active(0)).is_false()
+	assert_bool(_node.meter.is_ready(0)).is_true()
+
+
+func test_the_boost_reaches_speed_and_hands_and_leaves_with_the_cash_in() -> void:
+	var body: PlayerController = _rosters[0][0]
+	var other: PlayerController = _rosters[1][0]
+	_fill(0)
+	_node.meter.activate(0)
+	assert_float(body.movement.speed_scale).is_equal_approx(1.1, 0.0001)
+	assert_float(body.get_catcher().rating_scale).is_equal_approx(1.1, 0.0001)
+	assert_float(other.movement.speed_scale).is_equal(1.0)
+	_bus.match_downs_changed.emit(0, 1, 20.0, 30.0)
+	_bus.match_downs_changed.emit(1, 1, 20.0, 30.0)
+	assert_float(body.movement.speed_scale).is_equal(1.0)
+	assert_float(body.get_catcher().rating_scale).is_equal(1.0)
+	assert_array(_signals.filter(func(s: Array) -> bool: return s[0] == "ended")).has_size(1)
+
+
+func test_the_boost_makes_a_player_run_faster() -> void:
+	var body: PlayerController = _rosters[0][0]
+	var base := body.movement.tuning.top_speed_mps
+	body.movement.speed_scale = 1.1
+	for i in 120:
+		body.movement.step(Vector3.FORWARD, false, 1.0 / 60.0)
+	assert_float(body.movement.get_speed()).is_equal_approx(base * 1.1, 0.01)
+
+
+func test_the_boost_improves_a_catch() -> void:
+	var c := BallCatcher.new()
+	c.catching = 80
+	add_child(c)
+	_freeable.append(c)
+	assert_float(c.effective_catching()).is_equal(80.0)
+	c.rating_scale = 1.1
+	assert_float(c.effective_catching()).is_equal_approx(88.0, 0.0001)
+	c.catching = 99
+	assert_float(c.effective_catching()).is_equal(100.0)
+
+
+func test_idle_plays_decay_the_meter_through_the_phase_flow() -> void:
+	_node.meter.add_points(0, 50.0)
+	_phase(Phase.PLAY_CALL, Phase.WHISTLE)
+	_phase(Phase.PLAY_CALL, Phase.WHISTLE)
+	assert_float(_node.meter.get_value(0)).is_less(50.0)
+
+
+func test_the_first_play_call_does_not_count_as_a_play() -> void:
+	_node.meter.add_points(0, 50.0)
+	_phase(Phase.PLAY_CALL, Phase.NONE)
+	_phase(Phase.PLAY_CALL, Phase.NONE)
+	assert_float(_node.meter.get_value(0)).is_equal(50.0)
+
+
+# --- Tackle ---
+
+func _live() -> void:
+	_phase(Phase.LIVE, Phase.PRE_SNAP)
+
+
+func test_an_active_carrier_shrugs_off_exactly_one_tackle() -> void:
+	_fill(0)
+	_node.meter.activate(0)
+	_live()
+	var carrier: PlayerController = _rosters[0][0]
+	var tackler: PlayerController = _rosters[1][0]
+	# A tackle the carrier would lose every time.
+	_tackle.tuning = _tackle.tuning.duplicate()
+	_tackle.tuning.broken_tackle_base = 0.0
+	_tackle.tuning.stumble_base = 0.0
+	_tackle.tuning.big_hit_base = 0.0
+	_tackle.tuning.wrap_base = 1.0
+	_tackle.tuning.wrap_fumble_chance = 0.0
+	var first := _tackle.attempt_tackle(carrier, TackleParticipant.create(95.0, 8.0),
+			tackler, TackleParticipant.create(95.0, 8.0, 50.0, 50.0, 90.0, 90.0))
+	assert_int(first).is_equal(Tackle.Outcome.BROKEN_TACKLE)
+	var second := _tackle.attempt_tackle(carrier, TackleParticipant.create(95.0, 8.0),
+			tackler, TackleParticipant.create(95.0, 8.0, 50.0, 50.0, 90.0, 90.0))
+	assert_int(second).is_equal(Tackle.Outcome.WRAP)
+
+
+func test_the_active_teams_carrier_breaks_tackles_ten_percent_better() -> void:
+	_fill(0)
+	_node.meter.activate(0)
+	_node.meter.consume_unstoppable(0)
+	_live()
+	# A contest that reports the carrier rating it was given.
+	var seen: Array[float] = []
+	var original := _tackle.tuning
+	_tackle.tuning = original.duplicate()
+	var carrier := TackleParticipant.create(95.0, 8.0, 50.0)
+	for i in 3:
+		_tackle._down_this_play = false
+		_tackle.attempt_tackle(_rosters[0][0], carrier, _rosters[1][0], TackleParticipant.create(95.0, 8.0))
+		# The caller's participant keeps its own rating however many defenders try.
+		seen.append(carrier.break_tackle)
+	assert_array(seen).is_equal([50.0, 50.0, 50.0])
+
+
+func test_the_boost_is_ten_percent_in_the_contest_not_compounding() -> void:
+	_fill(0)
+	_node.meter.activate(0)
+	_node.meter.consume_unstoppable(0)
+	_live()
+	_tackle.tuning = _tackle.tuning.duplicate()
+	_tackle.tuning.wrap_fumble_chance = 0.0
+	_tackle.tuning.big_hit_fumble_chance = 0.0
+	var plain := TackleParticipant.create(95.0, 8.0, 50.0)
+	var rated_55 := TackleParticipant.create(95.0, 8.0, 55.0)
+	var tackler := TackleParticipant.create(95.0, 8.0)
+	for i in 30:
+		# Boosted 50 (used 3 times, as three defenders would) matches a plain 55.
+		var boosted: Array[int] = []
+		for n in 3:
+			_tackle.rng.seed = 100 + i
+			_tackle._down_this_play = false
+			boosted.append(_tackle.attempt_tackle(_rosters[0][0], plain, _rosters[1][0], tackler))
+		_tackle.yeet = null
+		_tackle.rng.seed = 100 + i
+		_tackle._down_this_play = false
+		var expected := _tackle.attempt_tackle(_rosters[0][0], rated_55, _rosters[1][0], tackler)
+		_tackle.yeet = _node.meter
+		assert_array(boosted).is_equal([expected, expected, expected])
+
+
+func test_a_team_without_a_cash_in_is_not_changed() -> void:
+	_live()
+	var carrier := TackleParticipant.create(95.0, 8.0, 50.0)
+	_tackle.attempt_tackle(_rosters[0][0], carrier, _rosters[1][0], TackleParticipant.create(95.0, 8.0))
+	assert_float(carrier.break_tackle).is_equal(50.0)
+
+
+func test_an_active_defenders_first_strip_always_works() -> void:
+	_fill(1)
+	_node.meter.activate(1)
+	_live()
+	_tackle.tuning = _tackle.tuning.duplicate()
+	_tackle.tuning.strip_base_chance = 0.0
+	_tackle.tuning.strip_advantage_shift = 0.0
+	var fumbles := [0]
+	_tackle.forced_fumble.connect(func(_c: Node3D, _t: Node3D, _v: Vector3) -> void: fumbles[0] += 1)
+	var first := _tackle.attempt_strip(_rosters[0][0], TackleParticipant.create(95.0, 8.0),
+			_rosters[1][0], TackleParticipant.create(95.0, 8.0))
+	assert_int(first).is_equal(Tackle.Outcome.FUMBLE)
+	_tackle._down_this_play = false
+	var second := _tackle.attempt_strip(_rosters[0][0], TackleParticipant.create(95.0, 8.0),
+			_rosters[1][0], TackleParticipant.create(95.0, 8.0))
+	assert_int(second).is_equal(Tackle.Outcome.BROKEN_TACKLE)
+	assert_int(fumbles[0]).is_equal(1)
+
+
+func test_team_of_reads_the_catcher() -> void:
+	assert_int(MatchYeetMeter.team_of(_rosters[1][0])).is_equal(1)
+	var plain := Node3D.new()
+	assert_int(MatchYeetMeter.team_of(plain)).is_equal(-1)
+	plain.free()
+	assert_int(MatchYeetMeter.team_of(null)).is_equal(-1)
+
+
+func test_leaving_the_tree_lets_go_of_the_ball_and_tackle() -> void:
+	var ball := Ball.new()
+	add_child(ball)
+	_freeable.append(ball)
+	_node.bind_ball(ball)
+	assert_bool(ball.wall_caught.get_connections().size() > 0).is_true()
+	remove_child(_node)
+	assert_int(ball.wall_caught.get_connections().size()).is_equal(0)
+	assert_int(ball.intercepted.get_connections().size()).is_equal(0)
+	assert_int(_tackle.carrier_down.get_connections().size()).is_equal(0)
+	assert_int(_tackle.forced_fumble.get_connections().size()).is_equal(0)
+	assert_int(_tackle.move_beat_tackle.get_connections().size()).is_equal(0)
+	assert_object(_tackle.yeet).is_null()
+	assert_bool(_tackle.team_of.is_valid()).is_false()
+	add_child(_node)
+
+
+func test_a_tackle_that_would_not_down_the_carrier_keeps_the_unstoppable_charge() -> void:
+	_fill(0)
+	_node.meter.activate(0)
+	_live()
+	_tackle.tuning = _tackle.tuning.duplicate()
+	_tackle.tuning.broken_tackle_base = 1.0
+	_tackle.tuning.stumble_base = 0.0
+	_tackle.tuning.wrap_base = 0.0
+	_tackle.tuning.big_hit_base = 0.0
+	for i in 5:
+		_tackle._down_this_play = false
+		_tackle.attempt_tackle(_rosters[0][0], TackleParticipant.create(95.0, 8.0),
+				_rosters[1][0], TackleParticipant.create(95.0, 8.0))
+	assert_bool(_node.meter.consume_unstoppable(0)).is_true()

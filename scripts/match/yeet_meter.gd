@@ -1,0 +1,197 @@
+# The Yeet Meter state (issue #164, GDD 03 and 11): one meter per team, 0 to
+# tuning.max_value. Big plays fill it; a full meter can be cashed in for one
+# possession (+10% speed, break-tackle and catching, one unstoppable carrier
+# move or one guaranteed strip). No scene nodes, so the match, the AI and
+# headless sims share it. MatchYeetMeter feeds it from the match and forwards
+# its signals to Events.
+class_name YeetMeter
+extends RefCounted
+
+## A meter's value or active state changed.
+signal changed(team: int)
+## A team cashed in.
+signal activated(team: int)
+## A team's cash-in ended (possession changed, it ran long, or reset()).
+signal ended(team: int)
+
+## What fills the meter.
+enum Event { TOUCHDOWN, WALL_CATCH, MOVE_BEAT_TACKLE, HURDLE_OR_TRUCK, BIG_HIT, FORCED_FUMBLE,
+		INTERCEPTION, SACK }
+
+var tuning: YeetMeterTuning
+## Meter off (the GDD 12 gameplay option): nothing fills or activates.
+var enabled := true
+
+var _values: Array[float] = []
+var _active: Array[bool] = []
+## Plays played since each team cashed in.
+var _active_plays: Array[int] = []
+## The team with the ball when each team cashed in.
+var _active_offense: Array[int] = []
+## Each team gained this play, so idle decay skips it.
+var _gained: Array[bool] = []
+## The team with the ball now, -1 until the rules announce it.
+var _offense := -1
+## Cash-in extras still unspent this activation.
+var _unstoppable_left: Array[bool] = []
+var _strip_left: Array[bool] = []
+
+
+func _init(p_tuning: YeetMeterTuning = null, team_count := 2) -> void:
+	tuning = p_tuning if p_tuning != null else preload("res://data/rules/yeet_meter_tuning.tres")
+	for i in team_count:
+		_values.append(0.0)
+		_active.append(false)
+		_active_plays.append(0)
+		_active_offense.append(-1)
+		_gained.append(false)
+		_unstoppable_left.append(false)
+		_strip_left.append(false)
+
+
+func team_count() -> int:
+	return _values.size()
+
+
+## Meter points, 0 to tuning.max_value.
+func get_value(team: int) -> float:
+	return _values[team] if _valid(team) else 0.0
+
+
+## Meter as 0.0 to 1.0, for the HUD.
+func get_fraction(team: int) -> float:
+	return get_value(team) / tuning.max_value
+
+
+## True when the meter is high enough to cash in (and not already cashed in).
+func is_ready(team: int) -> bool:
+	return enabled and _valid(team) and not _active[team] \
+			and _values[team] >= tuning.max_value * tuning.activation_share
+
+
+func is_active(team: int) -> bool:
+	return _valid(team) and _active[team]
+
+
+## Meter points an event is worth (before the style multiplier).
+func fill_for(event: int) -> float:
+	match event:
+		Event.TOUCHDOWN: return tuning.fill_touchdown
+		Event.WALL_CATCH: return tuning.fill_wall_catch
+		Event.MOVE_BEAT_TACKLE: return tuning.fill_move_beat_tackle
+		Event.HURDLE_OR_TRUCK: return tuning.fill_hurdle_or_truck
+		Event.BIG_HIT: return tuning.fill_big_hit
+		Event.FORCED_FUMBLE: return tuning.fill_forced_fumble
+		Event.INTERCEPTION: return tuning.fill_interception
+		Event.SACK: return tuning.fill_sack
+	return 0.0
+
+
+## A big play by a team. Returns the points added (0 when off, capped, or an
+## unknown team or event). A style move pays style_fill_multiplier times.
+func add_event(team: int, event: int, style := false) -> float:
+	if not enabled or not _valid(team):
+		return 0.0
+	var amount := fill_for(event) * (tuning.style_fill_multiplier if style else 1.0)
+	return add_points(team, amount)
+
+
+## Adds raw points, capped at the max. Returns what was really added.
+func add_points(team: int, points: float) -> float:
+	if not enabled or not _valid(team) or points <= 0.0:
+		return 0.0
+	var before := _values[team]
+	_values[team] = minf(before + points, tuning.max_value)
+	_gained[team] = true
+	if _values[team] != before:
+		changed.emit(team)
+	return _values[team] - before
+
+
+## Cashes in a full meter: the meter empties and the boost starts. Returns
+## false when the meter is not ready.
+func activate(team: int) -> bool:
+	if not is_ready(team):
+		return false
+	_values[team] = 0.0
+	_active[team] = true
+	_active_plays[team] = 0
+	_active_offense[team] = _offense
+	_unstoppable_left[team] = true
+	_strip_left[team] = true
+	changed.emit(team)
+	activated.emit(team)
+	return true
+
+
+## The rules announced who has the ball for the next normal play. A cash-in
+## ends when possession changes from what it was at activation.
+func set_offense(offense: int) -> void:
+	_offense = offense
+	for team in _values.size():
+		if _active[team] and _active_offense[team] != offense:
+			_end(team)
+
+
+## A play is over (the match is back at PLAY_CALL): idle meters decay, and a
+## cash-in that has run max_active_plays ends.
+func end_play() -> void:
+	for team in _values.size():
+		if _active[team]:
+			_active_plays[team] += 1
+			if _active_plays[team] >= tuning.max_active_plays:
+				_end(team)
+		elif not _gained[team] and _values[team] > 0.0 and _values[team] < tuning.max_value:
+			_values[team] = maxf(_values[team] - tuning.decay_per_idle_play, 0.0)
+			changed.emit(team)
+		_gained[team] = false
+
+
+## Empties every meter and ends every cash-in (a new game).
+func reset() -> void:
+	for team in _values.size():
+		var was_active := _active[team]
+		_values[team] = 0.0
+		_active[team] = false
+		_unstoppable_left[team] = false
+		_strip_left[team] = false
+		_gained[team] = false
+		_active_plays[team] = 0
+		changed.emit(team)
+		if was_active:
+			ended.emit(team)
+	_offense = -1
+
+
+## 1.0 plus the rating bonus while the team's cash-in is on, else 1.0. Speed,
+## break-tackle and catching multiply by this.
+func rating_scale(team: int) -> float:
+	return 1.0 + tuning.rating_bonus if is_active(team) else 1.0
+
+
+## The active team's carrier shrugs off the next tackle: true once per cash-in.
+func consume_unstoppable(team: int) -> bool:
+	if not is_active(team) or not _unstoppable_left[team]:
+		return false
+	_unstoppable_left[team] = false
+	return true
+
+
+## The active team's defender's next strip is guaranteed: true once per cash-in.
+func consume_guaranteed_strip(team: int) -> bool:
+	if not is_active(team) or not _strip_left[team]:
+		return false
+	_strip_left[team] = false
+	return true
+
+
+func _end(team: int) -> void:
+	_active[team] = false
+	_unstoppable_left[team] = false
+	_strip_left[team] = false
+	changed.emit(team)
+	ended.emit(team)
+
+
+func _valid(team: int) -> bool:
+	return team >= 0 and team < _values.size()
