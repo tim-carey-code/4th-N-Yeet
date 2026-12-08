@@ -43,9 +43,9 @@ blender --background --python tools/blender/clean_character.py -- \
 
 The script scales to 1.83 m, puts the feet on Z=0 and the model centered, applies transforms, welds the seam vertices (without this, decimating tears the mesh into pieces; found on the first Meshy model with Blender 5.3), decimates toward 25k triangles, recalculates normals, and prints a report (triangles, height, UV and material check, separate objects). Add `--report-only` to only measure.
 
-It does not split the model into body, head, hair and gear and does not bake. Do these by hand in Blender:
+It does not split the model or bake. `tools/blender/split_character.py` splits body, head and hair (same arguments, `--input` and `--output`). The rest is by hand:
 
-- Split: Edit mode, select the parts, `P` then "By selection", and name the objects `Body`, `Head`, `Hair`, `Gear_*`. Keep the head's neck seam where the shared base body will join it.
+- Split, only if the script's cut is wrong or there is gear: Edit mode, select the parts, `P` then "Selection", and name the objects `Body`, `Head`, `Hair`, `Gear_*`. Keep the head's neck seam where the shared base body will join it.
 - A-pose: if Meshy returned a T-pose or a loose pose, fix it before rigging (arms about 45 degrees down).
 - Bake: if the textures are spread over many materials, bake them to one base color atlas per mesh (2048 px for the body).
 - Lean and heavy blend shapes belong to the shared base body and come after this proof.
@@ -72,7 +72,10 @@ Take the idle or run clip from the Mesh2Motion CC0 library (or Mixamo, retargete
 
 Fill in as you go.
 
-- (nothing run yet)
+- 2026-12-08, Blender 5.3 cleanup: decimating the imported mesh tore it into 160 pieces. glTF splits vertices at UV seams; the script now welds them first.
+- The Flatpak Blender runs from `/app/blender` and has a private `/tmp`, so pass full paths under your home folder.
+- First Meshy model: one mesh, one material, already in A-pose, so no pose fix or bake. Tank top, shorts and shoes are part of the body surface (no separate gear mesh).
+- Splitting is scripted in `tools/blender/split_character.py` (Body 21.4k, Head 1.7k, Hair 1.9k triangles). The cut edges are slightly jagged. Weight the whole mesh before splitting, so the seams deform together.
 
 ## Meshy credit log
 
