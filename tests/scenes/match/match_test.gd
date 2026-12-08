@@ -295,3 +295,15 @@ func test_the_stick_is_relative_to_the_camera_so_up_is_always_downfield() -> voi
 	assert_object(body.input_camera).is_same(_match.camera)
 	var up := body.stick_to_world(Vector2(0.0, -1.0))
 	assert_float(up.z * _match.attack_dir_of(_match.offense_team)).is_greater(0.9)
+
+
+func test_stick_up_points_away_from_the_camera_when_team_1_has_the_ball() -> void:
+	await _make(60.0, 1, 0)
+	_match.start()
+	_run(200, _phase_is(Phase.PRE_SNAP))
+	# The camera as the match puts it behind a team 1 offense (attacking -Z).
+	_match.camera.global_position = Vector3(0, 9, 11)
+	_match.camera.look_at(Vector3(0, 1, 0))
+	var body: PlayerController = _match.rosters[0][0]
+	var up := body.stick_to_world(Vector2(0.0, -1.0))
+	assert_float(up.z).is_less(-0.9)
