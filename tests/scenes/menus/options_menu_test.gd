@@ -118,10 +118,10 @@ func test_rules_pick_up_the_options() -> void:
 func test_back_and_cancel_close_and_focus_walks_the_visible_rows() -> void:
 	_menu.open()
 	var list := _menu.get_focusables()
-	# Timed: quarter length, game length, mercy rule, Back.
-	assert_int(list.size()).is_equal(4)
+	# Timed: quarter length, game length, mercy rule, auto-switch, Back.
+	assert_int(list.size()).is_equal(5)
 	var first := list[0]
-	var last := list[3]
+	var last := list[4]
 	assert_object(last).is_same(_menu.get_back_button())
 	assert_object(last.get_node(last.get_focus_neighbor(SIDE_BOTTOM))).is_same(first)
 	assert_object(first.get_node(first.get_focus_neighbor(SIDE_TOP))).is_same(last)
@@ -141,3 +141,12 @@ func test_fits_1280x800_and_text_is_at_least_9_px() -> void:
 	assert_float(size.y).is_less(800.0)
 	for c: Control in _menu.get_focusables():
 		assert_int(c.get_theme_font_size(&"font_size")).is_greater_equal(9)
+
+
+func test_auto_switch_row_toggles_the_setting() -> void:
+	_menu.open()
+	assert_bool(_value(&"auto_switch")).is_true()
+	assert_str(_menu.get_row(&"auto_switch").text).contains("Auto-switch").contains("On")
+	_menu.step(&"auto_switch", 1, true)
+	assert_bool(_value(&"auto_switch")).is_false()
+	assert_str(_menu.get_row(&"auto_switch").text).contains("Off")
