@@ -25,6 +25,7 @@ const GAMEPLAY_ROWS: Array[Dictionary] = [
 	{"key": &"first_to_points", "title": &"HUD_OPT_FIRST_TO", "shown_if": [&"game_length", &"first_to"]},
 	{"key": &"mercy_rule", "title": &"HUD_OPT_MERCY_RULE"},
 	{"key": &"auto_switch", "title": &"HUD_OPT_AUTO_SWITCH"},
+	{"key": &"screen_shake", "title": &"HUD_OPT_SCREEN_SHAKE"},
 ]
 
 @export var tuning: EndOfGameTuning = DEFAULT_TUNING

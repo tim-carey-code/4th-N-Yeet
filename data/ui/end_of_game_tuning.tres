@@ -6,7 +6,7 @@
 script = ExtResource("1_eog_tuning")
 panel_min_size_px = Vector2i(460, 260)
 button_min_size_px = Vector2i(170, 56)
-content_gap_px = 18
+content_gap_px = 16
 button_gap_px = 20
 panel_padding_px = Vector2i(32, 28)
 panel_corner_px = 12

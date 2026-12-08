@@ -256,3 +256,36 @@ func test_team_of_reads_the_catcher() -> void:
 	assert_int(MatchYeetMeter.team_of(plain)).is_equal(-1)
 	plain.free()
 	assert_int(MatchYeetMeter.team_of(null)).is_equal(-1)
+
+
+func test_leaving_the_tree_lets_go_of_the_ball_and_tackle() -> void:
+	var ball := Ball.new()
+	add_child(ball)
+	_freeable.append(ball)
+	_node.bind_ball(ball)
+	assert_bool(ball.wall_caught.get_connections().size() > 0).is_true()
+	remove_child(_node)
+	assert_int(ball.wall_caught.get_connections().size()).is_equal(0)
+	assert_int(ball.intercepted.get_connections().size()).is_equal(0)
+	assert_int(_tackle.carrier_down.get_connections().size()).is_equal(0)
+	assert_int(_tackle.forced_fumble.get_connections().size()).is_equal(0)
+	assert_int(_tackle.move_beat_tackle.get_connections().size()).is_equal(0)
+	assert_object(_tackle.yeet).is_null()
+	assert_bool(_tackle.team_of.is_valid()).is_false()
+	add_child(_node)
+
+
+func test_a_tackle_that_would_not_down_the_carrier_keeps_the_unstoppable_charge() -> void:
+	_fill(0)
+	_node.meter.activate(0)
+	_live()
+	_tackle.tuning = _tackle.tuning.duplicate()
+	_tackle.tuning.broken_tackle_base = 1.0
+	_tackle.tuning.stumble_base = 0.0
+	_tackle.tuning.wrap_base = 0.0
+	_tackle.tuning.big_hit_base = 0.0
+	for i in 5:
+		_tackle._down_this_play = false
+		_tackle.attempt_tackle(_rosters[0][0], TackleParticipant.create(95.0, 8.0),
+				_rosters[1][0], TackleParticipant.create(95.0, 8.0))
+	assert_bool(_node.meter.consume_unstoppable(0)).is_true()

@@ -156,9 +156,12 @@ func attempt_tackle(carrier_node: Node3D, carrier: TackleParticipant,
 	var carrier_team := _team_of(carrier_node)
 	if yeet != null and carrier != null:
 		carrier.break_tackle = minf(carrier.break_tackle * yeet.rating_scale(carrier_team), 100.0)
-	var unstoppable := yeet != null and yeet.consume_unstoppable(carrier_team)
-	if not unstoppable and not _evaded_by_move(carrier_node, tackler_node, attempt, carrier, tackler):
+	if not _evaded_by_move(carrier_node, tackler_node, attempt, carrier, tackler):
 		outcome = resolve_contest(carrier, tackler, tuning, rng, attempt)
+		# The cash-in's unstoppable move is only spent on a tackle that would
+		# have brought the carrier down, never on one a move already beat.
+		if is_down_outcome(outcome) and yeet != null and yeet.consume_unstoppable(carrier_team):
+			outcome = Outcome.BROKEN_TACKLE
 	if is_down_outcome(outcome) and outcome != Outcome.WALL_PIN \
 			and fumble_rng.randf() < fumble_chance(outcome, attempt, tuning):
 		outcome = Outcome.FUMBLE

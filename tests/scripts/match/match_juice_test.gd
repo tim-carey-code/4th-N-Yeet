@@ -1,0 +1,226 @@
+# Tests for MatchJuice, the tuning data and the banner (issue #171): signal
+# triggers, Engine.time_scale restoration, the screen shake option, banner text
+# and its place on a 1280x800 screen. A fake clock drives the effects.
+extends GdUnitTestSuite
+
+const EventsScript := preload("res://scripts/autoload/events.gd")
+const GameSettingsScript := preload("res://scripts/autoload/game_settings.gd")
+const SETTINGS_FILE := "user://test_match_juice_settings.cfg"
+
+var _bus: Node
+var _settings: Node
+var _juice: MatchJuice
+var _ball: Ball
+var _tackle: Tackle
+var _camera: MatchCamera
+var _banner: BigPlayBanner
+var _t := 100.0
+
+
+func before_test() -> void:
+	TranslationServer.set_locale("en")
+	DirAccess.remove_absolute(SETTINGS_FILE)
+	Engine.time_scale = 1.0
+	_t = 100.0
+	_bus = EventsScript.new()
+	_settings = GameSettingsScript.new()
+	_settings.events = _bus
+	_settings.settings_path = SETTINGS_FILE
+	_settings.save_delay = 0.0
+	_settings.load_settings()
+	_ball = auto_free(Ball.new())
+	_tackle = auto_free(Tackle.new())
+	_camera = auto_free(MatchCamera.new())
+	_banner = BigPlayBanner.new()
+	add_child(_banner)
+	_juice = MatchJuice.new()
+	_juice.events = _bus
+	_juice.settings = _settings
+	_juice.camera = _camera
+	_juice.banner = _banner
+	_juice.now_sec = func() -> float: return _t
+	add_child(_juice)
+	_juice.bind_ball(_ball)
+	_juice.bind_tackle(_tackle)
+
+
+func after_test() -> void:
+	if is_instance_valid(_juice):
+		remove_child(_juice)
+		_juice.free()
+	Engine.time_scale = 1.0
+	remove_child(_banner)
+	_banner.free()
+	_settings.free()
+	_bus.free()
+	DirAccess.remove_absolute(SETTINGS_FILE)
+
+
+func _advance(sec: float) -> void:
+	_t += sec
+	_juice.tick()
+
+
+func test_shipped_tuning_is_valid() -> void:
+	var t := load("res://data/match/presentation_juice.tres") as PresentationJuiceTuning
+	assert_object(t).is_not_null()
+	assert_array(Array(t.validate())).is_empty()
+
+
+func test_bad_tuning_is_reported() -> void:
+	var t := PresentationJuiceTuning.new()
+	t.hit_stop_time_scale = 0.0
+	t.banner_sec = 0.0
+	assert_int(t.validate().size()).is_equal(2)
+
+
+func test_big_hit_slows_time_shakes_and_shows_banner() -> void:
+	_tackle.carrier_down.emit(null, Tackle.Outcome.BIG_HIT)
+	assert_float(Engine.time_scale).is_equal(_juice.tuning.hit_stop_time_scale)
+	assert_float(_juice.current_shake_amplitude()).is_equal(_juice.tuning.shake_big_hit_m)
+	assert_str(_banner.current_text()).is_equal("BIG HIT")
+	assert_bool(_banner.visible).is_true()
+
+
+func test_a_wrap_does_nothing() -> void:
+	_tackle.carrier_down.emit(null, Tackle.Outcome.WRAP)
+	assert_float(Engine.time_scale).is_equal(1.0)
+	assert_float(_juice.current_shake_amplitude()).is_equal(0.0)
+	assert_bool(_banner.visible).is_false()
+
+
+func test_hit_stop_ends_on_the_real_clock() -> void:
+	_tackle.carrier_down.emit(null, Tackle.Outcome.BIG_HIT)
+	_advance(_juice.tuning.hit_stop_big_hit_sec - 0.01)
+	assert_float(Engine.time_scale).is_less(1.0)
+	_advance(0.02)
+	assert_float(Engine.time_scale).is_equal(1.0)
+	assert_bool(_juice.time_effect_active()).is_false()
+
+
+func test_forced_fumble_hit_stop_and_shake() -> void:
+	_tackle.forced_fumble.emit(null, null, Vector3.ZERO)
+	assert_float(Engine.time_scale).is_equal(_juice.tuning.hit_stop_time_scale)
+	assert_float(_juice.current_shake_amplitude()).is_equal(_juice.tuning.shake_fumble_m)
+
+
+func test_wall_catch_slow_mo_lean_and_banner() -> void:
+	_ball.wall_caught.emit(null)
+	assert_float(Engine.time_scale).is_equal(_juice.tuning.wall_slow_mo_scale)
+	assert_str(_banner.current_text()).is_equal("WALL CATCH")
+	_advance(0.2)
+	assert_float(_camera.h_offset).is_greater(0.0)
+	_advance(_juice.tuning.wall_slow_mo_sec)
+	assert_float(Engine.time_scale).is_equal(1.0)
+
+
+func test_wall_slow_mo_can_be_turned_off_in_the_data() -> void:
+	_juice.tuning = _juice.tuning.duplicate()  # never edit the cached shipped resource
+	_juice.tuning.wall_slow_mo_enabled = false
+	_ball.wall_caught.emit(null)
+	assert_float(Engine.time_scale).is_equal(1.0)
+	assert_str(_banner.current_text()).is_equal("WALL CATCH")
+
+
+func test_whistle_ends_a_wall_catch_slow_mo() -> void:
+	_ball.wall_caught.emit(null)
+	_bus.match_phase_changed.emit(MatchStateMachine.Phase.WHISTLE, MatchStateMachine.Phase.LIVE, false)
+	assert_float(Engine.time_scale).is_equal(1.0)
+
+
+func test_a_new_play_call_ends_every_effect() -> void:
+	_tackle.forced_fumble.emit(null, null, Vector3.ZERO)
+	_bus.match_phase_changed.emit(MatchStateMachine.Phase.PLAY_CALL, MatchStateMachine.Phase.WHISTLE, false)
+	assert_float(Engine.time_scale).is_equal(1.0)
+	assert_float(_juice.current_shake_amplitude()).is_equal(0.0)
+	assert_float(_camera.h_offset).is_equal(0.0)
+
+
+func test_cancel_effects_restores_time_scale_for_a_pause() -> void:
+	_ball.wall_caught.emit(null)
+	_juice.cancel_effects()
+	assert_float(Engine.time_scale).is_equal(1.0)
+	assert_bool(_banner.visible).is_false()
+
+
+func test_leaving_the_tree_restores_time_scale() -> void:
+	_tackle.carrier_down.emit(null, Tackle.Outcome.BIG_HIT)
+	remove_child(_juice)
+	assert_float(Engine.time_scale).is_equal(1.0)
+	_juice.free()
+
+
+func test_shake_off_setting_skips_shake_only() -> void:
+	_settings.set_value(&"gameplay", &"screen_shake", false)
+	_tackle.carrier_down.emit(null, Tackle.Outcome.BIG_HIT)
+	assert_float(_juice.current_shake_amplitude()).is_equal(0.0)
+	_advance(0.01)
+	assert_float(_camera.h_offset).is_equal(0.0)
+	assert_float(_camera.v_offset).is_equal(0.0)
+	# The brief hit-stop and the banner still happen.
+	assert_float(Engine.time_scale).is_less(1.0)
+	assert_str(_banner.current_text()).is_equal("BIG HIT")
+
+
+func test_shake_on_moves_the_view_then_dies_out() -> void:
+	_tackle.carrier_down.emit(null, Tackle.Outcome.BIG_HIT)
+	_advance(0.013)
+	assert_bool(_camera.h_offset != 0.0 or _camera.v_offset != 0.0).is_true()
+	_advance(2.0)
+	_advance(0.1)
+	assert_float(_juice.current_shake_amplitude()).is_equal(0.0)
+	assert_float(_camera.h_offset).is_equal(0.0)
+
+
+func test_shake_defaults_on() -> void:
+	assert_bool(_juice.shake_enabled()).is_true()
+
+
+func test_touchdown_banner_and_shake() -> void:
+	_bus.match_scored.emit(0, MatchScore.Kind.TOUCHDOWN, 6, 6, 0)
+	assert_str(_banner.current_text()).is_equal("TOUCHDOWN")
+	assert_float(_juice.current_shake_amplitude()).is_equal(_juice.tuning.shake_touchdown_m)
+
+
+func test_safety_and_interception_banners_and_try_has_none() -> void:
+	_bus.match_scored.emit(0, MatchScore.Kind.TRY_RUN, 1, 7, 0)
+	assert_bool(_banner.visible).is_false()
+	_bus.match_scored.emit(1, MatchScore.Kind.SAFETY, 2, 7, 2)
+	assert_str(_banner.current_text()).is_equal("SAFETY")
+	_advance(_juice.tuning.banner_sec + 0.1)
+	assert_bool(_banner.visible).is_false()
+	_ball.intercepted.emit(null)
+	assert_str(_banner.current_text()).is_equal("INTERCEPTION")
+
+
+func test_lower_priority_banner_does_not_replace_a_touchdown() -> void:
+	_bus.match_scored.emit(0, MatchScore.Kind.TOUCHDOWN, 6, 6, 0)
+	_tackle.carrier_down.emit(null, Tackle.Outcome.BIG_HIT)
+	assert_str(_banner.current_text()).is_equal("TOUCHDOWN")
+
+
+func test_banner_outlives_the_phase_change_but_not_its_time() -> void:
+	_bus.match_scored.emit(0, MatchScore.Kind.TOUCHDOWN, 6, 6, 0)
+	_bus.match_phase_changed.emit(MatchStateMachine.Phase.PLAY_CALL, MatchStateMachine.Phase.WHISTLE, false)
+	assert_bool(_banner.visible).is_true()
+	_advance(_juice.tuning.banner_sec + 0.1)
+	assert_bool(_banner.visible).is_false()
+
+
+func test_banner_keys_are_all_translated() -> void:
+	for key: StringName in MatchJuice.BANNER_PRIORITY:
+		assert_str(tr(key)).is_not_equal(String(key))
+
+
+func test_banner_sits_below_the_scoreboard_and_above_the_picker_at_1280x800() -> void:
+	var viewport_h := 800.0
+	var t := _juice.tuning
+	var banner_center_y := viewport_h * t.banner_y_frac
+	var banner_half := t.banner_font_size * (viewport_h / 720.0) * 0.7
+	var hud_t := load("res://data/ui/hud_tuning.tres") as HudTuning
+	# The scoreboard strip: margin, one line of text and its panel padding.
+	var board_bottom := viewport_h * hud_t.margin_frac \
+			+ (hud_t.scoreboard_font_size + 2 * hud_t.panel_padding_px.y) * (viewport_h / 720.0) * 2.0
+	assert_float(banner_center_y - banner_half).is_greater(board_bottom)
+	# The play picker takes the lower right; the banner stays in the upper third.
+	assert_float(banner_center_y + banner_half).is_less(viewport_h * 0.5)

@@ -31,6 +31,8 @@ var human_slot := 0
 
 var meter: YeetMeter
 var _rosters: Array = []
+var _ball: Ball = null
+var _tackle: Tackle = null
 var _phase: int = Phase.NONE
 var _connected_bus: EventsBus = null
 
@@ -50,6 +52,7 @@ func _ready() -> void:
 
 
 func _exit_tree() -> void:
+	_unbind()
 	if _connected_bus != null:
 		_connected_bus.match_scored.disconnect(_on_scored)
 		_connected_bus.match_phase_changed.disconnect(_on_phase_changed)
@@ -71,26 +74,64 @@ func bind_rosters(rosters: Array) -> void:
 
 
 func bind_ball(ball: Ball) -> void:
-	ball.wall_caught.connect(func(catcher: BallCatcher) -> void:
-		meter.add_event(catcher.team, YeetMeter.Event.WALL_CATCH))
-	ball.intercepted.connect(func(catcher: BallCatcher) -> void:
-		meter.add_event(catcher.team, YeetMeter.Event.INTERCEPTION))
+	_ball = ball
+	ball.wall_caught.connect(_on_wall_caught)
+	ball.intercepted.connect(_on_intercepted)
 
 
 func bind_tackle(tackle: Tackle) -> void:
+	_tackle = tackle
 	tackle.yeet = meter
 	tackle.team_of = team_of
-	tackle.carrier_down.connect(func(carrier: Node3D, outcome: int) -> void:
-		if outcome == Tackle.Outcome.BIG_HIT:
-			var team := team_of(carrier)
-			if team >= 0:
-				meter.add_event(1 - team, YeetMeter.Event.BIG_HIT))
-	tackle.forced_fumble.connect(func(_carrier: Node3D, tackler: Node3D, _v: Vector3) -> void:
-		meter.add_event(team_of(tackler), YeetMeter.Event.FORCED_FUMBLE))
-	tackle.move_beat_tackle.connect(func(carrier: Node3D, _tackler: Node3D, move: int) -> void:
-		var event := _event_for_move(move)
-		if event >= 0:
-			meter.add_event(team_of(carrier), event))
+	tackle.carrier_down.connect(_on_carrier_down)
+	tackle.forced_fumble.connect(_on_forced_fumble)
+	tackle.move_beat_tackle.connect(_on_move_beat_tackle)
+
+
+## Lets go of the ball and tackle (they may outlive this node).
+func _unbind() -> void:
+	if _ball != null and is_instance_valid(_ball):
+		_ball.wall_caught.disconnect(_on_wall_caught)
+		_ball.intercepted.disconnect(_on_intercepted)
+	_ball = null
+	if _tackle != null and is_instance_valid(_tackle):
+		_tackle.carrier_down.disconnect(_on_carrier_down)
+		_tackle.forced_fumble.disconnect(_on_forced_fumble)
+		_tackle.move_beat_tackle.disconnect(_on_move_beat_tackle)
+		_tackle.yeet = null
+		_tackle.team_of = Callable()
+	_tackle = null
+
+
+func _on_wall_caught(catcher: BallCatcher) -> void:
+	if catcher == null:
+		return
+	meter.add_event(catcher.team, YeetMeter.Event.WALL_CATCH)
+
+
+func _on_intercepted(catcher: BallCatcher) -> void:
+	if catcher == null:
+		return
+	meter.add_event(catcher.team, YeetMeter.Event.INTERCEPTION)
+
+
+## A big hit credits the defense: the other team than the carrier's.
+func _on_carrier_down(carrier: Node3D, outcome: int) -> void:
+	if outcome != Tackle.Outcome.BIG_HIT:
+		return
+	var team := team_of(carrier)
+	if team >= 0:
+		meter.add_event(1 - team, YeetMeter.Event.BIG_HIT)
+
+
+func _on_forced_fumble(_carrier: Node3D, tackler: Node3D, _velocity: Vector3) -> void:
+	meter.add_event(team_of(tackler), YeetMeter.Event.FORCED_FUMBLE)
+
+
+func _on_move_beat_tackle(carrier: Node3D, _tackler: Node3D, move: int) -> void:
+	var event := _event_for_move(move)
+	if event >= 0:
+		meter.add_event(team_of(carrier), event)
 
 
 ## A pass rusher took the QB down. No sack exists yet (issue #180).
