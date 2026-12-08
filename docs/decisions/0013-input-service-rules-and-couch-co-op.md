@@ -18,5 +18,7 @@
 **Consequences:**
 - One keyboard slot at most: two players cannot share the keyboard. `assign_device` warns if two slots take it.
 - If a slot's device is unplugged, its actions keep the old id until a follow-up (item 5) re-assigns it.
+- Match setup must assign slot 0 before (or with) any other slot. A slot 0 with no device still hears every pad, so player 1 would also move with player 2's pad.
+- Assigning devices rebuilds every action, so do it in the lobby, not during a match.
 - No change to `project.godot` (actions are registered at runtime).
 - GDD 14's Input row notes the per-slot actions.
