@@ -159,3 +159,21 @@ func test_main_menu_flow_exhibition_back_and_launch() -> void:
 	game.free()
 	remove_child(main)
 	main.free()
+
+
+func test_main_menu_has_a_tutorial_button_that_starts_the_drills() -> void:
+	var main := (load("res://scenes/menus/main_menu.tscn") as PackedScene).instantiate() as MainMenu
+	main.settings = _settings
+	var started: Array = []
+	main.tutorial_handler = func(tutorial: Tutorial) -> void: started.append(tutorial)
+	add_child(main)
+	assert_str(main.get_tutorial_button().text).is_equal("TUTORIAL")
+	main.get_tutorial_button().pressed.emit()
+	assert_int(started.size()).is_equal(1)
+	var tutorial: Tutorial = started[0]
+	# Exit and completion come back to this menu.
+	assert_str(tutorial.return_scene).is_equal(MainMenu.MAIN_MENU_PATH)
+	assert_bool(ResourceLoader.exists(tutorial.return_scene)).is_true()
+	tutorial.free()
+	remove_child(main)
+	main.free()

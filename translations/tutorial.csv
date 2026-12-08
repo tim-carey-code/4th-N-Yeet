@@ -1,0 +1,26 @@
+keys,en
+TUT_TITLE,TUTORIAL
+TUT_INTRO,Welcome! Four short drills - follow the instructions on screen.
+TUT_MENU_HINT,{action} - drill menu (skip / exit)
+TUT_MENU_RESUME,RESUME
+TUT_MENU_SKIP,SKIP DRILL
+TUT_MENU_EXIT,EXIT TUTORIAL
+TUT_MENU_ENTRY,TUTORIAL
+TUT_D1_TITLE,DRILL 1 OF 4 - SNAP AND PASS
+TUT_D1_SNAP,Press {action} to snap the ball
+TUT_D1_FAKE,Hold {action} and tap {action2} to pump fake
+TUT_D1_PASS,Throw to a receiver: tap their button for a lob, hold for a bullet
+TUT_D2_TITLE,DRILL 2 OF 4 - CARRIER MOVES
+TUT_D2_JUKE,Flick {action} or {action2} while running to juke
+TUT_D2_SPIN,Press {action} to spin
+TUT_D2_HURDLE,Press {action} to hurdle
+TUT_D2_ARM,Press {action} to stiff arm
+TUT_D2_TRUCK,Hold {action} and press {action2} to truck
+TUT_D3_TITLE,DRILL 3 OF 4 - WALL RUN AND WALL JUMP
+TUT_D3_RUN,Sprint at the side wall and press {action} to wall run
+TUT_D3_JUMP,Press {action} again during the wall run to wall jump
+TUT_D4_TITLE,DRILL 4 OF 4 - DEFENSE
+TUT_D4_SWITCH,Press {action} to switch defenders
+TUT_D4_BIG_HIT,Hold {action} and press {action2} near the carrier to make the big hit
+TUT_D4_STRIP,Get close to the carrier and press {action} to strip the ball
+TUT_DONE,That is everything - go play! Returning to the menu...

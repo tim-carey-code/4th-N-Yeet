@@ -1,4 +1,4 @@
-# The main menu (issue #163): Exhibition, Settings and Quit. Exhibition opens
+# The main menu (issue #163): Exhibition, Tutorial (issue #173), Settings and Quit. Exhibition opens
 # the setup screen; confirming it starts capsule match scene with the chosen
 # MatchSetup, Back returns here. Settings opens the shared options screen.
 # Making this the project's main scene is a one-line project.godot change,
@@ -9,6 +9,8 @@ extends Control
 const DEFAULT_TUNING := preload("res://data/ui/end_of_game_tuning.tres")
 const MATCH_SCENE := preload("res://scenes/match/match.tscn")
 const EXHIBITION_SCENE := preload("res://scenes/menus/exhibition_menu.tscn")
+const TUTORIAL_SCENE := preload("res://scenes/tutorial/tutorial.tscn")
+const MAIN_MENU_PATH := "res://scenes/menus/main_menu.tscn"
 const OPTIONS_SCENE := preload("res://scenes/menus/options_menu.tscn")
 
 @export var tuning: EndOfGameTuning = DEFAULT_TUNING
@@ -16,6 +18,8 @@ const OPTIONS_SCENE := preload("res://scenes/menus/options_menu.tscn")
 var settings: Node = null
 ## Called with the Match node instead of switching scenes (tests).
 var launch_handler: Callable = Callable()
+## Called with the Tutorial node instead of switching scenes (tests).
+var tutorial_handler: Callable = Callable()
 ## Called instead of quitting (tests).
 var quit_handler: Callable = Callable()
 
@@ -24,6 +28,7 @@ var options: OptionsMenu
 var _buttons: VBoxContainer
 var _title: Label
 var _exhibition_btn: Button
+var _tutorial_btn: Button
 var _settings_btn: Button
 var _quit_btn: Button
 
@@ -48,6 +53,7 @@ func _ready() -> void:
 	_title.add_theme_color_override(&"font_color", tuning.accent_color)
 	_buttons.add_child(_title)
 	_exhibition_btn = _add_button(_open_exhibition)
+	_tutorial_btn = _add_button(_open_tutorial)
 	_settings_btn = _add_button(_open_options)
 	_quit_btn = _add_button(_quit)
 
@@ -76,6 +82,10 @@ func get_exhibition_button() -> Button:
 	return _exhibition_btn
 
 
+func get_tutorial_button() -> Button:
+	return _tutorial_btn
+
+
 func get_settings_button() -> Button:
 	return _settings_btn
 
@@ -97,6 +107,24 @@ func launch(config: Dictionary) -> Match:
 	tree.current_scene = game
 	queue_free()
 	return game
+
+
+## Starts the tutorial drills; exit or completion comes back to this menu.
+func start_tutorial() -> Tutorial:
+	var tutorial := TUTORIAL_SCENE.instantiate() as Tutorial
+	tutorial.return_scene = MAIN_MENU_PATH
+	if tutorial_handler.is_valid():
+		tutorial_handler.call(tutorial)
+		return tutorial
+	var tree := get_tree()
+	tree.root.add_child(tutorial)
+	tree.current_scene = tutorial
+	queue_free()
+	return tutorial
+
+
+func _open_tutorial() -> void:
+	start_tutorial()
 
 
 func _open_exhibition() -> void:
@@ -146,6 +174,7 @@ func _add_button(on_pressed: Callable) -> Button:
 func _refresh_text() -> void:
 	_title.text = String(TranslationServer.translate(&"HUD_MENU_MAIN_TITLE"))
 	_exhibition_btn.text = String(TranslationServer.translate(&"HUD_MENU_MAIN_EXHIBITION"))
+	_tutorial_btn.text = String(TranslationServer.translate(&"TUT_MENU_ENTRY"))
 	_settings_btn.text = String(TranslationServer.translate(&"HUD_MENU_MAIN_SETTINGS"))
 	_quit_btn.text = String(TranslationServer.translate(&"HUD_MENU_MAIN_QUIT"))
 
@@ -154,6 +183,6 @@ func _apply_sizes() -> void:
 	var k := maxf(get_viewport_rect().size.y, 1.0) / EndOfGameTuning.REFERENCE_HEIGHT_PX
 	_title.add_theme_font_size_override(&"font_size", maxi(tuning.min_font_px, roundi(tuning.headline_font_size * 1.6 * k)))
 	_buttons.add_theme_constant_override(&"separation", roundi(tuning.content_gap_px * k))
-	for btn: Button in [_exhibition_btn, _settings_btn, _quit_btn]:
+	for btn: Button in [_exhibition_btn, _tutorial_btn, _settings_btn, _quit_btn]:
 		btn.custom_minimum_size = Vector2(tuning.button_min_size_px.x * 2.4 * k, tuning.button_min_size_px.y * k)
 		btn.add_theme_font_size_override(&"font_size", maxi(tuning.min_font_px, roundi(tuning.button_font_size * k)))
