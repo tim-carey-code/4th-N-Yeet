@@ -34,6 +34,12 @@
 # to the next). Everyone else on that team is still run by the AI drivers. The
 # MatchCamera (#86) follows the ball and the carrier.
 #
+# Pre-snap (#165): while the human's team is lined up, flip_play mirrors the
+# called play and audible opens a strip of up to 4 audibles (PreSnapAudibles,
+# data/match/pre_snap_tuning.tres); either one re-lines that team up and
+# re-prepares both AI drivers. The snap (or the play clock) closes the strip.
+# Every defender is kept behind the line of scrimmage until the snap.
+#
 # Tries: the rules own the spot and points (MatchRules, #109). The coach's pick
 # goes to rules.choose_try(); a run try turns forward passes off on the Ball and
 # a caught pass is reported to the rules for the pass try.
@@ -48,6 +54,7 @@ signal finished(score_0: int, score_1: int)
 
 const EventsBus := preload("res://scripts/autoload/events.gd")
 const DEFAULT_SETUP := preload("res://data/match/capsule_match.tres")
+const DEFAULT_PRE_SNAP := preload("res://data/match/pre_snap_tuning.tres")
 const PLAYER_SCENE := preload("res://scenes/match/player_capsule.tscn")
 const BALL_SCENE := preload("res://scenes/match/ball.tscn")
 const MAIN_MENU_PATH := "res://scenes/menus/main_menu.tscn"
@@ -80,6 +87,8 @@ const Phase := MatchStateMachine.Phase
 ## player's gameplay/difficulty option when auto_run, else the default level.
 ## The human's team always plays the setup's own tunings.
 @export var difficulty: StringName = &""
+## Audibles, flip and the pre-snap line of scrimmage clamp (#165).
+@export var pre_snap_tuning: PreSnapTuning = DEFAULT_PRE_SNAP
 
 ## The bus to use. Null means the Events autoload; tests pass their own.
 var events: EventsBus = null
@@ -104,6 +113,8 @@ var hud: Hud
 ## Big-play hit-stop, shake, slow-mo and banner (#171). Only on engine frames.
 var juice: MatchJuice
 var picker: PlayPicker
+## The human's pre-snap audible strip, hint and callout (#165).
+var audible_strip: AudibleStrip
 var end_screen: EndOfGameScreen
 var pause_menu: PauseMenu
 ## The settings screen the pause menu opens (#140).
@@ -129,6 +140,10 @@ var offense_team := 0
 var los_field_yd := 0.0
 ## Plays run so far (snaps).
 var plays_run := 0
+## The human's called play is flipped (mirrored) now (#165).
+var human_flipped := false
+## The human audibled out of the play he called on this down (#165).
+var human_audibled := false
 
 var _rng := RandomNumberGenerator.new()
 var _phase: int = Phase.NONE
@@ -144,6 +159,11 @@ var _los_marker: Marker3D
 var _human_calling := false
 var _snap_was_down := false
 var _snap_edge := false
+var _flip_was_down := false
+var _audible_was_down := false
+## The bodies each driver was given for the play now called, by role.
+var _off_bodies: Dictionary[StringName, PlayerController] = {}
+var _def_bodies: Dictionary[StringName, PlayerController] = {}
 ## The pause menu is up and the match is frozen (#122).
 var _game_paused := false
 var _focus_before_pause: Control = null
@@ -188,6 +208,8 @@ func _difficulty_id() -> StringName:
 func _ready() -> void:
 	for e in setup.validate():
 		push_error("Match: invalid match setup: %s" % e)
+	for e in pre_snap_tuning.validate():
+		push_error("Match: invalid pre-snap tuning: %s" % e)
 	_rng.seed = seed_value
 	_build()
 	if auto_start:
@@ -250,6 +272,8 @@ func pause_game() -> bool:
 	_game_paused = true
 	if juice != null:
 		juice.cancel_effects()
+	if audible_strip != null:
+		audible_strip.close()
 	_focus_before_pause = get_viewport().gui_get_focus_owner()
 	_set_tree_paused(true)
 	var can_timeout := human_team >= 0 and clock.can_call_timeout(human_team)
@@ -270,6 +294,7 @@ func resume_game() -> void:
 	# The menu's confirm button is often the snap button: a press that began in
 	# the menu, still held on resume, must not snap the ball (#112).
 	_read_snap_edge()
+	_read_pre_snap_edges()
 	if _focus_before_pause != null and is_instance_valid(_focus_before_pause) \
 			and _focus_before_pause.is_visible_in_tree():
 		_focus_before_pause.grab_focus()
@@ -573,6 +598,11 @@ func _build() -> void:
 			layer.add_child(picker)
 			picker.play_selected.connect(_on_play_selected)
 			picker.play_focused.connect(_on_play_focused)
+			audible_strip = AudibleStrip.new()
+			audible_strip.name = "AudibleStrip"
+			audible_strip.callout_s = pre_snap_tuning.callout_s
+			layer.add_child(audible_strip)
+			audible_strip.audible_chosen.connect(_on_audible_chosen)
 		var end_layer := CanvasLayer.new()
 		end_layer.name = "EndOfGameLayer"
 		end_layer.layer = 2
@@ -632,9 +662,19 @@ func _on_phase_changed(phase: int, _previous: int, is_try: bool) -> void:
 	_phase = phase
 	_is_try = is_try
 	_phase_time = 0.0
+	if audible_strip != null:
+		if phase == Phase.PRE_SNAP and human_team >= 0:
+			audible_strip.set_hint(_pre_snap_hint())
+		else:
+			# The snap (the button or the play clock), a pause-menu restart or the
+			# end of the game: the strip never stays open past PRE_SNAP.
+			audible_strip.close()
+			audible_strip.set_hint("")
 	match phase:
 		Phase.PLAY_CALL:
 			_calls_pending = true
+			human_flipped = false
+			human_audibled = false
 		Phase.LIVE:
 			plays_run += 1
 			_incomplete = false
@@ -658,6 +698,12 @@ func _tick(delta: float) -> void:
 	_phase_time += delta
 	human_tackle.advance(delta)
 	_snap_edge = _read_snap_edge()
+	var pre_snap_edges := _read_pre_snap_edges()
+	if audible_strip != null:
+		audible_strip.tick(delta if not auto_run else 0.0)
+	if _phase == Phase.PRE_SNAP:
+		_human_pre_snap_input(pre_snap_edges[0], pre_snap_edges[1])
+		_clamp_defense_to_los()
 	_update_human_control()
 	match _phase:
 		Phase.PLAY_CALL:
@@ -669,8 +715,9 @@ func _tick(delta: float) -> void:
 				pass
 			elif human_team >= 0 and human_team == offense_team:
 				# A human offense snaps with the snap button; if the play clock
-				# runs out, MatchClock snaps it (no penalty).
-				if _snap_edge:
+				# runs out, MatchClock snaps it (no penalty). Not while the
+				# audible strip is up: its confirm is often the snap button.
+				if _snap_edge and not is_audible_open():
 					state_machine.snap_ball()
 			else:
 				state_machine.snap_ball()
@@ -775,21 +822,187 @@ func _finish_calls(human_play: Play, try_choice: int) -> void:
 	los_field_yd = to_field_yd(los_team_yd, offense_team)
 	var dir := attack_dir_of(offense_team)
 
-	var off_bodies := _line_up(offense_team, offense_play, dir)
-	var def_bodies := _line_up(defense_team, defense_play, -dir)
-	var od := offense_drivers[offense_team]
-	var dd := defense_drivers[defense_team]
-	var seed_now := seed_value * 1000 + plays_run
+	_off_bodies = _line_up(offense_team, offense_play, dir)
+	_def_bodies = _line_up(defense_team, defense_play, -dir)
 	offense_drivers[defense_team].deactivate(ball, defense_team)
 	defense_drivers[offense_team].deactivate()
-	od.setup(offense_play, setup.arena, team_ai[offense_team].offense, ball, off_bodies, offense_team,
-			los_field_yd, dir, 0.0, seed_now)
-	dd.setup(defense_play, setup.arena, team_ai[defense_team].defense, ball, def_bodies, off_bodies,
-			offense_play, defense_team, los_field_yd, dir, tackle, 0.0, seed_now + 1, od)
+	_setup_drivers()
 	_los_marker.global_position = LiveBallPort.yd_to_world(Vector2(0.0, los_field_yd), setup.arena)
 	camera.set_play_call_shot(false)
 	camera.setup(ball, setup.arena, dir, _los_marker)
 	state_machine.lock_play_calls()
+
+
+## Gives both active drivers the plays now called and the bodies lined up.
+func _setup_drivers() -> void:
+	var defense_team := 1 - offense_team
+	var dir := attack_dir_of(offense_team)
+	var od := offense_drivers[offense_team]
+	var dd := defense_drivers[defense_team]
+	var seed_now := seed_value * 1000 + plays_run
+	od.setup(offense_play, setup.arena, team_ai[offense_team].offense, ball, _off_bodies, offense_team,
+			los_field_yd, dir, 0.0, seed_now)
+	dd.setup(defense_play, setup.arena, team_ai[defense_team].defense, ball, _def_bodies, _off_bodies,
+			offense_play, defense_team, los_field_yd, dir, tackle, 0.0, seed_now + 1, od)
+
+
+# --- Pre-snap: flip, audibles, line of scrimmage (#165) ---
+
+## The play the human's team has called now (offense or defense), or null.
+func human_play() -> Play:
+	if human_team < 0:
+		return null
+	return offense_play if human_team == offense_team else defense_play
+
+
+func is_audible_open() -> bool:
+	return audible_strip != null and audible_strip.is_open()
+
+
+## True while the human may flip or audible: his team is lined up, the game is
+## not paused, and a play has been called.
+func can_change_play() -> bool:
+	return human_team >= 0 and _phase == Phase.PRE_SNAP and not _game_paused and human_play() != null
+
+
+## Mirrors the human's called play (Play.flipped()) and re-lines his team up.
+## Flipping again puts it back. Returns false when not allowed now.
+func flip_human_play() -> bool:
+	if not can_change_play() or is_audible_open():
+		return false
+	human_flipped = not human_flipped
+	_swap_human_play(human_play().flipped())
+	_callout(&"HUD_FLIP_CALLOUT_FMT", human_play())
+	return true
+
+
+## The plays the audible strip offers the human now.
+func audible_choices() -> Array[Play]:
+	if human_team < 0:
+		return []
+	var human_offense := human_team == offense_team
+	var book: Array[Play] = setup.offense_playbook if human_offense else setup.defense_playbook
+	var presets: Array[Play] = pre_snap_tuning.offense_audibles if human_offense \
+			else pre_snap_tuning.defense_audibles
+	var try_choice := PreSnapAudibles.NO_TRY
+	if _is_try and human_offense:
+		try_choice = CoachAI.TryChoice.RUN if ball.forward_passes_disabled else CoachAI.TryChoice.PASS
+	return PreSnapAudibles.choose(book, presets, human_play(), pre_snap_tuning.audible_count, try_choice)
+
+
+## Opens the audible strip. Returns false when not allowed or nothing to offer.
+func open_audibles() -> bool:
+	if audible_strip == null or not can_change_play() or is_audible_open():
+		return false
+	return audible_strip.open(audible_choices())
+
+
+## Switches the human's call to play (an audible) and re-lines his team up.
+## The new play starts unflipped.
+func audible_to(play: Play) -> bool:
+	if play == null or not can_change_play():
+		return false
+	var human_offense := human_team == offense_team
+	if play.is_offense() != human_offense:
+		return false
+	human_flipped = false
+	human_audibled = true
+	_swap_human_play(play)
+	_callout(&"HUD_AUDIBLE_CALLOUT_FMT", play)
+	return true
+
+
+func _on_audible_chosen(play: Play) -> void:
+	# The strip's confirm is often the snap button: a press that picked the
+	# audible must not snap the ball too.
+	var action := InputService.action_name(human_slot, &"snap")
+	_snap_was_down = InputMap.has_action(action) and Input.is_action_pressed(action)
+	audible_to(play)
+
+
+## The human's flip and audible buttons, one step each. Ignored while the
+## audible strip is up, except audible again, which closes it.
+func _human_pre_snap_input(flip_edge: bool, audible_edge: bool) -> void:
+	if not can_change_play():
+		return
+	if is_audible_open():
+		if audible_edge:
+			audible_strip.close()
+		return
+	if flip_edge:
+		flip_human_play()
+	elif audible_edge:
+		open_audibles()
+
+
+## [flip_play went down this step, audible went down this step] for the
+## human's slot. Watched every step, like the snap, so a held button does not
+## repeat and a press carried over a pause does nothing.
+func _read_pre_snap_edges() -> Array[bool]:
+	var flip_action := InputService.action_name(human_slot, &"flip_play")
+	var audible_action := InputService.action_name(human_slot, &"audible")
+	var flip_down := human_team >= 0 and InputMap.has_action(flip_action) and Input.is_action_pressed(flip_action)
+	var audible_down := human_team >= 0 and InputMap.has_action(audible_action) \
+			and Input.is_action_pressed(audible_action)
+	var out: Array[bool] = [flip_down and not _flip_was_down, audible_down and not _audible_was_down]
+	_flip_was_down = flip_down
+	_audible_was_down = audible_down
+	return out
+
+
+## Puts play in place of the human's call, lines his team up on it and
+## re-prepares both drivers (the defense reads the offense's play too).
+func _swap_human_play(play: Play) -> void:
+	var dir := attack_dir_of(offense_team)
+	if human_team == offense_team:
+		offense_play = play
+		_off_bodies = _line_up(offense_team, offense_play, dir)
+	else:
+		defense_play = play
+		_def_bodies = _line_up(1 - offense_team, defense_play, -dir)
+	_setup_drivers()
+	offense_drivers[offense_team].prepare()
+	defense_drivers[1 - offense_team].prepare()
+
+
+## Keeps every defender at least pre_snap_tuning.los_gap_yd on his side of the
+## line of scrimmage until the snap, so a shifting human defender can't walk
+## onto the QB. Only the downfield position changes; his speed toward the line
+## is dropped.
+func _clamp_defense_to_los() -> void:
+	var dir := attack_dir_of(offense_team)
+	for body: PlayerController in rosters[1 - offense_team]:
+		var at := LiveBallPort.world_to_yd(body.global_position, setup.arena)
+		var kept := PreSnapAudibles.clamp_to_defense_side(at, los_field_yd, dir, pre_snap_tuning.los_gap_yd)
+		if kept == at:
+			continue
+		var world := LiveBallPort.yd_to_world(kept, setup.arena)
+		body.global_position = Vector3(world.x, body.global_position.y, world.z)
+		# World +Z is downfield for a +1 offense: drop speed toward the offense.
+		if body.velocity.z * dir < 0.0:
+			body.velocity.z = 0.0
+		if body.movement.velocity.z * dir < 0.0:
+			body.movement.velocity.z = 0.0
+
+
+func _callout(key: StringName, play: Play) -> void:
+	if audible_strip != null and play != null:
+		audible_strip.show_callout(tr(key).format({"play": play.display_name}))
+
+
+## "Y AUDIBLE   RB FLIP" with the buttons of the device in use.
+func _pre_snap_hint() -> String:
+	return tr(&"HUD_PRE_SNAP_HINT_FMT").format({
+		"audible": _prompt(&"audible", "Y"), "flip": _prompt(&"flip_play", "RB")})
+
+
+func _prompt(action: StringName, fallback: String) -> String:
+	var service := get_node_or_null(^"/root/InputService")
+	if service != null and service.has_method(&"get_prompt_label"):
+		var label: String = service.get_prompt_label(action)
+		if label != "":
+			return label
+	return fallback
 
 
 ## True on the step the human's snap button goes down (their slot's action). It
@@ -811,6 +1024,10 @@ func _update_human_control() -> void:
 	var roster: Array = rosters[human_team]
 	if _phase == Phase.PRE_SNAP and human_team != offense_team:
 		# Pre-snap on defense: switch_defender cycles through the defenders.
+		# Nobody moves while the audible strip has the stick.
+		if is_audible_open():
+			human_control.apply(null, roster)
+			return
 		var cycle := InputMap.has_action(&"switch_defender") and Input.is_action_just_pressed(&"switch_defender")
 		if cycle or human_control.current == null:
 			human_control.cycle(roster)
