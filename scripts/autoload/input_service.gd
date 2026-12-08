@@ -12,12 +12,18 @@ extends Node
 ##   controller, and reset to defaults. Only changes from the defaults are
 ##   saved, as one JSON text in GameSettings (controls/bindings), so a changed
 ##   default reaches every player who never touched that action.
-## - Keeps a table of player slot -> device so local couch co-op can read "which
-##   slot pressed this" from day one. Nothing in the match uses it yet.
+## - Keeps a table of player slot -> device for local couch co-op (decision
+##   0013). A slot with a device gets its own actions: slot 0 keeps the plain
+##   names ("move_left"), slot 1 gets "p2_move_left", slot 2 "p3_...", and so on.
+##   Each one only hears its own device, so Input.get_vector() polling works
+##   per player. Use action_name(slot, action) to build the name.
 ##
 ## Bindings are text such as "key:W" or "joy_button:a" (see InputDefaults).
-## Binding events are registered for every device (device -1), so any pad
-## works for any slot; use is_event_for_slot() to filter.
+## With no slot device assigned (single player), binding events are registered
+## for every device (device -1), so any pad works. Once a slot has a device, its
+## actions only get that device's bindings (a pad slot gets controller bindings
+## with the pad's id; a keyboard slot gets keyboard bindings). One keyboard slot
+## at most: two players cannot share the keyboard.
 ##
 ## Startup order: GameSettings loads first. Systems that show prompts read
 ## get_glyph_style() in their own _ready(), then listen to
@@ -43,6 +49,8 @@ const STYLE_AUTO := &"auto"
 ## Device id used for the keyboard and mouse in the slot table.
 const KEYBOARD_DEVICE_ID := -1
 const NO_DEVICE := -2
+## Slots above 0 prefix their action names: slot 1 is "p2_", slot 2 is "p3_".
+const MAX_SLOTS := 4
 ## A stick must move this far before it counts as the player using a pad,
 ## so drift does not flip the prompts.
 const AXIS_ACTIVITY := 0.5
@@ -251,7 +259,9 @@ func get_last_device_id() -> int:
 
 
 ## Looks at an input event and switches the last-used device if it came from
-## another one. Called for every event by _input(); public so tests can feed events.
+## another one. With couch co-op only slot 0's device counts, so a second
+## player's pad does not flip the prompts of the first. (Per-slot prompts:
+## get_slot_device_type().) Called for every event by _input(); public so tests can feed events.
 func handle_event(event: InputEvent) -> void:
 	var type := StringName()
 	var device_id := KEYBOARD_DEVICE_ID
@@ -266,15 +276,17 @@ func handle_event(event: InputEvent) -> void:
 		if absf(event.axis_value) >= AXIS_ACTIVITY:
 			type = device_type_from_name(Input.get_joy_name(event.device))
 			device_id = event.device
-	if type != &"":
+	if type != &"" and is_event_for_slot(event, 0):
 		_set_last_device(type, device_id)
 
 
 ## Guesses the prompt family from a gamepad's name. Unknown pads get Xbox
-## prompts (A/B/X/Y layout), the most common.
+## prompts (A/B/X/Y layout), the most common. Only "steam deck" gets Deck
+## prompts: a desktop player on Steam Input is named "steam virtual gamepad"
+## and gets Xbox prompts (decision 0013).
 static func device_type_from_name(joy_name: String) -> StringName:
 	var lowered := joy_name.to_lower()
-	if lowered.contains("steam deck") or lowered.contains("steamdeck") or lowered.contains("steam virtual"):
+	if lowered.contains("steam deck") or lowered.contains("steamdeck"):
 		return DEVICE_STEAM_DECK
 	for word in ["ps3", "ps4", "ps5", "dualshock", "dualsense", "playstation", "sony"]:
 		if lowered.contains(word):
@@ -293,11 +305,41 @@ func get_connected_pads() -> Array[int]:
 ## Player slot -> device. A slot with no device accepts events from any device
 ## (single-player). Use KEYBOARD_DEVICE_ID for the keyboard and mouse.
 func assign_device(slot: int, device_id: int) -> void:
+	if slot < 0 or slot >= MAX_SLOTS:
+		push_error("InputService: slot %d is out of range (0 to %d)" % [slot, MAX_SLOTS - 1])
+		return
+	if device_id == KEYBOARD_DEVICE_ID:
+		for other: int in _slot_devices:
+			if other != slot and _slot_devices[other] == KEYBOARD_DEVICE_ID:
+				push_warning("InputService: slots %d and %d both use the keyboard; they will share keys" % [other, slot])
 	_slot_devices[slot] = device_id
+	_apply_slots()
 
 
 func unassign_slot(slot: int) -> void:
 	_slot_devices.erase(slot)
+	_apply_slots()
+
+
+## Action name for a player slot: the plain name for slot 0, "p2_" + name for
+## slot 1, and so on. The player controller's action_prefix is slot_prefix().
+func action_name(slot: int, action: StringName) -> StringName:
+	return StringName(slot_prefix(slot) + str(action))
+
+
+static func slot_prefix(slot: int) -> String:
+	return "" if slot <= 0 else "p%d_" % (slot + 1)
+
+
+## Prompt family (xbox, playstation, steam_deck) of the pad in a slot, or
+## keyboard for a keyboard slot. A slot with no device follows the last device used.
+func get_slot_device_type(slot: int) -> StringName:
+	if not _slot_devices.has(slot):
+		return _last_device
+	var device_id: int = _slot_devices[slot]
+	if device_id == KEYBOARD_DEVICE_ID:
+		return DEVICE_KEYBOARD
+	return device_type_from_name(Input.get_joy_name(device_id))
 
 
 ## The slot's device id, or NO_DEVICE if it has none.
@@ -514,21 +556,47 @@ func _load_defaults() -> void:
 		_defaults[action] = clean
 
 
-## Rebuilds one action in the InputMap from its current bindings.
+## Rebuilds one action in the InputMap, for slot 0 and every slot with a device.
 func _apply_action(action: StringName) -> void:
 	if not register_in_input_map or not _defaults.has(action):
 		return
-	if InputMap.has_action(action):
-		InputMap.action_erase_events(action)
+	_apply_slot_action(action, 0)
+	for slot: int in _slot_devices:
+		if slot > 0:
+			_apply_slot_action(action, slot)
+
+
+## Rebuilds the plain or per-slot copy of one action. A slot with a device only
+## gets that device's kind of binding, with the pad's id on the events.
+func _apply_slot_action(action: StringName, slot: int) -> void:
+	var name := action_name(slot, action)
+	if InputMap.has_action(name):
+		InputMap.action_erase_events(name)
 	else:
-		InputMap.add_action(action, _defaults[action]["deadzone"])
-	if not _registered.has(action):
-		_registered.append(action)
+		InputMap.add_action(name, _defaults[action]["deadzone"])
+	if not _registered.has(name):
+		_registered.append(name)
+	var device_id: int = _slot_devices.get(slot, NO_DEVICE)
 	for kind: StringName in [KEYBOARD, CONTROLLER]:
+		if device_id == KEYBOARD_DEVICE_ID and kind != KEYBOARD:
+			continue
+		if device_id >= 0 and kind != CONTROLLER:
+			continue
 		for binding in get_bindings(action, kind):
 			var event := binding_to_event(binding)
 			if event != null:
-				InputMap.action_add_event(action, event)
+				if device_id >= 0:
+					event.device = device_id
+				InputMap.action_add_event(name, event)
+
+
+## A slot's device changed: rebuild every action so each slot hears only its own device.
+func _apply_slots() -> void:
+	if not register_in_input_map or _defaults.is_empty():
+		return
+	unregister_actions()
+	for action: StringName in _defaults:
+		_apply_action(action)
 
 
 func _save_overrides() -> void:
