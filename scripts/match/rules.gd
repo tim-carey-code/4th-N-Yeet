@@ -27,7 +27,8 @@
 # - Safety: a carrier downed in his own end zone. The other team scores, then
 #   starts a drive at RulesConfig.safety_restart_yd. Reported as a TURNOVER.
 #   A defender downed in his own end zone after a takeaway is a touchback, not a
-#   safety: no points, and his team starts at RulesConfig.drive_start_yd.
+#   safety: no points, and his team starts at RulesConfig.drive_start_yd
+#   (docs/decisions/0012).
 #
 # Not here: the try's spot and points (conversions issue), overtime and
 # "First to X" (#30's follow-ups).

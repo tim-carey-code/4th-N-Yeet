@@ -16,6 +16,7 @@ Our rules follow the spirit of arcade street football: 7v7, no penalties, no kic
 | Turnovers | Interceptions and fumbles are returnable. Turnover on downs at the spot. |
 | Touchdown | 6 points. |
 | Safety | 2 points; the scoring team then starts a drive at its own 10. |
+| Touchback | A defender who takes the ball and is downed in his own end zone: no points, his team starts a drive at its own 10. See `docs/decisions/0012-touchback-after-takeaway-in-own-end-zone.md`. |
 | Out of bounds | There is none: walls are the boundary. A carrier pinned against a wall by a defender for 1 second is down. |
 | Injuries | None. |
 
