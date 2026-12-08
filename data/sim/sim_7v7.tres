@@ -22,5 +22,6 @@ coach_tuning = ExtResource("6_coach")
 step_s = 0.0333333
 max_play_s = 15.0
 max_plays_per_game = 400
-try_distance_yd = 3.0
+try_run_distance_yd = 5.0
+try_pass_distance_yd = 10.0
 success_yards = 4.0

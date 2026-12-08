@@ -6,7 +6,7 @@
 #   --games N                              override the config's game count
 #   --seed N                               override the config's seed
 #   --out reports/ai_sim                   folder for the report (project-relative)
-# Writes <out>/sim_<config>_seed<seed>_n<games>.md and .json, prints the
+# Writes <out>/<config>_seed<seed>_n<games>.md and .json (e.g. sim_7v7_seed1_n500), prints the
 # headline, and quits with 0, or 1 on bad options, errors, timeouts or stuck games.
 extends Node
 
@@ -15,6 +15,9 @@ const DEFAULT_OUT := "reports/ai_sim"
 
 
 func _ready() -> void:
+	# Only as the main scene: tests add this node to call run_from_args() themselves.
+	if get_tree().current_scene != self:
+		return
 	get_tree().quit.call_deferred(run_from_args(OS.get_cmdline_user_args()))
 
 
@@ -41,6 +44,9 @@ func run_from_args(args: PackedStringArray) -> int:
 	if result == null:
 		return 1
 	var paths := write_report(result, config, opts["out"], String(opts["config"]).get_file().get_basename())
+	if paths.size() != 2:
+		printerr("ai_sim: could not write the report to %s" % opts["out"])
+		return 1
 	var s := result.summary()
 	print("ai_sim: %d games, %d plays in %.1f s" % [s["games"], s["plays"], (Time.get_ticks_msec() - started) / 1000.0])
 	print("ai_sim: completion %.1f%%, %.2f yd/play, %.2f points per team per game, %d errors" % [
@@ -74,7 +80,7 @@ static func write_report(result: SimResult, config: SimConfig, out_dir: String,
 		config_name: String = "custom") -> Array[String]:
 	var dir := out_dir if out_dir.is_absolute_path() else ProjectSettings.globalize_path("res://").path_join(out_dir)
 	DirAccess.make_dir_recursive_absolute(dir)
-	var stem := "sim_%s_seed%d_n%d" % [config_name, config.seed_value, config.games]
+	var stem := "%s_seed%d_n%d" % [config_name, config.seed_value, config.games]
 	var written: Array[String] = []
 	for pair in [[".md", result.to_markdown()], [".json", result.to_json()]]:
 		var path := dir.path_join(stem + pair[0])

@@ -66,12 +66,15 @@ func summary() -> Dictionary:
 	out["yards_per_pass_play"] = _mean_of(normal.filter(func(p: Dictionary) -> bool: return p["pass_play"]), "yards")
 	out["yards_per_attempt"] = _mean_of(attempts, "yards")
 	# Rates per normal play.
-	for key in ["TOUCHDOWN", "INTERCEPTED", "SAFETY", "INCOMPLETE", "THROW_AWAY", "TIMEOUT"]:
+	for key in ["TOUCHDOWN", "INTERCEPTED", "INCOMPLETE", "THROW_AWAY", "TIMEOUT"]:
 		out["rate_" + key.to_lower()] = _ratio(normal.filter(func(p: Dictionary) -> bool: return p["result"] == key).size(), n)
 	out["rate_sack"] = _ratio(normal.filter(func(p: Dictionary) -> bool: return p["sack"]).size(), n)
-	out["rate_turnover"] = _ratio(normal.filter(func(p: Dictionary) -> bool: return p["outcome"] == "TURNOVER").size(), n)
-	out["rate_turnover_on_downs"] = _ratio(normal.filter(func(p: Dictionary) -> bool:
-		return p["outcome"] == "TURNOVER" and p["result"] != "INTERCEPTED" and p["result"] != "SAFETY").size(), n)
+	out["rate_safety"] = _ratio(normal.filter(func(p: Dictionary) -> bool: return p["safety"]).size(), n)
+	# Turnovers: takeaways (pick-sixes included) and turnovers on downs. A
+	# safety is its own line.
+	out["rate_turnover"] = _ratio(normal.filter(func(p: Dictionary) -> bool:
+		return p["takeaway"] or p["turnover_on_downs"]).size(), n)
+	out["rate_turnover_on_downs"] = _ratio(normal.filter(func(p: Dictionary) -> bool: return p["turnover_on_downs"]).size(), n)
 	out["rate_success"] = _ratio(normal.filter(func(p: Dictionary) -> bool: return p["success"]).size(), n)
 	# Tries.
 	out["try_success_rate"] = _ratio(tries.filter(func(p: Dictionary) -> bool: return p["result"] == "TOUCHDOWN").size(), tries.size())
@@ -124,7 +127,7 @@ func to_markdown() -> String:
 			["Yards per play", _f(s["yards_per_play"])],
 			["Yards per run play", _f(s["yards_per_run_play"])],
 			["Yards per pass play", _f(s["yards_per_pass_play"])],
-			["Points per team per game", _f(s["points_per_team_game"])],
+			["Points per team per game (tries score 0 until the conversions issue)", _f(s["points_per_team_game"])],
 			["Total points per game (SD)", "%s (%s)" % [_f(s["points_per_game_total"]), _f(s["score_spread_sd"])]],
 			["Average margin", _f(s["average_margin"])],
 			["Wins team 0 / team 1 / ties", "%d / %d / %d" % [s["team_0_wins"], s["team_1_wins"], s["ties"]]],
@@ -134,7 +137,7 @@ func to_markdown() -> String:
 			["Interception / play", _pct(s["rate_intercepted"])],
 			["Sack / play", _pct(s["rate_sack"])],
 			["Safety / play", _pct(s["rate_safety"])],
-			["Turnover / play (all)", _pct(s["rate_turnover"])],
+			["Turnover / play (takeaways + on downs)", _pct(s["rate_turnover"])],
 			["Turnover on downs / play", _pct(s["rate_turnover_on_downs"])],
 			["Incomplete / play", _pct(s["rate_incomplete"])],
 			["Throw-away / play", _pct(s["rate_throw_away"])],

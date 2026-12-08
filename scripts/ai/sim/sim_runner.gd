@@ -87,8 +87,12 @@ func play_game(game_index: int, game_seed: int) -> void:
 ## own goal line: [spot_yd, defense_has_ball]. los_spot is where it was snapped.
 static func spot_after(h: AIPlayHarness, los_spot: float, attack_dir: int, field_length: float) -> Array:
 	match h.result:
-		AIPlayHarness.Result.TACKLED, AIPlayHarness.Result.SAFETY:
+		AIPlayHarness.Result.TACKLED:
 			return [los_spot + h.yards_gained, false]
+		AIPlayHarness.Result.SAFETY:
+			# The harness called it in the end zone; keep float error from moving
+			# it back onto the field.
+			return [minf(los_spot + h.yards_gained, 0.0), false]
 		AIPlayHarness.Result.TOUCHDOWN:
 			return [field_length, false]
 		AIPlayHarness.Result.INTERCEPTED:
@@ -112,23 +116,24 @@ func _play_one(game_index: int) -> void:
 	var offense := _rules.get_offense()
 	var defense := 1 - offense
 	var is_try := _msm.is_try()
-	var spot := length - config.try_distance_yd if is_try else _rules.get_spot_yd()
-	var to_go := config.try_distance_yd if is_try else _rules.get_yards_to_go()
-	var line_to_gain := length if is_try else _rules.get_line_to_gain_yd()
-	var down := 1 if is_try else _rules.get_down()
-
 	var sit := CoachSituation.new()
-	sit.down = down
-	sit.yards_to_go = to_go
-	sit.yards_to_goal = length - spot
-	sit.yards_from_own_goal = spot
 	sit.score_diff = _rules.get_score(offense) - _rules.get_score(defense)
 	sit.time_remaining_s = _clock.get_game_clock_sec()
 	sit.quarter = _clock.get_quarter()
 	sit.is_try = is_try
+	var wants_pass := false
+	if is_try:
+		wants_pass = _coaches[offense].pick_try_type(sit, _rng) == CoachAI.TryChoice.PASS
+	var try_distance := config.try_pass_distance_yd if wants_pass else config.try_run_distance_yd
+	var spot := length - try_distance if is_try else _rules.get_spot_yd()
+	var line_to_gain := length if is_try else _rules.get_line_to_gain_yd()
+	var down := 1 if is_try else _rules.get_down()
+	sit.down = down
+	sit.yards_to_go = line_to_gain - spot
+	sit.yards_to_goal = length - spot
+	sit.yards_from_own_goal = spot
 	var book := _offense_plays
 	if is_try:
-		var wants_pass := _coaches[offense].pick_try_type(sit, _rng) == CoachAI.TryChoice.PASS
 		var picked := _offense_plays.filter(func(p: Play) -> bool:
 			return (p.category != Play.Category.RUN) == wants_pass)
 		if not picked.is_empty():
@@ -179,15 +184,27 @@ func _record_play(h: AIPlayHarness, off_play: Play, def_play: Play, is_try: bool
 	var yards := 0.0
 	if h != null:
 		result_name = AIPlayHarness.Result.keys()[h.result]
-		pass_attempt = h.offense.ball_target_role != &""
-		complete = pass_attempt and h.result not in [AIPlayHarness.Result.INCOMPLETE,
-			AIPlayHarness.Result.INTERCEPTED, AIPlayHarness.Result.THROW_AWAY]
-		sack = not pass_attempt and h.offense.qb != null and h.offense.ball_carrier_role == h.offense.qb.role \
+		var o := h.offense
+		var qb_role: StringName = o.qb.role if o.qb != null else &""
+		# A throw-away counts as an incomplete attempt, as in real stats.
+		pass_attempt = o.ball_target_role != &"" or h.result == AIPlayHarness.Result.THROW_AWAY
+		# Caught: the ball landed and an offensive player other than the QB has it.
+		complete = o.ball_target_role != &"" and not o.ball_in_flight \
+			and o.ball_carrier_role != &"" and o.ball_carrier_role != qb_role
+		sack = off_play.category != Play.Category.RUN and not pass_attempt and qb_role != &"" \
+			and o.ball_carrier_role == qb_role \
 			and h.result in [AIPlayHarness.Result.TACKLED, AIPlayHarness.Result.SAFETY] and h.yards_gained < 0.0
 		if not spotted[1]:
 			yards = float(spotted[0]) - spot
-	var success: bool = not spotted[1] and (result_name == "TOUCHDOWN"
-		or (not is_try and (yards >= config.success_yards or float(spotted[0]) >= line_to_gain)))
+	var outcome: String = MatchStateMachine.Outcome.keys()[_last_outcome] if _last_outcome >= 0 else "NONE"
+	var takeaway: bool = spotted[1]
+	var safety := not is_try and not takeaway and float(spotted[0]) <= 0.0
+	var turnover_on_downs := not is_try and not takeaway and not safety and outcome == "TURNOVER" \
+		and down >= config.rules.downs_per_series
+	# A win for the offense: a score, a first down, or success_yards gained on
+	# a play that keeps the ball.
+	var success: bool = not takeaway and (result_name == "TOUCHDOWN" or (not is_try and not safety
+		and not turnover_on_downs and (yards >= config.success_yards or float(spotted[0]) >= line_to_gain)))
 	result.add_play({
 		"game": game_index,
 		"seed": play_seed,
@@ -198,7 +215,10 @@ func _record_play(h: AIPlayHarness, off_play: Play, def_play: Play, is_try: bool
 		"defense_play": def_play.display_name,
 		"pass_play": off_play.category != Play.Category.RUN,
 		"result": result_name,
-		"outcome": MatchStateMachine.Outcome.keys()[_last_outcome] if _last_outcome >= 0 else "NONE",
+		"outcome": outcome,
+		"takeaway": takeaway,
+		"safety": safety,
+		"turnover_on_downs": turnover_on_downs,
 		"yards": snappedf(yards, 0.01),
 		"pass_attempt": pass_attempt,
 		"complete": complete,

@@ -53,7 +53,7 @@ func test_7v7_games_play_to_the_end_and_the_score_follows_the_rules() -> void:
 				continue
 			if p["outcome"] == "TOUCHDOWN":
 				expected += c.rules.touchdown_points
-			elif p["result"] in ["TACKLED", "SAFETY"] and float(p["spot"]) + float(p["yards"]) <= 0.0:
+			elif p["safety"]:
 				expected += c.rules.safety_points
 		assert_int(int(g["score_0"]) + int(g["score_1"])).is_equal(expected)
 
@@ -80,13 +80,16 @@ func test_the_same_seed_repeats_and_another_seed_differs() -> void:
 func test_11v11_games_run_with_no_hard_coded_team_size() -> void:
 	var c := _config(1)
 	c.arena = load(ARENA_11V11)
+	var o: Array[Play] = [_eleven_man_pass()]
 	var d: Array[Play] = [_eleven_man_zone()]
+	c.offense_plays = o
 	c.defense_plays = d
 	assert_array(Array(c.validate())).is_empty()
 	var r := _run(c)
 	assert_int(r.games.size()).is_equal(1)
 	assert_int(r.error_count()).is_equal(0)
 	assert_int(r.plays.size()).is_greater(5)
+	assert_str(r.plays[0]["offense_play"]).is_equal("Test 11v11 Pass")
 	assert_str(r.plays[0]["defense_play"]).is_equal("Test 4-3 Cover 2")
 
 
@@ -100,6 +103,9 @@ func test_the_ball_is_spotted_where_the_play_ended() -> void:
 		h.result = AIPlayHarness.Result.SAFETY
 		h.yards_gained = -32.0
 		assert_array(SimRunner.spot_after(h, 30.0, dir, L)).is_equal([-2.0, false])
+		# Float error can't move a safety back onto the field.
+		h.yards_gained = -29.999999
+		assert_array(SimRunner.spot_after(h, 30.0, dir, L)).is_equal([0.0, false])
 		h.result = AIPlayHarness.Result.TOUCHDOWN
 		assert_array(SimRunner.spot_after(h, 30.0, dir, L)).is_equal([L, false])
 		for res in [AIPlayHarness.Result.INCOMPLETE, AIPlayHarness.Result.THROW_AWAY]:
@@ -109,6 +115,15 @@ func test_the_ball_is_spotted_where_the_play_ended() -> void:
 		h.result = AIPlayHarness.Result.INTERCEPTED
 		h.offense.ball_landing_yd = Vector2(3.0, 50.0 if dir == 1 else L - 50.0)
 		assert_array(SimRunner.spot_after(h, 30.0, dir, L)).is_equal([50.0, true])
+		# A play cut off by max_play_s: where the carrier is, or the line with none.
+		h.result = AIPlayHarness.Result.TIMEOUT
+		h.offense.ball_carrier_role = &""
+		assert_array(SimRunner.spot_after(h, 30.0, dir, L)).is_equal([30.0, false])
+		var b := PlayerBrain.new()
+		b.position_yd = Vector2(0.0, 42.0 if dir == 1 else L - 42.0)
+		h.offense.brains[&"HB"] = b
+		h.offense.ball_carrier_role = &"HB"
+		assert_array(SimRunner.spot_after(h, 30.0, dir, L)).is_equal([42.0, false])
 
 
 func test_the_report_has_every_section_and_is_written() -> void:
@@ -131,6 +146,68 @@ func test_the_report_has_every_section_and_is_written() -> void:
 		assert_bool(FileAccess.file_exists(p)).is_true()
 		DirAccess.remove_absolute(p)
 	DirAccess.remove_absolute(dir)
+
+
+func test_play_flags_are_consistent() -> void:
+	var c := _config(4)
+	var r := _run(c)
+	var counts := {"sack": 0, "complete": 0, "success": 0, "turnover_on_downs": 0}
+	for p in r.plays:
+		for k in counts:
+			counts[k] += 1 if p[k] else 0
+		if p["sack"]:
+			assert_bool(p["pass_play"]).is_true()
+			assert_bool(p["pass_attempt"]).is_false()
+		if p["complete"]:
+			assert_bool(p["pass_attempt"]).is_true()
+			assert_str(p["result"]).is_not_equal("INCOMPLETE")
+			assert_str(p["result"]).is_not_equal("INTERCEPTED")
+		if p["result"] == "THROW_AWAY":
+			assert_bool(p["pass_attempt"]).is_true()
+		if p["turnover_on_downs"]:
+			assert_int(p["down"]).is_equal(c.rules.downs_per_series)
+			assert_bool(p["success"]).is_false()
+		if p["takeaway"] or p["safety"]:
+			assert_bool(p["success"]).is_false()
+	for k in counts:
+		assert_int(counts[k]).override_failure_message("no %s in 4 games" % k).is_greater(0)
+
+
+func test_tries_snap_from_the_run_or_pass_distance() -> void:
+	var c := _config(3)
+	var r := _run(c)
+	var L := c.arena.field_length_yd
+	var tries := r.plays.filter(func(p: Dictionary) -> bool: return p["is_try"])
+	assert_int(tries.size()).is_greater(0)
+	for p in tries:
+		var expected := L - (c.try_pass_distance_yd if p["pass_play"] else c.try_run_distance_yd)
+		assert_float(float(p["spot"])).is_equal_approx(expected, 0.01)
+
+
+func test_timeouts_are_reported_and_the_command_exits_1() -> void:
+	var c := _config(1)
+	c.max_play_s = 0.2
+	var path := OS.get_user_data_dir().path_join("sim_timeout_test.tres")
+	assert_int(ResourceSaver.save(c, path)).is_equal(OK)
+	var out := OS.get_user_data_dir().path_join("sim_timeout_out")
+	var main: Node = auto_free(MainScript.new())
+	add_child(main)
+	var code: int = main.run_from_args(PackedStringArray(["--config", path, "--out", out]))
+	assert_int(code).is_equal(1)
+	var md := FileAccess.get_file_as_string(out.path_join("sim_timeout_test_seed1_n1.md"))
+	assert_str(md).contains("TIMEOUT")
+	assert_str(md).contains("seed")
+	for f in DirAccess.get_files_at(out):
+		DirAccess.remove_absolute(out.path_join(f))
+	DirAccess.remove_absolute(out)
+	DirAccess.remove_absolute(path)
+
+
+func test_an_unwritable_report_folder_exits_1() -> void:
+	var main: Node = auto_free(MainScript.new())
+	add_child(main)
+	var code: int = main.run_from_args(PackedStringArray(["--games", "1", "--out", "/proc/no_such_dir"]))
+	assert_int(code).is_equal(1)
 
 
 func test_command_line_options_are_parsed_and_checked() -> void:
@@ -166,4 +243,23 @@ func _eleven_man_zone() -> Play:
 		a.zone_landmark_yd = marks[role]
 		list.append(a)
 	play.assignments = list
+	return play
+
+
+func _eleven_man_pass() -> Play:
+	var play := Play.new()
+	play.display_name = "Test 11v11 Pass"
+	play.category = Play.Category.SHORT
+	play.formation = FormationFixtures.pro_set_11()
+	var list: Array[PlayAssignment] = []
+	for role in [&"C", &"LG", &"RG", &"LT", &"RT", &"FB"]:
+		list.append(FormationFixtures.assignment(role, PlayAssignment.Kind.BLOCK))
+	list.append(FormationFixtures.assignment(&"QB", PlayAssignment.Kind.QB_DROP, PackedVector2Array([Vector2(0, -4)])))
+	list.append(FormationFixtures.assignment(&"TE", PlayAssignment.Kind.ROUTE, PackedVector2Array([Vector2(2, 6)])))
+	list.append(FormationFixtures.assignment(&"HB", PlayAssignment.Kind.ROUTE, PackedVector2Array([Vector2(5, 3)])))
+	list.append(FormationFixtures.assignment(&"WR1", PlayAssignment.Kind.ROUTE, PackedVector2Array([Vector2(0, 5), Vector2(4, 10)])))
+	list.append(FormationFixtures.assignment(&"WR2", PlayAssignment.Kind.ROUTE, PackedVector2Array([Vector2(0, 5), Vector2(4, 10)])))
+	play.assignments = list
+	var reads: Array[StringName] = [&"WR1", &"WR2", &"TE", &"HB"]
+	play.read_order = reads
 	return play
