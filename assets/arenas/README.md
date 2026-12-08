@@ -4,9 +4,23 @@ Game-ready arena props, one `.glb` each (Git LFS), placed by `scenes/match/arena
 
 | Prop | Tris | Size | Used in | Made with |
 | --- | --- | --- | --- | --- |
-| `shipping_container.glb` | 2,796 | 6.0 x 2.6 x 2.4 m, long axis on X, origin at the bottom centre | `ArenaDressing` (`Containers`, one MultiMesh behind the side stands) | Meshy image-to-3D (paid), then `tools/python/bake_prop.py` |
+| `jumbotron.glb` | 5,800 | 14 m wide, 13.6 m tall, base on Y = 0, front on +Z | `scenes/match/arena_dressing.gd` (`Jumbotron_*/Model`) | Gemini image, Meshy image-to-3D (paid), then `tools/art/bake_prop.py` |
+| `shipping_container.glb` | 2,796 | 6.0 x 2.6 x 2.4 m, long axis on X, origin at the bottom centre | `ArenaDressing` (`Containers`, one MultiMesh behind the side stands) | Gemini image, Meshy image-to-3D (paid), then `tools/python/bake_prop.py` |
 
-Remake the container from the raw download, run from the repo root (setup steps are at the top of the script):
+## Jumbotron
+
+Remake the jumbotron from the raw download, run from the repo root (needs `pip install -r tools/art/requirements-bake-prop.txt`, and `libopengl0` on Linux; the pinned versions are the ones that made this model):
+
+```
+python3 tools/art/bake_prop.py /abs/path/scoreboard.glb assets/arenas/jumbotron.glb
+godot --headless --path . --import
+```
+
+The re-import writes `jumbotron_0.png` (the baked base colour) next to the `.glb`. If the model changes, re-measure the screen face and update `BOARD_SCREEN_CENTER` and `BOARD_SCREEN_SIZE` in `arena_dressing.gd`; the lit screen quad sits 2 cm in front of it.
+
+## Shipping container
+
+`tools/art/bake_prop.py` bakes only base colour. The container's raw export also has metal/roughness and normal maps (the corrugation reads from the normal map), so it uses `tools/python/bake_prop.py`, which bakes all three. Remake it from the raw download, run from the repo root (setup steps are at the top of the script):
 
 ```
 /tmp/bakevenv/bin/python tools/python/bake_prop.py --input /abs/path/shipping_container_raw.glb \
