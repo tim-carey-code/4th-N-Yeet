@@ -3,8 +3,8 @@
 # full board; during live play only a small score bug.
 # - Clocks, quarter and timeouts come from an injected MatchClock (#30).
 # - Phases come from Events.match_phase_changed.
-# - Scores and downs come from the rules (#22): on_scored() and
-#   on_downs_changed() take the match_scored / match_downs_changed values.
+# - Scores and downs come from the rules (#22): Events.match_scored and
+#   Events.match_downs_changed call on_scored() and on_downs_changed().
 # - On a try there is no down: the board shows TRY instead of down and spot.
 # Every word goes through the hud translation table.
 class_name Scoreboard
@@ -35,12 +35,16 @@ func _enter_tree() -> void:
 	_connected_bus = events if events != null else Events
 	_connected_bus.match_phase_changed.connect(_on_phase_changed)
 	_connected_bus.match_timeout_used.connect(_on_timeout_used)
+	_connected_bus.match_scored.connect(on_scored)
+	_connected_bus.match_downs_changed.connect(on_downs_changed)
 
 
 func _exit_tree() -> void:
 	if _connected_bus != null:
 		_connected_bus.match_phase_changed.disconnect(_on_phase_changed)
 		_connected_bus.match_timeout_used.disconnect(_on_timeout_used)
+		_connected_bus.match_scored.disconnect(on_scored)
+		_connected_bus.match_downs_changed.disconnect(on_downs_changed)
 		_connected_bus = null
 
 

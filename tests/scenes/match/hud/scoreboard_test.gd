@@ -97,6 +97,29 @@ func test_scores_and_downs() -> void:
 	assert_bool(_board.get_label(&"down_distance").visible).is_true()
 
 
+func test_rules_signals_update_the_board() -> void:
+	_bus.match_scored.emit(0, 0, 7, 7, 0)
+	assert_str(_text(&"home_score")).is_equal("7")
+	assert_str(_text(&"away_score")).is_equal("0")
+	_bus.match_scored.emit(1, 0, 3, 7, 3)
+	assert_str(_text(&"away_score")).is_equal("3")
+	_bus.match_downs_changed.emit(1, 2, 45.0, 50.0)
+	assert_str(_text(&"down_distance")).is_equal("2nd & 5")
+	_bus.match_downs_changed.emit(0, 1, 75.0, 80.0)
+	assert_str(_text(&"down_distance")).is_equal("1st & Goal")
+
+
+func test_board_stops_listening_when_it_leaves_the_tree() -> void:
+	remove_child(_board)
+	assert_bool(_bus.match_scored.is_connected(_board.on_scored)).is_false()
+	assert_bool(_bus.match_downs_changed.is_connected(_board.on_downs_changed)).is_false()
+	_bus.match_scored.emit(0, 0, 7, 21, 0)
+	assert_str(_text(&"home_score")).is_equal("0")
+	add_child(_board)
+	_bus.match_scored.emit(0, 0, 7, 21, 0)
+	assert_str(_text(&"home_score")).is_equal("21")
+
+
 func test_score_bug_text() -> void:
 	_board.on_scored(0, 0, 7, 14, 3)
 	_board.model.set_clocks(2, 95.0, 40.0)
