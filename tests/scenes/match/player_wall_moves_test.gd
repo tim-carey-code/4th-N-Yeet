@@ -225,6 +225,8 @@ func test_holding_jump_does_not_wall_jump() -> void:
 
 func test_jump_away_from_walls_is_a_standing_jump_not_a_wall_move() -> void:
 	await _setup(10.0, 0.0, _toward_left(20.0), ArenaData.WallSurface.CONCRETE)
+	# A human only jumps as the carrier (no ball in this scene).
+	_player.carrier_moves_need_ball = false
 	_press_jump()
 	assert_int(_player.last_wall_check).is_equal(WallMoves.Check.NOT_A_WALL)
 	assert_bool(_player.is_wall_running()).is_false()

@@ -491,11 +491,16 @@ func _tick_carrier_moves(delta: float) -> void:
 
 ## Jump on the turf with no wall move to start: a standing jump, which is a
 ## hurdle for the carrier. The human's pass buttons share Jump (A / 1), so a
-## human who can still throw does not jump.
+## human who can still throw does not jump, and a human who is not the carrier
+## does not jump either (Jump is switch_defender on defense).
 func _try_standing_jump() -> bool:
 	if not is_on_floor() or wall_moves.state != WallMoves.State.NONE:
 		return false
 	if human_controlled and ball != null and is_instance_valid(ball) and ball.accepts_pass_input():
+		return false
+	# A human only jumps as the carrier: on defense Jump (Space / A) is also
+	# switch_defender, and that must not leap.
+	if human_controlled and not is_carrier():
 		return false
 	velocity = wall_moves.start_jump(velocity)
 	jumped.emit()

@@ -136,14 +136,27 @@ func test_jump_by_the_ball_carrier_is_a_hurdle() -> void:
 	assert_int(_player.carrier_moves.state).is_equal(CarrierMoves.State.NONE)
 
 
-func test_jump_without_the_ball_is_only_a_jump() -> void:
+func test_an_ai_jump_without_the_ball_is_only_a_jump() -> void:
 	_player.carrier_moves_need_ball = true
+	_player.human_controlled = false
 	_step(0.2)
 	var hurdled := [0]
 	_player.hurdled.connect(func() -> void: hurdled[0] += 1)
-	_tap("jump")
+	_player.jump_command = true
+	_player.physics_step(_dt)
 	assert_bool(_player.is_airborne()).is_true()
 	assert_int(hurdled[0]).is_equal(0)
+
+
+func test_a_human_defender_does_not_jump_on_the_switch_defender_key() -> void:
+	# Jump and switch_defender share Space / A: on defense it only switches.
+	_player.carrier_moves_need_ball = true
+	_step(0.2)
+	var jumped := [0]
+	_player.jumped.connect(func() -> void: jumped[0] += 1)
+	_tap("jump")
+	assert_int(jumped[0]).is_equal(0)
+	assert_bool(_player.is_airborne()).is_false()
 
 
 func test_cannot_jump_in_the_air() -> void:
@@ -160,6 +173,9 @@ func test_cannot_jump_in_the_air() -> void:
 func _human_can_throw() -> void:
 	_ball.human_team = 0
 	_ball.team = 0
+	_ball.line_of_scrimmage_z = 0.0
+	_ball.attack_dir = 1
+	_ball.forward_passes_disabled = false
 	_bus.match_phase_changed.emit(MatchStateMachine.Phase.LIVE, MatchStateMachine.Phase.PRE_SNAP, false)
 	_ball.give_to(_player)
 	assert_bool(_ball.accepts_pass_input()).override_failure_message("setup: human should be able to throw").is_true()
@@ -167,9 +183,10 @@ func _human_can_throw() -> void:
 
 func test_pass_buttons_win_over_jump_and_stiff_arm_while_the_human_can_throw() -> void:
 	_step(0.2)
-	_human_can_throw()
 	_player.global_position = Vector3(0, 0, -30.0)
+	_human_can_throw()
 	_run_up()
+	assert_bool(_ball.accepts_pass_input()).override_failure_message("still behind the line").is_true()
 	var refused: Array = []
 	_player.carrier_move_refused.connect(func(r: int) -> void: refused.append(r))
 	_tap("stiff_arm")
@@ -183,6 +200,7 @@ func test_after_the_ball_crosses_the_line_the_moves_work_for_a_human() -> void:
 	_step(0.2)
 	_human_can_throw()
 	_player.global_position = Vector3(0, 0, 3.0)
+	_ball.line_of_scrimmage_z = 0.0
 	assert_bool(_ball.accepts_pass_input()).is_false()
 	_run_up()
 	_tap("stiff_arm")
