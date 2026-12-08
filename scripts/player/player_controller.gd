@@ -48,6 +48,10 @@
 # WallMoves.should_wall_catch() says the ball will pass over its head, or when
 # a script sets wall_catch_command. In a live match IncomingPassWiring
 # (scripts/ai, #83) sets incoming_ball when a pass is thrown and clears it.
+#
+# Wall throw (issue #172, docs/gdd/05): this body only reports the state —
+# is_wall_jump_airborne() is true from a wall jump until the body lands — and
+# the Ball turns a receiver button press while it holds into a wall throw.
 class_name PlayerController
 extends CharacterBody3D
 
@@ -167,6 +171,10 @@ var _spin_was_held := false
 var _dive_was_held := false
 var _stiff_arm_was_held := false
 var _live := false
+## True from a wall jump until landing (#172): the Ball asks for this so a
+## receiver button press while the QB hangs in the air is a wall throw. A wall
+## run that lost its wall and a standing jump do not count.
+var _wall_jump_airborne := false
 var _body_radius := 0.0
 var _catcher: BallCatcher = null
 var _chest_height := 0.0
@@ -248,6 +256,8 @@ func physics_step(delta: float) -> void:
 			_land_wall_catch()
 		else:
 			wall_moves.land()
+	if wall_moves.state != WallMoves.State.AIRBORNE:
+		_wall_jump_airborne = false
 	if _swatting and wall_moves.state == WallMoves.State.NONE:
 		_swatting = false
 		var leaper := get_catcher()
@@ -344,6 +354,13 @@ func is_wall_running() -> bool:
 ## True while in the air after a wall jump or a wall run that lost its wall.
 func is_airborne() -> bool:
 	return wall_moves.state == WallMoves.State.AIRBORNE
+
+
+## True while in the air straight after a wall jump (#172): a wall run ended by
+## a wall jump, until the body lands. The Ball reads this to make a receiver
+## button press a wall throw.
+func is_wall_jump_airborne() -> bool:
+	return _wall_jump_airborne and wall_moves.state == WallMoves.State.AIRBORNE
 
 
 ## True while planted and leaping for a wall catch.
@@ -581,6 +598,7 @@ func _try_wall_run(delta: float) -> bool:
 func _wall_run_step(jump_pressed: bool, delta: float) -> void:
 	if jump_pressed:
 		velocity = wall_moves.wall_jump()
+		_wall_jump_airborne = true
 		wall_jumped.emit()
 		return
 	var hit := _cast_wall(-wall_moves.wall_normal, _body_radius + wall_tuning.wall_reach_m + WALL_RAY_MARGIN_M)
