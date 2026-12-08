@@ -1,0 +1,172 @@
+# Tests for scenes/match/hud/scoreboard.gd (issue #27).
+extends GdUnitTestSuite
+
+const EventsScript := preload("res://scripts/autoload/events.gd")
+const Phase := MatchStateMachine.Phase
+
+var _bus: Node
+var _clock: MatchClock
+var _board: Scoreboard
+
+
+func before_test() -> void:
+	TranslationServer.set_locale("en")
+	_bus = EventsScript.new()
+	_clock = MatchClock.new()
+	_clock.events = _bus
+	_clock.auto_advance = false
+	add_child(_clock)
+	_board = (load("res://scenes/match/hud/scoreboard.tscn") as PackedScene).instantiate()
+	_board.events = _bus
+	_board.clock = _clock
+	add_child(_board)
+	_board.set_process(false)
+
+
+func after_test() -> void:
+	for n: Node in [_board, _clock]:
+		if is_instance_valid(n):
+			remove_child(n)
+			n.free()
+	_bus.free()
+
+
+func _text(label_name: StringName) -> String:
+	return _board.get_label(label_name).text
+
+
+func _phase(p: int) -> void:
+	_bus.match_phase_changed.emit(p, Phase.NONE, false)
+
+
+func test_hidden_before_the_match() -> void:
+	assert_bool(_board.is_board_shown()).is_false()
+	assert_bool(_board.is_bug_shown()).is_false()
+
+
+func test_full_board_between_plays_and_bug_during_live_play() -> void:
+	for p in [Phase.PLAY_CALL, Phase.PRE_SNAP, Phase.WHISTLE, Phase.QUARTER_END, Phase.GAME_END]:
+		_phase(p)
+		assert_bool(_board.is_board_shown()).is_true()
+		assert_bool(_board.is_bug_shown()).is_false()
+	_phase(Phase.LIVE)
+	assert_bool(_board.is_board_shown()).is_false()
+	assert_bool(_board.is_bug_shown()).is_true()
+
+
+func test_clocks_quarter_and_timeouts_come_from_the_match_clock() -> void:
+	_bus.match_phase_changed.emit(Phase.PLAY_CALL, Phase.NONE, false)
+	_board.poll_clock()
+	assert_str(_text(&"quarter")).is_equal("1st")
+	assert_str(_text(&"game_clock")).is_equal(HudFormat.clock_text(_clock.get_game_clock_sec()))
+	assert_str(_text(&"play_clock")).is_equal(HudFormat.play_clock_text(_clock.get_play_clock_sec()))
+	var t := _clock.rules.timeouts_per_half
+	assert_str(_text(&"timeouts")).is_equal("TIMEOUTS %d-%d" % [t, t])
+	_clock.advance(3.0)
+	_board.poll_clock()
+	assert_str(_text(&"play_clock")).is_equal(HudFormat.play_clock_text(_clock.get_play_clock_sec()))
+
+
+func test_timeout_used_updates_the_board() -> void:
+	_board.model.set_timeouts(0, 3)
+	_board.model.set_timeouts(1, 3)
+	_bus.match_timeout_used.emit(1, 2)
+	assert_str(_text(&"timeouts")).is_equal("TIMEOUTS 3-2")
+
+
+func test_play_clock_warning_color() -> void:
+	var t: HudTuning = _board.tuning
+	_phase(Phase.PRE_SNAP)
+	_board.model.set_clocks(1, 120.0, t.play_clock_warning_sec + 3.0)
+	assert_object(_board.get_label(&"play_clock").get_theme_color(&"font_color")).is_equal(t.text_color)
+	_board.model.set_clocks(1, 120.0, t.play_clock_warning_sec)
+	assert_object(_board.get_label(&"play_clock").get_theme_color(&"font_color")).is_equal(t.warning_color)
+	# Not running (after the whistle): no warning even at a low value.
+	_phase(Phase.WHISTLE)
+	assert_object(_board.get_label(&"play_clock").get_theme_color(&"font_color")).is_equal(t.text_color)
+
+
+func test_scores_and_downs() -> void:
+	assert_bool(_board.get_label(&"down_distance").visible).is_false()
+	_board.on_scored(1, 0, 7, 0, 7)
+	assert_str(_text(&"home_score")).is_equal("0")
+	assert_str(_text(&"away_score")).is_equal("7")
+	_board.on_downs_changed(0, 3, 13.0, 20.0)
+	assert_str(_text(&"down_distance")).is_equal("3rd & 7")
+	assert_str(_text(&"ball_on")).is_equal("BALL ON OWN 13")
+	assert_bool(_board.get_label(&"down_distance").visible).is_true()
+
+
+func test_rules_signals_update_the_board() -> void:
+	_bus.match_scored.emit(0, 0, 7, 7, 0)
+	assert_str(_text(&"home_score")).is_equal("7")
+	assert_str(_text(&"away_score")).is_equal("0")
+	_bus.match_scored.emit(1, 0, 3, 7, 3)
+	assert_str(_text(&"away_score")).is_equal("3")
+	_bus.match_downs_changed.emit(1, 2, 45.0, 50.0)
+	assert_str(_text(&"down_distance")).is_equal("2nd & 5")
+	_bus.match_downs_changed.emit(0, 1, 75.0, 80.0)
+	assert_str(_text(&"down_distance")).is_equal("1st & Goal")
+
+
+func test_board_stops_listening_when_it_leaves_the_tree() -> void:
+	remove_child(_board)
+	assert_bool(_bus.match_scored.is_connected(_board.on_scored)).is_false()
+	assert_bool(_bus.match_downs_changed.is_connected(_board.on_downs_changed)).is_false()
+	_bus.match_scored.emit(0, 0, 7, 21, 0)
+	assert_str(_text(&"home_score")).is_equal("0")
+	add_child(_board)
+	_bus.match_scored.emit(0, 0, 7, 21, 0)
+	assert_str(_text(&"home_score")).is_equal("21")
+
+
+func test_score_bug_text() -> void:
+	_board.on_scored(0, 0, 7, 14, 3)
+	_board.model.set_clocks(2, 95.0, 40.0)
+	assert_str(_text(&"bug")).is_equal("HOME 14   AWAY 3   2nd 1:35")
+
+
+func test_every_label_text_is_translated() -> void:
+	_board.on_downs_changed(0, 1, 30.0, 40.0)
+	_board.poll_clock()
+	for label_name: StringName in [&"home_name", &"away_name", &"quarter", &"play_clock_title",
+			&"down_distance", &"ball_on", &"timeouts"]:
+		assert_bool(_text(label_name).contains("HUD_")).override_failure_message(_text(label_name)).is_false()
+
+
+func test_tuning_validates() -> void:
+	var t: HudTuning = load("res://data/ui/hud_tuning.tres")
+	assert_array(Array(t.validate())).is_empty()
+	# One shape and color for every pass button.
+	var passes := 0
+	while InputMap.has_action(StringName("pass_%d" % (passes + 1))):
+		passes += 1
+	assert_int(t.icon_shapes.size()).is_greater_equal(passes)
+	assert_int(t.icon_colors.size()).is_greater_equal(passes)
+	var bad: HudTuning = t.duplicate()
+	bad.icon_shapes = PackedInt32Array([0, 0, 9])
+	assert_int(bad.validate().size()).is_equal(2)
+
+
+
+func test_try_shows_try_instead_of_the_old_down() -> void:
+	_board.on_downs_changed(0, 2, 70.0, 80.0)
+	_bus.match_phase_changed.emit(Phase.PLAY_CALL, Phase.WHISTLE, true)
+	assert_str(_text(&"down_distance")).is_equal("TRY")
+	assert_bool(_board.get_label(&"down_distance").visible).is_true()
+	assert_bool(_board.get_label(&"ball_on").visible).is_false()
+	_bus.match_phase_changed.emit(Phase.PLAY_CALL, Phase.WHISTLE, false)
+	assert_str(_text(&"down_distance")).is_equal("2nd & Goal")
+
+
+func test_board_fits_a_steam_deck_screen() -> void:
+	# Widest likely values at 1280x800.
+	_phase(Phase.PLAY_CALL)
+	_board.on_scored(0, 0, 0, 99, 99)
+	_board.on_downs_changed(0, 4, 40.0, 50.0)
+	_board.model.set_timeouts(0, 3)
+	_board.model.set_timeouts(1, 3)
+	_board.model.set_clocks(5, 900.0, 40.0)
+	_board.apply_sizes(800.0)
+	var width := (_board.get_node(^"Board") as Control).get_combined_minimum_size().x
+	assert_float(width).is_less(1280.0 * 0.9)
