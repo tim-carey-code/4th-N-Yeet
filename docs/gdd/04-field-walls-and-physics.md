@@ -8,7 +8,8 @@ The field is 80 yards between goal lines plus two 10-yard end zones, 40 yards wi
 | --- | --- | --- |
 | Playing field | 80 yd x 40 yd (73.2 m x 36.6 m) | 1 Godot unit = 1 meter. Store yards in data, convert in code. |
 | End zones | 10 yd deep each | Back walls double as wall-catch surfaces. |
-| First-down lines | Own 30, opponent 30, opponent 10 | Painted bold on the turf, visible from the camera. |
+| First-down lines | Own 20, midfield, opponent 20 (11v11: none fixed, 10 yards from the line of scrimmage) | Painted bold yellow on the turf, visible from the camera. See decision 0011. |
+| Yard lines | Every 10 yards | Thin white lines. |
 | Apron | 1 yd between painted sideline and wall | Still in play. |
 | Walls | 3 m (about 10 ft) tall | Height tuned so wall runs look big but stay readable. |
 | 11v11 option (later) | 100 yd x 53.3 yd | Same arena system, different data file. |

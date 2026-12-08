@@ -1,6 +1,6 @@
 # Rules of the game
 
-Our rules follow the spirit of arcade street football: 7v7, no penalties, no kicking game, fixed first-down lines painted on the field, and a 1-point run or 2-point pass after touchdowns. We add a game clock and a 40-second play clock, which arcade street football often leaves out.
+Our rules follow the spirit of arcade street football: 7v7, no penalties, no kicking game, fixed first-down lines painted on the field (11v11: 10 yards to gain from the line of scrimmage), and a 1-point run or 2-point pass after touchdowns. We add a game clock and a 40-second play clock, which arcade street football often leaves out.
 
 **Core rules**
 
@@ -8,7 +8,7 @@ Our rules follow the spirit of arcade street football: 7v7, no penalties, no kic
 | --- | --- |
 | Team size | 7v7 on the field. Roster of 10 (7 starters + 3 bench). Players go both ways: each has an offense and a defense position. |
 | Start of drive | No kickoffs. Every drive (game start, after scores, start of 2nd half) begins at the receiving team's own 10. |
-| First downs | Fixed first-down lines at own 30, opponent 30 and opponent 10 (20 yards apart). Cross one and you get a fresh set of 4 downs to reach the next. Pass two lines on one play and you skip ahead. |
+| First downs | Capsule 7v7: fixed first-down lines at own 20, midfield and opponent 20 (20 yards apart, then 20 to score). Cross one and you get a fresh set of 4 downs to reach the next. Pass two lines on one play and you skip ahead. 11v11: 10 yards to gain from the line of scrimmage, which is the ball's spot on 1st down. See `docs/decisions/0011-first-down-systems.md`. |
 | Downs | 4 downs to reach the next line. Fail and the other team takes over at the spot. No punts, no field goals. |
 | Forward passes | One per play, thrown from behind the line of scrimmage. |
 | Laterals | Unlimited backward or sideways pitches, any time, by anyone. A dropped lateral is a live fumble. |
