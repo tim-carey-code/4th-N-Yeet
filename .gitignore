@@ -1,5 +1,7 @@
 # Godot
 .godot/
+# Built from translations/*.csv on import
+*.translation
 export_presets.cfg
 /builds/
 
