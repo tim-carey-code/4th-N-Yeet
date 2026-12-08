@@ -1,0 +1,159 @@
+# The main menu (issue #163): Exhibition, Settings and Quit. Exhibition opens
+# the setup screen; confirming it starts capsule match scene with the chosen
+# MatchSetup, Back returns here. Settings opens the shared options screen.
+# Making this the project's main scene is a one-line project.godot change,
+# left to its own small PR (AGENTS.md "Shared files").
+class_name MainMenu
+extends Control
+
+const DEFAULT_TUNING := preload("res://data/ui/end_of_game_tuning.tres")
+const MATCH_SCENE := preload("res://scenes/match/match.tscn")
+const EXHIBITION_SCENE := preload("res://scenes/menus/exhibition_menu.tscn")
+const OPTIONS_SCENE := preload("res://scenes/menus/options_menu.tscn")
+
+@export var tuning: EndOfGameTuning = DEFAULT_TUNING
+## The settings store handed to the screens. Null means the GameSettings autoload.
+var settings: Node = null
+## Called with the Match node instead of switching scenes (tests).
+var launch_handler: Callable = Callable()
+## Called instead of quitting (tests).
+var quit_handler: Callable = Callable()
+
+var exhibition: ExhibitionMenu
+var options: OptionsMenu
+var _buttons: VBoxContainer
+var _title: Label
+var _exhibition_btn: Button
+var _settings_btn: Button
+var _quit_btn: Button
+
+
+func _ready() -> void:
+	if settings == null:
+		settings = get_node_or_null(^"/root/GameSettings")
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var bg := ColorRect.new()
+	bg.color = tuning.panel_color
+	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	add_child(bg)
+	_buttons = VBoxContainer.new()
+	_buttons.alignment = BoxContainer.ALIGNMENT_CENTER
+	_buttons.set_anchors_and_offsets_preset(Control.PRESET_CENTER, Control.PRESET_MODE_MINSIZE)
+	_buttons.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_buttons.grow_vertical = Control.GROW_DIRECTION_BOTH
+	add_child(_buttons)
+	_title = Label.new()
+	_title.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+	_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_title.add_theme_color_override(&"font_color", tuning.accent_color)
+	_buttons.add_child(_title)
+	_exhibition_btn = _add_button(_open_exhibition)
+	_settings_btn = _add_button(_open_options)
+	_quit_btn = _add_button(_quit)
+
+	exhibition = EXHIBITION_SCENE.instantiate() as ExhibitionMenu
+	exhibition.settings = settings
+	exhibition.visible = false
+	exhibition.confirmed.connect(launch)
+	exhibition.back_requested.connect(_close_exhibition)
+	add_child(exhibition)
+	options = OPTIONS_SCENE.instantiate() as OptionsMenu
+	options.settings = settings
+	options.closed.connect(_focus_first)
+	add_child(options)
+	get_viewport().size_changed.connect(_apply_sizes)
+	_apply_sizes()
+	_refresh_text()
+	_focus_first()
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_TRANSLATION_CHANGED and _title != null:
+		_refresh_text()
+
+
+func get_exhibition_button() -> Button:
+	return _exhibition_btn
+
+
+func get_settings_button() -> Button:
+	return _settings_btn
+
+
+func get_quit_button() -> Button:
+	return _quit_btn
+
+
+## Starts the match for an Exhibition config (see ExhibitionMenu.confirmed).
+func launch(config: Dictionary) -> Match:
+	var game := MATCH_SCENE.instantiate() as Match
+	game.setup = config["setup"]
+	game.human_team = config["human_team"]
+	if launch_handler.is_valid():
+		launch_handler.call(game)
+		return game
+	var tree := get_tree()
+	tree.root.add_child(game)
+	tree.current_scene = game
+	queue_free()
+	return game
+
+
+func _open_exhibition() -> void:
+	_buttons.visible = false
+	exhibition.open()
+
+
+func _close_exhibition() -> void:
+	exhibition.visible = false
+	_buttons.visible = true
+	_focus_first()
+
+
+func _open_options() -> void:
+	options.open()
+
+
+func _quit() -> void:
+	if quit_handler.is_valid():
+		quit_handler.call()
+	else:
+		get_tree().quit()
+
+
+func _focus_first() -> void:
+	_exhibition_btn.grab_focus()
+
+
+func _add_button(on_pressed: Callable) -> Button:
+	var btn := Button.new()
+	btn.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+	btn.focus_mode = Control.FOCUS_ALL
+	var normal := StyleBoxFlat.new()
+	normal.bg_color = tuning.button_color
+	var focused := StyleBoxFlat.new()
+	focused.bg_color = tuning.button_focus_color
+	btn.add_theme_stylebox_override(&"normal", normal)
+	btn.add_theme_stylebox_override(&"hover", focused)
+	btn.add_theme_stylebox_override(&"focus", focused)
+	btn.add_theme_stylebox_override(&"pressed", focused)
+	btn.add_theme_color_override(&"font_color", tuning.text_color)
+	btn.pressed.connect(on_pressed)
+	_buttons.add_child(btn)
+	return btn
+
+
+func _refresh_text() -> void:
+	_title.text = String(TranslationServer.translate(&"HUD_MENU_MAIN_TITLE"))
+	_exhibition_btn.text = String(TranslationServer.translate(&"HUD_MENU_MAIN_EXHIBITION"))
+	_settings_btn.text = String(TranslationServer.translate(&"HUD_MENU_MAIN_SETTINGS"))
+	_quit_btn.text = String(TranslationServer.translate(&"HUD_MENU_MAIN_QUIT"))
+
+
+func _apply_sizes() -> void:
+	var k := maxf(get_viewport_rect().size.y, 1.0) / EndOfGameTuning.REFERENCE_HEIGHT_PX
+	_title.add_theme_font_size_override(&"font_size", maxi(tuning.min_font_px, roundi(tuning.headline_font_size * 1.6 * k)))
+	_buttons.add_theme_constant_override(&"separation", roundi(tuning.content_gap_px * k))
+	for btn: Button in [_exhibition_btn, _settings_btn, _quit_btn]:
+		btn.custom_minimum_size = Vector2(tuning.button_min_size_px.x * 2.4 * k, tuning.button_min_size_px.y * k)
+		btn.add_theme_font_size_override(&"font_size", maxi(tuning.min_font_px, roundi(tuning.button_font_size * k)))

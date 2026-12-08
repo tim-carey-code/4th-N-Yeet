@@ -1,0 +1,161 @@
+# Tests for the Exhibition setup screen, its model and the main menu (issue #163).
+# Each test uses its own GameSettings and Events bus, so the player's saved
+# settings are untouched.
+extends GdUnitTestSuite
+
+const GameSettingsScript := preload("res://scripts/autoload/game_settings.gd")
+const EventsScript := preload("res://scripts/autoload/events.gd")
+const SETTINGS_FILE := "user://test_exhibition_settings.cfg"
+
+var _settings: Node
+var _bus: Node
+var _menu: ExhibitionMenu
+
+
+func before_test() -> void:
+	TranslationServer.set_locale("en")
+	DirAccess.remove_absolute(SETTINGS_FILE)
+	_bus = EventsScript.new()
+	_settings = GameSettingsScript.new()
+	_settings.events = _bus
+	_settings.settings_path = SETTINGS_FILE
+	_settings.save_delay = 0.0
+	_settings.load_settings()
+	_menu = (load("res://scenes/menus/exhibition_menu.tscn") as PackedScene).instantiate()
+	_menu.settings = _settings
+	add_child(_menu)
+	_menu.open()
+
+
+func after_test() -> void:
+	remove_child(_menu)
+	_menu.free()
+	_settings.free()
+	_bus.free()
+	DirAccess.remove_absolute(SETTINGS_FILE)
+
+
+func test_opens_with_first_row_focused_and_data_defaults() -> void:
+	assert_bool(_menu.get_row(&"home").has_focus()).is_true()
+	assert_str(_menu.get_row(&"home").text).contains("Home team").contains("Wreckers")
+	assert_str(_menu.get_row(&"visitor").text).contains("Bandits")
+	assert_str(_menu.get_row(&"side").text).contains("Home")
+	assert_str(_menu.get_row(&"difficulty").text).contains("Pro")
+
+
+func test_focus_walks_rows_then_start_and_back_and_wraps() -> void:
+	var list := _menu.get_focusables()
+	# Timed game: home, visitor, side, difficulty, game length, quarter, mercy, Start, Back.
+	assert_int(list.size()).is_equal(9)
+	var first := list[0]
+	var last := list[list.size() - 1]
+	assert_object(last).is_same(_menu.get_back_button())
+	assert_object(list[list.size() - 2]).is_same(_menu.get_start_button())
+	assert_object(last.get_node(last.get_focus_neighbor(SIDE_BOTTOM))).is_same(first)
+	assert_object(first.get_node(first.get_focus_neighbor(SIDE_TOP))).is_same(last)
+
+
+func test_team_and_side_rows_step_through_data_and_wrap() -> void:
+	_menu.step(&"home", 1, false)
+	assert_str(_menu.get_row(&"home").text).contains("Bandits")
+	_menu.step(&"home", 1, false)
+	assert_str(_menu.get_row(&"home").text).contains("Wreckers")
+	_menu.step(&"side", 1, false)
+	assert_str(_menu.get_row(&"side").text).contains("Visitor")
+	_menu.step(&"side", 1, false)
+	assert_str(_menu.get_row(&"side").text).contains("Watch CPU vs CPU")
+	_menu.step(&"side", 1, false)
+	assert_str(_menu.get_row(&"side").text).contains("Home")
+
+
+func test_game_length_rows_edit_the_shared_settings() -> void:
+	_menu.step(&"game_length", 1, false)
+	assert_that(_settings.get_value(&"gameplay", &"game_length")).is_equal(&"first_to")
+	assert_bool(_menu.get_row(&"first_to_points").visible).is_true()
+	assert_bool(_menu.get_row(&"quarter_minutes").visible).is_true()
+	_menu.step(&"first_to_points", 1, false)
+	assert_int(_settings.get_value(&"gameplay", &"first_to_points")).is_equal(28)
+	_menu.step(&"mercy_rule", 1, true)
+	assert_bool(_settings.get_value(&"gameplay", &"mercy_rule")).is_true()
+	_menu.step(&"difficulty", 1, false)
+	assert_that(_settings.get_value(&"gameplay", &"difficulty")).is_equal(&"all_pro")
+	assert_str(_menu.get_row(&"difficulty").text).contains("All-Pro")
+
+
+func test_first_to_row_hidden_for_a_timed_game() -> void:
+	assert_bool(_menu.get_row(&"first_to_points").visible).is_false()
+
+
+func test_start_hands_the_chosen_setup_to_the_match() -> void:
+	var got: Array = []
+	_menu.confirmed.connect(func(config: Dictionary) -> void: got.append(config))
+	_menu.step(&"home", 1, false)      # Bandits home
+	_menu.step(&"visitor", 1, false)   # Wreckers visitor
+	_menu.step(&"side", 1, false)      # human plays the visitor
+	_menu.get_start_button().pressed.emit()
+	assert_int(got.size()).is_equal(1)
+	var setup: MatchSetup = got[0]["setup"]
+	assert_str(setup.home_team.team_name).is_equal("Bandits")
+	assert_str(setup.visitor_team.team_name).is_equal("Wreckers")
+	assert_int(got[0]["human_team"]).is_equal(1)
+	assert_that(got[0]["difficulty"]).is_equal(&"pro")
+	assert_array(setup.validate()).is_empty()
+	# The shared data resource is not edited.
+	assert_str(_menu.match_setup.home_team.team_name).is_equal("Wreckers")
+
+
+func test_watch_cpu_vs_cpu_has_no_human_team() -> void:
+	_menu.step(&"side", -1, false)
+	assert_int(_menu.model.human_team()).is_equal(-1)
+
+
+func test_mirror_match_resolves_dark_home_and_light_visitor() -> void:
+	_menu.step(&"visitor", 1, false)   # the visitor starts as Bandits, wraps to Wreckers
+	assert_str(_menu.model.visitor_team().team_name).is_equal("Wreckers")
+	var kits := _menu.model.kits()
+	var wreckers := _menu.match_setup.home_team
+	assert_object(kits[0]).is_same(wreckers.home)
+	# Not the same kit twice: the visitor wears another team's light set.
+	assert_object(kits[1]).is_not_same(kits[0])
+	assert_object(kits[1]).is_same(_menu.match_setup.visitor_team.away)
+
+
+func test_back_and_cancel_emit_back_requested() -> void:
+	var backs := [0]
+	_menu.back_requested.connect(func() -> void: backs[0] += 1)
+	_menu.get_back_button().pressed.emit()
+	assert_int(backs[0]).is_equal(1)
+
+
+func test_fits_1280x800_and_text_is_at_least_9_px() -> void:
+	_menu.step(&"game_length", 1, false)  # the tallest layout: every row showing
+	_menu.apply_sizes(800.0)
+	var size := _menu.get_panel().get_combined_minimum_size()
+	assert_float(size.x).is_less(1280.0)
+	assert_float(size.y).is_less(800.0)
+	for c: Control in _menu.get_focusables():
+		assert_int(c.get_theme_font_size(&"font_size")).is_greater_equal(9)
+
+
+func test_main_menu_flow_exhibition_back_and_launch() -> void:
+	var main := (load("res://scenes/menus/main_menu.tscn") as PackedScene).instantiate() as MainMenu
+	main.settings = _settings
+	var launched: Array = []
+	main.launch_handler = func(game: Match) -> void: launched.append(game)
+	add_child(main)
+	assert_bool(main.get_exhibition_button().has_focus()).is_true()
+	main.get_exhibition_button().pressed.emit()
+	assert_bool(main.exhibition.is_visible_in_tree()).is_true()
+	main.exhibition.get_back_button().pressed.emit()
+	assert_bool(main.exhibition.is_visible_in_tree()).is_false()
+	assert_bool(main.get_exhibition_button().has_focus()).is_true()
+	main.get_exhibition_button().pressed.emit()
+	main.exhibition.step(&"side", -1, false)  # watch
+	main.exhibition.get_start_button().pressed.emit()
+	assert_int(launched.size()).is_equal(1)
+	var game: Match = launched[0]
+	assert_int(game.human_team).is_equal(-1)
+	assert_str(game.setup.home_team.team_name).is_equal("Wreckers")
+	game.free()
+	remove_child(main)
+	main.free()
