@@ -117,6 +117,10 @@ actions = Dictionary[StringName, Dictionary]({
 "controller": PackedStringArray("joy_button:a"),
 "keyboard": PackedStringArray("key:Space")
 },
+&"yeet": {
+"controller": PackedStringArray("joy_button:left_stick"),
+"keyboard": PackedStringArray("key:Y")
+},
 &"pause": {
 "controller": PackedStringArray("joy_button:start"),
 "keyboard": PackedStringArray("key:Escape")

@@ -16,7 +16,8 @@
 # flight. AI receivers leap when should_wall_catch() says the ball will pass
 # over their head inside the leap.
 #
-# Out of scope: wall throw, wall tackle (#21 has the pin).
+# Out of scope: wall throw (#172: it lives on the Ball and PlayerController)
+# and wall tackle (#21 has the pin).
 class_name WallMoves
 extends RefCounted
 

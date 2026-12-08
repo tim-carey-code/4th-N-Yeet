@@ -42,6 +42,18 @@ enum Shape { CIRCLE, SQUARE, TRIANGLE, DIAMOND, HEXAGON }
 ## Color per roster slot. Extra slots reuse from the start.
 @export var icon_colors: PackedColorArray = PackedColorArray()
 
+@export_group("Yeet Meter")
+## Meter bar width and height, in pixels at 720 p height.
+@export var yeet_bar_size_px: Vector2i = Vector2i(180, 18)
+## Font size of the meter's label and status, in pixels at 720 p height.
+@export var yeet_font_size: int = 18
+## Bar fill while charging, when full and ready to cash in, and while active.
+@export var yeet_charge_color: Color = Color(0.25, 0.75, 1.0)
+@export var yeet_ready_color: Color = Color(1.0, 0.82, 0.1)
+@export var yeet_active_color: Color = Color(1.0, 0.35, 0.15)
+## Space under the bottom edge of the screen kept clear, as a share of the screen height.
+@export_range(0.0, 0.2) var yeet_bottom_margin_frac: float = 0.025
+
 ## Screen height the pixel sizes are tuned for. Sizes scale with the window.
 const REFERENCE_HEIGHT_PX := 720.0
 
@@ -66,6 +78,8 @@ func validate() -> PackedStringArray:
 		errors.append("panel_corner_px, panel_padding_px and label_gap_px must be 0 or more")
 	if text_outline_px < 0:
 		errors.append("text_outline_px must be 0 or more")
+	if yeet_bar_size_px.x <= 0 or yeet_bar_size_px.y <= 0 or yeet_font_size <= 0:
+		errors.append("yeet_bar_size_px and yeet_font_size must be positive")
 	if play_clock_warning_sec < 0.0:
 		errors.append("play_clock_warning_sec must be 0 or more")
 	if icon_height_m <= 0.0:

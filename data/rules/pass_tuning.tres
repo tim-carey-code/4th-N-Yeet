@@ -12,3 +12,5 @@ max_flight_time = 5.0
 lead_iterations = 6
 lead_tolerance_s = 0.02
 throw_away_inset_m = 1.0
+wall_throw_scatter_m = 1.2
+wall_throw_style_bonus = 15.0

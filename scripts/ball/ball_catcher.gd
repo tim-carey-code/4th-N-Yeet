@@ -17,12 +17,20 @@ const GROUP := &"ball_catchers"
 ## standing).
 @export var reach_m: float = 2.6
 
+## Multiplies the catching rating in catch rolls: 1.0 normally, 1.1 during a
+## Yeet Meter cash-in (issue #164).
+var rating_scale := 1.0
 ## Velocity used when the parent isn't a CharacterBody3D (tests, dummies).
 var velocity: Vector3 = Vector3.ZERO
 
 var _leaping := false
 var _leap_bonus_m := 0.0
 var _plant_y := 0.0
+
+
+## The catching rating catch rolls use (0 to 100), with any Yeet Meter boost.
+func effective_catching() -> float:
+	return minf(float(catching) * rating_scale, 100.0)
 
 
 func _enter_tree() -> void:

@@ -19,6 +19,11 @@ func setup(events: EventsBus, clock: MatchClock, ball: Ball, camera: Camera3D, a
 	var icons := get_node(^"ReceiverIcons") as ReceiverIcons
 	icons.ball = ball
 	icons.camera = camera
+	# Both teams' Yeet Meters (#164), bottom left.
+	var gauge := YeetMeterGauge.new()
+	gauge.name = "YeetMeters"
+	gauge.events = events
+	add_child(gauge)
 
 
 func get_scoreboard() -> Scoreboard:
@@ -27,3 +32,7 @@ func get_scoreboard() -> Scoreboard:
 
 func get_receiver_icons() -> ReceiverIcons:
 	return get_node(^"ReceiverIcons") as ReceiverIcons
+
+
+func get_yeet_gauge() -> YeetMeterGauge:
+	return get_node_or_null(^"YeetMeters") as YeetMeterGauge

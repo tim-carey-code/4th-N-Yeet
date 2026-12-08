@@ -26,8 +26,8 @@ static func resolve(ball_pos: Vector3, throwing_team: int, catchers: Array,
 		tuning: BallTuning, rng: RandomNumberGenerator) -> Dictionary:
 	var receiver := nearest_eligible(ball_pos, catchers, tuning, throwing_team, true)
 	var defender := nearest_eligible(ball_pos, catchers, tuning, throwing_team, false)
-	var result := roll(receiver.catching if receiver != null else -1.0,
-		defender.catching if defender != null else -1.0, tuning, rng)
+	var result := roll(receiver.effective_catching() if receiver != null else -1.0,
+		defender.effective_catching() if defender != null else -1.0, tuning, rng)
 	match result:
 		Result.INTERCEPTION:
 			return {"result": result, "catcher": defender}
@@ -52,11 +52,11 @@ static func roll(receiver_catching: float, defender_catching: float, tuning: Bal
 
 
 static func catch_chance(c: BallCatcher, contested: bool, tuning: BallTuning) -> float:
-	return catch_chance_for(c.catching, contested, tuning)
+	return catch_chance_for(c.effective_catching(), contested, tuning)
 
 
 static func interception_chance(c: BallCatcher, contested: bool, tuning: BallTuning) -> float:
-	return interception_chance_for(c.catching, contested, tuning)
+	return interception_chance_for(c.effective_catching(), contested, tuning)
 
 
 ## Catch chance for a receiver with this Catching rating (0 to 100).

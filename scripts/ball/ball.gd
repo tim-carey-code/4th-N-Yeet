@@ -28,6 +28,13 @@
 #   team (BallCatcher.begin_leap) who can reach the ball over their head plays
 #   it then and there, before it lands, and `wall_caught` fires with `caught`.
 #
+# - Wall throw (#172): a QB who hangs in the air off a wall jump
+#   (PlayerController.is_wall_jump_airborne) throws on the receiver button
+#   press itself, floated as a lob, with the landing straying from the receiver
+#   by up to pass_tuning.wall_throw_scatter_m and `wall_thrown` carrying the
+#   style bonus for the Yeet Meter. The line-of-scrimmage and one-forward-pass
+#   rules are the same as any forward pass.
+#
 # The match sets team, line_of_scrimmage_z, attack_dir and receivers_by_slot
 # before each snap, and gives the ball to the QB with give_to(). Throws are only
 # taken while the match is LIVE (Events.match_phase_changed).
@@ -63,6 +70,12 @@ signal pump_faked(receiver: BallCatcher)
 
 ## The QB threw the ball away (#112). It lands, then `incomplete` fires.
 signal thrown_away(landing: Vector3)
+
+## A wall throw went up (#172): the QB pressed a receiver's button while hanging
+## in the air off a wall jump, behind the line. Fires just after the ball leaves
+## his hand; `style_bonus` is pass_tuning.wall_throw_style_bonus, for the Yeet
+## Meter, SFX and announcer.
+signal wall_thrown(receiver: BallCatcher, style_bonus: float)
 
 enum State { DEAD, HELD, IN_FLIGHT, LATERAL, LOOSE }
 
@@ -250,6 +263,59 @@ func throw_to_slot(slot: int, is_lob: bool) -> bool:
 	return true
 
 
+## The wall throw (#172, docs/gdd/05): the forward pass thrown while the QB
+## hangs in the air off a wall jump, behind the line. Thrown at once from the
+## press (no tap or hold), floated as a lob, and the landing may stray from the
+## receiver by up to pass_tuning.wall_throw_scatter_m — the accuracy penalty.
+## Pays pass_tuning.wall_throw_style_bonus style points on `wall_thrown` for
+## the Yeet Meter. Returns false, and changes nothing, if the throw isn't
+## allowed or can't reach the receiver.
+func throw_wall_to_slot(slot: int) -> bool:
+	if not can_throw() or slot < 0 or slot >= receivers_by_slot.size():
+		return false
+	var receiver := receivers_by_slot[slot]
+	if receiver == null or not is_instance_valid(receiver) or not receiver.is_inside_tree() \
+			or receiver.team != team:
+		return false
+	var from := holder.global_position + Vector3.UP * tuning.release_height_m
+	var aim := receiver.global_position + Vector3.UP * tuning.catch_height_m + _wall_throw_scatter()
+	var solution := PassSolver.throw_to(from, aim, receiver.get_velocity(), pass_tuning, true)
+	if not solution.valid:
+		return false
+	# Same rule as throw_to_slot: the play's forward pass is used up.
+	_forward_pass_thrown = true
+	_start_flight(from, solution.velocity, pass_tuning.ball_gravity(), solution.flight_time)
+	state = State.IN_FLIGHT
+	# `thrown` first so the AI, incoming-pass wiring and SFX see a normal pass,
+	# then the wall-throw extra (same dual-signal pattern as caught/wall_caught).
+	thrown.emit(receiver, true)
+	wall_thrown.emit(receiver, pass_tuning.wall_throw_style_bonus)
+	return true
+
+
+## True while the holder hangs in the air straight after a wall jump (#172), so
+## a receiver button press is a wall throw. Asks the holder, or its parent when
+## the holder is a body component; anything without the answer, such as a bare
+## BallCatcher, says no.
+func holder_wall_airborne() -> bool:
+	if holder == null or not is_instance_valid(holder) or not (holder is Node):
+		return false
+	if holder.has_method(&"is_wall_jump_airborne"):
+		return holder.call(&"is_wall_jump_airborne")
+	var body := (holder as Node).get_parent()
+	return body != null and is_instance_valid(body) and body.has_method(&"is_wall_jump_airborne") \
+		and body.call(&"is_wall_jump_airborne")
+
+
+## Flat landing offset for a wall throw (#172): uniform over a disc of
+## pass_tuning.wall_throw_scatter_m radius, drawn from the seeded rng so sims
+## and tests repeat.
+func _wall_throw_scatter() -> Vector3:
+	var radius := pass_tuning.wall_throw_scatter_m * sqrt(rng.randf())
+	var angle := rng.randf() * TAU
+	return Vector3(cos(angle) * radius, 0.0, sin(angle) * radius)
+
+
 ## Pump fake (#113): the QB shows the throw to this roster slot without letting
 ## go. The ball stays in his hand, the forward pass is not used up, and he can
 ## throw or fake again at once. Returns false, changing nothing, if he can't throw
@@ -429,6 +495,10 @@ func _unhandled_input(event: InputEvent) -> void:
 				_lateral_pending = false
 				if pump_fake(slot):
 					get_viewport().set_input_as_handled()
+				return
+			# Hanging from a wall jump (#172): the press is the throw, no tap or hold.
+			if holder_wall_airborne() and throw_wall_to_slot(slot):
+				get_viewport().set_input_as_handled()
 				return
 			_press_slot = slot
 			_press_held_s = 0.0
