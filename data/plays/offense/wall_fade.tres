@@ -1,0 +1,52 @@
+[gd_resource type="Resource" script_class="Play" format=3]
+
+[ext_resource type="Script" uid="uid://bf3stax0fud10" path="res://scripts/match/play_assignment.gd" id="1_u3qsq"]
+[ext_resource type="Resource" path="res://data/formations/offense_gun_trips.tres" id="2_t5x80"]
+[ext_resource type="Script" uid="uid://b41v7eurf0kju" path="res://scripts/match/play.gd" id="3_12s2y"]
+
+[sub_resource type="Resource" id="Resource_ocray"]
+script = ExtResource("1_u3qsq")
+role = &"C"
+kind = 1
+waypoints_yd = PackedVector2Array()
+
+[sub_resource type="Resource" id="Resource_jc4vi"]
+script = ExtResource("1_u3qsq")
+role = &"G"
+kind = 1
+waypoints_yd = PackedVector2Array()
+
+[sub_resource type="Resource" id="Resource_x58ww"]
+script = ExtResource("1_u3qsq")
+role = &"HB"
+kind = 1
+waypoints_yd = PackedVector2Array()
+
+[sub_resource type="Resource" id="Resource_46apk"]
+script = ExtResource("1_u3qsq")
+role = &"QB"
+kind = 3
+waypoints_yd = PackedVector2Array(1, -4)
+
+[sub_resource type="Resource" id="Resource_b7tib"]
+script = ExtResource("1_u3qsq")
+role = &"WR2"
+waypoints_yd = PackedVector2Array(-4, 8, -5, 22)
+
+[sub_resource type="Resource" id="Resource_rkmey"]
+script = ExtResource("1_u3qsq")
+role = &"SL"
+waypoints_yd = PackedVector2Array(4, 10, 8, 16)
+
+[sub_resource type="Resource" id="Resource_2qkfi"]
+script = ExtResource("1_u3qsq")
+role = &"WR1"
+waypoints_yd = PackedVector2Array(6, 5, 12, 7)
+
+[resource]
+script = ExtResource("3_12s2y")
+display_name = "Wall Fade"
+category = 2
+formation = ExtResource("2_t5x80")
+assignments = Array[ExtResource("1_u3qsq")]([SubResource("Resource_ocray"), SubResource("Resource_jc4vi"), SubResource("Resource_x58ww"), SubResource("Resource_46apk"), SubResource("Resource_b7tib"), SubResource("Resource_rkmey"), SubResource("Resource_2qkfi")])
+read_order = Array[StringName]([&"WR2", &"SL", &"WR1"])

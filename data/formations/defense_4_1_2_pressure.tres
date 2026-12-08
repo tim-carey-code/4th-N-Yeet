@@ -1,0 +1,45 @@
+[gd_resource type="Resource" script_class="Formation" format=3]
+
+[ext_resource type="Script" uid="uid://d3b6a2yjivf3g" path="res://scripts/match/formation.gd" id="1_k81t6"]
+[ext_resource type="Script" uid="uid://yf3l2x0utuju" path="res://scripts/match/formation_slot.gd" id="2_lh16x"]
+
+[sub_resource type="Resource" id="Resource_ivif8"]
+script = ExtResource("2_lh16x")
+role = &"DL1"
+offset_yd = Vector2(-1.5, 1)
+
+[sub_resource type="Resource" id="Resource_yoybr"]
+script = ExtResource("2_lh16x")
+role = &"DL2"
+offset_yd = Vector2(1.5, 1)
+
+[sub_resource type="Resource" id="Resource_q5q35"]
+script = ExtResource("2_lh16x")
+role = &"LB1"
+offset_yd = Vector2(-4, 1.5)
+
+[sub_resource type="Resource" id="Resource_2g34i"]
+script = ExtResource("2_lh16x")
+role = &"LB2"
+offset_yd = Vector2(4, 1.5)
+
+[sub_resource type="Resource" id="Resource_w13fb"]
+script = ExtResource("2_lh16x")
+role = &"CB1"
+offset_yd = Vector2(-14, 2)
+
+[sub_resource type="Resource" id="Resource_go276"]
+script = ExtResource("2_lh16x")
+role = &"CB2"
+offset_yd = Vector2(14, 2)
+
+[sub_resource type="Resource" id="Resource_jcdgx"]
+script = ExtResource("2_lh16x")
+role = &"S"
+offset_yd = Vector2(0, 10)
+
+[resource]
+script = ExtResource("1_k81t6")
+display_name = "4-1-2 Pressure"
+side = 1
+slots = Array[ExtResource("2_lh16x")]([SubResource("Resource_ivif8"), SubResource("Resource_yoybr"), SubResource("Resource_q5q35"), SubResource("Resource_2g34i"), SubResource("Resource_w13fb"), SubResource("Resource_go276"), SubResource("Resource_jcdgx")])
