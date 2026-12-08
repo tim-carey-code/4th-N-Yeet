@@ -1,0 +1,46 @@
+[gd_resource type="Resource" script_class="FranchiseTuning" load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://scripts/franchise/franchise_tuning.gd" id="1_tuning"]
+[ext_resource type="Resource" path="res://data/difficulty/difficulty_levels.tres" id="2_levels"]
+
+[resource]
+script = ExtResource("1_tuning")
+league_size = 8
+playoff_teams = 4
+xp_win = 100
+xp_loss = 40
+xp_tie = 40
+xp_per_touchdown = 10
+style_points_per_xp = 100
+xp_per_challenge = 25
+challenges_per_game = 3
+xp_playoff_win = 150
+xp_championship = 300
+level_first_xp = 200
+level_step_xp = 50
+points_per_level = 1
+cheap_rating_max = 85
+cheap_cost = 1
+expensive_cost = 2
+rating_cap = 99
+rating_floor = 40
+potential_headroom_min = 2
+potential_headroom_max = 10
+retirement_age_min = 31
+retirement_age_weights = PackedFloat32Array(1, 2, 5, 6, 5, 2, 1, 1)
+young_age_max = 25
+young_growth_ratings = 3
+young_growth_amount = 1
+decline_age_min = 30
+decline_ratings = 3
+decline_amount = 1
+season_one_d_start = {
+"all_pro": 0.6,
+"legend": 0.8,
+"pro": 0.3,
+"rookie": 0.0
+}
+season_d_span = 0.2
+ramp_games = 9
+opponent_bonus_every_games = 2
+difficulty_levels = ExtResource("2_levels")
