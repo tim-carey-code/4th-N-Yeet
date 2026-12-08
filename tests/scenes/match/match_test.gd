@@ -1,0 +1,191 @@
+# Tests for the match scene (issue #96): scenes/match/match.tscn wires the
+# field, ball, state machine, clock, rules, tackles, AI drivers and Coach AI into
+# a CPU-vs-CPU game. Stepped by hand (auto_run = false) on a test Events bus.
+extends GdUnitTestSuite
+
+const MATCH_SCENE := preload("res://scenes/match/match.tscn")
+const EventsScript := preload("res://scripts/autoload/events.gd")
+const STEP := 1.0 / 60.0
+const Phase := MatchStateMachine.Phase
+
+var _bus: Node
+var _match: Match
+var _spots: Array = []
+var _scores: Array = []
+var _phases: Array = []
+var _rejected: Array = []
+
+
+func before_test() -> void:
+	_spots.clear()
+	_scores.clear()
+	_phases.clear()
+	_rejected.clear()
+	_bus = EventsScript.new()
+	_bus.match_ball_spotted.connect(func(s: float, d: bool) -> void: _spots.append([s, d]))
+	_bus.match_scored.connect(func(t: int, k: int, p: int, a: int, b: int) -> void: _scores.append([t, k, p, a, b]))
+	_bus.match_phase_changed.connect(func(p: int, _prev: int, t: bool) -> void: _phases.append([p, t]))
+	_bus.match_transition_rejected.connect(func(r: StringName, p: int) -> void: _rejected.append([r, p]))
+
+
+func after_test() -> void:
+	if is_instance_valid(_match):
+		remove_child(_match)
+		_match.free()
+	_match = null
+	_bus.free()
+
+
+func _make(quarter_s := 20.0, seed_value := 1) -> Match:
+	_match = MATCH_SCENE.instantiate() as Match
+	_match.events = _bus
+	_match.auto_run = false
+	_match.auto_start = false
+	_match.with_hud = false
+	_match.quarter_length_override_sec = quarter_s
+	_match.seed_value = seed_value
+	add_child(_match)
+	await await_idle_frame()
+	await get_tree().physics_frame
+	return _match
+
+
+## Steps until until() is true or frames run out. Returns true if until() held.
+func _run(frames: int, until: Callable) -> bool:
+	for i in frames:
+		if until.call():
+			return true
+		_match.step(STEP)
+	return until.call()
+
+
+func _phase_is(p: int) -> Callable:
+	return func() -> bool: return _match.get_phase() == p
+
+
+func test_setup_data_is_valid_and_builds_teams_from_it() -> void:
+	var setup := load("res://data/match/capsule_match.tres") as MatchSetup
+	assert_array(Array(setup.validate())).is_empty()
+	await _make()
+	assert_int(_match.rosters.size()).is_equal(2)
+	for team in 2:
+		assert_int((_match.rosters[team] as Array).size()).is_equal(setup.team_config.players_on_field)
+		for body: PlayerController in _match.rosters[team]:
+			assert_object(body.get_catcher()).is_not_null()
+			assert_int(body.get_catcher().team).is_equal(team)
+			assert_bool(body.human_controlled).is_false()
+
+
+func test_bad_setup_is_reported() -> void:
+	var setup := (load("res://data/match/capsule_match.tres") as MatchSetup).duplicate() as MatchSetup
+	setup.max_play_s = 0.0
+	setup.offense_playbook = [] as Array[Play]
+	var errors := setup.validate()
+	assert_bool(errors.size() >= 2).is_true()
+
+
+func test_a_full_cpu_game_plays_to_game_end() -> void:
+	await _make(20.0)
+	var done := []
+	_match.finished.connect(func(a: int, b: int) -> void: done.append([a, b]))
+	assert_bool(_match.start()).is_true()
+	assert_bool(_run(60 * 60 * 20, _phase_is(Phase.GAME_END))).is_true()
+	assert_int(done.size()).is_equal(1)
+	assert_int(done[0][0]).is_equal(_match.rules.get_score(0))
+	assert_int(done[0][1]).is_equal(_match.rules.get_score(1))
+	assert_int(_match.clock.get_quarter()).is_equal(_match.setup.rules.quarters_per_game)
+	# Every whistle was spotted exactly once, and the flow never stalled.
+	var whistles := _phases.filter(func(p: Array) -> bool: return p[0] == Phase.WHISTLE).size()
+	assert_int(_spots.size()).is_equal(whistles)
+	assert_int(_match.plays_run).is_equal(whistles)
+	assert_int(_match.plays_run).is_greater(8)
+	# Both halves were played and the half break went on by itself.
+	assert_bool(_phases.any(func(p: Array) -> bool: return p[0] == Phase.HALF_END)).is_true()
+	print("Full CPU game: %d plays, score %d-%d, scores %s" % [_match.plays_run, done[0][0], done[0][1], str(_scores)])
+
+
+func test_first_play_lines_up_at_the_drive_start_and_snaps() -> void:
+	await _make()
+	_match.start()
+	assert_bool(_run(5, _phase_is(Phase.PRE_SNAP))).is_true()
+	var drive_start := _match.setup.rules.drive_start_yd
+	assert_float(_match.to_team_yd(_match.los_field_yd, _match.offense_team)).is_equal_approx(drive_start, 0.001)
+	assert_object(_match.offense_play).is_not_null()
+	assert_object(_match.defense_play).is_not_null()
+	# The offense driver gave the ball to its QB.
+	assert_int(_match.ball.state).is_equal(Ball.State.HELD)
+	assert_int(_match.ball.holding_team()).is_equal(_match.offense_team)
+	assert_bool(_match.offense_drivers[_match.offense_team].active).is_true()
+	assert_bool(_match.defense_drivers[1 - _match.offense_team].active).is_true()
+	assert_bool(_match.offense_drivers[1 - _match.offense_team].active).is_false()
+	assert_bool(_match.defense_drivers[_match.offense_team].active).is_false()
+	assert_bool(_run(roundi(_match.setup.pre_snap_s / STEP) + 5, _phase_is(Phase.LIVE))).is_true()
+
+
+func test_a_carrier_crossing_the_goal_line_scores_and_the_try_starts_at_the_gdd_spot() -> void:
+	await _make(180.0)
+	_match.start()
+	_run(200, _phase_is(Phase.LIVE))
+	var scorer: PlayerController = _match.rosters[_match.offense_team][0]
+	_match.ball.give_to(scorer)
+	var goal_z := LiveBallPort.yd_to_world(Vector2(0, _match.to_field_yd(
+			_match.setup.arena.field_length_yd + 1.0, _match.offense_team)), _match.setup.arena).z
+	scorer.global_position = Vector3(0, 0, goal_z)
+	_match.step(STEP)
+	assert_int(_match.get_phase()).is_not_equal(Phase.LIVE)
+	assert_bool(_run(5, _phase_is(Phase.PLAY_CALL))).is_true()
+	assert_float(_spots[0][0]).is_greater_equal(_match.setup.arena.field_length_yd)
+	assert_bool(_spots[0][1]).is_false()
+	assert_int(_scores.size()).is_equal(1)
+	# The try: the scoring team lines up at the run or pass try spot.
+	assert_bool(_run(5, _phase_is(Phase.PRE_SNAP))).is_true()
+	assert_bool(_phases.back()[1]).is_true()
+	var from_goal := _match.setup.arena.field_length_yd - _match.to_team_yd(_match.los_field_yd, _match.offense_team)
+	assert_bool(is_equal_approx(from_goal, _match.setup.run_try_spot_yd)
+			or is_equal_approx(from_goal, _match.setup.pass_try_spot_yd)).is_true()
+
+
+func test_incomplete_pass_is_spotted_at_the_line() -> void:
+	await _make(180.0)
+	_match.start()
+	_run(200, _phase_is(Phase.LIVE))
+	var los := _match.to_team_yd(_match.los_field_yd, _match.offense_team)
+	# What Ball does on an incomplete pass: incomplete, then the whistle.
+	_match.ball.state = Ball.State.DEAD
+	_match.ball.holder = null
+	_match.ball.global_position += Vector3(0, 0, 15)
+	_match.ball.incomplete.emit()
+	_bus.match_play_ended.emit()
+	_match.step(STEP)
+	assert_int(_spots.size()).is_equal(1)
+	assert_float(_spots[0][0]).is_equal_approx(los, 0.001)
+	assert_bool(_spots[0][1]).is_false()
+
+
+func test_a_takeaway_is_spotted_for_the_defense() -> void:
+	await _make(180.0)
+	_match.start()
+	_run(200, _phase_is(Phase.LIVE))
+	var defender: PlayerController = _match.rosters[1 - _match.offense_team][0]
+	_match.ball.give_to(defender)
+	_bus.match_play_ended.emit()
+	_match.step(STEP)
+	assert_int(_spots.size()).is_equal(1)
+	assert_bool(_spots[0][1]).is_true()
+	var expected := _match.to_team_yd(LiveBallPort.world_to_yd(defender.global_position, _match.setup.arena).y,
+			_match.offense_team)
+	assert_float(_spots[0][0]).is_equal_approx(expected, 0.01)
+
+
+func test_a_play_that_runs_too_long_is_whistled() -> void:
+	await _make(180.0)
+	_match.start()
+	_run(200, _phase_is(Phase.LIVE))
+	# Freeze every AI so nothing ends the play.
+	for d in _match.offense_drivers + _match.defense_drivers:
+		d.active = false
+	var frames := roundi(_match.setup.max_play_s / STEP) + 5
+	assert_bool(_run(frames, func() -> bool: return _match.get_phase() != Phase.LIVE)).is_true()
+	assert_float(_match._phase_time).is_less(STEP * 2)
+	_match.step(STEP)
+	assert_int(_spots.size()).is_equal(1)
