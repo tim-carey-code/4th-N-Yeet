@@ -10,5 +10,5 @@ time_to_stop_s = 0.4
 turbo_multiplier = 1.2
 turbo_drain_per_s = 0.25
 turbo_walk_refill_per_s = 0.05
-walk_speed_share = 0.5
+walk_speed_share = 0.25
 gravity_mps2 = 9.8
