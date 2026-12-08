@@ -259,6 +259,10 @@ func _build() -> void:
 	add_child(camera)
 	camera.current = true
 	camera.set_physics_process(auto_run)
+	# Stick up is away from the camera, whichever way the offense is facing.
+	for roster: Array in rosters:
+		for body: PlayerController in roster:
+			body.input_camera = camera
 
 	if with_hud:
 		hud = HUD_SCENE.instantiate() as Hud
