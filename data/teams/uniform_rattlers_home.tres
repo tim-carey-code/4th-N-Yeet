@@ -1,0 +1,10 @@
+[gd_resource type="Resource" script_class="UniformColors" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/art/uniform_colors.gd" id="1_uc"]
+
+[resource]
+script = ExtResource("1_uc")
+label = "Rattlers home"
+primary = Color(0.0627, 0.2, 0.1294, 1)
+secondary = Color(0.5608, 0.8, 0.1569, 1)
+trim = Color(0.7216, 0.7608, 0.6667, 1)
