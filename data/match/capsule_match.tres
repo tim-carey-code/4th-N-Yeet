@@ -1,4 +1,4 @@
-[gd_resource type="Resource" script_class="MatchSetup" load_steps=38 format=3]
+[gd_resource type="Resource" script_class="MatchSetup" load_steps=39 format=3]
 
 [ext_resource type="Script" path="res://scenes/match/match_setup.gd" id="1"]
 [ext_resource type="Resource" path="res://data/teams/team_wreckers.tres" id="u_w"]
@@ -11,6 +11,7 @@
 [ext_resource type="Resource" path="res://data/difficulty/offense_ai_default.tres" id="5"]
 [ext_resource type="Resource" path="res://data/difficulty/defense_ai_default.tres" id="6"]
 [ext_resource type="Resource" path="res://data/difficulty/coach_ai_default.tres" id="7"]
+[ext_resource type="Resource" path="res://data/difficulty/difficulty_levels.tres" id="difficulty_levels"]
 [ext_resource type="Resource" path="res://data/plays/offense/four_verts.tres" id="8"]
 [ext_resource type="Resource" path="res://data/plays/offense/hb_screen.tres" id="9"]
 [ext_resource type="Resource" path="res://data/plays/offense/hook_and_lateral.tres" id="10"]
@@ -47,6 +48,7 @@ defense_playbook = Array[ExtResource("play_script")]([ExtResource("14"), ExtReso
 offense_ai = ExtResource("5")
 defense_ai = ExtResource("6")
 coach_ai = ExtResource("7")
+difficulty_levels = ExtResource("difficulty_levels")
 ; Reviewed in #117 (Tim signed off).
 pre_snap_s = 1.0
 ; Reviewed in #117 (Tim signed off).

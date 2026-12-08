@@ -1,0 +1,21 @@
+[gd_resource type="Resource" script_class="DifficultyLevels" load_steps=10 format=3]
+
+[ext_resource type="Script" path="res://scripts/ai/difficulty_levels.gd" id="1_levels"]
+[ext_resource type="Script" path="res://scripts/ai/difficulty_profile.gd" id="9_profile"]
+[ext_resource type="Resource" path="res://data/difficulty/rookie.tres" id="2_rookie"]
+[ext_resource type="Resource" path="res://data/difficulty/pro.tres" id="3_pro"]
+[ext_resource type="Resource" path="res://data/difficulty/all_pro.tres" id="4_all_pro"]
+[ext_resource type="Resource" path="res://data/difficulty/legend.tres" id="5_legend"]
+[ext_resource type="Resource" path="res://data/difficulty/offense_ai_default.tres" id="6_off"]
+[ext_resource type="Resource" path="res://data/difficulty/defense_ai_default.tres" id="7_def"]
+[ext_resource type="Resource" path="res://data/difficulty/coach_ai_default.tres" id="8_coach"]
+
+[resource]
+script = ExtResource("1_levels")
+profiles = Array[ExtResource("9_profile")]([ExtResource("2_rookie"), ExtResource("3_pro"), ExtResource("4_all_pro"), ExtResource("5_legend")])
+default_id = &"pro"
+base_offense = ExtResource("6_off")
+base_defense = ExtResource("7_def")
+base_coach = ExtResource("8_coach")
+season_step = 0.1
+d_max = 1.0
