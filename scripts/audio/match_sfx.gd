@@ -25,6 +25,11 @@ func _ready() -> void:
 
 
 func _exit_tree() -> void:
+	var bus := _bus()
+	if bus.match_phase_changed.is_connected(_on_phase_changed):
+		bus.match_phase_changed.disconnect(_on_phase_changed)
+	if bus.match_scored.is_connected(_on_scored):
+		bus.match_scored.disconnect(_on_scored)
 	_audio().stop_loop(&"crowd_bed")
 
 
@@ -32,7 +37,8 @@ func bind_ball(ball: Ball) -> void:
 	ball.thrown.connect(func(_receiver: BallCatcher, _is_lob: bool) -> void: _cue(&"throw"))
 	ball.thrown_away.connect(func(_landing: Vector3) -> void: _cue(&"throw"))
 	ball.caught.connect(func(_catcher: BallCatcher) -> void: _cue(&"catch"))
-	ball.wall_caught.connect(func(_catcher: BallCatcher) -> void: _cue(&"catch"))
+	# No wall_caught line: a wall catch emits it together with `caught`, so
+	# `caught` alone gives the one catch sound.
 	ball.intercepted.connect(func(_catcher: BallCatcher) -> void: _cue(&"catch"))
 	ball.lateral_caught.connect(func(_catcher: BallCatcher) -> void: _cue(&"catch"))
 
