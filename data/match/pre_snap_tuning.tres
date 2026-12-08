@@ -1,0 +1,20 @@
+[gd_resource type="Resource" script_class="PreSnapTuning" load_steps=11 format=3]
+
+[ext_resource type="Script" path="res://scripts/match/pre_snap_tuning.gd" id="1_pst"]
+[ext_resource type="Script" path="res://scripts/match/play.gd" id="2_play"]
+[ext_resource type="Resource" path="res://data/plays/offense/slant_flat.tres" id="3_sf"]
+[ext_resource type="Resource" path="res://data/plays/offense/inside_zone.tres" id="4_iz"]
+[ext_resource type="Resource" path="res://data/plays/offense/hb_screen.tres" id="5_hbs"]
+[ext_resource type="Resource" path="res://data/plays/offense/four_verts.tres" id="6_fv"]
+[ext_resource type="Resource" path="res://data/plays/defense/cover_1_man.tres" id="7_c1"]
+[ext_resource type="Resource" path="res://data/plays/defense/cover_3.tres" id="8_c3"]
+[ext_resource type="Resource" path="res://data/plays/defense/cover_0_all_out.tres" id="9_c0"]
+[ext_resource type="Resource" path="res://data/plays/defense/prevent.tres" id="10_prev"]
+
+[resource]
+script = ExtResource("1_pst")
+offense_audibles = Array[ExtResource("2_play")]([ExtResource("3_sf"), ExtResource("4_iz"), ExtResource("5_hbs"), ExtResource("6_fv")])
+defense_audibles = Array[ExtResource("2_play")]([ExtResource("7_c1"), ExtResource("8_c3"), ExtResource("9_c0"), ExtResource("10_prev")])
+audible_count = 4
+los_gap_yd = 1.0
+callout_s = 1.5
