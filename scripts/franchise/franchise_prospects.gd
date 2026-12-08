@@ -115,7 +115,7 @@ class Prospect:
 
 	## "" until is_revealed(), then the potential grade (see grade()).
 	func revealed_grade(tuning: FranchiseTuning) -> String:
-		return grade(tuning) if is_revealed(tuning) else ""
+		return FranchiseProspects.grade(potential, tuning) if is_revealed(tuning) else ""
 
 
 	func display_name() -> String:

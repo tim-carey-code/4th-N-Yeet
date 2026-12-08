@@ -52,6 +52,18 @@ func _json(s: FranchiseState) -> String:
 	return JSON.stringify(s.to_dict(), "", true)
 
 
+## Picks the first board prospect whenever it is the user's turn, cutting a
+## bench player first when the roster is at the cap, until the draft is done.
+func _run_draft(s: FranchiseState) -> void:
+	while true:
+		var d := s.active_draft()
+		if d == null or d.is_done() or not d.is_user_turn():
+			return
+		if s.roster.size() >= s.tuning.roster_cap:
+			assert_object(s.cut_player(s.roster.size() - 1)).is_not_null()
+		assert_bool(s.user_draft_pick(d.unpicked()[0].id)).is_true()
+
+
 ## Plays every pending game of the phase (no ties), the championship included.
 func _play_phase(s: FranchiseState) -> void:
 	var n := 0
@@ -63,6 +75,7 @@ func _play_phase(s: FranchiseState) -> void:
 
 func test_a_new_franchise_round_trips_in_every_slot() -> void:
 	var s := _state()
+	_run_draft(s)
 	for slot in 3:
 		assert_int(FranchiseSave.save_state(_service, slot, s)).is_equal(OK)
 		var back := FranchiseSave.load_state(_service, slot, load(TUNING))
@@ -72,6 +85,7 @@ func test_a_new_franchise_round_trips_in_every_slot() -> void:
 
 func test_mid_season_and_mid_playoffs_round_trip_and_carry_on_the_same() -> void:
 	var s := _state()
+	_run_draft(s)
 	_play_phase(s)
 	s.advance()
 	# Half the regular season.
@@ -93,10 +107,11 @@ func test_mid_season_and_mid_playoffs_round_trip_and_carry_on_the_same() -> void
 	var mid_playoffs := FranchiseSave.load_state(_service, 1, load(TUNING))
 	assert_str(_json(mid_playoffs)).is_equal(_json(back))
 	assert_int(mid_playoffs.phase).is_equal(FranchiseState.Phase.PLAYOFFS)
-	# And through the offseason (seeded rolls) into season 2.
+	# And through the offseason (seeded rolls) and the Rookie Draft into season 2.
 	for x in [s, mid_playoffs]:
 		_play_phase(x)
 		x.advance()
+		_run_draft(x)
 		x.advance()
 	assert_str(_json(mid_playoffs)).is_equal(_json(s))
 	assert_int(s.season).is_equal(2)
@@ -113,6 +128,48 @@ func test_a_newer_franchise_save_is_refused() -> void:
 	assert_int(_service.save_slot(0, {FranchiseSave.KEY_VERSION: FranchiseSave.SAVE_VERSION + 1,
 		FranchiseSave.KEY_STATE: s.to_dict()})).is_equal(OK)
 	assert_object(FranchiseSave.load_state(_service, 0, load(TUNING))).is_null()
+
+
+func test_a_draft_round_trips_mid_draft_and_carries_on_the_same() -> void:
+	var s := _state()
+	var d := s.active_draft()
+	assert_object(d).is_not_null()
+	assert_bool(s.user_draft_pick(d.pool[0].id)).is_true()
+	assert_bool(s.scout_prospect(d.pool[0].id)).is_true()
+	assert_int(FranchiseSave.save_state(_service, 0, s)).is_equal(OK)
+	var back := FranchiseSave.load_state(_service, 0, load(TUNING))
+	assert_str(_json(back)).is_equal(_json(s))
+	# Both copies finish the draft and land on the same roster.
+	for x in [s, back]:
+		_run_draft(x)
+		_play_phase(x)
+		x.advance()
+	assert_str(_json(back)).is_equal(_json(s))
+
+
+func test_a_v1_save_migrates_to_v2_and_loads() -> void:
+	var s := _state()
+	_run_draft(s)
+	var v1 := s.to_dict()
+	# Strip everything v2 added, then present the payload as a version 1 save.
+	for key in ["street_draft", "rookie_draft", "recruit_team", "recruit_player"]:
+		v1.erase(key)
+	v1["progress"].erase("scout_points")
+	for p in v1["roster"]:
+		for key in FranchiseSave.V2_PLAYER_DEFAULTS:
+			p.erase(key)
+	assert_int(_service.save_slot(0, {FranchiseSave.KEY_VERSION: 1, FranchiseSave.KEY_STATE: v1})).is_equal(OK)
+	var back := FranchiseSave.load_state(_service, 0, load(TUNING))
+	assert_object(back).is_not_null()
+	assert_int(back.season).is_equal(s.season)
+	assert_int(back.roster.size()).is_equal(s.roster.size())
+	# The new fields land on their defaults: no drafts ever ran, no boosts.
+	assert_object(back.active_draft()).is_null()
+	assert_int(back.progress.scout_points).is_equal(0)
+	for p in back.roster:
+		assert_dict(p.boosts).is_empty()
+		assert_int(p.spent_points).is_equal(0)
+		assert_int(p.height_in).is_equal(72)
 
 
 func test_an_older_save_runs_the_migration_chain() -> void:

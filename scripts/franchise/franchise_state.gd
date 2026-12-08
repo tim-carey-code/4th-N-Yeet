@@ -376,21 +376,6 @@ func _start_season() -> void:
 		g["id"] = games.size()
 		g["week"] = int(g["week"]) + 1
 		games.append(g)
-
-
-func _start_season() -> void:
-	games.clear()
-	seeds.clear()
-	champion = ""
-	phase = Phase.PRESEASON
-	var rng := _rng("preseason")
-	var others := team_ids.filter(func(t: String) -> bool: return t != user_team)
-	games.append(FranchiseSchedule.new_game(0, 0, FranchiseSchedule.PRESEASON, user_team,
-		others[rng.randi_range(0, others.size() - 1)]))
-	for g in FranchiseSchedule.round_robin(team_ids, _rng("schedule").randi()):
-		g["id"] = games.size()
-		g["week"] = int(g["week"]) + 1
-		games.append(g)
 	# Season 1 opens with the Street Draft (GDD 09: it fills the bench before
 	# the preseason game). Seasons 2+ keep last year's sessions as history.
 	if season == 1 and street_draft == null:

@@ -27,7 +27,9 @@ class Session:
 	var user_team: String = ""
 	## Picks per team (Street Draft: the bench spots; Rookie Draft: 2).
 	var rounds: int = 0
-	## Prospects still on the board, in board order.
+	## Prospects on the board, in board order. Every prospect of the pool stays
+	## here (picks reference them by id), so the draft history keeps names,
+	## ratings and scouting state for the result screen.
 	var pool: Array[FranchiseProspects.Prospect] = []
 	## Made picks, in order: { "round", "team", "prospect_id" }.
 	var picks: Array[Dictionary] = []
@@ -78,17 +80,36 @@ class Session:
 		return null
 
 
+	## The prospects not picked yet, in board order.
+	func unpicked() -> Array[FranchiseProspects.Prospect]:
+		var taken: Dictionary = {}
+		for pick in picks:
+			taken[int(pick["prospect_id"])] = true
+		var out: Array[FranchiseProspects.Prospect] = []
+		for p in pool:
+			if not taken.has(p.id):
+				out.append(p)
+		return out
+
+
+	## True when this prospect has already been picked.
+	func is_picked(prospect_id: int) -> bool:
+		for pick in picks:
+			if int(pick["prospect_id"]) == prospect_id:
+				return true
+		return false
+
+
 	## The user takes a board prospect. Only on his turn; the caller owns the
 	## roster (cap room) and what happens to the player afterwards.
 	func user_pick(prospect_id: int) -> bool:
 		if not is_user_turn():
 			return false
 		var p := find_prospect(prospect_id)
-		if p == null:
+		if p == null or is_picked(prospect_id):
 			return false
 		picks.append({"round": picks.size() / maxi(teams.size(), 1),
 			"team": user_team, "prospect_id": prospect_id})
-		pool.erase(p)
 		return true
 
 
@@ -99,23 +120,26 @@ class Session:
 
 
 	## One AI pick when an AI team is on the clock. Returns false on the user's
-	## turn or when done.
+	## turn, when done, or when the board is empty (a session always has at
+	## least one pick per slot: the tuning validates the pool sizes).
 	func ai_pick(tuning: FranchiseTuning) -> bool:
 		if is_done() or is_user_turn():
+			return false
+		var board := unpicked()
+		if board.is_empty():
 			return false
 		var rng := RandomNumberGenerator.new()
 		rng.seed = hash([seed_value, season, kind, "ai_pick", picks.size()])
 		var noise := maxi(tuning.draft_ai_noise, 0)
 		var best: FranchiseProspects.Prospect = null
 		var best_score := -1
-		for p in pool:
+		for p in board:
 			var score: int = p.draft_score() + rng.randi_range(-noise, noise)
 			if best == null or score > best_score:
 				best = p
 				best_score = score
 		picks.append({"round": picks.size() / maxi(teams.size(), 1),
 			"team": current_team(), "prospect_id": best.id})
-		pool.erase(best)
 		return true
 
 
