@@ -67,7 +67,7 @@ signal match_play_resolved(outcome: int, was_try: bool)
 ## example &"ball_snapped"), or &"start_match" for a second start.
 signal match_transition_rejected(request: StringName, phase: int)
 
-# --- Match flow requests (emitted by other systems, heard by MatchStateMachine) ---
+# --- Match flow requests (emitted by other systems, heard by MatchStateMachine and MatchClock) ---
 
 ## Both sides have a play (picked by a human, by the AI, or by the play clock).
 ## Moves PLAY_CALL to PRE_SNAP.
@@ -84,3 +84,23 @@ signal match_play_ended
 ## The rules looked at the whistled play and picked its outcome
 ## (MatchStateMachine.Outcome). Moves WHISTLE back to PLAY_CALL.
 signal match_play_outcome_decided(outcome: int)
+
+## Both sides are done with the break after a quarter or half ended (the
+## scoreboard, halftime screen and so on). Moves QUARTER_END or HALF_END to
+## PLAY_CALL; the next quarter starts there.
+signal match_period_continued
+
+## A team (0 or 1) asks for a timeout. MatchClock decides if it is allowed.
+signal match_timeout_requested(team: int)
+
+# --- Match clocks (emitted by MatchClock, scripts/match/) ---
+
+## A team's timeout was accepted. timeouts_left is what that team has left in
+## this half.
+signal match_timeout_used(team: int, timeouts_left: int)
+
+## The play clock reached 0 during play selection (phase is PLAY_CALL). Whoever
+## owns the play-call screen picks the suggested play for the side that has not
+## picked, then locks the play calls. At 0 on the line MatchClock snaps the ball
+## itself, with match_ball_snapped.
+signal match_play_clock_expired(phase: int)

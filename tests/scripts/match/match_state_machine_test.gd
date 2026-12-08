@@ -200,7 +200,8 @@ func test_full_loop_twice() -> void:
 
 
 func test_every_request_is_rejected_in_every_other_phase() -> void:
-	for phase: int in Phase.values():
+	# The period-end phases are covered in match_clock_test.gd.
+	for phase: int in range(Phase.WHISTLE + 1):
 		for request: StringName in _requests():
 			if _requests()[request][0] == phase:
 				continue
