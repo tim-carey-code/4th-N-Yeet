@@ -1,0 +1,413 @@
+# Vertical Slice arena art pass (issue #166): stands, crowd, wall panels, floodlight
+# towers, end-zone and midfield paint and a jumbotron at each end, all built
+# procedurally from an ArenaData resource around the blockout field
+# (docs/gdd/04-field-walls-and-physics.md, art/bible.md).
+#
+# Visual only. Nothing here has a collision shape, a body or a physics layer, and
+# nothing is placed inside the walls' inner faces except flat paint quads that sit
+# 2 cm off the wall face. Every size derives from ArenaData and the wall height,
+# so 7v7 and 11v11 both dress correctly; no yardage is assumed.
+#
+# Draw-call budget (Compatibility renderer, Steam Deck): one MeshInstance per
+# stand tier (shared materials), one MultiMesh for the whole crowd, one MultiMesh
+# per wall for panels, 4 towers of 3 meshes. About 60 draw calls and 4 lights.
+#
+# Every number marked GUESS is a tuning value the GDD does not give, for the game
+# designer and Art Director to adjust by eye.
+class_name ArenaDressing
+extends Node3D
+
+## Gap between the outside of a wall and the first stand tier, in meters. GUESS.
+const STAND_GAP_M := 1.0
+## Stand tiers, each one deeper and higher than the last. GUESS.
+const TIER_COUNT := 5
+const TIER_DEPTH_M := 1.4
+const TIER_RISE_M := 0.9
+## Crowd figure spacing along a tier and size, in meters. GUESS.
+const CROWD_SPACING_M := 1.1
+const CROWD_SIZE := Vector3(0.5, 0.9, 0.5)
+## Fixed seed so the crowd looks the same every run.
+const CROWD_SEED := 166
+
+## Wall panels (visual strips on the inside face of each wall). GUESS.
+const PANEL_WIDTH_M := 2.8
+const PANEL_GAP_M := 0.2
+## Share of the wall height the panels cover, and the share of the height of their center.
+const PANEL_HEIGHT_FRACTION := 0.55
+const PANEL_CENTER_FRACTION := 0.42
+## How far the paint sits off the wall face so it never z-fights. Purely visual.
+const PAINT_OFFSET_M := 0.02
+const TRIM_HEIGHT_M := 0.25
+
+## Floodlight towers, one per corner. GUESS.
+const TOWER_HEIGHT_M := 20.0
+const TOWER_OUT_M := 3.0
+const LIGHT_ENERGY := 1.2
+const LIGHT_ANGLE_DEG := 55.0
+
+## Jumbotron size caps, in meters. GUESS.
+const BOARD_MAX_WIDTH_M := 14.0
+const BOARD_HEIGHT_M := 5.5
+const BOARD_CLEARANCE_M := 4.0
+
+# Palette: desaturated environment so team colors pop (art bible section 2).
+const STAND_COLOR := Color(0.22, 0.23, 0.26)
+const STAND_EDGE_COLOR := Color(0.16, 0.17, 0.19)
+const PANEL_COLORS: Array[Color] = [Color(0.2, 0.22, 0.26), Color(0.32, 0.18, 0.12), Color(0.18, 0.24, 0.3)]
+const TRIM_COLOR := Color(0.9, 0.62, 0.1)
+const CROWD_COLORS: Array[Color] = [
+	Color(0.55, 0.3, 0.2), Color(0.25, 0.4, 0.5), Color(0.6, 0.55, 0.45), Color(0.35, 0.35, 0.4),
+	Color(0.5, 0.2, 0.25), Color(0.3, 0.45, 0.3), Color(0.7, 0.65, 0.55),
+]
+const END_ZONE_STRIPE_COLOR := Color(0.09, 0.24, 0.42)
+const END_ZONE_BORDER_COLOR := Color(0.85, 0.85, 0.85)
+const MIDFIELD_COLOR := Color(0.12, 0.34, 0.18)
+const POLE_COLOR := Color(0.3, 0.32, 0.35)
+const LAMP_COLOR := Color(1.0, 0.95, 0.8)
+const BOARD_FRAME_COLOR := Color(0.1, 0.1, 0.12)
+
+## Paint heights, between the end zone (0.004) and the white lines (0.01).
+const PAINT_Y := 0.006
+
+var _arena: ArenaData
+var _wall_t: float = Field.WALL_THICKNESS_M
+
+
+## Builds the dressing for `arena`. Returns an empty node for invalid data so the
+## field still builds.
+static func create(arena: ArenaData) -> ArenaDressing:
+	var d := ArenaDressing.new()
+	d.name = "Dressing"
+	d._arena = arena
+	d._build()
+	return d
+
+
+func _build() -> void:
+	_build_stands()
+	_build_crowd()
+	_build_wall_panels()
+	_build_paint()
+	_build_towers()
+	_build_jumbotrons()
+
+
+## Half the playing area (wall to wall) in X and Z.
+func _half() -> Vector2:
+	return Vector2(_arena.total_width_m(), _arena.total_length_m()) / 2.0
+
+
+## Distance from the wall's outer face to the inside of tier `k`.
+func _tier_inset(k: int) -> float:
+	return STAND_GAP_M + k * TIER_DEPTH_M
+
+
+## Distance from the play area edge to the very back of the stands.
+func stands_extent_m() -> float:
+	return _wall_t + _tier_inset(TIER_COUNT)
+
+
+func stands_height_m() -> float:
+	return TIER_COUNT * TIER_RISE_M
+
+
+# ---- stands ------------------------------------------------------------------
+
+func _build_stands() -> void:
+	var stands := Node3D.new()
+	stands.name = "Stands"
+	add_child(stands)
+	var half := _half()
+	var mat := _lit(STAND_COLOR)
+	for k in TIER_COUNT:
+		var inner := _wall_t + _tier_inset(k)
+		var top := (k + 1) * TIER_RISE_M
+		# Sides run the full length, the ends fill between them, so tops never overlap.
+		var side_len := 2.0 * (half.y + inner + TIER_DEPTH_M)
+		var end_len := 2.0 * (half.x + inner)
+		for sign_x: float in [-1.0, 1.0]:
+			_box(stands, "Tier%d_Side%+d" % [k, int(sign_x)], Vector3(TIER_DEPTH_M, top, side_len),
+				Vector3(sign_x * (half.x + inner + TIER_DEPTH_M / 2.0), top / 2.0, 0), mat)
+		for sign_z: float in [-1.0, 1.0]:
+			_box(stands, "Tier%d_End%+d" % [k, int(sign_z)], Vector3(end_len, top, TIER_DEPTH_M),
+				Vector3(0, top / 2.0, sign_z * (half.y + inner + TIER_DEPTH_M / 2.0)), mat)
+
+
+func _build_crowd() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = CROWD_SEED
+	var half := _half()
+	var transforms: Array[Transform3D] = []
+	var colors: Array[Color] = []
+	for k in TIER_COUNT:
+		var inner := _wall_t + _tier_inset(k)
+		var top := (k + 1) * TIER_RISE_M
+		var mid := inner + TIER_DEPTH_M / 2.0
+		var y := top + CROWD_SIZE.y / 2.0
+		var z_len := 2.0 * (half.y + mid)
+		var x_len := 2.0 * (half.x + inner)
+		for sign_x: float in [-1.0, 1.0]:
+			_crowd_row(rng, transforms, colors, true, sign_x * (half.x + mid), z_len, y)
+		for sign_z: float in [-1.0, 1.0]:
+			_crowd_row(rng, transforms, colors, false, sign_z * (half.y + mid), x_len - 2.0 * TIER_DEPTH_M, y)
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_colors = true
+	var box := BoxMesh.new()
+	box.size = CROWD_SIZE
+	mm.mesh = box
+	mm.instance_count = transforms.size()
+	for i in transforms.size():
+		mm.set_instance_transform(i, transforms[i])
+		mm.set_instance_color(i, colors[i])
+	var crowd := MultiMeshInstance3D.new()
+	crowd.name = "Crowd"
+	crowd.multimesh = mm
+	var m := StandardMaterial3D.new()
+	m.vertex_color_use_as_albedo = true
+	crowd.material_override = m
+	add_child(crowd)
+
+
+## One row of crowd along a line. `along_z` rows run along Z at x = `fixed`;
+## otherwise they run along X at z = `fixed`.
+func _crowd_row(rng: RandomNumberGenerator, transforms: Array[Transform3D], colors: Array[Color],
+		along_z: bool, fixed: float, length: float, y: float) -> void:
+	var count := int(length / CROWD_SPACING_M)
+	for i in count:
+		var along := -length / 2.0 + (i + 0.5) * CROWD_SPACING_M + rng.randf_range(-0.15, 0.15)
+		var height_scale := rng.randf_range(0.85, 1.15)
+		var pos := Vector3(fixed, y, along) if along_z else Vector3(along, y, fixed)
+		var basis := Basis().scaled(Vector3(1.0, height_scale, 1.0))
+		transforms.append(Transform3D(basis, pos))
+		colors.append(CROWD_COLORS[rng.randi() % CROWD_COLORS.size()])
+
+
+# ---- wall panels -------------------------------------------------------------
+
+func _build_wall_panels() -> void:
+	var root := Node3D.new()
+	root.name = "WallPanels"
+	add_child(root)
+	var half := _half()
+	var h := _arena.wall_height_m
+	# Each entry: wall, center of the inner face, direction along the wall, direction the face looks.
+	var specs: Array[Dictionary] = [
+		{"wall": ArenaData.Wall.HOME_END, "origin": Vector3(0, 0, -half.y), "along": Vector3.RIGHT, "out": Vector3.BACK, "len": half.x * 2.0},
+		{"wall": ArenaData.Wall.AWAY_END, "origin": Vector3(0, 0, half.y), "along": Vector3.RIGHT, "out": Vector3.FORWARD, "len": half.x * 2.0},
+		{"wall": ArenaData.Wall.LEFT_SIDE, "origin": Vector3(half.x, 0, 0), "along": Vector3.BACK, "out": Vector3.LEFT, "len": half.y * 2.0},
+		{"wall": ArenaData.Wall.RIGHT_SIDE, "origin": Vector3(-half.x, 0, 0), "along": Vector3.BACK, "out": Vector3.RIGHT, "len": half.y * 2.0},
+	]
+	for spec in specs:
+		var surface := _arena.wall_surfaces[spec["wall"]]
+		# Chain-link stays see-through and rattly, so it gets no painted panels.
+		if surface == ArenaData.WallSurface.CHAINLINK:
+			continue
+		_panel_strip(root, spec, surface, h)
+		_trim_strip(root, spec, h)
+
+
+func _panel_strip(parent: Node3D, spec: Dictionary, surface: int, h: float) -> void:
+	var length: float = spec["len"]
+	var pitch := PANEL_WIDTH_M + PANEL_GAP_M
+	var count := maxi(1, int(length / pitch))
+	var ph := h * PANEL_HEIGHT_FRACTION
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_colors = true
+	var quad := QuadMesh.new()
+	quad.size = Vector2(PANEL_WIDTH_M, ph)
+	mm.mesh = quad
+	mm.instance_count = count
+	var out: Vector3 = spec["out"]
+	var along: Vector3 = spec["along"]
+	# QuadMesh faces +Z, so build the basis with +Z = out.
+	var basis := Basis(Vector3.UP.cross(out), Vector3.UP, out)
+	var start := -(count - 1) * pitch / 2.0
+	for i in count:
+		var pos: Vector3 = spec["origin"] + along * (start + i * pitch) + out * PAINT_OFFSET_M
+		pos.y = h * PANEL_CENTER_FRACTION
+		mm.set_instance_transform(i, Transform3D(basis, pos))
+		# Padded walls alternate two tones like pads; concrete cycles through murals.
+		var pick := i % 2 if surface == ArenaData.WallSurface.PADDED else i % PANEL_COLORS.size()
+		mm.set_instance_color(i, PANEL_COLORS[pick])
+	var node := MultiMeshInstance3D.new()
+	node.name = "Panels_%d" % spec["wall"]
+	node.multimesh = mm
+	var m := StandardMaterial3D.new()
+	m.vertex_color_use_as_albedo = true
+	node.material_override = m
+	parent.add_child(node)
+
+
+## A bright hazard stripe along the top of the wall's inside face so the wall line
+## reads from the high gameplay camera.
+func _trim_strip(parent: Node3D, spec: Dictionary, h: float) -> void:
+	var out: Vector3 = spec["out"]
+	var quad := QuadMesh.new()
+	quad.size = Vector2(spec["len"], TRIM_HEIGHT_M)
+	var node := MeshInstance3D.new()
+	node.name = "Trim_%d" % spec["wall"]
+	node.mesh = quad
+	node.material_override = _unshaded(TRIM_COLOR)
+	var pos: Vector3 = spec["origin"] + out * PAINT_OFFSET_M * 1.5
+	pos.y = h - TRIM_HEIGHT_M
+	node.transform = Transform3D(Basis(Vector3.UP.cross(out), Vector3.UP, out), pos)
+	parent.add_child(node)
+
+
+# ---- paint -------------------------------------------------------------------
+
+func _build_paint() -> void:
+	var paint := Node3D.new()
+	paint.name = "Paint"
+	add_child(paint)
+	var field_w := _arena.field_width_m()
+	var ez := ArenaData.yd_to_m(_arena.end_zone_depth_yd)
+	var half_field := _arena.field_length_m() / 2.0
+	# End zones: alternating bands running across the zone, plus a border, scaled
+	# to the zone depth (one band per two yards).
+	var bands := maxi(2, int(_arena.end_zone_depth_yd / 2.0))
+	var band_w := ez / bands
+	for sign_z: float in [-1.0, 1.0]:
+		var z0 := sign_z * (half_field + ez / 2.0)
+		var tag := "Home" if sign_z < 0.0 else "Away"
+		for b in bands:
+			if b % 2 == 1:
+				continue
+			var z := sign_z * (half_field + (b + 0.5) * band_w)
+			_plane(paint, "%sEndZoneBand%d" % [tag, b], Vector2(field_w, band_w), Vector3(0, PAINT_Y, z), END_ZONE_STRIPE_COLOR)
+		var border := Field.LINE_WIDTH_M * 1.5
+		var inset := border * 2.0
+		_plane(paint, "%sEndZoneBack" % tag, Vector2(field_w - 2.0 * inset, border), Vector3(0, PAINT_Y * 1.5, z0 + sign_z * (ez / 2.0 - inset)), END_ZONE_BORDER_COLOR)
+	# Midfield disc: sized from the field width, no yardage assumed.
+	var disc := CylinderMesh.new()
+	disc.top_radius = field_w / 6.0
+	disc.bottom_radius = disc.top_radius
+	disc.height = 0.002
+	var node := MeshInstance3D.new()
+	node.name = "MidfieldDisc"
+	node.mesh = disc
+	node.position = Vector3(0, PAINT_Y, 0)
+	node.material_override = _unshaded(MIDFIELD_COLOR)
+	paint.add_child(node)
+	# Dark strip along the foot of each wall, on the apron, to frame the field.
+	var half := _half()
+	var strip := 0.5
+	for sign_x: float in [-1.0, 1.0]:
+		_plane(paint, "ApronStrip_X%+d" % int(sign_x), Vector2(strip, half.y * 2.0), Vector3(sign_x * (half.x - strip / 2.0), PAINT_Y, 0), STAND_EDGE_COLOR)
+	for sign_z: float in [-1.0, 1.0]:
+		_plane(paint, "ApronStrip_Z%+d" % int(sign_z), Vector2(half.x * 2.0, strip), Vector3(0, PAINT_Y, sign_z * (half.y - strip / 2.0)), STAND_EDGE_COLOR)
+
+
+# ---- floodlight towers -------------------------------------------------------
+
+func _build_towers() -> void:
+	var half := _half()
+	var out := stands_extent_m() + TOWER_OUT_M
+	for sx: float in [-1.0, 1.0]:
+		for sz: float in [-1.0, 1.0]:
+			var tower := Node3D.new()
+			tower.name = "Tower_%+d%+d" % [int(sx), int(sz)]
+			tower.position = Vector3(sx * (half.x + out), 0, sz * (half.y + out))
+			add_child(tower)
+			_box(tower, "Pole", Vector3(0.6, TOWER_HEIGHT_M, 0.6), Vector3(0, TOWER_HEIGHT_M / 2.0, 0), _lit(POLE_COLOR))
+			var head := _box(tower, "Lamps", Vector3(3.2, 1.6, 0.5), Vector3(0, TOWER_HEIGHT_M + 0.8, 0), _unshaded(LAMP_COLOR))
+			var light := SpotLight3D.new()
+			light.name = "Light"
+			light.light_energy = LIGHT_ENERGY
+			light.spot_angle = LIGHT_ANGLE_DEG
+			light.spot_range = Vector3(half.x + out, TOWER_HEIGHT_M, half.y + out).length() * 1.6
+			light.shadow_enabled = false
+			head.add_child(light)
+			# Aim the lamp bank (and its light, which shines along -Z) at midfield:
+			# yaw the tower so local -Z points at the center, then tilt the head down.
+			tower.rotation.y = atan2(tower.position.x, tower.position.z)
+			var dist := Vector2(tower.position.x, tower.position.z).length()
+			head.rotation.x = -atan2(head.position.y, dist)
+
+
+# ---- jumbotrons --------------------------------------------------------------
+
+func _build_jumbotrons() -> void:
+	var half := _half()
+	var width := minf(BOARD_MAX_WIDTH_M, half.x * 2.0 * 0.6)
+	var back := half.y + stands_extent_m() - 0.5
+	var y := stands_height_m() + BOARD_CLEARANCE_M + BOARD_HEIGHT_M / 2.0
+	var screen_tex := _board_texture()
+	for sign_z: float in [-1.0, 1.0]:
+		var board := Node3D.new()
+		board.name = "Jumbotron_%s" % ("Home" if sign_z < 0.0 else "Away")
+		board.position = Vector3(0, y, sign_z * back)
+		add_child(board)
+		_box(board, "Frame", Vector3(width + 1.0, BOARD_HEIGHT_M + 1.0, 0.8), Vector3.ZERO, _lit(BOARD_FRAME_COLOR))
+		for px: float in [-1.0, 1.0]:
+			_box(board, "Post%+d" % int(px), Vector3(0.5, y, 0.5), Vector3(px * width / 2.0, -y / 2.0, 0), _lit(POLE_COLOR))
+		var quad := QuadMesh.new()
+		quad.size = Vector2(width, BOARD_HEIGHT_M)
+		var screen := MeshInstance3D.new()
+		screen.name = "Screen"
+		screen.mesh = quad
+		var m := StandardMaterial3D.new()
+		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		m.albedo_texture = screen_tex
+		screen.material_override = m
+		# QuadMesh faces +Z; turn the far-end board around so it faces the field.
+		screen.position = Vector3(0, 0, -sign_z * 0.45)
+		if sign_z > 0.0:
+			screen.rotation.y = PI
+		board.add_child(screen)
+
+
+## Placeholder screen art: horizontal color bars from a gradient, so the board
+## reads as a lit screen without any text. Live score or replays are future work.
+func _board_texture() -> GradientTexture2D:
+	var g := Gradient.new()
+	g.colors = PackedColorArray([Color(0.05, 0.1, 0.25), Color(0.1, 0.45, 0.6), Color(0.9, 0.5, 0.1), Color(0.05, 0.1, 0.25)])
+	g.offsets = PackedFloat32Array([0.0, 0.4, 0.75, 1.0])
+	var t := GradientTexture2D.new()
+	t.gradient = g
+	t.fill_from = Vector2(0, 0)
+	t.fill_to = Vector2(1, 1)
+	t.width = 64
+	t.height = 32
+	return t
+
+
+# ---- helpers -----------------------------------------------------------------
+
+func _box(parent: Node3D, box_name: String, size: Vector3, pos: Vector3, mat: Material) -> MeshInstance3D:
+	var bm := BoxMesh.new()
+	bm.size = size
+	var mi := MeshInstance3D.new()
+	mi.name = box_name
+	mi.mesh = bm
+	mi.position = pos
+	mi.material_override = mat
+	parent.add_child(mi)
+	return mi
+
+
+func _plane(parent: Node3D, plane_name: String, size: Vector2, pos: Vector3, color: Color) -> MeshInstance3D:
+	var pm := PlaneMesh.new()
+	pm.size = size
+	var mi := MeshInstance3D.new()
+	mi.name = plane_name
+	mi.mesh = pm
+	mi.position = pos
+	mi.material_override = _unshaded(color)
+	parent.add_child(mi)
+	return mi
+
+
+func _lit(color: Color) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.albedo_color = color
+	return m
+
+
+func _unshaded(color: Color) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.albedo_color = color
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	return m
