@@ -94,6 +94,16 @@ func _notification(what: int) -> void:
 		_refresh_texts()
 
 
+## Flip shortcut. flip_play is registered at runtime by InputService from
+## data/input/default_bindings.tres (not project.godot).
+func _unhandled_input(event: InputEvent) -> void:
+	if not visible:
+		return
+	if InputMap.has_action(&"flip_play") and event.is_action_pressed(&"flip_play"):
+		toggle_flip()
+		get_viewport().set_input_as_handled()
+
+
 ## Configures the event bus, playbook, and optional initial situation.
 func setup(p_events: EventsBus, p_playbook: Array[Play] = [], p_situation: CoachSituation = null) -> void:
 	events = p_events

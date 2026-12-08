@@ -275,3 +275,19 @@ func test_clock_expiry_in_other_phase_while_visible_does_not_pick() -> void:
 	_bus.match_play_clock_expired.emit(Phase.PRE_SNAP)
 	assert_array(seen).is_empty()
 	assert_bool(_picker.visible).is_true()
+
+
+func test_flip_play_action_toggles_flip_only_while_visible() -> void:
+	var added := not InputMap.has_action(&"flip_play")
+	if added:
+		InputMap.add_action(&"flip_play")
+	var ev := InputEventAction.new()
+	ev.action = &"flip_play"
+	ev.pressed = true
+	_picker._unhandled_input(ev)
+	assert_bool(_picker.is_flipped).is_false()
+	_picker.open(_load_plays(OFFENSE_DIR))
+	_picker._unhandled_input(ev)
+	assert_bool(_picker.is_flipped).is_true()
+	if added:
+		InputMap.erase_action(&"flip_play")
