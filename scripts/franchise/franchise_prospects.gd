@@ -13,20 +13,20 @@ extends RefCounted
 ## Fictional name pools (docs/decisions/0006: all-male rosters). 40 x 44
 ## combinations, so a 30-prospect pool can retry the odd duplicate.
 const FIRST_NAMES: PackedStringArray = [
-	"ace", "bam", "cash", "dax", "deon", "eli", "ferg", "gage", "hank", "ivo",
-	"jax", "kade", "leon", "mace", "nico", "omar", "pax", "quill", "rocco",
-	"satch", "taj", "uno", "vince", "wally", "xan", "yuri", "zeke", "boris",
-	"carl", "denny", "emil", "franco", "gus", "hugo", "ivan", "jonas", "kip",
-	"lamar", "milo", "norbert",
+	"Ace", "Bam", "Cash", "Dax", "Deon", "Eli", "Ferg", "Gage", "Hank", "Ivo",
+	"Jax", "Kade", "Leon", "Mace", "Nico", "Omar", "Pax", "Quill", "Rocco",
+	"Satch", "Taj", "Uno", "Vince", "Wally", "Xan", "Yuri", "Zeke", "Boris",
+	"Carl", "Denny", "Emil", "Franco", "Gus", "Hugo", "Ivan", "Jonas", "Kip",
+	"Lamar", "Milo", "Norbert",
 ]
 const LAST_NAMES: PackedStringArray = [
-	"barker", "calloway", "dornan", "ellery", "fontaine", "grimaldi",
-	"hastings", "iverson", "jansen", "kowalski", "lindqvist", "mercer",
-	"novak", "okafor", "petrov", "quintana", "ruiz", "salazar", "tanaka",
-	"ueda", "volkov", "whitlock", "yarrow", "zamora", "ashford", "brixton",
-	"easton", "fenwick", "garland", "hobbes", "ingram", "jessup", "kestrel",
-	"larkin", "muldoon", "nakamura", "overton", "pruitt", "quimby",
-	"rasmussen", "sloane", "thibault", "underwood", "winslow",
+	"Barker", "Calloway", "Dornan", "Ellery", "Fontaine", "Grimaldi",
+	"Hastings", "Iverson", "Jansen", "Kowalski", "Lindqvist", "Mercer",
+	"Novak", "Okafor", "Petrov", "Quintana", "Ruiz", "Salazar", "Tanaka",
+	"Ueda", "Volkov", "Whitlock", "Yarrow", "Zamora", "Ashford", "Brixton",
+	"Easton", "Fenwick", "Garland", "Hobbes", "Ingram", "Jessup", "Kestrel",
+	"Larkin", "Muldoon", "Nakamura", "Overton", "Pruitt", "Quimby",
+	"Rasmussen", "Sloane", "Thibault", "Underwood", "Winslow",
 ]
 
 ## The ratings an archetype is built around; each prospect rolls these up by
@@ -70,7 +70,7 @@ class Prospect:
 	var scouted_points: int = 0
 
 
-	## Ratings rolled up by his archetype's key ratings, clamped at the cap.
+	## The best of his true ratings (the floor for his potential).
 	func _best_rating() -> int:
 		var best := 0
 		for r in ratings:
