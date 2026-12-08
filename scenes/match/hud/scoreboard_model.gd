@@ -18,6 +18,12 @@ var down := 1
 var spot_yd := 0.0
 var line_to_gain_yd := 0.0
 var has_downs := false
+## Overtime is being played (the rules, #123): the board says OT.
+var overtime := false
+## No game clock: "First to X" and overtime (MatchRules.is_untimed()).
+var untimed := false
+## The target of a "First to X" game; 0 in a timed game.
+var first_to_points := 0
 
 
 func set_scores(score_0: int, score_1: int) -> void:
@@ -57,3 +63,13 @@ func set_clocks(p_quarter: int, p_game_sec: float, p_play_sec: float) -> void:
 ## Whole seconds as shown (rounded up, like HudFormat).
 static func _whole(sec: float) -> int:
 	return ceili(maxf(sec, 0.0) - 0.0001)
+
+
+## Game length mode from the rules (#140). Signals only when something changed.
+func set_game_mode(p_overtime: bool, p_untimed: bool, p_first_to_points: int) -> void:
+	if overtime == p_overtime and untimed == p_untimed and first_to_points == p_first_to_points:
+		return
+	overtime = p_overtime
+	untimed = p_untimed
+	first_to_points = p_first_to_points
+	changed.emit()

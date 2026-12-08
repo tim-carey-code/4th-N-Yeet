@@ -21,6 +21,8 @@ const EventsBus := preload("res://scripts/autoload/events.gd")
 var events: EventsBus = null
 ## The match clocks to read each frame. Null leaves the clock values alone.
 var clock: MatchClock = null
+## The rules, for overtime and "First to X" (#140). Null means a timed game.
+var rules: MatchRules = null
 var model := ScoreboardModel.new()
 
 var _phase: int = MatchStateMachine.Phase.NONE
@@ -77,6 +79,9 @@ func poll_clock() -> void:
 		model.quarters_per_game = clock.rules.quarters_per_game
 	for team in 2:
 		model.set_timeouts(team, clock.get_timeouts_left(team))
+	if rules != null and is_instance_valid(rules):
+		var first_to := rules.first_to_points if rules.game_length == RulesConfig.GameLength.FIRST_TO else 0
+		model.set_game_mode(rules.is_overtime(), rules.is_untimed(), first_to)
 	model.set_clocks(clock.get_quarter(), clock.get_game_clock_sec(), clock.get_play_clock_sec())
 
 
@@ -109,7 +114,8 @@ func refresh() -> void:
 		return
 	var home := tr(&"HUD_HOME")
 	var away := tr(&"HUD_AWAY")
-	var quarter := HudFormat.quarter_text(model.quarter, model.quarters_per_game)
+	var quarter := HudFormat.period_text(model.quarter, model.quarters_per_game, model.overtime,
+		model.first_to_points)
 	var game_clock := HudFormat.clock_text(model.game_clock_sec)
 	_put(&"home_name", home)
 	_put(&"home_score", str(model.scores[0]))
@@ -136,7 +142,9 @@ func refresh() -> void:
 		{"spot": HudFormat.spot_text(model.spot_yd, arena.field_length_yd)}) if downs_known else "")
 	get_label(&"down_distance").visible = downs_known or _is_try
 	get_label(&"ball_on").visible = downs_known
-	_put(&"bug", tr(&"HUD_SCORE_BUG_FMT").format({"home": home, "home_score": model.scores[0],
+	# No game clock in "First to X" and overtime: hide it and use the bug without it.
+	get_label(&"game_clock").visible = not model.untimed
+	_put(&"bug", tr(&"HUD_SCORE_BUG_NO_CLOCK_FMT" if model.untimed else &"HUD_SCORE_BUG_FMT").format({"home": home, "home_score": model.scores[0],
 		"away": away, "away_score": model.scores[1], "quarter": quarter, "clock": game_clock}))
 	_board.visible = _phase != MatchStateMachine.Phase.NONE and _phase != MatchStateMachine.Phase.LIVE
 	_bug.visible = _phase == MatchStateMachine.Phase.LIVE
