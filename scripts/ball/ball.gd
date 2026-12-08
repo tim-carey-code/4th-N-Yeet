@@ -55,6 +55,9 @@ signal fumbled
 ## Like `intercepted`, possession is left to the rules (#22).
 signal recovered(catcher: BallCatcher, by_defense: bool)
 
+## The QB threw the ball away (#112). It lands, then `incomplete` fires.
+signal thrown_away(landing: Vector3)
+
 enum State { DEAD, HELD, IN_FLIGHT, LATERAL, LOOSE }
 
 const EventsBus := preload("res://scripts/autoload/events.gd")
@@ -84,12 +87,16 @@ var human_team: int = -1
 var forward_passes_disabled := false
 ## The InputService player slot whose device throws; -1 takes any device.
 var input_player_slot: int = -1
+## The field, for the throw-away (nearest wall). Null: the throw-away just
+## grounds the ball where the QB stands.
+var arena: ArenaData = null
 
 var state: State = State.DEAD
 ## Who has the ball while HELD.
 var holder: Node3D = null
 
 var _live := false
+var _throwing_away := false
 var _forward_pass_thrown := false
 var _from := Vector3.ZERO
 var _velocity := Vector3.ZERO
@@ -227,6 +234,59 @@ func throw_to_slot(slot: int, is_lob: bool) -> bool:
 	return true
 
 
+## True while the local human QB can throw the ball away.
+func accepts_throw_away_input() -> bool:
+	return human_team >= 0 and team == human_team and can_throw()
+
+
+## The QB throws the ball out of play toward the nearest wall (a lob that uses
+## up the forward pass, #112). When it lands nobody can catch it: the play is
+## dead as an incomplete pass, so no turnover and the down counts. Returns
+## false, and changes nothing, if the QB cannot throw now.
+func throw_away() -> bool:
+	if not can_throw():
+		return false
+	var from := holder.global_position + Vector3.UP * tuning.release_height_m
+	var landing := throw_away_landing(holder.global_position)
+	var solution := PassSolver.throw_to(from, landing, Vector3.ZERO, pass_tuning, true)
+	_forward_pass_thrown = true
+	if not solution.valid:
+		# Out of reach of any arc: ground it at his feet.
+		landing = holder.global_position
+		holder = null
+		global_position = landing
+		_settle_thrown_away(landing)
+		return true
+	_throwing_away = true
+	_start_flight(from, solution.velocity, pass_tuning.ball_gravity(), solution.flight_time)
+	state = State.IN_FLIGHT
+	return true
+
+
+## Where a throw-away from here comes down: on the ground, on the nearest wall
+## (sideline or end) less pass_tuning.throw_away_inset_m. Straight down at the
+## QB's feet when there is no arena.
+func throw_away_landing(from: Vector3) -> Vector3:
+	if arena == null:
+		return Vector3(from.x, 0.0, from.z)
+	var half_w := arena.total_width_m() / 2.0
+	var half_l := arena.total_length_m() / 2.0
+	var inset := pass_tuning.throw_away_inset_m
+	var to_side := half_w - absf(from.x)
+	var to_end := half_l - absf(from.z)
+	if to_side <= to_end:
+		return Vector3(signf(from.x if from.x != 0.0 else 1.0) * (half_w - inset), 0.0, from.z)
+	return Vector3(from.x, 0.0, signf(from.z if from.z != 0.0 else float(attack_dir)) * (half_l - inset))
+
+
+func _settle_thrown_away(landing: Vector3) -> void:
+	_throwing_away = false
+	state = State.DEAD
+	thrown_away.emit(landing)
+	incomplete.emit()
+	_bus().match_play_ended.emit()
+
+
 ## Moves the ball on by delta seconds. Called every physics frame; tests call it
 ## directly to step a flight without waiting.
 func advance(delta: float) -> void:
@@ -285,6 +345,14 @@ func _unhandled_input(event: InputEvent) -> void:
 		if lateral():
 			get_viewport().set_input_as_handled()
 			return
+	# The throw-away shares its button with nothing, but follows the same slot rule.
+	var away := InputService.action_name(maxi(input_player_slot, 0), &"throw_away")
+	if InputMap.has_action(away) and event.is_action_pressed(away, false) \
+			and accepts_throw_away_input() \
+			and (input_player_slot < 0 or InputService.is_event_for_slot(event, input_player_slot)):
+		if throw_away():
+			get_viewport().set_input_as_handled()
+			return
 	if not accepts_pass_input():
 		_press_slot = -1
 		return
@@ -312,6 +380,9 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _arrive() -> void:
+	if _throwing_away:
+		_settle_thrown_away(global_position)
+		return
 	var catchers := get_tree().get_nodes_in_group(BallCatcher.GROUP) if is_inside_tree() else []
 	_settle(CatchResolver.resolve(global_position, team, catchers, tuning, rng))
 
