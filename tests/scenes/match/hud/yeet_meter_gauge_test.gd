@@ -43,6 +43,7 @@ func test_a_full_meter_says_which_button_to_press() -> void:
 func test_an_active_cash_in_says_yeet() -> void:
 	_bus.yeet_meter_changed.emit(0, 0.0, true)
 	assert_str(_gauge.get_status(0)).is_equal("YEET!")
+	assert_float(_gauge.get_bar(0).value).is_equal(100.0)
 
 
 func test_colors_tell_charging_ready_and_active_apart() -> void:

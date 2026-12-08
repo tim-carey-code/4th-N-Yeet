@@ -91,6 +91,8 @@ func refresh() -> void:
 		var status := "%d%%" % roundi(fill * 100.0)
 		var color := tuning.yeet_charge_color
 		if _active[team]:
+			# The meter was spent on the cash-in: show the bar lit while it lasts.
+			bar.value = 100.0
 			status = tr(&"HUD_YEET_ACTIVE")
 			color = tuning.yeet_active_color
 		elif full:
@@ -173,7 +175,7 @@ func apply_sizes(screen_height: float) -> void:
 			var l := row[key] as Label
 			l.add_theme_font_size_override(&"font_size", maxi(1, roundi(tuning.yeet_font_size * k)))
 			l.add_theme_constant_override(&"outline_size", roundi(tuning.text_outline_px * k))
-		(row["name"] as Label).custom_minimum_size.x = 90.0 * k
+		(row["name"] as Label).custom_minimum_size.x = 120.0 * k
 		(row["status"] as Label).custom_minimum_size.x = 110.0 * k
 		(row["bar"] as ProgressBar).custom_minimum_size = Vector2(tuning.yeet_bar_size_px) * k
 	_panel.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT, Control.PRESET_MODE_MINSIZE)
