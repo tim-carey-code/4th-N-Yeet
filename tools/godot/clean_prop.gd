@@ -4,13 +4,19 @@ extends SceneTree
 ## Run from the repo root, headless:
 ##   godot --headless --path . -s res://tools/godot/clean_prop.gd -- \
 ##       --input /abs/raw.glb --output /abs/clean.glb \
-##       [--target-tris 7800] [--length 0.28] [--texture-size 1024]
+##       [--target-tris 7800] [--length 0.28] [--texture-size 1024] \
+##       [--orient flight|upright] [--yaw-deg 0] [--name Football]
 ##
 ## What it does: loads the first mesh of the file, simplifies it with Godot's
 ## built-in LOD generator (meshoptimizer, keeps UV seams), turns the longest axis
 ## onto -Z (the ball's flight axis in Godot), scales that axis to --length metres,
 ## centres the model on its origin, shrinks every texture to --texture-size and
-## writes a .glb with one single-sided material. Raw downloads stay outside the
+## writes a .glb with one single-sided material.
+##
+## --orient upright (issue #217) is for props that stand on the ground, like the
+## floodlight tower: the model keeps +Y up, is turned --yaw-deg degrees about Y,
+## its height is scaled to --length metres and its origin sits at the centre of
+## its base (y = 0). Raw downloads stay outside the
 ## repo; only the output goes in assets/.
 ##
 ## Meshy textures are cut into many small UV islands. Below about 7.8k
@@ -23,6 +29,9 @@ var _args := {
 	"target-tris": "7800",
 	"length": "0.28",
 	"texture-size": "1024",
+	"orient": "flight",
+	"yaw-deg": "0",
+	"name": "Football",
 }
 
 
@@ -70,20 +79,30 @@ func _run() -> int:
 			indices = lod_idx
 	arrays = _compact(arrays, indices)
 
-	# Orient and scale: longest axis onto -Z, scaled to --length, centred.
+	# Orient and scale.
 	var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
 	var aabb := AABB(verts[0], Vector3.ZERO)
 	for v in verts:
 		aabb = aabb.expand(v)
 	var basis := Basis.IDENTITY
-	var long_axis := aabb.get_longest_axis_index()
-	if long_axis == Vector3.AXIS_X:
-		basis = Basis(Vector3.UP, PI / 2.0)  # X -> -Z
-	elif long_axis == Vector3.AXIS_Y:
-		basis = Basis(Vector3.RIGHT, -PI / 2.0)  # Y -> -Z
-	var scale := float(_args.length) / aabb.get_longest_axis_size()
-	var xf := Transform3D(basis.scaled(Vector3.ONE * scale), Vector3.ZERO) \
-		* Transform3D(Basis.IDENTITY, -aabb.get_center())
+	var xf: Transform3D
+	if _args.orient == "upright":
+		# Keep +Y up, scale the height to --length, origin at the base centre.
+		basis = Basis(Vector3.UP, deg_to_rad(float(_args["yaw-deg"])))
+		var up_scale := float(_args.length) / aabb.size.y
+		var base := Vector3(aabb.get_center().x, aabb.position.y, aabb.get_center().z)
+		xf = Transform3D(basis.scaled(Vector3.ONE * up_scale), Vector3.ZERO) \
+			* Transform3D(Basis.IDENTITY, -base)
+	else:
+		# Longest axis onto -Z, scaled to --length, centred.
+		var long_axis := aabb.get_longest_axis_index()
+		if long_axis == Vector3.AXIS_X:
+			basis = Basis(Vector3.UP, PI / 2.0)  # X -> -Z
+		elif long_axis == Vector3.AXIS_Y:
+			basis = Basis(Vector3.RIGHT, -PI / 2.0)  # Y -> -Z
+		var scale := float(_args.length) / aabb.get_longest_axis_size()
+		xf = Transform3D(basis.scaled(Vector3.ONE * scale), Vector3.ZERO) \
+			* Transform3D(Basis.IDENTITY, -aabb.get_center())
 	var normals: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
 	for k in verts.size():
 		verts[k] = xf * verts[k]
@@ -101,9 +120,9 @@ func _run() -> int:
 		(arrays[Mesh.ARRAY_INDEX] as PackedInt32Array).size() / 3, verts.size(), out_aabb.size])
 
 	var root := Node3D.new()
-	root.name = "Football"
+	root.name = _args.name
 	var mi := MeshInstance3D.new()
-	mi.name = "Football"
+	mi.name = _args.name
 	mi.mesh = mesh
 	root.add_child(mi)
 	mi.owner = root

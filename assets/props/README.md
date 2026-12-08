@@ -15,3 +15,5 @@ godot --headless --path . --import
 ```
 
 The re-import writes the `football__*.png` textures next to the `.glb`. Check a close-up after changing `--target-tris`: below about 7.8k triangles, lace pixels smear onto the leather.
+
+`clean_prop.gd` also has `--orient upright` for props that stand on the ground, and `--name` for the node name. For Meshy models with too many UV seams to simplify (the floodlight tower), run `tools/art/rebake_prop.py` first. See `assets/arenas/README.md`.

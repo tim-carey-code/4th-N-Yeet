@@ -10,7 +10,8 @@
 #
 # Draw-call budget (Compatibility renderer, Steam Deck): one MeshInstance per
 # stand tier (shared materials), one MultiMesh for the whole crowd, one MultiMesh
-# per wall for panels, 4 towers of 3 meshes. About 60 draw calls and 4 lights.
+# per wall for panels, 4 floodlight tower meshes (one draw each, 4,950 triangles,
+# issue #217). About 55 draw calls and 4 lights.
 #
 # Every number marked GUESS is a tuning value the GDD does not give, for the game
 # designer and Art Director to adjust by eye.
@@ -40,7 +41,14 @@ const PAINT_OFFSET_M := 0.02
 const TRIM_HEIGHT_M := 0.25
 
 ## Floodlight towers, one per corner. GUESS.
+## The tower model (issue #217): base at its origin, lamps facing -Z, already
+## TOWER_HEIGHT_M tall (tools/art/rebake_prop.py + tools/godot/clean_prop.gd).
+const TOWER_SCENE: PackedScene = preload("res://assets/arenas/floodlight_tower.glb")
 const TOWER_HEIGHT_M := 20.0
+## Centre of the model's six-lamp bank, measured from the mesh, and how far in
+## front of the tower's centre line the spotlight sits.
+const LAMP_BANK_Y_M := 18.4
+const LAMP_FRONT_M := 2.2
 const TOWER_OUT_M := 3.0
 const LIGHT_ENERGY := 1.2
 const LIGHT_ANGLE_DEG := 55.0
@@ -63,7 +71,6 @@ const END_ZONE_STRIPE_COLOR := Color(0.09, 0.24, 0.42)
 const END_ZONE_BORDER_COLOR := Color(0.85, 0.85, 0.85)
 const MIDFIELD_COLOR := Color(0.12, 0.34, 0.18)
 const POLE_COLOR := Color(0.3, 0.32, 0.35)
-const LAMP_COLOR := Color(1.0, 0.95, 0.8)
 const BOARD_FRAME_COLOR := Color(0.1, 0.1, 0.12)
 
 ## Paint heights, between the end zone (0.004) and the white lines (0.01).
@@ -311,8 +318,14 @@ func _build_towers() -> void:
 			tower.name = "Tower_%+d%+d" % [int(sx), int(sz)]
 			tower.position = Vector3(sx * (half.x + out), 0, sz * (half.y + out))
 			add_child(tower)
-			_box(tower, "Pole", Vector3(0.6, TOWER_HEIGHT_M, 0.6), Vector3(0, TOWER_HEIGHT_M / 2.0, 0), _lit(POLE_COLOR))
-			var head := _box(tower, "Lamps", Vector3(3.2, 1.6, 0.5), Vector3(0, TOWER_HEIGHT_M + 0.8, 0), _unshaded(LAMP_COLOR))
+			var model := TOWER_SCENE.instantiate() as Node3D
+			model.name = "Model"
+			tower.add_child(model)
+			# Empty node at the lamp bank that aims the light; local -Z is the beam.
+			var head := Node3D.new()
+			head.name = "Head"
+			head.position = Vector3(0, LAMP_BANK_Y_M, -LAMP_FRONT_M)
+			tower.add_child(head)
 			var light := SpotLight3D.new()
 			light.name = "Light"
 			light.light_energy = LIGHT_ENERGY
@@ -321,10 +334,10 @@ func _build_towers() -> void:
 			light.shadow_enabled = false
 			head.add_child(light)
 			# Aim the lamp bank (and its light, which shines along -Z) at midfield:
-			# yaw the tower so local -Z points at the center, then tilt the head down.
+			# yaw the tower so local -Z points at the center, then tilt the light down.
 			tower.rotation.y = atan2(tower.position.x, tower.position.z)
 			var dist := Vector2(tower.position.x, tower.position.z).length()
-			head.rotation.x = -atan2(head.position.y, dist)
+			head.rotation.x = -atan2(head.position.y, dist - LAMP_FRONT_M)
 
 
 # ---- jumbotrons --------------------------------------------------------------
