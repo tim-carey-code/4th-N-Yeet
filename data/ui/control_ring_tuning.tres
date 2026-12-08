@@ -1,0 +1,11 @@
+[gd_resource type="Resource" script_class="ControlRingTuning" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/ui/control_ring_tuning.gd" id="1_ring"]
+
+[resource]
+script = ExtResource("1_ring")
+inner_radius_m = 0.45
+thickness_m = 0.12
+height_m = 0.03
+segments = 48
+colors = PackedColorArray(1, 1, 1, 1, 0.941, 0.894, 0.259, 1, 0.337, 0.706, 0.914, 1, 0.8, 0.475, 0.655, 1)

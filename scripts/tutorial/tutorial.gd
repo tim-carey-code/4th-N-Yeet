@@ -194,6 +194,7 @@ func spawn_body(team: int, pos: Vector3, human := false) -> PlayerController:
 	body.set_physics_process(auto_run)
 	var kits := setup.uniforms()
 	_paint(body, kits[team] if team < kits.size() else null)
+	ControlRing.attach(body)
 	return body
 
 

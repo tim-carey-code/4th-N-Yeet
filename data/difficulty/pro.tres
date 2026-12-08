@@ -12,3 +12,6 @@ pursuit_angle_quality = 0.7
 qb_read_accuracy = 0.75
 tendency_window = 5
 audible_enabled = false
+opponent_rating_bonus = 0
+move_usage = 1
+comeback_assist = 1

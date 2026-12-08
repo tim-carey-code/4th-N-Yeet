@@ -384,3 +384,14 @@ func test_tutorial_players_wear_their_teams_uniform() -> void:
 		assert_int(body.find_children("Gear_*", "MeshInstance3D", true, false).size()).is_equal(3)
 		var jersey := (body.find_child("BodyMesh", true, false) as MeshInstance3D).material_override as ShaderMaterial
 		assert_object(jersey.get_shader_parameter("primary_color")).is_equal(kits[team].primary)
+
+
+func test_the_human_body_gets_a_control_ring_and_the_ai_does_not() -> void:
+	var human := _tutorial.spawn_body(0, Vector3(0, 0, 5), true)
+	var cpu := _tutorial.spawn_body(1, Vector3(3, 0, 5), false)
+	var human_ring := human.get_node("ControlRing") as ControlRing
+	var cpu_ring := cpu.get_node("ControlRing") as ControlRing
+	human_ring.refresh()
+	cpu_ring.refresh()
+	assert_bool(human_ring.visible).is_true()
+	assert_bool(cpu_ring.visible).is_false()
