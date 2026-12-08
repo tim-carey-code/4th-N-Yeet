@@ -369,6 +369,55 @@ func test_stick_up_points_away_from_the_camera_when_team_1_has_the_ball() -> voi
 	assert_float(up.z).is_less(-0.9)
 
 
+## Steps a human-team-1 match to a PRE_SNAP where team 1 (or team 0) has the ball
+## and lets the camera settle there. Returns false if that never happens.
+func _to_pre_snap_with(offense: int) -> bool:
+	_match.start()
+	for i in 60 * 60 * 20:
+		if _match.get_phase() == Phase.PLAY_CALL and _match.picker.visible:
+			_match.picker.select_coach_pick()
+		if _match.get_phase() == Phase.PRE_SNAP and _match.offense_team == offense:
+			# The camera swings round to the new offense; give it a moment to settle (the CPU snaps after pre_snap_s).
+			for j in 40:
+				_match.step(STEP)
+				if _match.get_phase() != Phase.PRE_SNAP:
+					break
+			return _match.get_phase() == Phase.PRE_SNAP and _match.offense_team == offense
+		if _match.get_phase() == Phase.GAME_END:
+			return false
+		_match.step(STEP)
+	return false
+
+
+func test_a_team_1_human_defends_with_stick_up_going_toward_team_0s_goal() -> void:
+	await _make(60.0, 1, 1, true)
+	assert_bool(_to_pre_snap_with(0)).is_true()
+	var body: PlayerController = _match.rosters[1][0]
+	assert_object(body.input_camera).is_same(_match.camera)
+	# The camera looks the way team 0 attacks (+Z): stick up is +Z, right is -X.
+	var up := body.stick_to_world(Vector2(0.0, -1.0))
+	assert_float(up.z).is_greater(0.9)
+	var right := body.stick_to_world(Vector2(1.0, 0.0))
+	assert_float(right.x).is_less(-0.9)
+
+
+func test_a_team_1_human_with_the_ball_has_stick_up_going_downfield_the_other_way() -> void:
+	await _make(60.0, 1, 1, true)
+	assert_bool(_to_pre_snap_with(1)).is_true()
+	assert_int(Match.attack_dir_of(1)).is_equal(-1)
+	var body: PlayerController = _match.rosters[1][0]
+	assert_object(body.input_camera).is_same(_match.camera)
+	# Camera behind team 1, looking toward -Z: up is -Z (downfield), right is +X.
+	var up := body.stick_to_world(Vector2(0.0, -1.0))
+	assert_float(up.z).is_less(-0.9)
+	var right := body.stick_to_world(Vector2(1.0, 0.0))
+	assert_float(right.x).is_greater(0.9)
+	var diag := body.stick_to_world(Vector2(1.0, -1.0).normalized())
+	assert_float(diag.length()).is_equal_approx(1.0, 0.01)
+	assert_float(diag.z).is_less(0.0)
+	assert_float(diag.x).is_greater(0.0)
+
+
 func test_the_human_picks_the_try_after_his_touchdown() -> void:
 	await _make(180.0, 1, 0, true)
 	_match.start()

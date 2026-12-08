@@ -309,6 +309,79 @@ func test_a_humans_throw_sends_the_receivers_after_it() -> void:
 	assert_vector(_driver.port.landing_yd).is_not_equal(Vector2.ZERO)
 
 
+## The human's team has the ball and the human QB throws to WR1 (the pass is in the air).
+func _human_throws_to_wr1(catching: int) -> BallCatcher:
+	_ball.human_team = OFFENSE
+	_offense(SLANT_FLAT, catching)
+	_players[&"QB"].human_controlled = true
+	_snap()
+	_run(20)
+	var wr1 := CarrierDecision._catcher_of(_players[&"WR1"])
+	var slot := _ball.receivers_by_slot.find(wr1)
+	assert_int(slot).is_greater_equal(0)
+	assert_bool(_ball.throw_to_slot(slot, false)).is_true()
+	_driver.step(STEP)
+	assert_int(_ball.state).is_equal(Ball.State.IN_FLIGHT)
+	return wr1
+
+
+func test_a_humans_pass_in_the_air_leaves_who_the_human_plays_to_the_match() -> void:
+	_human_throws_to_wr1(100)
+	_run(5)
+	# The driver steers the receivers but never flips human_controlled: the match
+	# (HumanControl) moves the human to the receiver, not the driver.
+	assert_bool(_players[&"QB"].human_controlled).is_true()
+	assert_bool(_players[&"WR1"].human_controlled).is_false()
+	# The receiver the ball is going to runs to where it comes down.
+	assert_str(_driver.port.target_role).is_equal("WR1")
+	assert_int(_driver.coordinator.status).is_not_equal(OffenseCoordinator.PlayStatus.PASS_CAUGHT)
+
+
+func test_a_humans_pass_that_lands_is_caught_by_the_receiver_who_becomes_the_carrier() -> void:
+	_ball.tuning.catch_base = 1.0
+	var wr1 := _human_throws_to_wr1(100)
+	_run(400, func() -> bool: return not _events("caught").is_empty())
+	assert_int(_events("caught").size()).is_equal(1)
+	assert_object(_events("caught")[0][1]).is_same(wr1)
+	assert_int(_ball.state).is_equal(Ball.State.HELD)
+	assert_int(_driver.coordinator.status).is_equal(OffenseCoordinator.PlayStatus.PASS_CAUGHT)
+	assert_str(String(_driver.coordinator.ball_carrier_role)).is_equal("WR1")
+	# The AI leaves the human QB alone and the play stays live for the catch's run.
+	assert_bool(_players[&"QB"].human_controlled).is_true()
+	assert_int(_msm.get_phase()).is_equal(MatchStateMachine.Phase.LIVE)
+
+
+func test_a_humans_pass_that_lands_incomplete_ends_the_play_and_stops_the_offense() -> void:
+	_ball.tuning.catch_base = 0.0
+	_ball.tuning.catch_rating_weight = 0.0
+	_human_throws_to_wr1(0)
+	_run(400)
+	assert_int(_events("incomplete").size()).is_equal(1)
+	assert_int(_whistles).is_equal(1)
+	assert_int(_driver.coordinator.status).is_equal(OffenseCoordinator.PlayStatus.INCOMPLETE)
+	for role: StringName in _players:
+		assert_vector(_players[role].move_command).is_equal(Vector3.ZERO)
+	assert_bool(_players[&"QB"].human_controlled).is_true()
+
+
+func test_a_humans_pass_picked_off_by_a_defender_stops_the_offense() -> void:
+	_ball.tuning.catch_base = 0.0
+	_ball.tuning.catch_rating_weight = 0.0
+	_ball.tuning.interception_base = 1.0
+	var wr1 := _human_throws_to_wr1(0)
+	var defender := _player(DEFENSE, Vector2(0, 60), 100)
+	_run(400, func() -> bool:
+		if _ball.state == Ball.State.IN_FLIGHT:
+			defender.global_position = wr1.global_position
+		return not _events("intercepted").is_empty())
+	assert_int(_events("intercepted").size()).is_equal(1)
+	assert_object(_events("intercepted")[0][1]).is_same(CarrierDecision._catcher_of(defender))
+	assert_int(_driver.coordinator.status).is_equal(OffenseCoordinator.PlayStatus.INTERCEPTED)
+	_driver.step(STEP)
+	for role: StringName in _players:
+		assert_vector(_players[role].move_command).is_equal(Vector3.ZERO)
+
+
 # --- Laterals: scripts/ai decides, Ball executes ---
 
 ## A bare catcher (no body) for lateral tests.
