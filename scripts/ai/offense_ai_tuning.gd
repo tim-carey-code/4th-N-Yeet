@@ -20,6 +20,9 @@ extends Resource
 ## Throws to receivers at least this far away (yards) are lobs; nearer ones
 ## are bullets. How far a throw can go comes from PassSolver (data/rules/pass_tuning.tres).
 @export var qb_lob_min_distance_yd: float = 0.0
+## How close (share of waypoint_arrival_yd) a receiver gets to the landing
+## spot when he breaks off his route to attack a thrown ball.
+@export var receiver_ball_arrival_factor: float = 0.0
 ## How far ahead (share of qb_scramble_lane_clear_yd) the QB looks for a lane.
 @export var qb_scramble_probe_factor: float = 0.0
 ## Chance (0 to 1) the QB correctly spots an open receiver on a read (GDD 07).
@@ -85,7 +88,7 @@ func validate() -> PackedStringArray:
 	if qb_lob_min_distance_yd < 0.0:
 		errors.append("QB lob distance must be 0 or more")
 	for key: String in ["qb_scramble_probe_factor", "blocker_anchor_weight", "blocker_self_weight",
-			"blocker_guard_depth_yd", "blocker_seal_factor", "carrier_repulsion_softening",
+			"blocker_guard_depth_yd", "blocker_seal_factor", "receiver_ball_arrival_factor", "carrier_repulsion_softening",
 			"handoff_approach_factor"]:
 		if float(get(key)) <= 0.0:
 			errors.append("%s must be positive" % key)

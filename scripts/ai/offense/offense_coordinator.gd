@@ -141,6 +141,9 @@ func step(delta: float, defender_positions: Array[Vector2] = []) -> PlayStatus:
 	elapsed_s += delta
 
 	var ctx := _build_context(defender_positions)
+	# A pass thrown this step starts counting down next step, so the harness
+	# flight lasts PassSolver's flight_time.
+	var was_in_flight := ball_in_flight
 	for role: StringName in brains:
 		var brain := brains[role]
 		var prev_pos := brain.position_yd
@@ -159,7 +162,7 @@ func step(delta: float, defender_positions: Array[Vector2] = []) -> PlayStatus:
 
 	# The pass arrives after everyone has moved this step: whoever is there now
 	# contests it.
-	if ball_in_flight:
+	if ball_in_flight and was_in_flight:
 		ball_flight_remaining_s -= delta
 		if ball_flight_remaining_s <= 0.0:
 			_resolve_arrival(defender_positions)

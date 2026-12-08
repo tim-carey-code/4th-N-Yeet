@@ -13,6 +13,7 @@ qb_scramble_lane_clear_yd = 4.0
 qb_throw_away_awareness_min = 65.0
 qb_lob_min_distance_yd = 15.0
 qb_scramble_probe_factor = 0.5
+receiver_ball_arrival_factor = 0.5
 qb_read_accuracy = 0.75
 blocker_zone_radius_yd = 6.0
 blocker_engage_distance_yd = 1.2

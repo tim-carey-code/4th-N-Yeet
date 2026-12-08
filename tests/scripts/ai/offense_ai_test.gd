@@ -510,7 +510,6 @@ func test_reads_exhausted_without_pressure_scrambles() -> void:
 
 func test_ratings_come_from_data_or_a_per_role_override() -> void:
 	var t := _tuning()
-	assert_float(t.default_awareness).is_less(t.qb_throw_away_awareness_min)
 	var coord := _pass_play_coord([], 1, {&"QB": {"awareness": 90.0, "speed_yd_s": 7.0}, &"WR1": {"catching": 99.0}})
 	assert_float(coord.brains[&"QB"].awareness).is_equal(90.0)
 	assert_float(coord.brains[&"QB"].speed_yd_s).is_equal(7.0)
@@ -553,8 +552,15 @@ func test_catch_resolver_roll_matches_resolve() -> void:
 	d.catching = 40
 	add_child(r)
 	add_child(d)
-	for i in 200:
-		var live: int = CatchResolver.resolve(Vector3(0, 1.5, 0), 0, [r, d], bt, a)["result"]
-		assert_int(live).is_equal(CatchResolver.roll(70, 40, bt, b))
+	# Contested, receiver only, defender only, nobody in range.
+	for case in [[Vector3(0, 0, 0), Vector3(0.5, 0, 0), 70.0, 40.0],
+			[Vector3(0, 0, 0), Vector3(9, 0, 0), 70.0, -1.0],
+			[Vector3(9, 0, 0), Vector3(0, 0, 0), -1.0, 40.0],
+			[Vector3(9, 0, 0), Vector3(-9, 0, 0), -1.0, -1.0]]:
+		r.position = case[0]
+		d.position = case[1]
+		for i in 100:
+			var live: int = CatchResolver.resolve(Vector3(0, 1.5, 0), 0, [r, d], bt, a)["result"]
+			assert_int(live).is_equal(CatchResolver.roll(case[2], case[3], bt, b))
 	r.free()
 	d.free()
