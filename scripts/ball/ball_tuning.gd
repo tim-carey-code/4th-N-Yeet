@@ -41,8 +41,15 @@ func validate() -> PackedStringArray:
 			interception_base, interception_rating_weight, uncontested_interception_bonus]:
 		if chance < 0.0 or chance > 1.0:
 			errors.append("chances must be between 0 and 1, got %s" % chance)
+	if spiral_spin_rad_per_s < 0.0:
+		errors.append("spiral spin rate cannot be negative")
 	return errors
 
 ## Seconds the QB's fake motion lasts after a pump fake (#113). He can throw or
 ## fake again during it. GUESS: GDD silent, for the game designer.
 @export var pump_fake_s: float = 0.0
+## Cosmetic spiral spin on a throw in flight (#216): radians per second the ball
+## model turns about its long axis while the pass is in the air. Visual only:
+## the flight path, landing point and catch rolls never see it. GUESS: the GDD
+## has no rate, so a value that reads as a spiral at 60 fps, for the designer.
+@export var spiral_spin_rad_per_s: float = 0.0

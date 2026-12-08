@@ -35,6 +35,12 @@
 #   style bonus for the Yeet Meter. The line-of-scrimmage and one-forward-pass
 #   rules are the same as any forward pass.
 #
+# - Spiral spin (#216): while a thrown pass is in flight, the ball model spins
+#   about its long axis so the pass reads as a spiral, not a tumble. Cosmetic
+#   only: the spin turns the Mesh child, never the ball node or the Loose body,
+#   so the flight path, the landing point and every catch roll are unchanged.
+#   The rate is tuning.spiral_spin_rad_per_s.
+#
 # The match sets team, line_of_scrimmage_z, attack_dir and receivers_by_slot
 # before each snap, and gives the ball to the QB with give_to(). Throws are only
 # taken while the match is LIVE (Events.match_phase_changed).
@@ -139,6 +145,8 @@ var _lateral_target: BallCatcher = null
 ## (pitched or loose). -1 means nobody has held it since the snap.
 var _last_holding_team := -1
 @onready var _loose_body: RigidBody3D = get_node_or_null(^"Loose")
+## The football model, for the cosmetic spiral spin (#216).
+@onready var _mesh: Node3D = get_node_or_null(^"Mesh")
 
 
 func _enter_tree() -> void:
@@ -158,6 +166,7 @@ func give_to(new_holder: Node3D) -> void:
 	_pump_fake_left_s = 0.0
 	_lateral_target = null
 	_set_loose(false)
+	_reset_visual_spin()
 	holder = new_holder
 	var carrier := _catcher_of(new_holder)
 	_last_holding_team = carrier.team if carrier != null else team
@@ -385,6 +394,7 @@ func throw_away_landing(from: Vector3) -> Vector3:
 func _settle_thrown_away(landing: Vector3) -> void:
 	_throwing_away = false
 	state = State.DEAD
+	_reset_visual_spin()
 	thrown_away.emit(landing)
 	incomplete.emit()
 	_bus().match_play_ended.emit()
@@ -404,6 +414,7 @@ func advance(delta: float) -> void:
 			global_position = PassSolver.position_at(_from, _velocity, _gravity, _t)
 			if state == State.IN_FLIGHT and _t < _flight_time and _try_wall_catch():
 				return
+			_apply_spin(delta)
 			if _t >= _flight_time:
 				if state == State.LATERAL:
 					_arrive_lateral()
@@ -558,6 +569,7 @@ func _settle(outcome: Dictionary) -> void:
 			intercepted.emit(catcher)
 		_:
 			state = State.DEAD
+			_reset_visual_spin()
 			incomplete.emit()
 			_bus().match_play_ended.emit()
 
@@ -615,6 +627,7 @@ func _on_phase_changed(phase: int, _previous: int, _is_try: bool) -> void:
 		# The play ended some other way while the ball was in the air or loose.
 		_lateral_target = null
 		_set_loose(false)
+		_reset_visual_spin()
 		state = State.DEAD
 
 
@@ -631,6 +644,25 @@ func _start_flight(from: Vector3, velocity: Vector3, gravity: float, flight_time
 	_t = 0.0
 	holder = null
 	global_position = from
+
+
+## Spiral spin (#216): turns the ball model about its long axis while a thrown
+## pass is in flight. Cosmetic only: it rotates the Mesh child, never the ball
+## node or the Loose body, so the flight path, the landing point and every
+## catch roll are the same as with the spin off. Laterals (#31) do not spin.
+func _apply_spin(delta: float) -> void:
+	if state != State.IN_FLIGHT or tuning == null or _mesh == null:
+		return
+	var rate := tuning.spiral_spin_rad_per_s
+	if rate > 0.0:
+		_mesh.rotate_z(rate * delta)
+
+
+## Stops the spiral spin (#216): the model faces the flight axis again, the way
+## it sat before the throw, whenever possession settles or the ball goes dead.
+func _reset_visual_spin() -> void:
+	if _mesh != null and is_instance_valid(_mesh):
+		_mesh.basis = Basis.IDENTITY
 
 
 ## Turns the Loose rigid body on (taking over from here with this velocity) or
