@@ -1,0 +1,23 @@
+[gd_resource type="Resource" script_class="EndOfGameTuning" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/ui/end_of_game_tuning.gd" id="1_eog_tuning"]
+
+[resource]
+script = ExtResource("1_eog_tuning")
+panel_min_size_px = Vector2i(460, 260)
+button_min_size_px = Vector2i(170, 56)
+content_gap_px = 18
+button_gap_px = 20
+panel_padding_px = Vector2i(32, 28)
+panel_corner_px = 12
+min_font_px = 9
+title_font_size = 20
+headline_font_size = 38
+score_font_size = 28
+button_font_size = 20
+backdrop_color = Color(0.02, 0.03, 0.06, 0.65)
+panel_color = Color(0.05, 0.07, 0.12, 0.94)
+text_color = Color(1, 1, 1, 1)
+accent_color = Color(0.95, 0.72, 0.12, 1)
+button_color = Color(0.14, 0.19, 0.28, 1)
+button_focus_color = Color(0.91, 0.35, 0.05, 1)
