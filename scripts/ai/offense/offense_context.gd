@@ -10,6 +10,8 @@ var field_length_yd: float = 80.0
 var end_zone_depth_yd: float = 10.0
 var half_width_yd: float = 20.0
 var elapsed_s: float = 0.0
+## True on a run try: forward passes are off, so the QB never throws or throws away.
+var passes_disabled: bool = false
 
 var ball_in_flight: bool = false
 var ball_landing_yd: Vector2 = Vector2.ZERO

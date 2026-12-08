@@ -120,6 +120,8 @@ func test_full_games_play_tries_by_the_rules() -> void:
 			if phase == Phase.PRE_SNAP and is_try:
 				seen_try_play[0] = true
 				n.tries += 1
+				if _match.rules.get_try_kind() == MatchRules.TryKind.RUN:
+					assert_int(_match.offense_play.category).is_equal(Play.Category.RUN)
 				var from_goal := _match.setup.arena.field_length_yd - _match.to_team_yd(_match.los_field_yd, _match.offense_team)
 				if _match.rules.get_try_kind() == MatchRules.TryKind.RUN:
 					n.run += 1

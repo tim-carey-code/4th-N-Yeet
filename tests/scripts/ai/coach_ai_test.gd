@@ -249,6 +249,25 @@ func test_late_game_try_reads_the_clock() -> void:
 	assert_int(coach.pick_try_type(late_small)).is_equal(CoachAI.TryChoice.RUN)
 
 
+func test_run_try_only_calls_run_plays() -> void:
+	var plays := _load_plays(OFFENSE_DIR)
+	var coach := CoachAI.new(_tuning())
+	var sit := _sit(1, 5.0, 5.0, 75.0, 0, 600.0, 1)
+	sit.is_try = true
+	sit.run_try = true
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 11
+	for i in 100:
+		assert_int(coach.pick_play(plays, sit, rng).category).is_equal(Play.Category.RUN)
+	# A pass try keeps the whole playbook (no run-only filter).
+	sit.run_try = false
+	var seen_non_run := false
+	for i in 300:
+		if coach.pick_play(plays, sit, rng).category != Play.Category.RUN:
+			seen_non_run = true
+	assert_bool(seen_non_run).is_true()
+
+
 func test_audibles_only_fire_when_enabled_for_heavy_box_and_deep_shell() -> void:
 	var plays := _load_plays(OFFENSE_DIR)
 	var run_play := _play_of_category(plays, Play.Category.RUN)

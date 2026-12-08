@@ -344,6 +344,7 @@ func _call_plays() -> void:
 	ball.forward_passes_disabled = _is_try and rules.get_try_kind() == MatchRules.TryKind.RUN
 	var los_team_yd := rules.get_spot_yd()
 	offense_situation = _situation(offense_team, los_team_yd)
+	offense_situation.run_try = ball.forward_passes_disabled
 	offense_play = off_coach.pick_play(setup.offense_playbook, offense_situation, _rng)
 	defense_play = def_coach.pick_play(setup.defense_playbook, _situation(offense_team, los_team_yd, true), _rng)
 	def_coach.record_opponent_call(offense_play)
