@@ -88,3 +88,10 @@ Take the idle or run clip from the Mesh2Motion CC0 library (or Mixamo, retargete
 | --- | --- | --- | --- |
 | 2026-12-08 | Starting balance (Tim) | 0 | 1200 |
 | 2026-12-08 | Image to 3D, base player | 35 | 1165 |
+
+## Jersey colour mask (issue #127)
+
+- The base player has one mesh surface and a fragmented Meshy UV atlas, so there is no painted mask. `tools/art/bake_jersey_mask.py` derives `base_player_jersey_mask.tga` from the base colour texture by colour class (R grey tank = primary, G dark shorts = secondary, B white shoes = trim; shading detail comes from the base colour in the shader). Skin and hair stay unmasked.
+- `jersey_mask.gdshader` + `scripts/art/jersey_material.gd` apply it to `BodyMesh` only. Colours come from `UniformColors` resources in `data/teams/uniform_*.tres`. Demo: `scenes/art/jersey_demo.tscn`.
+- The mask is a stand-in. Real gear meshes with painted masks (#126) replace the PNG; the shader and parameters stay the same. Tank, shorts and shoes are the only regions the current model allows; shoulder yokes, stripes and numbers need #126.
+- The mask is a `.tga` on purpose: the cloud container could not upload Git LFS objects (proxy blocks lfs.github.com), and a flat-region TGA is only 230 KB. Tim: convert to `.png` (LFS) from a machine with LFS access if you want it to follow the binary-asset rule; then update the path in `jersey_material.gd`.
