@@ -4,7 +4,8 @@
 - **Tool:** input image made with GPT; Meshy image-to-3D on Tim's paid plan (35 credits)
 - **Used in:** `assets/characters/base_player.glb`, the shared base body for every player
 - **Licence note:** Meshy paid plan gives private ownership, so no credit needed. Skeleton and the idle and jog clips are Mesh2Motion CC0 (not AI generated).
-- **Status:** in the repo as a pipeline proof. Meshy task id unknown (can be added from Meshy history). The input image is not in the repo.
+- **Status:** in the repo as a pipeline proof. Meshy task id was not recorded (can be added from Meshy history).
+- **Meshy share link:** https://www.meshy.ai/s/o4zqhQ (supplied by Tim; the short code is probably a share code, not the task id) The input image is not in the repo.
 
 ## Prompt
 

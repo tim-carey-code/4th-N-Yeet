@@ -61,7 +61,7 @@ The skeleton chosen here becomes the shared skeleton for every player. Changing 
 ### 5. Export and import in Godot
 
 1. Export `.glb` to `assets/characters/base_player.glb` (Git LFS tracks it via `.gitattributes`; run `git lfs install` once).
-2. Open the project in Godot 4.7.2, select the file, Import dock. Under Skeleton3D set Retarget > Bone Map to a new BoneMap with the SkeletonProfileHumanoid profile, press "Auto Map", fix any red entries, then save the bone map to `assets/characters/humanoid_bone_map.tres`. Turn on "Rest Fixer" so retargeting keeps rest poses consistent. Reimport. Commit the `.glb.import` file Godot writes.
+2. Open the project in Godot 4.7.2 and check the file imports with no errors. No separate bone map file is saved: the rig script already names the bones after the Godot humanoid, so none is needed. Commit the `.glb.import` file Godot writes.
 3. Triangle and bone checks run in CI: `tests/assets/characters_test.gd` loads every `.glb` in this folder and fails if the triangle total is over 30k, the skeleton is missing, or the humanoid bones are not named after the bone map.
 
 ### 6. One locomotion clip
