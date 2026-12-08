@@ -1,0 +1,163 @@
+# Drives one AI offense in a live match (issue #72, docs/gdd/07). The match
+# scene (#28) adds one per AI team, calls setup() before each snap, and the
+# driver follows the match flow on Events.match_phase_changed:
+# - PRE_SNAP: builds the play's brains (OffenseCoordinator) on a LiveBallPort,
+#   lines them up from the real bodies, and readies the Ball (team, line of
+#   scrimmage, receiver slots, QB holds it).
+# - LIVE: snaps. Every physics frame the bodies' positions go into the brains,
+#   the coordinator steps, and each brain's run direction goes to its
+#   PlayerController.move_command (the body's MovementTuning sets the speed).
+#   CarrierDecision decides laterals.
+# - Anything else (WHISTLE, quarter ends): the play is over and everyone stops.
+# Touchdowns and downs are the rules' job (#22); tackles are Tackle's (#21).
+class_name AIOffenseDriver
+extends Node
+
+const EventsBus := preload("res://scripts/autoload/events.gd")
+
+## The bus to listen on. Null means the Events autoload. Set before entering the tree.
+var events: EventsBus = null
+var ball: Ball
+var play: Play
+var arena: ArenaData
+var tuning: OffenseAITuning
+## This offense's players by role. Each has a BallCatcher child.
+var players: Dictionary[StringName, PlayerController] = {}
+var team: int = 0
+var los_yd: float = 0.0
+var attack_dir: int = 1
+var ball_x_yd: float = 0.0
+var seed_value: int = 1
+## Ratings per role for OffenseCoordinator.setup() (player data, #8).
+var ratings: Dictionary = {}
+
+var coordinator: OffenseCoordinator = null
+var port: LiveBallPort = null
+var carrier_decision := CarrierDecision.new()
+
+var _connected_bus: EventsBus = null
+
+
+## Sets the next play. Call before PRE_SNAP.
+func setup(p_play: Play, p_arena: ArenaData, p_tuning: OffenseAITuning, p_ball: Ball,
+		p_players: Dictionary[StringName, PlayerController], p_team: int, p_los_yd: float,
+		p_attack_dir: int, p_ball_x_yd: float = 0.0, p_seed: int = 1) -> void:
+	play = p_play
+	arena = p_arena
+	tuning = p_tuning
+	ball = p_ball
+	players = p_players
+	team = p_team
+	los_yd = p_los_yd
+	attack_dir = p_attack_dir
+	ball_x_yd = p_ball_x_yd
+	seed_value = p_seed
+	for role: StringName in players:
+		players[role].human_controlled = false
+
+
+func _enter_tree() -> void:
+	_connected_bus = events if events != null else Events
+	_connected_bus.match_phase_changed.connect(_on_phase_changed)
+
+
+func _exit_tree() -> void:
+	if _connected_bus != null:
+		_connected_bus.match_phase_changed.disconnect(_on_phase_changed)
+		_connected_bus = null
+	if port != null:
+		port.disconnect_ball()
+
+
+func _physics_process(delta: float) -> void:
+	step(delta)
+
+
+## Builds the play and readies the Ball. Returns false on bad data or a missing
+## player. Called on PRE_SNAP; tests may call it directly.
+func prepare() -> bool:
+	if port != null:
+		port.disconnect_ball()
+		port = null
+	coordinator = null
+	if play == null or ball == null or arena == null or tuning == null:
+		return false
+	var catchers: Dictionary[StringName, BallCatcher] = {}
+	for slot: FormationSlot in play.formation.slots:
+		var body: PlayerController = players.get(slot.role)
+		var catcher := CarrierDecision._catcher_of(body) if body != null else null
+		if catcher == null:
+			push_error("AIOffenseDriver: no player with a BallCatcher for role %s" % slot.role)
+			return false
+		catchers[slot.role] = catcher
+	var coord := OffenseCoordinator.new()
+	if not coord.setup(play, arena, tuning, los_yd, attack_dir, ball_x_yd, seed_value, ratings):
+		return false
+	coord.sync_positions(_positions())
+	ball.team = team
+	ball.attack_dir = attack_dir
+	ball.line_of_scrimmage_z = LiveBallPort.yd_to_world(Vector2(ball_x_yd, los_yd), arena).z
+	port = LiveBallPort.new(ball, arena, catchers, team, events)
+	port.configure_receivers(play.formation)
+	if coord.qb != null:
+		var qb_body := catchers[coord.qb.role].get_parent() as Node3D
+		ball.give_to(qb_body if qb_body != null else catchers[coord.qb.role])
+	coord.set_port(port)
+	coordinator = coord
+	carrier_decision.team = team
+	carrier_decision.rng.seed = seed_value
+	carrier_decision.reset()
+	return true
+
+
+## One frame of live play: sync, think, steer, decide laterals.
+func step(delta: float) -> void:
+	if coordinator == null or coordinator.status == OffenseCoordinator.PlayStatus.PRE_SNAP \
+			or coordinator.status in OffenseCoordinator.TERMINAL:
+		return
+	coordinator.sync_positions(_positions())
+	coordinator.step(delta, _defender_positions())
+	for role: StringName in coordinator.brains:
+		var body: PlayerController = players.get(role)
+		if body == null:
+			continue
+		var brain := coordinator.brains[role]
+		var amount := brain.velocity_yd.length() / brain.speed_yd_s if brain.speed_yd_s > 0.0 else 0.0
+		var dir := brain.velocity_yd.normalized() * minf(amount, 1.0)
+		body.move_command = LiveBallPort.yd_dir_to_world(dir)
+	carrier_decision.step(delta, ball)
+
+
+func _on_phase_changed(phase: int, _previous: int, _is_try: bool) -> void:
+	match phase:
+		MatchStateMachine.Phase.PRE_SNAP:
+			prepare()
+		MatchStateMachine.Phase.LIVE:
+			if coordinator != null:
+				coordinator.snap()
+		_:
+			if coordinator != null:
+				coordinator.end_play()
+			for role: StringName in players:
+				if is_instance_valid(players[role]):
+					players[role].move_command = Vector3.ZERO
+
+
+func _positions() -> Dictionary:
+	var out := {}
+	for role: StringName in players:
+		if is_instance_valid(players[role]):
+			out[role] = LiveBallPort.world_to_yd(players[role].global_position, arena)
+	return out
+
+
+## Every catcher on the other team, in field yards.
+func _defender_positions() -> Array[Vector2]:
+	var out: Array[Vector2] = []
+	if not is_inside_tree():
+		return out
+	for node in get_tree().get_nodes_in_group(BallCatcher.GROUP):
+		var c := node as BallCatcher
+		if c != null and c.team != team:
+			out.append(LiveBallPort.world_to_yd(c.global_position, arena))
+	return out

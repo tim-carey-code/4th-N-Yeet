@@ -17,6 +17,9 @@
 #   the forward pass. A dropped lateral comes loose: the ball hands over to its
 #   Loose rigid body (oblong, high bounce, GDD 04) until a player of either team
 #   picks it up. fumble() is public so tackle fumbles can reuse it.
+# - The ball makes no decisions: when an AI pitches, throws or hands off is
+#   decided in scripts/ai (CarrierDecision, OffenseCoordinator, #72), which
+#   call lateral(), throw_to_slot() and give_to().
 #
 # The match sets team, line_of_scrimmage_z, attack_dir and receivers_by_slot
 # before each snap, and gives the ball to the QB with give_to(). Throws are only
@@ -87,7 +90,6 @@ var _press_slot := -1
 var _press_started_ms := 0
 var _connected_bus: EventsBus = null
 var _lateral_target: BallCatcher = null
-var _ai_cooldown := 0.0
 ## The team of the last player to hold the ball, for while nobody holds it
 ## (pitched or loose). -1 means nobody has held it since the snap.
 var _last_holding_team := -1
@@ -113,8 +115,6 @@ func give_to(new_holder: Node3D) -> void:
 	holder = new_holder
 	var carrier := _catcher_of(new_holder)
 	_last_holding_team = carrier.team if carrier != null else team
-	# A new carrier waits one decision interval before the AI thinks of pitching.
-	_ai_cooldown = lateral_tuning.ai_decision_interval_s if lateral_tuning != null else 0.0
 	state = State.HELD
 	if is_inside_tree():
 		global_basis = Basis.IDENTITY
@@ -222,7 +222,6 @@ func advance(delta: float) -> void:
 	match state:
 		State.HELD:
 			_follow_holder()
-			_ai_think(delta)
 		State.IN_FLIGHT, State.LATERAL:
 			_t = minf(_t + delta, _flight_time)
 			global_position = PassSolver.position_at(_from, _velocity, _gravity, _t)
@@ -351,24 +350,6 @@ func _try_recover() -> void:
 		recovered.emit(best, best.team != team)
 
 
-## The simple AI rule (#31): a carrier on a team the human doesn't play pitches
-## when a tackler closes in, checked every ai_decision_interval_s.
-func _ai_think(delta: float) -> void:
-	_ai_cooldown -= delta
-	if not _live or _ai_cooldown > 0.0 or lateral_tuning == null:
-		return
-	var carrier := _catcher_of(holder)
-	if carrier == null or carrier.team == human_team:
-		return
-	# A QB who can still throw the forward pass decides that first (the AI
-	# passing game, #24); the pitch rule is for runners and catchers.
-	if can_throw():
-		return
-	_ai_cooldown = lateral_tuning.ai_decision_interval_s
-	if Lateral.ai_wants_lateral(carrier, _catchers(), holding_dir(), lateral_tuning, rng):
-		lateral()
-
-
 func _on_phase_changed(phase: int, _previous: int, _is_try: bool) -> void:
 	_live = phase == MatchStateMachine.Phase.LIVE
 	if not _live:
@@ -376,7 +357,6 @@ func _on_phase_changed(phase: int, _previous: int, _is_try: bool) -> void:
 	if phase == MatchStateMachine.Phase.PRE_SNAP:
 		_forward_pass_thrown = false
 		_press_slot = -1
-		_ai_cooldown = 0.0
 		_last_holding_team = -1
 	if not _live and state in [State.IN_FLIGHT, State.LATERAL, State.LOOSE]:
 		# The play ended some other way while the ball was in the air or loose.

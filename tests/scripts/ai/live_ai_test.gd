@@ -1,0 +1,350 @@
+# Tests for the offense AI on the live Ball and match flow (issue #72):
+# AIOffenseDriver + LiveBallPort with a real Ball, PlayerControllers with
+# BallCatchers, a test Events bus and the MatchStateMachine. Also the lateral
+# decision that moved out of Ball into scripts/ai (CarrierDecision).
+extends GdUnitTestSuite
+
+const EventsScript := preload("res://scripts/autoload/events.gd")
+const ARENA := "res://data/arenas/capsule_7v7.tres"
+const SLANT_FLAT := "res://data/plays/offense/slant_flat.tres"
+const INSIDE_ZONE := "res://data/plays/offense/inside_zone.tres"
+const OFFENSE := 0
+const DEFENSE := 1
+const STEP := 1.0 / 60.0
+const LOS := 25.0
+
+var _bus: Node
+var _msm: MatchStateMachine
+var _ball: Ball
+var _driver: AIOffenseDriver
+var _arena: ArenaData
+var _nodes: Array[Node] = []
+var _players: Dictionary[StringName, PlayerController] = {}
+var _log: Array = []
+var _whistles := 0
+
+
+func before_test() -> void:
+	_log.clear()
+	_players.clear()
+	_whistles = 0
+	_arena = load(ARENA)
+	_bus = EventsScript.new()
+	_bus.match_play_ended.connect(func() -> void: _whistles += 1)
+	_msm = MatchStateMachine.new()
+	_msm.events = _bus
+	add_child(_msm)
+	_ball = (load("res://scenes/match/ball.tscn") as PackedScene).instantiate()
+	_ball.events = _bus
+	_ball.rng.seed = 1
+	_ball.tuning = _ball.tuning.duplicate()
+	_ball.lateral_tuning = _ball.lateral_tuning.duplicate()
+	_ball.human_team = -1
+	add_child(_ball)
+	_ball.set_physics_process(false)
+	_ball.set_process(false)
+	for sig in ["caught", "incomplete", "intercepted", "lateraled", "lateral_caught"]:
+		_ball.connect(sig, func(a: Variant = null, b: Variant = null) -> void: _log.append([sig, a, b]))
+
+
+func after_test() -> void:
+	for n in [_driver] + _nodes + [_ball, _msm]:
+		if n != null and is_instance_valid(n) and n.get_parent() != null:
+			n.get_parent().remove_child(n)
+			n.free()
+	_driver = null
+	_nodes.clear()
+	_bus.free()
+
+
+func _events(kind: String) -> Array:
+	return _log.filter(func(e: Array) -> bool: return e[0] == kind)
+
+
+## A body with a BallCatcher at a field spot (yards).
+func _player(team: int, at_yd: Vector2, catching := 50) -> PlayerController:
+	var p := PlayerController.new()
+	p.tuning = (PlayerController.DEFAULT_TUNING as MovementTuning).duplicate()
+	p.tuning.gravity_mps2 = 0.0
+	p.events = _bus
+	p.human_controlled = false
+	var c := BallCatcher.new()
+	c.team = team
+	c.catching = catching
+	p.add_child(c)
+	add_child(p)
+	p.set_physics_process(false)
+	p.global_position = LiveBallPort.yd_to_world(at_yd, _arena)
+	_nodes.append(p)
+	return p
+
+
+## The offense for a play, lined up at the line of scrimmage, driven by the AI.
+func _offense(play_path: String, catching := 50, tuning_edit := Callable()) -> Play:
+	var play: Play = load(play_path)
+	for slot: FormationSlot in play.formation.slots:
+		_players[slot.role] = _player(OFFENSE, Formation.to_field(slot.offset_yd, LOS, 1, 0.0), catching)
+	var t: OffenseAITuning = (load("res://data/difficulty/offense_ai_default.tres") as OffenseAITuning).duplicate()
+	t.qb_read_accuracy = 1.0
+	if tuning_edit.is_valid():
+		tuning_edit.call(t)
+	_driver = AIOffenseDriver.new()
+	_driver.events = _bus
+	add_child(_driver)
+	_driver.set_physics_process(false)
+	_driver.setup(play, _arena, t, _ball, _players, OFFENSE, LOS, 1)
+	return play
+
+
+## PLAY_CALL -> PRE_SNAP -> LIVE through the real state machine.
+func _snap() -> void:
+	_msm.start_match()
+	_msm.lock_play_calls()
+	_msm.snap_ball()
+
+
+## Steps the live play until the match leaves LIVE or frames run out.
+func _run(frames: int, until := Callable()) -> void:
+	for i in frames:
+		if _msm.get_phase() != MatchStateMachine.Phase.LIVE:
+			return
+		_driver.step(STEP)
+		for role: StringName in _players:
+			_players[role].physics_step(STEP)
+		_ball.advance(STEP)
+		if until.is_valid() and until.call():
+			# Let the AI read what the ball just did.
+			_driver.step(STEP)
+			return
+
+
+# --- The driver readies the match and moves real bodies ---
+
+func test_pre_snap_readies_the_ball_and_live_play_moves_the_bodies() -> void:
+	_offense(SLANT_FLAT)
+	_snap()
+	assert_object(_driver.coordinator).is_not_null()
+	assert_object(_ball.holder).is_same(_players[&"QB"])
+	assert_int(_ball.team).is_equal(OFFENSE)
+	# Receiver buttons became the Ball's pass slots.
+	for slot: FormationSlot in (load(SLANT_FLAT) as Play).formation.slots:
+		if slot.receiver_button > 0:
+			assert_object(_ball.receivers_by_slot[slot.receiver_button - 1].get_parent()).is_same(_players[slot.role])
+	var start := _players[&"WR1"].global_position
+	_run(60)
+	assert_float(_players[&"WR1"].global_position.distance_to(start)).is_greater(1.0)
+	# The brains follow the real bodies.
+	var wr1 := _driver.coordinator.brains[&"WR1"]
+	assert_vector(wr1.position_yd).is_equal_approx(
+		LiveBallPort.world_to_yd(_players[&"WR1"].global_position, _arena), Vector2(0.6, 0.6))
+
+
+func test_yards_and_world_meters_round_trip() -> void:
+	for p in [Vector2(0, 0), Vector2(5, 40), Vector2(-12, 73.5)]:
+		assert_vector(LiveBallPort.world_to_yd(LiveBallPort.yd_to_world(p, _arena), _arena)).is_equal_approx(p, Vector2(0.0001, 0.0001))
+	# The home goal line (yard 0) is the -Z end; yard +x (a team's right attacking +Z) is world -X.
+	assert_float(LiveBallPort.yd_to_world(Vector2(0, 0), _arena).z).is_less(0.0)
+	assert_float(LiveBallPort.yd_to_world(Vector2(3, 40), _arena).x).is_less(0.0)
+
+
+# --- Passes through the real Ball ---
+
+func test_ai_pass_is_thrown_through_the_ball_and_caught() -> void:
+	_ball.tuning.catch_base = 1.0
+	_offense(SLANT_FLAT, 100)
+	_snap()
+	_run(400, func() -> bool: return not _events("caught").is_empty())
+	assert_int(_events("caught").size()).is_equal(1)
+	var catcher: BallCatcher = _events("caught")[0][1]
+	assert_int(catcher.team).is_equal(OFFENSE)
+	assert_int(_driver.coordinator.status).is_equal(OffenseCoordinator.PlayStatus.PASS_CAUGHT)
+	# The carrier is whoever holds the real ball.
+	assert_object(_players[_driver.coordinator.ball_carrier_role]).is_same(catcher.get_parent())
+	assert_int(_msm.get_phase()).is_equal(MatchStateMachine.Phase.LIVE)
+
+
+func test_dropped_ai_pass_is_incomplete_and_ends_the_play() -> void:
+	_ball.tuning.catch_base = 0.0
+	_ball.tuning.catch_rating_weight = 0.0
+	_offense(SLANT_FLAT, 0)
+	_snap()
+	_run(400)
+	assert_int(_events("incomplete").size()).is_equal(1)
+	assert_int(_whistles).is_equal(1)
+	assert_int(_msm.get_phase()).is_equal(MatchStateMachine.Phase.WHISTLE)
+	# The match whistle stops the AI and every body.
+	assert_bool(_driver.coordinator.status in OffenseCoordinator.TERMINAL).is_true()
+	for role: StringName in _players:
+		assert_vector(_players[role].move_command).is_equal(Vector3.ZERO)
+
+
+func test_ai_pass_is_intercepted_by_a_defender_on_the_spot() -> void:
+	_ball.tuning.catch_base = 0.0
+	_ball.tuning.catch_rating_weight = 0.0
+	_ball.tuning.interception_base = 1.0
+	_offense(SLANT_FLAT, 0)
+	_snap()
+	# Put a defender on whoever the ball is thrown to.
+	var defender := _player(DEFENSE, Vector2(0, 60), 100)
+	_ball.thrown.connect(func(r: BallCatcher, _lob: bool) -> void:
+		defender.global_position = r.global_position)
+	_run(400, func() -> bool:
+		if _ball.state == Ball.State.IN_FLIGHT:
+			var r: BallCatcher = _ball.receivers_by_slot.filter(func(c: BallCatcher) -> bool:
+				return c != null and c.get_parent().get_instance_id() == _players[_driver.coordinator.ball_target_role].get_instance_id())[0]
+			defender.global_position = r.global_position
+		return not _events("intercepted").is_empty())
+	assert_int(_events("intercepted").size()).is_equal(1)
+	assert_int(_driver.coordinator.status).is_equal(OffenseCoordinator.PlayStatus.INTERCEPTED)
+
+
+func test_a_refused_throw_keeps_the_qb_reading() -> void:
+	_offense(SLANT_FLAT, 50)
+	_snap()
+	var port := _driver.port
+	var qb: QBAI = _driver.coordinator.qb
+	# Past the line of scrimmage the Ball refuses every forward pass.
+	_players[&"QB"].global_position = LiveBallPort.yd_to_world(Vector2(0, LOS + 3.0), _arena)
+	_driver.coordinator.sync_positions({&"QB": Vector2(0, LOS + 3.0)})
+	assert_bool(port.throw_to(&"WR1", false, _driver.coordinator._build_context([]))).is_false()
+	assert_int(_ball.state).is_equal(Ball.State.HELD)
+	assert_array(_events("caught") + _events("incomplete")).is_empty()
+	# The QB is still holding and reading.
+	assert_object(_ball.holder).is_same(_players[qb.role])
+	assert_bool(_driver.coordinator.status in OffenseCoordinator.TERMINAL).is_false()
+
+
+# --- Laterals: scripts/ai decides, Ball executes ---
+
+## A bare catcher (no body) for lateral tests.
+func _c(team: int, pos: Vector3) -> BallCatcher:
+	var c := BallCatcher.new()
+	c.team = team
+	add_child(c)
+	c.global_position = pos
+	_nodes.append(c)
+	return c
+
+
+func _live_with(carrier: Node3D) -> void:
+	_bus.match_phase_changed.emit(MatchStateMachine.Phase.PRE_SNAP, MatchStateMachine.Phase.PLAY_CALL, false)
+	_ball.team = OFFENSE
+	_ball.attack_dir = 1
+	_ball.line_of_scrimmage_z = 0.0
+	_ball.give_to(carrier)
+	_bus.match_phase_changed.emit(MatchStateMachine.Phase.LIVE, MatchStateMachine.Phase.PRE_SNAP, false)
+
+
+func _tick(decision: CarrierDecision, frames: int, stop_when_not_held := false) -> void:
+	for i in frames:
+		_ball.advance(STEP)
+		decision.step(STEP, _ball)
+		if stop_when_not_held and _ball.state != Ball.State.HELD:
+			return
+
+
+func _always_pitch() -> CarrierDecision:
+	_ball.lateral_tuning.ai_lateral_chance = 1.0
+	_ball.lateral_tuning.catch_base = 1.0
+	_ball.lateral_tuning.catch_rating_weight = 0.0
+	var d := CarrierDecision.new()
+	d.rng.seed = 1
+	return d
+
+
+func test_ball_no_longer_pitches_by_itself() -> void:
+	_always_pitch()
+	var carrier := _c(OFFENSE, Vector3(0, 0, 10))
+	_c(OFFENSE, Vector3(4, 0, 6))
+	_c(DEFENSE, Vector3(0, 0, 11))
+	_live_with(carrier)
+	for i in 120:
+		_ball.advance(STEP)
+	assert_array(_events("lateraled")).is_empty()
+
+
+func test_ai_carrier_pitches_when_a_tackler_closes_in() -> void:
+	var d := _always_pitch()
+	_ball.human_team = DEFENSE
+	var carrier := _c(OFFENSE, Vector3(0, 0, 10))
+	var back := _c(OFFENSE, Vector3(4, 0, 6))
+	var tackler := _c(DEFENSE, Vector3(0, 0, 20))
+	_live_with(carrier)
+	_tick(d, 60)
+	assert_int(_ball.state).is_equal(Ball.State.HELD)
+	tackler.global_position = Vector3(0, 0, 11.5)
+	_tick(d, 60, true)
+	assert_array(_events("lateraled")).has_size(1)
+	assert_object(_events("lateraled")[0][1]).is_same(carrier)
+	assert_object(_events("lateraled")[0][2]).is_same(back)
+
+
+func test_human_carrier_is_never_auto_pitched() -> void:
+	var d := _always_pitch()
+	_ball.human_team = OFFENSE
+	var carrier := _c(OFFENSE, Vector3(0, 0, 10))
+	_c(OFFENSE, Vector3(4, 0, 6))
+	_c(DEFENSE, Vector3(0, 0, 11))
+	_live_with(carrier)
+	_tick(d, 120)
+	assert_array(_events("lateraled")).is_empty()
+
+
+func test_decision_only_pitches_for_its_own_team() -> void:
+	var d := _always_pitch()
+	d.team = DEFENSE
+	var carrier := _c(OFFENSE, Vector3(0, 0, 10))
+	_c(OFFENSE, Vector3(4, 0, 6))
+	_c(DEFENSE, Vector3(0, 0, 11))
+	_live_with(carrier)
+	_tick(d, 120)
+	assert_array(_events("lateraled")).is_empty()
+
+
+func test_ai_qb_who_can_still_pass_does_not_pitch() -> void:
+	var d := _always_pitch()
+	var qb := _c(OFFENSE, Vector3(0, 0, -3))
+	_c(OFFENSE, Vector3(3, 0, -6))
+	_c(DEFENSE, Vector3(0, 0, -1.5))
+	_live_with(qb)
+	_tick(d, 120)
+	assert_array(_events("lateraled")).is_empty()
+	# Once past the line he is a runner, and the rule applies (AI vs AI too).
+	qb.global_position = Vector3(0, 0, 1)
+	_tick(d, 60, true)
+	assert_array(_events("lateraled")).has_size(1)
+
+
+func test_new_carrier_waits_before_the_ai_pitches_again() -> void:
+	var d := _always_pitch()
+	_ball.human_team = DEFENSE
+	var carrier := _c(OFFENSE, Vector3(0, 0, 10))
+	var back := _c(OFFENSE, Vector3(1, 0, 8))
+	_c(OFFENSE, Vector3(2, 0, 5))
+	_c(DEFENSE, Vector3(0, 0, 11))
+	_live_with(carrier)
+	for i in 90:
+		_ball.advance(STEP)
+		d.step(STEP, _ball)
+		if _ball.state == Ball.State.HELD and _ball.holder == back:
+			break
+	assert_object(_ball.holder).is_same(back)
+	_tick(d, int(_ball.lateral_tuning.ai_decision_interval_s / STEP) - 2)
+	assert_array(_events("lateraled")).has_size(1)
+
+
+func test_live_driver_decides_laterals_for_its_carrier() -> void:
+	_offense(INSIDE_ZONE)
+	_ball.lateral_tuning.ai_lateral_chance = 1.0
+	_ball.lateral_tuning.catch_base = 1.0
+	_ball.lateral_tuning.catch_rating_weight = 0.0
+	_snap()
+	# Wait for the handoff, then put a tackler on the runner with a teammate behind.
+	_run(200, func() -> bool: return _driver.coordinator.status == OffenseCoordinator.PlayStatus.HANDOFF_RUNNING)
+	var runner := _players[_driver.coordinator.ball_carrier_role]
+	var tackler := _player(DEFENSE, Vector2(0, 60))
+	_run(120, func() -> bool:
+		tackler.global_position = runner.global_position + Vector3(0, 0, 1.5)
+		return not _events("lateraled").is_empty())
+	assert_array(_events("lateraled")).has_size(1)
+	assert_object(_events("lateraled")[0][1].get_parent()).is_same(runner)

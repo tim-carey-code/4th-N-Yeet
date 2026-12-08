@@ -1,12 +1,12 @@
 # Runs an entire all-AI offensive play from any Play resource (7v7 or 11v11)
-# without assuming team size (issue #24, docs/gdd/07). A headless 2D harness in
-# field yards for unit tests and the sim (#26): it is not wired to the live Ball
-# or MatchStateMachine yet (follow-up issue), so it keeps its own snap, status
-# and ball carrier. Passes still follow the real rules: only from behind the
-# line of scrimmage, on the arc PassSolver gives, and decided on arrival by
-# CatchResolver.roll() (catch, incomplete or interception), so a sim's
-# completion rate matches the live game's. Touchdowns here are the harness's
-# own end condition; in the live game the rules (#22) score.
+# without assuming team size (issues #24, #72, docs/gdd/07). The brains work in
+# 2D field yards. The football is a BallPort:
+# - HarnessBall (the default): headless bookkeeping for unit tests and the sim
+#   (#26), with the same pass rules, PassSolver arcs and CatchResolver math as
+#   the live Ball.
+# - LiveBallPort: the real Ball, driven by AIOffenseDriver in a match. Throws go
+#   through Ball.throw_to_slot(), outcomes come from Ball's signals, and the
+#   play ends when the match leaves LIVE (end_play()).
 class_name OffenseCoordinator
 extends RefCounted
 
@@ -21,11 +21,19 @@ enum PlayStatus {
 	TOUCHDOWN,
 	INCOMPLETE,
 	INTERCEPTED,
+	## A lateral changed the carrier (live Ball).
+	LATERAL_RUNNING,
+	## The ball is on the ground (live Ball).
+	LOOSE_BALL,
+	## The defense recovered a loose ball (live Ball).
+	TURNOVER,
+	## The match whistled the play dead (live: end_play()).
+	WHISTLE,
 }
 
 ## Statuses that end the play.
 const TERMINAL := [PlayStatus.THROW_AWAY, PlayStatus.TOUCHDOWN, PlayStatus.INCOMPLETE,
-	PlayStatus.INTERCEPTED]
+	PlayStatus.INTERCEPTED, PlayStatus.TURNOVER, PlayStatus.WHISTLE]
 const DEFAULT_PASS_TUNING := preload("res://data/rules/pass_tuning.tres")
 const DEFAULT_BALL_TUNING := preload("res://data/rules/ball_tuning.tres")
 
@@ -42,11 +50,14 @@ var rng := RandomNumberGenerator.new()
 var status: PlayStatus = PlayStatus.PRE_SNAP
 var brains: Dictionary[StringName, PlayerBrain] = {}
 var qb: QBAI = null
+## The football (HarnessBall unless set_port() gave another).
+var port: BallPort = null
+## Read-only copies of the port's state, refreshed every step (for the brains,
+## the defense AI #25 and tests).
 var ball_carrier_role: StringName = &""
 var ball_in_flight: bool = false
 var ball_landing_yd: Vector2 = Vector2.ZERO
 var ball_target_role: StringName = &""
-var ball_flight_remaining_s: float = 0.0
 var elapsed_s: float = 0.0
 ## Which defender (index into the step's defender_positions) intercepted, or -1.
 var intercepted_by_index: int = -1
@@ -73,11 +84,6 @@ func setup(p_play: Play, p_arena: ArenaData, p_tuning: OffenseAITuning,
 	brains.clear()
 	distance_moved_yd.clear()
 	qb = null
-	ball_carrier_role = &""
-	ball_in_flight = false
-	ball_landing_yd = Vector2.ZERO
-	ball_target_role = &""
-	ball_flight_remaining_s = 0.0
 	elapsed_s = 0.0
 	intercepted_by_index = -1
 	status = PlayStatus.PRE_SNAP
@@ -103,7 +109,6 @@ func setup(p_play: Play, p_arena: ArenaData, p_tuning: OffenseAITuning,
 				q.read_order = play.read_order.duplicate()
 				q.handoff_role = carry_role
 				qb = q
-				ball_carrier_role = slot.role
 				brain = q
 			PlayAssignment.Kind.ROUTE:
 				var r := ReceiverAI.new()
@@ -124,7 +129,32 @@ func setup(p_play: Play, p_arena: ArenaData, p_tuning: OffenseAITuning,
 		brain.catching = float(r.get("catching", tuning.default_catching))
 		brains[slot.role] = brain
 		distance_moved_yd[slot.role] = 0.0
+	set_port(port if port != null else HarnessBall.new())
 	return true
+
+
+## Uses this football from now on, with the ball in the QB's hands.
+func set_port(p_port: BallPort) -> void:
+	port = p_port
+	port.coord = self
+	port.reset(qb.role if qb != null else &"")
+	_pull_port()
+
+
+## Live play: puts each brain where its body really is (field yards).
+func sync_positions(positions_yd: Dictionary) -> void:
+	for role: StringName in positions_yd:
+		if brains.has(role):
+			brains[role].position_yd = positions_yd[role]
+
+
+## Live play: the match whistled the play dead. Every brain stops.
+func end_play() -> void:
+	if status == PlayStatus.PRE_SNAP or status in TERMINAL:
+		return
+	status = PlayStatus.WHISTLE
+	for role: StringName in brains:
+		brains[role].velocity_yd = Vector2.ZERO
 
 
 func snap() -> void:
@@ -141,9 +171,6 @@ func step(delta: float, defender_positions: Array[Vector2] = []) -> PlayStatus:
 	elapsed_s += delta
 
 	var ctx := _build_context(defender_positions)
-	# A pass thrown this step starts counting down next step, so the harness
-	# flight lasts PassSolver's flight_time.
-	var was_in_flight := ball_in_flight
 	for role: StringName in brains:
 		var brain := brains[role]
 		var prev_pos := brain.position_yd
@@ -160,21 +187,8 @@ func step(delta: float, defender_positions: Array[Vector2] = []) -> PlayStatus:
 			(brain as BlockerAI).step_blocker(delta, ctx, tuning)
 		distance_moved_yd[role] = float(distance_moved_yd[role]) + prev_pos.distance_to(brain.position_yd)
 
-	# The pass arrives after everyone has moved this step: whoever is there now
-	# contests it.
-	if ball_in_flight and was_in_flight:
-		ball_flight_remaining_s -= delta
-		if ball_flight_remaining_s <= 0.0:
-			_resolve_arrival(defender_positions)
-			return status
-
-	# Check touchdown if the carrier crossed the opponent's goal line.
-	if ball_carrier_role != &"" and brains.has(ball_carrier_role):
-		var cy := brains[ball_carrier_role].position_yd.y
-		if (attack_dir == 1 and cy >= arena.field_length_yd) or (attack_dir == -1 and cy <= 0.0):
-			status = PlayStatus.TOUCHDOWN
-			for role: StringName in brains:
-				brains[role].state = PlayerBrain.State.CELEBRATE
+	port.step(delta, defender_positions)
+	_apply_outcomes()
 	return status
 
 
@@ -190,65 +204,56 @@ func has_stuck_mover(min_move_yd: float = 0.5) -> bool:
 func _handle_qb_decision(q: QBAI, dec: QBAI.Decision, ctx: OffenseContext) -> void:
 	match dec:
 		QBAI.Decision.HANDOFF:
-			ball_carrier_role = q.target_role
+			port.hand_to(q.target_role)
 			status = PlayStatus.HANDOFF_RUNNING
 		QBAI.Decision.THROW:
-			# Same rules as Ball.throw_to_slot(): behind the line, and the pass
-			# physics must reach. Otherwise the QB keeps reading.
-			var solution := ctx.solve_throw(q.position_yd, q.target_role, q.throw_is_lob)
-			if not ctx.is_behind_line(q.position_yd) or not solution.valid:
+			# The port applies the pass rules (behind the line, the pass physics
+			# must reach). If it says no, the QB keeps reading.
+			if not port.throw_to(q.target_role, q.throw_is_lob, ctx):
 				q.cancel_throw()
 				return
-			ball_carrier_role = &""
-			ball_in_flight = true
-			ball_target_role = q.target_role
-			ball_flight_remaining_s = solution.flight_time
-			ball_landing_yd = Vector2(solution.target.x, solution.target.z) / ArenaData.YARDS_TO_METERS
 			status = PlayStatus.PASS_IN_FLIGHT
 		QBAI.Decision.SCRAMBLE:
-			ball_carrier_role = q.role
+			port.hand_to(q.role)
 			status = PlayStatus.QB_SCRAMBLING
 		QBAI.Decision.THROW_AWAY:
-			ball_carrier_role = &""
-			ball_in_flight = false
+			port.throw_away()
 			status = PlayStatus.THROW_AWAY
+	_pull_port()
 
 
-## Who gets the pass where it lands: the nearest offensive player and the
-## nearest defender within the catch radius contest it with CatchResolver.roll().
-func _resolve_arrival(defender_positions: Array[Vector2]) -> void:
-	ball_in_flight = false
-	var radius_yd := ball_tuning.catch_radius_m / ArenaData.YARDS_TO_METERS
-	var receiver_role := &""
-	var best_r := INF
-	for role: StringName in brains:
-		if brains[role] == qb:
-			continue
-		var d := brains[role].position_yd.distance_to(ball_landing_yd)
-		if d <= radius_yd and d < best_r:
-			best_r = d
-			receiver_role = role
-	var defender := -1
-	var best_d := INF
-	for i in defender_positions.size():
-		var d := defender_positions[i].distance_to(ball_landing_yd)
-		if d <= radius_yd and d < best_d:
-			best_d = d
-			defender = i
-	var result := CatchResolver.roll(
-		brains[receiver_role].catching if receiver_role != &"" else -1.0,
-		tuning.default_defender_catching if defender >= 0 else -1.0, ball_tuning, rng)
-	match result:
-		CatchResolver.Result.CATCH:
-			ball_carrier_role = receiver_role
-			status = PlayStatus.PASS_CAUGHT
-		CatchResolver.Result.INTERCEPTION:
-			ball_carrier_role = &""
-			intercepted_by_index = defender
-			status = PlayStatus.INTERCEPTED
-		_:
-			ball_carrier_role = &""
-			status = PlayStatus.INCOMPLETE
+## Turns what the ball did into the play status.
+func _apply_outcomes() -> void:
+	_pull_port()
+	var outcome := port.take_outcome()
+	while outcome != BallPort.Outcome.NONE and status not in TERMINAL:
+		match outcome:
+			BallPort.Outcome.CAUGHT:
+				status = PlayStatus.PASS_CAUGHT
+			BallPort.Outcome.INCOMPLETE:
+				status = PlayStatus.INCOMPLETE
+			BallPort.Outcome.INTERCEPTED:
+				intercepted_by_index = port.intercepted_by_index
+				status = PlayStatus.INTERCEPTED
+			BallPort.Outcome.LATERALED:
+				status = PlayStatus.LATERAL_RUNNING
+			BallPort.Outcome.LOOSE:
+				status = PlayStatus.LOOSE_BALL
+			BallPort.Outcome.TURNOVER:
+				status = PlayStatus.TURNOVER
+			BallPort.Outcome.TOUCHDOWN:
+				status = PlayStatus.TOUCHDOWN
+				for role: StringName in brains:
+					brains[role].state = PlayerBrain.State.CELEBRATE
+		outcome = port.take_outcome()
+
+
+func _pull_port() -> void:
+	port.refresh()
+	ball_carrier_role = port.carrier_role
+	ball_in_flight = port.in_flight
+	ball_landing_yd = port.landing_yd
+	ball_target_role = port.target_role
 
 
 func _build_context(defender_positions: Array[Vector2]) -> OffenseContext:

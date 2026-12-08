@@ -1,0 +1,186 @@
+# The real Ball as the offense AI's football (issue #72). Throws go through
+# Ball.throw_to_slot() (receiver slot = the role's FormationSlot.receiver_button
+# - 1), a handoff is Ball.give_to(), and what happens next comes from Ball's
+# signals. Possession is read from Ball.holder.
+#
+# Field yards <-> world meters (scenes/match/field.gd): the world origin is the
+# middle of the field, +Z runs from the home goal line (yard 0) to the away one,
+# and facing +Z the home team's right sideline is at -X. Formation x is each
+# team's own right, so a team attacking +Z puts yard +x at world -X.
+class_name LiveBallPort
+extends BallPort
+
+const EventsBus := preload("res://scripts/autoload/events.gd")
+
+var ball: Ball
+var arena: ArenaData
+## The offense's catcher by role.
+var catchers: Dictionary[StringName, BallCatcher] = {}
+## The offense's team number (Ball.team for the play).
+var team: int = 0
+## The bus to whistle on for a throw-away. Null means the Events autoload.
+var events: EventsBus = null
+
+var _role_of: Dictionary = {}
+var _connected := false
+
+
+func _init(p_ball: Ball, p_arena: ArenaData, p_catchers: Dictionary[StringName, BallCatcher],
+		p_team: int, p_events: EventsBus = null) -> void:
+	ball = p_ball
+	arena = p_arena
+	catchers = p_catchers
+	team = p_team
+	events = p_events
+	for role: StringName in catchers:
+		_role_of[catchers[role]] = role
+
+
+## World meters to field yards.
+static func world_to_yd(p: Vector3, p_arena: ArenaData) -> Vector2:
+	return Vector2(-p.x / ArenaData.YARDS_TO_METERS, p.z / ArenaData.YARDS_TO_METERS + p_arena.field_length_yd / 2.0)
+
+
+## Field yards to world meters, on the turf.
+static func yd_to_world(p: Vector2, p_arena: ArenaData) -> Vector3:
+	return Vector3(-p.x * ArenaData.YARDS_TO_METERS, 0.0, (p.y - p_arena.field_length_yd / 2.0) * ArenaData.YARDS_TO_METERS)
+
+
+## A direction in field yards as a world direction (same length).
+static func yd_dir_to_world(d: Vector2) -> Vector3:
+	return Vector3(-d.x, 0.0, d.y)
+
+
+## Fills Ball.receivers_by_slot from the formation's receiver buttons.
+func configure_receivers(formation: Formation) -> void:
+	var slots: Array[BallCatcher] = []
+	for slot: FormationSlot in formation.slots:
+		if slot == null or slot.receiver_button <= 0 or not catchers.has(slot.role):
+			continue
+		while slots.size() < slot.receiver_button:
+			slots.append(null)
+		slots[slot.receiver_button - 1] = catchers[slot.role]
+	ball.receivers_by_slot = slots
+
+
+func reset(start_carrier: StringName) -> void:
+	super.reset(start_carrier)
+	_connect()
+	refresh()
+
+
+## Stops listening to the Ball (the driver calls it when it's done).
+func disconnect_ball() -> void:
+	if not _connected or not is_instance_valid(ball):
+		_connected = false
+		return
+	ball.caught.disconnect(_on_caught)
+	ball.incomplete.disconnect(_on_incomplete)
+	ball.intercepted.disconnect(_on_intercepted)
+	ball.lateral_caught.disconnect(_on_lateral_caught)
+	ball.fumbled.disconnect(_on_fumbled)
+	ball.recovered.disconnect(_on_recovered)
+	_connected = false
+
+
+func hand_to(role: StringName) -> void:
+	if not catchers.has(role):
+		return
+	if _role_of.get(_holder_catcher(), &"") != role:
+		var catcher := catchers[role]
+		var body := catcher.get_parent() as Node3D
+		ball.give_to(body if body != null else catcher)
+	refresh()
+
+
+func throw_to(role: StringName, is_lob: bool, _ctx: OffenseContext) -> bool:
+	var slot := ball.receivers_by_slot.find(catchers.get(role))
+	if slot < 0:
+		return false
+	# Where the receivers break to: exactly the solve Ball.throw_to_slot() makes
+	# (same release and catch heights, the body's real velocity), so they run to
+	# where the real ball comes down.
+	var landing := _ball_landing(catchers[role], is_lob)
+	if not ball.throw_to_slot(slot, is_lob):
+		return false
+	target_role = role
+	landing_yd = world_to_yd(landing, arena)
+	refresh()
+	return true
+
+
+func _ball_landing(receiver: BallCatcher, is_lob: bool) -> Vector3:
+	var from := ball.holder.global_position + Vector3.UP * ball.tuning.release_height_m
+	var aim := receiver.global_position + Vector3.UP * ball.tuning.catch_height_m
+	var solution := PassSolver.throw_to(from, aim, receiver.get_velocity(), ball.pass_tuning, is_lob)
+	return solution.target if solution.valid else receiver.global_position
+
+
+## The Ball has no throw-away: the QB grounds it, which is an incomplete pass,
+## so the play is whistled dead.
+func throw_away() -> void:
+	var bus: EventsBus = events if events != null else Events
+	bus.match_play_ended.emit()
+	refresh()
+
+
+func refresh() -> void:
+	if not is_instance_valid(ball):
+		return
+	in_flight = ball.state == Ball.State.IN_FLIGHT
+	carrier_role = &""
+	if ball.state == Ball.State.HELD:
+		carrier_role = _role_of.get(_holder_catcher(), &"")
+
+
+func _holder_catcher() -> BallCatcher:
+	if ball.holder == null or not is_instance_valid(ball.holder):
+		return null
+	if ball.holder is BallCatcher:
+		return ball.holder
+	for child in ball.holder.get_children():
+		if child is BallCatcher:
+			return child
+	return null
+
+
+func _connect() -> void:
+	if _connected or not is_instance_valid(ball):
+		return
+	ball.caught.connect(_on_caught)
+	ball.incomplete.connect(_on_incomplete)
+	ball.intercepted.connect(_on_intercepted)
+	ball.lateral_caught.connect(_on_lateral_caught)
+	ball.fumbled.connect(_on_fumbled)
+	ball.recovered.connect(_on_recovered)
+	_connected = true
+
+
+func _on_caught(_catcher: BallCatcher) -> void:
+	refresh()
+	_push(Outcome.CAUGHT)
+
+
+func _on_incomplete() -> void:
+	refresh()
+	_push(Outcome.INCOMPLETE)
+
+
+func _on_intercepted(_catcher: BallCatcher) -> void:
+	refresh()
+	_push(Outcome.INTERCEPTED)
+
+
+func _on_lateral_caught(_catcher: BallCatcher) -> void:
+	refresh()
+	_push(Outcome.LATERALED)
+
+
+func _on_fumbled() -> void:
+	refresh()
+	_push(Outcome.LOOSE)
+
+
+func _on_recovered(_catcher: BallCatcher, by_defense: bool) -> void:
+	refresh()
+	_push(Outcome.TURNOVER if by_defense else Outcome.LATERALED)
