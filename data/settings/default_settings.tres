@@ -5,6 +5,13 @@
 [resource]
 script = ExtResource("1_r4fnq")
 values = Dictionary[StringName, Dictionary]({
+&"gameplay": {
+&"auto_switch": true,
+&"first_to_points": 21,
+&"game_length": &"timed",
+&"mercy_rule": false,
+&"quarter_minutes": 3
+},
 &"controls": {
 &"bindings": "",
 &"prompt_style": &"auto"
@@ -19,6 +26,18 @@ values = Dictionary[StringName, Dictionary]({
 }
 })
 limits = Dictionary[StringName, Dictionary]({
+&"gameplay": {
+&"first_to_points": {
+"options": [21, 28, 35]
+},
+&"game_length": {
+"options": [&"timed", &"first_to"]
+},
+&"quarter_minutes": {
+"max": 5,
+"min": 2
+}
+},
 &"controls": {
 &"prompt_style": {
 "options": [&"auto", &"xbox", &"playstation", &"steam_deck"]

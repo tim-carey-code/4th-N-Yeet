@@ -1,0 +1,44 @@
+[gd_resource type="Resource" script_class="CarrierMoveTuning" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/player/carrier_move_tuning.gd" id="1_carrier"]
+
+[resource]
+script = ExtResource("1_carrier")
+min_speed_mps = 2.0
+juke_distance_m = 1.6
+juke_duration_s = 0.25
+juke_speed_cost = 0.15
+juke_cooldown_s = 0.8
+juke_freeze_window_s = 0.35
+juke_freeze_range_m = 2.5
+juke_evade_chance = 0.5
+spin_duration_s = 0.5
+spin_speed_cost = 0.3
+spin_cooldown_s = 1.2
+spin_evade_chance_wrap = 0.85
+spin_evade_chance_big_hit = 0.3
+spin_evade_chance_dive = 0.5
+spin_breaks_wall_pin = true
+dive_min_speed_mps = 4.0
+dive_extra_reach_m = 1.5
+dive_duration_s = 0.45
+stiff_arm_duration_s = 0.35
+stiff_arm_cooldown_s = 0.9
+stiff_arm_speed_cost = 0.05
+stiff_arm_range_m = 1.4
+stiff_arm_side_min = 0.5
+stiff_arm_evade_chance_wrap = 0.9
+stiff_arm_evade_chance_big_hit = 0.3
+stiff_arm_evade_chance_dive = 0.25
+hurdle_duration_s = 0.55
+hurdle_range_m = 1.6
+hurdle_evade_chance_dive = 0.9
+hurdle_evade_chance_wrap = 0.4
+hurdle_evade_chance_big_hit = 0.0
+truck_duration_s = 0.45
+truck_cooldown_s = 1.4
+truck_range_m = 1.6
+truck_evade_chance = 0.6
+truck_mass_shift = 1.0
+truck_big_hit_scale = 0.5
+rating_chance_shift = 0.0

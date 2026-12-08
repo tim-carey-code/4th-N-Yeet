@@ -11,6 +11,9 @@ enum Decision { NONE, HANDOFF, THROW, SCRAMBLE, THROW_AWAY }
 var drop_waypoints_yd: PackedVector2Array = PackedVector2Array()
 var read_order: Array[StringName] = []
 var handoff_role: StringName = &""
+## A human plays this QB on a pass play (#28): the brain makes no decisions and
+## never moves him. On a run play the AI still makes the handoff.
+var human := false
 
 var drop_waypoint_index: int = 0
 var drop_complete: bool = false
@@ -70,6 +73,9 @@ func step_qb(delta: float, ctx: OffenseContext, tuning: OffenseAITuning) -> Deci
 	if state == State.CELEBRATE:
 		velocity_yd = Vector2.ZERO
 		return last_decision
+	if human and handoff_role == &"":
+		velocity_yd = Vector2.ZERO
+		return Decision.NONE
 	# Already committed to throwing away or handing off/throwing: hold still or trail.
 	if last_decision == Decision.THROW_AWAY or last_decision == Decision.THROW or last_decision == Decision.HANDOFF:
 		velocity_yd = Vector2.ZERO
@@ -91,6 +97,10 @@ func step_qb(delta: float, ctx: OffenseContext, tuning: OffenseAITuning) -> Deci
 			return last_decision
 		steer_toward(carrier_pos, delta, tuning.handoff_distance_yd * tuning.handoff_approach_factor)
 		return Decision.NONE
+
+	# Run try: no forward pass is allowed, so a pass play can only be run by the QB.
+	if ctx.passes_disabled:
+		return _commit_scramble()
 
 	# Pass/trick play: check urgent pressure first. One look at the current and
 	# remaining reads, with the same read-accuracy roll as a normal read (GDD 07).

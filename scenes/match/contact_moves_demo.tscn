@@ -1,0 +1,39 @@
+[gd_scene load_steps=5 format=3 uid="uid://cd119contactmv1"]
+
+[ext_resource type="Script" path="res://scenes/match/contact_moves_demo.gd" id="1_demo"]
+[ext_resource type="PackedScene" uid="uid://b7fq2kd1m4x6n" path="res://scenes/match/field.tscn" id="2_field"]
+[ext_resource type="PackedScene" uid="uid://bplcap17move1" path="res://scenes/match/player_capsule.tscn" id="3_player"]
+
+[sub_resource type="Environment" id="Env_demo"]
+background_mode = 1
+background_color = Color(0.45, 0.6, 0.8, 1)
+ambient_light_source = 2
+ambient_light_color = Color(0.6, 0.6, 0.6, 1)
+
+[node name="ContactMovesDemo" type="Node3D"]
+script = ExtResource("1_demo")
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="."]
+environment = SubResource("Env_demo")
+
+[node name="Sun" type="DirectionalLight3D" parent="."]
+transform = Transform3D(0.866, -0.354, 0.354, 0, 0.707, 0.707, -0.5, -0.612, 0.612, 0, 20, 0)
+shadow_enabled = true
+
+[node name="Field" parent="." instance=ExtResource("2_field")]
+
+[node name="PlayerCapsule" parent="." node_paths=PackedStringArray("input_camera") instance=ExtResource("3_player")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.1, -16)
+input_camera = NodePath("../Camera")
+
+[node name="Camera" type="Camera3D" parent="."]
+current = true
+
+[node name="Hud" type="CanvasLayer" parent="."]
+
+[node name="Readout" type="Label" parent="Hud"]
+offset_left = 20.0
+offset_top = 20.0
+offset_right = 900.0
+offset_bottom = 90.0
+theme_override_font_sizes/font_size = 22

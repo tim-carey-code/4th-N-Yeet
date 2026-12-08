@@ -1,0 +1,49 @@
+[gd_resource type="Resource" script_class="MatchSetup" load_steps=25 format=3]
+
+[ext_resource type="Script" path="res://scenes/match/match_setup.gd" id="1"]
+[ext_resource type="Resource" path="res://data/teams/team_wreckers.tres" id="u_w"]
+[ext_resource type="Resource" path="res://data/teams/team_bandits.tres" id="u_b"]
+[ext_resource type="Resource" path="res://data/teams/uniform_bandits_away.tres" id="u_n"]
+[ext_resource type="Script" path="res://scripts/match/play.gd" id="play_script"]
+[ext_resource type="Resource" path="res://data/arenas/capsule_7v7.tres" id="2"]
+[ext_resource type="Resource" path="res://data/rules/format_7v7.tres" id="3"]
+[ext_resource type="Resource" path="res://data/rules/default_rules.tres" id="4"]
+[ext_resource type="Resource" path="res://data/difficulty/offense_ai_default.tres" id="5"]
+[ext_resource type="Resource" path="res://data/difficulty/defense_ai_default.tres" id="6"]
+[ext_resource type="Resource" path="res://data/difficulty/coach_ai_default.tres" id="7"]
+[ext_resource type="Resource" path="res://data/plays/offense/four_verts.tres" id="8"]
+[ext_resource type="Resource" path="res://data/plays/offense/hb_screen.tres" id="9"]
+[ext_resource type="Resource" path="res://data/plays/offense/hook_and_lateral.tres" id="10"]
+[ext_resource type="Resource" path="res://data/plays/offense/inside_zone.tres" id="11"]
+[ext_resource type="Resource" path="res://data/plays/offense/slant_flat.tres" id="12"]
+[ext_resource type="Resource" path="res://data/plays/offense/wall_fade.tres" id="13"]
+[ext_resource type="Resource" path="res://data/plays/defense/cover_0_all_out.tres" id="14"]
+[ext_resource type="Resource" path="res://data/plays/defense/cover_1_man.tres" id="15"]
+[ext_resource type="Resource" path="res://data/plays/defense/cover_3.tres" id="16"]
+[ext_resource type="Resource" path="res://data/plays/defense/prevent.tres" id="17"]
+[ext_resource type="Resource" path="res://data/plays/defense/wall_trap.tres" id="18"]
+[ext_resource type="Resource" path="res://data/plays/defense/zone_blitz.tres" id="19"]
+
+[resource]
+script = ExtResource("1")
+arena = ExtResource("2")
+team_config = ExtResource("3")
+rules = ExtResource("4")
+offense_playbook = Array[ExtResource("play_script")]([ExtResource("8"), ExtResource("9"), ExtResource("10"), ExtResource("11"), ExtResource("12"), ExtResource("13")])
+defense_playbook = Array[ExtResource("play_script")]([ExtResource("14"), ExtResource("15"), ExtResource("16"), ExtResource("17"), ExtResource("18"), ExtResource("19")])
+offense_ai = ExtResource("5")
+defense_ai = ExtResource("6")
+coach_ai = ExtResource("7")
+; Reviewed in #117 (Tim signed off).
+pre_snap_s = 1.0
+; Reviewed in #117 (Tim signed off).
+period_break_s = 3.0
+; GUESS, GDD silent: safety net against stalled plays, flagged for the game designer.
+max_play_s = 20.0
+; Home dark, visitor light (issue #153).
+home_team = ExtResource("u_w")
+visitor_team = ExtResource("u_b")
+all_teams = [ExtResource("u_w"), ExtResource("u_b")]
+neutral_light = ExtResource("u_n")
+; Reviewed in #117 (Tim signed off).
+human_switch_margin_m = 2.0

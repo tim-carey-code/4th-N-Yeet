@@ -5,7 +5,7 @@
 # A human-controlled player reads the gameplay input actions that
 # InputService registers (move_left/right/up/down, turbo). action_prefix is
 # for local couch co-op: slot 0 uses the plain names; a later player slot can
-# use per-slot actions such as "p2_move_left" (issue #50, still open). An
+# use per-slot actions such as "p2_move_left" (InputService.slot_prefix(), decision 0013). An
 # AI-controlled player sets move_command and turbo_command instead.
 #
 # Without input_camera, "up" runs downfield (+Z) and "right" runs toward -X,
@@ -21,12 +21,41 @@
 # node finds walls with raycasts on the wall layers and reads the surface with
 # Field.surface_of() / Field.allows_wall_moves(). Jump away from a wall does
 # nothing yet (no standing jump or hurdle).
+#
+# Carrier moves (issue #118, docs/gdd/05): while this body holds the ball
+# (ball.holder, the Ball set on `ball`), juke_left / juke_right, spin and dive
+# act once per press. The math is in CarrierMoves, values in
+# data/players/carrier_move_tuning.tres. Tackle reads `carrier_moves` to let a
+# juke or spin beat a tackle attempt and to free a pinned carrier. A dive ends
+# the play when the carrier lands. Spin and dive share buttons with the pass
+# buttons, so they do nothing while the human can still throw. An AI player
+# sets juke_command, spin_command, dive_command.
+#
+# Stiff arm, hurdle, truck and standing jump (issue #119): stiff_arm shoves a
+# tackler beside the carrier; with turbo held it is a truck that runs through
+# a smaller defender. Jump on the turf, with no wall run or wall catch to
+# start, is a standing jump (WallMoves.start_jump); while carrying the ball it
+# is a hurdle that leaps a low or diving defender. The stiff arm button is
+# pass_4 (Y / 4 and F), so like spin and dive it does nothing while the human
+# can still throw; neither does a standing jump. An AI player sets
+# stiff_arm_command.
+#
+# Wall catch (issue #32, docs/gdd/05): with a pass of its own team in the air
+# (incoming_ball) and a wall-move wall within wall_catch_range_m, the player
+# plants and leaps, and its BallCatcher child reaches wall_catch_reach_bonus_m
+# higher until it lands. A human triggers it with Jump (Jump does this instead
+# of a wall run while such a pass is in the air); an AI player auto-plants when
+# WallMoves.should_wall_catch() says the ball will pass over its head, or when
+# a script sets wall_catch_command. In a live match IncomingPassWiring
+# (scripts/ai, #83) sets incoming_ball when a pass is thrown and clears it.
 class_name PlayerController
 extends CharacterBody3D
 
 ## The turbo bar changed (fraction 0.0 to 1.0). For the HUD's turbo meter.
 signal turbo_changed(fraction: float)
 ## A wall run started on the wall with this normal (pointing at the player).
+## A defender leapt at a pass in the air (swat or pick, issue #120).
+signal swatted
 signal wall_run_started(wall_normal: Vector3)
 ## Jump was pressed on the turf but no wall run started; reason is a
 ## WallMoves.Check (NOT_A_WALL when no wall was in reach). For HUD hints.
@@ -35,6 +64,29 @@ signal wall_run_refused(reason: int)
 signal wall_run_ended
 ## Kicked off a wall during a wall run.
 signal wall_jumped
+## Planted against the wall with this normal and leapt for a wall catch.
+signal wall_catch_started(wall_normal: Vector3)
+## Landed after a wall catch leap (caught or not).
+signal wall_catch_landed
+## A juke started to this side (-1 left, +1 right).
+signal juked(side: int)
+## A spin started.
+signal spun
+## A dive started.
+signal dove
+## The carrier landed from a dive; the play is over.
+signal dive_landed
+## A stiff arm started.
+signal stiff_armed
+## A truck started (stiff arm with turbo held).
+signal trucked
+## Jumped off the turf (no wall move).
+signal jumped
+## A jump while carrying the ball started a hurdle.
+signal hurdled
+## A carrier move button was pressed but the move did not start; reason is a
+## CarrierMoves.Check, or NOT_CARRYING (-1).
+signal carrier_move_refused(reason: int)
 ## Bounced off a chain-link fence, hitting it at this speed in m/s (for the
 ## rattle sound and camera shake later).
 signal fence_bounced(impact_mps: float)
@@ -42,6 +94,10 @@ signal fence_bounced(impact_mps: float)
 const EventsBus := preload("res://scripts/autoload/events.gd")
 const DEFAULT_TUNING := preload("res://data/players/movement_tuning.tres")
 const DEFAULT_WALL_TUNING := preload("res://data/players/wall_move_tuning.tres")
+const DEFAULT_DEFENSE_TUNING := preload("res://data/players/defense_move_tuning.tres")
+const DEFAULT_CARRIER_TUNING := preload("res://data/players/carrier_move_tuning.tres")
+## carrier_move_refused reason: this body does not hold the ball.
+const NOT_CARRYING := -1
 ## A wall seen during a wall run counts as the same wall when its normal is at
 ## least this close (dot product) to the one the run started on. Geometry
 ## tolerance, not tuning.
@@ -54,6 +110,8 @@ const FACING_MIN_MPS := 0.5
 
 @export var tuning: MovementTuning = DEFAULT_TUNING
 @export var wall_tuning: WallMoveTuning = DEFAULT_WALL_TUNING
+@export var carrier_tuning: CarrierMoveTuning = DEFAULT_CARRIER_TUNING
+@export var defense_tuning: DefenseMoveTuning = DEFAULT_DEFENSE_TUNING
 ## True: read the input actions. False: follow move_command/turbo_command (AI).
 @export var human_controlled := true
 ## Put in front of every action name (couch co-op, see the header).
@@ -67,17 +125,50 @@ var move_command := Vector3.ZERO
 var turbo_command := false
 ## AI or script Jump button (held). Like the real button, a press acts once.
 var jump_command := false
+## AI or script: plant and leap for a wall catch now (held; a press acts once).
+## AI players also leap by themselves, see the header.
+var wall_catch_command := false
+## The ball, while a pass may be coming: wall catches only happen while it is
+## in flight for this player's team. Set by the match; null means none.
+var incoming_ball: Ball = null
+## AI or script juke: -1 left, +1 right, 0 none (held; a press acts once).
+var juke_command := 0
+## AI or script spin button (held; a press acts once).
+var spin_command := false
+## AI or script dive button (held; a press acts once).
+var dive_command := false
+## AI or script swat button (held; a press acts once). See try_swat().
+var swat_command := false
+## The swat leap is on: the hands reach higher until the body lands.
+var _swatting := false
+var _swat_was_held := false
+## AI or script stiff arm button (held; a press acts once). With turbo_command
+## it is a truck.
+var stiff_arm_command := false
+## The ball, so the body knows when it is the carrier. Set by the match (the
+## human body is set by HumanControl.apply()). Null: no carrier moves.
+var ball: Ball = null
+## False lets the moves work without a ball (demos, tests).
+var carrier_moves_need_ball := true
 ## The bus to listen on. Null means the Events autoload; tests pass their own.
 var events: EventsBus = null
 
 var movement: PlayerMovement
 var wall_moves: WallMoves
+var carrier_moves: CarrierMoves
 ## What the last Jump press near a wall found (WallMoves.Check), for debugging
 ## and tests. NOT_A_WALL when no wall was in reach.
 var last_wall_check := WallMoves.Check.NOT_A_WALL
 var _warned_missing_actions := false
 var _jump_was_held := false
+var _wall_catch_was_held := false
+var _juke_was_held := 0
+var _spin_was_held := false
+var _dive_was_held := false
+var _stiff_arm_was_held := false
+var _live := false
 var _body_radius := 0.0
+var _catcher: BallCatcher = null
 var _chest_height := 0.0
 
 
@@ -92,6 +183,12 @@ func _ready() -> void:
 		for e in wall_tuning.validate():
 			push_error("PlayerController: invalid wall move tuning: %s" % e)
 	wall_moves = WallMoves.new(wall_tuning, tuning.gravity_mps2 if tuning != null else 0.0)
+	if carrier_tuning == null:
+		push_error("PlayerController: no carrier move tuning")
+	else:
+		for e in carrier_tuning.validate():
+			push_error("PlayerController: invalid carrier move tuning: %s" % e)
+	carrier_moves = CarrierMoves.new(carrier_tuning)
 	_read_body_size()
 	_bus().match_phase_changed.connect(_on_match_phase_changed)
 
@@ -114,31 +211,58 @@ func physics_step(delta: float) -> void:
 	var jump_held := read_jump_input() if human_controlled else jump_command
 	var jump_pressed := jump_held and not _jump_was_held
 	_jump_was_held = jump_held
+	var swat_held := read_swat_input() if human_controlled else swat_command
+	var swat_pressed := swat_held and not _swat_was_held
+	_swat_was_held = swat_held
+	var catch_pressed := wall_catch_command and not _wall_catch_was_held
+	_wall_catch_was_held = wall_catch_command
 	match wall_moves.state:
 		WallMoves.State.WALL_RUN:
 			_wall_run_step(jump_pressed, delta)
-		WallMoves.State.AIRBORNE:
+			_tick_carrier_moves(delta)
+		WallMoves.State.AIRBORNE, WallMoves.State.WALL_CATCH:
 			velocity = wall_moves.air_step(velocity, delta)
+			_tick_carrier_moves(delta)
 		_:
-			var flat := movement.step(dir, held, delta)
+			var flat := _carrier_step(movement.step(dir, held, delta), delta, held)
 			var fall := velocity.y
 			if is_on_floor():
 				fall = 0.0
 			else:
 				fall -= tuning.gravity_mps2 * delta
 			velocity = Vector3(flat.x, fall, flat.z)
-			if jump_pressed:
-				_try_wall_run(delta)
+			var leapt := false
+			if catch_pressed or (jump_pressed and pass_incoming()) \
+					or (not human_controlled and ai_wants_wall_catch()):
+				leapt = try_wall_catch()
+			if swat_pressed and not leapt:
+				try_swat()
+			elif jump_pressed and not leapt and not _try_wall_run(delta):
+				_try_standing_jump()
 	var pushed := velocity
 	move_and_slide()
 	_bounce_off_fences(pushed)
-	if wall_moves.state == WallMoves.State.AIRBORNE and is_on_floor() and velocity.y <= 0.0:
-		wall_moves.land()
+	if wall_moves.state in [WallMoves.State.AIRBORNE, WallMoves.State.WALL_CATCH] \
+			and is_on_floor() and velocity.y <= 0.0:
+		if wall_moves.state == WallMoves.State.WALL_CATCH:
+			_land_wall_catch()
+		else:
+			wall_moves.land()
+	if _swatting and wall_moves.state == WallMoves.State.NONE:
+		_swatting = false
+		var leaper := get_catcher()
+		if leaper != null:
+			leaper.end_leap()
 	if wall_moves.state == WallMoves.State.NONE:
-		movement.sync_velocity(velocity)
+		movement.sync_velocity(velocity - carrier_moves.last_extra)
+	if carrier_moves.consume_dive_landing():
+		dive_landed.emit()
+		if _live:
+			_bus().match_play_ended.emit()
 	var flat_now := Vector3(velocity.x, 0.0, velocity.z)
 	if flat_now.length() >= FACING_MIN_MPS:
 		rotation.y = atan2(flat_now.x, flat_now.z)
+	rotation.y += carrier_moves.spin_angle()
 	if movement.turbo != before:
 		turbo_changed.emit(movement.turbo)
 
@@ -159,6 +283,35 @@ func read_move_input() -> Vector3:
 func read_turbo_input() -> bool:
 	var action := StringName(action_prefix + "turbo")
 	return InputMap.has_action(action) and Input.is_action_pressed(action)
+
+
+func read_swat_input() -> bool:
+	var action := StringName(action_prefix + "swat")
+	return InputMap.has_action(action) and Input.is_action_pressed(action)
+
+
+## Swat or pick (issue #120): a defender leaps toward where an enemy pass comes
+## down. Needs `ball` in the air, thrown by the other team, to land within
+## swat_range_m. The hands reach swat_reach_bonus_m higher while airborne; the
+## catch resolver then decides tip, interception or nothing. Returns true if
+## the leap started.
+func try_swat() -> bool:
+	var c := get_catcher()
+	if c == null or defense_tuning == null or ball == null or not is_instance_valid(ball) \
+			or not is_on_floor() or wall_moves.state != WallMoves.State.NONE \
+			or ball.state != Ball.State.IN_FLIGHT or ball.team == c.team:
+		return false
+	var at := ball.position_in(ball.flight_time_left())
+	var to_ball := Vector3(at.x - global_position.x, 0.0, at.z - global_position.z)
+	if to_ball.length() > defense_tuning.swat_range_m:
+		return false
+	velocity = wall_moves.start_jump(velocity)
+	if to_ball.length_squared() > 0.0001:
+		velocity += to_ball.normalized() * defense_tuning.swat_lunge_mps
+	c.begin_leap(defense_tuning.swat_reach_bonus_m)
+	_swatting = true
+	swatted.emit()
+	return true
 
 
 func read_jump_input() -> bool:
@@ -193,6 +346,65 @@ func is_airborne() -> bool:
 	return wall_moves.state == WallMoves.State.AIRBORNE
 
 
+## True while planted and leaping for a wall catch.
+func is_wall_catching() -> bool:
+	return wall_moves.state == WallMoves.State.WALL_CATCH
+
+
+## This player's catch component (a BallCatcher child), or null.
+func get_catcher() -> BallCatcher:
+	if _catcher == null or not is_instance_valid(_catcher):
+		_catcher = null
+		for child in get_children():
+			if child is BallCatcher:
+				_catcher = child
+				break
+	return _catcher
+
+
+## True while a pass for this player's team is in the air.
+func pass_incoming() -> bool:
+	var c := get_catcher()
+	return c != null and incoming_ball != null and is_instance_valid(incoming_ball) \
+			and incoming_ball.state == Ball.State.IN_FLIGHT and incoming_ball.team == c.team
+
+
+## AI: will the pass in the air go over this player's head, within wall catch
+## reach, during a leap that starts now? Does not look for the wall.
+func ai_wants_wall_catch() -> bool:
+	if wall_moves.state != WallMoves.State.NONE or not pass_incoming() or not is_on_floor() \
+			or incoming_ball.tuning == null:
+		return false
+	var c := get_catcher()
+	return wall_moves.should_wall_catch(c.global_position, c.reach_m,
+			incoming_ball.tuning.catch_radius_m, incoming_ball.position_in,
+			incoming_ball.flight_time_left())
+
+
+## Plants and leaps for a wall catch if a wall-move wall is within
+## wall_catch_range_m. Returns true if the leap started. last_wall_check says
+## why not. Works without a pass in the air (the leap just finds nothing).
+func try_wall_catch() -> bool:
+	if wall_tuning == null:
+		return false
+	var hit := _find_wall_near(velocity, _body_radius + wall_tuning.wall_catch_range_m)
+	if hit.is_empty():
+		last_wall_check = WallMoves.Check.NOT_A_WALL
+		return false
+	var normal := _flat_normal(hit["normal"])
+	var collider: Object = hit["collider"]
+	last_wall_check = wall_moves.check_wall_catch(velocity, normal, Field.surface_of(collider),
+			Field.allows_wall_moves(collider), is_on_floor())
+	if last_wall_check != WallMoves.Check.OK:
+		return false
+	velocity = wall_moves.start_wall_catch(velocity, normal)
+	var c := get_catcher()
+	if c != null:
+		c.begin_leap(wall_tuning.wall_catch_reach_bonus_m)
+	wall_catch_started.emit(normal)
+	return true
+
+
 ## Turbo bar, 0.0 to 1.0.
 func get_turbo() -> float:
 	return movement.turbo
@@ -220,26 +432,150 @@ func _bus() -> EventsBus:
 
 
 func _on_match_phase_changed(phase: int, _previous: int, _is_try: bool) -> void:
+	_live = phase == MatchStateMachine.Phase.LIVE
+	if not _live:
+		carrier_moves.reset()
 	if phase == MatchStateMachine.Phase.PLAY_CALL:
 		refill_turbo()
 
 
-func _try_wall_run(delta: float) -> void:
-	var hit := _find_wall_near(velocity)
+## True while this body holds the ball (or moves work without one).
+func is_carrier() -> bool:
+	if not carrier_moves_need_ball:
+		return true
+	if ball == null or not is_instance_valid(ball) or ball.state != Ball.State.HELD \
+			or ball.holder == null or not is_instance_valid(ball.holder):
+		return false
+	return ball.holder == self or ball.holder.get_parent() == self
+
+
+## Presses for this step (human buttons or AI commands), then starts a move.
+## Takes the plain run velocity and returns the velocity to move at.
+func _carrier_step(run: Vector3, delta: float, turbo_held: bool = false) -> Vector3:
+	var juke := read_juke_input() if human_controlled else juke_command
+	var spin := read_action_held(&"spin") if human_controlled else spin_command
+	var dive := read_action_held(&"dive") if human_controlled else dive_command
+	var arm := read_action_held(&"stiff_arm") if human_controlled else stiff_arm_command
+	var arm_pressed := arm and not _stiff_arm_was_held
+	_stiff_arm_was_held = arm
+	var juke_pressed := juke != 0 and juke != _juke_was_held
+	var spin_pressed := spin and not _spin_was_held
+	var dive_pressed := dive and not _dive_was_held
+	_juke_was_held = juke
+	_spin_was_held = spin
+	_dive_was_held = dive
+	if human_controlled and ball != null and is_instance_valid(ball) and ball.accepts_pass_input():
+		# The pass buttons share spin and dive: only the juke stick is free.
+		spin_pressed = false
+		dive_pressed = false
+		arm_pressed = false
+	var speed := run.length()
+	if juke_pressed or spin_pressed or dive_pressed or arm_pressed:
+		if not is_carrier():
+			carrier_move_refused.emit(NOT_CARRYING)
+		elif dive_pressed:
+			var check := carrier_moves.check_dive(speed)
+			if check == CarrierMoves.Check.OK:
+				carrier_moves.start_dive(run)
+				dove.emit()
+			else:
+				carrier_move_refused.emit(check)
+		elif arm_pressed:
+			var check := carrier_moves.check_stiff_arm(speed)
+			if check == CarrierMoves.Check.OK and turbo_held and movement.turbo > 0.0:
+				carrier_moves.start_truck()
+				trucked.emit()
+			elif check == CarrierMoves.Check.OK:
+				run = carrier_moves.start_stiff_arm(run)
+				movement.velocity = run
+				stiff_armed.emit()
+			else:
+				carrier_move_refused.emit(check)
+		elif spin_pressed:
+			var check := carrier_moves.check_spin(speed)
+			if check == CarrierMoves.Check.OK:
+				run = carrier_moves.start_spin(run)
+				movement.velocity = run
+				spun.emit()
+			else:
+				carrier_move_refused.emit(check)
+		else:
+			var check := carrier_moves.check_juke(speed)
+			if check == CarrierMoves.Check.OK:
+				run = carrier_moves.start_juke(juke, run)
+				movement.velocity = run
+				juked.emit(juke)
+			else:
+				carrier_move_refused.emit(check)
+	return carrier_moves.step(run, delta)
+
+
+func read_juke_input() -> int:
+	var left := read_action_held(&"juke_left")
+	var right := read_action_held(&"juke_right")
+	if left == right:
+		return 0
+	return -1 if left else 1
+
+
+func read_action_held(action_name: StringName) -> bool:
+	var action := StringName(action_prefix + action_name)
+	return InputMap.has_action(action) and Input.is_action_pressed(action)
+
+
+func _land_wall_catch() -> void:
+	wall_moves.land()
+	var c := get_catcher()
+	if c != null:
+		c.end_leap()
+	wall_catch_landed.emit()
+
+
+## Keeps carrier move timers (a hurdle in the air, cooldowns) running while a
+## wall move or a jump has the body.
+func _tick_carrier_moves(delta: float) -> void:
+	carrier_moves.step(Vector3(velocity.x, 0.0, velocity.z), delta)
+
+
+## Jump on the turf with no wall move to start: a standing jump, which is a
+## hurdle for the carrier. The human's pass buttons share Jump (A / 1), so a
+## human who can still throw does not jump, and a human who is not the carrier
+## does not jump either (Jump is switch_defender on defense).
+func _try_standing_jump() -> bool:
+	if not is_on_floor() or wall_moves.state != WallMoves.State.NONE:
+		return false
+	if human_controlled and ball != null and is_instance_valid(ball) and ball.accepts_pass_input():
+		return false
+	# A human only jumps as the carrier: on defense Jump (Space / A) is also
+	# switch_defender, and that must not leap.
+	if human_controlled and not is_carrier():
+		return false
+	velocity = wall_moves.start_jump(velocity)
+	jumped.emit()
+	if is_carrier() and carrier_moves.check_hurdle() == CarrierMoves.Check.OK:
+		carrier_moves.start_hurdle()
+		hurdled.emit()
+	return true
+
+
+## Starts a wall run if Jump found a wall it works on. Returns true if it did.
+func _try_wall_run(delta: float) -> bool:
+	var hit := _find_wall_near(velocity, _body_radius + wall_tuning.wall_reach_m)
 	if hit.is_empty():
 		last_wall_check = WallMoves.Check.NOT_A_WALL
 		wall_run_refused.emit(last_wall_check)
-		return
+		return false
 	var normal := _flat_normal(hit["normal"])
 	var collider: Object = hit["collider"]
 	last_wall_check = wall_moves.check_wall_run(velocity, normal, Field.surface_of(collider),
 			Field.allows_wall_moves(collider), is_on_floor(), tuning.top_speed_mps)
 	if last_wall_check != WallMoves.Check.OK:
 		wall_run_refused.emit(last_wall_check)
-		return
+		return false
 	wall_moves.start_wall_run(velocity, normal)
 	velocity = wall_moves.wall_run_step(delta)
 	wall_run_started.emit(normal)
+	return true
 
 
 func _wall_run_step(jump_pressed: bool, delta: float) -> void:
@@ -261,15 +597,16 @@ func _wall_run_step(jump_pressed: bool, delta: float) -> void:
 		wall_run_ended.emit()
 
 
-## The nearest wall within reach: ahead along the run and to either side.
-func _find_wall_near(run_velocity: Vector3) -> Dictionary:
+## The nearest wall within length of the chest: ahead along the run and to
+## either side.
+func _find_wall_near(run_velocity: Vector3, length: float) -> Dictionary:
 	var flat := Vector3(run_velocity.x, 0.0, run_velocity.z)
 	var forward := flat.normalized() if flat.length_squared() > 0.000001 else global_basis.z
 	var side := forward.cross(Vector3.UP)
 	var best := {}
 	var best_d := INF
 	for d: Vector3 in [forward, side, -side]:
-		var hit := _cast_wall(d, _body_radius + wall_tuning.wall_reach_m)
+		var hit := _cast_wall(d, length)
 		if hit.is_empty():
 			continue
 		var dist := ((hit["position"] as Vector3) - _chest()).length()

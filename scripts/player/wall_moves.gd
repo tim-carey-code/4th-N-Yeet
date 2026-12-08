@@ -1,4 +1,5 @@
-# Wall run, wall jump and chain-link fence bounce (issue #29), with no scene
+# Wall run, wall jump, wall catch and chain-link fence bounce (issues #29,
+# #32), with no scene
 # nodes, so the controller, AI and tests share the same math. The controller
 # finds the wall (physics queries) and hands this class the wall's normal and
 # surface; this class decides whether a move starts and returns velocities.
@@ -7,7 +8,15 @@
 # Velocities here are full 3D (y up). The wall normal points out of the wall,
 # toward the player, and is flat (y = 0).
 #
-# Out of scope: wall catch (#32), wall throw, wall tackle (#21 has the pin).
+# Wall catch (#32, docs/gdd/05): a receiver at a wall plants and leaps for a
+# ball over their head, reaching wall_catch_reach_bonus_m higher than standing.
+# The leap is a standing jump (standing_jump_height_m) that keeps
+# wall_catch_carry of the speed along the wall. The extra reach itself lives on
+# the BallCatcher (begin_leap), and the ball checks for leaping catchers in
+# flight. AI receivers leap when should_wall_catch() says the ball will pass
+# over their head inside the leap.
+#
+# Out of scope: wall throw, wall tackle (#21 has the pin).
 class_name WallMoves
 extends RefCounted
 
@@ -18,6 +27,8 @@ enum State {
 	WALL_RUN,
 	## In the air after a wall jump or after a wall run lost its wall.
 	AIRBORNE,
+	## Leaping off a wall plant for a wall catch.
+	WALL_CATCH,
 }
 
 ## Why check_wall_run() said no (or OK).
@@ -38,6 +49,10 @@ enum Check {
 	## Heading away from the wall.
 	MOVING_AWAY,
 }
+
+## Time step for sampling the ball's path in should_wall_catch(). Accuracy
+## setting, not tuning.
+const DECISION_STEP_S := 1.0 / 60.0
 
 var tuning: WallMoveTuning
 ## Downward acceleration in m/s^2, shared with ordinary movement.
@@ -142,6 +157,13 @@ func wall_jump() -> Vector3:
 	return flat + Vector3.UP * jump_up_speed(tuning.wall_jump_extra_height_m)
 
 
+## A standing jump off the turf (issue #119): keeps the run's flat speed and
+## rises standing_jump_height_m. Call on the turf with no wall move going.
+func start_jump(run_velocity: Vector3) -> Vector3:
+	state = State.AIRBORNE
+	return Vector3(run_velocity.x, 0.0, run_velocity.z) + Vector3.UP * jump_up_speed(0.0)
+
+
 ## Upward launch speed for a jump that rises standing_jump_height_m + extra_m.
 func jump_up_speed(extra_m: float) -> float:
 	return sqrt(2.0 * gravity_mps2 * (tuning.standing_jump_height_m + extra_m))
@@ -155,6 +177,66 @@ func air_step(current: Vector3, delta: float) -> Vector3:
 ## Back on the turf after a jump or a lost wall.
 func land() -> void:
 	state = State.NONE
+
+
+## Can a wall catch start against this wall? Same surface and corner rules as
+## a wall run (no chain-link, no corner zone), on the turf, and not heading
+## away from the wall. Any speed: the receiver plants. Whether the wall is
+## close enough (wall_catch_range_m) is the caller's ray length.
+func check_wall_catch(velocity: Vector3, normal: Vector3, surface: int, moves_allowed: bool,
+		on_ground: bool) -> Check:
+	if state != State.NONE:
+		return Check.BUSY
+	if not on_ground:
+		return Check.NOT_ON_GROUND
+	if surface == Field.NOT_A_WALL:
+		return Check.NOT_A_WALL
+	if surface == ArenaData.WallSurface.CHAINLINK:
+		return Check.CHAINLINK
+	if not moves_allowed:
+		return Check.CORNER
+	if approach_angle_deg(velocity, normal) < -tuning.max_departure_angle_deg:
+		return Check.MOVING_AWAY
+	return Check.OK
+
+
+## Plants at the wall and leaps: keeps wall_catch_carry of the speed along the
+## wall, drops the speed into it, and jumps standing_jump_height_m. Returns the
+## leap's velocity. Call only after check_wall_catch() says OK.
+func start_wall_catch(velocity: Vector3, normal: Vector3) -> Vector3:
+	var flat := Vector3(velocity.x, 0.0, velocity.z)
+	var along := flat - normal * flat.dot(normal)
+	wall_normal = normal
+	state = State.WALL_CATCH
+	return along * tuning.wall_catch_carry + Vector3.UP * jump_up_speed(0.0)
+
+
+## Seconds from plant to landing for a wall catch leap.
+func wall_catch_airtime() -> float:
+	if gravity_mps2 <= 0.0:
+		return 0.0
+	return 2.0 * jump_up_speed(0.0) / gravity_mps2
+
+
+## AI decision (GDD 07: "at the wall they decide whether to wall-catch"):
+## leap now if the ball passes over the receiver's head, out of standing reach
+## but inside the wall catch reach, within catch_radius_m, at some point during
+## the leap. ball_at is a Callable(seconds_ahead: float) -> Vector3 giving the
+## ball's position; time_left_s is how long until it lands. feet is where the
+## receiver stands; standing_reach_m is the BallCatcher's reach_m.
+func should_wall_catch(feet: Vector3, standing_reach_m: float, catch_radius_m: float,
+		ball_at: Callable, time_left_s: float) -> bool:
+	var standing_top := feet.y + standing_reach_m
+	var leap_top := standing_top + tuning.wall_catch_reach_bonus_m
+	var window := minf(wall_catch_airtime(), time_left_s)
+	var t := 0.0
+	while t <= window:
+		var b: Vector3 = ball_at.call(t)
+		var flat := Vector2(b.x - feet.x, b.z - feet.z).length()
+		if flat <= catch_radius_m and b.y > standing_top and b.y <= leap_top:
+			return true
+		t += DECISION_STEP_S
+	return false
 
 
 ## Velocity after running into a chain-link fence with this velocity: the

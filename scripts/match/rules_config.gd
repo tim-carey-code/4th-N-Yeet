@@ -1,5 +1,4 @@
 # Core rule numbers from docs/gdd/03-rules-of-the-game.md.
-# Conversions get their own fields when their issue lands.
 class_name RulesConfig
 extends Resource
 
@@ -13,6 +12,19 @@ extends Resource
 @export var safety_points: int = 0
 ## After a safety, the scoring team starts at this many yards from its own goal line.
 @export var safety_restart_yd: float = 0.0
+
+# --- Tries after a touchdown (docs/gdd/03-rules-of-the-game.md, "Conversions") ---
+
+## Run try: the ball is this many yards from the goal line it attacks.
+@export var run_try_spot_yd: float = 0.0
+## Pass try: the ball is this many yards from the goal line it attacks.
+@export var pass_try_spot_yd: float = 0.0
+## Points for a run try that crosses the goal line.
+@export var run_try_points: int = 0
+## Points for a pass try (a completed forward pass that crosses the goal line).
+@export var pass_try_points: int = 0
+## Points to the defense for returning an interception or fumble to the other end zone.
+@export var defensive_return_points: int = 0
 
 # --- Clocks (docs/gdd/03-rules-of-the-game.md, "Clocks") ---
 
@@ -28,7 +40,32 @@ extends Resource
 @export var timeouts_per_half: int = 0
 ## Play clock, in seconds, from the whistle. Covers play selection and the line.
 @export var play_clock_sec: float = 0.0
-## PLACEHOLDER (not in the GDD): when the play clock runs out during play
+## 5 s by default (GDD 03, issue #117): when the play clock runs out during play
 ## selection and the suggested play is picked, the line gets this many seconds
 ## before the ball is snapped automatically.
 @export var play_clock_after_auto_pick_sec: float = 0.0
+
+# --- Game length modes (docs/gdd/03-rules-of-the-game.md, "Overtime", "Mercy rule") ---
+
+## How the game ends: by the game clock (with overtime on a tie) or at a score.
+enum GameLength { TIMED, FIRST_TO }
+
+## The default game length mode. The player's option (GameSettings
+## gameplay/game_length) overrides it.
+@export var game_length: GameLength = GameLength.TIMED
+## "First to X": the game ends when a team reaches this many points. The game
+## clock is off. Used when the player's option (gameplay/first_to_points, whose
+## allowed targets 21, 28 and 35 live in data/settings/default_settings.tres)
+## is not set.
+@export var first_to_points: int = 0
+## The mercy rule: the game ends early when a team leads by mercy_lead_points
+## once the quarter mercy_after_quarter has been played. The default; the
+## player's option (gameplay/mercy_rule) overrides it.
+@export var mercy_rule_enabled: bool = false
+## Lead, in points, that ends the game under the mercy rule.
+@export var mercy_lead_points: int = 0
+## The mercy rule applies from the end of this quarter on.
+@export var mercy_after_quarter: int = 0
+## Overtime: each possession starts this many yards from the goal line the team
+## attacks (the opponent's 30). In data because 7v7 and 11v11 may differ.
+@export var overtime_spot_yd: float = 0.0

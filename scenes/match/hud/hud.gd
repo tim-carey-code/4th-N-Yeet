@@ -8,10 +8,12 @@ const EventsBus := preload("res://scripts/autoload/events.gd")
 
 
 ## Wires the HUD to the match. events may be null (the Events autoload).
-func setup(events: EventsBus, clock: MatchClock, ball: Ball, camera: Camera3D, arena: ArenaData) -> void:
+func setup(events: EventsBus, clock: MatchClock, ball: Ball, camera: Camera3D, arena: ArenaData,
+		rules: MatchRules = null) -> void:
 	var board := get_node(^"Scoreboard") as Scoreboard
 	board.events = events
 	board.clock = clock
+	board.rules = rules
 	if arena != null:
 		board.arena = arena
 	var icons := get_node(^"ReceiverIcons") as ReceiverIcons

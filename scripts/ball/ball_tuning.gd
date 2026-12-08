@@ -42,3 +42,7 @@ func validate() -> PackedStringArray:
 		if chance < 0.0 or chance > 1.0:
 			errors.append("chances must be between 0 and 1, got %s" % chance)
 	return errors
+
+## Seconds the QB's fake motion lasts after a pump fake (#113). He can throw or
+## fake again during it. GUESS: GDD silent, for the game designer.
+@export var pump_fake_s: float = 0.0

@@ -197,6 +197,27 @@ func test_qb_under_pressure_throws_away_when_boxed_in_and_aware() -> void:
 	assert_int(qb.step_qb(STEP, ctx, t)).is_equal(QBAI.Decision.THROW_AWAY)
 
 
+## A run try forbids forward passes (#110): the QB never throws or throws away.
+func test_qb_never_throws_or_throws_away_on_a_run_try() -> void:
+	var t := _tuning()
+	var ctx := _ctx()
+	ctx.passes_disabled = true
+	var qb := QBAI.new()
+	qb.role = &"QB"
+	qb.position_yd = Vector2(0.0, 15.0)
+	qb.speed_yd_s = t.default_player_speed_yd_s
+	qb.drop_complete = true
+	qb.awareness = t.qb_throw_away_awareness_min + 10.0
+	qb.read_order = [&"WR1"]
+	# Boxed in with WR1 wide open: passes on, this is a throw or a throw away.
+	ctx.offense_positions = {&"WR1": Vector2(-12.0, 28.0)}
+	ctx.defender_positions = [Vector2(0.0, 16.5)]
+	var dec := qb.step_qb(STEP, ctx, t)
+	assert_int(dec).is_not_equal(QBAI.Decision.THROW)
+	assert_int(dec).is_not_equal(QBAI.Decision.THROW_AWAY)
+	assert_int(dec).is_equal(QBAI.Decision.SCRAMBLE)
+
+
 func test_qb_with_low_awareness_scrambles_instead_of_throwing_away() -> void:
 	var t := _tuning()
 	var ctx := _ctx()

@@ -35,3 +35,11 @@ func test_reset() -> void:
 	_score.add(0, Kind.TOUCHDOWN)
 	_score.reset()
 	assert_int(_score.get_points(0)).is_equal(0)
+
+
+func test_tries_are_1_and_2_and_a_defensive_return_is_2() -> void:
+	assert_int(_score.add(0, Kind.TRY_RUN)).is_equal(1)
+	assert_int(_score.add(0, Kind.TRY_PASS)).is_equal(2)
+	assert_int(_score.add(1, Kind.TRY_RETURN)).is_equal(2)
+	assert_int(_score.get_points(0)).is_equal(3)
+	assert_int(_score.get_points(1)).is_equal(2)

@@ -1,0 +1,236 @@
+# Controller-first End-of-Game final score screen (issue #121).
+# Shown when MatchStateMachine reaches GAME_END: displays the winner (or tie),
+# final score, and Rematch / Quit buttons. All text comes from translations/hud.csv
+# and sizes scale from data/ui/end_of_game_tuning.tres (1280x800 Steam Deck ready).
+class_name EndOfGameScreen
+extends Control
+
+signal rematch_requested
+signal quit_requested
+
+const DEFAULT_TUNING := preload("res://data/ui/end_of_game_tuning.tres")
+
+@export var tuning: EndOfGameTuning = DEFAULT_TUNING
+
+var model := EndOfGameModel.new()
+
+var _backdrop: ColorRect
+var _panel: PanelContainer
+var _vbox: VBoxContainer
+var _title_label: Label
+var _headline_label: Label
+var _score_label: Label
+var _actions: HBoxContainer
+var _rematch_btn: Button
+var _quit_btn: Button
+
+
+func _ready() -> void:
+	if tuning != null:
+		for problem: String in tuning.validate():
+			push_error("EndOfGameScreen: invalid end_of_game_tuning: %s" % problem)
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	mouse_filter = Control.MOUSE_FILTER_STOP
+	_build()
+	get_viewport().size_changed.connect(_on_viewport_resized)
+	_on_viewport_resized()
+	visible = false
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_TRANSLATION_CHANGED and _panel != null:
+		_refresh_texts()
+
+
+## Shows the final score screen and focuses Rematch for controller-only play.
+func show_result(score_0: int, score_1: int, home_name: String = "", away_name: String = "") -> void:
+	model.set_result(score_0, score_1, home_name, away_name)
+	if _panel != null:
+		_refresh_texts()
+		apply_sizes(get_viewport_rect().size.y)
+	visible = true
+	if _rematch_btn != null:
+		_rematch_btn.grab_focus()
+
+
+func close() -> void:
+	visible = false
+
+
+func trigger_rematch() -> void:
+	rematch_requested.emit()
+
+
+func trigger_quit() -> void:
+	quit_requested.emit()
+
+
+func get_panel() -> PanelContainer:
+	return _panel
+
+
+func get_title_label() -> Label:
+	return _title_label
+
+
+func get_headline_label() -> Label:
+	return _headline_label
+
+
+func get_score_label() -> Label:
+	return _score_label
+
+
+func get_rematch_button() -> Button:
+	return _rematch_btn
+
+
+func get_quit_button() -> Button:
+	return _quit_btn
+
+
+## Scales fonts, padding, and button sizes for a viewport height (720 p = 1:1).
+func apply_sizes(screen_height: float) -> void:
+	if _panel == null or tuning == null:
+		return
+	var k := maxf(screen_height, 1.0) / EndOfGameTuning.REFERENCE_HEIGHT_PX
+	var title_px := maxi(tuning.min_font_px, roundi(tuning.title_font_size * k))
+	var headline_px := maxi(tuning.min_font_px, roundi(tuning.headline_font_size * k))
+	var score_px := maxi(tuning.min_font_px, roundi(tuning.score_font_size * k))
+	var btn_px := maxi(tuning.min_font_px, roundi(tuning.button_font_size * k))
+
+	_title_label.add_theme_font_size_override(&"font_size", title_px)
+	_headline_label.add_theme_font_size_override(&"font_size", headline_px)
+	_score_label.add_theme_font_size_override(&"font_size", score_px)
+	_vbox.add_theme_constant_override(&"separation", roundi(tuning.content_gap_px * k))
+	_actions.add_theme_constant_override(&"separation", roundi(tuning.button_gap_px * k))
+
+	var btn_min := Vector2(tuning.button_min_size_px.x * k, tuning.button_min_size_px.y * k)
+	var corner := roundi(tuning.panel_corner_px * k)
+	for btn: Button in [_rematch_btn, _quit_btn]:
+		btn.custom_minimum_size = btn_min
+		btn.add_theme_font_size_override(&"font_size", btn_px)
+		for style_name: StringName in [&"normal", &"hover", &"focus", &"pressed"]:
+			var sb := btn.get_theme_stylebox(style_name) as StyleBoxFlat
+			if sb != null:
+				sb.set_corner_radius_all(corner)
+
+	var box := _panel.get_theme_stylebox(&"panel") as StyleBoxFlat
+	if box != null:
+		box.set_corner_radius_all(corner)
+		box.content_margin_left = tuning.panel_padding_px.x * k
+		box.content_margin_right = tuning.panel_padding_px.x * k
+		box.content_margin_top = tuning.panel_padding_px.y * k
+		box.content_margin_bottom = tuning.panel_padding_px.y * k
+
+	_panel.custom_minimum_size = Vector2(tuning.panel_min_size_px.x * k, tuning.panel_min_size_px.y * k)
+	_panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER, Control.PRESET_MODE_MINSIZE)
+	_panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_panel.grow_vertical = Control.GROW_DIRECTION_BOTH
+
+
+func _on_viewport_resized() -> void:
+	apply_sizes(get_viewport_rect().size.y)
+
+
+func _build() -> void:
+	if tuning == null:
+		tuning = DEFAULT_TUNING
+	_backdrop = ColorRect.new()
+	_backdrop.name = &"Backdrop"
+	_backdrop.color = tuning.backdrop_color
+	_backdrop.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_backdrop.mouse_filter = Control.MOUSE_FILTER_STOP
+	add_child(_backdrop)
+
+	_panel = PanelContainer.new()
+	_panel.name = &"Panel"
+	var box := StyleBoxFlat.new()
+	box.bg_color = tuning.panel_color
+	_panel.add_theme_stylebox_override(&"panel", box)
+	add_child(_panel)
+
+	_vbox = VBoxContainer.new()
+	_vbox.name = &"Layout"
+	_vbox.alignment = BoxContainer.ALIGNMENT_CENTER
+	_panel.add_child(_vbox)
+
+	_title_label = _make_label(&"Title", tuning.text_color)
+	_vbox.add_child(_title_label)
+
+	_headline_label = _make_label(&"Headline", tuning.accent_color)
+	_vbox.add_child(_headline_label)
+
+	_score_label = _make_label(&"Score", tuning.text_color)
+	_vbox.add_child(_score_label)
+
+	_actions = HBoxContainer.new()
+	_actions.name = &"Actions"
+	_actions.alignment = BoxContainer.ALIGNMENT_CENTER
+	_vbox.add_child(_actions)
+
+	_rematch_btn = _make_button(&"Rematch")
+	_rematch_btn.pressed.connect(trigger_rematch)
+	_actions.add_child(_rematch_btn)
+
+	_quit_btn = _make_button(&"Quit")
+	_quit_btn.pressed.connect(trigger_quit)
+	_actions.add_child(_quit_btn)
+
+	_wire_focus()
+	_refresh_texts()
+
+
+func _wire_focus() -> void:
+	_link(_rematch_btn, SIDE_LEFT, _quit_btn)
+	_link(_rematch_btn, SIDE_RIGHT, _quit_btn)
+	_link(_rematch_btn, SIDE_TOP, _rematch_btn)
+	_link(_rematch_btn, SIDE_BOTTOM, _rematch_btn)
+	_link(_quit_btn, SIDE_LEFT, _rematch_btn)
+	_link(_quit_btn, SIDE_RIGHT, _rematch_btn)
+	_link(_quit_btn, SIDE_TOP, _quit_btn)
+	_link(_quit_btn, SIDE_BOTTOM, _quit_btn)
+
+
+func _link(from: Control, side: Side, to: Control) -> void:
+	from.set_focus_neighbor(side, from.get_path_to(to))
+
+
+func _refresh_texts() -> void:
+	_title_label.text = model.get_title()
+	_headline_label.text = model.get_headline()
+	_score_label.text = model.get_score_line()
+	_rematch_btn.text = _t(&"HUD_REMATCH")
+	_quit_btn.text = _t(&"HUD_QUIT")
+
+
+func _make_label(label_name: StringName, color: Color) -> Label:
+	var lbl := Label.new()
+	lbl.name = String(label_name)
+	lbl.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+	lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	lbl.add_theme_color_override(&"font_color", color)
+	return lbl
+
+
+func _make_button(btn_name: StringName) -> Button:
+	var btn := Button.new()
+	btn.name = String(btn_name)
+	btn.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+	btn.focus_mode = Control.FOCUS_ALL
+	var normal := StyleBoxFlat.new()
+	normal.bg_color = tuning.button_color
+	normal.set_corner_radius_all(tuning.panel_corner_px)
+	var focused := StyleBoxFlat.new()
+	focused.bg_color = tuning.button_focus_color
+	focused.set_corner_radius_all(tuning.panel_corner_px)
+	btn.add_theme_stylebox_override(&"normal", normal)
+	btn.add_theme_stylebox_override(&"hover", focused)
+	btn.add_theme_stylebox_override(&"focus", focused)
+	btn.add_theme_stylebox_override(&"pressed", focused)
+	btn.add_theme_color_override(&"font_color", tuning.text_color)
+	return btn
+
+
+static func _t(key: StringName) -> String:
+	return String(TranslationServer.translate(key))

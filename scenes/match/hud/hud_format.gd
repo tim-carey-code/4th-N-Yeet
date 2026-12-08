@@ -22,6 +22,17 @@ static func quarter_text(quarter: int, quarters_per_game: int) -> String:
 	return _t(StringName("HUD_QUARTER_%d" % clampi(quarter, 1, 4)))
 
 
+## What the quarter slot of the board says: "OT" in overtime, "FIRST TO 21" in a
+## "First to X" game (first_to_points above 0), else the quarter.
+static func period_text(quarter: int, quarters_per_game: int, overtime: bool,
+		first_to_points: int) -> String:
+	if overtime:
+		return _t(&"HUD_OVERTIME")
+	if first_to_points > 0:
+		return _t(&"HUD_FIRST_TO_FMT").format({"points": first_to_points})
+	return quarter_text(quarter, quarters_per_game)
+
+
 ## "3rd & 7", "1st & Goal" when the line to gain is at or past the goal line,
 ## "4th & Inches" under half a yard. Yards are from the offense's own goal line.
 static func down_distance_text(down: int, spot_yd: float, line_to_gain_yd: float,

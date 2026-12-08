@@ -1,0 +1,609 @@
+# Tests for the match scene (issue #96): scenes/match/match.tscn wires the
+# field, ball, state machine, clock, rules, tackles, AI drivers and Coach AI into
+# a CPU-vs-CPU game. Stepped by hand (auto_run = false) on a test Events bus.
+extends GdUnitTestSuite
+
+const MATCH_SCENE := preload("res://scenes/match/match.tscn")
+const EventsScript := preload("res://scripts/autoload/events.gd")
+const STEP := 1.0 / 60.0
+const Phase := MatchStateMachine.Phase
+
+var _bus: Node
+var _match: Match
+var _spots: Array = []
+var _scores: Array = []
+var _phases: Array = []
+var _rejected: Array = []
+
+
+func before_test() -> void:
+	_spots.clear()
+	_scores.clear()
+	_phases.clear()
+	_rejected.clear()
+	_bus = EventsScript.new()
+	_bus.match_ball_spotted.connect(func(s: float, d: bool) -> void: _spots.append([s, d]))
+	_bus.match_scored.connect(func(t: int, k: int, p: int, a: int, b: int) -> void: _scores.append([t, k, p, a, b]))
+	_bus.match_phase_changed.connect(func(p: int, _prev: int, t: bool) -> void: _phases.append([p, t]))
+	_bus.match_transition_rejected.connect(func(r: StringName, p: int) -> void: _rejected.append([r, p]))
+
+
+func after_test() -> void:
+	if is_instance_valid(_match):
+		remove_child(_match)
+		_match.free()
+	_match = null
+	_bus.free()
+
+
+func _make(quarter_s := 20.0, seed_value := 1, human_team := -1, with_hud := false) -> Match:
+	_match = MATCH_SCENE.instantiate() as Match
+	_match.events = _bus
+	_match.auto_run = false
+	_match.auto_start = false
+	_match.with_hud = with_hud
+	_match.human_team = human_team
+	_match.quarter_length_override_sec = quarter_s
+	_match.seed_value = seed_value
+	add_child(_match)
+	await await_idle_frame()
+	await get_tree().physics_frame
+	return _match
+
+
+## Steps until until() is true or frames run out. Returns true if until() held.
+func _run(frames: int, until: Callable) -> bool:
+	for i in frames:
+		if until.call():
+			return true
+		_match.step(STEP)
+	return until.call()
+
+
+func _phase_is(p: int) -> Callable:
+	return func() -> bool: return _match.get_phase() == p
+
+
+func test_setup_data_is_valid_and_builds_teams_from_it() -> void:
+	var setup := load("res://data/match/capsule_match.tres") as MatchSetup
+	assert_array(Array(setup.validate())).is_empty()
+	await _make()
+	assert_int(_match.rosters.size()).is_equal(2)
+	for team in 2:
+		assert_int((_match.rosters[team] as Array).size()).is_equal(setup.team_config.players_on_field)
+		for body: PlayerController in _match.rosters[team]:
+			assert_object(body.get_catcher()).is_not_null()
+			assert_int(body.get_catcher().team).is_equal(team)
+			assert_bool(body.human_controlled).is_false()
+
+
+func test_bad_setup_is_reported() -> void:
+	var setup := (load("res://data/match/capsule_match.tres") as MatchSetup).duplicate() as MatchSetup
+	setup.max_play_s = 0.0
+	setup.offense_playbook = [] as Array[Play]
+	var errors := setup.validate()
+	assert_bool(errors.size() >= 2).is_true()
+
+
+func test_a_full_cpu_game_plays_to_game_end() -> void:
+	await _make(20.0)
+	var done := []
+	_match.finished.connect(func(a: int, b: int) -> void: done.append([a, b]))
+	assert_bool(_match.start()).is_true()
+	assert_bool(_run(60 * 60 * 20, _phase_is(Phase.GAME_END))).is_true()
+	assert_int(done.size()).is_equal(1)
+	assert_int(done[0][0]).is_equal(_match.rules.get_score(0))
+	assert_int(done[0][1]).is_equal(_match.rules.get_score(1))
+	assert_int(_match.clock.get_quarter()).is_equal(_match.setup.rules.quarters_per_game)
+	# Every whistle was spotted exactly once, and the flow never stalled.
+	var whistles := _phases.filter(func(p: Array) -> bool: return p[0] == Phase.WHISTLE).size()
+	assert_int(_spots.size()).is_equal(whistles)
+	assert_int(_match.plays_run).is_equal(whistles)
+	assert_int(_match.plays_run).is_greater(8)
+	# Both halves were played and the half break went on by itself.
+	assert_bool(_phases.any(func(p: Array) -> bool: return p[0] == Phase.HALF_END)).is_true()
+	print("Full CPU game: %d plays, score %d-%d, scores %s" % [_match.plays_run, done[0][0], done[0][1], str(_scores)])
+
+
+## Plays whole games and checks every try: a run try never throws, tries start
+## at the rules' spot, and the scoreboard equals the points announced.
+func test_full_games_play_tries_by_the_rules() -> void:
+	# Lambdas copy plain numbers, so the counts live in a dictionary.
+	var n := {"tries": 0, "run": 0, "pass": 0, "points": 0, "scoring": 0}
+	for game_seed in [7, 9]:
+		await _make(60.0, game_seed)
+		var throws := [0]
+		_match.ball.thrown.connect(func(_r: BallCatcher, _lob: bool) -> void:
+			if _match.rules.get_try_kind() == MatchRules.TryKind.RUN and _match.state_machine.is_try():
+				throws[0] += 1)
+		var seen_try_play := [false]
+		_bus.match_phase_changed.connect(func(phase: int, _prev: int, is_try: bool) -> void:
+			if phase == Phase.PRE_SNAP and is_try:
+				seen_try_play[0] = true
+				n.tries += 1
+				if _match.rules.get_try_kind() == MatchRules.TryKind.RUN:
+					assert_int(_match.offense_play.category).is_equal(Play.Category.RUN)
+				var from_goal := _match.setup.arena.field_length_yd - _match.to_team_yd(_match.los_field_yd, _match.offense_team)
+				if _match.rules.get_try_kind() == MatchRules.TryKind.RUN:
+					n.run += 1
+					assert_float(from_goal).is_equal_approx(_match.setup.rules.run_try_spot_yd, 0.001)
+					assert_bool(_match.ball.forward_passes_disabled).is_true()
+				else:
+					n.pass += 1
+					assert_float(from_goal).is_equal_approx(_match.setup.rules.pass_try_spot_yd, 0.001)
+					assert_bool(_match.ball.forward_passes_disabled).is_false())
+		_scores.clear()
+		_match.start()
+		assert_bool(_run(60 * 60 * 60, _phase_is(Phase.GAME_END))).is_true()
+		assert_int(throws[0]).is_equal(0)
+		var announced := [0, 0]
+		for sc: Array in _scores:
+			announced[sc[0]] += sc[2]
+			if sc[1] >= MatchScore.Kind.TRY_RUN:
+				n.points += sc[2]
+				n.scoring += 1
+		assert_int(_match.rules.get_score(0)).is_equal(announced[0])
+		assert_int(_match.rules.get_score(1)).is_equal(announced[1])
+		remove_child(_match)
+		_match.free()
+		_match = null
+	assert_int(n.tries).is_greater(0)
+	assert_int(n.scoring).is_greater(0)
+	# The CPU coaches (#110) call both kinds of try across these games.
+	assert_int(n.run).is_greater(0)
+	assert_int(n.pass).is_greater(0)
+	print("Tries over the games: %s" % str(n))
+
+
+func test_first_play_lines_up_at_the_drive_start_and_snaps() -> void:
+	await _make()
+	_match.start()
+	assert_bool(_run(5, _phase_is(Phase.PRE_SNAP))).is_true()
+	var drive_start := _match.setup.rules.drive_start_yd
+	assert_float(_match.to_team_yd(_match.los_field_yd, _match.offense_team)).is_equal_approx(drive_start, 0.001)
+	assert_object(_match.offense_play).is_not_null()
+	assert_object(_match.defense_play).is_not_null()
+	# The offense driver gave the ball to its QB.
+	assert_int(_match.ball.state).is_equal(Ball.State.HELD)
+	assert_int(_match.ball.holding_team()).is_equal(_match.offense_team)
+	assert_bool(_match.offense_drivers[_match.offense_team].active).is_true()
+	assert_bool(_match.defense_drivers[1 - _match.offense_team].active).is_true()
+	assert_bool(_match.offense_drivers[1 - _match.offense_team].active).is_false()
+	assert_bool(_match.defense_drivers[_match.offense_team].active).is_false()
+	assert_bool(_run(roundi(_match.setup.pre_snap_s / STEP) + 5, _phase_is(Phase.LIVE))).is_true()
+
+
+func test_a_carrier_crossing_the_goal_line_scores_and_the_try_starts_at_the_gdd_spot() -> void:
+	await _make(180.0)
+	_match.start()
+	_run(200, _phase_is(Phase.LIVE))
+	var scorer: PlayerController = _match.rosters[_match.offense_team][0]
+	_match.ball.give_to(scorer)
+	var goal_z := LiveBallPort.yd_to_world(Vector2(0, _match.to_field_yd(
+			_match.setup.arena.field_length_yd + 1.0, _match.offense_team)), _match.setup.arena).z
+	scorer.global_position = Vector3(0, 0, goal_z)
+	_match.step(STEP)
+	assert_int(_match.get_phase()).is_not_equal(Phase.LIVE)
+	assert_bool(_run(5, _phase_is(Phase.PLAY_CALL))).is_true()
+	assert_float(_spots[0][0]).is_greater_equal(_match.setup.arena.field_length_yd)
+	assert_bool(_spots[0][1]).is_false()
+	assert_int(_scores.size()).is_equal(1)
+	# The try: the scoring team lines up at the run or pass try spot.
+	assert_bool(_run(5, _phase_is(Phase.PRE_SNAP))).is_true()
+	assert_bool(_phases.back()[1]).is_true()
+	var from_goal := _match.setup.arena.field_length_yd - _match.to_team_yd(_match.los_field_yd, _match.offense_team)
+	assert_bool(is_equal_approx(from_goal, _match.setup.rules.run_try_spot_yd)
+			or is_equal_approx(from_goal, _match.setup.rules.pass_try_spot_yd)).is_true()
+	# The coach saw 1st and goal from the try spot, not the touchdown's spot.
+	var sit := _match.offense_situation
+	assert_bool(sit.is_try).is_true()
+	assert_int(sit.down).is_equal(1)
+	assert_float(sit.yards_to_goal).is_equal_approx(from_goal, 0.001)
+	assert_float(sit.yards_to_go).is_equal_approx(from_goal, 0.001)
+	assert_float(sit.yards_from_own_goal).is_equal_approx(_match.setup.arena.field_length_yd - from_goal, 0.001)
+
+
+func test_incomplete_pass_is_spotted_at_the_line() -> void:
+	await _make(180.0)
+	_match.start()
+	_run(200, _phase_is(Phase.LIVE))
+	var los := _match.to_team_yd(_match.los_field_yd, _match.offense_team)
+	# What Ball does on an incomplete pass: incomplete, then the whistle.
+	_match.ball.state = Ball.State.DEAD
+	_match.ball.holder = null
+	_match.ball.global_position += Vector3(0, 0, 15)
+	_match.ball.incomplete.emit()
+	_bus.match_play_ended.emit()
+	_match.step(STEP)
+	assert_int(_spots.size()).is_equal(1)
+	assert_float(_spots[0][0]).is_equal_approx(los, 0.001)
+	assert_bool(_spots[0][1]).is_false()
+
+
+func test_a_takeaway_is_spotted_for_the_defense() -> void:
+	await _make(180.0)
+	_match.start()
+	_run(200, _phase_is(Phase.LIVE))
+	var defender: PlayerController = _match.rosters[1 - _match.offense_team][0]
+	_match.ball.give_to(defender)
+	_bus.match_play_ended.emit()
+	_match.step(STEP)
+	assert_int(_spots.size()).is_equal(1)
+	assert_bool(_spots[0][1]).is_true()
+	var expected := _match.to_team_yd(LiveBallPort.world_to_yd(defender.global_position, _match.setup.arena).y,
+			_match.offense_team)
+	assert_float(_spots[0][0]).is_equal_approx(expected, 0.01)
+
+
+func test_a_play_that_runs_too_long_is_whistled() -> void:
+	await _make(180.0)
+	_match.start()
+	_run(200, _phase_is(Phase.LIVE))
+	# Freeze every AI so nothing ends the play.
+	for d in _match.offense_drivers + _match.defense_drivers:
+		d.active = false
+	var frames := roundi(_match.setup.max_play_s / STEP) + 5
+	assert_bool(_run(frames, func() -> bool: return _match.get_phase() != Phase.LIVE)).is_true()
+	assert_float(_match._phase_time).is_less(STEP * 2)
+	_match.step(STEP)
+	assert_int(_spots.size()).is_equal(1)
+
+
+func test_a_pass_in_the_air_when_the_play_runs_too_long_is_incomplete_at_the_line() -> void:
+	await _make(180.0)
+	_match.start()
+	_run(200, _phase_is(Phase.LIVE))
+	for d in _match.offense_drivers + _match.defense_drivers:
+		d.active = false
+	var los := _match.to_team_yd(_match.los_field_yd, _match.offense_team)
+	# A long pass still flying, 30 yards downfield, when max_play_s runs out.
+	var b := _match.ball
+	var dir := Match.attack_dir_of(_match.offense_team)
+	var from := b.global_position + Vector3(0, 2, 0)
+	b._start_flight(from, Vector3(0, 0, 0.5 * dir), 0.0, 1000.0)
+	b.state = Ball.State.IN_FLIGHT
+	b.holder = null
+	b.global_position = from + Vector3(0, 0, 27.0 * dir)
+	_match._phase_time = _match.setup.max_play_s
+	_match.step(STEP)
+	assert_int(_match.get_phase()).is_not_equal(Phase.LIVE)
+	_match.step(STEP)
+	assert_int(_spots.size()).is_equal(1)
+	assert_float(_spots[0][0]).is_equal_approx(los, 0.001)
+	assert_bool(_spots[0][1]).is_false()
+
+
+# --- Human control (#28) ---
+
+## Steps until the PRE_SNAP beat is over, then presses the human's snap button.
+func _press_snap(action := &"snap") -> void:
+	_run(300, func() -> bool: return _match.get_phase() == Phase.PRE_SNAP)
+	_run(300, func() -> bool: return _match._phase_time >= _match.setup.pre_snap_s)
+	Input.action_press(action)
+	_match.step(STEP)
+	Input.action_release(action)
+	_match.step(STEP)
+
+
+func _humans(team: int) -> Array:
+	return (_match.rosters[team] as Array).filter(func(b: PlayerController) -> bool: return b.human_controlled)
+
+
+func test_the_human_picks_the_play_and_plays_the_qb_on_offense() -> void:
+	await _make(60.0, 1, 0, true)
+	assert_object(_match.picker).is_not_null()
+	_match.start()
+	assert_bool(_run(5, func() -> bool: return _match.picker.visible)).is_true()
+	# Nothing moves on its own while the human picks.
+	for i in 30:
+		_match.step(STEP)
+	assert_int(_match.get_phase()).is_equal(Phase.PLAY_CALL)
+	assert_array(_humans(0)).is_empty()
+	var picked := _match.picker.select_index(2)
+	assert_object(picked).is_not_null()
+	assert_object(_match.offense_play).is_same(picked)
+	assert_int(_match.offense_team).is_equal(0)
+	_press_snap()
+	assert_bool(_run(120, _phase_is(Phase.LIVE))).is_true()
+	_match.step(STEP)
+	var humans := _humans(0)
+	assert_int(humans.size()).is_equal(1)
+	# The QB (or, on a handoff, the carrier) holds the ball.
+	assert_bool(_match.ball.holder == humans[0] or _match.ball.holder.get_parent() == humans[0]).is_true()
+	assert_array(_humans(1)).is_empty()
+	assert_bool(_match.ball.human_team == 0).is_true()
+
+
+func test_a_human_on_defense_plays_one_defender_and_picks_a_defense() -> void:
+	await _make(60.0, 1, 1, true)
+	_match.start()
+	_run(5, func() -> bool: return _match.picker.visible)
+	var picked := _match.picker.select_index(1)
+	assert_object(_match.defense_play).is_same(picked)
+	assert_bool(_match.defense_play.is_offense()).is_false()
+	assert_bool(_run(120, _phase_is(Phase.LIVE))).is_true()
+	_match.step(STEP)
+	assert_int(_humans(1).size()).is_equal(1)
+	assert_array(_humans(0)).is_empty()
+	# He is the AI's no more: the driver leaves him alone and the rest move.
+	for i in 60:
+		_match.step(STEP)
+	var others_moved := (_match.rosters[1] as Array).any(func(b: PlayerController) -> bool:
+		return not b.human_controlled and b.move_command != Vector3.ZERO)
+	assert_bool(others_moved).is_true()
+
+
+func test_a_whole_game_with_a_human_playing_through_the_picker() -> void:
+	await _make(20.0, 3, 0, true)
+	_match.start()
+	var done := []
+	_match.finished.connect(func(a: int, b: int) -> void: done.append([a, b]))
+	for i in 60 * 60 * 20:
+		if _match.get_phase() == Phase.GAME_END:
+			break
+		if _match.picker.visible:
+			_match.picker.select_coach_pick()
+		if _match.get_phase() == Phase.PRE_SNAP and _match.offense_team == 0 \
+				and _match._phase_time >= _match.setup.pre_snap_s:
+			Input.action_press(&"snap")
+		_match.step(STEP)
+		Input.action_release(&"snap")
+	assert_int(done.size()).is_equal(1)
+	assert_int(_match.plays_run).is_greater(8)
+
+
+func test_the_stick_is_relative_to_the_camera_so_up_is_always_downfield() -> void:
+	await _make(60.0, 1, 0)
+	_match.start()
+	_run(200, _phase_is(Phase.PRE_SNAP))
+	var body: PlayerController = _match.rosters[0][0]
+	assert_object(body.input_camera).is_same(_match.camera)
+	var up := body.stick_to_world(Vector2(0.0, -1.0))
+	assert_float(up.z * _match.attack_dir_of(_match.offense_team)).is_greater(0.9)
+
+
+func test_stick_up_points_away_from_the_camera_when_team_1_has_the_ball() -> void:
+	await _make(60.0, 1, 0)
+	_match.start()
+	_run(200, _phase_is(Phase.PRE_SNAP))
+	# The camera as the match puts it behind a team 1 offense (attacking -Z).
+	_match.camera.global_position = Vector3(0, 9, 11)
+	_match.camera.look_at(Vector3(0, 1, 0))
+	var body: PlayerController = _match.rosters[0][0]
+	var up := body.stick_to_world(Vector2(0.0, -1.0))
+	assert_float(up.z).is_less(-0.9)
+
+
+## Steps a human-team-1 match to a PRE_SNAP where team 1 (or team 0) has the ball
+## and lets the camera settle there. Returns false if that never happens.
+func _to_pre_snap_with(offense: int) -> bool:
+	_match.start()
+	for i in 60 * 60 * 20:
+		if _match.get_phase() == Phase.PLAY_CALL and _match.picker.visible:
+			_match.picker.select_coach_pick()
+		if _match.get_phase() == Phase.PRE_SNAP and _match.offense_team == offense:
+			# The camera swings round to the new offense; give it a moment to settle (the CPU snaps after pre_snap_s).
+			for j in 40:
+				_match.step(STEP)
+				if _match.get_phase() != Phase.PRE_SNAP:
+					break
+			return _match.get_phase() == Phase.PRE_SNAP and _match.offense_team == offense
+		if _match.get_phase() == Phase.GAME_END:
+			return false
+		_match.step(STEP)
+	return false
+
+
+func test_a_team_1_human_defends_with_stick_up_going_toward_team_0s_goal() -> void:
+	await _make(60.0, 1, 1, true)
+	assert_bool(_to_pre_snap_with(0)).is_true()
+	var body: PlayerController = _match.rosters[1][0]
+	assert_object(body.input_camera).is_same(_match.camera)
+	# The camera looks the way team 0 attacks (+Z): stick up is +Z, right is -X.
+	var up := body.stick_to_world(Vector2(0.0, -1.0))
+	assert_float(up.z).is_greater(0.9)
+	var right := body.stick_to_world(Vector2(1.0, 0.0))
+	assert_float(right.x).is_less(-0.9)
+
+
+func test_a_team_1_human_with_the_ball_has_stick_up_going_downfield_the_other_way() -> void:
+	await _make(60.0, 1, 1, true)
+	assert_bool(_to_pre_snap_with(1)).is_true()
+	assert_int(Match.attack_dir_of(1)).is_equal(-1)
+	var body: PlayerController = _match.rosters[1][0]
+	assert_object(body.input_camera).is_same(_match.camera)
+	# Camera behind team 1, looking toward -Z: up is -Z (downfield), right is +X.
+	var up := body.stick_to_world(Vector2(0.0, -1.0))
+	assert_float(up.z).is_less(-0.9)
+	var right := body.stick_to_world(Vector2(1.0, 0.0))
+	assert_float(right.x).is_greater(0.9)
+	var diag := body.stick_to_world(Vector2(1.0, -1.0).normalized())
+	assert_float(diag.length()).is_equal_approx(1.0, 0.01)
+	assert_float(diag.z).is_less(0.0)
+	assert_float(diag.x).is_greater(0.0)
+
+
+func test_the_human_picks_the_try_after_his_touchdown() -> void:
+	await _make(180.0, 1, 0, true)
+	_match.start()
+	assert_bool(_run(5, func() -> bool: return _match.picker.visible)).is_true()
+	_match.picker.select_index(0)
+	_press_snap()
+	assert_bool(_run(200, _phase_is(Phase.LIVE))).is_true()
+	var scorer: PlayerController = _match.rosters[0][0]
+	_match.ball.give_to(scorer)
+	var goal_z := LiveBallPort.yd_to_world(Vector2(0, _match.to_field_yd(
+			_match.setup.arena.field_length_yd + 1.0, 0)), _match.setup.arena).z
+	scorer.global_position = Vector3(0, 0, goal_z)
+	_match.step(STEP)
+	# The try call: the picker opens in try mode with only run-try plays first.
+	assert_bool(_run(30, func() -> bool: return _match.picker.visible and _match.picker.is_try)).is_true()
+	for p: Play in _match.picker.get_shown_plays():
+		assert_bool(p.category in Play.PASS_CATEGORIES).is_false()
+	_match.picker.set_try_choice(CoachAI.TryChoice.PASS)
+	var picked := _match.picker.select_index(0)
+	assert_bool(picked.category in Play.PASS_CATEGORIES).is_true()
+	assert_int(_match.rules.get_try_kind()).is_equal(MatchRules.TryKind.PASS)
+	assert_bool(_match.ball.forward_passes_disabled).is_false()
+	var from_goal := _match.setup.arena.field_length_yd - _match.rules.get_spot_yd()
+	assert_float(from_goal).is_equal_approx(_match.setup.rules.pass_try_spot_yd, 0.001)
+
+
+# --- Human snap and throw-away (#112) ---
+
+func _human_to_pre_snap() -> void:
+	_match.start()
+	assert_bool(_run(5, func() -> bool: return _match.picker.visible)).is_true()
+	_match.picker.select_index(2)
+	assert_bool(_run(300, _phase_is(Phase.PRE_SNAP))).is_true()
+
+
+func test_a_human_offense_waits_for_the_snap_button() -> void:
+	await _make(60.0, 1, 0, true)
+	_human_to_pre_snap()
+	# Well past the old automatic snap time: still lined up.
+	for i in 300:
+		_match.step(STEP)
+	assert_int(_match.get_phase()).is_equal(Phase.PRE_SNAP)
+	Input.action_press(&"snap")
+	_match.step(STEP)
+	Input.action_release(&"snap")
+	assert_int(_match.get_phase()).is_equal(Phase.LIVE)
+	assert_int(_match.plays_run).is_equal(1)
+
+
+func test_the_snap_button_is_ignored_during_the_line_up_beat() -> void:
+	await _make(60.0, 1, 0, true)
+	_human_to_pre_snap()
+	Input.action_press(&"snap")
+	_match.step(STEP)
+	Input.action_release(&"snap")
+	assert_int(_match.get_phase()).is_equal(Phase.PRE_SNAP)
+
+
+func test_the_play_clock_snaps_a_human_offense_that_never_presses() -> void:
+	await _make(60.0, 1, 0, true)
+	_human_to_pre_snap()
+	var left := _match.clock.get_play_clock_sec()
+	assert_float(left).is_greater(0.0)
+	_match.clock.advance(left + 0.1)
+	assert_int(_match.get_phase()).is_equal(Phase.LIVE)
+
+
+func test_a_slot_one_human_snaps_with_the_p2_action() -> void:
+	await _make(60.0, 1, 0, true)
+	_match.human_slot = 1
+	_human_to_pre_snap()
+	for i in 90:
+		_match.step(STEP)
+	# Slot 0's button does nothing now.
+	Input.action_press(&"snap")
+	_match.step(STEP)
+	Input.action_release(&"snap")
+	assert_int(_match.get_phase()).is_equal(Phase.PRE_SNAP)
+	if not InputMap.has_action(&"p2_snap"):
+		return
+	Input.action_press(&"p2_snap")
+	_match.step(STEP)
+	Input.action_release(&"p2_snap")
+	assert_int(_match.get_phase()).is_equal(Phase.LIVE)
+
+
+func test_a_cpu_offense_still_snaps_by_itself_when_the_human_defends() -> void:
+	await _make(60.0, 1, 1, true)
+	_match.start()
+	assert_bool(_run(5, func() -> bool: return _match.picker.visible)).is_true()
+	_match.picker.select_index(0)
+	assert_bool(_run(400, _phase_is(Phase.LIVE))).is_true()
+
+
+func test_a_scripted_human_snaps_then_throws_the_ball_away() -> void:
+	await _make(60.0, 1, 0, true)
+	_human_to_pre_snap()
+	_press_snap()
+	assert_int(_match.get_phase()).is_equal(Phase.LIVE)
+	_match.step(STEP)
+	var los_spot := _match.to_team_yd(_match.los_field_yd, 0)
+	var downs_before := _match.rules.get_down()
+	var press := InputEventAction.new()
+	press.action = &"throw_away"
+	press.pressed = true
+	_match.ball._unhandled_input(press)
+	_match.step(STEP)
+	assert_int(_match.ball.state).is_equal(Ball.State.IN_FLIGHT)
+	assert_bool(_run(300, _phase_is(Phase.PLAY_CALL))).is_true()
+	# Dead where it landed, no turnover, the down counted, spotted at the line.
+	assert_int(_match.offense_team).is_equal(0)
+	assert_int(_match.rules.get_down()).is_equal(downs_before + 1)
+	assert_float(_spots.back()[0]).is_equal_approx(los_spot, 0.01)
+	assert_bool(_spots.back()[1]).is_false()
+
+
+func test_play_call_shows_both_formations_in_the_wide_shot_and_the_pick_cuts_back() -> void:
+	await _make(60.0, 1, 0, true)
+	_match.start()
+	assert_bool(_run(5, func() -> bool: return _match.picker.visible)).is_true()
+	assert_bool(_match.camera.play_call_shot).is_true()
+	# Both teams are already lined up at the line of scrimmage behind the picker.
+	var los_z := _match.los_field_yd
+	var near := 0
+	for team in 2:
+		for body: PlayerController in _match.rosters[team]:
+			var yd := LiveBallPort.world_to_yd(body.global_position, _match.setup.arena).y
+			if absf(yd - los_z) <= 16.0:
+				near += 1
+	assert_int(near).is_equal(_match.rosters[0].size() + _match.rosters[1].size())
+	# Highlighting another play re-forms the human's side.
+	var before: Array = _match.rosters[0].map(func(b: PlayerController) -> Vector3: return b.global_position)
+	_match.picker._focus_play(3)
+	var after: Array = _match.rosters[0].map(func(b: PlayerController) -> Vector3: return b.global_position)
+	assert_bool(before != after or _match.picker.get_shown_plays()[3].formation == _match.picker.get_shown_plays()[0].formation).is_true()
+	_match.picker.select_index(3)
+	assert_bool(_match.camera.play_call_shot).is_false()
+
+
+func test_a_snap_button_held_through_the_pause_menu_does_not_snap_on_resume() -> void:
+	await _make(60.0, 1, 0, true)
+	_human_to_pre_snap()
+	for i in 90:
+		_match.step(STEP)
+	assert_bool(_match.pause_game()).is_true()
+	Input.action_press(&"snap")
+	_match.resume_game()
+	_match.step(STEP)
+	assert_int(_match.get_phase()).is_equal(Phase.PRE_SNAP)
+	Input.action_release(&"snap")
+	_match.step(STEP)
+	Input.action_press(&"snap")
+	_match.step(STEP)
+	Input.action_release(&"snap")
+	assert_int(_match.get_phase()).is_equal(Phase.LIVE)
+
+
+func test_a_human_defender_is_picked_pre_snap_and_the_button_cycles() -> void:
+	await _make(60.0, 1, 1, true)
+	_match.start()
+	_run(5, func() -> bool: return _match.picker.visible)
+	_match.picker.select_index(1)
+	assert_bool(_run(120, _phase_is(Phase.PRE_SNAP))).is_true()
+	_match.step(STEP)
+	var first := _humans(1)
+	assert_int(first.size()).is_equal(1)
+	# The match cycles with the same call the switch button makes.
+	var second := _match.human_control.cycle(_match.rosters[1])
+	assert_object(second).is_not_same(first[0])
+
+
+func test_a_forced_fumble_turns_the_held_ball_loose_and_keeps_the_play_live() -> void:
+	await _make(60.0, 1, 0, true)
+	_match.start()
+	_run(5, func() -> bool: return _match.picker.visible)
+	_match.picker.select_index(2)
+	_press_snap()
+	assert_bool(_run(120, _phase_is(Phase.LIVE))).is_true()
+	_match.step(STEP)
+	var holder := _match.ball.holder
+	assert_object(holder).is_not_null()
+	_match.tackle.forced_fumble.emit(holder, holder, Vector3(0, 2.5, 0))
+	assert_int(_match.ball.state).is_equal(Ball.State.LOOSE)
+	assert_int(_match.get_phase()).is_equal(Phase.LIVE)

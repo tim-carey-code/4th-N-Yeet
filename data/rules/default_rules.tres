@@ -9,11 +9,22 @@ drive_start_yd = 10.0
 touchdown_points = 6
 safety_points = 2
 safety_restart_yd = 10.0
+run_try_spot_yd = 5.0
+pass_try_spot_yd = 10.0
+run_try_points = 1
+pass_try_points = 2
+defensive_return_points = 2
 quarters_per_game = 4
 quarter_length_sec = 180.0
 runoff_sec = 5.0
 runoff_exempt_final_sec = 60.0
 timeouts_per_half = 2
 play_clock_sec = 40.0
-; PLACEHOLDER, not in the GDD (open question in the PR for issue #30).
-play_clock_after_auto_pick_sec = 10.0
+; Tim signed off on 5 s (issue #117); GDD 03 notes it.
+play_clock_after_auto_pick_sec = 5.0
+game_length = 0
+first_to_points = 21
+mercy_rule_enabled = false
+mercy_lead_points = 35
+mercy_after_quarter = 3
+overtime_spot_yd = 30.0

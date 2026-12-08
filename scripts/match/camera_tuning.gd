@@ -1,0 +1,69 @@
+# Camera framing, damping, and wall-clamp values for MatchCamera (issue #86,
+# feeds #28 playable capsule match). Values live in data/match/camera_tuning.tres;
+# game-designer and CEOs tune by feel at the Week 11 gate.
+class_name CameraTuning
+extends Resource
+
+@export_group("Carrier and pre-snap framing")
+## Distance behind the carrier/focus along -attack_dir, in meters.
+@export var follow_back_m: float = 0.0
+## Elevation above the turf while following a carrier or scrimmage, in meters.
+@export var follow_height_m: float = 0.0
+## Distance ahead of the carrier/focus the camera aims downfield, in meters.
+@export var look_ahead_m: float = 0.0
+## Height above the turf of the look-at point, in meters.
+@export var look_height_m: float = 0.0
+
+@export_group("Ball-in-flight framing")
+## Distance behind the flying/loose ball, in meters (wider so receivers stay in frame).
+@export var flight_back_m: float = 0.0
+## Elevation above the turf while tracking a thrown/loose ball, in meters.
+@export var flight_height_m: float = 0.0
+## Distance ahead of the flying/loose ball the camera aims, in meters.
+@export var flight_look_ahead_m: float = 0.0
+
+@export_group("Play call shot")
+## Distance behind the line of scrimmage on the play-call screen, in meters.
+@export var play_call_back_m: float = 0.0
+## Elevation above the turf on the play-call screen, in meters (high and wide so
+## both formations are in view behind the picker).
+@export var play_call_height_m: float = 0.0
+## Sideways shift of the shot, in meters: the formations sit left of center so the
+## play picker at the lower right does not cover them.
+@export var play_call_shift_m: float = 0.0
+## Vertical field of view on the play-call screen, in degrees.
+@export var play_call_fov_deg: float = 0.0
+
+@export_group("Smoothing and bounds")
+## Exponential position damping rate (Hz). Higher = snappier follow.
+@export var position_smooth_hz: float = 0.0
+## Exponential look-target damping rate (Hz).
+@export var look_smooth_hz: float = 0.0
+## Minimum inset inside the arena walls so the camera never clips outside, in meters.
+@export var wall_margin_m: float = 0.0
+## Minimum camera elevation above the turf, in meters.
+@export var min_height_m: float = 0.0
+## Vertical field of view in degrees (tuned for 1280x800 Steam Deck and 1080p+).
+@export var fov_deg: float = 0.0
+
+
+## Problems with this tuning data, one line each. Empty means valid.
+func validate() -> PackedStringArray:
+	var errors := PackedStringArray()
+	for key: String in ["follow_back_m", "follow_height_m", "flight_back_m", "flight_height_m",
+			"position_smooth_hz", "look_smooth_hz", "min_height_m"]:
+		if float(get(key)) <= 0.0:
+			errors.append("%s must be positive" % key)
+	for key: String in ["play_call_back_m", "play_call_height_m", "play_call_fov_deg"]:
+		if float(get(key)) <= 0.0:
+			errors.append("%s must be positive" % key)
+	if play_call_shift_m < 0.0:
+		errors.append("play_call_shift_m cannot be negative")
+	if play_call_fov_deg > 120.0:
+		errors.append("play_call_fov_deg cannot be above 120")
+	for key: String in ["look_ahead_m", "look_height_m", "flight_look_ahead_m", "wall_margin_m"]:
+		if float(get(key)) < 0.0:
+			errors.append("%s cannot be negative" % key)
+	if fov_deg < 20.0 or fov_deg > 120.0:
+		errors.append("fov_deg must be between 20 and 120")
+	return errors

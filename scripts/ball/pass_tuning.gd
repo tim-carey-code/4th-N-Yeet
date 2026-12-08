@@ -19,6 +19,10 @@ extends Resource
 ## A lead whose arrival time still moves by more than this, in seconds, is rejected.
 @export var lead_tolerance_s: float = 0.0
 
+## A throw-away (#112) comes down this far, in meters, in front of the nearest
+## wall. A guess for the game-designer.
+@export var throw_away_inset_m: float = 1.0
+
 
 ## Gravity acting on the ball, in m/s^2.
 func ball_gravity() -> float:

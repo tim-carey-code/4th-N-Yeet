@@ -1,4 +1,4 @@
-# Wall run, wall jump and chain-link bounce values (issue #29). Starting values
+# Wall run, wall jump, wall catch and chain-link bounce values (issues #29, #32). Starting values
 # come from docs/gdd/04-field-walls-and-physics.md (wall jump extra height,
 # corners) and docs/gdd/05-core-gameplay-and-controls.md (under 45 degrees,
 # 2 to 3 steps). Values marked "Guess" have no GDD number yet; the
@@ -28,8 +28,7 @@ extends Resource
 ## Guess (GDD has no value), game-designer to tune.
 @export var wall_run_peak_height_m: float = 0.0
 ## Height of an ordinary standing jump, in meters. The wall jump is this plus
-## wall_jump_extra_height_m. No standing jump exists yet; the jump/hurdle work
-## should share this value. Guess (GDD gives hand reach, not jump height).
+## wall_jump_extra_height_m. The standing jump and hurdle (#119) use it too. Guess (GDD gives hand reach, not jump height).
 @export var standing_jump_height_m: float = 0.0
 ## Extra height a wall jump gains over a standing jump, in meters (GDD 04: +1.2,
 ## fixed, plus the Jumping rating later).
@@ -43,6 +42,16 @@ extends Resource
 ## Slower than this into a chain-link fence, in m/s, and the player just stops
 ## against it with no bounce or rattle. Guess, game-designer to tune.
 @export var fence_min_bounce_speed_mps: float = 0.0
+## Wall catch (#32): extra hand reach while leaping off a wall plant, in meters,
+## on top of the standing reach (GDD 05: +1.2).
+@export var wall_catch_reach_bonus_m: float = 0.0
+## Largest gap between the body and the wall that still lets a receiver plant
+## for a wall catch, in meters. Guess (GDD has no value), game-designer to tune.
+@export var wall_catch_range_m: float = 0.0
+## Share of the run speed along the wall kept through the plant and leap (0 =
+## straight up, 1 = full speed). Speed into the wall is always lost.
+## Guess (GDD has no value), game-designer to tune.
+@export var wall_catch_carry: float = 0.0
 
 
 ## Problems with these values, one line each. Empty means valid.
@@ -70,4 +79,10 @@ func validate() -> PackedStringArray:
 		errors.append("fence bounce must be between 0 and 1")
 	if fence_min_bounce_speed_mps < 0.0:
 		errors.append("fence min bounce speed cannot be negative")
+	if wall_catch_reach_bonus_m < 0.0:
+		errors.append("wall catch reach bonus cannot be negative")
+	if wall_catch_range_m <= 0.0:
+		errors.append("wall catch range must be positive")
+	if wall_catch_carry < 0.0 or wall_catch_carry > 1.0:
+		errors.append("wall catch carry must be between 0 and 1")
 	return errors

@@ -294,3 +294,94 @@ func test_wall_pin_ignores_non_live_and_freed_nodes() -> void:
 	_defender.free()
 	assert_bool(_tackle.step_wall_pin(1.5, _carrier, _defender, true)).is_false()
 	assert_int(_whistles).is_equal(0)
+
+
+# --- Fumbles and strips (issue #120) ---
+
+func _fumble_log() -> Array:
+	var fumbles: Array = []
+	_tackle.forced_fumble.connect(func(c: Node3D, t: Node3D, v: Vector3) -> void: fumbles.append([c, t, v]))
+	return fumbles
+
+
+func test_the_shipped_tuning_is_valid_and_a_big_hit_fumbles_more_than_a_wrap() -> void:
+	var t := load(TUNING_PATH) as TackleTuning
+	assert_array(t.validate()).is_empty()
+	var wrap := Tackle.fumble_chance(Tackle.Outcome.WRAP, Tackle.Attempt.WRAP, t)
+	var big := Tackle.fumble_chance(Tackle.Outcome.BIG_HIT, Tackle.Attempt.WRAP, t)
+	var chosen := Tackle.fumble_chance(Tackle.Outcome.BIG_HIT, Tackle.Attempt.BIG_HIT, t)
+	assert_float(big).is_greater(wrap)
+	assert_float(chosen).is_greater(big)
+
+
+func test_a_tackle_can_knock_the_ball_loose_and_the_play_stays_live() -> void:
+	var fumbles := _fumble_log()
+	_tackle.tuning.wrap_fumble_chance = 1.0
+	_force_only(Tackle.Outcome.WRAP)
+	_start_live_play()
+	var o := _tackle.attempt_tackle(_carrier, _even_carrier(), _defender, _even_tackler())
+	assert_int(o).is_equal(Tackle.Outcome.FUMBLE)
+	assert_bool(Tackle.is_down_outcome(o)).is_false()
+	assert_int(_whistles).is_equal(0)
+	assert_int(_machine.get_phase()).is_equal(MatchStateMachine.Phase.LIVE)
+	assert_int(fumbles.size()).is_equal(1)
+	assert_float((fumbles[0][2] as Vector3).y).is_equal_approx(_tackle.tuning.fumble_pop_mps, 0.001)
+	# A recovered or later tackle still works.
+	_tackle.tuning.wrap_fumble_chance = 0.0
+	assert_int(_tackle.attempt_tackle(_carrier, _even_carrier(), _defender, _even_tackler())).is_equal(Tackle.Outcome.WRAP)
+
+
+func test_no_fumble_chance_means_no_fumbles() -> void:
+	var fumbles := _fumble_log()
+	_tackle.tuning.wrap_fumble_chance = 0.0
+	_force_only(Tackle.Outcome.WRAP)
+	_start_live_play()
+	assert_int(_tackle.attempt_tackle(_carrier, _even_carrier(), _defender, _even_tackler())).is_equal(Tackle.Outcome.WRAP)
+	assert_int(fumbles.size()).is_equal(0)
+
+
+func test_a_big_hit_attempt_fumbles_more_often_than_a_wrap_attempt() -> void:
+	var counts := {}
+	for attempt: Tackle.Attempt in [Tackle.Attempt.WRAP, Tackle.Attempt.BIG_HIT]:
+		_tackle.fumble_rng.seed = 5
+		var n := 0
+		for i in 400:
+			var r := Tackle.fumble_chance(Tackle.Outcome.BIG_HIT, attempt, _tackle.tuning)
+			if _tackle.fumble_rng.randf() < r:
+				n += 1
+		counts[attempt] = n
+	assert_int(counts[Tackle.Attempt.BIG_HIT]).is_greater(counts[Tackle.Attempt.WRAP])
+
+
+func test_a_strip_that_hits_knocks_the_ball_loose_with_no_whistle() -> void:
+	var fumbles := _fumble_log()
+	_tackle.tuning.strip_base_chance = 1.0
+	_start_live_play()
+	var o := _tackle.attempt_strip(_carrier, _even_carrier(), _defender, _even_tackler())
+	assert_int(o).is_equal(Tackle.Outcome.FUMBLE)
+	assert_int(fumbles.size()).is_equal(1)
+	assert_int(_whistles).is_equal(0)
+	assert_int(_machine.get_phase()).is_equal(MatchStateMachine.Phase.LIVE)
+
+
+func test_a_strip_that_misses_does_nothing() -> void:
+	var fumbles := _fumble_log()
+	_tackle.tuning.strip_base_chance = 0.0
+	_tackle.tuning.strip_advantage_shift = 0.0
+	_start_live_play()
+	var o := _tackle.attempt_strip(_carrier, _even_carrier(), _defender, _even_tackler())
+	assert_int(o).is_equal(Tackle.Outcome.BROKEN_TACKLE)
+	assert_int(fumbles.size()).is_equal(0)
+	assert_int(_whistles).is_equal(0)
+
+
+func test_strip_chance_follows_the_tackler_advantage() -> void:
+	var strong := TackleParticipant.create(120.0, 9.0, 50.0, 50.0, 95.0, 95.0)
+	var weak := TackleParticipant.create(80.0, 7.0, 50.0, 50.0, 20.0, 20.0)
+	var carrier := _even_carrier()
+	assert_float(Tackle.strip_chance(carrier, strong, _tackle.tuning)).is_greater(
+			Tackle.strip_chance(carrier, weak, _tackle.tuning))
+
+
+func test_no_strip_outside_live_play() -> void:
+	assert_int(_tackle.attempt_strip(_carrier, _even_carrier(), _defender, _even_tackler())).is_equal(Tackle.Outcome.NONE)

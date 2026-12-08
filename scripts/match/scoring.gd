@@ -1,11 +1,11 @@
 # The score of a match: points per team, from docs/gdd/03-rules-of-the-game.md.
-# Point values come from RulesConfig (data/rules/default_rules.tres). Tries
-# after a touchdown (1 or 2 points) come with the conversions issue, not here.
+# Point values come from RulesConfig (data/rules/default_rules.tres).
 class_name MatchScore
 extends RefCounted
 
-## What a team scored. Conversions add their own kinds when they land.
-enum Kind { TOUCHDOWN, SAFETY }
+## What a team scored. The last three are tries after a touchdown: a run try,
+## a pass try, and a defensive return of a takeaway on either try.
+enum Kind { TOUCHDOWN, SAFETY, TRY_RUN, TRY_PASS, TRY_RETURN }
 
 ## Two teams, numbered 0 and 1, as in MatchClock.
 const TEAM_COUNT := 2
@@ -25,6 +25,12 @@ func points_for(kind: int) -> int:
 			return _rules.touchdown_points
 		Kind.SAFETY:
 			return _rules.safety_points
+		Kind.TRY_RUN:
+			return _rules.run_try_points
+		Kind.TRY_PASS:
+			return _rules.pass_try_points
+		Kind.TRY_RETURN:
+			return _rules.defensive_return_points
 	return 0
 
 

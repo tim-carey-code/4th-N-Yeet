@@ -170,3 +170,47 @@ func test_board_fits_a_steam_deck_screen() -> void:
 	_board.apply_sizes(800.0)
 	var width := (_board.get_node(^"Board") as Control).get_combined_minimum_size().x
 	assert_float(width).is_less(1280.0 * 0.9)
+
+
+func _rules() -> MatchRules:
+	var r := MatchRules.new()
+	r.events = _bus
+	add_child(r)
+	_board.rules = r
+	return r
+
+
+func test_timed_game_shows_the_clock_and_the_quarter() -> void:
+	var r := _rules()
+	_phase(Phase.PLAY_CALL)
+	_board.poll_clock()
+	assert_bool(_board.get_label(&"game_clock").visible).is_true()
+	assert_str(_text(&"quarter")).is_equal("1st")
+	remove_child(r)
+	r.free()
+
+
+func test_first_to_hides_the_game_clock_and_shows_the_target() -> void:
+	var r := _rules()
+	r.game_length = RulesConfig.GameLength.FIRST_TO
+	r.first_to_points = 28
+	_phase(Phase.PLAY_CALL)
+	_board.poll_clock()
+	assert_bool(_board.get_label(&"game_clock").visible).is_false()
+	assert_str(_text(&"quarter")).is_equal("FIRST TO 28")
+	# The score bug during live play has no clock either.
+	assert_str(_text(&"bug")).is_equal("HOME 0   AWAY 0   FIRST TO 28")
+	remove_child(r)
+	r.free()
+
+
+func test_overtime_says_ot_and_hides_the_game_clock() -> void:
+	var r := _rules()
+	_phase(Phase.PLAY_CALL)  # the rules also hear the phase, so set overtime after it
+	r._in_overtime = true
+	_board.poll_clock()
+	assert_str(_text(&"quarter")).is_equal("OT")
+	assert_bool(_board.get_label(&"game_clock").visible).is_false()
+	assert_str(_text(&"bug")).is_equal("HOME 0   AWAY 0   OT")
+	remove_child(r)
+	r.free()

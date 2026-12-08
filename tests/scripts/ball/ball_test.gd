@@ -176,6 +176,18 @@ func test_no_pass_from_past_the_line() -> void:
 	assert_bool(_ball.throw_to_slot(0, true)).is_true()
 
 
+func test_no_forward_pass_when_passes_are_disabled_for_a_run_try() -> void:
+	var wr := _catcher(OFFENSE, Vector3(0, 0, 20))
+	_ball.receivers_by_slot = [wr]
+	_ball.forward_passes_disabled = true
+	_snap()
+	assert_bool(_ball.can_throw()).is_false()
+	assert_bool(_ball.throw_to_slot(0, true)).is_false()
+	assert_int(_ball.state).is_equal(Ball.State.HELD)
+	_ball.forward_passes_disabled = false
+	assert_bool(_ball.throw_to_slot(0, true)).is_true()
+
+
 func test_line_works_attacking_the_other_way() -> void:
 	var wr := _catcher(OFFENSE, Vector3(0, 0, -20))
 	_ball.receivers_by_slot = [wr]
@@ -259,7 +271,7 @@ func test_tap_throws_a_lob_and_hold_a_bullet() -> void:
 	_snap()
 	_press(0, true)
 	# Held past the threshold: the bullet goes without waiting for the release.
-	_ball._press_started_ms -= int(_ball.tuning.hold_threshold_s * 1000.0) + 50
+	_ball.advance(_ball.tuning.hold_threshold_s + 0.05)
 	_ball._process(0.0)
 	assert_array(_log.back()).is_equal(["thrown", wr, false])
 	_press(0, false)
@@ -274,7 +286,7 @@ func test_snap_button_held_into_live_play_throws_nothing() -> void:
 	# A (pass_1) is also snap: pressed before the snap, released after it.
 	_press(0, true)
 	_bus.match_phase_changed.emit(MatchStateMachine.Phase.LIVE, MatchStateMachine.Phase.PRE_SNAP, false)
-	_ball._press_started_ms -= 1000
+	_ball.advance(1.0)
 	_ball._process(0.0)
 	_press(0, false)
 	assert_array(_log).is_empty()
@@ -390,7 +402,7 @@ func test_hold_is_cancelled_if_qb_crosses_line() -> void:
 	_snap()
 	_press(0, true)
 	_qb.global_position = Vector3(0, 0, 2)
-	_ball._press_started_ms -= int(_ball.tuning.hold_threshold_s * 1000.0) + 50
+	_ball.advance(_ball.tuning.hold_threshold_s + 0.05)
 	_ball._process(0.0)
 	assert_int(_ball._press_slot).is_equal(-1)
 	assert_int(_ball.state).is_equal(Ball.State.HELD)

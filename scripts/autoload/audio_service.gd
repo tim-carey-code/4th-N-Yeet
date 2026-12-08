@@ -13,10 +13,17 @@ extends Node
 ## The duck is added on top of the player's music slider, so the slider still
 ## works during a line.
 ##
+## Sound effects: play_sfx(cue_id) plays a one-shot from the catalog
+## (data/audio/sfx_catalog.tres) on the cue's bus; start_loop / stop_loop run a
+## bed such as the crowd. A cue not in the catalog is reported and skipped. Only
+## the Music bus is ducked under the announcer; SFX and Crowd are left alone
+## (guess for the Audio Designer: duck the Crowd bed too once real lines exist).
+##
 ## Startup order: GameSettings loads before this autoload, so _ready() reads the
 ## volumes once and then listens for changes.
 
 const TUNING_PATH := "res://data/audio/audio_tuning.tres"
+const CATALOG_PATH := "res://data/audio/sfx_catalog.tres"
 const SETTINGS_SECTION := &"audio"
 const MASTER := &"Master"
 ## Bus name -> GameSettings key. Order is bus order.
@@ -33,12 +40,18 @@ const SILENT_DB := -80.0
 const EventsBus := preload("res://scripts/autoload/events.gd")
 
 var tuning_path: String = TUNING_PATH
+var catalog_path: String = CATALOG_PATH
 ## The bus to emit on / the settings to follow. Null means the Events and
 ## GameSettings autoloads; tests pass their own.
 var events: EventsBus = null
 var settings: Node = null
 
 var _tuning: AudioTuning
+var _catalog: SfxCatalog
+## One-shot voices, oldest first, and the running loops by cue id.
+var _voices: Array[AudioStreamPlayer] = []
+var _loops: Dictionary = {}
+var _rng := RandomNumberGenerator.new()
 var _player: AudioStreamPlayer
 ## Waiting lines: { "stream": AudioStream, "id": StringName }.
 var _queue: Array[Dictionary] = []
@@ -51,6 +64,7 @@ var _duck_target := 0.0
 
 func _ready() -> void:
 	_load_tuning()
+	_load_catalog()
 	ensure_buses()
 	_player = AudioStreamPlayer.new()
 	_player.bus = &"Announcer"
@@ -147,6 +161,91 @@ func get_bus_volume_db(bus_name: StringName) -> float:
 	return AudioServer.get_bus_volume_db(idx) if idx != -1 else SILENT_DB
 
 
+## Plays a one-shot cue from the catalog. Returns false (and reports) if the
+## cue is unknown or has no stream. A new cue over max_voices cuts the oldest.
+func play_sfx(cue_id: StringName) -> bool:
+	var cue := _catalog.find_cue(cue_id)
+	if cue == null or cue.stream == null:
+		push_warning("AudioService: no sound for cue %s" % cue_id)
+		return false
+	var voice := _free_voice()
+	_setup_voice(voice, cue, cue.stream)
+	voice.play()
+	return true
+
+
+## Starts a looping cue (a bed). Does nothing if it already runs.
+func start_loop(cue_id: StringName) -> bool:
+	if _loops.has(cue_id):
+		return true
+	var cue := _catalog.find_cue(cue_id)
+	if cue == null or cue.stream == null:
+		push_warning("AudioService: no sound for loop %s" % cue_id)
+		return false
+	var stream := cue.stream
+	if stream is AudioStreamWAV:
+		var wav := (stream as AudioStreamWAV).duplicate() as AudioStreamWAV
+		wav.loop_mode = AudioStreamWAV.LOOP_FORWARD
+		wav.loop_begin = 0
+		wav.loop_end = int(wav.get_length() * wav.mix_rate)
+		stream = wav
+	var player := AudioStreamPlayer.new()
+	add_child(player)
+	_setup_voice(player, cue, stream)
+	player.play()
+	_loops[cue_id] = player
+	return true
+
+
+func stop_loop(cue_id: StringName) -> void:
+	var player: AudioStreamPlayer = _loops.get(cue_id)
+	_loops.erase(cue_id)
+	if player != null:
+		player.stop()
+		player.queue_free()
+
+
+func is_loop_running(cue_id: StringName) -> bool:
+	return _loops.has(cue_id)
+
+
+## One-shot cues sounding right now.
+func get_active_sfx_count() -> int:
+	var count := 0
+	for voice in _voices:
+		if voice.playing:
+			count += 1
+	return count
+
+
+func get_sfx_catalog() -> SfxCatalog:
+	return _catalog
+
+
+func _setup_voice(voice: AudioStreamPlayer, cue: SfxCue, stream: AudioStream) -> void:
+	voice.stream = stream
+	voice.bus = cue.bus if AudioServer.get_bus_index(cue.bus) != -1 else &"SFX"
+	voice.volume_db = cue.volume_db
+	voice.pitch_scale = 1.0 + _rng.randf_range(-cue.pitch_jitter, cue.pitch_jitter)
+
+
+func _free_voice() -> AudioStreamPlayer:
+	for voice in _voices:
+		if not voice.playing:
+			_voices.erase(voice)
+			_voices.append(voice)
+			return voice
+	if _voices.size() < _catalog.max_voices:
+		var voice := AudioStreamPlayer.new()
+		add_child(voice)
+		_voices.append(voice)
+		return voice
+	var oldest: AudioStreamPlayer = _voices.pop_front()
+	oldest.stop()
+	_voices.append(oldest)
+	return oldest
+
+
 func _play_next() -> void:
 	# A listener of announcer_line_finished may have queued a line, which
 	# already started the next one; don't start another over it.
@@ -223,6 +322,16 @@ func _load_tuning() -> void:
 		push_error("AudioService: tuning at %s has a positive duck_db or max_queued_lines below 1, clamped" % tuning_path)
 		_tuning.duck_db = minf(_tuning.duck_db, 0.0)
 		_tuning.max_queued_lines = maxi(_tuning.max_queued_lines, 1)
+
+
+func _load_catalog() -> void:
+	if ResourceLoader.exists(catalog_path):
+		_catalog = load(catalog_path) as SfxCatalog
+	if _catalog == null:
+		push_error("AudioService: missing or invalid SFX catalog at %s, no sound effects" % catalog_path)
+		_catalog = SfxCatalog.new()
+	for problem in _catalog.validate():
+		push_error("AudioService: SFX catalog %s: %s" % [catalog_path, problem])
 
 
 func _bus() -> EventsBus:

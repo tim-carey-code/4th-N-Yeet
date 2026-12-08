@@ -20,6 +20,8 @@ var time_remaining_s: float = 180.0
 var quarter: int = 1
 ## True when selecting a post-touchdown conversion play (run 1-pt or pass 2-pt).
 var is_try: bool = false
+## True when the try being called is a run try: forward passes are off, so only run plays fit.
+var run_try: bool = false
 ## Defenders aligned near the line of scrimmage (used by Legend audibles).
 var defenders_in_box: int = 0
 ## Deep safeties aligned off the line (used by Legend audibles).
