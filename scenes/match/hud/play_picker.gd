@@ -169,8 +169,9 @@ func select_coach_pick() -> Play:
 			_coach_ai = CoachAI.new(coach_tuning)
 		try_choice = _coach_ai.pick_try_type(sit, rng)
 		out_try = int(try_choice)
-		_rebuild_grid()
-		_refresh_texts()
+		if _panel != null:
+			_rebuild_grid()
+			_refresh_texts()
 	var picked := CoachAI.coach_pick(_shown, sit, rng, coach_tuning)
 	if picked == null:
 		# Leave the picker as the human had it, not on a try the coach switched.
