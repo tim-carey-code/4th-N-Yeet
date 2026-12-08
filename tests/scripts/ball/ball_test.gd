@@ -22,7 +22,11 @@ func before_test() -> void:
 	_ball = (load("res://scenes/match/ball.tscn") as PackedScene).instantiate()
 	_ball.events = _bus
 	_ball.rng.seed = 1
+	# Make catches certain so these tests check the flow, not the odds.
+	_ball.tuning = _ball.tuning.duplicate()
+	_ball.tuning.catch_base = 1.0
 	_ball.team = OFFENSE
+	_ball.human_team = OFFENSE
 	_ball.line_of_scrimmage_z = 0.0
 	_ball.attack_dir = 1
 	add_child(_ball)
@@ -133,7 +137,6 @@ func test_defender_alone_intercepts() -> void:
 	var wr := _catcher(OFFENSE, Vector3(0, 0, 15))
 	_ball.receivers_by_slot = [wr]
 	var cb := _catcher(DEFENSE, Vector3(0, 0, 15), 100)
-	_ball.tuning = _ball.tuning.duplicate()
 	_ball.tuning.interception_base = 1.0
 	_snap()
 	_ball.throw_to_slot(0, false)
@@ -234,3 +237,161 @@ func test_held_ball_follows_the_holder() -> void:
 	_qb.global_position = Vector3(2, 0, -7)
 	_ball.advance(STEP)
 	assert_vector(_ball.global_position).is_equal_approx(Vector3(2, _ball.tuning.catch_height_m, -7), Vector3.ONE * 0.001)
+
+
+# --- Input: pass buttons share controller buttons with snap, jump and tackles ---
+
+func _press(slot: int, pressed: bool) -> void:
+	var e := InputEventAction.new()
+	e.action = StringName("pass_%d" % (slot + 1))
+	e.pressed = pressed
+	_ball._unhandled_input(e)
+
+
+func test_tap_throws_a_lob_and_hold_a_bullet() -> void:
+	var wr := _catcher(OFFENSE, Vector3(0, 0, 15))
+	_ball.receivers_by_slot = [wr]
+	_snap()
+	_press(0, true)
+	_press(0, false)
+	assert_array(_log.back()).is_equal(["thrown", wr, true])
+	_fly()
+	_snap()
+	_press(0, true)
+	# Held past the threshold: the bullet goes without waiting for the release.
+	_ball._press_started_ms -= int(_ball.tuning.hold_threshold_s * 1000.0) + 50
+	_ball._process(0.0)
+	assert_array(_log.back()).is_equal(["thrown", wr, false])
+	_press(0, false)
+	assert_int(_log.filter(func(e: Array) -> bool: return e[0] == "thrown").size()).is_equal(2)
+
+
+func test_snap_button_held_into_live_play_throws_nothing() -> void:
+	var wr := _catcher(OFFENSE, Vector3(0, 0, 15))
+	_ball.receivers_by_slot = [wr]
+	_bus.match_phase_changed.emit(MatchStateMachine.Phase.PRE_SNAP, MatchStateMachine.Phase.PLAY_CALL, false)
+	_ball.give_to(_qb)
+	# A (pass_1) is also snap: pressed before the snap, released after it.
+	_press(0, true)
+	_bus.match_phase_changed.emit(MatchStateMachine.Phase.LIVE, MatchStateMachine.Phase.PRE_SNAP, false)
+	_ball._press_started_ms -= 1000
+	_ball._process(0.0)
+	_press(0, false)
+	assert_array(_log).is_empty()
+	assert_int(_ball.state).is_equal(Ball.State.HELD)
+
+
+func test_human_on_defense_never_throws_for_the_offense() -> void:
+	var wr := _catcher(OFFENSE, Vector3(0, 0, 15))
+	_ball.receivers_by_slot = [wr]
+	_ball.human_team = DEFENSE
+	_snap()
+	_press(0, true)
+	_press(0, false)
+	assert_bool(_ball.accepts_pass_input()).is_false()
+	assert_array(_log).is_empty()
+
+
+func test_no_human_means_no_pass_input() -> void:
+	var wr := _catcher(OFFENSE, Vector3(0, 0, 15))
+	_ball.receivers_by_slot = [wr]
+	_ball.human_team = -1
+	_snap()
+	_press(0, true)
+	_press(0, false)
+	assert_array(_log).is_empty()
+
+
+func test_press_is_dropped_when_the_play_ends() -> void:
+	var wr := _catcher(OFFENSE, Vector3(0, 0, 15))
+	_ball.receivers_by_slot = [wr]
+	_snap()
+	_press(0, true)
+	_bus.match_phase_changed.emit(MatchStateMachine.Phase.WHISTLE, MatchStateMachine.Phase.LIVE, false)
+	_snap()
+	_press(0, false)
+	assert_array(_log).is_empty()
+
+
+func test_ball_is_not_caught_before_it_arrives() -> void:
+	var wr := _catcher(OFFENSE, Vector3(0, 0, 20))
+	_ball.receivers_by_slot = [wr]
+	_snap()
+	_ball.throw_to_slot(0, true)
+	# Step to just short of arrival.
+	for i in 20:
+		_ball.advance(STEP)
+	assert_int(_ball.state).is_equal(Ball.State.IN_FLIGHT)
+	assert_bool(_log.any(func(e: Array) -> bool: return e[0] == "caught")).is_false()
+
+
+func test_incomplete_pass_whistles_a_real_state_machine() -> void:
+	var machine := MatchStateMachine.new()
+	machine.events = _bus
+	add_child(machine)
+	_nodes.append(machine)
+	var wr := _catcher(OFFENSE, Vector3(0, 0, 15))
+	_ball.receivers_by_slot = [wr]
+	machine.start_match()
+	machine.lock_play_calls()
+	_ball.give_to(_qb)
+	machine.snap_ball()
+	assert_bool(_ball.throw_to_slot(0, true)).is_true()
+	wr.global_position = Vector3(15, 0, 15)
+	_fly()
+	assert_int(machine.get_phase()).is_equal(MatchStateMachine.Phase.WHISTLE)
+
+
+func test_leading_pass_is_caught_in_stride_by_moving_receiver() -> void:
+	for is_lob: bool in [true, false]:
+		var wr := _catcher(OFFENSE, Vector3(-4, 0, 12))
+		wr.velocity = Vector3(2, 0, 8)
+		_ball.receivers_by_slot = [wr]
+		_snap()
+		assert_bool(_ball.throw_to_slot(0, is_lob)).is_true()
+		for i in 600:
+			if _ball.state != Ball.State.IN_FLIGHT:
+				break
+			wr.global_position += wr.velocity * STEP
+			_ball.advance(STEP)
+		assert_int(_ball.state).is_equal(Ball.State.HELD)
+		assert_object(_ball.holder).is_same(wr)
+		assert_array(_log.back()).is_equal(["caught", wr])
+		_log.clear()
+
+
+func test_empty_slot_press_is_ignored_and_keeps_active_press() -> void:
+	var wr := _catcher(OFFENSE, Vector3(0, 0, 15))
+	_ball.receivers_by_slot = [wr, null]
+	_snap()
+	_press(1, true)
+	assert_int(_ball._press_slot).is_equal(-1)
+	_press(0, true)
+	_press(1, true)
+	assert_int(_ball._press_slot).is_equal(0)
+	_press(0, false)
+	assert_array(_log.back()).is_equal(["thrown", wr, true])
+
+
+func test_freed_holder_cannot_throw() -> void:
+	var wr := _catcher(OFFENSE, Vector3(0, 0, 15))
+	_ball.receivers_by_slot = [wr]
+	_snap()
+	_nodes.erase(_qb)
+	_qb.get_parent().remove_child(_qb)
+	_qb.free()
+	assert_bool(_ball.can_throw()).is_false()
+	assert_bool(_ball.throw_to_slot(0, true)).is_false()
+
+
+func test_hold_is_cancelled_if_qb_crosses_line() -> void:
+	var wr := _catcher(OFFENSE, Vector3(0, 0, 15))
+	_ball.receivers_by_slot = [wr]
+	_snap()
+	_press(0, true)
+	_qb.global_position = Vector3(0, 0, 2)
+	_ball._press_started_ms -= int(_ball.tuning.hold_threshold_s * 1000.0) + 50
+	_ball._process(0.0)
+	assert_int(_ball._press_slot).is_equal(-1)
+	assert_int(_ball.state).is_equal(Ball.State.HELD)
+	assert_array(_log).is_empty()

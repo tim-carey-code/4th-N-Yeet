@@ -2,8 +2,11 @@
 #
 # Held by a player, thrown on a solved arc (PassSolver, #19), and resolved on
 # arrival by CatchResolver: catch, incomplete or interception.
-# - Pressing a receiver's pass button (pass_1 .. pass_5, by roster slot) throws
+# - Pressing a receiver's pass button (pass_1, pass_2 .. by roster slot) throws
 #   to them. A tap throws a lob, a hold past tuning.hold_threshold_s a bullet.
+#   Pass buttons share controller buttons with snap, jump and tackles, so the
+#   ball only listens while the local human's team (human_team) holds it and a
+#   throw is allowed, and only marks input handled when it uses it.
 # - One forward pass per play, and only from behind the line of scrimmage.
 # - A catch or an interception keeps the play live; possession and downs are the
 #   rules' job (#22), which listen to the signals below. An incomplete pass
@@ -22,14 +25,13 @@ signal thrown(receiver: BallCatcher, is_lob: bool)
 signal caught(catcher: BallCatcher)
 ## A pass fell incomplete (dropped, or nobody could reach it). The ball is dead.
 signal incomplete
-## A pass was caught by the other team. The play stays live.
+## A pass was caught by the other team. The play stays live. The ball's team
+## is not changed here: the rules (#22) flip possession and set `team`.
 signal intercepted(catcher: BallCatcher)
 
 enum State { DEAD, HELD, IN_FLIGHT }
 
 const EventsBus := preload("res://scripts/autoload/events.gd")
-## Highest pass button: the input map has pass_1 .. pass_5 (docs/gdd/05).
-const MAX_PASS_BUTTONS := 5
 
 @export var tuning: BallTuning = preload("res://data/rules/ball_tuning.tres")
 @export var pass_tuning: PassTuning = preload("res://data/rules/pass_tuning.tres")
@@ -47,6 +49,9 @@ var line_of_scrimmage_z: float = 0.0
 var attack_dir: int = 1
 ## Receivers by roster slot: index 0 is pass_1. Null entries are empty slots.
 var receivers_by_slot: Array[BallCatcher] = []
+## The team the local human plays; pass buttons only work while this team has
+## the ball. -1 means no human (AI vs AI), so the ball ignores input.
+var human_team: int = -1
 ## The InputService player slot whose device throws; -1 takes any device.
 var input_player_slot: int = -1
 
@@ -79,6 +84,7 @@ func _exit_tree() -> void:
 
 ## Puts the ball in someone's hands (the QB at the snap, a catcher after a catch).
 func give_to(new_holder: Node3D) -> void:
+	_press_slot = -1
 	holder = new_holder
 	state = State.HELD
 	_follow_holder()
@@ -87,7 +93,9 @@ func give_to(new_holder: Node3D) -> void:
 ## True while a forward pass can still be thrown this play.
 func can_throw() -> bool:
 	return _live and state == State.HELD and not _forward_pass_thrown \
-		and holder != null and is_behind_line(holder.global_position)
+		and tuning != null and pass_tuning != null \
+		and holder != null and is_instance_valid(holder) and holder.is_inside_tree() \
+		and is_behind_line(holder.global_position)
 
 
 ## True if a point is behind (or on) the line of scrimmage for the offense.
@@ -106,13 +114,16 @@ func throw_to_slot(slot: int, is_lob: bool) -> bool:
 	if not can_throw() or slot < 0 or slot >= receivers_by_slot.size():
 		return false
 	var receiver := receivers_by_slot[slot]
-	if receiver == null or not is_instance_valid(receiver) or receiver.team != team:
+	if receiver == null or not is_instance_valid(receiver) or not receiver.is_inside_tree() \
+			or receiver.team != team:
 		return false
 	var from := holder.global_position + Vector3.UP * tuning.release_height_m
 	var aim := receiver.global_position + Vector3.UP * tuning.catch_height_m
 	var solution := PassSolver.throw_to(from, aim, receiver.get_velocity(), pass_tuning, is_lob)
 	if not solution.valid:
 		return false
+	# Every throw from here counts as the play's forward pass, even a backward
+	# one. Laterals (#31) get their own path that doesn't use it up.
 	_forward_pass_thrown = true
 	_from = from
 	_velocity = solution.velocity
@@ -144,29 +155,47 @@ func _physics_process(delta: float) -> void:
 
 
 func _process(_delta: float) -> void:
+	if _press_slot < 0:
+		return
+	if not accepts_pass_input():
+		_press_slot = -1
+		return
 	# A held button throws a bullet as soon as it counts as a hold.
-	if _press_slot >= 0 and _held_seconds() >= tuning.hold_threshold_s:
+	if _held_seconds() >= tuning.hold_threshold_s:
 		var slot := _press_slot
 		_press_slot = -1
 		throw_to_slot(slot, false)
 
 
+## True while the local human can throw with the pass buttons.
+func accepts_pass_input() -> bool:
+	return human_team >= 0 and team == human_team and can_throw()
+
+
 func _unhandled_input(event: InputEvent) -> void:
+	if not accepts_pass_input():
+		_press_slot = -1
+		return
 	if input_player_slot >= 0 and not InputService.is_event_for_slot(event, input_player_slot):
 		return
-	for slot in mini(receivers_by_slot.size(), MAX_PASS_BUTTONS):
+	# Slots map to pass_1, pass_2, ..; an 11v11 layout only needs more actions in data.
+	for slot in receivers_by_slot.size():
 		var action := StringName("pass_%d" % (slot + 1))
 		if not InputMap.has_action(action):
 			continue
 		if event.is_action_pressed(action, false):
+			var receiver := receivers_by_slot[slot]
+			if receiver == null or not is_instance_valid(receiver) or not receiver.is_inside_tree() \
+					or receiver.team != team:
+				continue
 			_press_slot = slot
 			_press_started_ms = Time.get_ticks_msec()
 			get_viewport().set_input_as_handled()
 			return
 		if event.is_action_released(action) and _press_slot == slot:
 			_press_slot = -1
-			throw_to_slot(slot, is_lob_press(_held_seconds(), tuning))
-			get_viewport().set_input_as_handled()
+			if throw_to_slot(slot, is_lob_press(_held_seconds(), tuning)):
+				get_viewport().set_input_as_handled()
 			return
 
 
@@ -189,6 +218,8 @@ func _arrive() -> void:
 
 func _on_phase_changed(phase: int, _previous: int, _is_try: bool) -> void:
 	_live = phase == MatchStateMachine.Phase.LIVE
+	if not _live:
+		_press_slot = -1
 	if phase == MatchStateMachine.Phase.PRE_SNAP:
 		_forward_pass_thrown = false
 		_press_slot = -1

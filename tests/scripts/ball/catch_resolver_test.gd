@@ -110,3 +110,13 @@ func test_same_seed_same_result() -> void:
 	var a := CatchResolver.resolve(Vector3(0, 1.5, 0), OFFENSE, [c], _tuning, _rng(42))
 	var b := CatchResolver.resolve(Vector3(0, 1.5, 0), OFFENSE, [c], _tuning, _rng(42))
 	assert_int(a["result"]).is_equal(b["result"])
+
+
+func test_freed_and_foreign_entries_are_skipped() -> void:
+	var gone := _catcher(OFFENSE, Vector3.ZERO)
+	_nodes.erase(gone)
+	gone.get_parent().remove_child(gone)
+	gone.free()
+	var ok := _catcher(OFFENSE, Vector3(0.2, 0, 0))
+	var picked := CatchResolver.nearest_eligible(Vector3(0, 1.5, 0), [gone, null, 5, auto_free(Node3D.new()), ok], _tuning, OFFENSE, true)
+	assert_object(picked).is_same(ok)

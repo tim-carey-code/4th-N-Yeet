@@ -51,8 +51,10 @@ static func nearest_eligible(ball_pos: Vector3, catchers: Array, tuning: BallTun
 	var best: BallCatcher = null
 	var best_d := INF
 	for node: Variant in catchers:
+		if typeof(node) != TYPE_OBJECT or not is_instance_valid(node):
+			continue
 		var c := node as BallCatcher
-		if c == null or not is_instance_valid(c) or (c.team == throwing_team) != same_team:
+		if c == null or not c.is_inside_tree() or (c.team == throwing_team) != same_team:
 			continue
 		var feet := c.global_position
 		var d := Vector2(ball_pos.x - feet.x, ball_pos.z - feet.z).length()
