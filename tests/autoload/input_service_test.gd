@@ -319,6 +319,9 @@ func test_pad_type_from_name() -> void:
 	assert_str(InputServiceScript.device_type_from_name("Steam Deck Controller")).is_equal("steam_deck")
 	assert_str(InputServiceScript.device_type_from_name("Xbox 360 Controller")).is_equal("xbox")
 	assert_str(InputServiceScript.device_type_from_name("Some Unknown Pad")).is_equal("xbox")
+	# Steam Input on a desktop is not a Deck (decision 0013).
+	assert_str(InputServiceScript.device_type_from_name("Steam Virtual Gamepad")).is_equal("xbox")
+	assert_str(InputServiceScript.device_type_from_name("Nintendo Switch Pro Controller")).is_equal("xbox")
 
 
 # --- Glyph style ---
@@ -372,3 +375,103 @@ func test_slots_filter_events_by_device() -> void:
 	assert_int(_input.get_slot_for_event(_pad_button(JOY_BUTTON_A, 9))).is_equal(-1)
 	_input.unassign_slot(1)
 	assert_int(_input.get_slot_device(1)).is_equal(InputServiceScript.NO_DEVICE)
+
+
+# --- Couch co-op actions (decision 0013) ---
+
+
+func _events_of(action: StringName) -> Array[InputEvent]:
+	return InputMap.action_get_events(action)
+
+
+func test_slot_action_names() -> void:
+	assert_str(_input.action_name(0, &"snap")).is_equal("snap")
+	assert_str(_input.action_name(1, &"snap")).is_equal("p2_snap")
+	assert_str(_input.action_name(2, &"snap")).is_equal("p3_snap")
+	assert_str(InputServiceScript.slot_prefix(1)).is_equal("p2_")
+
+
+func test_unassigned_slots_have_only_plain_actions() -> void:
+	assert_bool(InputMap.has_action(&"t_snap")).is_true()
+	assert_bool(InputMap.has_action(&"p2_t_snap")).is_false()
+	# Single player: any pad and the keyboard work.
+	assert_int(_events_of(&"t_snap").size()).is_equal(2)
+
+
+func test_assigning_a_pad_registers_per_slot_actions_for_that_pad() -> void:
+	_input.assign_device(1, 7)
+	assert_bool(InputMap.has_action(&"p2_t_snap")).is_true()
+	assert_float(InputMap.action_get_deadzone(&"p2_t_move_left")).is_equal_approx(0.2, 0.001)
+	var events := _events_of(&"p2_t_snap")
+	assert_int(events.size()).is_equal(1)
+	assert_object(events[0]).is_instanceof(InputEventJoypadButton)
+	assert_int(events[0].device).is_equal(7)
+	var axis_events := _events_of(&"p2_t_move_left")
+	assert_int(axis_events[0].device).is_equal(7)
+
+
+func test_two_pads_do_not_share_actions() -> void:
+	_input.assign_device(0, 3)
+	_input.assign_device(1, 7)
+	var p1 := _events_of(&"t_snap")
+	assert_int(p1.size()).is_equal(1)
+	assert_int(p1[0].device).is_equal(3)
+	assert_bool(InputMap.event_is_action(_pad_button(JOY_BUTTON_A, 7), &"t_snap")).is_false()
+	assert_bool(InputMap.event_is_action(_pad_button(JOY_BUTTON_A, 3), &"t_snap")).is_true()
+	assert_bool(InputMap.event_is_action(_pad_button(JOY_BUTTON_A, 7), &"p2_t_snap")).is_true()
+	assert_bool(InputMap.event_is_action(_pad_button(JOY_BUTTON_A, 3), &"p2_t_snap")).is_false()
+
+
+func test_keyboard_slot_with_pad_player() -> void:
+	_input.assign_device(0, InputServiceScript.KEYBOARD_DEVICE_ID)
+	_input.assign_device(1, 4)
+	var p1 := _events_of(&"t_snap")
+	assert_int(p1.size()).is_equal(1)
+	assert_object(p1[0]).is_instanceof(InputEventKey)
+	assert_bool(InputMap.event_is_action(_pad_button(JOY_BUTTON_A, 4), &"t_snap")).is_false()
+
+
+func test_unassigning_a_slot_removes_its_actions_and_restores_plain_ones() -> void:
+	_input.assign_device(0, 3)
+	_input.assign_device(1, 7)
+	_input.unassign_slot(1)
+	_input.unassign_slot(0)
+	assert_bool(InputMap.has_action(&"p2_t_snap")).is_false()
+	assert_int(_events_of(&"t_snap").size()).is_equal(2)
+
+
+func test_rebinding_updates_slot_actions() -> void:
+	_input.assign_device(1, 7)
+	assert_bool(_input.set_bindings(&"t_snap", &"controller", PackedStringArray(["joy_button:x"]))).is_true()
+	var events := _events_of(&"p2_t_snap")
+	assert_int(events.size()).is_equal(1)
+	assert_int(events[0].button_index).is_equal(JOY_BUTTON_X)
+	assert_int(events[0].device).is_equal(7)
+
+
+func test_slot_out_of_range_is_refused() -> void:
+	_input.assign_device(InputServiceScript.MAX_SLOTS, 3)
+	assert_bool(_input.has_slot_device(InputServiceScript.MAX_SLOTS)).is_false()
+
+
+func test_second_players_pad_does_not_change_last_device() -> void:
+	_input.assign_device(0, 3)
+	_input.assign_device(1, 7)
+	_devices.clear()
+	_input.handle_event(_pad_button(JOY_BUTTON_A, 7))
+	assert_array(_devices).is_empty()
+	_input.handle_event(_pad_button(JOY_BUTTON_A, 3))
+	assert_array(_devices).has_size(1)
+	assert_int(_input.get_last_device_id()).is_equal(3)
+
+
+func test_slot_device_type() -> void:
+	_input.assign_device(0, InputServiceScript.KEYBOARD_DEVICE_ID)
+	assert_str(_input.get_slot_device_type(0)).is_equal("keyboard")
+	assert_str(_input.get_slot_device_type(3)).is_equal(str(_input.get_last_device()))
+
+
+func test_invalid_device_id_is_refused() -> void:
+	_input.assign_device(1, InputServiceScript.NO_DEVICE)
+	assert_bool(_input.has_slot_device(1)).is_false()
+	assert_bool(InputMap.has_action(&"p2_t_snap")).is_false()

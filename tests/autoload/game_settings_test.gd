@@ -23,7 +23,7 @@ func before_test() -> void:
 	}
 	defaults.limits = {
 		&"audio": {&"master_volume": {"min": 0.0, "max": 1.0}, &"music_volume": {"min": 0.0, "max": 1.0}},
-		&"gameplay": {&"difficulty": {"options": [&"rookie", &"pro", &"legend"]}, &"quarter_minutes": {"min": 1, "max": 15}},
+		&"gameplay": {&"difficulty": {"options": [&"rookie", &"pro", &"legend"]}, &"quarter_minutes": {"min": 2, "max": 5}},
 	}
 	ResourceSaver.save(defaults, DEFAULTS_FILE)
 	_remove(SETTINGS_FILE)
@@ -127,8 +127,8 @@ func test_string_is_accepted_for_a_string_name_setting() -> void:
 func test_out_of_range_numbers_are_rejected() -> void:
 	for bad: float in [50.0, -1.0, 1.01, NAN, INF, -INF]:
 		assert_bool(_settings.set_value(&"audio", &"master_volume", bad)).is_false()
-	assert_bool(_settings.set_value(&"gameplay", &"quarter_minutes", 0)).is_false()
-	assert_bool(_settings.set_value(&"gameplay", &"quarter_minutes", 16)).is_false()
+	assert_bool(_settings.set_value(&"gameplay", &"quarter_minutes", 1)).is_false()
+	assert_bool(_settings.set_value(&"gameplay", &"quarter_minutes", 6)).is_false()
 	assert_float(_settings.get_value(&"audio", &"master_volume")).is_equal(1.0)
 	assert_int(_settings.get_value(&"gameplay", &"quarter_minutes")).is_equal(3)
 	assert_array(_changes).is_empty()
@@ -136,7 +136,8 @@ func test_out_of_range_numbers_are_rejected() -> void:
 
 func test_limits_are_inclusive() -> void:
 	assert_bool(_settings.set_value(&"audio", &"master_volume", 0.0)).is_true()
-	assert_bool(_settings.set_value(&"gameplay", &"quarter_minutes", 15)).is_true()
+	assert_bool(_settings.set_value(&"gameplay", &"quarter_minutes", 5)).is_true()
+	assert_bool(_settings.set_value(&"gameplay", &"quarter_minutes", 2)).is_true()
 
 
 func test_value_not_in_options_is_rejected() -> void:
@@ -278,11 +279,11 @@ func test_save_to_unwritable_path_returns_an_error() -> void:
 
 func test_reset_section_restores_defaults_and_emits() -> void:
 	_settings.set_value(&"audio", &"music_volume", 0.1)
-	_settings.set_value(&"gameplay", &"quarter_minutes", 7)
+	_settings.set_value(&"gameplay", &"quarter_minutes", 4)
 	_changes.clear()
 	_settings.reset_section(&"audio")
 	assert_float(_settings.get_value(&"audio", &"music_volume")).is_equal(0.8)
-	assert_int(_settings.get_value(&"gameplay", &"quarter_minutes")).is_equal(7)
+	assert_int(_settings.get_value(&"gameplay", &"quarter_minutes")).is_equal(4)
 	assert_array(_changes).is_equal([[&"audio", &"music_volume", 0.8]])
 	assert_int(_reloads).is_equal(1)
 
@@ -308,3 +309,10 @@ func test_shipped_defaults_load_and_fit_their_limits() -> void:
 		assert_bool(defaults.values[&"audio"].has(key)).is_true()
 		var rule: Dictionary = defaults.limits[&"audio"][key]
 		assert_float(defaults.values[&"audio"][key]).is_between(rule["min"], rule["max"])
+
+
+func test_shipped_defaults_limit_quarter_length_to_2_to_5_minutes() -> void:
+	# Pins data/settings/default_settings.tres to the GDD (docs/gdd/03, issue #60).
+	var shipped := load("res://data/settings/default_settings.tres") as SettingsDefaults
+	assert_int(shipped.values[&"gameplay"][&"quarter_minutes"]).is_equal(3)
+	assert_dict(shipped.limits[&"gameplay"][&"quarter_minutes"]).is_equal({"min": 2, "max": 5})

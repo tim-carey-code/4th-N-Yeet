@@ -44,6 +44,7 @@ The owner writes and edits these paths; other roles ask the owner or open an iss
 | --- | --- |
 | `scripts/player/`, `scripts/ball/`, `scripts/franchise/` | gameplay-programmer |
 | `scripts/ai/`, `data/difficulty/` | ai-programmer |
+| `data/match/` | gameplay-programmer |
 | `data/plays/`, `data/formations/`, `data/teams/`, `data/players/`, `data/cosmetics/` | game-designer |
 | `scenes/menus/`, `scenes/match/hud/` (HUD, Scoreboard, PlayCall) | ui-ux-engineer |
 | `scenes/match/` (except `hud/`: `Match.tscn`, Field) | gameplay-programmer |
@@ -77,7 +78,7 @@ Beyond your role file's "Must ask a human before" list, every agent stops and as
 - Code runs in the editor with no errors or warnings.
 - Tests pass locally and in CI.
 - Deck-readiness check for UI or performance changes, on a desktop: run at 1280x800 (16:10) with the Steam Deck video preset, play it controller only, and check the smallest text is at least 9 px tall (`docs/gdd/15-platforms-and-release.md`). Use the native Linux build, and also the Windows build under Proton once export builds exist. Agents check layout and text size with screenshots at 1280x800; a CEO does the controller-only pass.
-- This is **not** a real Steam Deck test. Nobody on the team has a Deck yet, so Deck performance and the Verified checklist stay unverified until one is available. Never tick or claim a Deck test.
+- This is **not** a real Steam Deck test. A Deck exists (borrowed) but can only be tested by hand now and then; Xbox, PS4 and PS5 controllers can be tested any time. Deck performance and the Verified checklist stay a periodic manual check, and this desktop check stays the gate. Never tick or claim a Deck test.
 - A CEO has reviewed and merged.
 
 ## Role files

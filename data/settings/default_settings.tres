@@ -5,6 +5,9 @@
 [resource]
 script = ExtResource("1_r4fnq")
 values = Dictionary[StringName, Dictionary]({
+&"gameplay": {
+&"quarter_minutes": 3
+},
 &"controls": {
 &"bindings": "",
 &"prompt_style": &"auto"
@@ -19,6 +22,12 @@ values = Dictionary[StringName, Dictionary]({
 }
 })
 limits = Dictionary[StringName, Dictionary]({
+&"gameplay": {
+&"quarter_minutes": {
+"max": 5,
+"min": 2
+}
+},
 &"controls": {
 &"prompt_style": {
 "options": [&"auto", &"xbox", &"playstation", &"steam_deck"]

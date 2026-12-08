@@ -5,7 +5,7 @@
 # A human-controlled player reads the gameplay input actions that
 # InputService registers (move_left/right/up/down, turbo). action_prefix is
 # for local couch co-op: slot 0 uses the plain names; a later player slot can
-# use per-slot actions such as "p2_move_left" (issue #50, still open). An
+# use per-slot actions such as "p2_move_left" (InputService.slot_prefix(), decision 0013). An
 # AI-controlled player sets move_command and turbo_command instead.
 #
 # Without input_camera, "up" runs downfield (+Z) and "right" runs toward -X,
