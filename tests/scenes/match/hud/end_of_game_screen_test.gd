@@ -112,6 +112,95 @@ func test_fits_steam_deck_1280x800_and_readable_fonts() -> void:
 		assert_int(btn.get_theme_font_size(&"font_size")).is_greater_equal(9)
 
 
+func _sample_stats() -> MatchStats:
+	var st := MatchStats.new()
+	st.record(0, 0, MatchStats.PASS_ATT, 18)
+	st.record(0, 0, MatchStats.PASS_COMP, 12)
+	st.record(0, 0, MatchStats.PASS_YD, 156)
+	st.record(0, 0, MatchStats.PASS_TD, 2)
+	st.record(0, 0, MatchStats.PASS_INT, 1)
+	st.record(0, 2, MatchStats.REC, 5)
+	st.record(0, 2, MatchStats.REC_YD, 90)
+	st.record(0, 2, MatchStats.REC_TD, 2)
+	st.record(0, 2, MatchStats.WALL_CATCH, 1)
+	st.record(0, 3, MatchStats.RUSH_ATT, 4)
+	st.record(0, 3, MatchStats.RUSH_YD, 22)
+	st.record(1, 1, MatchStats.TACKLE, 6)
+	st.record(1, 1, MatchStats.SACK, 2)
+	st.record(1, 4, MatchStats.INTERCEPTION)
+	return st
+
+
+func test_model_box_score_rows_and_player_of_the_game_text() -> void:
+	var m := EndOfGameModel.new()
+	m.set_result(14, 7)
+	assert_bool(m.has_stats()).is_false()
+	assert_array(m.get_stat_rows()).is_empty()
+	m.set_stats(_sample_stats())
+	assert_bool(m.has_stats()).is_true()
+	var rows := m.get_stat_rows()
+	assert_int(rows.size()).is_equal(6)
+	assert_array(Array(rows[0])).is_equal(["TOTAL YARDS", "178", "0"])
+	assert_str(rows[1][1]).is_equal("12/18 for 156 YD")
+	assert_array(Array(rows[2])).is_equal(["RUSHING YARDS", "22", "0"])
+	assert_array(Array(rows[3])).is_equal(["TACKLES", "0", "6"])
+	assert_array(Array(rows[4])).is_equal(["SACKS", "0", "2"])
+	assert_array(Array(rows[5])).is_equal(["TURNOVERS", "1", "0"])
+	# Home won, so the pick comes from the home team: the receiver with two TDs.
+	assert_str(m.get_potg_header()).is_equal("PLAYER OF THE GAME")
+	assert_str(m.get_potg_name()).is_equal("HOME #3")
+	assert_str(m.get_potg_detail()).is_equal("5 REC 90 YD  2 TD  1 WALL CATCH")
+	# Without the receiver, the QB is the pick and his passing line shows.
+	var qb_only := MatchStats.new()
+	qb_only.record(0, 0, MatchStats.PASS_ATT, 18)
+	qb_only.record(0, 0, MatchStats.PASS_COMP, 12)
+	qb_only.record(0, 0, MatchStats.PASS_YD, 156)
+	qb_only.record(0, 0, MatchStats.PASS_TD, 2)
+	m.set_stats(qb_only)
+	assert_str(m.get_potg_name()).is_equal("HOME #1")
+	assert_str(m.get_potg_detail()).is_equal("12/18 PASS 156 YD  2 TD")
+	for r in rows:
+		for cell: String in r:
+			assert_bool(cell.begins_with("HUD_")).is_false()
+
+
+func test_screen_shows_box_score_and_player_of_the_game() -> void:
+	_screen.show_result(14, 7, "", "", _sample_stats())
+	await get_tree().process_frame
+	assert_bool(_screen.get_stats_grid().visible).is_true()
+	assert_bool(_screen.get_potg_box().visible).is_true()
+	# Header row (3) plus 6 stat rows of 3 cells.
+	assert_int(_screen.get_stats_grid().get_child_count()).is_equal(21)
+	assert_str(_screen.get_potg_name_label().text).is_equal("HOME #3")
+	assert_str(_screen.get_potg_detail_label().text).is_not_empty()
+	assert_bool(_screen.get_rematch_button().has_focus()).is_true()
+	# Showing a result again rebuilds the rows instead of adding more.
+	_screen.show_result(14, 7, "", "", _sample_stats())
+	assert_int(_screen.get_stats_grid().get_child_count()).is_equal(21)
+
+
+func test_screen_hides_box_score_without_stats() -> void:
+	_screen.show_result(14, 7)
+	assert_bool(_screen.get_stats_grid().visible).is_false()
+	assert_bool(_screen.get_potg_box().visible).is_false()
+	_screen.show_result(14, 7, "", "", MatchStats.new())
+	assert_bool(_screen.get_stats_grid().visible).is_false()
+
+
+func test_box_score_fits_steam_deck_1280x800_and_1280x720() -> void:
+	_screen.show_result(35, 28, "", "", _sample_stats())
+	for height in [800.0, 720.0]:
+		_screen.apply_sizes(height)
+		var panel_size := _screen.get_panel().get_combined_minimum_size()
+		assert_float(panel_size.x).is_less(1280.0)
+		assert_float(panel_size.y).is_less(height)
+	_screen.apply_sizes(800.0)
+	for cell: Node in _screen.get_stats_grid().get_children():
+		assert_int((cell as Label).get_theme_font_size(&"font_size")).is_greater_equal(9)
+	for lbl: Label in [_screen.get_potg_name_label(), _screen.get_potg_detail_label()]:
+		assert_int(lbl.get_theme_font_size(&"font_size")).is_greater_equal(9)
+
+
 func test_match_shows_end_screen_on_game_end_and_rematch_preserves_settings() -> void:
 	var bus: Node = EventsScript.new()
 	var match_node := MATCH_SCENE.instantiate() as Match

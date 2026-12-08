@@ -1,0 +1,19 @@
+[gd_resource type="Resource" script_class="MatchStatsTuning" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/match/match_stats_tuning.gd" id="1_mst"]
+
+[resource]
+script = ExtResource("1_mst")
+points_per_pass_yd = 0.04
+points_per_rec_yd = 0.06
+points_per_rush_yd = 0.1
+points_per_completion = 0.5
+points_per_touchdown = 6.0
+points_per_catch = 0.5
+points_per_wall_catch = 2.0
+points_per_tackle = 1.0
+points_per_sack = 4.0
+points_per_forced_fumble = 4.0
+points_per_interception = 6.0
+points_per_int_thrown = 4.0
+winner_only = true
