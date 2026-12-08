@@ -285,3 +285,13 @@ func test_a_whole_game_with_a_human_playing_through_the_picker() -> void:
 		_match.step(STEP)
 	assert_int(done.size()).is_equal(1)
 	assert_int(_match.plays_run).is_greater(8)
+
+
+func test_the_stick_is_relative_to_the_camera_so_up_is_always_downfield() -> void:
+	await _make(60.0, 1, 0)
+	_match.start()
+	_run(200, _phase_is(Phase.PRE_SNAP))
+	var body: PlayerController = _match.rosters[0][0]
+	assert_object(body.input_camera).is_same(_match.camera)
+	var up := body.stick_to_world(Vector2(0.0, -1.0))
+	assert_float(up.z * _match.attack_dir_of(_match.offense_team)).is_greater(0.9)
