@@ -362,20 +362,58 @@ func test_human_carrier_is_never_auto_pitched() -> void:
 	assert_array(_events("lateraled")).is_empty()
 
 
-func test_an_ai_defender_who_took_the_ball_away_still_pitches() -> void:
-	# The #31 rule covers any carrier the human doesn't control, so the AI's
-	# decision (team -1, as the live driver uses it) pitches for the defense too.
-	var d := _always_pitch()
+func test_ai_defender_who_intercepts_the_human_still_pitches() -> void:
+	# The human has the ball, so the AI team's driver is deactivated; it still
+	# decides laterals for its defenders after a takeaway (the #31 rule).
+	_always_pitch()
 	_ball.human_team = OFFENSE
+	var d := AIOffenseDriver.new()
+	d.events = _bus
+	add_child(d)
+	d.set_physics_process(false)
+	_nodes.append(d)
+	var none: Dictionary[StringName, PlayerController] = {}
+	assert_bool(d.setup(load(SLANT_FLAT), _arena, load("res://data/difficulty/offense_ai_default.tres"),
+		_ball, none, DEFENSE, LOS, -1)).is_true()
+	d.deactivate()
+	d.carrier_decision.rng.seed = 1
 	var picker := _c(DEFENSE, Vector3(0, 0, 10))
 	var mate := _c(DEFENSE, Vector3(1, 0, 13))
 	var tackler := _c(OFFENSE, Vector3(0, 0, 0))
 	_live_with(picker)
-	_tick(d, 40)
+	assert_int(_ball.team).is_equal(OFFENSE)
+	for i in 40:
+		_ball.advance(STEP)
+		d.step(STEP)
 	tackler.global_position = Vector3(0, 0, 8.5)
-	_tick(d, 60, true)
+	for i in 60:
+		_ball.advance(STEP)
+		d.step(STEP)
+		if _ball.state != Ball.State.HELD:
+			break
 	assert_array(_events("lateraled")).has_size(1)
 	assert_object(_events("lateraled")[0][2]).is_same(mate)
+
+
+func test_an_inactive_driver_leaves_ai_vs_ai_laterals_to_the_active_one() -> void:
+	_always_pitch()
+	_ball.human_team = -1
+	var d := AIOffenseDriver.new()
+	d.events = _bus
+	add_child(d)
+	d.set_physics_process(false)
+	_nodes.append(d)
+	var none: Dictionary[StringName, PlayerController] = {}
+	d.setup(load(SLANT_FLAT), _arena, load("res://data/difficulty/offense_ai_default.tres"), _ball, none, DEFENSE, LOS, -1)
+	d.deactivate()
+	var carrier := _c(OFFENSE, Vector3(0, 0, 10))
+	_c(OFFENSE, Vector3(4, 0, 6))
+	_c(DEFENSE, Vector3(0, 0, 11))
+	_live_with(carrier)
+	for i in 120:
+		_ball.advance(STEP)
+		d.step(STEP)
+	assert_array(_events("lateraled")).is_empty()
 
 
 func test_decision_only_pitches_for_its_own_team() -> void:

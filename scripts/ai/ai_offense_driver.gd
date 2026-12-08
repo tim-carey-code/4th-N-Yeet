@@ -11,6 +11,8 @@
 #   PlayerController.move_command (the body's MovementTuning sets the speed).
 #   CarrierDecision decides laterals for any carrier the human doesn't control
 #   (the #31 rule, now in scripts/ai), including an AI defender after a takeaway.
+#   Exactly one driver decides: the active one, or, while the human's team has
+#   the ball (no driver is active), the AI team's deactivated driver.
 #   After an interception, a turnover or a throw-away the offense stops running
 #   its play (the defense side of a takeaway return is a follow-up).
 # - Anything else (WHISTLE, quarter ends): the play is over and everyone stops.
@@ -52,7 +54,7 @@ func setup(p_play: Play, p_arena: ArenaData, p_tuning: OffenseAITuning, p_ball: 
 		p_attack_dir: int, p_ball_x_yd: float = 0.0, p_seed: int = 1) -> bool:
 	if p_ball != null and p_team == p_ball.human_team:
 		push_error("AIOffenseDriver: team %d is the human's team" % p_team)
-		active = false
+		deactivate()
 		return false
 	play = p_play
 	arena = p_arena
@@ -139,7 +141,13 @@ func prepare() -> bool:
 
 ## One frame of live play: sync, think, steer, decide laterals.
 func step(delta: float) -> void:
-	if not active or coordinator == null or coordinator.status == OffenseCoordinator.PlayStatus.PRE_SNAP:
+	if not active:
+		# The human has the ball: this AI team's defenders still decide their
+		# own laterals after a takeaway.
+		if ball != null and is_instance_valid(ball) and ball.human_team >= 0 and ball.team == ball.human_team:
+			carrier_decision.step(delta, ball)
+		return
+	if coordinator == null or coordinator.status == OffenseCoordinator.PlayStatus.PRE_SNAP:
 		return
 	if coordinator.status not in OffenseCoordinator.TERMINAL:
 		coordinator.sync_positions(_positions())
