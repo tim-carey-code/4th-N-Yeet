@@ -506,6 +506,7 @@ func _build() -> void:
 			body.add_child(catcher)
 			add_child(body)
 			_paint(body, kits[team] if team < kits.size() else null)
+			ControlRing.attach(body)
 			roster.append(body)
 		rosters.append(roster)
 
