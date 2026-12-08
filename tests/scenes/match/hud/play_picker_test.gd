@@ -165,5 +165,113 @@ func test_fits_steam_deck_1280x800_and_readable_fonts() -> void:
 	var panel_size := _picker.get_panel().get_combined_minimum_size()
 	assert_float(panel_size.x).is_less(1280.0 * 0.95)
 	assert_float(panel_size.y).is_less(800.0 * 0.65)
+	var t := _picker.tuning
+	# Unclamped font sizes at 800 p must already clear the 9 px floor.
+	assert_float(t.title_font_size * 800.0 / PlayPickerTuning.REFERENCE_HEIGHT_PX).is_greater_equal(9.0)
+	assert_float(t.button_font_size * 800.0 / PlayPickerTuning.REFERENCE_HEIGHT_PX).is_greater_equal(9.0)
+	assert_int(t.min_font_px).is_greater_equal(9)
 	for btn: Button in _picker.get_play_buttons():
 		assert_int(btn.get_theme_font_size(&"font_size")).is_greater_equal(9)
+
+
+func _big_playbook(count: int) -> Array[Play]:
+	var base := _load_plays(OFFENSE_DIR)
+	var out: Array[Play] = []
+	for i in count:
+		out.append(base[i % base.size()])
+	return out
+
+
+func test_large_playbook_still_fits_1280x800() -> void:
+	_picker.open(_big_playbook(30), null, true)
+	_picker.apply_sizes(800.0)
+	assert_int(_picker.get_play_buttons().size()).is_equal(30)
+	var panel_size := _picker.get_panel().get_combined_minimum_size()
+	assert_float(panel_size.x).is_less(1280.0)
+	assert_float(panel_size.y).is_less(800.0)
+
+
+func _neighbor(from: Button, side: Side) -> Button:
+	return from.get_node(from.get_focus_neighbor(side)) as Button
+
+
+func test_open_grabs_focus_and_every_button_is_reachable() -> void:
+	_picker.open(_big_playbook(8), null, true)
+	await get_tree().process_frame
+	var plays := _picker.get_play_buttons()
+	assert_bool(plays[0].has_focus()).is_true()
+	var all: Array[Button] = [_picker._try_run_btn, _picker._try_pass_btn, _picker.get_coach_button(), _picker.get_flip_button()]
+	all.append_array(plays)
+	# Flood fill over the explicit neighbors from the first play card.
+	var seen := {}
+	var queue: Array[Button] = [plays[0]]
+	while not queue.is_empty():
+		var b: Button = queue.pop_back()
+		if seen.has(b):
+			continue
+		seen[b] = true
+		for side: Side in [SIDE_LEFT, SIDE_RIGHT, SIDE_TOP, SIDE_BOTTOM]:
+			queue.append(_neighbor(b, side))
+	for b: Button in all:
+		assert_bool(seen.has(b)).is_true()
+	# Down from the last play (column 1 of 3) reaches the action row (Flip).
+	assert_object(_neighbor(plays[plays.size() - 1], SIDE_BOTTOM)).is_same(_picker.get_flip_button())
+
+
+func test_setup_after_entering_tree_reconnects_to_new_bus() -> void:
+	var other := EventsScript.new()
+	_picker.setup(other, _load_plays(OFFENSE_DIR))
+	assert_bool(_bus.match_phase_changed.is_connected(_picker._on_phase_changed)).is_false()
+	other.match_phase_changed.emit(Phase.PLAY_CALL, Phase.NONE, false)
+	assert_bool(_picker.visible).is_true()
+	remove_child(_picker)
+	other.free()
+	add_child(_picker)
+
+
+func test_coach_pick_with_flip_on_emits_flipped_play() -> void:
+	var off_plays := _load_plays(OFFENSE_DIR)
+	var seen: Array = []
+	_picker.play_selected.connect(func(p: Play, fl: bool, tc: int) -> void: seen.append([p, fl, tc]))
+	_picker.open(off_plays)
+	_picker.toggle_flip()
+	var out := _picker.select_coach_pick()
+	assert_object(out).is_not_null()
+	assert_int(seen.size()).is_equal(1)
+	assert_bool(seen[0][1]).is_true()
+
+
+func test_auto_pick_ignored_when_hidden_or_after_manual_pick() -> void:
+	var off_plays := _load_plays(OFFENSE_DIR)
+	var seen: Array = []
+	_picker.play_selected.connect(func(p: Play, fl: bool, tc: int) -> void: seen.append(p))
+	_picker.setup(_bus, off_plays)
+	# Hidden: expiry does nothing.
+	_bus.match_play_clock_expired.emit(Phase.PLAY_CALL)
+	assert_array(seen).is_empty()
+	# Manual pick closes the picker, so a later expiry cannot double-emit.
+	_picker.open(off_plays)
+	_picker.select_index(1)
+	_bus.match_play_clock_expired.emit(Phase.PLAY_CALL)
+	assert_int(seen.size()).is_equal(1)
+
+
+func test_auto_pick_in_try_mode_reports_try_choice() -> void:
+	var off_plays := _load_plays(OFFENSE_DIR)
+	var seen: Array = []
+	_picker.play_selected.connect(func(p: Play, fl: bool, tc: int) -> void: seen.append(tc))
+	_picker.setup(_bus, off_plays)
+	_bus.match_phase_changed.emit(Phase.PLAY_CALL, Phase.NONE, true)
+	_bus.match_play_clock_expired.emit(Phase.PLAY_CALL)
+	assert_int(seen.size()).is_equal(1)
+	assert_bool(seen[0] == int(CoachAI.TryChoice.RUN) or seen[0] == int(CoachAI.TryChoice.PASS)).is_true()
+
+
+func test_clock_expiry_in_other_phase_while_visible_does_not_pick() -> void:
+	var off_plays := _load_plays(OFFENSE_DIR)
+	var seen: Array = []
+	_picker.play_selected.connect(func(p: Play, fl: bool, tc: int) -> void: seen.append(p))
+	_picker.open(off_plays)
+	_bus.match_play_clock_expired.emit(Phase.PRE_SNAP)
+	assert_array(seen).is_empty()
+	assert_bool(_picker.visible).is_true()

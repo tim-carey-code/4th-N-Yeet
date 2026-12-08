@@ -20,7 +20,15 @@ const REFERENCE_HEIGHT_PX := 720.0
 ## Bottom margin as a fraction of viewport height.
 @export_range(0.0, 0.25) var bottom_margin_frac: float = 0.04
 
+## The play grid scrolls when taller than this fraction of viewport height, so
+## big 7v7 / 11v11 playbooks still fit.
+@export_range(0.1, 0.8) var grid_max_height_frac: float = 0.45
+## Size of Coach Pick, Flip and Try buttons relative to a play card.
+@export var action_button_scale: Vector2 = Vector2(0.85, 0.7)
+
 @export_group("Text and colors")
+## Smallest font the picker will ever use, in pixels (Steam Deck rule: 9 px).
+@export var min_font_px: int = 9
 ## Title font size at 720 p height.
 @export var title_font_size: int = 24
 ## Play card and action button font size at 720 p height.
@@ -30,6 +38,8 @@ const REFERENCE_HEIGHT_PX := 720.0
 @export var button_color: Color = Color(0.14, 0.19, 0.28, 1.0)
 @export var button_focus_color: Color = Color(0.91, 0.35, 0.05, 1.0)
 @export var coach_button_color: Color = Color(0.06, 0.56, 0.62, 1.0)
+## Fill of the selected Run / Pass try button.
+@export var selected_color: Color = Color(0.16, 0.5, 0.2, 1.0)
 
 
 ## Problems with this tuning data, one line each. Empty means valid.
@@ -47,4 +57,10 @@ func validate() -> PackedStringArray:
 		errors.append("font sizes must be positive")
 	if bottom_margin_frac < 0.0 or bottom_margin_frac > 0.25:
 		errors.append("bottom_margin_frac must be between 0 and 0.25")
+	if grid_max_height_frac < 0.1 or grid_max_height_frac > 0.8:
+		errors.append("grid_max_height_frac must be between 0.1 and 0.8")
+	if action_button_scale.x <= 0.0 or action_button_scale.y <= 0.0:
+		errors.append("action_button_scale must be positive")
+	if min_font_px < 9:
+		errors.append("min_font_px cannot go below 9")
 	return errors
