@@ -24,5 +24,6 @@ func test_save_signals_exist() -> void:
 
 func test_match_flow_signals_exist() -> void:
 	for name: String in ["match_phase_changed", "match_play_resolved", "match_transition_rejected",
-			"match_play_calls_locked", "match_ball_snapped", "match_play_ended", "match_play_outcome_decided"]:
+			"match_play_calls_locked", "match_ball_snapped", "match_play_ended", "match_play_outcome_decided",
+			"match_ball_spotted", "match_scored", "match_downs_changed"]:
 		assert_bool(Events.has_signal(name)).override_failure_message(name).is_true()

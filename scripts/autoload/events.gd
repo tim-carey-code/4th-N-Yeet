@@ -67,7 +67,7 @@ signal match_play_resolved(outcome: int, was_try: bool)
 ## example &"ball_snapped"), or &"start_match" for a second start.
 signal match_transition_rejected(request: StringName, phase: int)
 
-# --- Match flow requests (emitted by other systems, heard by MatchStateMachine and MatchClock) ---
+# --- Match flow requests (emitted by other systems, heard by MatchStateMachine, MatchClock and MatchRules) ---
 
 ## Both sides have a play (picked by a human, by the AI, or by the play clock).
 ## Moves PLAY_CALL to PRE_SNAP.
@@ -81,8 +81,17 @@ signal match_ball_snapped
 ## WHISTLE.
 signal match_play_ended
 
+## The ball is dead and spotted, in WHISTLE, by whatever ended the play (tackle,
+## wall pin, score, incomplete pass: the spot of the snap). spot_yd is yards
+## from the goal line of the team that had the ball at the snap: 0 or less is
+## its own end zone, the field length or more the end zone it attacks.
+## defense_has_ball is true when the defense ended the play holding the ball
+## (interception, recovered fumble). Heard by MatchRules, once per whistle.
+signal match_ball_spotted(spot_yd: float, defense_has_ball: bool)
+
 ## The rules looked at the whistled play and picked its outcome
-## (MatchStateMachine.Outcome). Moves WHISTLE back to PLAY_CALL.
+## (MatchStateMachine.Outcome). MatchRules emits it after match_ball_spotted.
+## Moves WHISTLE back to PLAY_CALL.
 signal match_play_outcome_decided(outcome: int)
 
 ## Both sides are done with the break after a quarter or half ended (the
@@ -92,6 +101,20 @@ signal match_period_continued
 
 ## A team (0 or 1) asks for a timeout. MatchClock decides if it is allowed.
 signal match_timeout_requested(team: int)
+
+# --- Match rules (emitted by MatchRules, scripts/match/) ---
+
+## A team (0 or 1) scored, at the whistle after match_ball_spotted. kind is a
+## MatchScore.Kind, points what it was worth, and score_0 and score_1 both
+## teams' totals after it.
+signal match_scored(team: int, kind: int, points: int, score_0: int, score_1: int)
+
+## The down and distance for the next normal play (not a try), sent each time
+## PLAY_CALL starts, right after match_phase_changed is heard by MatchRules.
+## offense is the team (0 or 1) with the ball. spot_yd and line_to_gain_yd are
+## yards from the offense's own goal line; line_to_gain_yd is the field length
+## when the goal line is the target.
+signal match_downs_changed(offense: int, down: int, spot_yd: float, line_to_gain_yd: float)
 
 # --- Match clocks (emitted by MatchClock, scripts/match/) ---
 

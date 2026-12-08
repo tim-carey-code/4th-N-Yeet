@@ -24,11 +24,13 @@
 # whether the quarter just ended. If so, the machine goes to QUARTER_END,
 # HALF_END or GAME_END instead of PLAY_CALL. QUARTER_END and HALF_END go on to
 # PLAY_CALL when match_period_continued arrives; GAME_END is final. A touchdown
-# on the last play of a period gets no try (open question on issue #30). With
-# no clock set, the machine never ends a period.
+# on the last play of a period still gets its try (Tim, issue #22): the machine
+# goes to PLAY_CALL for the try, and the period ends at the try's whistle, when
+# the clock (still at 0) reports the end again. With no clock set, the machine
+# never ends a period.
 #
-# Not here yet: overtime and "First to X" (out of scope of issue #30), downs,
-# lines, possession and scoring (issue #22).
+# Downs, lines, possession and scoring are MatchRules (scripts/match/rules.gd).
+# Not here yet: overtime and "First to X" (out of scope of issue #30).
 class_name MatchStateMachine
 extends Node
 
@@ -167,8 +169,10 @@ func _do_resolve(outcome: int) -> void:
 	if clock != null:
 		period_end = clock.end_play_and_check()
 	# A touchdown on a normal play earns a try; anything after a try restarts.
-	# No try after the last play of a period.
-	_is_try = outcome == Outcome.TOUCHDOWN and not was_try and period_end == MatchClock.PeriodEnd.NONE
+	# The try is played even when the period just ended; the period ends after it.
+	_is_try = outcome == Outcome.TOUCHDOWN and not was_try
+	if _is_try:
+		period_end = MatchClock.PeriodEnd.NONE
 	_bus().match_play_resolved.emit(outcome, was_try)
 	match period_end:
 		MatchClock.PeriodEnd.QUARTER:
