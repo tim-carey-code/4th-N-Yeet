@@ -80,7 +80,19 @@ Take the idle or run clip from the Mesh2Motion CC0 library (or Mixamo, retargete
 - Fingers move with the hand (no finger weights yet).
 - On screen in Godot 4.7.2 (2026-12-08, Compatibility renderer): `Idle_A` and `Jog` play with no skin stretching or tearing. Feet touch the floor in idle and in the jog's planted steps.
 - The skin looks glossy under a plain sun and ambient light. Not changed here; check the roughness map and material when the look is tuned.
-- The clips import without a loop mode, so whatever plays them must set looping (or set it in the Import dock).
+- The `.glb` clips carry no loop mode; it is set in `base_player.glb.import` (see Clips below).
+
+## Clips (issue #125)
+
+All Mesh2Motion CC0 (library commit `342da14`), added by `tools/art/add_clips.py` after `tools/blender/decode_clips.py`. No root motion: game code moves and turns the player.
+
+| Clip | Length | Loops | Source and edits |
+| --- | --- | --- | --- |
+| `Idle_A` | 3.08 s | yes | `idle-a`, unchanged. Longer than the 0.8 to 1.2 s budget: shortening it makes the breathing frantic. |
+| `Jog` | 1.17 s | yes | `jog`, unchanged |
+| `Sprint` | 0.83 s | yes | `sprint`, closing frame added |
+| `Stop` | 0.75 s | no | No library clip: eases from the sprint pose through a low brace (`crouch-idle`) into idle |
+| `Turn_Left_90`, `Turn_Right_90` | 1.0 s | no | `turn-left-90`, `turn-right-90`, sped up and with hip yaw removed: rotate the node 90 degrees while the clip plays |
 
 ## Meshy credit log
 
