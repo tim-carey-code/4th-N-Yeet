@@ -15,3 +15,6 @@ wall_jump_extra_height_m = 1.2
 wall_jump_angle_deg = 45.0
 fence_bounce = 0.5
 fence_min_bounce_speed_mps = 1.0
+wall_catch_reach_bonus_m = 1.2
+wall_catch_range_m = 1.5
+wall_catch_carry = 0.3

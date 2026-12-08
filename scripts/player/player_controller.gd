@@ -21,6 +21,15 @@
 # node finds walls with raycasts on the wall layers and reads the surface with
 # Field.surface_of() / Field.allows_wall_moves(). Jump away from a wall does
 # nothing yet (no standing jump or hurdle).
+#
+# Wall catch (issue #32, docs/gdd/05): with a pass of its own team in the air
+# (incoming_ball) and a wall-move wall within wall_catch_range_m, the player
+# plants and leaps, and its BallCatcher child reaches wall_catch_reach_bonus_m
+# higher until it lands. A human triggers it with Jump (Jump does this instead
+# of a wall run while such a pass is in the air); an AI player auto-plants when
+# WallMoves.should_wall_catch() says the ball will pass over its head, or when
+# a script sets wall_catch_command. The match wiring that sets incoming_ball
+# comes with the live match (#72).
 class_name PlayerController
 extends CharacterBody3D
 
@@ -35,6 +44,10 @@ signal wall_run_refused(reason: int)
 signal wall_run_ended
 ## Kicked off a wall during a wall run.
 signal wall_jumped
+## Planted against the wall with this normal and leapt for a wall catch.
+signal wall_catch_started(wall_normal: Vector3)
+## Landed after a wall catch leap (caught or not).
+signal wall_catch_landed
 ## Bounced off a chain-link fence, hitting it at this speed in m/s (for the
 ## rattle sound and camera shake later).
 signal fence_bounced(impact_mps: float)
@@ -67,6 +80,12 @@ var move_command := Vector3.ZERO
 var turbo_command := false
 ## AI or script Jump button (held). Like the real button, a press acts once.
 var jump_command := false
+## AI or script: plant and leap for a wall catch now (held; a press acts once).
+## AI players also leap by themselves, see the header.
+var wall_catch_command := false
+## The ball, while a pass may be coming: wall catches only happen while it is
+## in flight for this player's team. Set by the match; null means none.
+var incoming_ball: Ball = null
 ## The bus to listen on. Null means the Events autoload; tests pass their own.
 var events: EventsBus = null
 
@@ -77,7 +96,9 @@ var wall_moves: WallMoves
 var last_wall_check := WallMoves.Check.NOT_A_WALL
 var _warned_missing_actions := false
 var _jump_was_held := false
+var _wall_catch_was_held := false
 var _body_radius := 0.0
+var _catcher: BallCatcher = null
 var _chest_height := 0.0
 
 
@@ -114,10 +135,12 @@ func physics_step(delta: float) -> void:
 	var jump_held := read_jump_input() if human_controlled else jump_command
 	var jump_pressed := jump_held and not _jump_was_held
 	_jump_was_held = jump_held
+	var catch_pressed := wall_catch_command and not _wall_catch_was_held
+	_wall_catch_was_held = wall_catch_command
 	match wall_moves.state:
 		WallMoves.State.WALL_RUN:
 			_wall_run_step(jump_pressed, delta)
-		WallMoves.State.AIRBORNE:
+		WallMoves.State.AIRBORNE, WallMoves.State.WALL_CATCH:
 			velocity = wall_moves.air_step(velocity, delta)
 		_:
 			var flat := movement.step(dir, held, delta)
@@ -127,13 +150,21 @@ func physics_step(delta: float) -> void:
 			else:
 				fall -= tuning.gravity_mps2 * delta
 			velocity = Vector3(flat.x, fall, flat.z)
-			if jump_pressed:
+			var leapt := false
+			if catch_pressed or (jump_pressed and pass_incoming()) \
+					or (not human_controlled and ai_wants_wall_catch()):
+				leapt = try_wall_catch()
+			if jump_pressed and not leapt:
 				_try_wall_run(delta)
 	var pushed := velocity
 	move_and_slide()
 	_bounce_off_fences(pushed)
-	if wall_moves.state == WallMoves.State.AIRBORNE and is_on_floor() and velocity.y <= 0.0:
-		wall_moves.land()
+	if wall_moves.state in [WallMoves.State.AIRBORNE, WallMoves.State.WALL_CATCH] \
+			and is_on_floor() and velocity.y <= 0.0:
+		if wall_moves.state == WallMoves.State.WALL_CATCH:
+			_land_wall_catch()
+		else:
+			wall_moves.land()
 	if wall_moves.state == WallMoves.State.NONE:
 		movement.sync_velocity(velocity)
 	var flat_now := Vector3(velocity.x, 0.0, velocity.z)
@@ -193,6 +224,65 @@ func is_airborne() -> bool:
 	return wall_moves.state == WallMoves.State.AIRBORNE
 
 
+## True while planted and leaping for a wall catch.
+func is_wall_catching() -> bool:
+	return wall_moves.state == WallMoves.State.WALL_CATCH
+
+
+## This player's catch component (a BallCatcher child), or null.
+func get_catcher() -> BallCatcher:
+	if _catcher == null or not is_instance_valid(_catcher):
+		_catcher = null
+		for child in get_children():
+			if child is BallCatcher:
+				_catcher = child
+				break
+	return _catcher
+
+
+## True while a pass for this player's team is in the air.
+func pass_incoming() -> bool:
+	var c := get_catcher()
+	return c != null and incoming_ball != null and is_instance_valid(incoming_ball) \
+			and incoming_ball.state == Ball.State.IN_FLIGHT and incoming_ball.team == c.team
+
+
+## AI: will the pass in the air go over this player's head, within wall catch
+## reach, during a leap that starts now? Does not look for the wall.
+func ai_wants_wall_catch() -> bool:
+	if wall_moves.state != WallMoves.State.NONE or not pass_incoming() or not is_on_floor() \
+			or incoming_ball.tuning == null:
+		return false
+	var c := get_catcher()
+	return wall_moves.should_wall_catch(c.global_position, c.reach_m,
+			incoming_ball.tuning.catch_radius_m, incoming_ball.position_in,
+			incoming_ball.flight_time_left())
+
+
+## Plants and leaps for a wall catch if a wall-move wall is within
+## wall_catch_range_m. Returns true if the leap started. last_wall_check says
+## why not. Works without a pass in the air (the leap just finds nothing).
+func try_wall_catch() -> bool:
+	if wall_tuning == null:
+		return false
+	var hit := _find_wall_near(velocity, _body_radius + wall_tuning.wall_catch_range_m)
+	if hit.is_empty():
+		last_wall_check = WallMoves.Check.NOT_A_WALL
+		return false
+	var normal := _flat_normal(hit["normal"])
+	var collider: Object = hit["collider"]
+	last_wall_check = wall_moves.check_wall_catch(velocity, normal, Field.surface_of(collider),
+			Field.allows_wall_moves(collider), is_on_floor())
+	if last_wall_check != WallMoves.Check.OK:
+		return false
+	velocity = wall_moves.start_wall_catch(velocity, normal)
+	var c := get_catcher()
+	if c != null:
+		c.begin_leap(wall_tuning.wall_catch_reach_bonus_m)
+	wall_catch_started.emit(normal)
+	return true
+
+
 ## Turbo bar, 0.0 to 1.0.
 func get_turbo() -> float:
 	return movement.turbo
@@ -224,8 +314,16 @@ func _on_match_phase_changed(phase: int, _previous: int, _is_try: bool) -> void:
 		refill_turbo()
 
 
+func _land_wall_catch() -> void:
+	wall_moves.land()
+	var c := get_catcher()
+	if c != null:
+		c.end_leap()
+	wall_catch_landed.emit()
+
+
 func _try_wall_run(delta: float) -> void:
-	var hit := _find_wall_near(velocity)
+	var hit := _find_wall_near(velocity, _body_radius + wall_tuning.wall_reach_m)
 	if hit.is_empty():
 		last_wall_check = WallMoves.Check.NOT_A_WALL
 		wall_run_refused.emit(last_wall_check)
@@ -261,15 +359,16 @@ func _wall_run_step(jump_pressed: bool, delta: float) -> void:
 		wall_run_ended.emit()
 
 
-## The nearest wall within reach: ahead along the run and to either side.
-func _find_wall_near(run_velocity: Vector3) -> Dictionary:
+## The nearest wall within length of the chest: ahead along the run and to
+## either side.
+func _find_wall_near(run_velocity: Vector3, length: float) -> Dictionary:
 	var flat := Vector3(run_velocity.x, 0.0, run_velocity.z)
 	var forward := flat.normalized() if flat.length_squared() > 0.000001 else global_basis.z
 	var side := forward.cross(Vector3.UP)
 	var best := {}
 	var best_d := INF
 	for d: Vector3 in [forward, side, -side]:
-		var hit := _cast_wall(d, _body_radius + wall_tuning.wall_reach_m)
+		var hit := _cast_wall(d, length)
 		if hit.is_empty():
 			continue
 		var dist := ((hit["position"] as Vector3) - _chest()).length()

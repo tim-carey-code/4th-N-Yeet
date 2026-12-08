@@ -11,6 +11,10 @@
 # - defender only: interception with the uncontested bonus, or incomplete;
 # - nobody: incomplete.
 # Tipped balls and fumbles become loose balls in #31; here they are incomplete.
+#
+# Wall catches (#32): a leaping receiver's reach includes the wall catch bonus
+# (BallCatcher.hands_top_y). wall_catcher() tells the ball, while it flies,
+# that a leaping receiver can play it early, over their head.
 class_name CatchResolver
 extends RefCounted
 
@@ -85,7 +89,31 @@ static func nearest_eligible(ball_pos: Vector3, catchers: Array, tuning: BallTun
 			continue
 		var feet := c.global_position
 		var d := Vector2(ball_pos.x - feet.x, ball_pos.z - feet.z).length()
-		if d > tuning.catch_radius_m or ball_pos.y > feet.y + c.reach_m:
+		if d > tuning.catch_radius_m or ball_pos.y > c.hands_top_y():
+			continue
+		if d < best_d:
+			best = c
+			best_d = d
+	return best
+
+
+## The nearest leaping catcher on the throwing team who can play the ball at
+## ball_pos only thanks to the wall catch leap: within catch_radius_m, above
+## standing reach and inside the leap's reach. Null if none.
+static func wall_catcher(ball_pos: Vector3, throwing_team: int, catchers: Array,
+		tuning: BallTuning) -> BallCatcher:
+	var best: BallCatcher = null
+	var best_d := INF
+	for node: Variant in catchers:
+		if typeof(node) != TYPE_OBJECT or not is_instance_valid(node):
+			continue
+		var c := node as BallCatcher
+		if c == null or not c.is_inside_tree() or c.team != throwing_team or not c.is_leaping():
+			continue
+		var feet := c.global_position
+		var d := Vector2(ball_pos.x - feet.x, ball_pos.z - feet.z).length()
+		if d > tuning.catch_radius_m or ball_pos.y <= c.standing_top_y() \
+				or ball_pos.y > c.hands_top_y():
 			continue
 		if d < best_d:
 			best = c

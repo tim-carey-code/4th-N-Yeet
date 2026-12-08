@@ -21,6 +21,10 @@
 #   decided in scripts/ai (CarrierDecision, OffenseCoordinator, #72), which
 #   call lateral(), throw_to_slot() and give_to().
 #
+# - Wall catches (#32): while a pass flies, a leaping receiver of the throwing
+#   team (BallCatcher.begin_leap) who can reach the ball over their head plays
+#   it then and there, before it lands, and `wall_caught` fires with `caught`.
+#
 # The match sets team, line_of_scrimmage_z, attack_dir and receivers_by_slot
 # before each snap, and gives the ball to the QB with give_to(). Throws are only
 # taken while the match is LIVE (Events.match_phase_changed).
@@ -31,6 +35,9 @@ extends Node3D
 signal thrown(receiver: BallCatcher, is_lob: bool)
 ## A pass was caught by the throwing team. The play stays live.
 signal caught(catcher: BallCatcher)
+## A pass was caught by a leaping receiver over their head at a wall (#32).
+## Fires just before `caught` for the same catch, for the announcer and stats.
+signal wall_caught(catcher: BallCatcher)
 ## A pass fell incomplete (dropped, or nobody could reach it). The ball is dead.
 signal incomplete
 ## A pass was caught by the other team. The play stays live. The ball's team
@@ -225,6 +232,8 @@ func advance(delta: float) -> void:
 		State.IN_FLIGHT, State.LATERAL:
 			_t = minf(_t + delta, _flight_time)
 			global_position = PassSolver.position_at(_from, _velocity, _gravity, _t)
+			if state == State.IN_FLIGHT and _t < _flight_time and _try_wall_catch():
+				return
 			if _t >= _flight_time:
 				if state == State.LATERAL:
 					_arrive_lateral()
@@ -300,11 +309,40 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func _arrive() -> void:
 	var catchers := get_tree().get_nodes_in_group(BallCatcher.GROUP) if is_inside_tree() else []
-	var outcome := CatchResolver.resolve(global_position, team, catchers, tuning, rng)
+	_settle(CatchResolver.resolve(global_position, team, catchers, tuning, rng))
+
+
+## A leaping receiver can play the pass now, over their head (#32): the contest
+## is resolved here, as if the ball had arrived. True if it was.
+func _try_wall_catch() -> bool:
+	var catchers := _catchers()
+	if CatchResolver.wall_catcher(global_position, team, catchers, tuning) == null:
+		return false
+	_settle(CatchResolver.resolve(global_position, team, catchers, tuning, rng))
+	return true
+
+
+## Pass position seconds from now on its arc (clamped to the landing), for AI
+## wall catch decisions. The current position when no pass is in the air.
+func position_in(seconds: float) -> Vector3:
+	if state != State.IN_FLIGHT:
+		return global_position
+	return PassSolver.position_at(_from, _velocity, _gravity, clampf(_t + seconds, 0.0, _flight_time))
+
+
+## Seconds until the pass in the air lands; 0 when none is.
+func flight_time_left() -> float:
+	return _flight_time - _t if state == State.IN_FLIGHT else 0.0
+
+
+func _settle(outcome: Dictionary) -> void:
 	var catcher: BallCatcher = outcome["catcher"]
 	match outcome["result"]:
 		CatchResolver.Result.CATCH:
+			var overhead := catcher.is_leaping() and global_position.y > catcher.standing_top_y()
 			give_to(catcher)
+			if overhead:
+				wall_caught.emit(catcher)
 			caught.emit(catcher)
 		CatchResolver.Result.INTERCEPTION:
 			give_to(catcher)
@@ -323,7 +361,7 @@ func _arrive_lateral() -> void:
 		var flat := Vector2(global_position.x - target.global_position.x,
 			global_position.z - target.global_position.z)
 		var in_reach := flat.length() <= tuning.catch_radius_m \
-			and global_position.y <= target.global_position.y + target.reach_m
+			and global_position.y <= target.hands_top_y()
 		if in_reach and rng.randf() < Lateral.catch_chance(target, lateral_tuning):
 			give_to(target)
 			lateral_caught.emit(target)
