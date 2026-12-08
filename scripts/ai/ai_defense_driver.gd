@@ -1,0 +1,272 @@
+# Drives one AI defense in a live match (issue #91, docs/gdd/07): the defense
+# twin of AIOffenseDriver (#72). The match scene (#28) calls setup() on the
+# driver of the team without the ball before each snap, with the offense's
+# bodies and play (human or AI offense alike). It follows Events.match_phase_changed:
+# - PRE_SNAP: builds the defense play's brains (DefenseCoordinator, #25), puts
+#   them where the real bodies stand, and pairs man coverage with the offense.
+# - LIVE: snaps. Every physics frame the brains read the live offense through an
+#   OffenseView (body positions and velocities, Ball.holder, the pass in the air
+#   and where it comes down), step, and each brain's run direction goes to its
+#   PlayerController.move_command. Tackle attempts go to the live Tackle node,
+#   which blows the whistle on a down (Events.match_play_ended).
+# - Anything else (WHISTLE, quarter ends): everyone stops.
+# Human-controlled defenders are left alone: never steered, never auto-tackled.
+# After a takeaway (one of these defenders holds the ball) the AI carrier runs
+# straight for the goal it now attacks and the rest stop; a real return (blocking,
+# steering round tacklers) is a follow-up, as is an AI wall pin.
+class_name AIDefenseDriver
+extends Node
+
+const EventsBus := preload("res://scripts/autoload/events.gd")
+
+## The bus to listen on. Null means the Events autoload. Set before entering the tree.
+var events: EventsBus = null
+var ball: Ball
+var play: Play
+var arena: ArenaData
+var tuning: DefenseAITuning
+## This defense's players by role. Each has a BallCatcher child.
+var players: Dictionary[StringName, PlayerController] = {}
+## The offense's players by role, and the play they run (for who can catch).
+var offense_players: Dictionary[StringName, PlayerController] = {}
+var offense_play: Play
+## The AI offense, when it is one: its QB scramble status is read from it.
+var offense_driver: AIOffenseDriver = null
+## The live tackle resolver; null means tackles are never attempted.
+var tackle: Tackle = null
+var team: int = 1
+var los_yd: float = 0.0
+## The way the offense attacks (+1 toward the away goal line).
+var offense_attack_dir: int = 1
+var ball_x_yd: float = 0.0
+var seed_value: int = 1
+## Ratings per role for DefenseCoordinator.setup() (player data, #8).
+var ratings: Dictionary = {}
+
+var active: bool = false
+var coordinator: DefenseCoordinator = null
+var view := OffenseView.new()
+
+var _connected_bus: EventsBus = null
+var _watched_ball: Ball = null
+var _target_role: StringName = &""
+## True from the snap until the play is whistled.
+var _live := false
+
+
+## Sets the next defensive play and makes this driver active. Call before PRE_SNAP.
+func setup(p_play: Play, p_arena: ArenaData, p_tuning: DefenseAITuning, p_ball: Ball,
+		p_players: Dictionary[StringName, PlayerController],
+		p_offense_players: Dictionary[StringName, PlayerController], p_offense_play: Play,
+		p_team: int, p_los_yd: float, p_offense_attack_dir: int, p_tackle: Tackle,
+		p_ball_x_yd: float = 0.0, p_seed: int = 1, p_offense_driver: AIOffenseDriver = null) -> bool:
+	if p_play == null or p_play.is_offense():
+		push_error("AIDefenseDriver: needs a defensive play")
+		deactivate()
+		return false
+	play = p_play
+	arena = p_arena
+	tuning = p_tuning
+	players = p_players
+	offense_players = p_offense_players
+	offense_play = p_offense_play
+	team = p_team
+	los_yd = p_los_yd
+	offense_attack_dir = p_offense_attack_dir
+	tackle = p_tackle
+	ball_x_yd = p_ball_x_yd
+	seed_value = p_seed
+	offense_driver = p_offense_driver
+	_watch(p_ball)
+	active = true
+	return true
+
+
+## This team has the ball now: stop and drop the play.
+func deactivate() -> void:
+	active = false
+	_live = false
+	_stop_bodies()
+	coordinator = null
+
+
+func _enter_tree() -> void:
+	_connected_bus = events if events != null else Events
+	_connected_bus.match_phase_changed.connect(_on_phase_changed)
+
+
+func _exit_tree() -> void:
+	if _connected_bus != null:
+		_connected_bus.match_phase_changed.disconnect(_on_phase_changed)
+		_connected_bus = null
+	_watch(null)
+
+
+func _physics_process(delta: float) -> void:
+	step(delta)
+
+
+## Builds the defense's brains on the bodies and pairs man coverage. Returns
+## false on bad data or a missing player. Called on PRE_SNAP; tests may call it.
+func prepare() -> bool:
+	coordinator = null
+	_live = false
+	_target_role = &""
+	if play == null or arena == null or tuning == null:
+		return false
+	for slot: FormationSlot in play.formation.slots:
+		if not players.has(slot.role) or not is_instance_valid(players[slot.role]):
+			push_error("AIDefenseDriver: no player for role %s" % slot.role)
+			return false
+	var coord := DefenseCoordinator.new()
+	if not coord.setup(play, arena, tuning, los_yd, offense_attack_dir, ball_x_yd, seed_value, ratings):
+		push_error("AIDefenseDriver: invalid defense play or tuning")
+		return false
+	coord.tackle_resolver = _resolve_tackle
+	coordinator = coord
+	_sync_brains()
+	coord.match_up_view(_fill_view())
+	return true
+
+
+## One frame of live play: read the bodies, think, steer.
+func step(delta: float) -> void:
+	if not active or coordinator == null or not _live:
+		return
+	if coordinator.status != DefenseCoordinator.Status.LIVE:
+		_stop_bodies()
+		return
+	var returner := _own_carrier()
+	if returner != null:
+		_run_back(returner)
+		return
+	_sync_brains()
+	coordinator.step_view(delta, _fill_view())
+	if coordinator.status != DefenseCoordinator.Status.LIVE:
+		_stop_bodies()
+		return
+	for b in coordinator.brains:
+		var body: PlayerController = players.get(b.role)
+		if body == null or not is_instance_valid(body) or body.human_controlled:
+			continue
+		var amount := b.velocity_yd.length() / b.speed_yd_s if b.speed_yd_s > 0.0 else 0.0
+		var dir := b.velocity_yd.normalized() * minf(amount, 1.0)
+		body.move_command = LiveBallPort.yd_dir_to_world(dir)
+
+
+## The live offense, as the defense brains see it.
+func _fill_view() -> OffenseView:
+	view.set_roles_from_play(offense_play)
+	view.positions.clear()
+	view.velocities.clear()
+	for role: StringName in offense_players:
+		var body := offense_players[role]
+		if not is_instance_valid(body):
+			continue
+		view.positions[role] = LiveBallPort.world_to_yd(body.global_position, arena)
+		var v := body.velocity / ArenaData.YARDS_TO_METERS
+		view.velocities[role] = Vector2(-v.x, v.z)
+	view.carrier_role = &""
+	view.ball_in_flight = false
+	view.ball_target_role = &""
+	view.qb_scrambling = false
+	if ball == null or not is_instance_valid(ball):
+		return view
+	if ball.state == Ball.State.HELD:
+		view.carrier_role = _offense_role_of(ball.holder)
+	elif ball.state == Ball.State.IN_FLIGHT:
+		view.ball_in_flight = true
+		view.ball_landing_yd = LiveBallPort.world_to_yd(ball.position_in(ball.flight_time_left()), arena)
+		view.ball_target_role = _target_role
+	if view.carrier_role != &"" and view.carrier_role == view.qb_role:
+		var oc := offense_driver.coordinator if offense_driver != null and offense_driver.active else null
+		if oc != null:
+			view.qb_scrambling = oc.status == OffenseCoordinator.PlayStatus.QB_SCRAMBLING
+		else:
+			# A human QB: scrambling once he crosses the line of scrimmage.
+			view.qb_scrambling = not ball.is_behind_line(offense_players[view.qb_role].global_position)
+	return view
+
+
+func _resolve_tackle(role: StringName, carrier: TackleParticipant, tackler: TackleParticipant,
+		attempt: Tackle.Attempt) -> Tackle.Outcome:
+	if tackle == null:
+		return Tackle.Outcome.NONE
+	var tackler_body: PlayerController = players.get(role)
+	var carrier_body: PlayerController = offense_players.get(view.carrier_role)
+	if tackler_body == null or carrier_body == null or tackler_body.human_controlled:
+		return Tackle.Outcome.NONE
+	return tackle.attempt_tackle(carrier_body, carrier, tackler_body, tackler, attempt)
+
+
+## Puts each brain where its body really is.
+func _sync_brains() -> void:
+	for b in coordinator.brains:
+		var body: PlayerController = players.get(b.role)
+		if body != null and is_instance_valid(body):
+			b.position_yd = LiveBallPort.world_to_yd(body.global_position, arena)
+
+
+## The offense role holding the ball, or empty.
+func _offense_role_of(holder: Node) -> StringName:
+	if holder == null or not is_instance_valid(holder):
+		return &""
+	for role: StringName in offense_players:
+		var body := offense_players[role]
+		if holder == body or holder.get_parent() == body:
+			return role
+	return &""
+
+
+## The AI defender of this team holding the ball (a takeaway), or null.
+func _own_carrier() -> PlayerController:
+	if ball == null or not is_instance_valid(ball) or ball.state != Ball.State.HELD:
+		return null
+	for role: StringName in players:
+		var body := players[role]
+		if is_instance_valid(body) and (ball.holder == body or ball.holder.get_parent() == body):
+			return body
+	return null
+
+
+## Takeaway: the carrier (if the AI's) heads for the goal it now attacks; the rest stop.
+func _run_back(returner: PlayerController) -> void:
+	_stop_bodies()
+	if not returner.human_controlled:
+		returner.move_command = LiveBallPort.yd_dir_to_world(Vector2(0.0, -offense_attack_dir))
+
+
+func _watch(p_ball: Ball) -> void:
+	if _watched_ball != null and is_instance_valid(_watched_ball) \
+			and _watched_ball.thrown.is_connected(_on_thrown):
+		_watched_ball.thrown.disconnect(_on_thrown)
+	ball = p_ball
+	_watched_ball = p_ball
+	if p_ball != null:
+		p_ball.thrown.connect(_on_thrown)
+
+
+func _on_thrown(receiver: BallCatcher, _is_lob: bool) -> void:
+	_target_role = _offense_role_of(receiver)
+
+
+func _on_phase_changed(phase: int, _previous: int, _is_try: bool) -> void:
+	if not active:
+		return
+	match phase:
+		MatchStateMachine.Phase.PRE_SNAP:
+			prepare()
+		MatchStateMachine.Phase.LIVE:
+			if coordinator != null:
+				coordinator.snap()
+				_live = true
+		_:
+			_live = false
+			_stop_bodies()
+
+
+func _stop_bodies() -> void:
+	for role: StringName in players:
+		var body := players[role]
+		if is_instance_valid(body) and not body.human_controlled:
+			body.move_command = Vector3.ZERO
