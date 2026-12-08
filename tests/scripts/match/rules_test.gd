@@ -219,12 +219,12 @@ func test_takeaway_returned_for_a_touchdown_scores_for_the_defense() -> void:
 	_assert_ball(0, 1, 10.0, 20.0)
 
 
-func test_takeaway_downed_in_own_end_zone_is_a_safety_for_the_offense() -> void:
+func test_takeaway_downed_in_own_end_zone_is_a_touchback() -> void:
 	_start()
 	_play(82.0, true)
 	assert_array(_outcomes).contains_exactly([Outcome.TURNOVER])
-	assert_array(_scores).contains_exactly([[0, Kind.SAFETY, 2, 2, 0]])
-	_assert_ball(0, 1, 10.0, 20.0)
+	assert_array(_scores).is_empty()
+	_assert_ball(1, 1, 10.0, 20.0)
 
 
 func test_point_values_come_from_rules_config() -> void:

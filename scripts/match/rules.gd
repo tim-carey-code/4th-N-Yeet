@@ -26,6 +26,8 @@
 #   scoring team runs the try (the next play).
 # - Safety: a carrier downed in his own end zone. The other team scores, then
 #   starts a drive at RulesConfig.safety_restart_yd. Reported as a TURNOVER.
+#   A defender downed in his own end zone after a takeaway is a touchback, not a
+#   safety: no points, and his team starts at RulesConfig.drive_start_yd.
 #
 # Not here: the try's spot and points (conversions issue), overtime and
 # "First to X" (#30's follow-ups).
@@ -138,9 +140,9 @@ func _judge_play(spot_yd: float, defense_has_ball: bool) -> int:
 			_begin_try(defense)
 			return Outcome.TOUCHDOWN
 		if spot_yd >= goal:
-			# The defender who took the ball was downed in his own end zone.
-			_add_score(_offense, MatchScore.Kind.SAFETY)
-			_new_series(_offense, rules.safety_restart_yd)
+			# Downed in his own end zone after the takeaway: a touchback, no
+			# points; the defense starts a drive like any other.
+			_new_series(defense, rules.drive_start_yd)
 			return Outcome.TURNOVER
 		_new_series(defense, goal - spot_yd)
 		return Outcome.TURNOVER
