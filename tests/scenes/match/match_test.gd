@@ -36,12 +36,13 @@ func after_test() -> void:
 	_bus.free()
 
 
-func _make(quarter_s := 20.0, seed_value := 1) -> Match:
+func _make(quarter_s := 20.0, seed_value := 1, human_team := -1, with_hud := false) -> Match:
 	_match = MATCH_SCENE.instantiate() as Match
 	_match.events = _bus
 	_match.auto_run = false
 	_match.auto_start = false
-	_match.with_hud = false
+	_match.with_hud = with_hud
+	_match.human_team = human_team
 	_match.quarter_length_override_sec = quarter_s
 	_match.seed_value = seed_value
 	add_child(_match)
@@ -220,3 +221,89 @@ func test_a_pass_in_the_air_when_the_play_runs_too_long_is_incomplete_at_the_lin
 	assert_int(_spots.size()).is_equal(1)
 	assert_float(_spots[0][0]).is_equal_approx(los, 0.001)
 	assert_bool(_spots[0][1]).is_false()
+
+
+# --- Human control (#28) ---
+
+func _humans(team: int) -> Array:
+	return (_match.rosters[team] as Array).filter(func(b: PlayerController) -> bool: return b.human_controlled)
+
+
+func test_the_human_picks_the_play_and_plays_the_qb_on_offense() -> void:
+	await _make(60.0, 1, 0, true)
+	assert_object(_match.picker).is_not_null()
+	_match.start()
+	assert_bool(_run(5, func() -> bool: return _match.picker.visible)).is_true()
+	# Nothing moves on its own while the human picks.
+	for i in 30:
+		_match.step(STEP)
+	assert_int(_match.get_phase()).is_equal(Phase.PLAY_CALL)
+	assert_array(_humans(0)).is_empty()
+	var picked := _match.picker.select_index(2)
+	assert_object(picked).is_not_null()
+	assert_object(_match.offense_play).is_same(picked)
+	assert_int(_match.offense_team).is_equal(0)
+	assert_bool(_run(120, _phase_is(Phase.LIVE))).is_true()
+	_match.step(STEP)
+	var humans := _humans(0)
+	assert_int(humans.size()).is_equal(1)
+	# The QB (or, on a handoff, the carrier) holds the ball.
+	assert_bool(_match.ball.holder == humans[0] or _match.ball.holder.get_parent() == humans[0]).is_true()
+	assert_array(_humans(1)).is_empty()
+	assert_bool(_match.ball.human_team == 0).is_true()
+
+
+func test_a_human_on_defense_plays_one_defender_and_picks_a_defense() -> void:
+	await _make(60.0, 1, 1, true)
+	_match.start()
+	_run(5, func() -> bool: return _match.picker.visible)
+	var picked := _match.picker.select_index(1)
+	assert_object(_match.defense_play).is_same(picked)
+	assert_bool(_match.defense_play.is_offense()).is_false()
+	assert_bool(_run(120, _phase_is(Phase.LIVE))).is_true()
+	_match.step(STEP)
+	assert_int(_humans(1).size()).is_equal(1)
+	assert_array(_humans(0)).is_empty()
+	# He is the AI's no more: the driver leaves him alone and the rest move.
+	for i in 60:
+		_match.step(STEP)
+	var others_moved := (_match.rosters[1] as Array).any(func(b: PlayerController) -> bool:
+		return not b.human_controlled and b.move_command != Vector3.ZERO)
+	assert_bool(others_moved).is_true()
+
+
+func test_a_whole_game_with_a_human_playing_through_the_picker() -> void:
+	await _make(20.0, 3, 0, true)
+	_match.start()
+	var done := []
+	_match.finished.connect(func(a: int, b: int) -> void: done.append([a, b]))
+	for i in 60 * 60 * 20:
+		if _match.get_phase() == Phase.GAME_END:
+			break
+		if _match.picker.visible:
+			_match.picker.select_coach_pick()
+		_match.step(STEP)
+	assert_int(done.size()).is_equal(1)
+	assert_int(_match.plays_run).is_greater(8)
+
+
+func test_the_stick_is_relative_to_the_camera_so_up_is_always_downfield() -> void:
+	await _make(60.0, 1, 0)
+	_match.start()
+	_run(200, _phase_is(Phase.PRE_SNAP))
+	var body: PlayerController = _match.rosters[0][0]
+	assert_object(body.input_camera).is_same(_match.camera)
+	var up := body.stick_to_world(Vector2(0.0, -1.0))
+	assert_float(up.z * _match.attack_dir_of(_match.offense_team)).is_greater(0.9)
+
+
+func test_stick_up_points_away_from_the_camera_when_team_1_has_the_ball() -> void:
+	await _make(60.0, 1, 0)
+	_match.start()
+	_run(200, _phase_is(Phase.PRE_SNAP))
+	# The camera as the match puts it behind a team 1 offense (attacking -Z).
+	_match.camera.global_position = Vector3(0, 9, 11)
+	_match.camera.look_at(Vector3(0, 1, 0))
+	var body: PlayerController = _match.rosters[0][0]
+	var up := body.stick_to_world(Vector2(0.0, -1.0))
+	assert_float(up.z).is_less(-0.9)
