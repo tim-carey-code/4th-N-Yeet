@@ -13,6 +13,8 @@
 #   PlayerController.move_command (the body's MovementTuning sets the speed).
 #   CarrierDecision decides laterals for any carrier the human doesn't control
 #   (the #31 rule, now in scripts/ai), including an AI defender after a takeaway.
+#   CarrierMoveAI presses juke, spin and truck for an AI carrier by the
+#   difficulty level's move usage (#179).
 #   Exactly one driver decides: the active one, or, while the human's team has
 #   the ball (no driver is active), the AI team's deactivated driver.
 #   After an interception, a turnover or a throw-away the offense stops running
@@ -47,6 +49,10 @@ var human_team := false
 var coordinator: OffenseCoordinator = null
 var port: LiveBallPort = null
 var carrier_decision := CarrierDecision.new()
+## Juke, spin and truck decisions for AI carriers (issue #179).
+var carrier_move_ai := CarrierMoveAI.new()
+## Tackle ranges for Smart carriers (the defense they face). Null: they expect a wrap.
+var defense_tuning: DefenseAITuning = null
 
 var _connected_bus: EventsBus = null
 
@@ -145,6 +151,8 @@ func prepare() -> bool:
 	carrier_decision.team = -1
 	carrier_decision.rng.seed = seed_value
 	carrier_decision.reset()
+	carrier_move_ai.rng.seed = seed_value
+	carrier_move_ai.reset()
 	return true
 
 
@@ -156,6 +164,7 @@ func step(delta: float) -> void:
 		if ball != null and is_instance_valid(ball) and ball.human_team >= 0 \
 				and ball.team == ball.human_team and team != ball.human_team:
 			carrier_decision.step(delta, ball)
+			_step_carrier_moves(delta)
 		return
 	if coordinator == null or coordinator.status == OffenseCoordinator.PlayStatus.PRE_SNAP:
 		return
@@ -177,6 +186,34 @@ func step(delta: float) -> void:
 			var dir := brain.velocity_yd.normalized() * minf(amount, 1.0)
 			body.move_command = LiveBallPort.yd_dir_to_world(dir)
 	carrier_decision.step(delta, ball)
+	_step_carrier_moves(delta)
+
+
+## Lets the ball carrier use a move when this AI decides for him: never the
+## human's team, never a body the human controls.
+func _step_carrier_moves(delta: float) -> void:
+	if tuning == null or ball == null or not is_instance_valid(ball) or not is_inside_tree():
+		return
+	var carrier := _carrier_body()
+	if carrier == null:
+		return
+	var catcher := carrier.get_catcher()
+	if catcher == null or catcher.team == ball.human_team:
+		return
+	var defenders: Array[PlayerController] = []
+	for node in get_tree().get_nodes_in_group(BallCatcher.GROUP):
+		var c := node as BallCatcher
+		var body := c.get_parent() as PlayerController if c != null else null
+		if body != null and c.team != catcher.team:
+			defenders.append(body)
+	carrier_move_ai.step(delta, carrier, defenders, tuning, defense_tuning)
+
+
+func _carrier_body() -> PlayerController:
+	if ball.state != Ball.State.HELD or ball.holder == null or not is_instance_valid(ball.holder):
+		return null
+	return ball.holder as PlayerController if ball.holder is PlayerController \
+			else ball.holder.get_parent() as PlayerController
 
 
 func _on_phase_changed(phase: int, _previous: int, _is_try: bool) -> void:

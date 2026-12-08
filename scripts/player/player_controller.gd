@@ -162,6 +162,8 @@ var carrier_moves_need_ball := true
 var events: EventsBus = null
 
 var movement: PlayerMovement
+## The tuning before this body's ratings were applied (set_player_data()).
+var _base_tuning: MovementTuning = null
 var wall_moves: WallMoves
 var carrier_moves: CarrierMoves
 ## What the last Jump press near a wall found (WallMoves.Check), for debugging
@@ -184,7 +186,23 @@ var _catcher: BallCatcher = null
 var _chest_height := 0.0
 
 
+## Swaps who this body is mid-match (difficulty rating bonus and comeback
+## assist, issue #179): ratings feed speed, acceleration and catching again,
+## starting from the movement tuning the body was built with.
+func set_player_data(data: PlayerData) -> void:
+	player_data = data
+	if not is_node_ready():
+		return
+	var base := _base_tuning if _base_tuning != null else tuning
+	tuning = rating_mapping.movement_tuning_for(base, data) if data != null and rating_mapping != null else base
+	if movement != null:
+		movement.tuning = tuning
+	if data != null and rating_mapping != null:
+		rating_mapping.apply_to_catcher(get_catcher(), data)
+
+
 func _ready() -> void:
+	_base_tuning = tuning
 	if player_data != null and rating_mapping != null:
 		tuning = rating_mapping.movement_tuning_for(tuning, player_data)
 		rating_mapping.apply_to_catcher(get_catcher(), player_data)
