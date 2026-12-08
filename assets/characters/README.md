@@ -1,0 +1,81 @@
+# Characters: pipeline proof (issue #34)
+
+Owner: technical-artist. This page is the working recipe for taking one player from concept to a `.glb` that plays an animation in Godot 4.7.2. The design side is in `docs/gdd/13-art-animation-and-audio-pipeline.md` (Character pipeline); the look is in `art/bible.md` section 3. Keep notes on what broke at the bottom, so the next characters are faster.
+
+Status: repo side done (script, checks, log template). Steps 1 to 6 need Tim's Meshy account and a machine with Blender, and are not done yet.
+
+## Targets (from the issue)
+
+- 1.83 m tall, in meters, feet on the floor, A-pose.
+- 20k to 30k triangles in total.
+- Normals fixed, UVs clean, textures baked.
+- Separate meshes: body, head, hair, gear.
+- One shared humanoid skeleton. Heads and gear weight to the same skeleton.
+- Imports into Godot with the humanoid bone map and no errors; one locomotion clip plays.
+
+## Meshy credit budget
+
+Tim has a paid Meshy plan with 1200 credits. Keep this proof under about 200 credits and log every spend in the table at the bottom (the button shows the cost before you confirm; copy that number, do not trust any guess in this page). Retexture and remesh runs cost credits too. Do not enable auto-rig or animation in Meshy: we rig once on the shared skeleton.
+
+## Steps
+
+### 1. Concept (needs a CEO)
+
+`art/bible.md` section 8 says the existing turnaround reference has baggy joggers that hide the leg shape and must be redone before Meshy. Generate the base player in GPT or Gemini with the "Base player character (for Meshy)" template in `art/prompts/README.md` (fitted shorts, no helmet, A-pose, plain white background). Make 8 to 20 candidates, drop the best into `art/concept/` (Git LFS) and a CEO approves one. The Art Director agent checks it against the art bible.
+
+Paste the exact prompt, tool and date into `art/prompts/characters/base-player-body.md`.
+
+### 2. Meshy image-to-3D
+
+1. Crop the approved front view to the character, plain background.
+2. Meshy, Image to 3D. Mid-range polycount, A-pose if offered, PBR textures on.
+3. Pick the best result and download it as `.glb`. Keep the download outside the repo (it is a raw download).
+4. Log the plan (paid), the date, the credits spent and the chosen output in the prompt log. The task id from Meshy is the closest thing to a seed.
+
+### 3. Blender cleanup
+
+Needs Blender 4.2 or newer. From a terminal, with the raw Meshy file as input:
+
+```
+blender --background --python tools/blender/clean_character.py -- \
+  --input ~/meshy/base_player_raw.glb --output ~/meshy/base_player_clean.glb
+```
+
+The script scales to 1.83 m, puts the feet on Z=0 and the model centered, applies transforms, decimates toward 25k triangles, recalculates normals, and prints a report (triangles, height, UV and material check, separate objects). Add `--report-only` to only measure.
+
+It does not split the model into body, head, hair and gear and does not bake. Do these by hand in Blender:
+
+- Split: Edit mode, select the parts, `P` then "By selection", and name the objects `Body`, `Head`, `Hair`, `Gear_*`. Keep the head's neck seam where the shared base body will join it.
+- A-pose: if Meshy returned a T-pose or a loose pose, fix it before rigging (arms about 45 degrees down).
+- Bake: if the textures are spread over many materials, bake them to one base color atlas per mesh (2048 px for the body).
+- Lean and heavy blend shapes belong to the shared base body and come after this proof.
+
+Save the `.blend` outside the repo for now, and note any manual step you had to repeat so it can be scripted.
+
+### 4. Rig on the shared skeleton
+
+First choice is Mesh2Motion (CC0 rig and clips, can export `.glb` directly): load the cleaned `.glb`, pick the human skeleton, place the markers, bind, export. Check what pose its rigging step wants. Only the rig and animation exports are CC0; its sample preview characters are not, so never export or commit those (project memory, licensing notes). Fallback: Mixamo auto-rigger, converted in Blender and exported as `.glb`. Never commit a Mixamo FBX or other raw download.
+
+The skeleton chosen here becomes the shared skeleton for every player. Changing it later affects every player, and the role file says to ask a human first, so record the choice in the notes below.
+
+### 5. Export and import in Godot
+
+1. Export `.glb` to `assets/characters/base_player.glb` (Git LFS tracks it via `.gitattributes`; run `git lfs install` once).
+2. Open the project in Godot 4.7.2, select the file, Import dock. Under Skeleton3D set Retarget > Bone Map to a new BoneMap with the SkeletonProfileHumanoid profile, press "Auto Map", fix any red entries, then save the bone map to `assets/characters/humanoid_bone_map.tres`. Turn on "Rest Fixer" so retargeting keeps rest poses consistent. Reimport. Commit the `.glb.import` file Godot writes.
+3. Triangle and bone checks run in CI: `tests/assets/characters_test.gd` loads every `.glb` in this folder and fails if the triangle total is over 30k, the skeleton is missing, or the humanoid bones are not named after the bone map.
+
+### 6. One locomotion clip
+
+Take the idle or run clip from the Mesh2Motion CC0 library (or Mixamo, retargeted and exported to `.glb`; never commit the raw FBX). Put the clip in `assets/animations/` as a `.glb`, import it with the same bone map, then play it on the character with an AnimationPlayer and record a short GIF for the PR. Root motion stays off for gameplay moves.
+
+## Notes: what broke
+
+Fill in as you go.
+
+- (nothing run yet)
+
+## Meshy credit log
+
+| Date | Action | Credits | Balance after |
+| --- | --- | --- | --- |
+| 2026-12-08 | Starting balance (Tim) | 0 | 1200 |
