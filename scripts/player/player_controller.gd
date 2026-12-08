@@ -14,18 +14,46 @@
 #
 # The turbo bar refills when the match goes back to PLAY_CALL (between plays)
 # and slowly while walking. Fatigue is not here yet.
+#
+# Wall moves (issue #29, docs/gdd/05): sprint at a wall at under 45 degrees and
+# press Jump for a short wall run; press Jump again during it to wall jump.
+# Chain-link fences bounce the player instead. The math is in WallMoves; this
+# node finds walls with raycasts on the wall layers and reads the surface with
+# Field.surface_of() / Field.allows_wall_moves(). Jump away from a wall does
+# nothing yet (no standing jump or hurdle).
 class_name PlayerController
 extends CharacterBody3D
 
 ## The turbo bar changed (fraction 0.0 to 1.0). For the HUD's turbo meter.
 signal turbo_changed(fraction: float)
+## A wall run started on the wall with this normal (pointing at the player).
+signal wall_run_started(wall_normal: Vector3)
+## Jump was pressed on the turf but no wall run started; reason is a
+## WallMoves.Check (NOT_A_WALL when no wall was in reach). For HUD hints.
+signal wall_run_refused(reason: int)
+## A wall run ended without a wall jump (time up, or the wall ran out).
+signal wall_run_ended
+## Kicked off a wall during a wall run.
+signal wall_jumped
+## Bounced off a chain-link fence, hitting it at this speed in m/s (for the
+## rattle sound and camera shake later).
+signal fence_bounced(impact_mps: float)
 
 const EventsBus := preload("res://scripts/autoload/events.gd")
 const DEFAULT_TUNING := preload("res://data/players/movement_tuning.tres")
+const DEFAULT_WALL_TUNING := preload("res://data/players/wall_move_tuning.tres")
+## A wall seen during a wall run counts as the same wall when its normal is at
+## least this close (dot product) to the one the run started on. Geometry
+## tolerance, not tuning.
+const SAME_WALL_DOT := 0.95
+## Extra ray length while wall running, so rounding never drops a wall the
+## player is still beside. Geometry tolerance, not tuning.
+const WALL_RAY_MARGIN_M := 0.1
 ## Below this speed in m/s the player keeps its facing instead of turning.
 const FACING_MIN_MPS := 0.5
 
 @export var tuning: MovementTuning = DEFAULT_TUNING
+@export var wall_tuning: WallMoveTuning = DEFAULT_WALL_TUNING
 ## True: read the input actions. False: follow move_command/turbo_command (AI).
 @export var human_controlled := true
 ## Put in front of every action name (couch co-op, see the header).
@@ -37,11 +65,20 @@ const FACING_MIN_MPS := 0.5
 var move_command := Vector3.ZERO
 ## AI or script turbo button.
 var turbo_command := false
+## AI or script Jump button (held). Like the real button, a press acts once.
+var jump_command := false
 ## The bus to listen on. Null means the Events autoload; tests pass their own.
 var events: EventsBus = null
 
 var movement: PlayerMovement
+var wall_moves: WallMoves
+## What the last Jump press near a wall found (WallMoves.Check), for debugging
+## and tests. NOT_A_WALL when no wall was in reach.
+var last_wall_check := WallMoves.Check.NOT_A_WALL
 var _warned_missing_actions := false
+var _jump_was_held := false
+var _body_radius := 0.0
+var _chest_height := 0.0
 
 
 func _ready() -> void:
@@ -49,6 +86,13 @@ func _ready() -> void:
 	for e in errors:
 		push_error("PlayerController: invalid movement tuning: %s" % e)
 	movement = PlayerMovement.new(tuning)
+	if wall_tuning == null:
+		push_error("PlayerController: no wall move tuning")
+	else:
+		for e in wall_tuning.validate():
+			push_error("PlayerController: invalid wall move tuning: %s" % e)
+	wall_moves = WallMoves.new(wall_tuning, tuning.gravity_mps2 if tuning != null else 0.0)
+	_read_body_size()
 	_bus().match_phase_changed.connect(_on_match_phase_changed)
 
 
@@ -61,23 +105,40 @@ func _physics_process(delta: float) -> void:
 	physics_step(delta)
 
 
-## One movement step: read input (or the AI command), update speed and turbo,
-## then move the body. Public so tests can step it.
+## One movement step: read input (or the AI command), update speed, turbo and
+## wall moves, then move the body. Public so tests can step it.
 func physics_step(delta: float) -> void:
 	var before := movement.turbo
 	var dir := read_move_input() if human_controlled else move_command
 	var held := read_turbo_input() if human_controlled else turbo_command
-	var flat := movement.step(dir, held, delta)
-	var fall := velocity.y
-	if is_on_floor():
-		fall = 0.0
-	else:
-		fall -= tuning.gravity_mps2 * delta
-	velocity = Vector3(flat.x, fall, flat.z)
+	var jump_held := read_jump_input() if human_controlled else jump_command
+	var jump_pressed := jump_held and not _jump_was_held
+	_jump_was_held = jump_held
+	match wall_moves.state:
+		WallMoves.State.WALL_RUN:
+			_wall_run_step(jump_pressed, delta)
+		WallMoves.State.AIRBORNE:
+			velocity = wall_moves.air_step(velocity, delta)
+		_:
+			var flat := movement.step(dir, held, delta)
+			var fall := velocity.y
+			if is_on_floor():
+				fall = 0.0
+			else:
+				fall -= tuning.gravity_mps2 * delta
+			velocity = Vector3(flat.x, fall, flat.z)
+			if jump_pressed:
+				_try_wall_run(delta)
+	var pushed := velocity
 	move_and_slide()
-	movement.sync_velocity(velocity)
-	if movement.get_speed() >= FACING_MIN_MPS:
-		rotation.y = atan2(movement.velocity.x, movement.velocity.z)
+	_bounce_off_fences(pushed)
+	if wall_moves.state == WallMoves.State.AIRBORNE and is_on_floor() and velocity.y <= 0.0:
+		wall_moves.land()
+	if wall_moves.state == WallMoves.State.NONE:
+		movement.sync_velocity(velocity)
+	var flat_now := Vector3(velocity.x, 0.0, velocity.z)
+	if flat_now.length() >= FACING_MIN_MPS:
+		rotation.y = atan2(flat_now.x, flat_now.z)
 	if movement.turbo != before:
 		turbo_changed.emit(movement.turbo)
 
@@ -100,6 +161,11 @@ func read_turbo_input() -> bool:
 	return InputMap.has_action(action) and Input.is_action_pressed(action)
 
 
+func read_jump_input() -> bool:
+	var action := StringName(action_prefix + "jump")
+	return InputMap.has_action(action) and Input.is_action_pressed(action)
+
+
 ## Turns a stick vector (x right, y down, as Input.get_vector returns) into a
 ## direction on the field plane.
 func stick_to_world(stick: Vector2) -> Vector3:
@@ -116,6 +182,15 @@ func stick_to_world(stick: Vector2) -> Vector3:
 
 func get_speed() -> float:
 	return movement.get_speed()
+
+
+func is_wall_running() -> bool:
+	return wall_moves.state == WallMoves.State.WALL_RUN
+
+
+## True while in the air after a wall jump or a wall run that lost its wall.
+func is_airborne() -> bool:
+	return wall_moves.state == WallMoves.State.AIRBORNE
 
 
 ## Turbo bar, 0.0 to 1.0.
@@ -147,3 +222,104 @@ func _bus() -> EventsBus:
 func _on_match_phase_changed(phase: int, _previous: int, _is_try: bool) -> void:
 	if phase == MatchStateMachine.Phase.PLAY_CALL:
 		refill_turbo()
+
+
+func _try_wall_run(delta: float) -> void:
+	var hit := _find_wall_near(velocity)
+	if hit.is_empty():
+		last_wall_check = WallMoves.Check.NOT_A_WALL
+		wall_run_refused.emit(last_wall_check)
+		return
+	var normal := _flat_normal(hit["normal"])
+	var collider: Object = hit["collider"]
+	last_wall_check = wall_moves.check_wall_run(velocity, normal, Field.surface_of(collider),
+			Field.allows_wall_moves(collider), is_on_floor(), tuning.top_speed_mps)
+	if last_wall_check != WallMoves.Check.OK:
+		wall_run_refused.emit(last_wall_check)
+		return
+	wall_moves.start_wall_run(velocity, normal)
+	velocity = wall_moves.wall_run_step(delta)
+	wall_run_started.emit(normal)
+
+
+func _wall_run_step(jump_pressed: bool, delta: float) -> void:
+	if jump_pressed:
+		velocity = wall_moves.wall_jump()
+		wall_jumped.emit()
+		return
+	var hit := _cast_wall(-wall_moves.wall_normal, _body_radius + wall_tuning.wall_reach_m + WALL_RAY_MARGIN_M)
+	var same_wall := not hit.is_empty() \
+			and _flat_normal(hit["normal"]).dot(wall_moves.wall_normal) >= SAME_WALL_DOT \
+			and Field.allows_wall_moves(hit["collider"])
+	if not same_wall:
+		velocity = wall_moves.lose_wall(velocity)
+		velocity = wall_moves.air_step(velocity, delta)
+		wall_run_ended.emit()
+		return
+	velocity = wall_moves.wall_run_step(delta)
+	if wall_moves.state == WallMoves.State.NONE:
+		wall_run_ended.emit()
+
+
+## The nearest wall within reach: ahead along the run and to either side.
+func _find_wall_near(run_velocity: Vector3) -> Dictionary:
+	var flat := Vector3(run_velocity.x, 0.0, run_velocity.z)
+	var forward := flat.normalized() if flat.length_squared() > 0.000001 else global_basis.z
+	var side := forward.cross(Vector3.UP)
+	var best := {}
+	var best_d := INF
+	for d: Vector3 in [forward, side, -side]:
+		var hit := _cast_wall(d, _body_radius + wall_tuning.wall_reach_m)
+		if hit.is_empty():
+			continue
+		var dist := ((hit["position"] as Vector3) - _chest()).length()
+		if dist < best_d:
+			best_d = dist
+			best = hit
+	return best
+
+
+## Ray from the chest along direction on the wall layers only.
+func _cast_wall(direction: Vector3, length: float) -> Dictionary:
+	if not is_inside_tree():
+		return {}
+	var from := _chest()
+	var query := PhysicsRayQueryParameters3D.create(from, from + direction.normalized() * length,
+			Field.WALL_COLLISION_MASK, [get_rid()])
+	return get_world_3d().direct_space_state.intersect_ray(query)
+
+
+func _chest() -> Vector3:
+	return global_position + Vector3.UP * _chest_height
+
+
+func _bounce_off_fences(pushed: Vector3) -> void:
+	for i in get_slide_collision_count():
+		var hit := get_slide_collision(i)
+		if Field.surface_of(hit.get_collider()) != ArenaData.WallSurface.CHAINLINK:
+			continue
+		var normal := _flat_normal(hit.get_normal())
+		if not wall_moves.bounces_off_fence(pushed, normal):
+			continue
+		var bounced := wall_moves.fence_bounce(pushed, normal)
+		velocity = Vector3(bounced.x, velocity.y, bounced.z)
+		fence_bounced.emit(-pushed.dot(normal))
+		return
+
+
+static func _flat_normal(n: Vector3) -> Vector3:
+	var flat := Vector3(n.x, 0.0, n.z)
+	return flat.normalized() if flat.length_squared() > 0.000001 else Vector3.ZERO
+
+
+## Body radius and chest height from the capsule collision shape, so wall rays
+## match whatever body the scene uses.
+func _read_body_size() -> void:
+	for child in get_children():
+		var shape_node := child as CollisionShape3D
+		if shape_node == null or not (shape_node.shape is CapsuleShape3D):
+			continue
+		var capsule := shape_node.shape as CapsuleShape3D
+		_body_radius = capsule.radius
+		_chest_height = shape_node.position.y
+		return
