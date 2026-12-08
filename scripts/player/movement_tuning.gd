@@ -1,0 +1,57 @@
+# Player movement and turbo values (issue #17). Starting values come from
+# docs/gdd/04-field-walls-and-physics.md (top speed, turbo, time to top speed)
+# and docs/gdd/05-core-gameplay-and-controls.md (turbo bar). The game-designer
+# owns the data file, data/players/movement_tuning.tres. Fatigue is not here
+# yet (out of scope for #17).
+class_name MovementTuning
+extends Resource
+
+## Top running speed without turbo, in m/s (GDD 04: 8.0, 6.5 to 9.0 by rating).
+@export var top_speed_mps: float = 0.0
+## Seconds to go from standing to top speed (GDD 04: 1.2, 0.8 to 1.8 by rating).
+## Acceleration is top_speed_mps / time_to_top_speed_s.
+@export var time_to_top_speed_s: float = 0.0
+## Seconds to go from top speed to a stop when the stick is let go.
+@export var time_to_stop_s: float = 0.0
+## Speed multiplier while turbo is held and the bar is not empty (GDD 04: 1.2x).
+@export var turbo_multiplier: float = 1.0
+## Share of a full turbo bar drained per second of turbo (GDD 05: about 0.25).
+@export var turbo_drain_per_s: float = 0.0
+## Share of a full turbo bar refilled per second while walking (GDD 05: "slowly").
+@export var turbo_walk_refill_per_s: float = 0.0
+## A player at or under this share of top speed, not using turbo, is walking.
+@export var walk_speed_share: float = 0.0
+## Downward acceleration that keeps players on the turf, in m/s^2.
+@export var gravity_mps2: float = 0.0
+
+
+## Acceleration toward a faster target speed, in m/s^2.
+func acceleration() -> float:
+	return top_speed_mps / time_to_top_speed_s
+
+
+## Deceleration toward a slower target speed, in m/s^2.
+func deceleration() -> float:
+	return top_speed_mps / time_to_stop_s
+
+
+## Problems with these values, one line each. Empty means valid.
+func validate() -> PackedStringArray:
+	var errors := PackedStringArray()
+	if top_speed_mps <= 0.0:
+		errors.append("top speed must be positive")
+	if time_to_top_speed_s <= 0.0:
+		errors.append("time to top speed must be positive")
+	if time_to_stop_s <= 0.0:
+		errors.append("time to stop must be positive")
+	if turbo_multiplier < 1.0:
+		errors.append("turbo multiplier must be at least 1")
+	if turbo_drain_per_s <= 0.0:
+		errors.append("turbo drain must be positive")
+	if turbo_walk_refill_per_s < 0.0:
+		errors.append("turbo walk refill cannot be negative")
+	if walk_speed_share < 0.0 or walk_speed_share > 1.0:
+		errors.append("walk speed share must be between 0 and 1")
+	if gravity_mps2 < 0.0:
+		errors.append("gravity cannot be negative")
+	return errors
