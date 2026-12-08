@@ -6,6 +6,7 @@ Game-ready arena props, one `.glb` each (Git LFS), placed by `scenes/match/arena
 | --- | --- | --- | --- | --- |
 | `jumbotron.glb` | 5,800 | 14 m wide, 13.6 m tall, base on Y = 0, front on +Z | `scenes/match/arena_dressing.gd` (`Jumbotron_*/Model`) | Gemini image, Meshy image-to-3D (paid), then `tools/art/bake_prop.py` |
 | `floodlight_tower.glb` | 4,950 | 20 m tall, base centre at origin, lamps face -Z, 1024 px albedo + metal/roughness | `scenes/match/arena_dressing.gd` (`Tower_*/Model`, 4 per arena) | Gemini concept, Meshy image-to-3D (paid), then `tools/art/rebake_prop.py` and `tools/godot/clean_prop.gd` |
+| `crowd_spectator.glb` | 358 | 1.8 m tall, feet on origin, faces +Z | `scenes/match/arena_dressing.gd` (`Crowd` MultiMesh) | Gemini concept, Meshy image-to-3D (paid), then `tools/godot/bake_crowd_prop.gd` |
 | `shipping_container.glb` | 2,796 | 6.0 x 2.6 x 2.4 m, long axis on X, origin at the bottom centre | `ArenaDressing` (`Containers`, one MultiMesh behind the side stands) | Gemini image, Meshy image-to-3D (paid), then `tools/python/bake_prop.py` |
 
 ## Jumbotron
@@ -44,3 +45,18 @@ godot --headless --path . --import
 ```
 
 The re-import writes the `shipping_container_*.png` textures (0 base colour, 1 ORM, 2 normal) next to the `.glb`.
+
+## Crowd spectator
+
+The spectator has no texture. Each triangle carries one baked colour in vertex RGB and a hoodie mask in vertex alpha; `crowd_spectator.gdshader` paints masked triangles with each instance's custom data colour (`CROWD_COLORS`).
+
+Remake it from the two Meshy downloads of the same generation, run from the repo root:
+
+```
+godot --headless --path . -s res://tools/godot/bake_crowd_prop.gd -- \
+  --input /abs/path/fan_low_poly.glb --color-from /abs/path/fan.glb \
+  --output "$PWD/assets/arenas/crowd_spectator.glb"
+godot --headless --path . --import
+```
+
+The `.import` file turns off LODs and shadow meshes: the MultiMesh draws one LOD and the crowd casts no shadows.
