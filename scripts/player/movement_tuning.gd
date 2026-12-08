@@ -12,14 +12,17 @@ extends Resource
 ## Acceleration is top_speed_mps / time_to_top_speed_s.
 @export var time_to_top_speed_s: float = 0.0
 ## Seconds to go from top speed to a stop when the stick is let go.
+## Guess (GDD has no value), game-designer to tune.
 @export var time_to_stop_s: float = 0.0
 ## Speed multiplier while turbo is held and the bar is not empty (GDD 04: 1.2x).
 @export var turbo_multiplier: float = 1.0
 ## Share of a full turbo bar drained per second of turbo (GDD 05: about 0.25).
 @export var turbo_drain_per_s: float = 0.0
 ## Share of a full turbo bar refilled per second while walking (GDD 05: "slowly").
+## Guess (GDD has no value), game-designer to tune.
 @export var turbo_walk_refill_per_s: float = 0.0
 ## A player at or under this share of top speed, not using turbo, is walking.
+## Guess (GDD has no value), game-designer to tune.
 @export var walk_speed_share: float = 0.0
 ## Downward acceleration that keeps players on the turf, in m/s^2.
 @export var gravity_mps2: float = 0.0

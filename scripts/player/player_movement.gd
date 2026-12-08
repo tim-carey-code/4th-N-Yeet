@@ -5,9 +5,6 @@
 class_name PlayerMovement
 extends RefCounted
 
-## Below this speed in m/s a player counts as standing still (for facing).
-const STOPPED_MPS := 0.05
-
 var tuning: MovementTuning
 ## Horizontal velocity in m/s (y is always 0).
 var velocity := Vector3.ZERO
