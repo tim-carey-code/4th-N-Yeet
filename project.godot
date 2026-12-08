@@ -21,6 +21,15 @@ SteamService="*res://scripts/autoload/steam_service.gd"
 
 renderer/rendering_method="forward_plus"
 
+[layer_names]
+
+3d_physics/layer_1="ground"
+3d_physics/layer_2="wall_concrete"
+3d_physics/layer_3="wall_padded"
+3d_physics/layer_4="wall_chainlink"
+3d_physics/layer_5="player"
+3d_physics/layer_6="ball"
+
 [physics]
 
 3d/physics_engine="Jolt Physics"
