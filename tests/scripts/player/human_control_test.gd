@@ -93,6 +93,80 @@ func test_a_pass_in_the_air_goes_to_the_teammate_nearest_where_it_lands() -> voi
 	assert_object(expected).is_not_same(_bodies[0])
 
 
+## Starts a pass from x=0 that comes down at landing_x on the ground line.
+func _throw_landing_at(landing_x: float) -> void:
+	_ball.global_position = Vector3(0, 0, 0)
+	_ball._start_flight(Vector3(0, 1, 0), Vector3((landing_x) / 1.0, 4.9, 0), 9.8, 1.0)
+	_ball.state = Ball.State.IN_FLIGHT
+
+
+func test_a_pass_toward_the_humans_receiver_moves_control_to_him_at_once() -> void:
+	# On offense: the QB (body 0) throws, the receiver (body 2, x=20) is where it lands.
+	var hc := HumanControl.new(0, 3.0)
+	hc.current = _bodies[0]
+	_throw_landing_at(20.0)
+	assert_object(hc.choose(_ball, _bodies)).is_same(_bodies[2])
+	# While it flies, control stays with the receiver.
+	_ball.advance(0.5)
+	assert_object(hc.choose(_ball, _bodies)).is_same(_bodies[2])
+
+
+func test_a_pass_toward_a_defender_moves_control_past_the_switch_margin() -> void:
+	# On defense: the human holds body 1 and the other team's pass comes down by
+	# body 3. The margin rule would keep body 1; a ball in the air does not.
+	var hc := HumanControl.new(0, 100.0)
+	hc.current = _bodies[1]
+	_throw_landing_at(30.0)
+	assert_object(hc.choose(_ball, _bodies)).is_same(_bodies[3])
+
+
+func test_a_pass_that_lands_caught_by_the_human_team_makes_the_catcher_the_carrier() -> void:
+	var hc := HumanControl.new(0, 3.0)
+	hc.current = _bodies[0]
+	_throw_landing_at(20.0)
+	assert_object(hc.choose(_ball, _bodies)).is_same(_bodies[2])
+	_ball.give_to(_bodies[2])
+	assert_object(hc.choose(_ball, _bodies)).is_same(_bodies[2])
+	# A later carrier change (a lateral caught) follows the ball.
+	_ball.give_to(_bodies[3])
+	assert_object(hc.choose(_ball, _bodies)).is_same(_bodies[3])
+
+
+func test_a_pass_that_lands_incomplete_hands_control_to_the_nearest_to_the_loose_ball() -> void:
+	var hc := HumanControl.new(0, 3.0)
+	hc.current = _bodies[0]
+	_throw_landing_at(20.0)
+	hc.choose(_ball, _bodies)
+	_ball.state = Ball.State.DEAD
+	_ball.global_position = Vector3(21.0, 0, 0)
+	# Dead: the margin rule again. Body 2 is 1 m away, he already holds control.
+	assert_object(hc.choose(_ball, _bodies)).is_same(_bodies[2])
+	# Dropped and loose: nearest to the ball, no margin.
+	_ball.state = Ball.State.LOOSE
+	_ball.global_position = Vector3(31.0, 0, 0)
+	assert_object(hc.choose(_ball, _bodies)).is_same(_bodies[3])
+
+
+func test_a_pass_the_other_team_catches_keeps_the_defender_until_one_is_clearly_closer() -> void:
+	var hc := HumanControl.new(0, 3.0)
+	hc.current = _bodies[2]
+	_throw_landing_at(20.0)
+	hc.choose(_ball, _bodies)
+	# An interception: the other team's player (not on this roster) holds it.
+	var thief := Node3D.new()
+	add_child(thief)
+	thief.global_position = Vector3(16.0, 0, 0)
+	_ball.team = 1
+	_ball.give_to(thief)
+	# Body 2 is 4 m off, body 1 is 6 m off: only 2 m better, no switch.
+	assert_object(hc.choose(_ball, _bodies)).is_same(_bodies[2])
+	thief.global_position = Vector3(12.0, 0, 0)
+	_ball.global_position = thief.global_position
+	assert_object(hc.choose(_ball, _bodies)).is_same(_bodies[1])
+	remove_child(thief)
+	thief.free()
+
+
 func test_reset_forgets_the_last_body() -> void:
 	var hc := HumanControl.new(0, 3.0)
 	hc.current = _bodies[2]
