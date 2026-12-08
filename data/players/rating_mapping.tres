@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="RatingMapping" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/data/rating_mapping.gd" id="1_m"]
+
+[resource]
+script = ExtResource("1_m")
+top_speed_mps_min = 6.5
+top_speed_mps_max = 9.0
+time_to_top_speed_s_slowest = 1.8
+time_to_top_speed_s_fastest = 0.8
+; GUESS: average weight and the heavy-player acceleration penalty (GDD 08 only
+; says heavy players accelerate slower).
+average_weight_lb = 220.0
+weight_accel_penalty_per_100lb = 0.1

@@ -75,6 +75,10 @@ const Phase := MatchStateMachine.Phase
 ## The InputService player slot of that human (0 is the first pad or keyboard).
 ## The snap and throw-away read this slot's actions (decision 0013).
 @export var human_slot := 0
+## Difficulty level id for the CPU team (issue #169), e.g. &"legend". Empty: the
+## player's gameplay/difficulty option when auto_run, else the default level.
+## The human's team always plays the setup's own tunings.
+@export var difficulty: StringName = &""
 
 ## The bus to use. Null means the Events autoload; tests pass their own.
 var events: EventsBus = null
@@ -88,8 +92,12 @@ var clock: MatchClock
 var rules: MatchRules
 var tackle: Tackle
 var pass_wiring: IncomingPassWiring
+## Box score and Player of the Game stats (#170); listens only.
+var stats_feed: MatchStatsFeed
 var camera: MatchCamera
 var hud: Hud
+## Big-play hit-stop, shake, slow-mo and banner (#171). Only on engine frames.
+var juice: MatchJuice
 var picker: PlayPicker
 var end_screen: EndOfGameScreen
 var pause_menu: PauseMenu
@@ -100,6 +108,8 @@ var human_tackle := HumanTackle.new()
 var offense_drivers: Array[AIOffenseDriver] = []
 var defense_drivers: Array[AIDefenseDriver] = []
 var coaches: Array[CoachAI] = []
+## The AI tunings each team plays (DifficultyRamp.Tunings), by team.
+var team_ai: Array[DifficultyRamp.Tunings] = []
 ## Each team's bodies, in formation slot order.
 var rosters: Array = []
 ## The plays called for the play now running.
@@ -144,6 +154,30 @@ func _quarter_length_sec() -> float:
 	return float(settings.get_value(&"gameplay", &"quarter_minutes")) * 60.0
 
 
+## The tunings a team's AI plays: the setup's own for the human's team (and
+## when the setup has no difficulty levels), else the chosen difficulty level.
+func _tunings_for(team: int) -> DifficultyRamp.Tunings:
+	if setup.difficulty_levels == null or team == human_team:
+		var base := DifficultyRamp.Tunings.new()
+		base.offense = setup.offense_ai
+		base.defense = setup.defense_ai
+		base.coach = setup.coach_ai
+		return base
+	return DifficultyRamp.for_id(setup.difficulty_levels, _difficulty_id())
+
+
+## The difficulty export if set, else the player's option when auto_run, else
+## the levels' default.
+func _difficulty_id() -> StringName:
+	if difficulty != &"":
+		return difficulty
+	if auto_run:
+		var settings := get_node_or_null(^"/root/GameSettings")
+		if settings != null and settings.has_setting(&"gameplay", &"difficulty"):
+			return StringName(settings.get_value(&"gameplay", &"difficulty"))
+	return setup.difficulty_levels.default_id
+
+
 func _ready() -> void:
 	for e in setup.validate():
 		push_error("Match: invalid match setup: %s" % e)
@@ -155,6 +189,8 @@ func _ready() -> void:
 
 func _exit_tree() -> void:
 	_set_tree_paused(false)
+	if juice != null:
+		juice.cancel_effects()
 	if _connected_bus != null:
 		_connected_bus.match_phase_changed.disconnect(_on_phase_changed)
 		_connected_bus = null
@@ -203,6 +239,8 @@ func pause_game() -> bool:
 	if _game_paused or pause_menu == null or _phase == Phase.NONE or _phase == Phase.GAME_END:
 		return false
 	_game_paused = true
+	if juice != null:
+		juice.cancel_effects()
 	_focus_before_pause = get_viewport().gui_get_focus_owner()
 	_set_tree_paused(true)
 	var can_timeout := human_team >= 0 and clock.can_call_timeout(human_team)
@@ -266,6 +304,8 @@ func rematch() -> Match:
 	if not is_inside_tree():
 		return null
 	_game_paused = false
+	if juice != null:
+		juice.cancel_effects()
 	if pause_menu != null:
 		pause_menu.close()
 		options_menu.visible = false
@@ -277,6 +317,7 @@ func rematch() -> Match:
 	next.setup = setup
 	next.human_team = human_team
 	next.human_slot = human_slot
+	next.difficulty = difficulty
 	next.quarter_length_override_sec = quarter_length_override_sec
 	next.seed_value = seed_value + 1
 	next.with_hud = with_hud
@@ -396,6 +437,7 @@ func _build() -> void:
 
 	var kits := setup.uniforms()
 	rosters.clear()
+	team_ai.clear()
 	for team in TEAM_COUNT:
 		var roster: Array[PlayerController] = []
 		for i in setup.team_config.players_on_field:
@@ -407,7 +449,7 @@ func _build() -> void:
 			catcher.team = team
 			body.add_child(catcher)
 			add_child(body)
-			_paint(body, kits[team].primary if team < kits.size() else Color.WHITE)
+			_paint(body, kits[team] if team < kits.size() else null)
 			roster.append(body)
 		rosters.append(roster)
 
@@ -421,7 +463,16 @@ func _build() -> void:
 		dd.events = events
 		add_child(dd)
 		defense_drivers.append(dd)
-		coaches.append(CoachAI.new(setup.coach_ai))
+		team_ai.append(_tunings_for(team))
+		coaches.append(CoachAI.new(team_ai[team].coach))
+
+	stats_feed = MatchStatsFeed.new()
+	stats_feed.name = "StatsFeed"
+	stats_feed.events = events
+	stats_feed.play_is_pass = func() -> bool:
+		return offense_play != null and offense_play.category != Play.Category.RUN
+	add_child(stats_feed)
+	stats_feed.bind(ball, tackle, rosters, setup.arena)
 
 	_los_marker = Marker3D.new()
 	_los_marker.name = "LineOfScrimmage"
@@ -441,6 +492,21 @@ func _build() -> void:
 		hud = HUD_SCENE.instantiate() as Hud
 		hud.setup(events, clock, ball, camera, setup.arena, rules)
 		add_child(hud)
+		if auto_run:
+			var banner_layer := CanvasLayer.new()
+			banner_layer.name = "BigPlayBannerLayer"
+			add_child(banner_layer)
+			var banner := BigPlayBanner.new()
+			banner.name = "BigPlayBanner"
+			banner_layer.add_child(banner)
+			juice = MatchJuice.new()
+			juice.name = "MatchJuice"
+			juice.events = events
+			juice.camera = camera
+			juice.banner = banner
+			add_child(juice)
+			juice.bind_ball(ball)
+			juice.bind_tackle(tackle)
 		if human_team >= 0:
 			var layer := CanvasLayer.new()
 			layer.name = "PlayPickerLayer"
@@ -491,13 +557,10 @@ func _build() -> void:
 	ball.incomplete.connect(func() -> void: _incomplete = true)
 
 
-func _paint(body: PlayerController, color: Color) -> void:
-	var mesh := body.get_node_or_null(^"Mesh") as MeshInstance3D
-	if mesh == null:
-		return
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = color
-	mesh.material_override = mat
+## Puts the team's uniform colours on the character model (issue #124).
+func _paint(body: PlayerController, colors: UniformColors) -> void:
+	if colors != null:
+		JerseyMaterial.apply(body, colors)
 
 
 # --- Match flow ---
@@ -523,11 +586,12 @@ func _on_phase_changed(phase: int, _previous: int, is_try: bool) -> void:
 			if picker != null:
 				picker.close()
 			if end_screen != null:
-				end_screen.show_result(rules.get_score(0), rules.get_score(1))
+				end_screen.show_result(rules.get_score(0), rules.get_score(1), "", "", stats_feed.stats)
 			finished.emit(rules.get_score(0), rules.get_score(1))
 
 
 func _tick(delta: float) -> void:
+	stats_feed.poll()
 	_phase_time += delta
 	human_tackle.advance(delta)
 	_snap_edge = _read_snap_edge()
@@ -655,9 +719,9 @@ func _finish_calls(human_play: Play, try_choice: int) -> void:
 	var seed_now := seed_value * 1000 + plays_run
 	offense_drivers[defense_team].deactivate(ball, defense_team)
 	defense_drivers[offense_team].deactivate()
-	od.setup(offense_play, setup.arena, setup.offense_ai, ball, off_bodies, offense_team,
+	od.setup(offense_play, setup.arena, team_ai[offense_team].offense, ball, off_bodies, offense_team,
 			los_field_yd, dir, 0.0, seed_now)
-	dd.setup(defense_play, setup.arena, setup.defense_ai, ball, def_bodies, off_bodies,
+	dd.setup(defense_play, setup.arena, team_ai[defense_team].defense, ball, def_bodies, off_bodies,
 			offense_play, defense_team, los_field_yd, dir, tackle, 0.0, seed_now + 1, od)
 	_los_marker.global_position = LiveBallPort.yd_to_world(Vector2(0.0, los_field_yd), setup.arena)
 	camera.set_play_call_shot(false)

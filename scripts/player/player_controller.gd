@@ -97,6 +97,7 @@ signal fence_bounced(impact_mps: float)
 
 const EventsBus := preload("res://scripts/autoload/events.gd")
 const DEFAULT_TUNING := preload("res://data/players/movement_tuning.tres")
+const DEFAULT_RATING_MAPPING := preload("res://data/players/rating_mapping.tres")
 const DEFAULT_WALL_TUNING := preload("res://data/players/wall_move_tuning.tres")
 const DEFAULT_DEFENSE_TUNING := preload("res://data/players/defense_move_tuning.tres")
 const DEFAULT_CARRIER_TUNING := preload("res://data/players/carrier_move_tuning.tres")
@@ -113,6 +114,9 @@ const WALL_RAY_MARGIN_M := 0.1
 const FACING_MIN_MPS := 0.5
 
 @export var tuning: MovementTuning = DEFAULT_TUNING
+## Who this body is (issue #168). Null keeps the default tuning and catching.
+@export var player_data: PlayerData = null
+@export var rating_mapping: RatingMapping = DEFAULT_RATING_MAPPING
 @export var wall_tuning: WallMoveTuning = DEFAULT_WALL_TUNING
 @export var carrier_tuning: CarrierMoveTuning = DEFAULT_CARRIER_TUNING
 @export var defense_tuning: DefenseMoveTuning = DEFAULT_DEFENSE_TUNING
@@ -181,6 +185,9 @@ var _chest_height := 0.0
 
 
 func _ready() -> void:
+	if player_data != null and rating_mapping != null:
+		tuning = rating_mapping.movement_tuning_for(tuning, player_data)
+		rating_mapping.apply_to_catcher(get_catcher(), player_data)
 	var errors := tuning.validate() if tuning != null else PackedStringArray(["no tuning"])
 	for e in errors:
 		push_error("PlayerController: invalid movement tuning: %s" % e)

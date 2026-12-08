@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="DifficultyProfile" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/ai/difficulty_profile.gd" id="1_profile"]
+
+[resource]
+script = ExtResource("1_profile")
+id = &"all_pro"
+display_name = "All-Pro"
+ramp_d = 0.666667
+reaction_delay_s = 0.2
+pursuit_angle_quality = 0.85
+qb_read_accuracy = 0.88
+tendency_window = 10
+audible_enabled = false
