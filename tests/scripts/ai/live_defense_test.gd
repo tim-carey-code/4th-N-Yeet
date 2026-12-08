@@ -287,6 +287,25 @@ func test_human_qb_past_the_line_counts_as_a_scramble() -> void:
 	assert_bool(_defense_driver.view.qb_scrambling).is_true()
 
 
+func test_human_qb_scramble_uses_the_drivers_line_not_the_balls() -> void:
+	# A human offense: nobody sets the Ball's line of scrimmage (it stays at
+	# midfield, z = 0) or direction. The driver's own line still decides.
+	_line_up(SLANT_FLAT, COVER_3, true)
+	var qb: PlayerController = _offense[&"QB"]
+	_ball.team = OFFENSE
+	_ball.give_to(qb)
+	assert_float(_ball.line_of_scrimmage_z).is_equal(0.0)
+	_snap()
+	# Behind our line (own 25) and behind the Ball's default midfield line.
+	qb.global_position = LiveBallPort.yd_to_world(Vector2(0, LOS - 3.0), _arena)
+	_run(1)
+	assert_bool(_defense_driver.view.qb_scrambling).is_false()
+	# Past our line but still behind midfield: a scramble.
+	qb.global_position = LiveBallPort.yd_to_world(Vector2(0, LOS + 2.0), _arena)
+	_run(1)
+	assert_bool(_defense_driver.view.qb_scrambling).is_true()
+
+
 func test_after_a_takeaway_the_ai_carrier_heads_for_the_other_goal() -> void:
 	_line_up(SLANT_FLAT, COVER_3, true)
 	_snap()

@@ -183,8 +183,12 @@ func _fill_view() -> OffenseView:
 		if oc != null:
 			view.qb_scrambling = oc.status == OffenseCoordinator.PlayStatus.QB_SCRAMBLING
 		else:
-			# A human QB: scrambling once he crosses the line of scrimmage.
-			view.qb_scrambling = not ball.is_behind_line(offense_players[view.qb_role].global_position)
+			# A human QB: scrambling once he crosses this play's line of
+			# scrimmage (our own los_yd, not the Ball's, which only the AI
+			# offense sets). GUESS, GDD silent: a human QB rolling out behind
+			# the line never counts as scrambling (issue #91 for the designer).
+			var qb_y: float = view.positions.get(view.qb_role, Vector2(0.0, los_yd)).y
+			view.qb_scrambling = (qb_y - los_yd) * offense_attack_dir > 0.0
 	return view
 
 
