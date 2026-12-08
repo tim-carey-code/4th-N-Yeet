@@ -407,7 +407,7 @@ func _build() -> void:
 			catcher.team = team
 			body.add_child(catcher)
 			add_child(body)
-			_paint(body, kits[team].primary if team < kits.size() else Color.WHITE)
+			_paint(body, kits[team] if team < kits.size() else null)
 			roster.append(body)
 		rosters.append(roster)
 
@@ -491,13 +491,10 @@ func _build() -> void:
 	ball.incomplete.connect(func() -> void: _incomplete = true)
 
 
-func _paint(body: PlayerController, color: Color) -> void:
-	var mesh := body.get_node_or_null(^"Mesh") as MeshInstance3D
-	if mesh == null:
-		return
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = color
-	mesh.material_override = mat
+## Puts the team's uniform colours on the character model (issue #124).
+func _paint(body: PlayerController, colors: UniformColors) -> void:
+	if colors != null:
+		JerseyMaterial.apply(body, colors)
 
 
 # --- Match flow ---

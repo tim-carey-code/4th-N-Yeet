@@ -112,3 +112,10 @@ All Mesh2Motion CC0 (library commit `342da14`), added by `tools/art/add_clips.py
 - `tools/blender/make_gear.py` builds `base_player_gear.glb` (`Gear_Jersey`, `Gear_Helmet`, `Gear_Cleats`, about 4.9k triangles) and a 1024 px colour mask per piece. This is scripted placeholder geometry: no Meshy or other AI tool, no credits spent, so nothing to log in `art/prompts/`.
 - `Gear.equip(character, colors)` (`scripts/art/gear.gd`) moves the pieces onto the character's skeleton and colours them with `jersey_mask.gdshader`. The helmet hides `HairMesh`.
 - Not done: numbers, helmet logo decal, face mask variants, the Bandits wave stripe.
+
+## On the match player (issue #124)
+
+- `scenes/match/player_visual.tscn` holds `base_player.glb` and `PlayerVisual` (`scripts/player/player_visual.gd`), instanced in `player_capsule.tscn` as `Visual`. The capsule shape stays the only collision; the old capsule and nose meshes are gone. The controller already turns the body to face the move direction, so the model only needs animations.
+- An AnimationTree blends `Idle_A`, `Jog`, `Sprint` by ground speed and scales playback so strides match speed. Numbers: `data/players/player_visual_tuning.tres`. The reference speeds (jog 4.2, sprint 5.8 m/s) are estimates from the clips (planted foot about 4.0 to 4.5 m/s in the jog); judge foot sliding by eye and tune.
+- Airborne holds the pose (time scale 0); a dive drops to idle. No jump, tackled or dive clips exist yet, so those are stand-ins until clips are added.
+- The team jersey colours apply to `BodyMesh` through `JerseyMaterial` (Match paints each player). Gear meshes (#126) are not equipped in matches yet.
