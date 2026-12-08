@@ -359,6 +359,15 @@ func _build() -> void:
 	pass_wiring.ball = ball
 	add_child(pass_wiring)
 
+	# Sound effects (#131): listens only, never changes play. Tests leave it out.
+	if with_hud:
+		var sfx := MatchSfx.new()
+		sfx.name = "MatchSfx"
+		sfx.events = events
+		add_child(sfx)
+		sfx.bind_ball(ball)
+		sfx.bind_tackle(tackle)
+
 	rosters.clear()
 	for team in TEAM_COUNT:
 		var roster: Array[PlayerController] = []

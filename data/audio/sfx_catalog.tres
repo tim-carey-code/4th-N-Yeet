@@ -1,0 +1,99 @@
+[gd_resource type="Resource" script_class="SfxCatalog" format=3]
+
+[ext_resource type="Script" path="res://scripts/audio/sfx_catalog.gd" id="1_cat"]
+[ext_resource type="Script" path="res://scripts/audio/sfx_cue.gd" id="2_cue"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/whistle.wav" id="s0"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/snap.wav" id="s1"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/throw.wav" id="s2"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/catch.wav" id="s3"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/tackle.wav" id="s4"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/big_hit.wav" id="s5"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/wall_hit.wav" id="s6"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/score_sting.wav" id="s7"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/crowd_bed.wav" id="s8"]
+
+[sub_resource type="Resource" id="cue0"]
+script = ExtResource("2_cue")
+id = &"whistle"
+stream = ExtResource("s0")
+bus = &"SFX"
+volume_db = -3.0
+pitch_jitter = 0.02
+loop = false
+
+[sub_resource type="Resource" id="cue1"]
+script = ExtResource("2_cue")
+id = &"snap"
+stream = ExtResource("s1")
+bus = &"SFX"
+volume_db = -3.0
+pitch_jitter = 0.05
+loop = false
+
+[sub_resource type="Resource" id="cue2"]
+script = ExtResource("2_cue")
+id = &"throw"
+stream = ExtResource("s2")
+bus = &"SFX"
+volume_db = -6.0
+pitch_jitter = 0.08
+loop = false
+
+[sub_resource type="Resource" id="cue3"]
+script = ExtResource("2_cue")
+id = &"catch"
+stream = ExtResource("s3")
+bus = &"SFX"
+volume_db = -3.0
+pitch_jitter = 0.06
+loop = false
+
+[sub_resource type="Resource" id="cue4"]
+script = ExtResource("2_cue")
+id = &"tackle"
+stream = ExtResource("s4")
+bus = &"SFX"
+volume_db = -3.0
+pitch_jitter = 0.08
+loop = false
+
+[sub_resource type="Resource" id="cue5"]
+script = ExtResource("2_cue")
+id = &"big_hit"
+stream = ExtResource("s5")
+bus = &"SFX"
+volume_db = 0.0
+pitch_jitter = 0.05
+loop = false
+
+[sub_resource type="Resource" id="cue6"]
+script = ExtResource("2_cue")
+id = &"wall_hit"
+stream = ExtResource("s6")
+bus = &"SFX"
+volume_db = -3.0
+pitch_jitter = 0.06
+loop = false
+
+[sub_resource type="Resource" id="cue7"]
+script = ExtResource("2_cue")
+id = &"score_sting"
+stream = ExtResource("s7")
+bus = &"SFX"
+volume_db = -3.0
+pitch_jitter = 0.0
+loop = false
+
+[sub_resource type="Resource" id="cue8"]
+script = ExtResource("2_cue")
+id = &"crowd_bed"
+stream = ExtResource("s8")
+bus = &"Crowd"
+volume_db = -9.0
+pitch_jitter = 0.0
+loop = true
+
+[resource]
+script = ExtResource("1_cat")
+cues = Array[ExtResource("2_cue")]([SubResource("cue0"), SubResource("cue1"), SubResource("cue2"), SubResource("cue3"), SubResource("cue4"), SubResource("cue5"), SubResource("cue6"), SubResource("cue7"), SubResource("cue8")])
+max_voices = 8
