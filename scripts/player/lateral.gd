@@ -1,0 +1,70 @@
+# Lateral rules (issue #31, docs/gdd/03 and 05): who a carrier can pitch to,
+# the catch chance, and the simple AI rule. Pure static logic so live play,
+# tests and headless sims share it.
+# - Unlimited backward or sideways pitches, any time, by anyone. Never forward.
+# - The pitch goes to the nearest trailing or level teammate in range.
+class_name Lateral
+extends RefCounted
+
+
+## The nearest teammate of the carrier that the carrier can pitch to, or null.
+## holding_dir is the way the carrier's team attacks (+1 toward +Z, -1 toward -Z).
+static func pick_target(carrier: BallCatcher, catchers: Array, holding_dir: int,
+		tuning: LateralTuning) -> BallCatcher:
+	if not _usable(carrier):
+		return null
+	var best: BallCatcher = null
+	var best_d := INF
+	for node: Variant in catchers:
+		if not _usable(node) or node == carrier:
+			continue
+		var c := node as BallCatcher
+		if c == null or c.team != carrier.team:
+			continue
+		var ahead := (c.global_position.z - carrier.global_position.z) * holding_dir
+		if ahead > tuning.level_tolerance_m:
+			continue
+		var d := c.global_position.distance_to(carrier.global_position)
+		if d <= tuning.max_range_m and d < best_d:
+			best = c
+			best_d = d
+	return best
+
+
+## Chance (0 to 1) that this catcher holds on to a lateral.
+static func catch_chance(catcher: BallCatcher, tuning: LateralTuning) -> float:
+	return clampf(tuning.catch_base + tuning.catch_rating_weight * catcher.catching / 100.0, 0.0, 1.0)
+
+
+## True if an opponent is within the threat radius of the carrier.
+static func is_threatened(carrier: BallCatcher, catchers: Array, tuning: LateralTuning) -> bool:
+	if not _usable(carrier):
+		return false
+	for node: Variant in catchers:
+		if not _usable(node):
+			continue
+		var c := node as BallCatcher
+		if c != null and c.team != carrier.team \
+				and _flat(c.global_position - carrier.global_position).length() <= tuning.ai_threat_radius_m:
+			return true
+	return false
+
+
+## The simple AI rule: pitch when about to be tackled and someone can take it.
+## Rolls the rng only when both are true, so sims stay repeatable.
+static func ai_wants_lateral(carrier: BallCatcher, catchers: Array, holding_dir: int,
+		tuning: LateralTuning, rng: RandomNumberGenerator) -> bool:
+	if not is_threatened(carrier, catchers, tuning):
+		return false
+	if pick_target(carrier, catchers, holding_dir, tuning) == null:
+		return false
+	return rng.randf() < tuning.ai_lateral_chance
+
+
+static func _usable(node: Variant) -> bool:
+	return typeof(node) == TYPE_OBJECT and is_instance_valid(node) and node is BallCatcher \
+		and (node as Node).is_inside_tree()
+
+
+static func _flat(v: Vector3) -> Vector3:
+	return Vector3(v.x, 0.0, v.z)

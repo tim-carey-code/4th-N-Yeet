@@ -1,0 +1,65 @@
+# Tuning for laterals and loose balls (issue #31, docs/gdd/03 and 04).
+# Starting values for the game-designer; every number lives in
+# data/rules/lateral_tuning.tres.
+class_name LateralTuning
+extends Resource
+
+## The most slack "level" can have, in meters: more would allow forward pitches.
+const MAX_LEVEL_TOLERANCE_M := 0.5
+
+@export_group("Pitch")
+## Farthest teammate a lateral can go to, in meters.
+@export var max_range_m: float = 12.0
+## Speed of the pitch, in m/s. A flat toss on the low arc.
+@export var pitch_speed_mps: float = 12.0
+## How far ahead of the carrier (toward the goal he attacks) a teammate can be
+## and still count as level, in meters. 0 means level or behind only.
+@export var level_tolerance_m: float = 0.0
+
+@export_group("Catch")
+## Chance to catch a lateral at Catching 0 (0 to 1).
+@export_range(0.0, 1.0) var catch_base: float = 0.80
+## Extra catch chance at Catching 100 (0 to 1).
+@export_range(0.0, 1.0) var catch_rating_weight: float = 0.18
+
+@export_group("Loose ball")
+## Bounce of the loose ball's physics material (0 to 1). GDD 04: high bounce.
+@export_range(0.0, 1.0) var loose_bounce: float = 0.6
+## Friction of the loose ball's physics material (0 to 1).
+@export_range(0.0, 1.0) var loose_friction: float = 0.5
+## Mass of the loose ball, in kilograms.
+@export var loose_mass_kg: float = 0.42
+## Share of the pitch's velocity a dropped lateral keeps when it comes loose.
+@export_range(0.0, 1.0) var drop_speed_keep: float = 0.5
+## How close (flat) a player must be to a loose ball to pick it up, in meters.
+@export var recover_radius_m: float = 1.0
+## A loose ball higher than this can't be picked up yet, in meters.
+@export var recover_height_m: float = 1.0
+
+@export_group("AI")
+## An AI carrier thinks about pitching when an opponent is this close, in meters.
+@export var ai_threat_radius_m: float = 2.5
+## Chance an AI carrier pitches when threatened, per decision (0 to 1).
+@export_range(0.0, 1.0) var ai_lateral_chance: float = 0.35
+## Seconds between an AI carrier's lateral decisions.
+@export var ai_decision_interval_s: float = 0.5
+
+
+## Problems with the values, one line each. Empty means valid.
+func validate() -> PackedStringArray:
+	var errors := PackedStringArray()
+	for key: String in ["max_range_m", "pitch_speed_mps", "loose_mass_kg", "recover_radius_m",
+			"recover_height_m", "ai_threat_radius_m", "ai_decision_interval_s"]:
+		if float(get(key)) <= 0.0:
+			errors.append("%s must be positive" % key)
+	# GDD 03: never forward. A little slack for "level" only.
+	if level_tolerance_m < 0.0 or level_tolerance_m > MAX_LEVEL_TOLERANCE_M:
+		errors.append("level_tolerance_m must be between 0 and %s" % MAX_LEVEL_TOLERANCE_M)
+	for key: String in ["catch_base", "catch_rating_weight", "loose_bounce", "loose_friction",
+			"drop_speed_keep", "ai_lateral_chance"]:
+		var v := float(get(key))
+		if v < 0.0 or v > 1.0:
+			errors.append("%s must be between 0 and 1" % key)
+	if catch_base + catch_rating_weight > 1.0:
+		errors.append("catch_base + catch_rating_weight must be 1 or less")
+	return errors

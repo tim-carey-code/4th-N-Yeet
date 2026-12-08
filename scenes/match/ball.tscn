@@ -1,4 +1,4 @@
-[gd_scene load_steps=5 format=3 uid="uid://c3ball20throw7"]
+[gd_scene load_steps=6 format=3 uid="uid://c3ball20throw7"]
 
 [ext_resource type="Script" uid="uid://dsjcw232ycm54" path="res://scripts/ball/ball.gd" id="1_ball"]
 
@@ -11,6 +11,10 @@ albedo_color = Color(0.45, 0.25, 0.12, 1)
 
 [sub_resource type="SphereShape3D" id="Shape_ball"]
 radius = 0.14
+
+[sub_resource type="CapsuleShape3D" id="Shape_loose"]
+radius = 0.09
+height = 0.28
 
 [node name="Ball" type="Node3D"]
 script = ExtResource("1_ball")
@@ -27,3 +31,15 @@ monitoring = false
 
 [node name="Shape" type="CollisionShape3D" parent="Body"]
 shape = SubResource("Shape_ball")
+
+[node name="Loose" type="RigidBody3D" parent="."]
+top_level = true
+collision_layer = 0
+collision_mask = 15
+mass = 0.42
+continuous_cd = true
+freeze = true
+
+[node name="Shape" type="CollisionShape3D" parent="Loose"]
+transform = Transform3D(1, 0, 0, 0, -4.371139e-08, -1, 0, 1, -4.371139e-08, 0, 0, 0)
+shape = SubResource("Shape_loose")
