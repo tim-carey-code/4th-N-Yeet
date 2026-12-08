@@ -4,11 +4,17 @@
 - **Tool:** Meshy on Tim's paid plan (confirmed by Tim, 2026-12-08). Credits spent and Meshy task id: not recorded yet.
 - **Used in:** `assets/props/football.glb`, instanced as the `Mesh` node of `scenes/match/ball.tscn` (the game ball in every match).
 - **Licence note:** Meshy paid plan gives private ownership, so no credit is needed (GDD 13). Checked the renders for marks: brown leather, white stripes, cream laces, no logo, text or real brand.
-- **Status:** in the game. Prompt or input image still to be added by Tim from his Meshy history.
+- **Status:** in the game.
 
 ## Prompt
 
-Not recorded. Tim to paste the exact Meshy prompt (or the input image's path and the prompt that made it) here.
+Meshy text-to-3D prompt, supplied by Tim on 2026-12-08:
+
+```text
+make a worn vintage looking football
+```
+
+No reference image. Seed and task id not recorded.
 
 ## Chosen output
 
