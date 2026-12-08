@@ -39,6 +39,64 @@ func test_game_xp_follows_the_gdd_table() -> void:
 	assert_int(FranchiseProgression.game_xp(-1, FranchiseSchedule.CHAMPIONSHIP, {}, t)).is_equal(40)
 
 
+func test_scout_points_come_from_wins_and_challenges() -> void:
+	var t := _tuning()
+	assert_int(FranchiseProgression.game_scout_points(1, FranchiseSchedule.REGULAR,
+		{"challenges": 2}, t)).is_equal(t.scout_points_per_win + 2 * t.scout_points_per_challenge)
+	assert_int(FranchiseProgression.game_scout_points(-1, FranchiseSchedule.REGULAR, {}, t)).is_equal(0)
+	# A playoff win adds the playoff bonus on top; capped at the challenges offered.
+	assert_int(FranchiseProgression.game_scout_points(1, FranchiseSchedule.CHAMPIONSHIP,
+		{"challenges": 9}, t)).is_equal(t.scout_points_per_win + t.scout_points_per_playoff_win
+		+ t.challenges_per_game * t.scout_points_per_challenge)
+	assert_int(FranchiseProgression.game_scout_points(-1, FranchiseSchedule.SEMIFINAL,
+		{"challenges": 1}, t)).is_equal(t.scout_points_per_challenge)
+
+
+func test_respec_costs_a_level_and_refunds_the_bought_points() -> void:
+	var t := _tuning()
+	var p := FranchiseProgression.TeamProgress.new()
+	p.level = 3
+	p.unspent_points = 0
+	var pl := _player(24, 80, 99)
+	assert_bool(FranchiseProgression.respec(p, pl, t)).is_false()
+	p.unspent_points = 5
+	assert_bool(FranchiseProgression.try_raise(p, pl, &"speed", t)).is_true()
+	assert_bool(FranchiseProgression.try_raise(p, pl, &"agility", t)).is_true()
+	assert_bool(FranchiseProgression.try_raise(p, pl, &"agility", t)).is_true()
+	assert_int(pl.spent_points).is_equal(3)
+	assert_int(pl.boosts["speed"]).is_equal(1)
+	assert_int(pl.boosts["agility"]).is_equal(2)
+	assert_int(p.unspent_points).is_equal(2)
+	# Respec: the team drops a level, the ratings go back, the points return.
+	assert_bool(FranchiseProgression.respec(p, pl, t)).is_true()
+	assert_int(p.level).is_equal(2)
+	assert_int(pl.get_rating(&"speed")).is_equal(80)
+	assert_int(pl.get_rating(&"agility")).is_equal(80)
+	assert_int(p.unspent_points).is_equal(5)
+	assert_dict(pl.boosts).is_empty()
+	assert_int(pl.spent_points).is_equal(0)
+	# Nothing left to respec.
+	assert_bool(FranchiseProgression.respec(p, pl, t)).is_false()
+
+
+func test_respec_never_drops_the_last_level_or_below_the_floor() -> void:
+	var t := _tuning()
+	var p := FranchiseProgression.TeamProgress.new()
+	p.level = 1
+	p.unspent_points = 1
+	var pl := _player(24, t.rating_floor, 99)
+	assert_bool(FranchiseProgression.try_raise(p, pl, &"strength", t)).is_true()
+	assert_int(pl.get_rating(&"strength")).is_equal(t.rating_floor + 1)
+	# Level 1 has nothing to give up.
+	assert_bool(FranchiseProgression.respec(p, pl, t)).is_false()
+	# The rating declined back to the floor; the respec keeps it there.
+	p.level = 2
+	pl.set_rating(&"strength", t.rating_floor)
+	assert_bool(FranchiseProgression.respec(p, pl, t)).is_true()
+	assert_int(pl.get_rating(&"strength")).is_equal(t.rating_floor)
+	assert_int(p.unspent_points).is_equal(1)
+
+
 func test_levels_cost_200_then_50_more_each() -> void:
 	var t := _tuning()
 	assert_int(t.xp_for_level(1)).is_equal(200)

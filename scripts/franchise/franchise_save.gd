@@ -5,16 +5,36 @@
 # touching other saves.
 #
 # Migrations: when FranchiseState's data changes shape, bump SAVE_VERSION and
-# add a step to migrations (from_version -> a static func taking the data at
-# from_version and returning it at from_version + 1).
+# add a step to _builtin_migration (from_version -> a static func taking the
+# data at from_version and returning it at from_version + 1). migrations (a
+# static var) can override or add steps from outside, mostly for tests.
+#
+# Version history:
+#   2 (issue #194): drafts (street_draft, rookie_draft), the recruit-after-win
+#     offer (recruit_team, recruit_player), scout_points on the progress, and
+#     look/archetype/boosts/spent_points on roster players. Older saves get
+#     empty drafts, 0 scout points and no boosts.
 class_name FranchiseSave
 extends RefCounted
 
-const SAVE_VERSION := 1
+const SAVE_VERSION := 2
 const KEY_VERSION := "franchise_save_version"
 const KEY_STATE := "franchise"
 
-## from_version -> Callable(Dictionary) -> Dictionary. None yet (version 1).
+## What a v2 roster player has that a v1 player doesn't; a migration fills
+## these in. The values match from_dict's defaults.
+const V2_PLAYER_DEFAULTS: Dictionary = {
+	"archetype": 0,
+	"height_in": 72,
+	"weight_lb": 200,
+	"dominant_hand": 0,
+	"wears_helmet": true,
+	"boosts": {},
+	"spent_points": 0,
+}
+
+## from_version -> Callable(Dictionary) -> Dictionary. Overrides for the
+## built-in chain below (tests use this to fake steps).
 static var migrations: Dictionary = {}
 
 
@@ -44,10 +64,44 @@ static func migrate(data: Dictionary) -> Dictionary:
 		return {}
 	var out := data
 	while version < SAVE_VERSION:
-		if not migrations.has(version):
+		var step: Callable = migrations.get(version, Callable())
+		if not step.is_valid():
+			step = _builtin_migration(version)
+		if not step.is_valid():
 			push_error("FranchiseSave: no migration from version %d" % version)
 			return {}
-		out = (migrations[version] as Callable).call(out)
+		out = step.call(out)
 		version += 1
 		out[KEY_VERSION] = version
 	return out
+
+
+## The shipped migration chain.
+static func _builtin_migration(from_version: int) -> Callable:
+	if from_version == 1:
+		return _migrate_1_to_2
+	return Callable()
+
+
+## v1 -> v2 (issue #194): drafts, the recruit offer and scout points are new
+## (older saves never had a draft, so they stay empty and keep playing), and
+## every roster player gains the look/archetype and respec fields.
+static func _migrate_1_to_2(data: Dictionary) -> Dictionary:
+	var state: Dictionary = data.get(KEY_STATE, {})
+	if not state.has("progress"):
+		state["progress"] = {}
+	var progress: Dictionary = state["progress"]
+	if not progress.has("scout_points"):
+		progress["scout_points"] = 0
+	state["progress"] = progress
+	for key in ["street_draft", "rookie_draft", "recruit_player"]:
+		if not state.has(key):
+			state[key] = {}
+	if not state.has("recruit_team"):
+		state["recruit_team"] = ""
+	for player in state.get("roster", []):
+		for key in V2_PLAYER_DEFAULTS:
+			if not player.has(key):
+				player[key] = V2_PLAYER_DEFAULTS[key]
+	data[KEY_STATE] = state
+	return data

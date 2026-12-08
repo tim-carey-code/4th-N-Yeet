@@ -25,18 +25,37 @@ func _play_phase(s: FranchiseState, rng: RandomNumberGenerator) -> void:
 		_play_phase(s, rng)
 
 
+## Picks the first board prospect whenever it is the user's turn, cutting a
+## bench player first when the roster is at the cap, until the draft is done.
+func _run_draft(s: FranchiseState) -> void:
+	while true:
+		var d := s.active_draft()
+		if d == null or d.is_done() or not d.is_user_turn():
+			return
+		if s.roster.size() >= s.tuning.roster_cap:
+			assert_object(s.cut_player(s.roster.size() - 1)).is_not_null()
+		assert_bool(s.user_draft_pick(d.unpicked()[0].id)).is_true()
+
+
 func test_a_bad_start_is_refused() -> void:
 	var short_league: Array[String] = ["wreckers", "bandits"]
 	assert_object(FranchiseState.create(load(TUNING), short_league, "wreckers", load(ROSTER), "pro", 1)).is_null()
 	assert_object(FranchiseState.create(load(TUNING), TEAMS, "nobody", load(ROSTER), "pro", 1)).is_null()
 	assert_object(FranchiseState.create(load(TUNING), TEAMS, "wreckers", load(ROSTER), "impossible", 1)).is_null()
+	# A roster without enough starters (the Street Draft only fills the bench).
+	var thin := TeamRoster.new()
+	thin.players.append((load(ROSTER) as TeamRoster).players[0])
+	assert_object(FranchiseState.create(load(TUNING), TEAMS, "wreckers", thin, "pro", 1)).is_null()
 
 
 func test_a_new_franchise_starts_in_the_preseason_with_a_full_schedule() -> void:
 	var s := _new()
 	assert_int(s.phase).is_equal(FranchiseState.Phase.PRESEASON)
 	assert_int(s.season).is_equal(1)
-	assert_int(s.roster.size()).is_equal((load(ROSTER) as TeamRoster).players.size())
+	# The starters only: the Street Draft fills the bench (GDD 09).
+	var starters := (load(ROSTER) as TeamRoster).players.size() - s.tuning.bench_spots
+	assert_int(s.roster.size()).is_equal(starters)
+	assert_int(s.starters_count()).is_equal(s.tuning.roster_cap - s.tuning.bench_spots)
 	var pre := s.pending_games()
 	assert_int(pre.size()).is_equal(1)
 	assert_str(pre[0]["home"]).is_equal("wreckers")
@@ -49,18 +68,27 @@ func test_a_new_franchise_starts_in_the_preseason_with_a_full_schedule() -> void
 	for p in s.roster:
 		assert_int(p.retirement_age).is_between(31, 38)
 		assert_int(p.potential).is_less_equal(99)
+	# The Street Draft is open: 30 prospects on the board, 24 picks to come.
+	assert_object(s.active_draft()).is_not_null()
+	assert_int(s.street_draft.pool.size()).is_equal(s.tuning.street_pool_size)
+	assert_int(s.street_draft.total_picks()).is_equal(8 * s.tuning.bench_spots)
 
 
 func test_a_full_season_runs_through_the_playoffs_into_season_two() -> void:
 	var s := _new()
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 2
-	# The preseason game counts for XP, not the standings.
-	_play_phase(s, rng)
+	# The Street Draft closes before the preseason game can be played.
+	assert_bool(s.record_result(s.pending_games()[0]["id"], 14, 10)).is_false()
+	_run_draft(s)
+	assert_object(s.active_draft()).is_null()
+	assert_int(s.roster.size()).is_equal(s.tuning.roster_cap)
+	assert_bool(s.record_result(s.pending_games()[0]["id"], 14, 10, {"touchdowns": 1})).is_true()
 	assert_bool(s.advance()).is_true()
 	for row in s.standings():
 		assert_int(int(row["wins"]) + int(row["losses"]) + int(row["ties"])).is_equal(0)
 	assert_int(s.progress.xp_total).is_greater(0)
+	assert_int(s.progress.scout_points).is_greater_equal(0)
 	# Regular season: can't advance until every game is in.
 	assert_bool(s.advance()).is_false()
 	_play_phase(s, rng)
@@ -90,6 +118,12 @@ func test_a_full_season_runs_through_the_playoffs_into_season_two() -> void:
 	assert_int(s.roster.size() + s.last_retired.size()).is_equal(ages.size())
 	assert_float(s.d_start).is_equal_approx(0.4, 0.0001)
 	assert_float(s.d_end).is_equal_approx(0.6, 0.0001)
+	# The Rookie Draft is open (2 rounds); it closes before season two starts.
+	assert_object(s.active_draft()).is_not_null()
+	assert_int(s.rookie_draft.rounds).is_equal(s.tuning.rookie_rounds)
+	assert_bool(s.advance()).is_false()
+	_run_draft(s)
+	assert_object(s.active_draft()).is_null()
 	# Season two starts fresh.
 	assert_bool(s.advance()).is_true()
 	assert_int(s.season).is_equal(2)
@@ -135,6 +169,10 @@ func test_results_outside_the_phase_or_twice_are_refused() -> void:
 	assert_bool(s.record_result(regular[0]["id"], 7, 0)).is_false()
 	var pre: Dictionary = s.pending_games()[0]
 	assert_bool(s.record_result(pre["id"], -1, 0)).is_false()
+	# The Street Draft blocks the preseason game (GDD 09: draft first).
+	assert_object(s.active_draft()).is_not_null()
+	assert_bool(s.record_result(pre["id"], 21, 14)).is_false()
+	_run_draft(s)
 	assert_bool(s.record_result(pre["id"], 21, 14)).is_true()
 	assert_bool(s.record_result(pre["id"], 21, 14)).is_false()
 	assert_bool(s.record_result(9999, 1, 0)).is_false()
