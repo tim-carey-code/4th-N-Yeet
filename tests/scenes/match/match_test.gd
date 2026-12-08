@@ -729,6 +729,24 @@ func test_a_human_pass_leaves_the_receiver_to_the_ai_until_the_ball_arrives() ->
 		.is_less_equal(ball.tuning.catch_radius_m)
 
 
+func test_every_player_wears_the_gear_in_their_teams_colours() -> void:
+	await _make()
+	var kits := _match.setup.uniforms()
+	var triangles := 0
+	for team in 2:
+		for body: PlayerController in _match.rosters[team]:
+			var meshes := body.find_children("Gear_*", "MeshInstance3D", true, false)
+			assert_int(meshes.size()).is_equal(3)
+			for mesh: MeshInstance3D in meshes:
+				var material := mesh.material_override as ShaderMaterial
+				assert_object(material.get_shader_parameter("primary_color")).is_equal(kits[team].primary)
+				for s in mesh.mesh.get_surface_count():
+					triangles += mesh.mesh.surface_get_arrays(s)[Mesh.ARRAY_INDEX].size() / 3
+			assert_bool(body.find_child("HairMesh", true, false).visible).is_false()
+	# The gear stays inside its per-player budget (5000 triangles) for all 14.
+	assert_int(triangles).is_less_equal(14 * 5000)
+
+
 # --- Issue #209: the control ring ---
 
 

@@ -193,7 +193,7 @@ func spawn_body(team: int, pos: Vector3, human := false) -> PlayerController:
 	body.ball = ball
 	body.set_physics_process(auto_run)
 	var kits := setup.uniforms()
-	_paint(body, kits[team].primary if team < kits.size() else Color.WHITE)
+	_paint(body, kits[team] if team < kits.size() else null)
 	ControlRing.attach(body)
 	return body
 
@@ -325,13 +325,12 @@ func _build_menu() -> void:
 		_menu_buttons.append(button)
 
 
-func _paint(body: PlayerController, color: Color) -> void:
-	var mesh := body.get_node_or_null(^"Mesh") as MeshInstance3D
-	if mesh == null:
-		return
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = color
-	mesh.material_override = mat
+## Dresses the character model in the team's uniform, as the match does
+## (issue #196). It used to paint a capsule "Mesh" node that the model replaced,
+## so tutorial players wore no team colours at all.
+func _paint(body: PlayerController, colors: UniformColors) -> void:
+	if colors != null:
+		Gear.dress(body, colors)
 
 
 # --- Stepping ---

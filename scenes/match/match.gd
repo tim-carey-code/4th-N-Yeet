@@ -688,10 +688,11 @@ func _build() -> void:
 	ball.incomplete.connect(func() -> void: _incomplete = true)
 
 
-## Puts the team's uniform colours on the character model (issue #124).
+## Dresses the character model in the team's uniform (issues #124, #196): the
+## body colours, helmet, jersey and cleats.
 func _paint(body: PlayerController, colors: UniformColors) -> void:
 	if colors != null:
-		JerseyMaterial.apply(body, colors)
+		Gear.dress(body, colors)
 
 
 # --- Match flow ---

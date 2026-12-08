@@ -15,6 +15,20 @@ const MASKS := {
 const HAIR_MESH_NAME := "HairMesh"
 
 
+## Dresses a player model for a team (issue #196): the team's colours on the
+## body (JerseyMaterial) and the helmet, jersey and cleats on top (equip). Safe
+## to call again, say on a recolour: gear already on the model is replaced, never
+## doubled. Returns the gear meshes added, by name.
+static func dress(character: Node, colors: UniformColors) -> Dictionary:
+	JerseyMaterial.apply(character, colors)
+	for piece: String in MASKS:
+		var old := character.find_child(piece, true, false)
+		if old != null:
+			old.get_parent().remove_child(old)
+			old.free()
+	return equip(character, colors)
+
+
 ## Adds the named pieces to `character`. Returns the meshes added, by name.
 static func equip(character: Node, colors: UniformColors, pieces: Array = MASKS.keys()) -> Dictionary:
 	var added := {}
