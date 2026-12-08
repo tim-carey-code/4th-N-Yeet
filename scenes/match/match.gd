@@ -26,9 +26,15 @@
 #   pass or a throw-away.
 # - QUARTER_END / HALF_END: after setup.period_break_s, play goes on.
 #
-# Not here yet (other pieces of #28): MatchCamera (#86), the play picker (#92)
-# and human control. Run tries do not block forward passes yet and pass tries
-# do not require one (the conversions issue).
+# Human control (human_team >= 0, #28): that team's play calls come from the
+# Play Picker (#92) instead of the Coach AI, the Ball listens to the human's
+# pass buttons, and HumanControl picks the one body the human plays each live
+# frame (the carrier, else the teammate nearest the ball; switch_defender jumps
+# to the next). Everyone else on that team is still run by the AI drivers. The
+# MatchCamera (#86) follows the ball and the carrier.
+#
+# Run tries do not block forward passes yet and pass tries do not require one
+# (the conversions issue).
 #
 # Tests set auto_run = false before adding the scene and call step(delta),
 # which advances every system in a fixed order instead of the engine's frames.
@@ -43,6 +49,8 @@ const DEFAULT_SETUP := preload("res://data/match/capsule_match.tres")
 const PLAYER_SCENE := preload("res://scenes/match/player_capsule.tscn")
 const BALL_SCENE := preload("res://scenes/match/ball.tscn")
 const HUD_SCENE := preload("res://scenes/match/hud/hud.tscn")
+const PICKER_SCENE := preload("res://scenes/match/hud/play_picker.tscn")
+const CAMERA_SCENE := preload("res://scenes/match/match_camera.tscn")
 const TEAM_COUNT := 2
 const Phase := MatchStateMachine.Phase
 
@@ -55,8 +63,10 @@ const Phase := MatchStateMachine.Phase
 @export var quarter_length_override_sec := 0.0
 ## Seed for the Coach AIs, the ball and tackles (repeatable games).
 @export var seed_value := 1
-## Build the HUD (tests leave it out).
+## Build the HUD and the play picker (tests leave them out).
 @export var with_hud := true
+## The team a human plays (0 or 1), or -1 for a CPU-vs-CPU game.
+@export var human_team := -1
 
 ## The bus to use. Null means the Events autoload; tests pass their own.
 var events: EventsBus = null
@@ -68,8 +78,10 @@ var clock: MatchClock
 var rules: MatchRules
 var tackle: Tackle
 var pass_wiring: IncomingPassWiring
-var camera: Camera3D
+var camera: MatchCamera
 var hud: Hud
+var picker: PlayPicker
+var human_control: HumanControl
 var offense_drivers: Array[AIOffenseDriver] = []
 var defense_drivers: Array[AIDefenseDriver] = []
 var coaches: Array[CoachAI] = []
@@ -96,6 +108,8 @@ var _incomplete := false
 ## A forward pass was still in the air when the play was whistled.
 var _whistled_in_flight := false
 var _connected_bus: EventsBus = null
+var _los_marker: Marker3D
+var _human_calling := false
 
 
 func _ready() -> void:
@@ -135,6 +149,7 @@ func step(delta: float) -> void:
 			body.physics_step(delta)
 	ball.advance(delta)
 	clock.advance(delta)
+	camera.step_camera(delta)
 	_tick(delta)
 
 
@@ -170,7 +185,7 @@ func _build() -> void:
 	ball.name = "Ball"
 	ball.events = events
 	ball.rng.seed = seed_value
-	ball.human_team = -1
+	ball.human_team = human_team
 	add_child(ball)
 
 	clock = MatchClock.new()
@@ -234,16 +249,31 @@ func _build() -> void:
 		defense_drivers.append(dd)
 		coaches.append(CoachAI.new(setup.coach_ai))
 
-	camera = Camera3D.new()
+	_los_marker = Marker3D.new()
+	_los_marker.name = "LineOfScrimmage"
+	add_child(_los_marker)
+	camera = CAMERA_SCENE.instantiate() as MatchCamera
 	camera.name = "Camera"
+	camera.setup(ball, setup.arena, 1, _los_marker)
 	add_child(camera)
 	camera.current = true
-	_aim_camera(Vector3.ZERO)
+	camera.set_physics_process(auto_run)
 
 	if with_hud:
 		hud = HUD_SCENE.instantiate() as Hud
 		hud.setup(events, clock, ball, camera, setup.arena)
 		add_child(hud)
+		if human_team >= 0:
+			var layer := CanvasLayer.new()
+			layer.name = "PlayPickerLayer"
+			add_child(layer)
+			picker = PICKER_SCENE.instantiate() as PlayPicker
+			picker.events = events
+			layer.add_child(picker)
+			picker.play_selected.connect(_on_play_selected)
+
+	if human_team >= 0:
+		human_control = HumanControl.new(human_team, setup.human_switch_margin_m)
 
 	if not auto_run:
 		for n: Node in [ball, clock] + offense_drivers + defense_drivers:
@@ -292,6 +322,7 @@ func _on_phase_changed(phase: int, _previous: int, is_try: bool) -> void:
 
 func _tick(delta: float) -> void:
 	_phase_time += delta
+	_update_human_control()
 	match _phase:
 		Phase.PLAY_CALL:
 			if _calls_pending:
@@ -313,25 +344,58 @@ func _tick(delta: float) -> void:
 		Phase.QUARTER_END, Phase.HALF_END:
 			if _phase_time >= setup.period_break_s:
 				state_machine.continue_match()
-	_follow_camera()
 
 
-## Both coaches call, the teams line up and the drivers get the play.
+## Both teams call, the teams line up and the drivers get the play. The human's
+## call comes from the Play Picker (when there is one): this waits for it.
 func _call_plays() -> void:
 	offense_team = rules.get_offense()
+	var human_calls := human_team >= 0 and picker != null
+	if not human_calls:
+		_finish_calls(null, -1)
+		return
+	var human_offense := human_team == offense_team
+	var los_team_yd := rules.get_spot_yd()
+	if _is_try:
+		los_team_yd = setup.arena.field_length_yd - setup.run_try_spot_yd
+	var sit := _situation(offense_team, los_team_yd, not human_offense)
+	_human_calling = true
+	var book: Array[Play] = setup.offense_playbook if human_offense else setup.defense_playbook
+	picker.open(book, sit, _is_try and human_offense)
+
+
+## The human picked (or the play clock picked for him).
+func _on_play_selected(play: Play, _flipped: bool, try_choice: int) -> void:
+	if not _human_calling or _phase != Phase.PLAY_CALL:
+		return
+	_human_calling = false
+	# The picker opens itself on PLAY_CALL when it has a playbook: leave it empty.
+	picker.playbook = []
+	_finish_calls(play, try_choice)
+
+
+## human_play: the human's pick (null: the Coach AI picks for him too).
+## try_choice: a CoachAI.TryChoice for a human offense's try, else -1.
+func _finish_calls(human_play: Play, try_choice: int) -> void:
 	var defense_team := 1 - offense_team
 	var off_coach: CoachAI = coaches[offense_team]
 	var def_coach: CoachAI = coaches[defense_team]
+	var human_offense := human_play != null and human_team == offense_team
+	var human_defense := human_play != null and human_team == defense_team
 	var los_team_yd := rules.get_spot_yd()
 	if _is_try:
 		# MatchRules has no try spot yet (conversions issue): the coaches see
 		# the try as 1st and goal from the GDD spot of the try type picked.
-		var choice := off_coach.pick_try_type(_situation(offense_team, setup.arena.field_length_yd - setup.run_try_spot_yd), _rng)
+		var choice: int = try_choice
+		if not human_offense or choice < 0:
+			choice = off_coach.pick_try_type(_situation(offense_team, setup.arena.field_length_yd - setup.run_try_spot_yd), _rng)
 		var from_goal := setup.run_try_spot_yd if choice == CoachAI.TryChoice.RUN else setup.pass_try_spot_yd
 		los_team_yd = setup.arena.field_length_yd - from_goal
 	offense_situation = _situation(offense_team, los_team_yd)
-	offense_play = off_coach.pick_play(setup.offense_playbook, offense_situation, _rng)
-	defense_play = def_coach.pick_play(setup.defense_playbook, _situation(offense_team, los_team_yd, true), _rng)
+	offense_play = human_play if human_offense \
+			else off_coach.pick_play(setup.offense_playbook, offense_situation, _rng)
+	defense_play = human_play if human_defense \
+			else def_coach.pick_play(setup.defense_playbook, _situation(offense_team, los_team_yd, true), _rng)
 	def_coach.record_opponent_call(offense_play)
 	off_coach.record_opponent_call(defense_play)
 	los_field_yd = to_field_yd(los_team_yd, offense_team)
@@ -348,8 +412,22 @@ func _call_plays() -> void:
 			los_field_yd, dir, 0.0, seed_now)
 	dd.setup(defense_play, setup.arena, setup.defense_ai, ball, def_bodies, off_bodies,
 			offense_play, defense_team, los_field_yd, dir, tackle, 0.0, seed_now + 1, od)
-	_aim_camera(LiveBallPort.yd_to_world(Vector2(0.0, los_field_yd), setup.arena))
+	_los_marker.global_position = LiveBallPort.yd_to_world(Vector2(0.0, los_field_yd), setup.arena)
+	camera.setup(ball, setup.arena, dir, _los_marker)
 	state_machine.lock_play_calls()
+
+
+## Human control: exactly one body of the human's team takes the stick while the
+## play is live; nobody does in between (so a picker or menu can't walk him off).
+func _update_human_control() -> void:
+	if human_control == null:
+		return
+	var roster: Array = rosters[human_team]
+	if _phase != Phase.LIVE:
+		human_control.apply(null, roster)
+		return
+	var switch := InputMap.has_action(&"switch_defender") and Input.is_action_just_pressed(&"switch_defender")
+	human_control.apply(human_control.choose(ball, roster, switch), roster)
 
 
 ## Puts a team's bodies on the play's formation spots and returns them by role.
@@ -414,23 +492,6 @@ func _spot() -> void:
 		spot = to_team_yd(LiveBallPort.world_to_yd(at, setup.arena).y, offense_team)
 		defense_has_ball = ball.holder != null and ball.holding_team() != offense_team
 	_bus().match_ball_spotted.emit(spot, defense_has_ball)
-
-
-# --- Placeholder camera (MatchCamera, #86, replaces it) ---
-
-func _follow_camera() -> void:
-	if camera == null:
-		return
-	var target := ball.holder.global_position if ball.holder != null and is_instance_valid(ball.holder) \
-			else ball.global_position
-	_aim_camera(target)
-
-
-func _aim_camera(target: Vector3) -> void:
-	var dir := attack_dir_of(offense_team)
-	var flat := Vector3(target.x, 0.0, target.z)
-	camera.position = flat + Vector3(0.0, setup.camera_height_m, -setup.camera_back_m * dir)
-	camera.look_at(flat, Vector3.UP)
 
 
 func _bus() -> EventsBus:
