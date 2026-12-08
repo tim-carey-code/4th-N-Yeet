@@ -1,0 +1,9 @@
+[gd_resource type="Resource" script_class="DefenseMoveTuning" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/player/defense_move_tuning.gd" id="1_defense"]
+
+[resource]
+script = ExtResource("1_defense")
+swat_range_m = 3.0
+swat_lunge_mps = 2.0
+swat_reach_bonus_m = 0.4

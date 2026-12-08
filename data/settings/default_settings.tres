@@ -6,6 +6,7 @@
 script = ExtResource("1_r4fnq")
 values = Dictionary[StringName, Dictionary]({
 &"gameplay": {
+&"auto_switch": true,
 &"first_to_points": 21,
 &"game_length": &"timed",
 &"mercy_rule": false,

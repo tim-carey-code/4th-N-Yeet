@@ -65,10 +65,49 @@ func test_a_miss_makes_the_human_wait_to_try_again() -> void:
 		tries += 1
 		_tackle._down_this_play = false
 		var o := ht.attempt(tackler, carrier, _tackle, _tuning, false, false)
-		if o != Tackle.Outcome.NONE and not Tackle.is_down_outcome(o):
+		if o != Tackle.Outcome.NONE and o != Tackle.Outcome.FUMBLE and not Tackle.is_down_outcome(o):
 			break
 	assert_float(ht.recover_s).is_equal_approx(_tuning.missed_tackle_recover_s, 0.0001)
 	assert_int(ht.attempt(tackler, carrier, _tackle, _tuning, false, false)).is_equal(Tackle.Outcome.NONE)
 	ht.advance(_tuning.missed_tackle_recover_s + 0.01)
 	_tackle._down_this_play = false
 	assert_int(ht.attempt(tackler, carrier, _tackle, _tuning, false, false)).is_not_equal(Tackle.Outcome.NONE)
+
+
+# --- Strip (issue #120) ---
+
+func _strip_ready(chance: float) -> void:
+	_tackle.tuning = _tackle.tuning.duplicate()
+	_tackle.tuning.strip_base_chance = chance
+	_tackle.tuning.strip_advantage_shift = 0.0
+
+
+func test_a_strip_out_of_reach_tries_nothing() -> void:
+	var ht := HumanTackle.new()
+	var far := _body(_tackle.tuning.strip_range_yd * ArenaData.YARDS_TO_METERS + 1.0)
+	assert_int(ht.strip(_body(0.0), far, _tackle, _tuning)).is_equal(Tackle.Outcome.NONE)
+	assert_float(ht.recover_s).is_equal(0.0)
+
+
+func test_a_strip_that_hits_fumbles_without_a_whistle() -> void:
+	_strip_ready(1.0)
+	var fumbles := [0]
+	_tackle.forced_fumble.connect(func(_c: Node3D, _t: Node3D, _v: Vector3) -> void: fumbles[0] += 1)
+	var ht := HumanTackle.new()
+	assert_int(ht.strip(_body(0.0), _body(0.5), _tackle, _tuning)).is_equal(Tackle.Outcome.FUMBLE)
+	assert_int(fumbles[0]).is_equal(1)
+	# The swipe has a cooldown, a hit has no miss penalty on top.
+	assert_float(ht.recover_s).is_equal_approx(_tackle.tuning.strip_cooldown_s, 0.0001)
+
+
+func test_a_strip_that_misses_costs_the_miss_recovery_too() -> void:
+	_strip_ready(0.0)
+	var fumbles := [0]
+	_tackle.forced_fumble.connect(func(_c: Node3D, _t: Node3D, _v: Vector3) -> void: fumbles[0] += 1)
+	var ht := HumanTackle.new()
+	assert_int(ht.strip(_body(0.0), _body(0.5), _tackle, _tuning)).is_equal(Tackle.Outcome.BROKEN_TACKLE)
+	assert_int(fumbles[0]).is_equal(0)
+	assert_float(ht.recover_s).is_equal_approx(
+			_tackle.tuning.strip_cooldown_s + _tackle.tuning.strip_miss_recover_s, 0.0001)
+	# Not ready again until the recovery has run out.
+	assert_int(ht.strip(_body(0.0), _body(0.5), _tackle, _tuning)).is_equal(Tackle.Outcome.NONE)

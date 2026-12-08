@@ -8,7 +8,9 @@
 # - Otherwise (the other team has the ball): the teammate nearest the ball,
 #   and he is kept until someone else is closer by switch_margin_m, so control
 #   does not flicker between two defenders. The switch_defender action jumps
-#   to the nearest other defender at once.
+#   to the nearest other defender at once. With auto_switch off (the player's
+#   option, issue #120) the defender stays put until that button is pressed.
+# - Pre-snap on defense: switch_defender cycles to the next defender (cycle()).
 class_name HumanControl
 extends RefCounted
 
@@ -16,6 +18,9 @@ extends RefCounted
 var team := 0
 ## How much closer another defender must be before control moves to him.
 var switch_margin_m := 0.0
+## Option gameplay/auto_switch: on defense, control follows the ball by itself.
+## Off: it moves only when the human presses switch_defender.
+var auto_switch := true
 ## The body the human plays now, or null.
 var current: PlayerController = null
 
@@ -46,6 +51,9 @@ func choose(ball: Ball, roster: Array, manual_switch := false) -> PlayerControll
 	if ball.state == Ball.State.IN_FLIGHT:
 		at = ball.position_in(ball.flight_time_left())
 	var nearest := _nearest(bodies, at, null)
+	if not auto_switch and not manual_switch and _on_defense(ball) \
+			and current != null and bodies.has(current):
+		return current
 	if manual_switch:
 		current = _nearest(bodies, ball.global_position, current)
 	elif current == null or not bodies.has(current) or ball.state in [Ball.State.IN_FLIGHT, Ball.State.LATERAL, Ball.State.LOOSE]:
@@ -53,6 +61,28 @@ func choose(ball: Ball, roster: Array, manual_switch := false) -> PlayerControll
 	elif _flat_distance(nearest, at) + switch_margin_m < _flat_distance(current, at):
 		current = nearest
 	return current
+
+
+## Pre-snap: the next defender in the roster after the current one (the first
+## one when nobody is chosen yet). Returns null for an empty roster.
+func cycle(roster: Array) -> PlayerController:
+	var bodies: Array[PlayerController] = []
+	for b: PlayerController in roster:
+		if is_instance_valid(b):
+			bodies.append(b)
+	if bodies.is_empty():
+		current = null
+		return null
+	var i := bodies.find(current)
+	current = bodies[(i + 1) % bodies.size()]
+	return current
+
+
+## True while the other team has the ball or has thrown it.
+func _on_defense(ball: Ball) -> bool:
+	if ball.state == Ball.State.IN_FLIGHT:
+		return ball.team != team
+	return ball.state == Ball.State.HELD
 
 
 ## Forgets the last body (a new play starts fresh).

@@ -37,6 +37,31 @@ extends Resource
 @export var dive_attempt_whiff_bonus: float = 0.0
 @export var dive_attempt_big_hit_scale: float = 0.0
 
+## Fumbles (issue #120, docs/gdd/05: a big hit means more fumbles). Chance that
+## a tackle which would put the carrier down knocks the ball loose instead (the
+## play stays live). Guesses for the game-designer.
+@export var wrap_fumble_chance: float = 0.0
+@export var big_hit_fumble_chance: float = 0.0
+## Added to the fumble chance when the tackler chose a big hit (turbo + tackle).
+@export var big_hit_attempt_fumble_bonus: float = 0.0
+## How much of the carrier's velocity the loose ball keeps (0 to 1).
+@export var fumble_carry_share: float = 0.0
+## Upward pop of the loose ball, in m/s.
+@export var fumble_pop_mps: float = 0.0
+
+## Strip (issue #120): a short-range swipe at the ball that does not tackle.
+## Guesses for the game-designer.
+## How close the stripper must be to the carrier, in yards.
+@export var strip_range_yd: float = 0.0
+## Chance to knock the ball loose at an even matchup.
+@export var strip_base_chance: float = 0.0
+## How much a full +1.0 tackler advantage moves the strip chance.
+@export var strip_advantage_shift: float = 0.0
+## Seconds before the human may strip again, hit or miss (swipe cooldown).
+@export var strip_cooldown_s: float = 0.0
+## Extra seconds the stripper is out of the play after a miss.
+@export var strip_miss_recover_s: float = 0.0
+
 
 ## Problems with these values, one line each. Empty means valid.
 func validate() -> PackedStringArray:
@@ -58,7 +83,13 @@ func validate() -> PackedStringArray:
 		errors.append("base outcome weights must sum to more than 0")
 	for s: float in [broken_tackle_shift, stumble_shift, wrap_shift, big_hit_shift,
 			big_hit_attempt_big_hit_bonus, big_hit_attempt_whiff_bonus,
-			dive_attempt_whiff_bonus, dive_attempt_big_hit_scale]:
+			dive_attempt_whiff_bonus, dive_attempt_big_hit_scale,
+			strip_advantage_shift, strip_cooldown_s, strip_miss_recover_s,
+			fumble_pop_mps, strip_range_yd]:
 		if s < 0.0:
 			errors.append("shift and attempt modifiers cannot be negative")
+	for c: float in [wrap_fumble_chance, big_hit_fumble_chance, big_hit_attempt_fumble_bonus,
+			fumble_carry_share, strip_base_chance]:
+		if c < 0.0 or c > 1.0:
+			errors.append("fumble and strip chances must be between 0 and 1")
 	return errors

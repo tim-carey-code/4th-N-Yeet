@@ -98,3 +98,43 @@ func test_reset_forgets_the_last_body() -> void:
 	hc.current = _bodies[2]
 	hc.reset()
 	assert_object(hc.current).is_null()
+
+
+# --- Issue #120: auto-switch option and pre-snap cycling ---
+
+func test_with_auto_switch_off_the_defender_stays_until_the_button() -> void:
+	var hc := HumanControl.new(0, 3.0)
+	hc.auto_switch = false
+	hc.current = _bodies[0]
+	# The other team holds the ball, right next to body 3.
+	var carrier := PlayerController.new()
+	carrier.human_controlled = false
+	add_child(carrier)
+	carrier.global_position = Vector3(30, 0, 0)
+	_bodies.append(carrier)
+	_ball.give_to(carrier)
+	var roster := _bodies.slice(0, 4)
+	assert_object(hc.choose(_ball, roster)).is_same(_bodies[0])
+	# The button still switches, to the nearest other defender.
+	assert_object(hc.choose(_ball, roster, true)).is_same(_bodies[3])
+	# And with the option on, control moves by itself.
+	hc.auto_switch = true
+	hc.current = _bodies[0]
+	assert_object(hc.choose(_ball, roster)).is_same(_bodies[3])
+
+
+func test_auto_switch_off_still_gives_the_ball_carrier() -> void:
+	var hc := HumanControl.new(0, 3.0)
+	hc.auto_switch = false
+	hc.current = _bodies[0]
+	_ball.give_to(_bodies[2])
+	assert_object(hc.choose(_ball, _bodies)).is_same(_bodies[2])
+
+
+func test_cycle_walks_through_the_defenders_and_wraps() -> void:
+	var hc := HumanControl.new(0, 3.0)
+	assert_object(hc.cycle(_bodies)).is_same(_bodies[0])
+	assert_object(hc.cycle(_bodies)).is_same(_bodies[1])
+	hc.current = _bodies[3]
+	assert_object(hc.cycle(_bodies)).is_same(_bodies[0])
+	assert_object(hc.cycle([])).is_null()
