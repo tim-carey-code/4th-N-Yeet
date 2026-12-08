@@ -116,21 +116,21 @@ func test_11v11_has_no_fixed_lines_only_yard_lines() -> void:
 	# Decision 0011: 10 to go from the line of scrimmage, so nothing fixed to paint.
 	assert_bool(arena.uses_fixed_lines()).is_false()
 	assert_array(Array(_field.painted_first_down_yards())).is_empty()
-	assert_int(get_tree_nodes_in(_field, &"first_down_lines").size()).is_equal(0)
+	assert_int(_lines_in_group(_field, &"first_down_lines").size()).is_equal(0)
 	assert_array(Array(_field.yard_marker_yards())).is_equal([10.0, 20.0, 30.0, 40.0, 50.0, 60.0, 70.0, 80.0, 90.0])
 
 
 func test_capsule_yard_lines_skip_first_down_lines() -> void:
 	var arena := _build(CAPSULE_7V7)
 	assert_array(Array(_field.yard_marker_yards())).is_equal([10.0, 30.0, 50.0, 70.0])
-	var markers := get_tree_nodes_in(_field, &"yard_markers")
+	var markers := _lines_in_group(_field, &"yard_markers")
 	assert_int(markers.size()).is_equal(4)
 	for node: Node3D in markers:
 		var yards: float = node.get_meta(&"yards_from_home_goal")
 		assert_float(node.position.z).is_equal_approx(-arena.field_length_m() / 2.0 + ArenaData.yd_to_m(yards), MM)
 
 
-func get_tree_nodes_in(root: Node, group: StringName) -> Array[Node3D]:
+func _lines_in_group(root: Node, group: StringName) -> Array[Node3D]:
 	var out: Array[Node3D] = []
 	for node in root.get_node("Built/Lines").get_children():
 		if node.is_in_group(group):

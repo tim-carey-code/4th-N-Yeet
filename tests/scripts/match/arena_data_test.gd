@@ -94,7 +94,6 @@ func test_validate_catches_corners_covering_a_wall() -> void:
 	assert_array(Array(arena.validate())).is_not_empty()
 
 
-
 func test_first_down_systems_from_decision_0011() -> void:
 	var capsule: ArenaData = load(CAPSULE_7V7)
 	assert_bool(capsule.uses_fixed_lines()).is_true()

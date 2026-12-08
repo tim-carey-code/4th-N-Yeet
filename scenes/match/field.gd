@@ -113,6 +113,7 @@ func yard_marker_yards() -> PackedFloat32Array:
 		for f: float in firsts:
 			if absf(f - yards) < 0.001:
 				taken = true
+				break
 		if not taken:
 			out.append(yards)
 		yards += spacing
