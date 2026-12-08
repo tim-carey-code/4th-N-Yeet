@@ -1,6 +1,6 @@
 [gd_resource type="Resource" script_class="WallMoveTuning" load_steps=2 format=3]
 
-[ext_resource type="Script" path="res://scripts/player/wall_move_tuning.gd" id="1_wall"]
+[ext_resource type="Script" uid="uid://cpo55x6f6c34l" path="res://scripts/player/wall_move_tuning.gd" id="1_wall"]
 
 [resource]
 script = ExtResource("1_wall")

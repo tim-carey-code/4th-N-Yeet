@@ -1,0 +1,189 @@
+# Tests for scripts/player/wall_moves.gd and scripts/player/wall_move_tuning.gd
+# (issue #29): when a wall run may start, the run arc, the wall jump height and
+# the chain-link bounce. Numbers come from the tuning data, not hard-coded.
+extends GdUnitTestSuite
+
+const TUNING_PATH := "res://data/players/wall_move_tuning.tres"
+const MOVE_TUNING_PATH := "res://data/players/movement_tuning.tres"
+const DT := 1.0 / 60.0
+## Wall along Z on the +X side: its normal points back at the player (-X).
+const NORMAL := Vector3(-1, 0, 0)
+const CONCRETE := ArenaData.WallSurface.CONCRETE
+
+var _tuning: WallMoveTuning
+var _top_speed: float
+var _gravity: float
+var _wall: WallMoves
+
+
+func before_test() -> void:
+	_tuning = (load(TUNING_PATH) as WallMoveTuning).duplicate() as WallMoveTuning
+	var move := load(MOVE_TUNING_PATH) as MovementTuning
+	_top_speed = move.top_speed_mps
+	_gravity = move.gravity_mps2
+	_wall = WallMoves.new(_tuning, _gravity)
+
+
+## A run at angle_deg to the wall's face (positive = toward it), at speed.
+func _run_at(angle_deg: float, speed: float) -> Vector3:
+	var a := deg_to_rad(angle_deg)
+	return Vector3(sin(a), 0, cos(a)) * speed
+
+
+func _check(velocity: Vector3, surface: int = CONCRETE, allowed: bool = true, on_ground: bool = true) -> WallMoves.Check:
+	return _wall.check_wall_run(velocity, NORMAL, surface, allowed, on_ground, _top_speed)
+
+
+func test_data_file_is_valid() -> void:
+	var tuning := load(TUNING_PATH) as WallMoveTuning
+	assert_object(tuning).is_not_null()
+	assert_array(Array(tuning.validate())).is_empty()
+
+
+func test_data_file_matches_gdd_values() -> void:
+	var tuning := load(TUNING_PATH) as WallMoveTuning
+	assert_float(tuning.max_approach_angle_deg).is_equal_approx(45.0, 0.001)
+	assert_float(tuning.wall_jump_extra_height_m).is_equal_approx(1.2, 0.001)
+
+
+func test_empty_tuning_is_invalid() -> void:
+	assert_array(Array(WallMoveTuning.new().validate())).is_not_empty()
+
+
+func test_approach_angle() -> void:
+	assert_float(WallMoves.approach_angle_deg(Vector3(0, 0, 5), NORMAL)).is_equal_approx(0.0, 0.001)
+	assert_float(WallMoves.approach_angle_deg(Vector3(5, 0, 0), NORMAL)).is_equal_approx(90.0, 0.001)
+	assert_float(WallMoves.approach_angle_deg(_run_at(30.0, 8.0), NORMAL)).is_equal_approx(30.0, 0.001)
+	assert_float(WallMoves.approach_angle_deg(_run_at(-20.0, 8.0), NORMAL)).is_equal_approx(-20.0, 0.001)
+
+
+func test_starts_under_the_max_angle_at_a_sprint() -> void:
+	for angle: float in [0.0, 20.0, _tuning.max_approach_angle_deg - 1.0]:
+		assert_int(_check(_run_at(angle, _top_speed))).override_failure_message("angle %s" % angle).is_equal(WallMoves.Check.OK)
+
+
+func test_refuses_at_or_over_the_max_angle() -> void:
+	for angle: float in [_tuning.max_approach_angle_deg, _tuning.max_approach_angle_deg + 1.0, 90.0]:
+		assert_int(_check(_run_at(angle, _top_speed))).override_failure_message("angle %s" % angle).is_equal(WallMoves.Check.TOO_STEEP)
+
+
+func test_max_angle_comes_from_data() -> void:
+	_tuning.max_approach_angle_deg = 30.0
+	assert_int(_check(_run_at(35.0, _top_speed))).is_equal(WallMoves.Check.TOO_STEEP)
+	_tuning.max_approach_angle_deg = 60.0
+	assert_int(_check(_run_at(55.0, _top_speed))).is_equal(WallMoves.Check.OK)
+
+
+func test_refuses_heading_away_from_the_wall() -> void:
+	assert_int(_check(_run_at(-_tuning.max_departure_angle_deg - 5.0, _top_speed))).is_equal(WallMoves.Check.MOVING_AWAY)
+	assert_int(_check(_run_at(-_tuning.max_departure_angle_deg + 1.0, _top_speed))).is_equal(WallMoves.Check.OK)
+
+
+func test_refuses_when_not_sprinting() -> void:
+	var slow := _top_speed * _tuning.min_speed_share * 0.9
+	assert_int(_check(_run_at(20.0, slow))).is_equal(WallMoves.Check.TOO_SLOW)
+	assert_int(_check(Vector3.ZERO)).is_equal(WallMoves.Check.TOO_SLOW)
+
+
+func test_refuses_chainlink_corner_non_wall_and_air() -> void:
+	var v := _run_at(20.0, _top_speed)
+	assert_int(_check(v, ArenaData.WallSurface.CHAINLINK)).is_equal(WallMoves.Check.CHAINLINK)
+	assert_int(_check(v, CONCRETE, false)).is_equal(WallMoves.Check.CORNER)
+	assert_int(_check(v, Field.NOT_A_WALL)).is_equal(WallMoves.Check.NOT_A_WALL)
+	assert_int(_check(v, CONCRETE, true, false)).is_equal(WallMoves.Check.NOT_ON_GROUND)
+	assert_int(_check(v, ArenaData.WallSurface.PADDED)).is_equal(WallMoves.Check.OK)
+
+
+func test_refuses_while_busy() -> void:
+	var v := _run_at(20.0, _top_speed)
+	_wall.start_wall_run(v, NORMAL)
+	assert_int(_check(v)).is_equal(WallMoves.Check.BUSY)
+
+
+func test_wall_run_turns_speed_along_the_wall() -> void:
+	var v := _run_at(30.0, _top_speed)
+	_wall.start_wall_run(v, NORMAL)
+	var step := _wall.wall_run_step(DT)
+	var flat := Vector3(step.x, 0, step.z)
+	assert_float(flat.length()).is_equal_approx(_top_speed, 0.001)
+	assert_float(flat.dot(NORMAL)).is_equal_approx(0.0, 0.0001)
+	assert_float(flat.z).is_greater(0.0)
+
+
+func test_wall_run_arc_peaks_and_lands_in_duration() -> void:
+	_wall.start_wall_run(_run_at(20.0, _top_speed), NORMAL)
+	var y := 0.0
+	var peak := 0.0
+	var steps := 0
+	while _wall.state == WallMoves.State.WALL_RUN and steps < 1000:
+		y += _wall.wall_run_step(DT).y * DT
+		peak = maxf(peak, y)
+		steps += 1
+	assert_float(steps * DT).is_equal_approx(_tuning.wall_run_duration_s, DT)
+	assert_float(peak).is_equal_approx(_tuning.wall_run_peak_height_m, 0.02)
+	assert_float(y).is_equal_approx(0.0, 0.02)
+	assert_int(_wall.state).is_equal(WallMoves.State.NONE)
+
+
+func test_wall_run_is_two_to_three_steps_long() -> void:
+	# GDD 05: 2 to 3 steps. Covered ground at the entry speed, in steps of a
+	# sprinting stride (about 2 m), stays in that range.
+	var meters := _top_speed * _tuning.wall_run_duration_s
+	assert_float(meters / 2.0).is_between(2.0, 3.0)
+
+
+func test_wall_jump_rises_extra_height_from_data() -> void:
+	_wall.start_wall_run(_run_at(20.0, _top_speed), NORMAL)
+	var v := _wall.wall_jump()
+	var apex := v.y * v.y / (2.0 * _gravity)
+	assert_float(apex).is_equal_approx(_tuning.standing_jump_height_m + _tuning.wall_jump_extra_height_m, 0.001)
+	assert_float(apex - _tuning.standing_jump_height_m).is_equal_approx(_tuning.wall_jump_extra_height_m, 0.001)
+	assert_int(_wall.state).is_equal(WallMoves.State.AIRBORNE)
+
+
+func test_changing_extra_height_changes_the_jump() -> void:
+	_tuning.wall_jump_extra_height_m = 2.0
+	_wall.start_wall_run(_run_at(20.0, _top_speed), NORMAL)
+	var v := _wall.wall_jump()
+	assert_float(v.y * v.y / (2.0 * _gravity)).is_equal_approx(_tuning.standing_jump_height_m + 2.0, 0.001)
+
+
+func test_wall_jump_kicks_off_at_the_angle() -> void:
+	_wall.start_wall_run(_run_at(20.0, _top_speed), NORMAL)
+	var v := _wall.wall_jump()
+	var flat := Vector3(v.x, 0, v.z)
+	assert_float(flat.length()).is_equal_approx(_top_speed, 0.001)
+	# Away from the wall, keeping the run's direction along it.
+	assert_float(-WallMoves.approach_angle_deg(flat, NORMAL)).is_equal_approx(_tuning.wall_jump_angle_deg, 0.01)
+	assert_float(flat.z).is_greater(0.0)
+
+
+func test_air_step_applies_gravity_and_landing_resets() -> void:
+	_wall.start_wall_run(_run_at(20.0, _top_speed), NORMAL)
+	var v := _wall.wall_jump()
+	var after := _wall.air_step(v, DT)
+	assert_float(after.y).is_equal_approx(v.y - _gravity * DT, 0.0001)
+	assert_float(after.x).is_equal(v.x)
+	_wall.land()
+	assert_int(_wall.state).is_equal(WallMoves.State.NONE)
+
+
+func test_fence_bounces_back_at_share_from_data() -> void:
+	var v := Vector3(6, 0, 3)  # 6 m/s into the fence, 3 m/s along it
+	assert_bool(_wall.bounces_off_fence(v, NORMAL)).is_true()
+	var out := _wall.fence_bounce(v, NORMAL)
+	assert_float(out.x).is_equal_approx(-6.0 * _tuning.fence_bounce, 0.0001)
+	assert_float(out.z).is_equal_approx(3.0, 0.0001)
+
+
+func test_slow_into_fence_just_stops() -> void:
+	var v := Vector3(_tuning.fence_min_bounce_speed_mps * 0.5, 0, 2)
+	assert_bool(_wall.bounces_off_fence(v, NORMAL)).is_false()
+	var out := _wall.fence_bounce(v, NORMAL)
+	assert_float(out.x).is_equal_approx(0.0, 0.0001)
+	assert_float(out.z).is_equal_approx(2.0, 0.0001)
+
+
+func test_moving_away_from_fence_is_unchanged() -> void:
+	var v := Vector3(-3, 0, 1)
+	assert_vector(_wall.fence_bounce(v, NORMAL)).is_equal(v)
