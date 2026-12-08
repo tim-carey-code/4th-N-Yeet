@@ -88,6 +88,8 @@ var clock: MatchClock
 var rules: MatchRules
 var tackle: Tackle
 var pass_wiring: IncomingPassWiring
+## Box score and Player of the Game stats (#170); listens only.
+var stats_feed: MatchStatsFeed
 var camera: MatchCamera
 var hud: Hud
 var picker: PlayPicker
@@ -423,6 +425,14 @@ func _build() -> void:
 		defense_drivers.append(dd)
 		coaches.append(CoachAI.new(setup.coach_ai))
 
+	stats_feed = MatchStatsFeed.new()
+	stats_feed.name = "StatsFeed"
+	stats_feed.events = events
+	stats_feed.play_is_pass = func() -> bool:
+		return offense_play != null and offense_play.category != Play.Category.RUN
+	add_child(stats_feed)
+	stats_feed.bind(ball, tackle, rosters, setup.arena)
+
 	_los_marker = Marker3D.new()
 	_los_marker.name = "LineOfScrimmage"
 	add_child(_los_marker)
@@ -523,11 +533,12 @@ func _on_phase_changed(phase: int, _previous: int, is_try: bool) -> void:
 			if picker != null:
 				picker.close()
 			if end_screen != null:
-				end_screen.show_result(rules.get_score(0), rules.get_score(1))
+				end_screen.show_result(rules.get_score(0), rules.get_score(1), "", "", stats_feed.stats)
 			finished.emit(rules.get_score(0), rules.get_score(1))
 
 
 func _tick(delta: float) -> void:
+	stats_feed.poll()
 	_phase_time += delta
 	human_tackle.advance(delta)
 	_snap_edge = _read_snap_edge()
