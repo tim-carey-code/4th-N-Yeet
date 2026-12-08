@@ -1,0 +1,68 @@
+# Yeet Meter tuning (issue #164). The GDD (03 Rules, 05 Controls, 11 HUD) says
+# what fills the meter and what the cash-in does (+10% speed, break-tackle and
+# catch ratings, one unstoppable move or a guaranteed strip) but gives no
+# numbers except the +10%. Every value marked "Guess" is the gameplay
+# programmer's starting point for the game-designer to tune; the data file is
+# data/rules/yeet_meter_tuning.tres.
+class_name YeetMeterTuning
+extends Resource
+
+## Meter size. Meters run 0 to this value (the issue says 0..100).
+@export var max_value: float = 100.0
+
+@export_group("Fill per big play (guesses)")
+## Fill, in meter points, for the team that makes the play.
+## Guess: a touchdown is the biggest swing; about four big plays fill the meter.
+@export var fill_touchdown: float = 30.0
+## Guess.
+@export var fill_wall_catch: float = 20.0
+## Guess: a move that makes the tackler whiff (juke, spin, stiff arm).
+@export var fill_move_beat_tackle: float = 12.0
+## Guess: hurdles and trucks are the riskier moves, so they pay more.
+@export var fill_hurdle_or_truck: float = 18.0
+## Guess.
+@export var fill_big_hit: float = 20.0
+## Guess.
+@export var fill_forced_fumble: float = 25.0
+## Guess.
+@export var fill_interception: float = 30.0
+## Guess. No sack mechanic exists yet (issue #180), so nothing fills this today.
+@export var fill_sack: float = 20.0
+## Style moves (hold LT + move) fill faster (GDD 05). Multiplies a move's fill.
+## Guess. No style move exists yet, so the tracker only offers the hook.
+@export var style_fill_multiplier: float = 1.5
+
+@export_group("Decay (guesses)")
+## Points a team's meter loses at the end of a play in which it gained nothing
+## (not while the meter is full or active). Guess: slow, so a drive of dull
+## plays costs a move or two, not the whole meter.
+@export var decay_per_idle_play: float = 4.0
+
+@export_group("Cash-in (GDD 03 and 05)")
+## Meter needed to cash in. 100% of max_value: "when full" (GDD 03).
+@export_range(0.0, 1.0) var activation_share: float = 1.0
+## Added to speed, break-tackle and catching while active (GDD 03: +10%).
+@export var rating_bonus: float = 0.10
+## The cash-in lasts one possession (GDD 03). It also ends after this many
+## plays, in case a possession never changes hands. Guess.
+@export var max_active_plays: int = 8
+
+## Problems with these values, one line each. Empty means valid.
+func validate() -> PackedStringArray:
+	var errors := PackedStringArray()
+	if max_value <= 0.0:
+		errors.append("max value must be positive")
+	for key: String in ["fill_touchdown", "fill_wall_catch", "fill_move_beat_tackle",
+			"fill_hurdle_or_truck", "fill_big_hit", "fill_forced_fumble", "fill_interception",
+			"fill_sack", "decay_per_idle_play"]:
+		if float(get(key)) < 0.0:
+			errors.append("%s cannot be negative" % key)
+	if style_fill_multiplier < 1.0:
+		errors.append("style fill multiplier must be at least 1")
+	if activation_share <= 0.0 or activation_share > 1.0:
+		errors.append("activation share must be above 0 and at most 1")
+	if rating_bonus < 0.0:
+		errors.append("rating bonus cannot be negative")
+	if max_active_plays <= 0:
+		errors.append("max active plays must be positive")
+	return errors

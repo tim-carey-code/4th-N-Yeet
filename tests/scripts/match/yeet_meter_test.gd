@@ -1,0 +1,207 @@
+# Tests for scripts/match/yeet_meter.gd and yeet_meter_tuning.gd (issue #164).
+extends GdUnitTestSuite
+
+const Event := YeetMeter.Event
+
+var _tuning: YeetMeterTuning
+var _meter: YeetMeter
+var _log: Array = []
+
+
+func before_test() -> void:
+	_log.clear()
+	_tuning = (load("res://data/rules/yeet_meter_tuning.tres") as YeetMeterTuning).duplicate()
+	_meter = YeetMeter.new(_tuning)
+	_meter.activated.connect(func(t: int) -> void: _log.append(["activated", t]))
+	_meter.ended.connect(func(t: int) -> void: _log.append(["ended", t]))
+
+
+func _fill(team: int) -> void:
+	_meter.add_points(team, _tuning.max_value)
+
+
+func test_the_shipped_tuning_is_valid() -> void:
+	assert_array(Array(_tuning.validate())).is_empty()
+
+
+func test_bad_tuning_is_reported() -> void:
+	_tuning.max_value = 0.0
+	_tuning.fill_big_hit = -1.0
+	_tuning.activation_share = 0.0
+	_tuning.max_active_plays = 0
+	_tuning.style_fill_multiplier = 0.5
+	_tuning.rating_bonus = -0.1
+	assert_int(_tuning.validate().size()).is_equal(6)
+
+
+func test_every_event_fills_by_its_tuned_amount() -> void:
+	var expected := {
+		Event.TOUCHDOWN: _tuning.fill_touchdown, Event.WALL_CATCH: _tuning.fill_wall_catch,
+		Event.MOVE_BEAT_TACKLE: _tuning.fill_move_beat_tackle,
+		Event.HURDLE_OR_TRUCK: _tuning.fill_hurdle_or_truck, Event.BIG_HIT: _tuning.fill_big_hit,
+		Event.FORCED_FUMBLE: _tuning.fill_forced_fumble,
+		Event.INTERCEPTION: _tuning.fill_interception, Event.SACK: _tuning.fill_sack}
+	for event: int in expected:
+		var m := YeetMeter.new(_tuning)
+		assert_float(m.add_event(0, event)).is_equal_approx(expected[event], 0.0001)
+		assert_float(m.get_value(0)).is_equal_approx(expected[event], 0.0001)
+		assert_float(m.get_value(1)).is_equal(0.0)
+
+
+func test_meters_are_per_team() -> void:
+	_meter.add_event(1, Event.TOUCHDOWN)
+	assert_float(_meter.get_value(0)).is_equal(0.0)
+	assert_float(_meter.get_fraction(1)).is_equal_approx(_tuning.fill_touchdown / _tuning.max_value, 0.0001)
+
+
+func test_a_style_move_fills_faster() -> void:
+	var plain := _meter.add_event(0, Event.HURDLE_OR_TRUCK)
+	var styled := _meter.add_event(1, Event.HURDLE_OR_TRUCK, true)
+	assert_float(styled).is_equal_approx(plain * _tuning.style_fill_multiplier, 0.0001)
+
+
+func test_the_meter_caps_at_full_and_reports_what_it_added() -> void:
+	_meter.add_points(0, 90.0)
+	assert_float(_meter.add_points(0, 50.0)).is_equal_approx(10.0, 0.0001)
+	assert_float(_meter.get_value(0)).is_equal(_tuning.max_value)
+	assert_float(_meter.add_points(0, 50.0)).is_equal(0.0)
+
+
+func test_unknown_teams_and_events_do_nothing() -> void:
+	assert_float(_meter.add_event(5, Event.TOUCHDOWN)).is_equal(0.0)
+	assert_float(_meter.add_event(-1, Event.TOUCHDOWN)).is_equal(0.0)
+	assert_float(_meter.add_event(0, 99)).is_equal(0.0)
+	assert_bool(_meter.activate(7)).is_false()
+	assert_float(_meter.get_value(9)).is_equal(0.0)
+
+
+func test_changed_fires_on_a_fill_but_not_on_a_capped_one() -> void:
+	var changes := [0]
+	_meter.changed.connect(func(_t: int) -> void: changes[0] += 1)
+	_meter.add_points(0, 100.0)
+	_meter.add_points(0, 5.0)
+	assert_int(changes[0]).is_equal(1)
+
+
+func test_only_a_full_meter_can_be_cashed_in() -> void:
+	_meter.add_points(0, 99.0)
+	assert_bool(_meter.is_ready(0)).is_false()
+	assert_bool(_meter.activate(0)).is_false()
+	_meter.add_points(0, 1.0)
+	assert_bool(_meter.is_ready(0)).is_true()
+	assert_bool(_meter.activate(0)).is_true()
+	assert_array(_log).is_equal([["activated", 0]])
+
+
+func test_cashing_in_empties_the_meter_and_cannot_be_repeated() -> void:
+	_fill(0)
+	_meter.activate(0)
+	assert_float(_meter.get_value(0)).is_equal(0.0)
+	assert_bool(_meter.is_active(0)).is_true()
+	assert_bool(_meter.is_ready(0)).is_false()
+	_fill(0)
+	assert_bool(_meter.activate(0)).is_false()
+
+
+func test_a_disabled_meter_never_fills_or_activates() -> void:
+	_meter.enabled = false
+	assert_float(_meter.add_event(0, Event.TOUCHDOWN)).is_equal(0.0)
+	_meter.enabled = true
+	_fill(0)
+	_meter.enabled = false
+	assert_bool(_meter.activate(0)).is_false()
+
+
+func test_the_boost_is_ten_percent_while_active_only() -> void:
+	assert_float(_meter.rating_scale(0)).is_equal(1.0)
+	_fill(0)
+	_meter.activate(0)
+	assert_float(_meter.rating_scale(0)).is_equal_approx(1.1, 0.0001)
+	assert_float(_meter.rating_scale(1)).is_equal(1.0)
+
+
+func test_the_unstoppable_move_and_the_strip_work_once_per_cash_in() -> void:
+	assert_bool(_meter.consume_unstoppable(0)).is_false()
+	assert_bool(_meter.consume_guaranteed_strip(0)).is_false()
+	_fill(0)
+	_meter.activate(0)
+	assert_bool(_meter.consume_unstoppable(0)).is_true()
+	assert_bool(_meter.consume_unstoppable(0)).is_false()
+	assert_bool(_meter.consume_guaranteed_strip(0)).is_true()
+	assert_bool(_meter.consume_guaranteed_strip(0)).is_false()
+	assert_bool(_meter.consume_unstoppable(1)).is_false()
+
+
+func test_the_cash_in_ends_when_possession_changes() -> void:
+	_meter.set_offense(0)
+	_fill(0)
+	_meter.activate(0)
+	_meter.set_offense(0)
+	assert_bool(_meter.is_active(0)).is_true()
+	_meter.set_offense(1)
+	assert_bool(_meter.is_active(0)).is_false()
+	assert_float(_meter.rating_scale(0)).is_equal(1.0)
+	assert_bool(_meter.consume_unstoppable(0)).is_false()
+	assert_array(_log).is_equal([["activated", 0], ["ended", 0]])
+
+
+func test_a_defense_cash_in_lasts_until_the_ball_changes_hands() -> void:
+	_meter.set_offense(1)
+	_fill(0)
+	_meter.activate(0)
+	_meter.set_offense(1)
+	assert_bool(_meter.is_active(0)).is_true()
+	_meter.set_offense(0)
+	assert_bool(_meter.is_active(0)).is_false()
+
+
+func test_the_cash_in_ends_after_the_play_cap() -> void:
+	_tuning.max_active_plays = 3
+	_meter.set_offense(0)
+	_fill(0)
+	_meter.activate(0)
+	_meter.end_play()
+	_meter.end_play()
+	assert_bool(_meter.is_active(0)).is_true()
+	_meter.end_play()
+	assert_bool(_meter.is_active(0)).is_false()
+
+
+func test_an_idle_meter_decays_each_play_but_a_gain_skips_one_decay() -> void:
+	_meter.add_points(0, 50.0)
+	_meter.end_play()
+	# The gain this play counts as activity.
+	assert_float(_meter.get_value(0)).is_equal(50.0)
+	_meter.end_play()
+	assert_float(_meter.get_value(0)).is_equal_approx(50.0 - _tuning.decay_per_idle_play, 0.0001)
+
+
+func test_decay_stops_at_zero_and_skips_full_and_active_meters() -> void:
+	_meter.add_points(0, 2.0)
+	_meter.end_play()
+	_meter.end_play()
+	assert_float(_meter.get_value(0)).is_equal(0.0)
+	_meter.end_play()
+	assert_float(_meter.get_value(0)).is_equal(0.0)
+	_fill(1)
+	_meter.end_play()
+	_meter.end_play()
+	assert_float(_meter.get_value(1)).is_equal(_tuning.max_value)
+
+
+func test_reset_empties_meters_and_ends_cash_ins() -> void:
+	_fill(0)
+	_meter.activate(0)
+	_meter.add_points(1, 40.0)
+	_meter.reset()
+	assert_float(_meter.get_value(1)).is_equal(0.0)
+	assert_bool(_meter.is_active(0)).is_false()
+	assert_bool(_meter.consume_guaranteed_strip(0)).is_false()
+	assert_array(_log).is_equal([["activated", 0], ["ended", 0]])
+
+
+func test_the_meter_works_for_any_team_count() -> void:
+	var m := YeetMeter.new(_tuning, 4)
+	m.add_event(3, Event.TOUCHDOWN)
+	assert_int(m.team_count()).is_equal(4)
+	assert_float(m.get_value(3)).is_greater(0.0)

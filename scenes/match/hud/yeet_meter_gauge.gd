@@ -1,0 +1,182 @@
+# The Yeet Meters on the match HUD (issue #164, GDD 11): one bar per team,
+# stacked in the bottom left corner so they clear the scoreboard (top) and the
+# play picker (bottom right). Each row says what the meter is doing in words as
+# well as color: charging shows the percentage, a full meter shows the button
+# to press, a cash-in shows "YEET!". Listens to Events.yeet_meter_changed;
+# every word goes through the hud translation table.
+class_name YeetMeterGauge
+extends Control
+
+const EventsBus := preload("res://scripts/autoload/events.gd")
+const TEAM_COUNT := 2
+
+@export var tuning: HudTuning = preload("res://data/ui/hud_tuning.tres")
+
+## The bus to listen on. Null means the Events autoload; tests pass their own.
+## Set it before the gauge enters the tree.
+var events: EventsBus = null
+
+var _fractions: Array[float] = [0.0, 0.0]
+var _active: Array[bool] = [false, false]
+var _box: VBoxContainer
+var _panel: PanelContainer
+var _rows: Array[Dictionary] = []
+var _connected_bus: EventsBus = null
+
+
+func _enter_tree() -> void:
+	_connected_bus = events if events != null else Events
+	_connected_bus.yeet_meter_changed.connect(_on_meter_changed)
+	_connected_bus.input_binding_changed.connect(_on_binding_changed)
+
+
+func _exit_tree() -> void:
+	if _connected_bus != null:
+		_connected_bus.yeet_meter_changed.disconnect(_on_meter_changed)
+		_connected_bus.input_binding_changed.disconnect(_on_binding_changed)
+		_connected_bus = null
+
+
+func _ready() -> void:
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_build()
+	get_viewport().size_changed.connect(_on_viewport_resized)
+	_on_viewport_resized()
+	refresh()
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_TRANSLATION_CHANGED:
+		refresh()
+
+
+## The status text of a team's row ("42%", the button to press, or "YEET!").
+func get_status(team: int) -> String:
+	return (_rows[team]["status"] as Label).text
+
+
+## The meter bar of a team's row, for tests and restyling.
+func get_bar(team: int) -> ProgressBar:
+	return _rows[team]["bar"]
+
+
+func get_panel() -> PanelContainer:
+	return _panel
+
+
+func _on_meter_changed(team: int, value: float, is_active: bool) -> void:
+	if team < 0 or team >= TEAM_COUNT:
+		return
+	_fractions[team] = clampf(value, 0.0, 1.0)
+	_active[team] = is_active
+	refresh()
+
+
+func _on_binding_changed(_action: StringName) -> void:
+	refresh()
+
+
+## Writes the meters into the rows.
+func refresh() -> void:
+	if _rows.is_empty():
+		return
+	for team in TEAM_COUNT:
+		var row: Dictionary = _rows[team]
+		var fill := _fractions[team]
+		var full := not _active[team] and fill >= 1.0
+		(row["name"] as Label).text = tr(&"HUD_YEET_FMT").format({"team": tr(&"HUD_HOME" if team == 0 else &"HUD_AWAY")})
+		var bar := row["bar"] as ProgressBar
+		bar.value = fill * 100.0
+		var status := "%d%%" % roundi(fill * 100.0)
+		var color := tuning.yeet_charge_color
+		if _active[team]:
+			status = tr(&"HUD_YEET_ACTIVE")
+			color = tuning.yeet_active_color
+		elif full:
+			status = tr(&"HUD_YEET_READY_FMT").format({"button": _button_label()})
+			color = tuning.yeet_ready_color
+		(row["status"] as Label).text = status
+		(bar.get_theme_stylebox(&"fill") as StyleBoxFlat).bg_color = color
+
+
+func _button_label() -> String:
+	var service := get_node_or_null(^"/root/InputService")
+	if service != null and service.has_method(&"get_prompt_label"):
+		var label: String = service.get_prompt_label(&"yeet")
+		if label != "":
+			return label
+	return "Y"
+
+
+func _build() -> void:
+	_panel = PanelContainer.new()
+	_panel.name = &"Panel"
+	_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var box_style := StyleBoxFlat.new()
+	box_style.bg_color = tuning.panel_color
+	_panel.add_theme_stylebox_override(&"panel", box_style)
+	add_child(_panel)
+	_box = VBoxContainer.new()
+	_box.name = &"Rows"
+	_panel.add_child(_box)
+	for team in TEAM_COUNT:
+		var row := HBoxContainer.new()
+		row.name = "Team%d" % team
+		_box.add_child(row)
+		var name_label := _label(&"Name")
+		var bar := ProgressBar.new()
+		bar.name = &"Bar"
+		bar.show_percentage = false
+		bar.min_value = 0.0
+		bar.max_value = 100.0
+		bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		var back := StyleBoxFlat.new()
+		back.bg_color = Color(0, 0, 0, 0.6)
+		bar.add_theme_stylebox_override(&"background", back)
+		bar.add_theme_stylebox_override(&"fill", StyleBoxFlat.new())
+		var status := _label(&"Status")
+		row.add_child(name_label)
+		row.add_child(bar)
+		row.add_child(status)
+		_rows.append({"name": name_label, "bar": bar, "status": status})
+
+
+func _label(label_name: StringName) -> Label:
+	var l := Label.new()
+	l.name = String(label_name)
+	l.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED  # translated in refresh()
+	l.add_theme_color_override(&"font_color", tuning.text_color)
+	l.add_theme_color_override(&"font_outline_color", tuning.outline_color)
+	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	return l
+
+
+func _on_viewport_resized() -> void:
+	apply_sizes(get_viewport_rect().size.y)
+
+
+## Sizes everything for a window this many pixels high (720 p is 1:1).
+func apply_sizes(screen_height: float) -> void:
+	var k := screen_height / HudTuning.REFERENCE_HEIGHT_PX
+	var margin := screen_height * tuning.margin_frac
+	var box_style := _panel.get_theme_stylebox(&"panel") as StyleBoxFlat
+	box_style.set_corner_radius_all(roundi(tuning.panel_corner_px * k))
+	box_style.content_margin_left = tuning.panel_padding_px.x * k * 0.5
+	box_style.content_margin_right = tuning.panel_padding_px.x * k * 0.5
+	box_style.content_margin_top = tuning.panel_padding_px.y * k * 0.5
+	box_style.content_margin_bottom = tuning.panel_padding_px.y * k * 0.5
+	_box.add_theme_constant_override(&"separation", roundi(4.0 * k))
+	for row: Dictionary in _rows:
+		for key: String in ["name", "status"]:
+			var l := row[key] as Label
+			l.add_theme_font_size_override(&"font_size", maxi(1, roundi(tuning.yeet_font_size * k)))
+			l.add_theme_constant_override(&"outline_size", roundi(tuning.text_outline_px * k))
+		(row["name"] as Label).custom_minimum_size.x = 90.0 * k
+		(row["status"] as Label).custom_minimum_size.x = 110.0 * k
+		(row["bar"] as ProgressBar).custom_minimum_size = Vector2(tuning.yeet_bar_size_px) * k
+	_panel.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT, Control.PRESET_MODE_MINSIZE)
+	_panel.offset_left = margin
+	_panel.offset_bottom = -screen_height * tuning.yeet_bottom_margin_frac
+	_panel.grow_vertical = Control.GROW_DIRECTION_BEGIN

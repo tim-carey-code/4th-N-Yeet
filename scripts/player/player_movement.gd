@@ -10,6 +10,9 @@ var tuning: MovementTuning
 var velocity := Vector3.ZERO
 ## Turbo bar, 0.0 (empty) to 1.0 (full).
 var turbo := 1.0
+## Multiplies top speed (and turbo speed): 1.0 normally, 1.1 during a Yeet
+## Meter cash-in (issue #164).
+var speed_scale := 1.0
 
 var _turbo_active := false
 
@@ -26,7 +29,7 @@ func step(direction: Vector3, turbo_held: bool, delta: float) -> Vector3:
 	direction = direction.limit_length(1.0)
 	var amount := direction.length()
 	_turbo_active = turbo_held and turbo > 0.0 and amount > 0.0
-	var target_speed := tuning.top_speed_mps * amount
+	var target_speed := tuning.top_speed_mps * speed_scale * amount
 	if _turbo_active:
 		target_speed *= tuning.turbo_multiplier
 	var accel := tuning.acceleration() * delta

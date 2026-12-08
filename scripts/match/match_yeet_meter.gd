@@ -1,0 +1,174 @@
+class_name MatchYeetMeter
+extends Node
+## Wires the Yeet Meter (issue #164, GDD 03 and 05) into a match: it feeds the
+## YeetMeter from the match's big plays, cashes in, applies the boost and
+## announces the meter on Events (yeet_meter_changed, _activated, _ended).
+##
+## Fills: touchdowns (Events.match_scored), wall catches and interceptions (the
+## Ball), big hits, forced fumbles and moves that beat a tackler (the Tackle),
+## each credited to the team that made the play. Sacks have no mechanic yet
+## (issue #180): call add_sack(team) when pass rush exists.
+##
+## Cashing in: the human presses the yeet button (the `yeet` action of their
+## slot) while the offense is lined up or the play is live; CPU teams cash in
+## on their own when they line up with a full meter. The boost (speed and
+## catching here, break-tackle, one unstoppable tackle and one guaranteed strip
+## in Tackle) lasts one possession.
+##
+## It only adds to play while a cash-in is on; with the meter empty nothing in
+## the match changes, so headless AI sims run as before.
+
+const EventsBus := preload("res://scripts/autoload/events.gd")
+const Phase := MatchStateMachine.Phase
+
+## The bus to use. Null means the Events autoload; tests pass their own.
+var events: EventsBus = null
+var tuning: YeetMeterTuning = preload("res://data/rules/yeet_meter_tuning.tres")
+## The team a human plays, or -1 for none. Humans cash in by button, CPUs by themselves.
+var human_team := -1
+## The InputService slot of that human.
+var human_slot := 0
+
+var meter: YeetMeter
+var _rosters: Array = []
+var _phase: int = Phase.NONE
+var _connected_bus: EventsBus = null
+
+
+func _ready() -> void:
+	for e in tuning.validate():
+		push_error("yeet_meter_tuning: %s" % e)
+	if meter == null:
+		meter = YeetMeter.new(tuning)
+	meter.changed.connect(_on_meter_changed)
+	meter.activated.connect(_on_activated)
+	meter.ended.connect(_on_ended)
+	_connected_bus = _bus()
+	_connected_bus.match_scored.connect(_on_scored)
+	_connected_bus.match_phase_changed.connect(_on_phase_changed)
+	_connected_bus.match_downs_changed.connect(_on_downs_changed)
+
+
+func _exit_tree() -> void:
+	if _connected_bus != null:
+		_connected_bus.match_scored.disconnect(_on_scored)
+		_connected_bus.match_phase_changed.disconnect(_on_phase_changed)
+		_connected_bus.match_downs_changed.disconnect(_on_downs_changed)
+		_connected_bus = null
+
+
+func _physics_process(_delta: float) -> void:
+	if human_team < 0 or (_phase != Phase.PRE_SNAP and _phase != Phase.LIVE):
+		return
+	var action := InputService.action_name(human_slot, &"yeet")
+	if InputMap.has_action(action) and Input.is_action_just_pressed(action):
+		meter.activate(human_team)
+
+
+## Each team's bodies, indexed by team, so the boost reaches their speed and hands.
+func bind_rosters(rosters: Array) -> void:
+	_rosters = rosters
+
+
+func bind_ball(ball: Ball) -> void:
+	ball.wall_caught.connect(func(catcher: BallCatcher) -> void:
+		meter.add_event(catcher.team, YeetMeter.Event.WALL_CATCH))
+	ball.intercepted.connect(func(catcher: BallCatcher) -> void:
+		meter.add_event(catcher.team, YeetMeter.Event.INTERCEPTION))
+
+
+func bind_tackle(tackle: Tackle) -> void:
+	tackle.yeet = meter
+	tackle.team_of = team_of
+	tackle.carrier_down.connect(func(carrier: Node3D, outcome: int) -> void:
+		if outcome == Tackle.Outcome.BIG_HIT:
+			var team := team_of(carrier)
+			if team >= 0:
+				meter.add_event(1 - team, YeetMeter.Event.BIG_HIT))
+	tackle.forced_fumble.connect(func(_carrier: Node3D, tackler: Node3D, _v: Vector3) -> void:
+		meter.add_event(team_of(tackler), YeetMeter.Event.FORCED_FUMBLE))
+	tackle.move_beat_tackle.connect(func(carrier: Node3D, _tackler: Node3D, move: int) -> void:
+		var event := _event_for_move(move)
+		if event >= 0:
+			meter.add_event(team_of(carrier), event))
+
+
+## A pass rusher took the QB down. No sack exists yet (issue #180).
+func add_sack(team: int) -> void:
+	meter.add_event(team, YeetMeter.Event.SACK)
+
+
+## The team of a player body (its BallCatcher's team), or -1.
+static func team_of(node: Variant) -> int:
+	if typeof(node) != TYPE_OBJECT or not is_instance_valid(node) or not (node is Node):
+		return -1
+	var catcher: BallCatcher = null
+	if node is BallCatcher:
+		catcher = node
+	else:
+		for child in (node as Node).get_children():
+			if child is BallCatcher:
+				catcher = child
+				break
+	return catcher.team if catcher != null else -1
+
+
+static func _event_for_move(move: int) -> int:
+	match move:
+		CarrierMoves.State.HURDLE, CarrierMoves.State.TRUCK:
+			return YeetMeter.Event.HURDLE_OR_TRUCK
+		CarrierMoves.State.JUKE, CarrierMoves.State.SPIN, CarrierMoves.State.STIFF_ARM:
+			return YeetMeter.Event.MOVE_BEAT_TACKLE
+	return -1
+
+
+func _on_scored(team: int, kind: int, _points: int, _score_0: int, _score_1: int) -> void:
+	if kind == MatchScore.Kind.TOUCHDOWN:
+		meter.add_event(team, YeetMeter.Event.TOUCHDOWN)
+
+
+func _on_downs_changed(offense: int, _down: int, _spot_yd: float, _line_to_gain_yd: float) -> void:
+	meter.set_offense(offense)
+
+
+func _on_phase_changed(phase: int, previous: int, _is_try: bool) -> void:
+	_phase = phase
+	if phase == Phase.PLAY_CALL and previous != Phase.NONE:
+		meter.end_play()
+	elif phase == Phase.PRE_SNAP:
+		for team in meter.team_count():
+			if team != human_team:
+				meter.activate(team)
+
+
+func _on_meter_changed(team: int) -> void:
+	_bus().yeet_meter_changed.emit(team, meter.get_fraction(team), meter.is_active(team))
+
+
+func _on_activated(team: int) -> void:
+	_apply_boost(team)
+	_bus().yeet_meter_activated.emit(team)
+
+
+func _on_ended(team: int) -> void:
+	_apply_boost(team)
+	_bus().yeet_meter_ended.emit(team)
+
+
+## Puts the team's current rating scale on its bodies' speed and hands.
+func _apply_boost(team: int) -> void:
+	if team < 0 or team >= _rosters.size():
+		return
+	var scale := meter.rating_scale(team)
+	for body: Variant in _rosters[team]:
+		var player := body as PlayerController
+		if player == null:
+			continue
+		player.movement.speed_scale = scale
+		var catcher := player.get_catcher()
+		if catcher != null:
+			catcher.rating_scale = scale
+
+
+func _bus() -> EventsBus:
+	return events if events != null else Events

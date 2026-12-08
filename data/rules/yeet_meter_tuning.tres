@@ -1,0 +1,20 @@
+[gd_resource type="Resource" script_class="YeetMeterTuning" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/match/yeet_meter_tuning.gd" id="1_yeet"]
+
+[resource]
+script = ExtResource("1_yeet")
+max_value = 100.0
+fill_touchdown = 30.0
+fill_wall_catch = 20.0
+fill_move_beat_tackle = 12.0
+fill_hurdle_or_truck = 18.0
+fill_big_hit = 20.0
+fill_forced_fumble = 25.0
+fill_interception = 30.0
+fill_sack = 20.0
+style_fill_multiplier = 1.5
+decay_per_idle_play = 4.0
+activation_share = 1.0
+rating_bonus = 0.1
+max_active_plays = 8

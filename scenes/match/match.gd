@@ -87,6 +87,8 @@ var state_machine: MatchStateMachine
 var clock: MatchClock
 var rules: MatchRules
 var tackle: Tackle
+## The Yeet Meter (#164).
+var yeet_meter: MatchYeetMeter
 var pass_wiring: IncomingPassWiring
 var camera: MatchCamera
 var hud: Hud
@@ -378,6 +380,15 @@ func _build() -> void:
 	pass_wiring.ball = ball
 	add_child(pass_wiring)
 
+	yeet_meter = MatchYeetMeter.new()
+	yeet_meter.name = "YeetMeter"
+	yeet_meter.events = events
+	yeet_meter.human_team = human_team
+	yeet_meter.human_slot = human_slot
+	add_child(yeet_meter)
+	yeet_meter.bind_ball(ball)
+	yeet_meter.bind_tackle(tackle)
+
 	# Sound effects (#131) and announcer callouts (#167): listen only, never
 	# change play. Tests leave them out.
 	if with_hud:
@@ -422,6 +433,8 @@ func _build() -> void:
 		add_child(dd)
 		defense_drivers.append(dd)
 		coaches.append(CoachAI.new(setup.coach_ai))
+
+	yeet_meter.bind_rosters(rosters)
 
 	_los_marker = Marker3D.new()
 	_los_marker.name = "LineOfScrimmage"

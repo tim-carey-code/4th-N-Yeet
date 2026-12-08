@@ -40,6 +40,13 @@ var rng := RandomNumberGenerator.new()
 ## Separate RNG for fumble and strip rolls, so adding them did not shift the
 ## tackle contests of seeded games.
 var fumble_rng := RandomNumberGenerator.new()
+## The Yeet Meter (issue #164), set by the match. While a team's cash-in is on
+## its carriers break tackles 10% better and shrug off one tackle, and its
+## first strip works. Null leaves every contest as it was.
+var yeet: YeetMeter = null
+## Callable(node: Node3D) -> int: the team of a player body, or -1. The match
+## sets it with the Yeet Meter.
+var team_of: Callable = Callable()
 
 var _live := false
 var _down_this_play := false
@@ -146,7 +153,11 @@ func attempt_tackle(carrier_node: Node3D, carrier: TackleParticipant,
 	if not _live or _down_this_play or tuning == null:
 		return Outcome.NONE
 	var outcome := Outcome.BROKEN_TACKLE
-	if not _evaded_by_move(carrier_node, tackler_node, attempt, carrier, tackler):
+	var carrier_team := _team_of(carrier_node)
+	if yeet != null and carrier != null:
+		carrier.break_tackle = minf(carrier.break_tackle * yeet.rating_scale(carrier_team), 100.0)
+	var unstoppable := yeet != null and yeet.consume_unstoppable(carrier_team)
+	if not unstoppable and not _evaded_by_move(carrier_node, tackler_node, attempt, carrier, tackler):
 		outcome = resolve_contest(carrier, tackler, tuning, rng, attempt)
 	if is_down_outcome(outcome) and outcome != Outcome.WALL_PIN \
 			and fumble_rng.randf() < fumble_chance(outcome, attempt, tuning):
@@ -182,12 +193,19 @@ func attempt_strip(carrier_node: Node3D, carrier: TackleParticipant,
 	if not _live or _down_this_play or tuning == null:
 		return Outcome.NONE
 	var outcome := Outcome.BROKEN_TACKLE
-	if fumble_rng.randf() < strip_chance(carrier, tackler, tuning):
+	var guaranteed := yeet != null and yeet.consume_guaranteed_strip(_team_of(tackler_node))
+	if guaranteed or fumble_rng.randf() < strip_chance(carrier, tackler, tuning):
 		outcome = Outcome.FUMBLE
 	tackle_resolved.emit(carrier_node, tackler_node, outcome)
 	if outcome == Outcome.FUMBLE:
 		_emit_forced_fumble(carrier_node, tackler_node)
 	return outcome
+
+
+func _team_of(node: Variant) -> int:
+	if not team_of.is_valid() or typeof(node) != TYPE_OBJECT or not is_instance_valid(node):
+		return -1
+	return int(team_of.call(node))
 
 
 func _emit_forced_fumble(carrier_node: Node3D, tackler_node: Node3D) -> void:
