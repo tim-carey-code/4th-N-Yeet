@@ -1,0 +1,274 @@
+# Blockout field built entirely from an ArenaData resource
+# (docs/gdd/04-field-walls-and-physics.md). Swap the arena and call build() to
+# resize everything; nothing here assumes 7v7.
+#
+# Axes: origin at the center of the field, +Z runs downfield from the home goal
+# line to the away goal line, X runs across, y = 0 is the turf. 1 unit = 1 meter.
+# Godot is right-handed, so facing downfield (+Z) the home team's left sideline
+# is at +X and its right sideline at -X.
+#
+# Walls are split into a middle segment and a corner segment at each end. Corner
+# segments are corner_no_wall_moves_m long (measured from the inside corner),
+# carry the metadata "wall_moves_allowed" = false and are in the group
+# "no_wall_moves". Wall surface type is read from the physics layer; use
+# surface_of() and allows_wall_moves() rather than checking layers by hand.
+class_name Field
+extends Node3D
+
+## Physics layer numbers, mirroring [layer_names] in project.godot.
+const LAYER_GROUND := 1
+const LAYER_WALL_CONCRETE := 2
+const LAYER_WALL_PADDED := 3
+const LAYER_WALL_CHAINLINK := 4
+const LAYER_PLAYER := 5
+const LAYER_BALL := 6
+
+## Layer for each ArenaData.WallSurface, in enum order.
+const SURFACE_LAYERS: Array[int] = [LAYER_WALL_CONCRETE, LAYER_WALL_PADDED, LAYER_WALL_CHAINLINK]
+## Collision mask with every wall layer, for wall raycasts and shape queries.
+const WALL_COLLISION_MASK := (1 << (LAYER_WALL_CONCRETE - 1)) | (1 << (LAYER_WALL_PADDED - 1)) | (1 << (LAYER_WALL_CHAINLINK - 1))
+## surface_of() result for anything that isn't a wall.
+const NOT_A_WALL := -1
+const NO_WALL_MOVES_GROUP := &"no_wall_moves"
+const WALL_MOVES_META := &"wall_moves_allowed"
+
+# Blockout look only, not gameplay tuning.
+const WALL_THICKNESS_M := 0.3
+const GROUND_DEPTH_M := 1.0
+const LINE_WIDTH_M := 0.3
+const LINE_LIFT_M := 0.01
+const TURF_COLOR := Color(0.18, 0.42, 0.2)
+const END_ZONE_COLOR := Color(0.12, 0.3, 0.5)
+const APRON_COLOR := Color(0.3, 0.3, 0.3)
+const CHALK_COLOR := Color(0.95, 0.95, 0.95)
+const FIRST_DOWN_COLOR := Color(1.0, 0.85, 0.1)
+const SURFACE_COLORS: Array[Color] = [Color(0.55, 0.52, 0.5), Color(0.75, 0.2, 0.2), Color(0.6, 0.65, 0.7)]
+
+const DEFAULT_ARENA := preload("res://data/arenas/capsule_7v7.tres")
+
+@export var arena: ArenaData = DEFAULT_ARENA
+
+var _built: Node3D
+
+
+func _ready() -> void:
+	build()
+
+
+## (Re)builds the field from `arena`. Returns false and builds nothing if the
+## arena data is missing or invalid.
+func build() -> bool:
+	if _built != null:
+		# Detach now so the old walls stop colliding; free at the end of the frame
+		# in case a collision from this frame still points at them.
+		remove_child(_built)
+		_built.queue_free()
+		_built = null
+	if arena == null:
+		push_error("Field: no arena data")
+		return false
+	var errors := arena.validate()
+	if not errors.is_empty():
+		for e in errors:
+			push_error("Field: invalid arena: %s" % e)
+		return false
+	_built = Node3D.new()
+	_built.name = "Built"
+	add_child(_built)
+	_build_ground()
+	_build_lines()
+	_build_walls()
+	return true
+
+
+## Z of a point `yards` downfield from the home goal line.
+func z_for_yards(yards: float) -> float:
+	return -arena.field_length_m() / 2.0 + ArenaData.yd_to_m(yards)
+
+
+## Every first-down line painted on the field, in yards from the home goal line:
+## each fixed line in the arena data plus its mirror, since each team attacks the
+## other way. Sorted, no duplicates. Empty for arenas without fixed lines, whose
+## line to gain moves with the line of scrimmage (docs/decisions/0011).
+func painted_first_down_yards() -> PackedFloat32Array:
+	var out: Array[float] = []
+	for yards: float in arena.first_down_lines_yd:
+		for y: float in [yards, arena.field_length_yd - yards]:
+			if not out.any(func(v: float) -> bool: return absf(v - y) < 0.001):
+				out.append(y)
+	out.sort()
+	return PackedFloat32Array(out)
+
+
+## White yard lines, in yards from the home goal line: every multiple of the
+## arena's spacing strictly between the goal lines, minus any yard that already
+## has a first-down line painted on it.
+func yard_marker_yards() -> PackedFloat32Array:
+	var out := PackedFloat32Array()
+	var firsts := painted_first_down_yards()
+	var spacing := arena.yard_marker_spacing_yd
+	var yards := spacing
+	while yards < arena.field_length_yd - 0.001:
+		var taken := false
+		for f: float in firsts:
+			if absf(f - yards) < 0.001:
+				taken = true
+				break
+		if not taken:
+			out.append(yards)
+		yards += spacing
+	return out
+
+
+## The wall surface (an ArenaData.WallSurface) of a collider, read from its
+## physics layer, or NOT_A_WALL.
+static func surface_of(collider: Variant) -> int:
+	# Variant, not Object: a freed collider (say, from a collision reported this
+	# frame on a field that was just rebuilt) must not error at the call.
+	if typeof(collider) != TYPE_OBJECT or not is_instance_valid(collider):
+		return NOT_A_WALL
+	var body := collider as CollisionObject3D
+	if body == null:
+		return NOT_A_WALL
+	for surface in SURFACE_LAYERS.size():
+		if body.get_collision_layer_value(SURFACE_LAYERS[surface]):
+			return surface
+	return NOT_A_WALL
+
+
+## True if wall run / jump / catch / throw are allowed on this collider: a wall
+## that isn't chain-link and isn't inside a corner zone.
+static func allows_wall_moves(collider: Variant) -> bool:
+	var surface := surface_of(collider)
+	if surface == NOT_A_WALL or surface == ArenaData.WallSurface.CHAINLINK:
+		return false
+	return bool((collider as Node).get_meta(WALL_MOVES_META, true))
+
+
+func _build_ground() -> void:
+	var w := arena.total_width_m()
+	var l := arena.total_length_m()
+	var body := StaticBody3D.new()
+	body.name = "Ground"
+	body.collision_layer = 0
+	body.collision_mask = 0
+	body.set_collision_layer_value(LAYER_GROUND, true)
+	var shape := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = Vector3(w, GROUND_DEPTH_M, l)
+	shape.shape = box
+	shape.position.y = -GROUND_DEPTH_M / 2.0
+	body.add_child(shape)
+	_built.add_child(body)
+	# Paint: apron under everything, turf between the sidelines, end zones on top.
+	var field_w := arena.field_width_m()
+	var ez := ArenaData.yd_to_m(arena.end_zone_depth_yd)
+	var half_field := arena.field_length_m() / 2.0
+	_plane(body, "Apron", Vector2(w, l), Vector3.ZERO, APRON_COLOR)
+	_plane(body, "Turf", Vector2(field_w, l), Vector3(0, 0.002, 0), TURF_COLOR)
+	_plane(body, "HomeEndZone", Vector2(field_w, ez), Vector3(0, 0.004, -half_field - ez / 2.0), END_ZONE_COLOR)
+	_plane(body, "AwayEndZone", Vector2(field_w, ez), Vector3(0, 0.004, half_field + ez / 2.0), END_ZONE_COLOR)
+
+
+func _build_lines() -> void:
+	var lines := Node3D.new()
+	lines.name = "Lines"
+	_built.add_child(lines)
+	var field_w := arena.field_width_m()
+	var half_field := arena.field_length_m() / 2.0
+	var l := arena.total_length_m()
+	for z: float in [-half_field, half_field]:
+		_plane(lines, "GoalLine_%+.1f" % z, Vector2(field_w, LINE_WIDTH_M), Vector3(0, LINE_LIFT_M, z), CHALK_COLOR)
+	for x: float in [-field_w / 2.0, field_w / 2.0]:
+		_plane(lines, "Sideline_%+.1f" % x, Vector2(LINE_WIDTH_M, l), Vector3(x, LINE_LIFT_M, 0), CHALK_COLOR)
+	for yards: float in yard_marker_yards():
+		var marker := _plane(lines, "YardLine_%dyd" % roundi(yards), Vector2(field_w, LINE_WIDTH_M / 2.0),
+			Vector3(0, LINE_LIFT_M, z_for_yards(yards)), CHALK_COLOR)
+		marker.add_to_group(&"yard_markers")
+		marker.set_meta(&"yards_from_home_goal", yards)
+	for yards: float in painted_first_down_yards():
+		var line := _plane(lines, "FirstDown_%dyd" % roundi(yards), Vector2(field_w, LINE_WIDTH_M * 2.0),
+			Vector3(0, LINE_LIFT_M * 2.0, z_for_yards(yards)), FIRST_DOWN_COLOR)
+		line.add_to_group(&"first_down_lines")
+		line.set_meta(&"yards_from_home_goal", yards)
+
+
+func _build_walls() -> void:
+	var walls := Node3D.new()
+	walls.name = "Walls"
+	_built.add_child(walls)
+	var w := arena.total_width_m()
+	var l := arena.total_length_m()
+	var t := WALL_THICKNESS_M
+	var h := arena.wall_height_m
+	var c := arena.corner_no_wall_moves_m
+	# End walls run along X and also cover the corners' thickness; sidelines run
+	# along Z between them. Inner faces sit on the edge of the play area.
+	_wall(walls, "HomeEnd", ArenaData.Wall.HOME_END, Vector3(0, h / 2.0, -l / 2.0 - t / 2.0), Vector3.RIGHT, w, t, c, h)
+	_wall(walls, "AwayEnd", ArenaData.Wall.AWAY_END, Vector3(0, h / 2.0, l / 2.0 + t / 2.0), Vector3.RIGHT, w, t, c, h)
+	_wall(walls, "LeftSide", ArenaData.Wall.LEFT_SIDE, Vector3(w / 2.0 + t / 2.0, h / 2.0, 0), Vector3.BACK, l, 0.0, c, h)
+	_wall(walls, "RightSide", ArenaData.Wall.RIGHT_SIDE, Vector3(-w / 2.0 - t / 2.0, h / 2.0, 0), Vector3.BACK, l, 0.0, c, h)
+
+
+## One wall as three segments along `along` (a unit X or Z axis): corner, middle,
+## corner. `inner_len` is the inside length; `overlap` extends the corner
+## segments outward to close the corners.
+func _wall(parent: Node3D, wall_name: String, wall: int, center: Vector3, along: Vector3,
+		inner_len: float, overlap: float, corner: float, height: float) -> void:
+	var surface := arena.wall_surfaces[wall]
+	var group := Node3D.new()
+	group.name = wall_name
+	group.set_meta(&"surface", surface)
+	parent.add_child(group)
+	var mid_len := inner_len - 2.0 * corner
+	var corner_len := corner + overlap
+	var corner_offset := inner_len / 2.0 - corner + corner_len / 2.0
+	_segment(group, "Middle", surface, center, along, mid_len, height, true)
+	_segment(group, "CornerA", surface, center - along * corner_offset, along, corner_len, height, false)
+	_segment(group, "CornerB", surface, center + along * corner_offset, along, corner_len, height, false)
+
+
+func _segment(parent: Node3D, seg_name: String, surface: int, center: Vector3, along: Vector3,
+		length: float, height: float, moves_allowed: bool) -> void:
+	var body := StaticBody3D.new()
+	body.name = seg_name
+	body.position = center
+	body.collision_layer = 0
+	body.collision_mask = 0
+	body.set_collision_layer_value(SURFACE_LAYERS[surface], true)
+	body.set_meta(WALL_MOVES_META, moves_allowed)
+	if not moves_allowed:
+		body.add_to_group(NO_WALL_MOVES_GROUP)
+	var size := Vector3(WALL_THICKNESS_M, height, WALL_THICKNESS_M) + along.abs() * (length - WALL_THICKNESS_M)
+	var shape := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = size
+	shape.shape = box
+	body.add_child(shape)
+	var mesh := MeshInstance3D.new()
+	var bm := BoxMesh.new()
+	bm.size = size
+	mesh.mesh = bm
+	mesh.material_override = _material(SURFACE_COLORS[surface], false)
+	body.add_child(mesh)
+	parent.add_child(body)
+
+
+func _plane(parent: Node3D, plane_name: String, size: Vector2, pos: Vector3, color: Color) -> MeshInstance3D:
+	var mesh := MeshInstance3D.new()
+	mesh.name = plane_name
+	var pm := PlaneMesh.new()
+	pm.size = size
+	mesh.mesh = pm
+	mesh.position = pos
+	mesh.material_override = _material(color, true)
+	parent.add_child(mesh)
+	return mesh
+
+
+func _material(color: Color, unshaded: bool) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.albedo_color = color
+	if unshaded:
+		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	return m
