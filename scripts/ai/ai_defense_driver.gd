@@ -244,14 +244,26 @@ func _watch(p_ball: Ball) -> void:
 	if _watched_ball != null and is_instance_valid(_watched_ball) \
 			and _watched_ball.thrown.is_connected(_on_thrown):
 		_watched_ball.thrown.disconnect(_on_thrown)
+		_watched_ball.pump_faked.disconnect(_on_pump_faked)
 	ball = p_ball
 	_watched_ball = p_ball
 	if p_ball != null:
 		p_ball.thrown.connect(_on_thrown)
+		p_ball.pump_faked.connect(_on_pump_faked)
 
 
 func _on_thrown(receiver: BallCatcher, _is_lob: bool) -> void:
 	_target_role = _offense_role_of(receiver)
+
+
+## The QB faked (#113): the defenders near that receiver may bite.
+func _on_pump_faked(receiver: BallCatcher) -> void:
+	if not active or coordinator == null or not _live:
+		return
+	var role := _offense_role_of(receiver)
+	if role == &"" or not view.positions.has(role):
+		return
+	coordinator.pump_fake(view.positions[role])
 
 
 func _on_phase_changed(phase: int, _previous: int, _is_try: bool) -> void:

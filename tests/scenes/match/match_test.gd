@@ -36,12 +36,13 @@ func after_test() -> void:
 	_bus.free()
 
 
-func _make(quarter_s := 20.0, seed_value := 1) -> Match:
+func _make(quarter_s := 20.0, seed_value := 1, human_team := -1, with_hud := false) -> Match:
 	_match = MATCH_SCENE.instantiate() as Match
 	_match.events = _bus
 	_match.auto_run = false
 	_match.auto_start = false
-	_match.with_hud = false
+	_match.with_hud = with_hud
+	_match.human_team = human_team
 	_match.quarter_length_override_sec = quarter_s
 	_match.seed_value = seed_value
 	add_child(_match)
@@ -270,3 +271,261 @@ func test_a_pass_in_the_air_when_the_play_runs_too_long_is_incomplete_at_the_lin
 	assert_int(_spots.size()).is_equal(1)
 	assert_float(_spots[0][0]).is_equal_approx(los, 0.001)
 	assert_bool(_spots[0][1]).is_false()
+
+
+# --- Human control (#28) ---
+
+## Steps until the PRE_SNAP beat is over, then presses the human's snap button.
+func _press_snap(action := &"snap") -> void:
+	_run(300, func() -> bool: return _match.get_phase() == Phase.PRE_SNAP)
+	_run(300, func() -> bool: return _match._phase_time >= _match.setup.pre_snap_s)
+	Input.action_press(action)
+	_match.step(STEP)
+	Input.action_release(action)
+	_match.step(STEP)
+
+
+func _humans(team: int) -> Array:
+	return (_match.rosters[team] as Array).filter(func(b: PlayerController) -> bool: return b.human_controlled)
+
+
+func test_the_human_picks_the_play_and_plays_the_qb_on_offense() -> void:
+	await _make(60.0, 1, 0, true)
+	assert_object(_match.picker).is_not_null()
+	_match.start()
+	assert_bool(_run(5, func() -> bool: return _match.picker.visible)).is_true()
+	# Nothing moves on its own while the human picks.
+	for i in 30:
+		_match.step(STEP)
+	assert_int(_match.get_phase()).is_equal(Phase.PLAY_CALL)
+	assert_array(_humans(0)).is_empty()
+	var picked := _match.picker.select_index(2)
+	assert_object(picked).is_not_null()
+	assert_object(_match.offense_play).is_same(picked)
+	assert_int(_match.offense_team).is_equal(0)
+	_press_snap()
+	assert_bool(_run(120, _phase_is(Phase.LIVE))).is_true()
+	_match.step(STEP)
+	var humans := _humans(0)
+	assert_int(humans.size()).is_equal(1)
+	# The QB (or, on a handoff, the carrier) holds the ball.
+	assert_bool(_match.ball.holder == humans[0] or _match.ball.holder.get_parent() == humans[0]).is_true()
+	assert_array(_humans(1)).is_empty()
+	assert_bool(_match.ball.human_team == 0).is_true()
+
+
+func test_a_human_on_defense_plays_one_defender_and_picks_a_defense() -> void:
+	await _make(60.0, 1, 1, true)
+	_match.start()
+	_run(5, func() -> bool: return _match.picker.visible)
+	var picked := _match.picker.select_index(1)
+	assert_object(_match.defense_play).is_same(picked)
+	assert_bool(_match.defense_play.is_offense()).is_false()
+	assert_bool(_run(120, _phase_is(Phase.LIVE))).is_true()
+	_match.step(STEP)
+	assert_int(_humans(1).size()).is_equal(1)
+	assert_array(_humans(0)).is_empty()
+	# He is the AI's no more: the driver leaves him alone and the rest move.
+	for i in 60:
+		_match.step(STEP)
+	var others_moved := (_match.rosters[1] as Array).any(func(b: PlayerController) -> bool:
+		return not b.human_controlled and b.move_command != Vector3.ZERO)
+	assert_bool(others_moved).is_true()
+
+
+func test_a_whole_game_with_a_human_playing_through_the_picker() -> void:
+	await _make(20.0, 3, 0, true)
+	_match.start()
+	var done := []
+	_match.finished.connect(func(a: int, b: int) -> void: done.append([a, b]))
+	for i in 60 * 60 * 20:
+		if _match.get_phase() == Phase.GAME_END:
+			break
+		if _match.picker.visible:
+			_match.picker.select_coach_pick()
+		if _match.get_phase() == Phase.PRE_SNAP and _match.offense_team == 0 \
+				and _match._phase_time >= _match.setup.pre_snap_s:
+			Input.action_press(&"snap")
+		_match.step(STEP)
+		Input.action_release(&"snap")
+	assert_int(done.size()).is_equal(1)
+	assert_int(_match.plays_run).is_greater(8)
+
+
+func test_the_stick_is_relative_to_the_camera_so_up_is_always_downfield() -> void:
+	await _make(60.0, 1, 0)
+	_match.start()
+	_run(200, _phase_is(Phase.PRE_SNAP))
+	var body: PlayerController = _match.rosters[0][0]
+	assert_object(body.input_camera).is_same(_match.camera)
+	var up := body.stick_to_world(Vector2(0.0, -1.0))
+	assert_float(up.z * _match.attack_dir_of(_match.offense_team)).is_greater(0.9)
+
+
+func test_stick_up_points_away_from_the_camera_when_team_1_has_the_ball() -> void:
+	await _make(60.0, 1, 0)
+	_match.start()
+	_run(200, _phase_is(Phase.PRE_SNAP))
+	# The camera as the match puts it behind a team 1 offense (attacking -Z).
+	_match.camera.global_position = Vector3(0, 9, 11)
+	_match.camera.look_at(Vector3(0, 1, 0))
+	var body: PlayerController = _match.rosters[0][0]
+	var up := body.stick_to_world(Vector2(0.0, -1.0))
+	assert_float(up.z).is_less(-0.9)
+
+
+func test_the_human_picks_the_try_after_his_touchdown() -> void:
+	await _make(180.0, 1, 0, true)
+	_match.start()
+	assert_bool(_run(5, func() -> bool: return _match.picker.visible)).is_true()
+	_match.picker.select_index(0)
+	_press_snap()
+	assert_bool(_run(200, _phase_is(Phase.LIVE))).is_true()
+	var scorer: PlayerController = _match.rosters[0][0]
+	_match.ball.give_to(scorer)
+	var goal_z := LiveBallPort.yd_to_world(Vector2(0, _match.to_field_yd(
+			_match.setup.arena.field_length_yd + 1.0, 0)), _match.setup.arena).z
+	scorer.global_position = Vector3(0, 0, goal_z)
+	_match.step(STEP)
+	# The try call: the picker opens in try mode with only run-try plays first.
+	assert_bool(_run(30, func() -> bool: return _match.picker.visible and _match.picker.is_try)).is_true()
+	for p: Play in _match.picker.get_shown_plays():
+		assert_bool(p.category in Play.PASS_CATEGORIES).is_false()
+	_match.picker.set_try_choice(CoachAI.TryChoice.PASS)
+	var picked := _match.picker.select_index(0)
+	assert_bool(picked.category in Play.PASS_CATEGORIES).is_true()
+	assert_int(_match.rules.get_try_kind()).is_equal(MatchRules.TryKind.PASS)
+	assert_bool(_match.ball.forward_passes_disabled).is_false()
+	var from_goal := _match.setup.arena.field_length_yd - _match.rules.get_spot_yd()
+	assert_float(from_goal).is_equal_approx(_match.setup.rules.pass_try_spot_yd, 0.001)
+
+
+# --- Human snap and throw-away (#112) ---
+
+func _human_to_pre_snap() -> void:
+	_match.start()
+	assert_bool(_run(5, func() -> bool: return _match.picker.visible)).is_true()
+	_match.picker.select_index(2)
+	assert_bool(_run(300, _phase_is(Phase.PRE_SNAP))).is_true()
+
+
+func test_a_human_offense_waits_for_the_snap_button() -> void:
+	await _make(60.0, 1, 0, true)
+	_human_to_pre_snap()
+	# Well past the old automatic snap time: still lined up.
+	for i in 300:
+		_match.step(STEP)
+	assert_int(_match.get_phase()).is_equal(Phase.PRE_SNAP)
+	Input.action_press(&"snap")
+	_match.step(STEP)
+	Input.action_release(&"snap")
+	assert_int(_match.get_phase()).is_equal(Phase.LIVE)
+	assert_int(_match.plays_run).is_equal(1)
+
+
+func test_the_snap_button_is_ignored_during_the_line_up_beat() -> void:
+	await _make(60.0, 1, 0, true)
+	_human_to_pre_snap()
+	Input.action_press(&"snap")
+	_match.step(STEP)
+	Input.action_release(&"snap")
+	assert_int(_match.get_phase()).is_equal(Phase.PRE_SNAP)
+
+
+func test_the_play_clock_snaps_a_human_offense_that_never_presses() -> void:
+	await _make(60.0, 1, 0, true)
+	_human_to_pre_snap()
+	var left := _match.clock.get_play_clock_sec()
+	assert_float(left).is_greater(0.0)
+	_match.clock.advance(left + 0.1)
+	assert_int(_match.get_phase()).is_equal(Phase.LIVE)
+
+
+func test_a_slot_one_human_snaps_with_the_p2_action() -> void:
+	await _make(60.0, 1, 0, true)
+	_match.human_slot = 1
+	_human_to_pre_snap()
+	for i in 90:
+		_match.step(STEP)
+	# Slot 0's button does nothing now.
+	Input.action_press(&"snap")
+	_match.step(STEP)
+	Input.action_release(&"snap")
+	assert_int(_match.get_phase()).is_equal(Phase.PRE_SNAP)
+	if not InputMap.has_action(&"p2_snap"):
+		return
+	Input.action_press(&"p2_snap")
+	_match.step(STEP)
+	Input.action_release(&"p2_snap")
+	assert_int(_match.get_phase()).is_equal(Phase.LIVE)
+
+
+func test_a_cpu_offense_still_snaps_by_itself_when_the_human_defends() -> void:
+	await _make(60.0, 1, 1, true)
+	_match.start()
+	assert_bool(_run(5, func() -> bool: return _match.picker.visible)).is_true()
+	_match.picker.select_index(0)
+	assert_bool(_run(400, _phase_is(Phase.LIVE))).is_true()
+
+
+func test_a_scripted_human_snaps_then_throws_the_ball_away() -> void:
+	await _make(60.0, 1, 0, true)
+	_human_to_pre_snap()
+	_press_snap()
+	assert_int(_match.get_phase()).is_equal(Phase.LIVE)
+	_match.step(STEP)
+	var los_spot := _match.to_team_yd(_match.los_field_yd, 0)
+	var downs_before := _match.rules.get_down()
+	var press := InputEventAction.new()
+	press.action = &"throw_away"
+	press.pressed = true
+	_match.ball._unhandled_input(press)
+	_match.step(STEP)
+	assert_int(_match.ball.state).is_equal(Ball.State.IN_FLIGHT)
+	assert_bool(_run(300, _phase_is(Phase.PLAY_CALL))).is_true()
+	# Dead where it landed, no turnover, the down counted, spotted at the line.
+	assert_int(_match.offense_team).is_equal(0)
+	assert_int(_match.rules.get_down()).is_equal(downs_before + 1)
+	assert_float(_spots.back()[0]).is_equal_approx(los_spot, 0.01)
+	assert_bool(_spots.back()[1]).is_false()
+
+
+func test_play_call_shows_both_formations_in_the_wide_shot_and_the_pick_cuts_back() -> void:
+	await _make(60.0, 1, 0, true)
+	_match.start()
+	assert_bool(_run(5, func() -> bool: return _match.picker.visible)).is_true()
+	assert_bool(_match.camera.play_call_shot).is_true()
+	# Both teams are already lined up at the line of scrimmage behind the picker.
+	var los_z := _match.los_field_yd
+	var near := 0
+	for team in 2:
+		for body: PlayerController in _match.rosters[team]:
+			var yd := LiveBallPort.world_to_yd(body.global_position, _match.setup.arena).y
+			if absf(yd - los_z) <= 16.0:
+				near += 1
+	assert_int(near).is_equal(_match.rosters[0].size() + _match.rosters[1].size())
+	# Highlighting another play re-forms the human's side.
+	var before: Array = _match.rosters[0].map(func(b: PlayerController) -> Vector3: return b.global_position)
+	_match.picker._focus_play(3)
+	var after: Array = _match.rosters[0].map(func(b: PlayerController) -> Vector3: return b.global_position)
+	assert_bool(before != after or _match.picker.get_shown_plays()[3].formation == _match.picker.get_shown_plays()[0].formation).is_true()
+	_match.picker.select_index(3)
+	assert_bool(_match.camera.play_call_shot).is_false()
+
+
+func test_a_snap_button_held_through_the_pause_menu_does_not_snap_on_resume() -> void:
+	await _make(60.0, 1, 0, true)
+	_human_to_pre_snap()
+	for i in 90:
+		_match.step(STEP)
+	assert_bool(_match.pause_game()).is_true()
+	Input.action_press(&"snap")
+	_match.resume_game()
+	_match.step(STEP)
+	assert_int(_match.get_phase()).is_equal(Phase.PRE_SNAP)
+	Input.action_release(&"snap")
+	_match.step(STEP)
+	Input.action_press(&"snap")
+	_match.step(STEP)
+	Input.action_release(&"snap")
+	assert_int(_match.get_phase()).is_equal(Phase.LIVE)

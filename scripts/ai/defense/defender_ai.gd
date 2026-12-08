@@ -15,6 +15,10 @@ var mass_kg: float = 95.0
 var recover_s: float = 0.0
 ## Where this defender is aiming this step (for tests and debugging).
 var aim_yd: Vector2 = Vector2.ZERO
+## Seconds left of a pump fake bite (#113): he breaks to bite_spot_yd, the spot
+## the faked receiver was at, then goes back to his assignment.
+var bite_s: float = 0.0
+var bite_spot_yd: Vector2 = Vector2.ZERO
 
 
 func step_defender(delta: float, ctx: DefenseContext, tuning: DefenseAITuning) -> void:
@@ -27,6 +31,12 @@ func step_defender(delta: float, ctx: DefenseContext, tuning: DefenseAITuning) -
 		recover_s = maxf(recover_s - delta, 0.0)
 		velocity_yd = Vector2.ZERO
 		return
+	if bite_s > 0.0 and not ctx.run_known(0.0):
+		bite_s = maxf(bite_s - delta, 0.0)
+		if not ctx.ball_in_flight:
+			state = State.REACT_TO_BALL
+			_move_to(bite_spot_yd, delta, ctx)
+			return
 	if ctx.run_known(tuning.reaction_delay_s):
 		state = State.PURSUE
 		_move_to(pursuit_target(ctx, tuning), delta, ctx)
@@ -59,3 +69,18 @@ func _assignment(_delta: float, _ctx: DefenseContext, _tuning: DefenseAITuning) 
 func _move_to(target: Vector2, delta: float, ctx: DefenseContext, arrival := 0.0) -> bool:
 	aim_yd = ctx.clamp_to_field(target)
 	return steer_toward(aim_yd, delta, arrival)
+
+
+## A pump fake to a receiver at spot_yd (#113): this defender bites, if he is not
+## blitzing and is within the tuning radius, when the roll (0 to 1) is under the
+## chance. Returns true if he bit.
+func try_bite(spot_yd: Vector2, roll: float, tuning: DefenseAITuning) -> bool:
+	if self is BlitzAI or tuning.pump_fake_bite_s <= 0.0:
+		return false
+	if position_yd.distance_to(spot_yd) > tuning.pump_fake_bite_radius_yd:
+		return false
+	if roll >= tuning.pump_fake_bite_chance:
+		return false
+	bite_s = tuning.pump_fake_bite_s
+	bite_spot_yd = spot_yd
+	return true

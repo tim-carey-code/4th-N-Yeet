@@ -157,6 +157,13 @@ func wall_jump() -> Vector3:
 	return flat + Vector3.UP * jump_up_speed(tuning.wall_jump_extra_height_m)
 
 
+## A standing jump off the turf (issue #119): keeps the run's flat speed and
+## rises standing_jump_height_m. Call on the turf with no wall move going.
+func start_jump(run_velocity: Vector3) -> Vector3:
+	state = State.AIRBORNE
+	return Vector3(run_velocity.x, 0.0, run_velocity.z) + Vector3.UP * jump_up_speed(0.0)
+
+
 ## Upward launch speed for a jump that rises standing_jump_height_m + extra_m.
 func jump_up_speed(extra_m: float) -> float:
 	return sqrt(2.0 * gravity_mps2 * (tuning.standing_jump_height_m + extra_m))

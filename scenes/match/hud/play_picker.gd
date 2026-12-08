@@ -12,6 +12,11 @@ extends Control
 ## on a conversion try, or -1 on a normal down.
 signal play_selected(play: Play, flipped: bool, try_choice: int)
 
+## Emitted when a play is highlighted (focus or hover, flip toggled, picker opened),
+## already flipped if flipped is true, so the match can show that formation on the
+## field while the human chooses.
+signal play_focused(play: Play, flipped: bool)
+
 const EventsBus := preload("res://scripts/autoload/events.gd")
 const DEFAULT_TUNING := preload("res://data/ui/play_picker_tuning.tres")
 const DEFAULT_COACH_TUNING := preload("res://data/difficulty/coach_ai_default.tres")
@@ -33,6 +38,9 @@ const CATEGORY_KEYS := {
 ## Event bus to listen on. Null means the Events autoload; tests inject their own.
 var events: EventsBus = null
 var playbook: Array[Play] = []
+## What the buttons show: the playbook, or on a try only the plays the chosen try
+## can use (run try: no pass plays; pass try: pass plays only).
+var _shown: Array[Play] = []
 ## Not refreshed on PLAY_CALL: the match scene must set this, or call open() with a
 ## fresh CoachSituation, before each play call.
 var situation: CoachSituation = CoachSituation.new()
@@ -47,6 +55,8 @@ var _title: Label
 var _try_row: HBoxContainer
 var _try_run_btn: Button
 var _try_pass_btn: Button
+var _diagram: PlayDiagram
+var _focused_idx: int = -1
 var _scroll: ScrollContainer
 var _grid: GridContainer
 var _coach_ai: CoachAI
@@ -133,6 +143,8 @@ func open(p_playbook: Array[Play], p_situation: CoachSituation = null, p_is_try:
 	visible = true
 	if not _play_buttons.is_empty():
 		_play_buttons[0].grab_focus()
+		if _focused_idx != 0:
+			_focus_play(0)
 	elif _coach_btn != null:
 		_coach_btn.grab_focus()
 
@@ -142,11 +154,11 @@ func close() -> void:
 	visible = false
 
 
-## Selects the play at idx, applying Play.flipped() when is_flipped is true.
+## Selects the idx-th play shown (see get_shown_plays), applying Play.flipped() when is_flipped is true.
 func select_index(idx: int) -> Play:
-	if idx < 0 or idx >= playbook.size() or playbook[idx] == null:
+	if idx < 0 or idx >= _shown.size() or _shown[idx] == null:
 		return null
-	var base_play := playbook[idx]
+	var base_play := _shown[idx]
 	var chosen := base_play.flipped() if is_flipped else base_play
 	var out_try := int(try_choice) if is_try else -1
 	close()
@@ -159,15 +171,22 @@ func select_coach_pick() -> Play:
 	if playbook.is_empty():
 		return null
 	var sit := situation if situation != null else CoachSituation.new()
-	var picked := CoachAI.coach_pick(playbook, sit, rng, coach_tuning)
-	if picked == null:
-		return null
 	var out_try := -1
+	var previous_try := try_choice
 	if is_try:
 		if _coach_ai == null or _coach_ai.tuning != coach_tuning:
 			_coach_ai = CoachAI.new(coach_tuning)
 		try_choice = _coach_ai.pick_try_type(sit, rng)
 		out_try = int(try_choice)
+		if _panel != null:
+			_rebuild_grid()
+			_refresh_texts()
+	var picked := CoachAI.coach_pick(_shown, sit, rng, coach_tuning)
+	if picked == null:
+		# Leave the picker as the human had it, not on a try the coach switched.
+		if is_try and try_choice != previous_try:
+			set_try_choice(previous_try)
+		return null
 	var final_play := picked.flipped() if is_flipped else picked
 	close()
 	play_selected.emit(final_play, is_flipped, out_try)
@@ -179,13 +198,53 @@ func toggle_flip() -> void:
 	is_flipped = not is_flipped
 	if _panel != null:
 		_refresh_texts()
+	_announce_focus()
+
+
+## The play highlighted now (flipped if flip is on), or null when none is.
+func get_focused_play() -> Play:
+	if _focused_idx < 0 or _focused_idx >= _shown.size() or _shown[_focused_idx] == null:
+		return null
+	var base_play := _shown[_focused_idx]
+	return base_play.flipped() if is_flipped else base_play
+
+
+func get_diagram() -> PlayDiagram:
+	return _diagram
+
+
+func _focus_play(idx: int) -> void:
+	_focused_idx = idx
+	_announce_focus()
+
+
+func _announce_focus() -> void:
+	var focused := get_focused_play()
+	if _diagram != null:
+		_diagram.set_play(focused)
+	if focused != null:
+		play_focused.emit(focused, is_flipped)
 
 
 ## Sets 1-pt Run vs 2-pt Pass try selection.
 func set_try_choice(choice: CoachAI.TryChoice) -> void:
 	try_choice = choice
 	if _panel != null:
+		_rebuild_grid()
 		_refresh_texts()
+		apply_sizes(get_viewport_rect().size.y)
+
+
+## The plays on offer now, in button order.
+func get_shown_plays() -> Array[Play]:
+	return _shown.duplicate()
+
+
+## True when a try of this kind can use the play: a run try has no forward pass,
+## a pass try is a pass play (Play.PASS_CATEGORIES).
+static func play_fits_try(play: Play, choice: CoachAI.TryChoice) -> bool:
+	var is_pass := play.category in Play.PASS_CATEGORIES
+	return is_pass if choice == CoachAI.TryChoice.PASS else not is_pass
 
 
 func get_play_buttons() -> Array[Button]:
@@ -233,9 +292,12 @@ func apply_sizes(screen_height: float) -> void:
 	var scroll_bar_w := _scroll.get_v_scroll_bar().get_combined_minimum_size().x
 	_scroll.custom_minimum_size = Vector2(
 		grid_size.x + scroll_bar_w, minf(grid_size.y, screen_height * tuning.grid_max_height_frac))
-	_panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM, Control.PRESET_MODE_MINSIZE)
+	_diagram.custom_minimum_size = Vector2(0.0, tuning.diagram_height_px * k)
+	# Lower right, so the formations on the field stay in view (issue #114).
+	_panel.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT, Control.PRESET_MODE_MINSIZE)
 	_panel.offset_bottom = -screen_height * tuning.bottom_margin_frac
-	_panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_panel.offset_right = -screen_height * tuning.side_margin_frac
+	_panel.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 	_panel.grow_vertical = Control.GROW_DIRECTION_BEGIN
 
 
@@ -293,6 +355,11 @@ func _build() -> void:
 	_try_pass_btn.pressed.connect(func() -> void: set_try_choice(CoachAI.TryChoice.PASS))
 	_try_row.add_child(_try_pass_btn)
 
+	_diagram = PlayDiagram.new()
+	_diagram.name = &"Diagram"
+	_diagram.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	vbox.add_child(_diagram)
+
 	_grid = GridContainer.new()
 	_grid.name = &"PlayGrid"
 	_grid.columns = tuning.columns
@@ -326,15 +393,28 @@ func _rebuild_grid() -> void:
 			_grid.remove_child(btn)
 			btn.free()
 	_play_buttons.clear()
-	for i in playbook.size():
-		var play := playbook[i]
-		if play == null:
-			continue
+	_shown.clear()
+	for play: Play in playbook:
+		if play != null and (not is_try or play_fits_try(play, try_choice)):
+			_shown.append(play)
+	# A playbook with no play for this try (run try with only pass plays, or the
+	# reverse) still has to be playable: show everything. On a run try the ball
+	# has forward passes off, so a pass play's throw is simply not allowed.
+	if _shown.is_empty():
+		for play: Play in playbook:
+			if play != null:
+				_shown.append(play)
+	for i in _shown.size():
 		var btn := _make_button(StringName("Play%d" % i), tuning.button_color)
 		var idx := i
 		btn.pressed.connect(func() -> void: select_index(idx))
+		btn.focus_entered.connect(func() -> void: _focus_play(idx))
+		btn.mouse_entered.connect(func() -> void: _focus_play(idx))
 		_grid.add_child(btn)
 		_play_buttons.append(btn)
+	_focused_idx = -1
+	if _diagram != null:
+		_diagram.set_play(null)
 	_wire_focus()
 
 
@@ -400,9 +480,9 @@ func _refresh_texts() -> void:
 	_flip_btn.text = _t(&"HUD_FLIP_ON") if is_flipped else _t(&"HUD_FLIP_OFF")
 
 	var btn_i := 0
-	for play: Play in playbook:
-		if play == null or btn_i >= _play_buttons.size():
-			continue
+	for play: Play in _shown:
+		if btn_i >= _play_buttons.size():
+			break
 		var cat_key: StringName = CATEGORY_KEYS.get(play.category, &"HUD_CAT_RUN")
 		_play_buttons[btn_i].text = "%s\n[%s]" % [play.display_name, _t(cat_key)]
 		btn_i += 1

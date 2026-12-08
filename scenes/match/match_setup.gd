@@ -24,13 +24,25 @@ extends Resource
 ## net so no AI stand-off can stall a game).
 @export var max_play_s: float = 0.0
 
-@export_group("Capsule prototype look")
-## Body colour per team (placeholder until jerseys; index = team).
-@export var team_colors: PackedColorArray = PackedColorArray()
+@export_group("Uniforms (issue #153)")
+## Team 0 (home) and team 1 (visitor). Home always wears its dark set, the
+## visitor its light set; see UniformMatchup.
+@export var home_team: TeamUniforms
+@export var visitor_team: TeamUniforms
+## Every team in the game, used to find a light alternate for a mirror match.
+@export var all_teams: Array[TeamUniforms] = []
+## Light set for a mirror match when no other team exists.
+@export var neutral_light: UniformColors
 
-@export_group("Placeholder camera (until #86's MatchCamera)")
-@export var camera_height_m: float = 0.0
-@export var camera_back_m: float = 0.0
+
+## Kits for [home, visitor], per the matchup rule.
+func uniforms() -> Array[UniformColors]:
+	return UniformMatchup.resolve(home_team, visitor_team, all_teams, neutral_light)
+
+@export_group("Human control (guess, GDD silent)")
+## A defender stays under the human's control until another teammate is this
+## much closer to the ball (stops control flickering between two defenders).
+@export var human_switch_margin_m: float = 0.0
 
 
 func validate() -> PackedStringArray:
@@ -59,8 +71,11 @@ func validate() -> PackedStringArray:
 					p.formation.slots.size(), team_config.players_on_field])
 	if pre_snap_s < 0.0 or period_break_s < 0.0 or max_play_s <= 0.0:
 		errors.append("bad pacing values")
-	if team_colors.size() < 2:
-		errors.append("need a colour for each team")
-	if camera_height_m <= 0.0:
-		errors.append("camera height must be above 0")
+	if home_team == null or visitor_team == null or home_team.home == null \
+			or visitor_team.away == null:
+		errors.append("need a home and a visitor team with kits")
+	elif neutral_light == null:
+		errors.append("need a neutral light set")
+	if human_switch_margin_m < 0.0:
+		errors.append("switch margin cannot be negative")
 	return errors

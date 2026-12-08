@@ -259,13 +259,17 @@ func test_run_try_only_calls_run_plays() -> void:
 	rng.seed = 11
 	for i in 100:
 		assert_int(coach.pick_play(plays, sit, rng).category).is_equal(Play.Category.RUN)
-	# A pass try keeps the whole playbook (no run-only filter).
+	# A pass try calls only pass plays: a run can never score 2 without a forward pass.
 	sit.run_try = false
-	var seen_non_run := false
+	for i in 100:
+		assert_bool(coach.pick_play(plays, sit, rng).category in Play.PASS_CATEGORIES).is_true()
+	# Outside a try the whole playbook is open.
+	var open_sit := _sit(1, 10.0, 50.0, 50.0, 0, 600.0, 1)
+	var seen_run := false
 	for i in 300:
-		if coach.pick_play(plays, sit, rng).category != Play.Category.RUN:
-			seen_non_run = true
-	assert_bool(seen_non_run).is_true()
+		if coach.pick_play(plays, open_sit, rng).category == Play.Category.RUN:
+			seen_run = true
+	assert_bool(seen_run).is_true()
 
 
 func test_audibles_only_fire_when_enabled_for_heavy_box_and_deep_shell() -> void:

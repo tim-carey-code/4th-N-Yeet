@@ -106,8 +106,12 @@ func pick_play(playbook: Array[Play], sit: CoachSituation, rng: RandomNumberGene
 	var best_score := -INF
 	# A run try forbids forward passes: only run plays, when the playbook has one.
 	var runs_only := sit.run_try and _has_offense_run(playbook)
+	# A pass try needs a forward pass: only pass plays, when the playbook has one.
+	var passes_only := sit.is_try and not sit.run_try and _has_offense_pass(playbook)
 	for play: Play in playbook:
 		if play == null or (runs_only and not (play.is_offense() and play.category == Play.Category.RUN)):
+			continue
+		if passes_only and play.is_offense() and not (play.category in Play.PASS_CATEGORIES):
 			continue
 		var jitter := rng.randf() * tuning.randomness_weight if rng != null else 0.0
 		var total := score_play(play, sit) + jitter
@@ -296,6 +300,13 @@ func _defense_situation_fit(cat: Play.Category, sit: CoachSituation) -> float:
 func _has_offense_run(playbook: Array[Play]) -> bool:
 	for play: Play in playbook:
 		if play != null and play.is_offense() and play.category == Play.Category.RUN:
+			return true
+	return false
+
+
+func _has_offense_pass(playbook: Array[Play]) -> bool:
+	for play: Play in playbook:
+		if play != null and play.is_offense() and play.category in Play.PASS_CATEGORIES:
 			return true
 	return false
 

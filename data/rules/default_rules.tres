@@ -22,3 +22,9 @@ timeouts_per_half = 2
 play_clock_sec = 40.0
 ; PLACEHOLDER, not in the GDD (open question in the PR for issue #30).
 play_clock_after_auto_pick_sec = 10.0
+game_length = 0
+first_to_points = 21
+mercy_rule_enabled = false
+mercy_lead_points = 35
+mercy_after_quarter = 3
+overtime_spot_yd = 30.0

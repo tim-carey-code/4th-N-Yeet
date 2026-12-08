@@ -26,7 +26,7 @@ Sources: `docs/gdd/10-teams-logos-uniforms-and-asset-prompts.md` (teams, colors,
 
 **Rules**
 - **The teams are told apart by brightness first, hue second.** Both home bodies in GDD 10 are near-black (Gunmetal and Night Navy), and Molten Orange vs. Riptide Teal differ in hue but hardly in brightness (relative luminance about 0.24 vs. 0.30). So hue alone fails for colorblind players and at a distance.
-- **Matchup rule (proposed, needs a CEO):** in every game the home team wears its dark home set and the visitors wear their light away set (Wreckers white, Bandits sand). One team is always dark and one always light.
+- **Matchup rule (approved by Tim, 2026-12-08; enforced in match setup, issue #153):** in every game the home team wears its dark home set and the visitors wear their light away set (Wreckers white, Bandits sand). One team is always dark and one always light. If the same team is on both sides, the visitor wears the other team's light set (or a neutral light alternate).
 - Team accent colors (orange, teal, coral, silver) are trim and panels; they help, but they never carry the team read on their own.
 - Environments use desaturated base colors (concrete grey, brick, asphalt, worn turf) so the team colors pop. An arena may carry its home team's colors in murals, signs and lights, not on the playing surface lines.
 - Field lines are off-white. First-down lines (own 30, opp 30, opp 10) are bold and must stay visible from the gameplay camera (GDD 04).
