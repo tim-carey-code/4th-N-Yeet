@@ -10,6 +10,7 @@ ambient_light_color = Color(0.6, 0.6, 0.6, 1)
 
 [node name="Match" type="Node3D"]
 script = ExtResource("1_match")
+human_team = 0
 
 [node name="WorldEnvironment" type="WorldEnvironment" parent="."]
 environment = SubResource("Env_match")

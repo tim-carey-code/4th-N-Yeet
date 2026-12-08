@@ -28,9 +28,10 @@ extends Resource
 ## Body colour per team (placeholder until jerseys; index = team).
 @export var team_colors: PackedColorArray = PackedColorArray()
 
-@export_group("Placeholder camera (until #86's MatchCamera)")
-@export var camera_height_m: float = 0.0
-@export var camera_back_m: float = 0.0
+@export_group("Human control (guess, GDD silent)")
+## A defender stays under the human's control until another teammate is this
+## much closer to the ball (stops control flickering between two defenders).
+@export var human_switch_margin_m: float = 0.0
 
 
 func validate() -> PackedStringArray:
@@ -61,6 +62,6 @@ func validate() -> PackedStringArray:
 		errors.append("bad pacing values")
 	if team_colors.size() < 2:
 		errors.append("need a colour for each team")
-	if camera_height_m <= 0.0:
-		errors.append("camera height must be above 0")
+	if human_switch_margin_m < 0.0:
+		errors.append("switch margin cannot be negative")
 	return errors
