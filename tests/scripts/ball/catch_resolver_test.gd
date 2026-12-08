@@ -1,0 +1,122 @@
+# Tests for scripts/ball/catch_resolver.gd: who gets the ball when a pass arrives.
+extends GdUnitTestSuite
+
+const TUNING := "res://data/rules/ball_tuning.tres"
+const OFFENSE := 0
+const DEFENSE := 1
+
+var _tuning: BallTuning
+var _nodes: Array[Node] = []
+
+
+func before_test() -> void:
+	_tuning = load(TUNING)
+
+
+func after_test() -> void:
+	for n in _nodes:
+		if is_instance_valid(n):
+			n.get_parent().remove_child(n)
+			n.free()
+	_nodes.clear()
+
+
+func _catcher(team: int, pos: Vector3, catching := 50) -> BallCatcher:
+	var c := BallCatcher.new()
+	c.team = team
+	c.catching = catching
+	add_child(c)
+	c.global_position = pos
+	_nodes.append(c)
+	return c
+
+
+func _rng(seed_value: int) -> RandomNumberGenerator:
+	var r := RandomNumberGenerator.new()
+	r.seed = seed_value
+	return r
+
+
+func _rate(result: int, ball: Vector3, catchers: Array, rolls := 2000) -> float:
+	var r := _rng(7)
+	var hits := 0
+	for i in rolls:
+		if CatchResolver.resolve(ball, OFFENSE, catchers, _tuning, r)["result"] == result:
+			hits += 1
+	return float(hits) / rolls
+
+
+func test_tuning_loads_valid() -> void:
+	assert_array(Array(_tuning.validate())).is_empty()
+	assert_float(_tuning.hold_threshold_s).is_greater(0.0)
+
+
+func test_nobody_near_is_incomplete() -> void:
+	var far := _catcher(OFFENSE, Vector3(10, 0, 10))
+	var out := CatchResolver.resolve(Vector3(0, 1.5, 0), OFFENSE, [far], _tuning, _rng(1))
+	assert_int(out["result"]).is_equal(CatchResolver.Result.INCOMPLETE)
+	assert_object(out["catcher"]).is_null()
+
+
+func test_ball_over_the_hands_is_out_of_reach() -> void:
+	var c := _catcher(OFFENSE, Vector3.ZERO, 100)
+	assert_object(CatchResolver.nearest_eligible(Vector3(0, c.reach_m + 0.1, 0), [c], _tuning, OFFENSE, true)).is_null()
+	assert_object(CatchResolver.nearest_eligible(Vector3(0, c.reach_m - 0.1, 0), [c], _tuning, OFFENSE, true)).is_same(c)
+	# Just outside the catch radius, flat distance.
+	assert_object(CatchResolver.nearest_eligible(Vector3(_tuning.catch_radius_m + 0.05, 1.5, 0), [c], _tuning, OFFENSE, true)).is_null()
+
+
+func test_open_receiver_catches_at_the_rated_chance() -> void:
+	var good := _catcher(OFFENSE, Vector3.ZERO, 100)
+	var expected := CatchResolver.catch_chance(good, false, _tuning)
+	assert_float(expected).is_equal_approx(_tuning.catch_base + _tuning.catch_rating_weight, 0.0001)
+	assert_float(_rate(CatchResolver.Result.CATCH, Vector3(0, 1.5, 0), [good])).is_equal_approx(expected, 0.03)
+
+
+func test_better_hands_catch_more() -> void:
+	var poor := _catcher(OFFENSE, Vector3.ZERO, 10)
+	var poor_rate := _rate(CatchResolver.Result.CATCH, Vector3(0, 1.5, 0), [poor])
+	poor.catching = 95
+	var good_rate := _rate(CatchResolver.Result.CATCH, Vector3(0, 1.5, 0), [poor])
+	assert_float(good_rate).is_greater(poor_rate + 0.2)
+
+
+func test_lone_defender_can_intercept() -> void:
+	var d := _catcher(DEFENSE, Vector3.ZERO, 80)
+	var rate := _rate(CatchResolver.Result.INTERCEPTION, Vector3(0, 1.5, 0), [d])
+	assert_float(rate).is_equal_approx(CatchResolver.interception_chance(d, false, _tuning), 0.03)
+	assert_float(rate).is_greater(0.0)
+
+
+func test_contested_balls_are_caught_less_and_can_be_picked() -> void:
+	var r := _catcher(OFFENSE, Vector3.ZERO, 80)
+	var open_rate := _rate(CatchResolver.Result.CATCH, Vector3(0, 1.5, 0), [r])
+	var d := _catcher(DEFENSE, Vector3(0.5, 0, 0), 80)
+	var contested_rate := _rate(CatchResolver.Result.CATCH, Vector3(0, 1.5, 0), [r, d])
+	var pick_rate := _rate(CatchResolver.Result.INTERCEPTION, Vector3(0, 1.5, 0), [r, d])
+	assert_float(contested_rate).is_less(open_rate - 0.1)
+	assert_float(pick_rate).is_greater(0.0)
+	assert_float(pick_rate).is_less(_rate(CatchResolver.Result.INTERCEPTION, Vector3(0, 1.5, 0), [d]))
+
+
+func test_nearest_receiver_gets_the_ball() -> void:
+	var near := _catcher(OFFENSE, Vector3(0.3, 0, 0), 100)
+	var far := _catcher(OFFENSE, Vector3(1.2, 0, 0), 100)
+	assert_object(CatchResolver.nearest_eligible(Vector3(0, 1.5, 0), [far, near], _tuning, OFFENSE, true)).is_same(near)
+
+
+func test_same_seed_same_result() -> void:
+	var c := _catcher(OFFENSE, Vector3.ZERO, 50)
+	var a := CatchResolver.resolve(Vector3(0, 1.5, 0), OFFENSE, [c], _tuning, _rng(42))
+	var b := CatchResolver.resolve(Vector3(0, 1.5, 0), OFFENSE, [c], _tuning, _rng(42))
+	assert_int(a["result"]).is_equal(b["result"])
+
+
+func test_freed_and_foreign_entries_are_skipped() -> void:
+	var gone := _catcher(OFFENSE, Vector3.ZERO)
+	_nodes.erase(gone)
+	gone.get_parent().remove_child(gone)
+	gone.free()
+	var ok := _catcher(OFFENSE, Vector3(0.2, 0, 0))
+	var picked := CatchResolver.nearest_eligible(Vector3(0, 1.5, 0), [gone, null, 5, auto_free(Node3D.new()), ok], _tuning, OFFENSE, true)
+	assert_object(picked).is_same(ok)

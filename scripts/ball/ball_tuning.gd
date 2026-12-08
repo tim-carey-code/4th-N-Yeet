@@ -1,0 +1,44 @@
+# Throwing and catching values for the ball (issue #20). There are no catch rules
+# in the GDD yet beyond reach (docs/gdd/04) and the Catching rating
+# (docs/gdd/08), so these are starting values for the game-designer to tune.
+# The data file is data/rules/ball_tuning.tres.
+class_name BallTuning
+extends Resource
+
+## A pass button held at least this long, in seconds, throws a bullet; a
+## shorter tap throws a lob (docs/gdd/05).
+@export var hold_threshold_s: float = 0.0
+## Height above the thrower's feet where the ball leaves the hand, in meters.
+@export var release_height_m: float = 0.0
+## Height above the receiver's feet that passes aim for, in meters.
+@export var catch_height_m: float = 0.0
+## A player can catch a ball that arrives within this horizontal distance, in meters.
+@export var catch_radius_m: float = 0.0
+## Chance an open receiver with Catching 0 makes the catch (0 to 1).
+@export var catch_base: float = 0.0
+## Added to the catch chance at Catching 100, scaled linearly.
+@export var catch_rating_weight: float = 0.0
+## Taken off the catch chance when a defender can also reach the ball.
+@export var contested_catch_penalty: float = 0.0
+## Chance a defender with Catching 0 intercepts a contested ball (0 to 1).
+@export var interception_base: float = 0.0
+## Added to the interception chance at Catching 100, scaled linearly.
+@export var interception_rating_weight: float = 0.0
+## Added to the interception chance when no receiver can reach the ball.
+@export var uncontested_interception_bonus: float = 0.0
+
+
+## Problems with these values, one line each. Empty means valid.
+func validate() -> PackedStringArray:
+	var errors := PackedStringArray()
+	if hold_threshold_s <= 0.0:
+		errors.append("hold threshold must be positive")
+	if release_height_m <= 0.0 or catch_height_m <= 0.0:
+		errors.append("release and catch heights must be positive")
+	if catch_radius_m <= 0.0:
+		errors.append("catch radius must be positive")
+	for chance: float in [catch_base, catch_rating_weight, contested_catch_penalty,
+			interception_base, interception_rating_weight, uncontested_interception_bonus]:
+		if chance < 0.0 or chance > 1.0:
+			errors.append("chances must be between 0 and 1, got %s" % chance)
+	return errors

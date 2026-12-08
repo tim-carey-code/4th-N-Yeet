@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="BallTuning" load_steps=2 format=3]
+
+[ext_resource type="Script" uid="uid://dmq5k2jsbia27" path="res://scripts/ball/ball_tuning.gd" id="1_ball"]
+
+[resource]
+script = ExtResource("1_ball")
+hold_threshold_s = 0.2
+release_height_m = 1.8
+catch_height_m = 1.5
+catch_radius_m = 1.5
+catch_base = 0.55
+catch_rating_weight = 0.4
+contested_catch_penalty = 0.25
+interception_base = 0.1
+interception_rating_weight = 0.25
+uncontested_interception_bonus = 0.3
