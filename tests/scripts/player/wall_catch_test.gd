@@ -138,6 +138,17 @@ func test_wall_catcher_only_for_leaping_receivers_above_standing_reach() -> void
 	assert_object(CatchResolver.wall_catcher(over_head, DEFENSE, [c], _ball_tuning)).is_null()
 
 
+func test_wall_catch_at_leap_apex_covers_the_band_just_over_standing_reach() -> void:
+	var c := _catcher(OFFENSE, Vector3.ZERO)
+	c.begin_leap(_tuning.wall_catch_reach_bonus_m)
+	# Body at the leap's apex: standing reach must stay at the plant spot.
+	c.global_position = Vector3(0, _tuning.standing_jump_height_m, 0)
+	assert_float(c.standing_top_y()).is_equal_approx(c.reach_m, 0.0001)
+	var ball := Vector3(0, 2.9, 0)
+	assert_object(CatchResolver.wall_catcher(ball, OFFENSE, [c], _ball_tuning)).is_same(c)
+	assert_object(CatchResolver.nearest_eligible(ball, [c], _ball_tuning, OFFENSE, true)).is_same(c)
+
+
 func test_leaping_receiver_is_eligible_for_the_ordinary_contest_too() -> void:
 	var c := _catcher(OFFENSE, Vector3.ZERO)
 	var high := Vector3(0, c.reach_m + 0.6, 0)

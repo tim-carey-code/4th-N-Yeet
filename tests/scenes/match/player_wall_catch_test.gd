@@ -78,8 +78,9 @@ func _step(seconds: float) -> void:
 
 
 ## A ball (certain catches) flying a flat bullet along +Z that passes over the
-## player at height_m above the turf, pass_after_s from now.
-func _throw_over_player(height_m: float, pass_after_s: float) -> void:
+## player at height_m above the turf, pass_after_s from now, and lands past_m
+## beyond them.
+func _throw_over_player(height_m: float, pass_after_s: float, past_m := 6.0) -> void:
 	_ball = BALL_SCENE.instantiate() as Ball
 	_ball.events = _bus
 	_ball.rng.seed = 1
@@ -95,7 +96,7 @@ func _throw_over_player(height_m: float, pass_after_s: float) -> void:
 	var p := _player.global_position
 	var speed := 15.0
 	var from := Vector3(p.x, height_m, p.z - speed * pass_after_s)
-	var to := Vector3(p.x, height_m, p.z + 6.0)
+	var to := Vector3(p.x, height_m, p.z + past_m)
 	var flight := (to.z - from.z) / speed
 	# A straight line at this height: no gravity on the test ball.
 	_ball._start_flight(from, Vector3(0, 0, speed), 0.0, flight)
@@ -230,6 +231,26 @@ func test_ai_receiver_at_the_wall_auto_wall_catches_an_overthrown_ball() -> void
 	assert_int(started[0]).is_equal(1)
 	assert_array(_log).contains_exactly([["wall_caught", _catcher], ["caught", _catcher]])
 	assert_object(_ball.holder).is_same(_catcher)
+
+
+func test_pass_just_over_standing_reach_is_wall_caught_at_leap_apex() -> void:
+	await _setup(0.8, 0.0, Vector3.ZERO, ArenaData.WallSurface.CONCRETE)
+	# 2.9 m: over the 2.6 m standing reach, under where the body's rise would
+	# put a "standing" reach measured from the airborne feet (3.1 m).
+	var apex_s := _player.wall_moves.wall_catch_airtime() / 2.0
+	_throw_over_player(2.9, apex_s)
+	_player.wall_catch_command = true
+	_play_out()
+	assert_array(_log).contains_exactly([["wall_caught", _catcher], ["caught", _catcher]])
+
+
+func test_needless_leap_at_a_chest_high_pass_is_not_a_wall_catch() -> void:
+	await _setup(0.8, 0.0, Vector3.ZERO, ArenaData.WallSurface.CONCRETE)
+	# Lands right on the receiver, mid-leap.
+	_throw_over_player(1.5, 0.3, 0.0)
+	_player.wall_catch_command = true
+	_play_out()
+	assert_array(_log).contains_exactly([["caught", _catcher]])
 
 
 func test_ai_receiver_waits_until_the_ball_is_in_leap_range() -> void:

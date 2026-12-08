@@ -250,7 +250,8 @@ func pass_incoming() -> bool:
 ## AI: will the pass in the air go over this player's head, within wall catch
 ## reach, during a leap that starts now? Does not look for the wall.
 func ai_wants_wall_catch() -> bool:
-	if wall_moves.state != WallMoves.State.NONE or not pass_incoming() or not is_on_floor():
+	if wall_moves.state != WallMoves.State.NONE or not pass_incoming() or not is_on_floor() \
+			or incoming_ball.tuning == null:
 		return false
 	var c := get_catcher()
 	return wall_moves.should_wall_catch(c.global_position, c.reach_m,

@@ -52,13 +52,15 @@ func is_leaping() -> bool:
 	return _leaping
 
 
-## Highest point the hands reach without a wall catch leap, in world Y.
+## Highest point the hands reach without a wall catch leap, in world Y. While
+## leaping it stays at the plant spot's standing reach, so the body's rise
+## never counts as standing reach.
 func standing_top_y() -> float:
-	return global_position.y + reach_m
+	return (_plant_y if _leaping else global_position.y) + reach_m
 
 
 ## Highest point the hands reach right now, in world Y.
 func hands_top_y() -> float:
 	if _leaping:
-		return maxf(standing_top_y(), _plant_y + reach_m + _leap_bonus_m)
+		return _plant_y + reach_m + _leap_bonus_m
 	return standing_top_y()

@@ -339,8 +339,9 @@ func _settle(outcome: Dictionary) -> void:
 	var catcher: BallCatcher = outcome["catcher"]
 	match outcome["result"]:
 		CatchResolver.Result.CATCH:
+			var overhead := catcher.is_leaping() and global_position.y > catcher.standing_top_y()
 			give_to(catcher)
-			if catcher.is_leaping():
+			if overhead:
 				wall_caught.emit(catcher)
 			caught.emit(catcher)
 		CatchResolver.Result.INTERCEPTION:
