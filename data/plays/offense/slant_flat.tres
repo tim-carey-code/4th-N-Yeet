@@ -1,0 +1,51 @@
+[gd_resource type="Resource" script_class="Play" format=3]
+
+[ext_resource type="Script" uid="uid://bf3stax0fud10" path="res://scripts/match/play_assignment.gd" id="1_usyn6"]
+[ext_resource type="Resource" path="res://data/formations/offense_gun_spread.tres" id="2_krph7"]
+[ext_resource type="Script" uid="uid://b41v7eurf0kju" path="res://scripts/match/play.gd" id="3_nvra1"]
+
+[sub_resource type="Resource" id="Resource_6cdch"]
+script = ExtResource("1_usyn6")
+role = &"C"
+kind = 1
+waypoints_yd = PackedVector2Array()
+
+[sub_resource type="Resource" id="Resource_dpxuo"]
+script = ExtResource("1_usyn6")
+role = &"G"
+kind = 1
+waypoints_yd = PackedVector2Array()
+
+[sub_resource type="Resource" id="Resource_mbtt8"]
+script = ExtResource("1_usyn6")
+role = &"QB"
+kind = 3
+waypoints_yd = PackedVector2Array(0, -3)
+
+[sub_resource type="Resource" id="Resource_pxp56"]
+script = ExtResource("1_usyn6")
+role = &"WR1"
+waypoints_yd = PackedVector2Array(0, 3, 4, 8)
+
+[sub_resource type="Resource" id="Resource_8ms38"]
+script = ExtResource("1_usyn6")
+role = &"SL"
+waypoints_yd = PackedVector2Array(-2, 2, -7, 3)
+
+[sub_resource type="Resource" id="Resource_novab"]
+script = ExtResource("1_usyn6")
+role = &"WR2"
+waypoints_yd = PackedVector2Array(0, 3, 4, 8)
+
+[sub_resource type="Resource" id="Resource_wupjy"]
+script = ExtResource("1_usyn6")
+role = &"HB"
+waypoints_yd = PackedVector2Array(-6, 2, -9, 5)
+
+[resource]
+script = ExtResource("3_nvra1")
+display_name = "Slant Flat"
+category = 1
+formation = ExtResource("2_krph7")
+assignments = Array[ExtResource("1_usyn6")]([SubResource("Resource_6cdch"), SubResource("Resource_dpxuo"), SubResource("Resource_mbtt8"), SubResource("Resource_pxp56"), SubResource("Resource_8ms38"), SubResource("Resource_novab"), SubResource("Resource_wupjy")])
+read_order = Array[StringName]([&"WR1", &"SL", &"WR2", &"HB"])

@@ -1,0 +1,57 @@
+[gd_resource type="Resource" script_class="Play" format=3]
+
+[ext_resource type="Script" uid="uid://bf3stax0fud10" path="res://scripts/match/play_assignment.gd" id="1_rtfqc"]
+[ext_resource type="Resource" path="res://data/formations/defense_4_1_2_pressure.tres" id="2_ufsoh"]
+[ext_resource type="Script" uid="uid://b41v7eurf0kju" path="res://scripts/match/play.gd" id="3_lrsaq"]
+
+[sub_resource type="Resource" id="Resource_2g23a"]
+script = ExtResource("1_rtfqc")
+role = &"DL1"
+kind = 6
+waypoints_yd = PackedVector2Array(0.5, 5)
+
+[sub_resource type="Resource" id="Resource_8f6cm"]
+script = ExtResource("1_rtfqc")
+role = &"DL2"
+kind = 6
+waypoints_yd = PackedVector2Array(0.5, 5)
+
+[sub_resource type="Resource" id="Resource_x0ijf"]
+script = ExtResource("1_rtfqc")
+role = &"LB1"
+kind = 6
+waypoints_yd = PackedVector2Array(2, 5)
+
+[sub_resource type="Resource" id="Resource_orp8k"]
+script = ExtResource("1_rtfqc")
+role = &"LB2"
+kind = 6
+waypoints_yd = PackedVector2Array(2, 5)
+
+[sub_resource type="Resource" id="Resource_egixv"]
+script = ExtResource("1_rtfqc")
+role = &"CB1"
+kind = 4
+waypoints_yd = PackedVector2Array()
+target_role = &"WR1"
+
+[sub_resource type="Resource" id="Resource_rb1g4"]
+script = ExtResource("1_rtfqc")
+role = &"CB2"
+kind = 4
+waypoints_yd = PackedVector2Array()
+target_role = &"WR2"
+
+[sub_resource type="Resource" id="Resource_ui8hb"]
+script = ExtResource("1_rtfqc")
+role = &"S"
+kind = 4
+waypoints_yd = PackedVector2Array()
+target_role = &"SL"
+
+[resource]
+script = ExtResource("3_lrsaq")
+display_name = "Cover 0 All Out"
+category = 6
+formation = ExtResource("2_ufsoh")
+assignments = Array[ExtResource("1_rtfqc")]([SubResource("Resource_2g23a"), SubResource("Resource_8f6cm"), SubResource("Resource_x0ijf"), SubResource("Resource_orp8k"), SubResource("Resource_egixv"), SubResource("Resource_rb1g4"), SubResource("Resource_ui8hb")])

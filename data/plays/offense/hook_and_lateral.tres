@@ -1,0 +1,52 @@
+[gd_resource type="Resource" script_class="Play" format=3]
+
+[ext_resource type="Script" uid="uid://bf3stax0fud10" path="res://scripts/match/play_assignment.gd" id="1_4doff"]
+[ext_resource type="Resource" path="res://data/formations/offense_bunch.tres" id="2_ytkts"]
+[ext_resource type="Script" uid="uid://b41v7eurf0kju" path="res://scripts/match/play.gd" id="3_6t8hl"]
+
+[sub_resource type="Resource" id="Resource_36d2k"]
+script = ExtResource("1_4doff")
+role = &"C"
+kind = 1
+waypoints_yd = PackedVector2Array()
+
+[sub_resource type="Resource" id="Resource_viea8"]
+script = ExtResource("1_4doff")
+role = &"G"
+kind = 1
+waypoints_yd = PackedVector2Array()
+
+[sub_resource type="Resource" id="Resource_xpuet"]
+script = ExtResource("1_4doff")
+role = &"HB"
+kind = 1
+waypoints_yd = PackedVector2Array()
+
+[sub_resource type="Resource" id="Resource_xqgse"]
+script = ExtResource("1_4doff")
+role = &"QB"
+kind = 3
+waypoints_yd = PackedVector2Array(0, -3.5)
+
+[sub_resource type="Resource" id="Resource_ubvd2"]
+script = ExtResource("1_4doff")
+role = &"SL"
+waypoints_yd = PackedVector2Array(1, 9, 2, 8)
+
+[sub_resource type="Resource" id="Resource_05kbm"]
+script = ExtResource("1_4doff")
+role = &"WR2"
+waypoints_yd = PackedVector2Array(-1, 5, 2, 7)
+
+[sub_resource type="Resource" id="Resource_vghii"]
+script = ExtResource("1_4doff")
+role = &"WR1"
+waypoints_yd = PackedVector2Array(2, 12, 4, 20)
+
+[resource]
+script = ExtResource("3_6t8hl")
+display_name = "Hook and Lateral"
+category = 3
+formation = ExtResource("2_ytkts")
+assignments = Array[ExtResource("1_4doff")]([SubResource("Resource_36d2k"), SubResource("Resource_viea8"), SubResource("Resource_xpuet"), SubResource("Resource_xqgse"), SubResource("Resource_ubvd2"), SubResource("Resource_05kbm"), SubResource("Resource_vghii")])
+read_order = Array[StringName]([&"SL", &"WR2", &"WR1"])
