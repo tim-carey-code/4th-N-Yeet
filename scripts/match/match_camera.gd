@@ -54,6 +54,14 @@ func setup(p_ball: Ball, p_arena: ArenaData, p_attack_dir: int = 1, p_focus: Nod
 		snap_to_target()
 
 
+## Shifts the picture sideways and up without moving the camera (big-play shake
+## and wall-catch lean, #171), in meters at the focus distance. Applied as the
+## camera's own frustum offset, so the follow smoothing never feels it.
+func set_view_offset(offset: Vector2) -> void:
+	h_offset = offset.x
+	v_offset = offset.y
+
+
 ## Switches the play-call shot on or off. Turning it on cuts straight to the shot;
 ## turning it off lets step_camera ease back to the follow framing.
 func set_play_call_shot(on: bool) -> void:

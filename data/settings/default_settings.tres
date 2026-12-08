@@ -11,7 +11,8 @@ values = Dictionary[StringName, Dictionary]({
 &"first_to_points": 21,
 &"game_length": &"timed",
 &"mercy_rule": false,
-&"quarter_minutes": 3
+&"quarter_minutes": 3,
+&"screen_shake": true
 },
 &"controls": {
 &"bindings": "",
