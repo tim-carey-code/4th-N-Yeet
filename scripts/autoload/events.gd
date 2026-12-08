@@ -38,6 +38,16 @@ signal input_device_changed(device_type: StringName, device_id: int)
 ## once per action, so prompts showing that action can redraw.
 signal input_binding_changed(action: StringName)
 
+## A gamepad assigned to a player slot was unplugged. The slot stays reserved
+## with no active device until a pad reconnects or the slot is reassigned or
+## unassigned. Pause menus and co-op lobbies listen to this.
+signal input_slot_disconnected(slot: int, device_id: int)
+
+## A reserved (disconnected) player slot received a device again, either from
+## automatic reconnect or manual assignment, and its per-slot actions were
+## rebuilt for device_id.
+signal input_slot_reconnected(slot: int, device_id: int)
+
 # --- Audio (emitted by AudioService) ---
 
 ## An announcer line started playing. line_id is the id given to

@@ -16,6 +16,8 @@ var _settings: Node
 var _bus: Node
 var _devices: Array = []
 var _bindings_changed: Array[StringName] = []
+var _disconnected: Array = []
+var _reconnected: Array = []
 
 
 func before_test() -> void:
@@ -34,9 +36,13 @@ func before_test() -> void:
 	_remove(SETTINGS_FILE)
 	_devices.clear()
 	_bindings_changed.clear()
+	_disconnected.clear()
+	_reconnected.clear()
 	_bus = EventsScript.new()
 	_bus.input_device_changed.connect(func(type: StringName, id: int) -> void: _devices.append([type, id]))
 	_bus.input_binding_changed.connect(func(action: StringName) -> void: _bindings_changed.append(action))
+	_bus.input_slot_disconnected.connect(func(slot: int, id: int) -> void: _disconnected.append([slot, id]))
+	_bus.input_slot_reconnected.connect(func(slot: int, id: int) -> void: _reconnected.append([slot, id]))
 	_settings = _make_settings()
 	_input = _make_input()
 	_bindings_changed.clear()
@@ -475,3 +481,124 @@ func test_invalid_device_id_is_refused() -> void:
 	_input.assign_device(1, InputServiceScript.NO_DEVICE)
 	assert_bool(_input.has_slot_device(1)).is_false()
 	assert_bool(InputMap.has_action(&"p2_t_snap")).is_false()
+
+
+# --- Pad disconnect, reconnect and id reuse (#100) ---
+
+
+func test_disconnect_emits_signal_reserves_slot_and_clears_stale_events() -> void:
+	_input.assign_device(0, 2)
+	_input.assign_device(1, 5)
+	_input.handle_joy_connection_changed(5, false)
+	assert_array(_disconnected).has_size(1)
+	assert_int(_disconnected[0][0]).is_equal(1)
+	assert_int(_disconnected[0][1]).is_equal(5)
+	assert_bool(_input.is_slot_disconnected(1)).is_true()
+	assert_array(_input.get_disconnected_slots()).contains_exactly([1])
+	assert_bool(_input.has_slot_device(1)).is_false()
+	assert_int(_input.get_slot_device(1)).is_equal(InputServiceScript.NO_DEVICE)
+	# Action stays registered with zero events so polling never errors and stale id 5 is ignored.
+	assert_bool(InputMap.has_action(&"p2_t_snap")).is_true()
+	assert_int(_events_of(&"p2_t_snap").size()).is_equal(0)
+	assert_bool(InputMap.event_is_action(_pad_button(JOY_BUTTON_A, 5), &"p2_t_snap")).is_false()
+	assert_bool(_input.is_event_for_slot(_pad_button(JOY_BUTTON_A, 5), 1)).is_false()
+	assert_int(_input.get_slot_for_event(_pad_button(JOY_BUTTON_A, 5))).is_equal(-1)
+	# Slot 0 is untouched.
+	assert_int(_input.get_slot_device(0)).is_equal(2)
+	assert_bool(InputMap.event_is_action(_pad_button(JOY_BUTTON_A, 2), &"t_snap")).is_true()
+
+
+func test_slot_zero_disconnect_does_not_fall_back_to_other_devices() -> void:
+	_input.assign_device(0, 2)
+	_input.assign_device(1, 5)
+	_devices.clear()
+	_input.handle_joy_connection_changed(2, false)
+	assert_bool(_input.is_slot_disconnected(0)).is_true()
+	assert_int(_events_of(&"t_snap").size()).is_equal(0)
+	assert_bool(InputMap.event_is_action(_pad_button(JOY_BUTTON_A, 5), &"t_snap")).is_false()
+	assert_bool(InputMap.event_is_action(_key(KEY_SPACE), &"t_snap")).is_false()
+	assert_bool(_input.is_event_for_slot(_pad_button(JOY_BUTTON_A, 5), 0)).is_false()
+	assert_bool(_input.is_event_for_slot(_key(KEY_SPACE), 0)).is_false()
+	# Player 2's pad does not flip slot 0's last-device prompts while slot 0 is unplugged.
+	_input.handle_event(_pad_button(JOY_BUTTON_A, 5))
+	assert_array(_devices).is_empty()
+
+
+func test_reconnect_reassigns_reserved_slot_and_rebuilds_actions() -> void:
+	_input.assign_device(0, 2)
+	_input.assign_device(1, 5)
+	_input.handle_joy_connection_changed(5, false)
+	_input.handle_joy_connection_changed(9, true)
+	assert_array(_reconnected).has_size(1)
+	assert_int(_reconnected[0][0]).is_equal(1)
+	assert_int(_reconnected[0][1]).is_equal(9)
+	assert_bool(_input.is_slot_disconnected(1)).is_false()
+	assert_int(_input.get_slot_device(1)).is_equal(9)
+	assert_bool(InputMap.event_is_action(_pad_button(JOY_BUTTON_A, 9), &"p2_t_snap")).is_true()
+	assert_bool(InputMap.event_is_action(_pad_button(JOY_BUTTON_A, 5), &"p2_t_snap")).is_false()
+
+
+func test_id_reuse_does_not_hijack_reassigned_slot() -> void:
+	_input.assign_device(0, 2)
+	_input.assign_device(1, 3)
+	_input.handle_joy_connection_changed(3, false)
+	# Player 2 manually switches to pad 7 while pad 3 is unplugged.
+	_input.assign_device(1, 7)
+	assert_array(_reconnected).has_size(1)
+	assert_int(_reconnected[0][0]).is_equal(1)
+	assert_int(_reconnected[0][1]).is_equal(7)
+	assert_bool(_input.is_slot_disconnected(1)).is_false()
+	# OS plugs another controller in and reuses id 3: slot 1 keeps pad 7.
+	_input.handle_joy_connection_changed(3, true)
+	assert_int(_input.get_slot_device(1)).is_equal(7)
+	assert_bool(InputMap.event_is_action(_pad_button(JOY_BUTTON_A, 7), &"p2_t_snap")).is_true()
+	assert_bool(InputMap.event_is_action(_pad_button(JOY_BUTTON_A, 3), &"p2_t_snap")).is_false()
+
+
+func test_id_reuse_prefers_slot_that_held_that_id_and_ignores_active_ids() -> void:
+	_input.assign_device(0, 0)
+	_input.assign_device(1, 1)
+	_input.handle_joy_connection_changed(0, false)
+	_input.handle_joy_connection_changed(1, false)
+	assert_array(_input.get_disconnected_slots()).contains_exactly([0, 1])
+	# Pad 1 returns first: matches slot 1 instead of FIFO slot 0.
+	_input.handle_joy_connection_changed(1, true)
+	assert_int(_input.get_slot_device(1)).is_equal(1)
+	assert_bool(_input.is_slot_disconnected(0)).is_true()
+	# Duplicate connect event for already-active pad 1 must not steal it into slot 0.
+	_input.handle_joy_connection_changed(1, true)
+	assert_bool(_input.is_slot_disconnected(0)).is_true()
+	assert_int(_input.get_slot_device(1)).is_equal(1)
+	# Next pad connects with a brand new id 4: fills the remaining reserved slot 0.
+	_input.handle_joy_connection_changed(4, true)
+	assert_int(_input.get_slot_device(0)).is_equal(4)
+	assert_bool(_input.is_slot_disconnected(0)).is_false()
+	assert_bool(InputMap.event_is_action(_pad_button(JOY_BUTTON_A, 4), &"t_snap")).is_true()
+
+
+func test_manual_pick_mode_and_unassign_clear_reservation() -> void:
+	_input.auto_reconnect_slots = false
+	_input.assign_device(0, 2)
+	_input.assign_device(1, 5)
+	_input.handle_joy_connection_changed(5, false)
+	_input.handle_joy_connection_changed(6, true)
+	# With auto-reconnect off, slot 1 stays reserved until the player picks pad 6.
+	assert_bool(_input.is_slot_disconnected(1)).is_true()
+	assert_array(_reconnected).is_empty()
+	_input.assign_device(1, 6)
+	assert_bool(_input.is_slot_disconnected(1)).is_false()
+	assert_int(_input.get_slot_device(1)).is_equal(6)
+	assert_array(_reconnected).has_size(1)
+	assert_bool(InputMap.event_is_action(_pad_button(JOY_BUTTON_A, 6), &"p2_t_snap")).is_true()
+	# Unassigning a disconnected slot 0 clears its reservation and restores single-player bindings.
+	_input.handle_joy_connection_changed(2, false)
+	_input.unassign_slot(0)
+	assert_bool(_input.is_slot_disconnected(0)).is_false()
+	assert_int(_events_of(&"t_snap").size()).is_equal(2)
+
+
+func test_unassigned_pad_disconnect_is_ignored() -> void:
+	_input.handle_joy_connection_changed(8, false)
+	assert_array(_disconnected).is_empty()
+	assert_array(_input.get_disconnected_slots()).is_empty()
+	assert_int(_events_of(&"t_snap").size()).is_equal(2)
