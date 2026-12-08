@@ -9,7 +9,8 @@
 # so 7v7 and 11v11 both dress correctly; no yardage is assumed.
 #
 # Draw-call budget (Compatibility renderer, Steam Deck): one MeshInstance per
-# stand tier (shared materials), one MultiMesh for the whole crowd, one MultiMesh
+# stand tier (shared materials), one MultiMesh for the whole crowd (358-tri fan,
+# #219: about 470k tris for 1,304 fans in 7v7, no shadows), one MultiMesh
 # per wall for panels, 4 towers of 3 meshes. About 60 draw calls and 4 lights.
 #
 # Every number marked GUESS is a tuning value the GDD does not give, for the game
@@ -23,9 +24,16 @@ const STAND_GAP_M := 1.0
 const TIER_COUNT := 5
 const TIER_DEPTH_M := 1.4
 const TIER_RISE_M := 0.9
-## Crowd figure spacing along a tier and size, in meters. GUESS.
+## Crowd figure spacing along a tier, in meters. GUESS.
 const CROWD_SPACING_M := 1.1
-const CROWD_SIZE := Vector3(0.5, 0.9, 0.5)
+## Cheering fan prop (issue #219): 1.8 m tall with arms up, feet on its origin,
+## facing +Z, one flat colour per triangle and a hoodie tint mask in vertex alpha.
+const CROWD_MESH_PATH := "res://assets/arenas/crowd_spectator.glb"
+const CROWD_SHADER_PATH := "res://assets/arenas/crowd_spectator.gdshader"
+## Per-fan random size, yaw (degrees off facing the field) and brightness. GUESS.
+const CROWD_SCALE_RANGE := Vector2(0.88, 1.05)
+const CROWD_YAW_JITTER_DEG := 20.0
+const CROWD_SHADE_RANGE := Vector2(0.8, 1.0)
 ## Fixed seed so the crowd looks the same every run.
 const CROWD_SEED := 166
 
@@ -71,6 +79,9 @@ const PAINT_Y := 0.006
 
 var _arena: ArenaData
 var _wall_t: float = Field.WALL_THICKNESS_M
+## Where each crowd fan stands, as built. Kept for tests: a headless MultiMesh
+## does not hand its transforms back.
+var crowd_transforms: Array[Transform3D] = []
 
 
 ## Builds the dressing for `arena`. Returns an empty node for invalid data so the
@@ -143,30 +154,45 @@ func _build_crowd() -> void:
 		var inner := _wall_t + _tier_inset(k)
 		var top := (k + 1) * TIER_RISE_M
 		var mid := inner + TIER_DEPTH_M / 2.0
-		var y := top + CROWD_SIZE.y / 2.0
+		var y := top
 		var z_len := 2.0 * (half.y + mid)
 		var x_len := 2.0 * (half.x + inner)
 		for sign_x: float in [-1.0, 1.0]:
 			_crowd_row(rng, transforms, colors, true, sign_x * (half.x + mid), z_len, y)
 		for sign_z: float in [-1.0, 1.0]:
 			_crowd_row(rng, transforms, colors, false, sign_z * (half.y + mid), x_len - 2.0 * TIER_DEPTH_M, y)
+	# One MultiMesh, one draw call. Instance color is an overall shade (the
+	# renderer multiplies it into the baked vertex colours); custom data is the
+	# hoodie colour the shader puts on the masked triangles.
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	mm.use_colors = true
-	var box := BoxMesh.new()
-	box.size = CROWD_SIZE
-	mm.mesh = box
+	mm.use_custom_data = true
+	mm.mesh = crowd_mesh()
 	mm.instance_count = transforms.size()
 	for i in transforms.size():
 		mm.set_instance_transform(i, transforms[i])
-		mm.set_instance_color(i, colors[i])
+		var shade := rng.randf_range(CROWD_SHADE_RANGE.x, CROWD_SHADE_RANGE.y)
+		mm.set_instance_color(i, Color(shade, shade, shade))
+		mm.set_instance_custom_data(i, colors[i])
+	crowd_transforms = transforms
 	var crowd := MultiMeshInstance3D.new()
 	crowd.name = "Crowd"
 	crowd.multimesh = mm
-	var m := StandardMaterial3D.new()
-	m.vertex_color_use_as_albedo = true
+	var m := ShaderMaterial.new()
+	m.shader = load(CROWD_SHADER_PATH)
 	crowd.material_override = m
+	crowd.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(crowd)
+
+
+## The spectator mesh from the prop .glb (one surface, no textures).
+static func crowd_mesh() -> Mesh:
+	var scene := (load(CROWD_MESH_PATH) as PackedScene).instantiate()
+	var mi := scene.find_children("*", "MeshInstance3D", true, false)[0] as MeshInstance3D
+	var mesh := mi.mesh
+	scene.free()
+	return mesh
 
 
 ## One row of crowd along a line. `along_z` rows run along Z at x = `fixed`;
@@ -176,9 +202,12 @@ func _crowd_row(rng: RandomNumberGenerator, transforms: Array[Transform3D], colo
 	var count := int(length / CROWD_SPACING_M)
 	for i in count:
 		var along := -length / 2.0 + (i + 0.5) * CROWD_SPACING_M + rng.randf_range(-0.15, 0.15)
-		var height_scale := rng.randf_range(0.85, 1.15)
+		var size := rng.randf_range(CROWD_SCALE_RANGE.x, CROWD_SCALE_RANGE.y)
 		var pos := Vector3(fixed, y, along) if along_z else Vector3(along, y, fixed)
-		var basis := Basis().scaled(Vector3(1.0, height_scale, 1.0))
+		# Face the field: the mesh looks down +Z, so point +Z back toward the middle.
+		var facing := Vector3(-signf(fixed), 0, 0) if along_z else Vector3(0, 0, -signf(fixed))
+		var yaw := deg_to_rad(rng.randf_range(-CROWD_YAW_JITTER_DEG, CROWD_YAW_JITTER_DEG))
+		var basis := Basis.looking_at(facing, Vector3.UP, true).rotated(Vector3.UP, yaw).scaled(Vector3.ONE * size)
 		transforms.append(Transform3D(basis, pos))
 		colors.append(CROWD_COLORS[rng.randi() % CROWD_COLORS.size()])
 
