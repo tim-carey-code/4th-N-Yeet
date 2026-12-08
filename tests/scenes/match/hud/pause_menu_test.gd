@@ -1,0 +1,237 @@
+# Tests for the minimal pause menu (#122): menu layout and focus, the match
+# freezing and resuming exactly, timeout listing and Restart / Quit wiring.
+extends GdUnitTestSuite
+
+const MATCH_SCENE := preload("res://scenes/match/match.tscn")
+const MENU_SCENE := preload("res://scenes/match/hud/pause_menu.tscn")
+const EventsScript := preload("res://scripts/autoload/events.gd")
+const RulesConfigScript := preload("res://scripts/match/rules_config.gd")
+
+var _nodes: Array[Node] = []
+
+
+func before() -> void:
+	TranslationServer.set_locale("en")
+
+
+func after_test() -> void:
+	get_tree().paused = false
+	for n in _nodes:
+		if is_instance_valid(n):
+			if n.is_inside_tree():
+				n.get_parent().remove_child(n)
+			n.free()
+	_nodes.clear()
+
+
+func _menu() -> PauseMenu:
+	var m := MENU_SCENE.instantiate() as PauseMenu
+	add_child(m)
+	_nodes.append(m)
+	return m
+
+
+## A hand-stepped match with a HUD. timeouts: per-half timeouts in the rules.
+func _match(timeouts := 0, human_team := 0, auto_run := false) -> Match:
+	var m := MATCH_SCENE.instantiate() as Match
+	m.events = EventsScript.new()
+	m.auto_start = false
+	m.auto_run = auto_run
+	m.human_team = human_team
+	m.quarter_length_override_sec = 60.0
+	m.seed_value = 3
+	var setup := m.setup.duplicate() as MatchSetup
+	setup.rules = m.setup.rules.duplicate() as RulesConfig
+	setup.rules.timeouts_per_half = timeouts
+	m.setup = setup
+	add_child(m)
+	_nodes.append(m)
+	_nodes.append(m.events)
+	return m
+
+
+func test_menu_lists_resume_restart_quit_and_hides_timeout_by_default() -> void:
+	var menu := _menu()
+	await get_tree().process_frame
+	assert_bool(menu.visible).is_false()
+	menu.open(false)
+	assert_bool(menu.is_open()).is_true()
+	assert_bool(menu.is_timeout_listed()).is_false()
+	assert_int(menu.get_buttons().size()).is_equal(3)
+	assert_str(menu.get_resume_button().text).is_equal("RESUME")
+	assert_str(menu.get_restart_button().text).is_equal("RESTART GAME")
+	assert_str(menu.get_quit_button().text).is_equal("QUIT TO DESKTOP")
+	assert_bool(menu.get_resume_button().has_focus()).is_true()
+
+
+func test_menu_shows_timeout_when_available_and_focus_wraps() -> void:
+	var menu := _menu()
+	await get_tree().process_frame
+	menu.open(true)
+	assert_bool(menu.is_timeout_listed()).is_true()
+	assert_str(menu.get_timeout_button().text).is_equal("TIMEOUT")
+	var list := menu.get_buttons()
+	assert_int(list.size()).is_equal(4)
+	# Down walks the list and wraps; up wraps the other way.
+	var first := list[0]
+	var last := list[3]
+	assert_object(last.get_node(last.get_focus_neighbor(SIDE_BOTTOM))).is_same(first)
+	assert_object(first.get_node(first.get_focus_neighbor(SIDE_TOP))).is_same(last)
+	assert_object(first.get_node(first.get_focus_neighbor(SIDE_BOTTOM))).is_same(list[1])
+
+
+func test_menu_signals_and_pause_action_toggle() -> void:
+	var menu := _menu()
+	await get_tree().process_frame
+	menu.open(true)
+	var got: Array[StringName] = []
+	menu.resume_requested.connect(func() -> void: got.append(&"resume"))
+	menu.timeout_requested.connect(func() -> void: got.append(&"timeout"))
+	menu.restart_requested.connect(func() -> void: got.append(&"restart"))
+	menu.quit_requested.connect(func() -> void: got.append(&"quit"))
+	menu.toggle_requested.connect(func() -> void: got.append(&"toggle"))
+	menu.get_resume_button().pressed.emit()
+	menu.get_timeout_button().pressed.emit()
+	menu.get_restart_button().pressed.emit()
+	menu.get_quit_button().pressed.emit()
+	var press := InputEventAction.new()
+	press.action = &"ui_cancel"
+	press.pressed = true
+	menu._unhandled_input(press)
+	assert_array(got).contains_exactly([&"resume", &"timeout", &"restart", &"quit", &"resume"])
+
+
+func test_menu_fits_1280x800_with_readable_text() -> void:
+	var menu := _menu()
+	await get_tree().process_frame
+	menu.open(true)
+	menu.apply_sizes(800.0)
+	var panel := menu.get_panel().get_combined_minimum_size()
+	assert_float(panel.x).is_less(1280.0)
+	assert_float(panel.y).is_less(800.0)
+	for b in menu.get_buttons():
+		assert_int(b.get_theme_font_size(&"font_size")).is_greater_equal(9)
+
+
+func test_pause_freezes_the_match_and_resume_restores_it_exactly() -> void:
+	var m := _match()
+	await get_tree().process_frame
+	m.start()
+	for i in 30:
+		m.step(1.0 / 60.0)
+	var clock_before := m.clock.get_game_clock_sec()
+	var play_clock_before := m.clock.get_play_clock_sec()
+	var phase_before := m.get_phase()
+	var plays_before := m.plays_run
+	var ball_before := m.ball.global_position
+	assert_bool(m.pause_game()).is_true()
+	assert_bool(m.is_game_paused()).is_true()
+	assert_bool(m.pause_menu.is_open()).is_true()
+	# A second pause does nothing, and stepping while paused changes nothing.
+	assert_bool(m.pause_game()).is_false()
+	for i in 600:
+		m.step(1.0 / 60.0)
+	assert_float(m.clock.get_game_clock_sec()).is_equal(clock_before)
+	assert_float(m.clock.get_play_clock_sec()).is_equal(play_clock_before)
+	assert_int(m.get_phase()).is_equal(phase_before)
+	assert_int(m.plays_run).is_equal(plays_before)
+	assert_vector(m.ball.global_position).is_equal(ball_before)
+	m.resume_game()
+	assert_bool(m.is_game_paused()).is_false()
+	assert_bool(m.pause_menu.is_open()).is_false()
+	# The state is the same as at the pause, and the match moves again.
+	assert_float(m.clock.get_game_clock_sec()).is_equal(clock_before)
+	assert_int(m.get_phase()).is_equal(phase_before)
+	for i in 600:
+		m.step(1.0 / 60.0)
+	assert_float(m.clock.get_play_clock_sec()).is_less(play_clock_before)
+
+
+func test_real_run_pause_pauses_the_scene_tree() -> void:
+	var m := _match(0, -1, true)
+	await get_tree().process_frame
+	m.start()
+	await get_tree().physics_frame
+	m.pause_game()
+	assert_bool(get_tree().paused).is_true()
+	assert_bool(m.pause_menu.can_process()).is_true()
+	assert_bool(m.clock.can_process()).is_false()
+	m.resume_game()
+	assert_bool(get_tree().paused).is_false()
+	assert_bool(m.clock.can_process()).is_true()
+
+
+func test_pause_refused_before_start_and_after_game_end() -> void:
+	var m := _match()
+	await get_tree().process_frame
+	assert_bool(m.pause_game()).is_false()
+	m.start()
+	m.events.match_phase_changed.emit(MatchStateMachine.Phase.GAME_END, MatchStateMachine.Phase.WHISTLE, false)
+	assert_bool(m.pause_game()).is_false()
+	assert_bool(m.is_game_paused()).is_false()
+
+
+func test_pause_action_event_toggles_the_match() -> void:
+	var m := _match()
+	await get_tree().process_frame
+	m.start()
+	m.pause_menu.toggle_requested.emit()
+	assert_bool(m.is_game_paused()).is_true()
+	m.pause_menu.toggle_requested.emit()
+	assert_bool(m.is_game_paused()).is_false()
+
+
+func test_timeout_hidden_when_none_left_and_used_when_chosen() -> void:
+	var none := _match(0)
+	await get_tree().process_frame
+	none.start()
+	none.pause_game()
+	assert_bool(none.pause_menu.is_timeout_listed()).is_false()
+	none.resume_game()
+
+	var m := _match(2)
+	await get_tree().process_frame
+	m.start()
+	assert_int(m.clock.get_timeouts_left(0)).is_equal(2)
+	m.pause_game()
+	assert_bool(m.pause_menu.is_timeout_listed()).is_true()
+	var used: Array[int] = []
+	m.events.match_timeout_used.connect(func(team: int, _left: int) -> void: used.append(team))
+	m.pause_menu.get_timeout_button().pressed.emit()
+	assert_array(used).contains_exactly([0])
+	assert_int(m.clock.get_timeouts_left(0)).is_equal(1)
+	# Choosing it closes the menu and resumes play.
+	assert_bool(m.is_game_paused()).is_false()
+
+
+func test_no_timeout_entry_in_a_cpu_only_game() -> void:
+	var m := _match(2, -1)
+	await get_tree().process_frame
+	m.start()
+	m.pause_game()
+	assert_bool(m.pause_menu.is_timeout_listed()).is_false()
+
+
+func test_restart_starts_a_fresh_unpaused_match_and_quit_calls_the_handler() -> void:
+	var m := _match()
+	var quits := [0]
+	m.quit_handler = func() -> void: quits[0] += 1
+	await get_tree().process_frame
+	m.start()
+	m.pause_game()
+	m.pause_menu.get_quit_button().pressed.emit()
+	assert_int(quits[0]).is_equal(1)
+	m.pause_menu.get_restart_button().pressed.emit()
+	await get_tree().process_frame
+	await get_tree().process_frame
+	# The old match is gone; one fresh match took its place, not paused.
+	assert_bool(get_tree().paused).is_false()
+	var fresh: Match = null
+	for n in get_children():
+		if n is Match and n != m:
+			fresh = n
+			_nodes.append(n)
+	assert_object(fresh).is_not_null()
+	assert_bool(fresh.is_game_paused()).is_false()
+	assert_bool(fresh.pause_menu.is_open()).is_false()
+	assert_int(fresh.seed_value).is_equal(4)
