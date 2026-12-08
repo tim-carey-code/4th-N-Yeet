@@ -94,3 +94,9 @@ Take the idle or run clip from the Mesh2Motion CC0 library (or Mixamo, retargete
 - The base player has one mesh surface and a fragmented Meshy UV atlas, so there is no painted mask. `tools/art/bake_jersey_mask.py` derives `base_player_jersey_mask.png` from the base colour texture by colour class (R grey tank = primary, G dark shorts = secondary, B white shoes = trim; shading detail comes from the base colour in the shader). Skin and hair stay unmasked.
 - `jersey_mask.gdshader` + `scripts/art/jersey_material.gd` apply it to `BodyMesh` only. Colours come from `UniformColors` resources in `data/teams/uniform_*.tres`. Demo: `scenes/art/jersey_demo.tscn`.
 - The mask is a stand-in. Real gear meshes with painted masks (#126) replace the PNG; the shader and parameters stay the same. Tank, shorts and shoes are the only regions the current model allows; shoulder yokes, stripes and numbers need #126.
+
+## Gear meshes (issue #126)
+
+- `tools/blender/make_gear.py` builds `base_player_gear.glb` (`Gear_Jersey`, `Gear_Helmet`, `Gear_Cleats`, about 4.9k triangles) and a 1024 px colour mask per piece. This is scripted placeholder geometry: no Meshy or other AI tool, no credits spent, so nothing to log in `art/prompts/`.
+- `Gear.equip(character, colors)` (`scripts/art/gear.gd`) moves the pieces onto the character's skeleton and colours them with `jersey_mask.gdshader`. The helmet hides `HairMesh`.
+- Not done: numbers, helmet logo decal, face mask variants, the Bandits wave stripe.
