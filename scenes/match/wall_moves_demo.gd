@@ -4,8 +4,10 @@
 #   godot --path . res://scenes/match/wall_moves_demo.tscn
 # Move with WASD / left stick, turbo with Shift / RT, Jump with Space / A.
 # Sprint at the concrete wall at under 45 degrees and press Jump to wall run;
-# press Jump again during the run to wall jump. The text in the corner is a
-# developer readout, not player-facing UI.
+# press Jump again during the run to wall jump. There is no standing jump yet:
+# Jump away from a wall does nothing, and the readout says why (too slow, too
+# steep, no wall in reach). The text on screen is a developer readout, not
+# player-facing UI.
 #
 # For recording the PR demo, pass "-- --autopilot": a fixed script steers the
 # player as an AI would (move_command, turbo_command, jump_command).
@@ -17,6 +19,20 @@ const CAMERA_SIDE_M := 5.0
 const CAMERA_BACK_M := 6.0
 const CAMERA_UP_M := 3.0
 const CAMERA_FOLLOW := 6.0
+## Why Jump did nothing, by WallMoves.Check, for the readout.
+const REFUSED_TEXT := {
+	WallMoves.Check.NOT_ON_GROUND: "no wall run: feet must be on the turf",
+	WallMoves.Check.NOT_A_WALL: "no wall in reach (no standing jump yet)",
+	WallMoves.Check.CHAINLINK: "chain-link fence: no wall moves, it bounces you",
+	WallMoves.Check.CORNER: "too close to a corner for a wall run",
+	WallMoves.Check.TOO_SLOW: "too slow: sprint longer before the wall",
+	WallMoves.Check.TOO_STEEP: "too straight at the wall: come in under 45 degrees",
+	WallMoves.Check.MOVING_AWAY: "running away from the wall",
+}
+const HELP_TEXT := "WASD / left stick: move   Shift / RT: turbo\n" \
+		+ "Space / A: sprint at the LEFT concrete wall at a shallow angle, press near it to wall run;\n" \
+		+ "press again during the run to wall jump. The right wall is a chain-link fence."
+
 ## Autopilot presses Jump this close (meters from body to wall) to the wall.
 const AUTOPILOT_JUMP_GAP_M := 0.3
 
@@ -25,6 +41,7 @@ const AUTOPILOT_JUMP_GAP_M := 0.3
 @onready var _camera: Camera3D = $Camera
 @onready var _readout: Label = $Hud/Readout
 @onready var _turbo_bar: ProgressBar = $Hud/TurboBar
+@onready var _help: Label = $Hud/Help
 
 var _autopilot := false
 var _phase := 0
@@ -40,9 +57,11 @@ func _ready() -> void:
 	_player.turbo_changed.connect(func(f: float) -> void: _turbo_bar.value = f)
 	_player.wall_run_started.connect(func(_n: Vector3) -> void: _event("WALL RUN"))
 	_player.wall_jumped.connect(func() -> void: _event("WALL JUMP"))
+	_player.wall_run_refused.connect(func(r: int) -> void: _event("Jump: " + str(REFUSED_TEXT.get(r, "no wall run"))))
 	_player.wall_run_ended.connect(func() -> void: _event("wall run over"))
 	_player.fence_bounced.connect(func(s: float) -> void: _event("FENCE BOUNCE  %.1f m/s" % s))
 	_turbo_bar.value = _player.get_turbo()
+	_help.text = HELP_TEXT
 	_camera.global_position = _camera_target()
 	_camera.look_at(_player.global_position + Vector3.UP)
 

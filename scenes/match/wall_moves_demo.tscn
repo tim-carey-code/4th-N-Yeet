@@ -38,7 +38,7 @@ shadow_enabled = true
 arena = SubResource("Arena_demo")
 
 [node name="PlayerCapsule" parent="." node_paths=PackedStringArray("input_camera") instance=ExtResource("3_player")]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 17, 0.1, -25)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 8, 0.1, -25)
 input_camera = NodePath("../Camera")
 
 [node name="Camera" type="Camera3D" parent="."]
@@ -58,6 +58,17 @@ show_percentage = false
 [node name="Readout" type="Label" parent="Hud"]
 offset_left = 20.0
 offset_top = 52.0
-offset_right = 620.0
+offset_right = 980.0
 offset_bottom = 120.0
 theme_override_font_sizes/font_size = 22
+
+[node name="Help" type="Label" parent="Hud"]
+anchors_preset = 2
+anchor_top = 1.0
+anchor_bottom = 1.0
+offset_left = 20.0
+offset_top = -100.0
+offset_right = 1260.0
+offset_bottom = -16.0
+grow_vertical = 0
+theme_override_font_sizes/font_size = 18

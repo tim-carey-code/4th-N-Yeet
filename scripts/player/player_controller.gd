@@ -28,6 +28,9 @@ extends CharacterBody3D
 signal turbo_changed(fraction: float)
 ## A wall run started on the wall with this normal (pointing at the player).
 signal wall_run_started(wall_normal: Vector3)
+## Jump was pressed on the turf but no wall run started; reason is a
+## WallMoves.Check (NOT_A_WALL when no wall was in reach). For HUD hints.
+signal wall_run_refused(reason: int)
 ## A wall run ended without a wall jump (time up, or the wall ran out).
 signal wall_run_ended
 ## Kicked off a wall during a wall run.
@@ -225,12 +228,14 @@ func _try_wall_run(delta: float) -> void:
 	var hit := _find_wall_near(velocity)
 	if hit.is_empty():
 		last_wall_check = WallMoves.Check.NOT_A_WALL
+		wall_run_refused.emit(last_wall_check)
 		return
 	var normal := _flat_normal(hit["normal"])
 	var collider: Object = hit["collider"]
 	last_wall_check = wall_moves.check_wall_run(velocity, normal, Field.surface_of(collider),
 			Field.allows_wall_moves(collider), is_on_floor(), tuning.top_speed_mps)
 	if last_wall_check != WallMoves.Check.OK:
+		wall_run_refused.emit(last_wall_check)
 		return
 	wall_moves.start_wall_run(velocity, normal)
 	velocity = wall_moves.wall_run_step(delta)

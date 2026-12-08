@@ -231,5 +231,22 @@ func test_jump_away_from_walls_does_nothing() -> void:
 	assert_bool(_player.is_airborne()).is_false()
 
 
+func test_jump_with_no_wall_run_says_why() -> void:
+	await _setup(10.0, 0.0, _toward_left(20.0), ArenaData.WallSurface.CONCRETE)
+	var reasons: Array[int] = []
+	_player.wall_run_refused.connect(func(r: int) -> void: reasons.append(r))
+	_press_jump()
+	assert_array(reasons).contains_exactly([WallMoves.Check.NOT_A_WALL])
+
+
+func test_wall_run_start_does_not_say_refused() -> void:
+	await _setup(0.8, 0.0, _toward_left(20.0), ArenaData.WallSurface.CONCRETE)
+	var reasons: Array[int] = []
+	_player.wall_run_refused.connect(func(r: int) -> void: reasons.append(r))
+	_press_jump()
+	assert_bool(_player.is_wall_running()).is_true()
+	assert_array(reasons).is_empty()
+
+
 func test_jump_action_exists() -> void:
 	assert_bool(InputMap.has_action("jump")).is_true()
