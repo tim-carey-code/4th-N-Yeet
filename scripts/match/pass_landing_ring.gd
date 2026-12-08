@@ -15,6 +15,8 @@ var team_colors: Array[Color] = []
 
 var _ball: Ball = null
 var _mesh: MeshInstance3D
+var _fill: MeshInstance3D
+var _fill_material: StandardMaterial3D
 var _material: StandardMaterial3D
 var _total_time := 0.0
 var _was_flying := false
@@ -40,6 +42,21 @@ func _ready() -> void:
 	_mesh.material_override = _material
 	_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(_mesh)
+	# A soft disc inside the ring so the spot reads on a busy field.
+	var disc := CylinderMesh.new()
+	disc.top_radius = tuning.outer_radius_m
+	disc.bottom_radius = tuning.outer_radius_m
+	disc.height = 0.002
+	_fill = MeshInstance3D.new()
+	_fill.name = "Fill"
+	_fill.mesh = disc
+	_fill_material = StandardMaterial3D.new()
+	_fill_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_fill_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	_fill.material_override = _fill_material
+	_fill.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_fill.visible = tuning.fill_alpha > 0.0
+	add_child(_fill)
 	visible = false
 
 
@@ -63,12 +80,15 @@ func refresh() -> void:
 	if not _was_flying:
 		_was_flying = true
 		_total_time = maxf(_ball.flight_time_left(), 0.001)
-		_material.albedo_color = _color_for(_ball.holding_team())
+		var c := _color_for(_ball.holding_team())
+		_material.albedo_color = c
+		_fill_material.albedo_color = Color(c.r, c.g, c.b, tuning.fill_alpha)
 	var spot := _ball.position_in(_ball.flight_time_left())
 	global_position = Vector3(spot.x, tuning.turf_y_m, spot.z)
 	var left := clampf(_ball.flight_time_left() / _total_time, 0.0, 1.0)
 	var s := lerpf(tuning.shrink_to, 1.0, left)
 	_mesh.scale = Vector3(s, 0.02, s)
+	_fill.scale = Vector3(s, 1.0, s)
 	visible = true
 
 
@@ -82,3 +102,13 @@ func _color_for(team: int) -> Color:
 		c = team_colors[team]
 	c.a = tuning.alpha
 	return c
+
+
+## The kit color that stands out most on green turf: of the primary, secondary
+## and trim colors, the brightest one (a charcoal primary would vanish).
+static func ring_color(colors: UniformColors) -> Color:
+	var best := colors.primary
+	for c: Color in [colors.secondary, colors.trim]:
+		if c.get_luminance() > best.get_luminance():
+			best = c
+	return best

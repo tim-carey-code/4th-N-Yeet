@@ -4,9 +4,10 @@
 
 [resource]
 script = ExtResource("1_ring")
-outer_radius_m = 1.1
-thickness_m = 0.18
+outer_radius_m = 1.6
+thickness_m = 0.3
 turf_y_m = 0.02
-alpha = 0.8
+alpha = 0.95
 fallback_color = Color(1, 1, 1, 1)
-shrink_to = 0.6
+shrink_to = 0.5
+fill_alpha = 0.4

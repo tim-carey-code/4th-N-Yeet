@@ -594,7 +594,7 @@ func _build() -> void:
 		landing_ring = PassLandingRing.new()
 		landing_ring.name = "PassLandingRing"
 		for kit: UniformColors in kits:
-			landing_ring.team_colors.append(kit.primary)
+			landing_ring.team_colors.append(PassLandingRing.ring_color(kit))
 		add_child(landing_ring)
 		landing_ring.bind_ball(ball)
 		if human_team >= 0:

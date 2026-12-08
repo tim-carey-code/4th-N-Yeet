@@ -116,3 +116,41 @@ func test_it_never_changes_the_ball() -> void:
 	_ring.refresh()
 	_ring.refresh()
 	assert_float(_ball.flight_time_left()).is_equal(before)
+
+
+func test_ring_uses_the_brightest_kit_color_not_a_dark_primary() -> void:
+	var kit := UniformColors.new()
+	kit.primary = Color("2B2F33")
+	kit.secondary = Color("E8590C")
+	kit.trim = Color("A7ADB2")
+	var c := PassLandingRing.ring_color(kit)
+	assert_float(c.get_luminance()).is_greater(kit.primary.get_luminance())
+	assert_object(c).is_equal(kit.trim)
+
+
+func test_ring_is_in_the_tree_and_visible_in_a_real_match_pass() -> void:
+	# The match builds the ring with its HUD and shows it while a pass flies.
+	var m := (load("res://scenes/match/match.tscn") as PackedScene).instantiate() as Match
+	m.events = _bus
+	m.human_team = -1
+	m.auto_run = false
+	m.auto_start = false
+	m.quarter_length_override_sec = 120.0
+	m.seed_value = 3
+	add_child(m)
+	await await_idle_frame()
+	m.start()
+	assert_object(m.landing_ring).is_not_null()
+	assert_bool(m.landing_ring.is_inside_tree()).is_true()
+	var seen := false
+	for i in 60 * 100:
+		m.step(1.0 / 60.0)
+		if m.ball.state == Ball.State.IN_FLIGHT:
+			m.landing_ring.refresh()
+			seen = m.landing_ring.visible and m.landing_ring.is_visible_in_tree()
+			if seen:
+				assert_float(m.landing_ring.global_position.y).is_equal_approx(m.landing_ring.tuning.turf_y_m, 0.0001)
+				break
+	remove_child(m)
+	m.free()
+	assert_bool(seen).is_true()
