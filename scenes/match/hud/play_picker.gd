@@ -33,6 +33,9 @@ const CATEGORY_KEYS := {
 ## Event bus to listen on. Null means the Events autoload; tests inject their own.
 var events: EventsBus = null
 var playbook: Array[Play] = []
+## What the buttons show: the playbook, or on a try only the plays the chosen try
+## can use (run try: no pass plays; pass try: pass plays only).
+var _shown: Array[Play] = []
 ## Not refreshed on PLAY_CALL: the match scene must set this, or call open() with a
 ## fresh CoachSituation, before each play call.
 var situation: CoachSituation = CoachSituation.new()
@@ -142,11 +145,11 @@ func close() -> void:
 	visible = false
 
 
-## Selects the play at idx, applying Play.flipped() when is_flipped is true.
+## Selects the idx-th play shown (see get_shown_plays), applying Play.flipped() when is_flipped is true.
 func select_index(idx: int) -> Play:
-	if idx < 0 or idx >= playbook.size() or playbook[idx] == null:
+	if idx < 0 or idx >= _shown.size() or _shown[idx] == null:
 		return null
-	var base_play := playbook[idx]
+	var base_play := _shown[idx]
 	var chosen := base_play.flipped() if is_flipped else base_play
 	var out_try := int(try_choice) if is_try else -1
 	close()
@@ -159,15 +162,22 @@ func select_coach_pick() -> Play:
 	if playbook.is_empty():
 		return null
 	var sit := situation if situation != null else CoachSituation.new()
-	var picked := CoachAI.coach_pick(playbook, sit, rng, coach_tuning)
-	if picked == null:
-		return null
 	var out_try := -1
+	var previous_try := try_choice
 	if is_try:
 		if _coach_ai == null or _coach_ai.tuning != coach_tuning:
 			_coach_ai = CoachAI.new(coach_tuning)
 		try_choice = _coach_ai.pick_try_type(sit, rng)
 		out_try = int(try_choice)
+		if _panel != null:
+			_rebuild_grid()
+			_refresh_texts()
+	var picked := CoachAI.coach_pick(_shown, sit, rng, coach_tuning)
+	if picked == null:
+		# Leave the picker as the human had it, not on a try the coach switched.
+		if is_try and try_choice != previous_try:
+			set_try_choice(previous_try)
+		return null
 	var final_play := picked.flipped() if is_flipped else picked
 	close()
 	play_selected.emit(final_play, is_flipped, out_try)
@@ -185,7 +195,21 @@ func toggle_flip() -> void:
 func set_try_choice(choice: CoachAI.TryChoice) -> void:
 	try_choice = choice
 	if _panel != null:
+		_rebuild_grid()
 		_refresh_texts()
+		apply_sizes(get_viewport_rect().size.y)
+
+
+## The plays on offer now, in button order.
+func get_shown_plays() -> Array[Play]:
+	return _shown.duplicate()
+
+
+## True when a try of this kind can use the play: a run try has no forward pass,
+## a pass try is a pass play (Play.PASS_CATEGORIES).
+static func play_fits_try(play: Play, choice: CoachAI.TryChoice) -> bool:
+	var is_pass := play.category in Play.PASS_CATEGORIES
+	return is_pass if choice == CoachAI.TryChoice.PASS else not is_pass
 
 
 func get_play_buttons() -> Array[Button]:
@@ -326,10 +350,18 @@ func _rebuild_grid() -> void:
 			_grid.remove_child(btn)
 			btn.free()
 	_play_buttons.clear()
-	for i in playbook.size():
-		var play := playbook[i]
-		if play == null:
-			continue
+	_shown.clear()
+	for play: Play in playbook:
+		if play != null and (not is_try or play_fits_try(play, try_choice)):
+			_shown.append(play)
+	# A playbook with no play for this try (run try with only pass plays, or the
+	# reverse) still has to be playable: show everything. On a run try the ball
+	# has forward passes off, so a pass play's throw is simply not allowed.
+	if _shown.is_empty():
+		for play: Play in playbook:
+			if play != null:
+				_shown.append(play)
+	for i in _shown.size():
 		var btn := _make_button(StringName("Play%d" % i), tuning.button_color)
 		var idx := i
 		btn.pressed.connect(func() -> void: select_index(idx))
@@ -400,9 +432,9 @@ func _refresh_texts() -> void:
 	_flip_btn.text = _t(&"HUD_FLIP_ON") if is_flipped else _t(&"HUD_FLIP_OFF")
 
 	var btn_i := 0
-	for play: Play in playbook:
-		if play == null or btn_i >= _play_buttons.size():
-			continue
+	for play: Play in _shown:
+		if btn_i >= _play_buttons.size():
+			break
 		var cat_key: StringName = CATEGORY_KEYS.get(play.category, &"HUD_CAT_RUN")
 		_play_buttons[btn_i].text = "%s\n[%s]" % [play.display_name, _t(cat_key)]
 		btn_i += 1

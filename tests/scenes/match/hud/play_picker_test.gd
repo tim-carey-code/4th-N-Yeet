@@ -148,6 +148,60 @@ func test_try_mode_emits_try_choice_and_coach_pick_respects_score() -> void:
 	assert_int(seen[1][2]).is_equal(int(CoachAI.TryChoice.PASS))
 
 
+func test_run_try_hides_pass_plays_and_pass_try_offers_only_pass_plays() -> void:
+	var off_plays := _load_plays(OFFENSE_DIR)
+	_picker.open(off_plays, null, true)
+	var run_shown := _picker.get_shown_plays()
+	assert_bool(run_shown.is_empty()).is_false()
+	for p: Play in run_shown:
+		assert_bool(p.category in Play.PASS_CATEGORIES).is_false()
+	assert_int(_picker.get_play_buttons().size()).is_equal(run_shown.size())
+
+	_picker.set_try_choice(CoachAI.TryChoice.PASS)
+	var pass_shown := _picker.get_shown_plays()
+	assert_bool(pass_shown.is_empty()).is_false()
+	for p: Play in pass_shown:
+		assert_bool(p.category in Play.PASS_CATEGORIES).is_true()
+	assert_int(_picker.get_play_buttons().size()).is_equal(pass_shown.size())
+	assert_int(run_shown.size() + pass_shown.size()).is_equal(off_plays.size())
+
+	# A normal down shows everything.
+	_picker.open(off_plays)
+	assert_int(_picker.get_shown_plays().size()).is_equal(off_plays.size())
+
+
+func test_try_pick_comes_from_the_shown_plays() -> void:
+	var off_plays := _load_plays(OFFENSE_DIR)
+	var seen: Array = []
+	_picker.play_selected.connect(func(p: Play, _fl: bool, tc: int) -> void: seen.append([p, tc]))
+	_picker.open(off_plays, null, true)
+	_picker.set_try_choice(CoachAI.TryChoice.PASS)
+	_picker.select_index(0)
+	assert_bool((seen[0][0] as Play).category in Play.PASS_CATEGORIES).is_true()
+	assert_int(seen[0][1]).is_equal(int(CoachAI.TryChoice.PASS))
+	# The play clock running out picks a legal try: the play fits the try picked.
+	for i in 12:
+		_picker.open(off_plays, null, true)
+		_bus.match_play_clock_expired.emit(Phase.PLAY_CALL)
+		var got: Array = seen[seen.size() - 1]
+		assert_bool(PlayPicker.play_fits_try(got[0], got[1])).is_true()
+
+
+func test_try_row_labels_are_translated_and_fit_1280x800() -> void:
+	var off_plays := _load_plays(OFFENSE_DIR)
+	_picker.open(off_plays, null, true)
+	_picker.apply_sizes(800.0)
+	assert_str(_picker._try_run_btn.text).is_equal(PlayPicker._t(&"HUD_TRY_RUN"))
+	assert_str(_picker._try_pass_btn.text).is_equal(PlayPicker._t(&"HUD_TRY_PASS"))
+	assert_str(_picker._try_run_btn.text).is_not_equal("HUD_TRY_RUN")
+	for choice: CoachAI.TryChoice in [CoachAI.TryChoice.RUN, CoachAI.TryChoice.PASS]:
+		_picker.set_try_choice(choice)
+		var size := _picker.get_panel().get_combined_minimum_size()
+		assert_float(size.x).is_less(1280.0 * 0.95)
+		assert_float(size.y).is_less(800.0 * 0.65)
+		assert_int(_picker._try_run_btn.get_theme_font_size(&"font_size")).is_greater_equal(9)
+
+
 func test_disconnects_when_leaving_tree() -> void:
 	var off_plays := _load_plays(OFFENSE_DIR)
 	_picker.setup(_bus, off_plays)
@@ -185,7 +239,9 @@ func _big_playbook(count: int) -> Array[Play]:
 func test_large_playbook_still_fits_1280x800() -> void:
 	_picker.open(_big_playbook(30), null, true)
 	_picker.apply_sizes(800.0)
-	assert_int(_picker.get_play_buttons().size()).is_equal(30)
+	# A try shows only the plays that fit the try (run try first).
+	assert_int(_picker.get_play_buttons().size()).is_equal(_picker.get_shown_plays().size())
+	assert_int(_picker.get_play_buttons().size()).is_greater(0)
 	var panel_size := _picker.get_panel().get_combined_minimum_size()
 	assert_float(panel_size.x).is_less(1280.0)
 	assert_float(panel_size.y).is_less(800.0)

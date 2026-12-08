@@ -352,3 +352,28 @@ func test_stick_up_points_away_from_the_camera_when_team_1_has_the_ball() -> voi
 	var body: PlayerController = _match.rosters[0][0]
 	var up := body.stick_to_world(Vector2(0.0, -1.0))
 	assert_float(up.z).is_less(-0.9)
+
+
+func test_the_human_picks_the_try_after_his_touchdown() -> void:
+	await _make(180.0, 1, 0, true)
+	_match.start()
+	assert_bool(_run(5, func() -> bool: return _match.picker.visible)).is_true()
+	_match.picker.select_index(0)
+	assert_bool(_run(200, _phase_is(Phase.LIVE))).is_true()
+	var scorer: PlayerController = _match.rosters[0][0]
+	_match.ball.give_to(scorer)
+	var goal_z := LiveBallPort.yd_to_world(Vector2(0, _match.to_field_yd(
+			_match.setup.arena.field_length_yd + 1.0, 0)), _match.setup.arena).z
+	scorer.global_position = Vector3(0, 0, goal_z)
+	_match.step(STEP)
+	# The try call: the picker opens in try mode with only run-try plays first.
+	assert_bool(_run(30, func() -> bool: return _match.picker.visible and _match.picker.is_try)).is_true()
+	for p: Play in _match.picker.get_shown_plays():
+		assert_bool(p.category in Play.PASS_CATEGORIES).is_false()
+	_match.picker.set_try_choice(CoachAI.TryChoice.PASS)
+	var picked := _match.picker.select_index(0)
+	assert_bool(picked.category in Play.PASS_CATEGORIES).is_true()
+	assert_int(_match.rules.get_try_kind()).is_equal(MatchRules.TryKind.PASS)
+	assert_bool(_match.ball.forward_passes_disabled).is_false()
+	var from_goal := _match.setup.arena.field_length_yd - _match.rules.get_spot_yd()
+	assert_float(from_goal).is_equal_approx(_match.setup.rules.pass_try_spot_yd, 0.001)
