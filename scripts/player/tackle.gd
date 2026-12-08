@@ -1,0 +1,195 @@
+# Tackle contest and down-by-contact resolver (issue #21, docs/gdd/03, 04, 05).
+#
+# Tackles are resolved by rules, not physics: momentum (mass x speed) plus
+# ratings pick broken tackle, stumble, wrap or big hit from data-driven odds
+# using an injected RNG. Also enforces the wall-pin rule: a carrier pinned
+# against a wall by a defender for tuning.wall_pin_duration_s (1 s) is down.
+#
+# Down-by-contact outcomes (WRAP, BIG_HIT, WALL_PIN) emit carrier_down and ask
+# MatchStateMachine for the whistle via Events.match_play_ended.
+class_name Tackle
+extends Node
+
+## Emitted whenever a contact contest resolves during LIVE play.
+signal tackle_resolved(carrier: Node3D, tackler: Node3D, outcome: int)
+## Emitted when a wall pin reaches tuning.wall_pin_duration_s.
+signal wall_pinned(carrier: Node3D, defender: Node3D)
+## Emitted when a tackle or wall pin marks the carrier down (before whistle).
+signal carrier_down(carrier: Node3D, outcome: int)
+
+enum Attempt { WRAP, BIG_HIT, DIVE }
+enum Outcome { NONE, BROKEN_TACKLE, STUMBLE, WRAP, BIG_HIT, WALL_PIN }
+
+const EventsBus := preload("res://scripts/autoload/events.gd")
+
+@export var tuning: TackleTuning = preload("res://data/rules/tackle_tuning.tres")
+
+## The bus to listen and emit on. Null means the Events autoload; tests pass
+## their own. Set it before entering the tree.
+var events: EventsBus = null
+## Seeded RNG for repeatable contests in tests and headless AI sims.
+var rng := RandomNumberGenerator.new()
+
+var _live := false
+var _down_this_play := false
+var _pin_carrier: Node3D = null
+var _pin_elapsed_s := 0.0
+var _connected_bus: EventsBus = null
+
+
+func _enter_tree() -> void:
+	_connected_bus = _bus()
+	_connected_bus.match_phase_changed.connect(_on_phase_changed)
+
+
+func _exit_tree() -> void:
+	if _connected_bus != null:
+		_connected_bus.match_phase_changed.disconnect(_on_phase_changed)
+		_connected_bus = null
+
+
+## True if this outcome ends the play (down by contact).
+static func is_down_outcome(outcome: Outcome) -> bool:
+	return outcome == Outcome.WRAP or outcome == Outcome.BIG_HIT or outcome == Outcome.WALL_PIN
+
+
+## Computes the normalized tackler advantage in [-1, 1] from momentum and ratings.
+static func tackler_advantage(carrier: TackleParticipant, tackler: TackleParticipant,
+		t: TackleTuning) -> float:
+	if carrier == null or tackler == null or t == null or t.momentum_scale <= 0.0:
+		return 0.0
+	var mom_diff := clampf((tackler.momentum() - carrier.momentum()) / t.momentum_scale, -1.0, 1.0)
+	var tackler_rating := lerpf(tackler.hit_power, tackler.tackling, t.tackling_rating_share)
+	var carrier_rating := lerpf(carrier.strength, carrier.break_tackle, t.break_tackle_rating_share)
+	var rating_diff := clampf((tackler_rating - carrier_rating) / 100.0, -1.0, 1.0)
+	var total_w := t.momentum_weight + t.rating_weight
+	if total_w <= 0.0:
+		return 0.0
+	return clampf((mom_diff * t.momentum_weight + rating_diff * t.rating_weight) / total_w, -1.0, 1.0)
+
+
+## Outcome probabilities [BROKEN_TACKLE, STUMBLE, WRAP, BIG_HIT], summing to 1.0.
+static func outcome_probabilities(carrier: TackleParticipant, tackler: TackleParticipant,
+		t: TackleTuning, attempt: Attempt = Attempt.WRAP) -> Dictionary:
+	var adv := tackler_advantage(carrier, tackler, t)
+	var w_broken := maxf(0.0, t.broken_tackle_base - adv * t.broken_tackle_shift)
+	var w_stumble := maxf(0.0, t.stumble_base - adv * t.stumble_shift)
+	var w_wrap := maxf(0.0, t.wrap_base + adv * t.wrap_shift)
+	var w_big := maxf(0.0, t.big_hit_base + adv * t.big_hit_shift)
+	match attempt:
+		Attempt.BIG_HIT:
+			w_big += t.big_hit_attempt_big_hit_bonus
+			w_broken += t.big_hit_attempt_whiff_bonus
+		Attempt.DIVE:
+			w_broken += t.dive_attempt_whiff_bonus
+			w_big *= t.dive_attempt_big_hit_scale
+	var total := w_broken + w_stumble + w_wrap + w_big
+	if total <= 0.0:
+		return {
+			Outcome.BROKEN_TACKLE: 0.0,
+			Outcome.STUMBLE: 0.0,
+			Outcome.WRAP: 1.0,
+			Outcome.BIG_HIT: 0.0,
+		}
+	return {
+		Outcome.BROKEN_TACKLE: w_broken / total,
+		Outcome.STUMBLE: w_stumble / total,
+		Outcome.WRAP: w_wrap / total,
+		Outcome.BIG_HIT: w_big / total,
+	}
+
+
+## Pure seeded contest resolution: picks BROKEN_TACKLE, STUMBLE, WRAP or BIG_HIT.
+static func resolve_contest(carrier: TackleParticipant, tackler: TackleParticipant,
+		t: TackleTuning, random: RandomNumberGenerator, attempt: Attempt = Attempt.WRAP) -> Outcome:
+	var probs := outcome_probabilities(carrier, tackler, t, attempt)
+	var roll := random.randf()
+	var cursor: float = probs[Outcome.BROKEN_TACKLE]
+	if roll < cursor:
+		return Outcome.BROKEN_TACKLE
+	cursor += float(probs[Outcome.STUMBLE])
+	if roll < cursor:
+		return Outcome.STUMBLE
+	cursor += float(probs[Outcome.WRAP])
+	if roll < cursor:
+		return Outcome.WRAP
+	if float(probs[Outcome.BIG_HIT]) > 0.0:
+		return Outcome.BIG_HIT
+	if float(probs[Outcome.WRAP]) > 0.0:
+		return Outcome.WRAP
+	if float(probs[Outcome.STUMBLE]) > 0.0:
+		return Outcome.STUMBLE
+	return Outcome.BROKEN_TACKLE
+
+
+## Resolves a live tackle attempt. Emits tackle_resolved, and on WRAP or BIG_HIT
+## marks the carrier down and requests the whistle via Events.match_play_ended.
+## Returns Outcome.NONE if the play is not LIVE or already whistled down.
+func attempt_tackle(carrier_node: Node3D, carrier: TackleParticipant,
+		tackler_node: Node3D, tackler: TackleParticipant,
+		attempt: Attempt = Attempt.WRAP) -> Outcome:
+	if not _live or _down_this_play or tuning == null:
+		return Outcome.NONE
+	var outcome := resolve_contest(carrier, tackler, tuning, rng, attempt)
+	tackle_resolved.emit(carrier_node, tackler_node, outcome)
+	if is_down_outcome(outcome):
+		_mark_down(carrier_node, outcome)
+	return outcome
+
+
+## Steps the wall-pin timer by delta seconds. Call each physics frame while
+## tracking a carrier against a wall with a defender pinning them. Returns true
+## on the frame the pin reaches tuning.wall_pin_duration_s and blows the whistle.
+## Accepts Variant for the nodes so a freed reference never errors at the call.
+func step_wall_pin(delta: float, carrier_node: Variant, defender_node: Variant,
+		is_pinned: bool) -> bool:
+	if not _live or _down_this_play or tuning == null or delta < 0.0:
+		return false
+	if not is_pinned or typeof(carrier_node) != TYPE_OBJECT or not is_instance_valid(carrier_node) \
+			or not (carrier_node is Node3D) \
+			or typeof(defender_node) != TYPE_OBJECT or not is_instance_valid(defender_node) \
+			or not (defender_node is Node3D):
+		break_wall_pin()
+		return false
+	var carrier := carrier_node as Node3D
+	var defender := defender_node as Node3D
+	if _pin_carrier != carrier:
+		_pin_carrier = carrier
+		_pin_elapsed_s = 0.0
+	_pin_elapsed_s += delta
+	if _pin_elapsed_s >= tuning.wall_pin_duration_s:
+		wall_pinned.emit(carrier, defender)
+		_mark_down(carrier, Outcome.WALL_PIN)
+		return true
+	return false
+
+
+## Cancels an active wall pin (for example when the carrier spins free).
+func break_wall_pin() -> void:
+	_pin_carrier = null
+	_pin_elapsed_s = 0.0
+
+
+## Current elapsed wall-pin time, in seconds (for HUD / tests).
+func get_wall_pin_elapsed() -> float:
+	return _pin_elapsed_s
+
+
+func _mark_down(carrier_node: Node3D, outcome: Outcome) -> void:
+	_down_this_play = true
+	break_wall_pin()
+	carrier_down.emit(carrier_node, outcome)
+	_bus().match_play_ended.emit()
+
+
+func _on_phase_changed(phase: int, _previous: int, _is_try: bool) -> void:
+	_live = phase == MatchStateMachine.Phase.LIVE
+	if phase == MatchStateMachine.Phase.PRE_SNAP or phase == MatchStateMachine.Phase.LIVE:
+		_down_this_play = false
+		break_wall_pin()
+	elif not _live:
+		break_wall_pin()
+
+
+func _bus() -> EventsBus:
+	return events if events != null else Events

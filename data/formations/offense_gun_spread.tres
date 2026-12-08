@@ -1,0 +1,51 @@
+[gd_resource type="Resource" script_class="Formation" format=3]
+
+[ext_resource type="Script" uid="uid://d3b6a2yjivf3g" path="res://scripts/match/formation.gd" id="1_n5hnt"]
+[ext_resource type="Script" uid="uid://yf3l2x0utuju" path="res://scripts/match/formation_slot.gd" id="2_r2k2m"]
+
+[sub_resource type="Resource" id="Resource_e4dip"]
+script = ExtResource("2_r2k2m")
+role = &"C"
+
+[sub_resource type="Resource" id="Resource_xudu5"]
+script = ExtResource("2_r2k2m")
+role = &"G"
+offset_yd = Vector2(1.5, 0)
+
+[sub_resource type="Resource" id="Resource_onggm"]
+script = ExtResource("2_r2k2m")
+role = &"QB"
+offset_yd = Vector2(0, 5)
+
+[sub_resource type="Resource" id="Resource_6n8xp"]
+script = ExtResource("2_r2k2m")
+role = &"HB"
+offset_yd = Vector2(1.5, 5)
+eligible_receiver = true
+receiver_button = 1
+
+[sub_resource type="Resource" id="Resource_phkdu"]
+script = ExtResource("2_r2k2m")
+role = &"WR1"
+offset_yd = Vector2(-15, 0)
+eligible_receiver = true
+receiver_button = 2
+
+[sub_resource type="Resource" id="Resource_uce11"]
+script = ExtResource("2_r2k2m")
+role = &"SL"
+offset_yd = Vector2(-8, 1)
+eligible_receiver = true
+receiver_button = 3
+
+[sub_resource type="Resource" id="Resource_attf0"]
+script = ExtResource("2_r2k2m")
+role = &"WR2"
+offset_yd = Vector2(15, 0)
+eligible_receiver = true
+receiver_button = 4
+
+[resource]
+script = ExtResource("1_n5hnt")
+display_name = "Gun Spread"
+slots = Array[ExtResource("2_r2k2m")]([SubResource("Resource_e4dip"), SubResource("Resource_xudu5"), SubResource("Resource_onggm"), SubResource("Resource_6n8xp"), SubResource("Resource_phkdu"), SubResource("Resource_uce11"), SubResource("Resource_attf0")])

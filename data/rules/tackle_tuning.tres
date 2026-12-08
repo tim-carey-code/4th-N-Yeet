@@ -1,0 +1,24 @@
+[gd_resource type="Resource" script_class="TackleTuning" load_steps=2 format=3]
+
+[ext_resource type="Script" uid="uid://5f411cm3a42q" path="res://scripts/player/tackle_tuning.gd" id="1_tackle"]
+
+[resource]
+script = ExtResource("1_tackle")
+wall_pin_duration_s = 1.0
+momentum_scale = 800.0
+momentum_weight = 0.5
+rating_weight = 0.5
+tackling_rating_share = 0.6
+break_tackle_rating_share = 0.6
+broken_tackle_base = 0.2
+stumble_base = 0.15
+wrap_base = 0.5
+big_hit_base = 0.15
+broken_tackle_shift = 0.18
+stumble_shift = 0.08
+wrap_shift = 0.18
+big_hit_shift = 0.22
+big_hit_attempt_big_hit_bonus = 0.25
+big_hit_attempt_whiff_bonus = 0.18
+dive_attempt_whiff_bonus = 0.12
+dive_attempt_big_hit_scale = 0.25
