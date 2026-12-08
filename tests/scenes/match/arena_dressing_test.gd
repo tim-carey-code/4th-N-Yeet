@@ -131,3 +131,56 @@ func test_draw_call_budget() -> void:
 			meshes += 1
 	# Steam Deck budget guard: the dressing must stay a few dozen draws.
 	assert_int(meshes).is_less(90)
+
+
+# ---- jumbotron model (issue #218) ---------------------------------------------
+
+## Issue #218 budget per board; the baked model is 5,800.
+const BOARD_MAX_TRIS := 6000
+
+
+func _tris(mesh: Mesh) -> int:
+	var n := 0
+	for s in mesh.get_surface_count():
+		var arrays := mesh.surface_get_arrays(s)
+		var idx: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+		n += idx.size() / 3 if not idx.is_empty() else (arrays[Mesh.ARRAY_VERTEX] as PackedVector3Array).size() / 3
+	return n
+
+
+func test_jumbotrons_use_the_scoreboard_model_within_budget() -> void:
+	_build(CAPSULE_7V7)
+	for side in ["Home", "Away"]:
+		var model := _field.get_node("Built/Dressing/Jumbotron_%s/Model" % side)
+		assert_str(model.scene_file_path).is_equal("res://assets/arenas/jumbotron.glb")
+		var meshes := model.find_children("*", "MeshInstance3D", true, false)
+		assert_int(meshes.size()).is_equal(1)
+		var mi := meshes[0] as MeshInstance3D
+		assert_bool(mi.mesh is BoxMesh).is_false()
+		assert_int(_tris(mi.mesh)).is_less_equal(BOARD_MAX_TRIS)
+		var box := mi.get_aabb()
+		assert_float(box.size.x).is_equal_approx(ArenaDressing.BOARD_MODEL_WIDTH_M, 0.05)
+		assert_float(box.position.y).is_equal_approx(0.0, 0.01)
+
+
+func test_jumbotrons_add_no_physics() -> void:
+	_build(STANDARD_11V11)
+	for side in ["Home", "Away"]:
+		var board := _field.get_node("Built/Dressing/Jumbotron_%s" % side)
+		assert_array(board.find_children("*", "CollisionObject3D", true, false)).is_empty()
+		assert_array(board.find_children("*", "CollisionShape3D", true, false)).is_empty()
+
+
+func test_jumbotrons_stand_behind_the_ends_and_face_the_field() -> void:
+	var arena := _build(CAPSULE_7V7)
+	var d := _field.get_node("Built/Dressing") as ArenaDressing
+	var half_len := arena.total_length_m() / 2.0
+	for side in ["Home", "Away"]:
+		var board := d.get_node("Jumbotron_%s" % side) as Node3D
+		var screen := board.get_node("Screen") as Node3D
+		# Behind the end wall, on top of the stands, never inside the play area.
+		assert_float(absf(board.position.z)).is_greater(half_len + Field.WALL_THICKNESS_M)
+		assert_float(board.position.y).is_equal_approx(d.stands_height_m(), MM)
+		# The screen's front (+Z of the quad) points back toward midfield.
+		var facing := board.transform.basis * screen.transform.basis * Vector3.BACK
+		assert_float(facing.z * signf(board.position.z)).is_less(-0.99)

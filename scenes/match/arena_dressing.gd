@@ -10,7 +10,8 @@
 #
 # Draw-call budget (Compatibility renderer, Steam Deck): one MeshInstance per
 # stand tier (shared materials), one MultiMesh for the whole crowd, one MultiMesh
-# per wall for panels, 4 towers of 3 meshes. About 60 draw calls and 4 lights.
+# per wall for panels, 4 towers of 3 meshes, 2 jumbotrons of 2 meshes (#218). About
+# 64 draw calls and 4 lights.
 #
 # Every number marked GUESS is a tuning value the GDD does not give, for the game
 # designer and Art Director to adjust by eye.
@@ -45,10 +46,17 @@ const TOWER_OUT_M := 3.0
 const LIGHT_ENERGY := 1.2
 const LIGHT_ANGLE_DEG := 55.0
 
-## Jumbotron size caps, in meters. GUESS.
+## Jumbotron model (issue #218): Meshy scoreboard, decimated and re-baked by
+## tools/art/bake_prop.py to BOARD_MODEL_WIDTH_M wide, base on Y = 0, front on +Z.
+const BOARD_SCENE_PATH := "res://assets/arenas/jumbotron.glb"
+const BOARD_MODEL_WIDTH_M := 14.0
+## Widest the board may be, and its share of the arena width. GUESS.
 const BOARD_MAX_WIDTH_M := 14.0
-const BOARD_HEIGHT_M := 5.5
-const BOARD_CLEARANCE_M := 4.0
+const BOARD_WIDTH_FRACTION := 0.6
+## The model's blank screen face, measured on the baked model (meters, model
+## space). The lit screen quad sits 2 cm in front of it.
+const BOARD_SCREEN_CENTER := Vector3(0.02, 8.79, 1.40)
+const BOARD_SCREEN_SIZE := Vector2(8.7, 5.1)
 
 # Palette: desaturated environment so team colors pop (art bible section 2).
 const STAND_COLOR := Color(0.22, 0.23, 0.26)
@@ -64,7 +72,6 @@ const END_ZONE_BORDER_COLOR := Color(0.85, 0.85, 0.85)
 const MIDFIELD_COLOR := Color(0.12, 0.34, 0.18)
 const POLE_COLOR := Color(0.3, 0.32, 0.35)
 const LAMP_COLOR := Color(1.0, 0.95, 0.8)
-const BOARD_FRAME_COLOR := Color(0.1, 0.1, 0.12)
 
 ## Paint heights, between the end zone (0.004) and the white lines (0.01).
 const PAINT_Y := 0.006
@@ -331,20 +338,25 @@ func _build_towers() -> void:
 
 func _build_jumbotrons() -> void:
 	var half := _half()
-	var width := minf(BOARD_MAX_WIDTH_M, half.x * 2.0 * 0.6)
-	var back := half.y + stands_extent_m() - 0.5
-	var y := stands_height_m() + BOARD_CLEARANCE_M + BOARD_HEIGHT_M / 2.0
+	var width := minf(BOARD_MAX_WIDTH_M, half.x * 2.0 * BOARD_WIDTH_FRACTION)
+	var s := width / BOARD_MODEL_WIDTH_M
+	# The board's girders stand on the top (back) stand tier, centred on it.
+	var back := half.y + stands_extent_m() - TIER_DEPTH_M / 2.0
 	var screen_tex := _board_texture()
 	for sign_z: float in [-1.0, 1.0]:
 		var board := Node3D.new()
 		board.name = "Jumbotron_%s" % ("Home" if sign_z < 0.0 else "Away")
-		board.position = Vector3(0, y, sign_z * back)
+		board.position = Vector3(0, stands_height_m(), sign_z * back)
+		board.scale = Vector3.ONE * s
+		# The model's front faces +Z; turn the far-end board around so it faces the field.
+		if sign_z > 0.0:
+			board.rotation.y = PI
 		add_child(board)
-		_box(board, "Frame", Vector3(width + 1.0, BOARD_HEIGHT_M + 1.0, 0.8), Vector3.ZERO, _lit(BOARD_FRAME_COLOR))
-		for px: float in [-1.0, 1.0]:
-			_box(board, "Post%+d" % int(px), Vector3(0.5, y, 0.5), Vector3(px * width / 2.0, -y / 2.0, 0), _lit(POLE_COLOR))
+		var model: Node3D = (load(BOARD_SCENE_PATH) as PackedScene).instantiate()
+		model.name = "Model"
+		board.add_child(model)
 		var quad := QuadMesh.new()
-		quad.size = Vector2(width, BOARD_HEIGHT_M)
+		quad.size = BOARD_SCREEN_SIZE
 		var screen := MeshInstance3D.new()
 		screen.name = "Screen"
 		screen.mesh = quad
@@ -352,10 +364,7 @@ func _build_jumbotrons() -> void:
 		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 		m.albedo_texture = screen_tex
 		screen.material_override = m
-		# QuadMesh faces +Z; turn the far-end board around so it faces the field.
-		screen.position = Vector3(0, 0, -sign_z * 0.45)
-		if sign_z > 0.0:
-			screen.rotation.y = PI
+		screen.position = BOARD_SCREEN_CENTER
 		board.add_child(screen)
 
 
