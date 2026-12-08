@@ -92,7 +92,7 @@ func validate() -> PackedStringArray:
 			"expensive_cost", "rating_cap", "ramp_games", "opponent_bonus_every_games"]:
 		if int(get(key)) <= 0:
 			errors.append("%s must be positive" % key)
-	if rating_floor < 0 or rating_floor >= rating_cap or cheap_rating_max > rating_cap:
+	if rating_floor < 0 or rating_floor >= cheap_rating_max or cheap_rating_max > rating_cap:
 		errors.append("ratings need 0 <= rating_floor < cheap_rating_max <= rating_cap")
 	if potential_headroom_min < 0 or potential_headroom_max < potential_headroom_min:
 		errors.append("potential headroom must be a 0+ range")

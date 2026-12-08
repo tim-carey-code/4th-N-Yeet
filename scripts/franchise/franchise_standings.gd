@@ -2,7 +2,7 @@
 # 1. win percentage (a tie counts as half a win),
 # 2. point differential,
 # 3. points scored,
-# 4. head-to-head (when exactly two teams are level on all of the above),
+# 4. head-to-head, only when exactly two teams are level on all of the above,
 # 5. league order (the team list), so the order is always the same.
 class_name FranchiseStandings
 extends RefCounted
@@ -37,10 +37,16 @@ static func table(team_ids: Array[String], games: Array[Dictionary]) -> Array[Di
 			h["ties"] += 1
 			a["ties"] += 1
 	var out: Array[Dictionary] = []
+	# How many teams share each record, differential and points: head-to-head only
+	# breaks a tie between exactly two (with three or more it can go round in a
+	# circle, which no sort can order).
+	var level := {}
 	for t in team_ids:
 		out.append(rows[t])
+		var key := _level_key(rows[t])
+		level[key] = int(level.get(key, 0)) + 1
 	out.sort_custom(func(x: Dictionary, y: Dictionary) -> bool:
-		return _before(x, y, team_ids, games))
+		return _before(x, y, team_ids, games, int(level[_level_key(x)]) == 2))
 	return out
 
 
@@ -50,7 +56,14 @@ static func win_pct(row: Dictionary) -> float:
 	return (float(row["wins"]) + 0.5 * float(row["ties"])) / float(n) if n > 0 else 0.0
 
 
-static func _before(x: Dictionary, y: Dictionary, team_ids: Array[String], games: Array[Dictionary]) -> bool:
+## Teams with the same key are level before head-to-head.
+static func _level_key(row: Dictionary) -> String:
+	return "%.6f/%d/%d" % [win_pct(row), int(row["points_for"]) - int(row["points_against"]),
+		row["points_for"]]
+
+
+static func _before(x: Dictionary, y: Dictionary, team_ids: Array[String], games: Array[Dictionary],
+		use_head_to_head: bool) -> bool:
 	var px := win_pct(x)
 	var py := win_pct(y)
 	if not is_equal_approx(px, py):
@@ -61,9 +74,10 @@ static func _before(x: Dictionary, y: Dictionary, team_ids: Array[String], games
 		return dx > dy
 	if int(x["points_for"]) != int(y["points_for"]):
 		return int(x["points_for"]) > int(y["points_for"])
-	var h2h := _head_to_head(x["team"], y["team"], games)
-	if h2h != 0:
-		return h2h > 0
+	if use_head_to_head:
+		var h2h := _head_to_head(x["team"], y["team"], games)
+		if h2h != 0:
+			return h2h > 0
 	return team_ids.find(x["team"]) < team_ids.find(y["team"])
 
 

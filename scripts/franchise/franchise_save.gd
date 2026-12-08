@@ -31,7 +31,7 @@ static func load_state(service: Node, slot: int, tuning: FranchiseTuning) -> Fra
 	if data.is_empty() or not data.has(KEY_VERSION) or not data.has(KEY_STATE):
 		return null
 	var migrated := migrate(data)
-	if migrated.is_empty():
+	if migrated.is_empty() or not migrated.get(KEY_STATE) is Dictionary:
 		return null
 	return FranchiseState.from_dict(migrated[KEY_STATE], tuning)
 

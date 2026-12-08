@@ -84,6 +84,16 @@ func test_standings_order_by_win_pct_then_differential_then_points_then_head_to_
 	assert_str(_order(league, h2h)).is_equal("cabd")
 
 
+func test_a_three_way_circle_falls_back_to_league_order() -> void:
+	# a beat b, b beat c, c beat a, all 14-7: level on everything, and
+	# head-to-head goes round in a circle, so league order decides.
+	var league: Array[String] = ["c", "a", "b", "d"]
+	var circle: Array[Dictionary] = [_played("a", "b", 14, 7), _played("b", "c", 14, 7), _played("c", "a", 14, 7)]
+	assert_str(_order(league, circle)).is_equal("cabd")
+	var other_order: Array[String] = ["b", "c", "a", "d"]
+	assert_str(_order(other_order, circle)).is_equal("bcad")
+
+
 func test_a_tie_counts_as_half_a_win() -> void:
 	var teams: Array[String] = ["a", "b", "c", "d"]
 	var games: Array[Dictionary] = [_played("a", "b", 7, 7), _played("c", "d", 0, 3), _played("c", "a", 3, 0)]
