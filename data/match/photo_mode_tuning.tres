@@ -1,0 +1,21 @@
+[gd_resource type="Resource" script_class="PhotoModeTuning" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/camera/photo_mode_tuning.gd" id="1_photo_tuning"]
+
+[resource]
+script = ExtResource("1_photo_tuning")
+move_speed_mps = 12.0
+look_speed_deg_s = 90.0
+mouse_look_deg_px = 0.15
+max_pitch_deg = 85.0
+stick_deadzone = 0.2
+wall_margin_m = 1.0
+min_height_m = 0.5
+max_height_m = 40.0
+fov_min_deg = 25.0
+fov_max_deg = 100.0
+fov_speed_deg_s = 40.0
+filter_name_keys = PackedStringArray("HUD_PHOTO_FILTER_STANDARD", "HUD_PHOTO_FILTER_ARCADE_POP", "HUD_PHOTO_FILTER_HIGH_CONTRAST", "HUD_PHOTO_FILTER_MONOCHROME")
+filter_brightness = PackedFloat32Array(1.0, 1.05, 1.0, 1.0)
+filter_contrast = PackedFloat32Array(1.0, 1.15, 1.5, 1.2)
+filter_saturation = PackedFloat32Array(1.0, 1.45, 1.2, 0.0)

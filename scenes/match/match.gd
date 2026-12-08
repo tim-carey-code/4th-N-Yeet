@@ -50,6 +50,7 @@ const EventsBus := preload("res://scripts/autoload/events.gd")
 const DEFAULT_SETUP := preload("res://data/match/capsule_match.tres")
 const PLAYER_SCENE := preload("res://scenes/match/player_capsule.tscn")
 const BALL_SCENE := preload("res://scenes/match/ball.tscn")
+const MAIN_MENU_PATH := "res://scenes/menus/main_menu.tscn"
 const HUD_SCENE := preload("res://scenes/match/hud/hud.tscn")
 const PICKER_SCENE := preload("res://scenes/match/hud/play_picker.tscn")
 const END_SCREEN_SCENE := preload("res://scenes/match/hud/end_of_game_screen.tscn")
@@ -84,6 +85,8 @@ const Phase := MatchStateMachine.Phase
 var events: EventsBus = null
 ## Optional hook called instead of get_tree().quit() (used by tests).
 var quit_handler: Callable = Callable()
+## Optional hook called instead of switching to the main menu scene (used by tests).
+var main_menu_handler: Callable = Callable()
 
 var field: Field
 var ball: Ball
@@ -105,6 +108,8 @@ var end_screen: EndOfGameScreen
 var pause_menu: PauseMenu
 ## The settings screen the pause menu opens (#140).
 var options_menu: OptionsMenu
+## Photo Mode, opened from the pause menu (#184).
+var photo_mode: PhotoMode
 var human_control: HumanControl
 var human_tackle := HumanTackle.new()
 var offense_drivers: Array[AIOffenseDriver] = []
@@ -190,6 +195,8 @@ func _ready() -> void:
 
 
 func _exit_tree() -> void:
+	if photo_mode != null and is_instance_valid(photo_mode):
+		photo_mode.close()
 	_set_tree_paused(false)
 	if juice != null:
 		juice.cancel_effects()
@@ -255,6 +262,8 @@ func resume_game() -> void:
 	if not _game_paused:
 		return
 	_game_paused = false
+	if photo_mode != null:
+		photo_mode.close()
 	pause_menu.close()
 	options_menu.visible = false
 	_set_tree_paused(false)
@@ -280,6 +289,26 @@ func toggle_pause() -> void:
 func _on_pause_settings() -> void:
 	pause_menu.close()
 	options_menu.open()
+
+
+## Pause menu -> Photo Mode: the menu steps aside, the free camera takes over.
+func _on_pause_photo_mode() -> void:
+	if photo_mode == null:
+		return
+	var hud_nodes: Array[Node] = []
+	for n: Node in [hud, picker.get_parent() if picker != null else null]:
+		if n != null:
+			hud_nodes.append(n)
+	var world := get_node_or_null(^"WorldEnvironment") as WorldEnvironment
+	photo_mode.setup(setup.arena, camera, world.environment if world != null else null, hud_nodes)
+	pause_menu.close()
+	if not photo_mode.enter():
+		pause_menu.show_again(true)
+
+
+func _on_photo_mode_exited() -> void:
+	if _game_paused:
+		pause_menu.show_again(true)
 
 
 func _on_options_closed() -> void:
@@ -327,6 +356,7 @@ func rematch() -> Match:
 	next.auto_run = auto_run
 	next.events = events
 	next.quit_handler = quit_handler
+	next.main_menu_handler = main_menu_handler
 	var was_current := tree.current_scene == self
 	parent.remove_child(self)
 	parent.add_child(next)
@@ -336,7 +366,22 @@ func rematch() -> Match:
 	return next
 
 
-## Closes the game from the end-of-game screen (menus come later, #121).
+## Leaves the match for the Main Menu (#183), from Pause or the end-of-game
+## screen: unpauses the tree, drops the juice effects and frees this Match
+## (its exit hooks stop the crowd bed). The menu scene comes up deferred.
+func return_to_main_menu() -> void:
+	_game_paused = false
+	_set_tree_paused(false)
+	if juice != null:
+		juice.cancel_effects()
+	if main_menu_handler.is_valid():
+		main_menu_handler.call()
+		return
+	if is_inside_tree():
+		get_tree().change_scene_to_file.call_deferred(MAIN_MENU_PATH)
+
+
+## Closes the game to the desktop (no screen offers this now; the Main Menu does).
 func quit_game() -> void:
 	_set_tree_paused(false)
 	if quit_handler.is_valid():
@@ -535,7 +580,7 @@ func _build() -> void:
 		end_screen = END_SCREEN_SCENE.instantiate() as EndOfGameScreen
 		end_layer.add_child(end_screen)
 		end_screen.rematch_requested.connect(rematch)
-		end_screen.quit_requested.connect(quit_game)
+		end_screen.quit_requested.connect(return_to_main_menu)
 		var pause_layer := CanvasLayer.new()
 		pause_layer.name = "PauseLayer"
 		pause_layer.layer = 3
@@ -547,11 +592,17 @@ func _build() -> void:
 		pause_menu.resume_requested.connect(resume_game)
 		pause_menu.timeout_requested.connect(_on_pause_timeout)
 		pause_menu.restart_requested.connect(rematch, CONNECT_DEFERRED)
-		pause_menu.quit_requested.connect(quit_game)
+		pause_menu.quit_requested.connect(return_to_main_menu)
 		pause_menu.settings_requested.connect(_on_pause_settings)
 		options_menu = OPTIONS_SCENE.instantiate() as OptionsMenu
 		pause_layer.add_child(options_menu)
 		options_menu.closed.connect(_on_options_closed)
+		# Last child of the layer, so it hears input before the pause menu does.
+		photo_mode = PhotoMode.new()
+		photo_mode.name = "PhotoMode"
+		pause_layer.add_child(photo_mode)
+		photo_mode.exited.connect(_on_photo_mode_exited)
+		pause_menu.photo_mode_requested.connect(_on_pause_photo_mode)
 
 	if human_team >= 0:
 		human_control = HumanControl.new(human_team, setup.human_switch_margin_m)

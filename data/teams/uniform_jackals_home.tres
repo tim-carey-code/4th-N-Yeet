@@ -1,0 +1,10 @@
+[gd_resource type="Resource" script_class="UniformColors" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/art/uniform_colors.gd" id="1_uc"]
+
+[resource]
+script = ExtResource("1_uc")
+label = "Jackals home"
+primary = Color(0.1059, 0.0706, 0.1255, 1)
+secondary = Color(0.9843, 0.9098, 0.1412, 1)
+trim = Color(0.7255, 0.3412, 0.8353, 1)

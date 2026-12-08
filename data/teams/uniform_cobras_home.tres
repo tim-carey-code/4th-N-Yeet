@@ -1,0 +1,10 @@
+[gd_resource type="Resource" script_class="UniformColors" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/art/uniform_colors.gd" id="1_uc"]
+
+[resource]
+script = ExtResource("1_uc")
+label = "Cobras home"
+primary = Color(0.2392, 0.1451, 0.0824, 1)
+secondary = Color(0.8353, 0.6275, 0.1294, 1)
+trim = Color(0.5412, 0.6784, 0.3098, 1)
