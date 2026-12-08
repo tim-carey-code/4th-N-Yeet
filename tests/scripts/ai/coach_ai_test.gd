@@ -221,6 +221,57 @@ func test_try_selection_favors_pass_when_trailing_and_run_when_leading() -> void
 	assert_int(pass_when_leading).is_less(60)
 
 
+func test_late_game_try_reads_the_clock() -> void:
+	var coach := CoachAI.new(_tuning())
+	var tuning := coach.tuning
+	# Late (4th quarter, inside late_clock_s), tied after the TD: go for 2.
+	var late_tied := _sit(1, 5.0, 5.0, 75.0, 0, tuning.late_clock_s - 1.0, tuning.late_quarter)
+	late_tied.is_try = true
+	assert_int(coach.pick_try_type(late_tied)).is_equal(CoachAI.TryChoice.PASS)
+	# Late with a big lead: run, even though the early-game lead chance is above zero.
+	var late_lead := _sit(1, 5.0, 5.0, 75.0, tuning.protect_lead_margin, tuning.late_clock_s - 1.0, tuning.late_quarter)
+	late_lead.is_try = true
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 5
+	for i in 100:
+		assert_int(coach.pick_try_type(late_lead, rng)).is_equal(CoachAI.TryChoice.RUN)
+	# Same lead early: the ordinary leading chance applies, so passes can happen.
+	var early_lead := _sit(1, 5.0, 5.0, 75.0, tuning.protect_lead_margin, 600.0, 1)
+	early_lead.is_try = true
+	var passes := 0
+	for i in 400:
+		if coach.pick_try_type(early_lead, rng) == CoachAI.TryChoice.PASS:
+			passes += 1
+	assert_int(passes).is_greater(0)
+	# A small lead late is not "big": the score-gap rule decides.
+	var late_small := _sit(1, 5.0, 5.0, 75.0, 1, tuning.late_clock_s - 1.0, tuning.late_quarter)
+	late_small.is_try = true
+	assert_int(coach.pick_try_type(late_small)).is_equal(CoachAI.TryChoice.RUN)
+
+
+func test_run_try_only_calls_run_plays() -> void:
+	var plays := _load_plays(OFFENSE_DIR)
+	var coach := CoachAI.new(_tuning())
+	var sit := _sit(1, 5.0, 5.0, 75.0, 0, 600.0, 1)
+	sit.is_try = true
+	sit.run_try = true
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 11
+	for i in 100:
+		assert_int(coach.pick_play(plays, sit, rng).category).is_equal(Play.Category.RUN)
+	# A pass try calls only pass plays: a run can never score 2 without a forward pass.
+	sit.run_try = false
+	for i in 100:
+		assert_bool(coach.pick_play(plays, sit, rng).category in Play.PASS_CATEGORIES).is_true()
+	# Outside a try the whole playbook is open.
+	var open_sit := _sit(1, 10.0, 50.0, 50.0, 0, 600.0, 1)
+	var seen_run := false
+	for i in 300:
+		if coach.pick_play(plays, open_sit, rng).category == Play.Category.RUN:
+			seen_run = true
+	assert_bool(seen_run).is_true()
+
+
 func test_audibles_only_fire_when_enabled_for_heavy_box_and_deep_shell() -> void:
 	var plays := _load_plays(OFFENSE_DIR)
 	var run_play := _play_of_category(plays, Play.Category.RUN)

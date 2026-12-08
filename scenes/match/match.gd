@@ -627,6 +627,7 @@ func _finish_calls(human_play: Play, try_choice: int) -> void:
 	ball.forward_passes_disabled = _is_try and rules.get_try_kind() == MatchRules.TryKind.RUN
 	var los_team_yd := rules.get_spot_yd()
 	offense_situation = _situation(offense_team, los_team_yd)
+	offense_situation.run_try = ball.forward_passes_disabled
 	offense_play = human_play if human_offense \
 			else off_coach.pick_play(setup.offense_playbook, offense_situation, _rng)
 	defense_play = human_play if human_defense \

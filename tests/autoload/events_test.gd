@@ -22,6 +22,11 @@ func test_save_signals_exist() -> void:
 	assert_bool(Events.has_signal("save_failed")).is_true()
 
 
+func test_input_slot_signals_exist() -> void:
+	assert_bool(Events.has_signal("input_slot_disconnected")).is_true()
+	assert_bool(Events.has_signal("input_slot_reconnected")).is_true()
+
+
 func test_match_flow_signals_exist() -> void:
 	for name: String in ["match_phase_changed", "match_play_resolved", "match_transition_rejected",
 			"match_play_calls_locked", "match_ball_snapped", "match_play_ended", "match_play_outcome_decided",
