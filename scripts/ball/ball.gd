@@ -286,6 +286,9 @@ func throw_wall_to_slot(slot: int) -> bool:
 	_forward_pass_thrown = true
 	_start_flight(from, solution.velocity, pass_tuning.ball_gravity(), solution.flight_time)
 	state = State.IN_FLIGHT
+	# `thrown` first so the AI, incoming-pass wiring and SFX see a normal pass,
+	# then the wall-throw extra (same dual-signal pattern as caught/wall_caught).
+	thrown.emit(receiver, true)
 	wall_thrown.emit(receiver, pass_tuning.wall_throw_style_bonus)
 	return true
 

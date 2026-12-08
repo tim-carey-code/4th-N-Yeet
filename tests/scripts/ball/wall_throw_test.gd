@@ -83,6 +83,8 @@ func test_a_wall_throw_flies_and_emits_the_signal() -> void:
 	assert_bool(_ball.throw_wall_to_slot(0)).is_true()
 	assert_int(_ball.state).is_equal(Ball.State.IN_FLIGHT)
 	assert_array(_walls).has_size(1)
+	assert_array(_throws).has_size(1)
+	assert_object(_throws[0]).is_same(_wr)
 	assert_object(_walls[0][0]).is_same(_wr)
 	assert_float(_walls[0][1]).is_equal_approx(12.5, 0.0001)
 	_fly()
