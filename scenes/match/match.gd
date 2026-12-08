@@ -17,7 +17,8 @@
 #   The bodies line up on their formations at the line of scrimmage MatchRules
 #   gives (a try: the GDD's run or pass try spot), the drivers of the team with
 #   the ball and the team without are set up, and the play calls are locked.
-# - PRE_SNAP: after setup.pre_snap_s, the ball is snapped.
+# - PRE_SNAP: after setup.pre_snap_s, the ball is snapped. A human offense waits
+#   that long, then snaps with the snap button (or the play clock does it, #112).
 # - LIVE: the drivers play it out. A carrier who crosses the goal line his team
 #   attacks is whistled down there (a score); a play longer than
 #   setup.max_play_s is whistled where the ball is.
@@ -70,6 +71,9 @@ const Phase := MatchStateMachine.Phase
 @export var with_hud := true
 ## The team a human plays (0 or 1), or -1 for a CPU-vs-CPU game.
 @export var human_team := -1
+## The InputService player slot of that human (0 is the first pad or keyboard).
+## The snap and throw-away read this slot's actions (decision 0013).
+@export var human_slot := 0
 
 ## The bus to use. Null means the Events autoload; tests pass their own.
 var events: EventsBus = null
@@ -118,6 +122,8 @@ var _whistled_in_flight := false
 var _connected_bus: EventsBus = null
 var _los_marker: Marker3D
 var _human_calling := false
+var _snap_was_down := false
+var _snap_edge := false
 ## The pause menu is up and the match is frozen (#122).
 var _game_paused := false
 var _focus_before_pause: Control = null
@@ -208,6 +214,9 @@ func resume_game() -> void:
 	_game_paused = false
 	pause_menu.close()
 	_set_tree_paused(false)
+	# The menu's confirm button is often the snap button: a press that began in
+	# the menu, still held on resume, must not snap the ball (#112).
+	_read_snap_edge()
 	if _focus_before_pause != null and is_instance_valid(_focus_before_pause) \
 			and _focus_before_pause.is_visible_in_tree():
 		_focus_before_pause.grab_focus()
@@ -252,6 +261,7 @@ func rematch() -> Match:
 	var next := packed.instantiate() as Match if packed != null else Match.new()
 	next.setup = setup
 	next.human_team = human_team
+	next.human_slot = human_slot
 	next.quarter_length_override_sec = quarter_length_override_sec
 	next.seed_value = seed_value + 1
 	next.with_hud = with_hud
@@ -307,6 +317,8 @@ func _build() -> void:
 	ball.events = events
 	ball.rng.seed = seed_value
 	ball.human_team = human_team
+	ball.arena = setup.arena
+	ball.input_player_slot = human_slot if human_team >= 0 else -1
 	add_child(ball)
 
 	clock = MatchClock.new()
@@ -478,6 +490,7 @@ func _on_phase_changed(phase: int, _previous: int, is_try: bool) -> void:
 func _tick(delta: float) -> void:
 	_phase_time += delta
 	human_tackle.advance(delta)
+	_snap_edge = _read_snap_edge()
 	_update_human_control()
 	match _phase:
 		Phase.PLAY_CALL:
@@ -485,7 +498,14 @@ func _tick(delta: float) -> void:
 				_calls_pending = false
 				_call_plays()
 		Phase.PRE_SNAP:
-			if _phase_time >= setup.pre_snap_s:
+			if _phase_time < setup.pre_snap_s:
+				pass
+			elif human_team >= 0 and human_team == offense_team:
+				# A human offense snaps with the snap button; if the play clock
+				# runs out, MatchClock snaps it (no penalty).
+				if _snap_edge:
+					state_machine.snap_ball()
+			else:
 				state_machine.snap_ball()
 		Phase.LIVE:
 			if _carrier_scored() or _phase_time >= setup.max_play_s:
@@ -602,6 +622,17 @@ func _finish_calls(human_play: Play, try_choice: int) -> void:
 	camera.set_play_call_shot(false)
 	camera.setup(ball, setup.arena, dir, _los_marker)
 	state_machine.lock_play_calls()
+
+
+## True on the step the human's snap button goes down (their slot's action). It
+## watches the button every step, so a press that started in PLAY_CALL (the
+## picker's confirm button is often the same one) is not a snap.
+func _read_snap_edge() -> bool:
+	var action := InputService.action_name(human_slot, &"snap")
+	var down := human_team >= 0 and InputMap.has_action(action) and Input.is_action_pressed(action)
+	var edge := down and not _snap_was_down
+	_snap_was_down = down
+	return edge
 
 
 ## Human control: exactly one body of the human's team takes the stick while the
