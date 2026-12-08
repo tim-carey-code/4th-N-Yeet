@@ -50,6 +50,7 @@ const PLAYER_SCENE := preload("res://scenes/match/player_capsule.tscn")
 const BALL_SCENE := preload("res://scenes/match/ball.tscn")
 const HUD_SCENE := preload("res://scenes/match/hud/hud.tscn")
 const PICKER_SCENE := preload("res://scenes/match/hud/play_picker.tscn")
+const END_SCREEN_SCENE := preload("res://scenes/match/hud/end_of_game_screen.tscn")
 const CAMERA_SCENE := preload("res://scenes/match/match_camera.tscn")
 const TEAM_COUNT := 2
 const Phase := MatchStateMachine.Phase
@@ -70,6 +71,8 @@ const Phase := MatchStateMachine.Phase
 
 ## The bus to use. Null means the Events autoload; tests pass their own.
 var events: EventsBus = null
+## Optional hook called instead of get_tree().quit() (used by tests).
+var quit_handler: Callable = Callable()
 
 var field: Field
 var ball: Ball
@@ -81,6 +84,7 @@ var pass_wiring: IncomingPassWiring
 var camera: MatchCamera
 var hud: Hud
 var picker: PlayPicker
+var end_screen: EndOfGameScreen
 var human_control: HumanControl
 var human_tackle := HumanTackle.new()
 var offense_drivers: Array[AIOffenseDriver] = []
@@ -168,6 +172,42 @@ func step(delta: float) -> void:
 
 func get_phase() -> int:
 	return _phase
+
+
+## Reloads the match scene with the same setup, teams and settings (#121).
+## Returns the replacement Match node, or null if this node is not in a tree.
+func rematch() -> Match:
+	if not is_inside_tree():
+		return null
+	var parent := get_parent()
+	var tree := get_tree()
+	var packed: PackedScene = load(scene_file_path) as PackedScene if scene_file_path != "" else null
+	var next := packed.instantiate() as Match if packed != null else Match.new()
+	next.setup = setup
+	next.human_team = human_team
+	next.quarter_length_override_sec = quarter_length_override_sec
+	next.seed_value = seed_value + 1
+	next.with_hud = with_hud
+	next.auto_start = auto_start
+	next.auto_run = auto_run
+	next.events = events
+	next.quit_handler = quit_handler
+	var was_current := tree.current_scene == self
+	parent.remove_child(self)
+	parent.add_child(next)
+	if was_current:
+		tree.current_scene = next
+	queue_free()
+	return next
+
+
+## Closes the game from the end-of-game screen (menus come later, #121).
+func quit_game() -> void:
+	if quit_handler.is_valid():
+		quit_handler.call()
+		return
+	if is_inside_tree():
+		get_tree().quit()
 
 
 ## A team's attack direction along the field (+1 toward the away goal line).
@@ -288,6 +328,14 @@ func _build() -> void:
 			picker.events = events
 			layer.add_child(picker)
 			picker.play_selected.connect(_on_play_selected)
+		var end_layer := CanvasLayer.new()
+		end_layer.name = "EndOfGameLayer"
+		end_layer.layer = 2
+		add_child(end_layer)
+		end_screen = END_SCREEN_SCENE.instantiate() as EndOfGameScreen
+		end_layer.add_child(end_screen)
+		end_screen.rematch_requested.connect(rematch)
+		end_screen.quit_requested.connect(quit_game)
 
 	if human_team >= 0:
 		human_control = HumanControl.new(human_team, setup.human_switch_margin_m)
@@ -334,6 +382,10 @@ func _on_phase_changed(phase: int, _previous: int, is_try: bool) -> void:
 				d.deactivate()
 			for d in defense_drivers:
 				d.deactivate()
+			if picker != null:
+				picker.close()
+			if end_screen != null:
+				end_screen.show_result(rules.get_score(0), rules.get_score(1))
 			finished.emit(rules.get_score(0), rules.get_score(1))
 
 
