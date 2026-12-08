@@ -686,3 +686,44 @@ func test_without_difficulty_levels_every_team_plays_the_setup_tunings() -> void
 	for team in 2:
 		assert_object(m.team_ai[team].coach).is_same(setup.coach_ai)
 		assert_object(m.team_ai[team].defense).is_same(setup.defense_ai)
+
+
+func test_a_human_pass_leaves_the_receiver_to_the_ai_until_the_ball_arrives() -> void:
+	# Issue #193: the human throws and lets go of the stick. The receiver must
+	# keep running his AI route to the landing spot, not stop under human control.
+	await _make(60.0, 1, 0, true)
+	_human_to_pre_snap()
+	_press_snap()
+	assert_int(_match.get_phase()).is_equal(Phase.LIVE)
+	for i in 30:
+		_match.step(STEP)
+	var ball := _match.ball
+	var qb := ball.holder as PlayerController if ball.holder is PlayerController \
+		else ball.holder.get_parent() as PlayerController
+	# A route runner: his AI breaks to the ball (a blocker's does not, see #193 notes).
+	var od: AIOffenseDriver = _match.offense_drivers[0]
+	var target: PlayerController = null
+	for slot in ball.receivers_by_slot.size():
+		var catcher := ball.receivers_by_slot[slot]
+		if catcher == null or catcher.get_parent() == qb:
+			continue
+		var role: StringName = od.players.find_key(catcher.get_parent())
+		if not od.coordinator.brains.get(role) is ReceiverAI:
+			continue
+		if ball.throw_to_slot(slot, true):
+			target = catcher.get_parent() as PlayerController
+			break
+	assert_object(target).override_failure_message("no receiver could be thrown to").is_not_null()
+	assert_int(ball.state).is_equal(Ball.State.IN_FLIGHT)
+	var landing := ball.position_in(ball.flight_time_left())
+	var last_gap := INF
+	for i in 400:
+		_match.step(STEP)
+		if ball.state != Ball.State.IN_FLIGHT:
+			break
+		assert_bool(target.human_controlled).override_failure_message(
+			"the human took the receiver mid-flight").is_false()
+		last_gap = Vector2(target.global_position.x - landing.x, target.global_position.z - landing.z).length()
+	assert_int(ball.state).is_not_equal(Ball.State.IN_FLIGHT)
+	assert_float(last_gap).override_failure_message("receiver %.2f m from the landing spot" % last_gap) \
+		.is_less_equal(ball.tuning.catch_radius_m)
