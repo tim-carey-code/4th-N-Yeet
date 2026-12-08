@@ -1,6 +1,6 @@
 # Rules of the game
 
-Our rules follow the spirit of arcade street football: 7v7, no penalties, no kicking game, fixed first-down lines painted on the field, and a 1-point run or 2-point pass after touchdowns. We add a game clock and a 40-second play clock, which arcade street football often leaves out.
+Our rules follow the spirit of arcade street football: 7v7, no penalties, no kicking game, fixed first-down lines painted on the field (11v11: 10 yards to gain from the line of scrimmage), and a 1-point run or 2-point pass after touchdowns. We add a game clock and a 40-second play clock, which arcade street football often leaves out.
 
 **Core rules**
 
