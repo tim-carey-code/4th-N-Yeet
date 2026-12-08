@@ -140,7 +140,7 @@ func holding_dir() -> int:
 ## Any time in a live play, past the line or not, and it doesn't use up the
 ## forward pass. Returns false, and changes nothing, if nobody can take it.
 func lateral() -> bool:
-	if not _live or state != State.HELD or lateral_tuning == null or pass_tuning == null:
+	if not _live or state != State.HELD or lateral_tuning == null or pass_tuning == null or tuning == null:
 		return false
 	var carrier := _catcher_of(holder)
 	if carrier == null or not carrier.is_inside_tree():
@@ -165,7 +165,7 @@ func lateral() -> bool:
 ## Knocks the ball loose with this velocity: the Loose rigid body takes over
 ## and anyone can pick it up. The play stays live.
 func fumble(velocity := Vector3.ZERO) -> void:
-	if not _live:
+	if not _live or lateral_tuning == null:
 		return
 	_press_slot = -1
 	_lateral_target = null
@@ -414,6 +414,7 @@ func _set_loose(on: bool, velocity := Vector3.ZERO) -> void:
 		_loose_body.global_transform = global_transform
 		_loose_body.collision_layer = 1 << (Field.LAYER_BALL - 1)
 		_loose_body.freeze = false
+		_loose_body.sleeping = false
 		_loose_body.linear_velocity = velocity
 		_loose_body.angular_velocity = Vector3.ZERO
 	else:
