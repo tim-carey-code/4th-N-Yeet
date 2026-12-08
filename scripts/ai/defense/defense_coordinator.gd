@@ -1,0 +1,277 @@
+# Headless harness for the defensive AI (issue #25, docs/gdd/07). Mirrors
+# OffenseCoordinator: it owns one brain per defender, steps them from a
+# snapshot of the offense, and resolves tackles with the #21 tackle math
+# (Tackle.resolve_contest). Wiring to the live Ball and MatchStateMachine is #72.
+class_name DefenseCoordinator
+extends RefCounted
+
+enum Status { PRE_SNAP, LIVE, TACKLED }
+
+const DEFAULT_TACKLE_TUNING := preload("res://data/rules/tackle_tuning.tres")
+
+var play: Play
+var arena: ArenaData
+var tuning: DefenseAITuning
+var tackle_tuning: TackleTuning = DEFAULT_TACKLE_TUNING
+var los_yd: float = 0.0
+var offense_attack_dir: int = 1
+var ball_x_yd: float = 0.0
+var rng := RandomNumberGenerator.new()
+
+var status: Status = Status.PRE_SNAP
+## Brains in formation slot order; defender_positions() uses the same order.
+var brains: Array[DefenderAI] = []
+var elapsed_s: float = 0.0
+## Where the carrier went down, and who made the tackle.
+var tackle_spot_yd: Vector2 = Vector2.ZERO
+var tackled_by_role: StringName = &""
+var tackle_outcome: Tackle.Outcome = Tackle.Outcome.NONE
+## Every tackle attempt this play: [defender role, Attempt, Outcome].
+var tackle_log: Array = []
+
+var _ctx := DefenseContext.new()
+var _last_carrier: StringName = &""
+var _last_is_run := false
+
+
+## Builds one brain per defender from the play. ratings overrides per role:
+## {"speed_yd_s", "tackling", "hit_power", "mass_kg"}. Returns false on bad data.
+func setup(p_play: Play, p_arena: ArenaData, p_tuning: DefenseAITuning,
+		p_los_yd: float, p_offense_attack_dir: int = 1, p_ball_x_yd: float = 0.0,
+		seed_value: int = 1, ratings: Dictionary = {}) -> bool:
+	if p_play == null or p_arena == null or p_tuning == null or p_play.is_offense():
+		return false
+	if not p_play.validate().is_empty() or not p_tuning.validate().is_empty():
+		return false
+	play = p_play
+	arena = p_arena
+	tuning = p_tuning
+	los_yd = p_los_yd
+	offense_attack_dir = p_offense_attack_dir
+	ball_x_yd = p_ball_x_yd
+	rng.seed = seed_value
+	brains.clear()
+	tackle_log.clear()
+	elapsed_s = 0.0
+	tackled_by_role = &""
+	tackle_outcome = Tackle.Outcome.NONE
+	_last_carrier = &""
+	_last_is_run = false
+	_ctx = DefenseContext.new()
+	status = Status.PRE_SNAP
+	# The defense's formation space points back toward its own goal.
+	var dir := -offense_attack_dir
+	for slot: FormationSlot in play.formation.slots:
+		var a := play.assignment_for(slot.role)
+		var brain: DefenderAI
+		match a.kind:
+			PlayAssignment.Kind.MAN:
+				var m := ManCoverageAI.new()
+				m.target_role = a.target_role
+				brain = m
+			PlayAssignment.Kind.ZONE:
+				var z := ZoneAI.new()
+				z.landmark_yd = Formation.to_field(a.zone_landmark_yd, los_yd, dir, ball_x_yd)
+				brain = z
+			_:
+				var b := BlitzAI.new()
+				for pt: Vector2 in play.waypoints_in_formation_space(slot.role):
+					b.waypoints_yd.append(Formation.to_field(pt, los_yd, dir, ball_x_yd))
+				brain = b
+		brain.role = slot.role
+		brain.position_yd = Formation.to_field(slot.offset_yd, los_yd, dir, ball_x_yd)
+		var r: Dictionary = ratings.get(slot.role, {})
+		brain.speed_yd_s = float(r.get("speed_yd_s", tuning.default_speed_yd_s))
+		brain.tackling = float(r.get("tackling", tuning.default_tackling))
+		brain.hit_power = float(r.get("hit_power", tuning.default_hit_power))
+		brain.mass_kg = float(r.get("mass_kg", tuning.default_mass_kg))
+		brains.append(brain)
+	return true
+
+
+## Pairs man defenders with receivers. Call once the offense is known, before
+## the snap.
+## - Formation x runs toward each team's own right, so a play's "CB1 on WR1"
+##   would send CB1 across the field. The play data says which receivers are
+##   covered; match_up swaps targets between man defenders whenever that
+##   shortens their starting distances, so each one takes the man on his side.
+## - A man target this offense doesn't have becomes the nearest receiver
+##   nobody else is covering.
+func match_up(offense: OffenseCoordinator) -> void:
+	var eligible := _eligible_roles(offense)
+	var taken: Array[StringName] = []
+	for b in brains:
+		if b is ManCoverageAI and eligible.has((b as ManCoverageAI).target_role):
+			taken.append((b as ManCoverageAI).target_role)
+	for b in brains:
+		if not b is ManCoverageAI or eligible.has((b as ManCoverageAI).target_role):
+			continue
+		var best := &""
+		var best_d := INF
+		for role in eligible:
+			if taken.has(role):
+				continue
+			var d := b.position_yd.distance_to(offense.brains[role].position_yd)
+			if d < best_d:
+				best_d = d
+				best = role
+		(b as ManCoverageAI).target_role = best
+		if best != &"":
+			taken.append(best)
+	_pair_by_side(offense)
+
+
+func _pair_by_side(offense: OffenseCoordinator) -> void:
+	var men: Array[ManCoverageAI] = []
+	for b in brains:
+		if b is ManCoverageAI and offense.brains.has((b as ManCoverageAI).target_role):
+			men.append(b as ManCoverageAI)
+	# Pairwise swaps until none shortens the total; ends because the total only
+	# goes down and there are finitely many pairings.
+	var improved := true
+	while improved:
+		improved = false
+		for i in men.size():
+			for j in range(i + 1, men.size()):
+				var a := men[i]
+				var b := men[j]
+				var pa := offense.brains[a.target_role].position_yd
+				var pb := offense.brains[b.target_role].position_yd
+				var now := a.position_yd.distance_to(pa) + b.position_yd.distance_to(pb)
+				var swapped := a.position_yd.distance_to(pb) + b.position_yd.distance_to(pa)
+				if swapped < now - 0.01:
+					var t := a.target_role
+					a.target_role = b.target_role
+					b.target_role = t
+					improved = true
+
+
+func snap() -> void:
+	if status != Status.PRE_SNAP:
+		return
+	status = Status.LIVE
+	for b in brains:
+		b.state = PlayerBrain.State.ASSIGNMENT
+
+
+## Where each defender is, in slot order (what OffenseCoordinator.step() takes).
+func defender_positions() -> Array[Vector2]:
+	var out: Array[Vector2] = []
+	for b in brains:
+		out.append(b.position_yd)
+	return out
+
+
+## Moves the defense one step against the offense, then tries tackles on the
+## carrier. Returns the status.
+func step(delta: float, offense: OffenseCoordinator) -> Status:
+	if status != Status.LIVE:
+		return status
+	elapsed_s += delta
+	var ctx := _build_context(delta, offense)
+	for b in brains:
+		b.step_defender(delta, ctx, tuning)
+	_try_tackles(offense, ctx)
+	return status
+
+
+## The tackle a defender tries: a dive from just out of reach when he can't
+## close, a big hit when he has the edge and the hitting rating, else a wrap.
+## Returns -1 when the carrier is out of reach.
+static func choose_tackle(distance_yd: float, closing_speed_yd_s: float, advantage: float,
+		hit_power: float, t: DefenseAITuning) -> int:
+	if distance_yd <= t.wrap_range_yd:
+		if advantage >= t.big_hit_min_advantage and hit_power >= t.big_hit_min_rating:
+			return Tackle.Attempt.BIG_HIT
+		return Tackle.Attempt.WRAP
+	if distance_yd <= t.dive_range_yd and closing_speed_yd_s <= t.dive_closing_speed_max_yd_s:
+		return Tackle.Attempt.DIVE
+	return -1
+
+
+func _try_tackles(offense: OffenseCoordinator, ctx: DefenseContext) -> void:
+	var carrier_role := ctx.carrier_role
+	if carrier_role == &"" or not offense.brains.has(carrier_role):
+		return
+	var carrier_brain: PlayerBrain = offense.brains[carrier_role]
+	var carrier := TackleParticipant.new()
+	carrier.mass_kg = tuning.carrier_mass_kg
+	carrier.speed_mps = carrier_brain.velocity_yd.length() * ArenaData.YARDS_TO_METERS
+	carrier.break_tackle = tuning.carrier_break_tackle
+	carrier.strength = tuning.carrier_strength
+	for b in brains:
+		if b.recover_s > 0.0:
+			continue
+		var to_carrier := carrier_brain.position_yd - b.position_yd
+		var dist := to_carrier.length()
+		if dist > tuning.dive_range_yd:
+			continue
+		var closing := 0.0
+		if dist > 1e-6:
+			closing = (b.velocity_yd - carrier_brain.velocity_yd).dot(to_carrier / dist)
+		var tackler := TackleParticipant.new()
+		tackler.mass_kg = b.mass_kg
+		tackler.speed_mps = b.velocity_yd.length() * ArenaData.YARDS_TO_METERS
+		tackler.tackling = b.tackling
+		tackler.hit_power = b.hit_power
+		var adv := Tackle.tackler_advantage(carrier, tackler, tackle_tuning)
+		var attempt := choose_tackle(dist, closing, adv, b.hit_power, tuning)
+		if attempt < 0:
+			continue
+		var outcome := Tackle.resolve_contest(carrier, tackler, tackle_tuning, rng, attempt)
+		tackle_log.append([b.role, attempt, outcome])
+		if Tackle.is_down_outcome(outcome):
+			status = Status.TACKLED
+			tackle_spot_yd = carrier_brain.position_yd
+			tackled_by_role = b.role
+			tackle_outcome = outcome
+			return
+		b.recover_s = tuning.missed_tackle_recover_s
+
+
+func _eligible_roles(offense: OffenseCoordinator) -> Array[StringName]:
+	var out: Array[StringName] = []
+	for role: StringName in offense.brains:
+		var brain := offense.brains[role]
+		if brain is ReceiverAI or brain is CarrierAI:
+			out.append(role)
+	return out
+
+
+func _build_context(delta: float, offense: OffenseCoordinator) -> DefenseContext:
+	var ctx := _ctx
+	ctx.los_yd = los_yd
+	ctx.offense_attack_dir = offense_attack_dir
+	ctx.ball_x_yd = ball_x_yd
+	ctx.field_length_yd = arena.field_length_yd
+	ctx.end_zone_depth_yd = arena.end_zone_depth_yd
+	ctx.half_width_yd = arena.field_width_yd / 2.0 + arena.apron_yd
+	ctx.time_s = elapsed_s
+	ctx.step_s = delta
+	ctx.rng = rng
+	ctx.qb_role = offense.qb.role if offense.qb != null else &""
+	ctx.eligible_roles = _eligible_roles(offense)
+	ctx.carrier_role = offense.ball_carrier_role
+	ctx.ball_in_flight = offense.ball_in_flight
+	ctx.ball_landing_yd = offense.ball_landing_yd
+	ctx.ball_target_role = offense.ball_target_role
+	# A run: anyone but a QB still in the pocket has the ball.
+	var is_run := ctx.carrier_role != &"" and (ctx.carrier_role != ctx.qb_role \
+		or offense.status == OffenseCoordinator.PlayStatus.QB_SCRAMBLING)
+	if is_run and (not _last_is_run or ctx.carrier_role != _last_carrier):
+		ctx.run_started_s = elapsed_s
+	ctx.is_run = is_run
+	_last_is_run = is_run
+	_last_carrier = ctx.carrier_role
+	ctx.offense_positions.clear()
+	ctx.offense_velocities.clear()
+	var max_age := tuning.reaction_delay_s + delta * 2.0
+	for role: StringName in offense.brains:
+		var p := offense.brains[role].position_yd
+		ctx.offense_positions[role] = p
+		ctx.offense_velocities[role] = offense.brains[role].velocity_yd
+		if not ctx.tracks.has(role):
+			ctx.tracks[role] = DelayedTrack.new()
+		ctx.tracks[role].max_age_s = max_age
+		ctx.tracks[role].push(elapsed_s, p)
+	return ctx

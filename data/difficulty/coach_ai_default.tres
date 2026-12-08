@@ -1,0 +1,32 @@
+[gd_resource type="Resource" script_class="CoachAITuning" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/ai/coach_ai_tuning.gd" id="1_coach_tuning"]
+
+[resource]
+script = ExtResource("1_coach_tuning")
+situation_weight = 1.0
+counter_weight = 0.8
+randomness_weight = 0.35
+tendency_window = 5
+secondary_counter_scale = 0.5
+short_yardage_yd = 3.0
+long_yardage_yd = 8.0
+red_zone_yd = 15.0
+backed_up_yd = 10.0
+late_clock_s = 60.0
+protect_lead_margin = 8
+trail_aggressively_margin = 7
+late_quarter = 4
+passing_down = 3
+fourth_down = 4
+primary_fit_bonus = 1.0
+secondary_fit_bonus = 0.5
+mismatch_penalty = 0.6
+rare_category_penalty = 0.5
+try_pass_trailing_min = 2
+try_pass_base_chance = 0.35
+try_pass_trailing_chance = 0.85
+try_pass_leading_chance = 0.15
+audible_enabled = false
+audible_heavy_box_min = 4
+audible_deep_shell_min = 2

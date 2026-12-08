@@ -1,0 +1,84 @@
+# Sizes, colors and receiver icon shapes for the match HUD (issue #27,
+# docs/gdd/11 and 05). Values live in data/ui/hud_tuning.tres.
+class_name HudTuning
+extends Resource
+
+## Icon shapes. Every receiver slot has a shape and a color, so the icons work
+## for colorblind players (GDD 05, GDD 12).
+enum Shape { CIRCLE, SQUARE, TRIANGLE, DIAMOND, HEXAGON }
+
+@export_group("Text")
+## Font size of the full scoreboard, in pixels at 720 p height.
+@export var scoreboard_font_size: int = 28
+## Font size of the small live-play score bug.
+@export var score_bug_font_size: int = 22
+## Font size of the button label in a receiver icon.
+@export var icon_font_size: int = 22
+## Outline width around HUD text, in pixels.
+@export var text_outline_px: int = 6
+@export var text_color: Color = Color(1, 1, 1)
+@export var outline_color: Color = Color(0, 0, 0)
+@export var panel_color: Color = Color(0.05, 0.07, 0.12, 0.85)
+## Rounded corners of the HUD panels, in pixels at 720 p height.
+@export var panel_corner_px: int = 8
+## Space inside the HUD panels (x: left and right, y: top and bottom), in
+## pixels at 720 p height.
+@export var panel_padding_px: Vector2i = Vector2i(18, 10)
+## The play clock turns this color at play_clock_warning_sec or less.
+@export var warning_color: Color = Color(1.0, 0.82, 0.1)
+@export var play_clock_warning_sec: float = 5.0
+## Gap between scoreboard items, in pixels at 720 p height.
+@export var label_gap_px: int = 22
+## Gap between the HUD and the screen edge, as a share of the screen height.
+@export_range(0.0, 0.2) var margin_frac: float = 0.025
+
+@export_group("Receiver icons")
+## Icon width and height, in pixels at 720 p height.
+@export var icon_size_px: int = 48
+## Icon height above the receiver's feet, in meters.
+@export var icon_height_m: float = 2.4
+## Shape per roster slot (slot 0 is pass_1). Extra slots reuse from the start.
+@export var icon_shapes: PackedInt32Array = PackedInt32Array([0, 1, 2, 3, 4])
+## Color per roster slot. Extra slots reuse from the start.
+@export var icon_colors: PackedColorArray = PackedColorArray()
+
+## Screen height the pixel sizes are tuned for. Sizes scale with the window.
+const REFERENCE_HEIGHT_PX := 720.0
+
+
+## Shape for a roster slot.
+func shape_for(slot: int) -> int:
+	return icon_shapes[slot % icon_shapes.size()] if not icon_shapes.is_empty() else Shape.CIRCLE
+
+
+## Color for a roster slot.
+func color_for(slot: int) -> Color:
+	return icon_colors[slot % icon_colors.size()] if not icon_colors.is_empty() else Color.WHITE
+
+
+## Problems with the values, one line each. Empty means valid.
+func validate() -> PackedStringArray:
+	var errors := PackedStringArray()
+	for key: String in ["scoreboard_font_size", "score_bug_font_size", "icon_font_size", "icon_size_px"]:
+		if int(get(key)) <= 0:
+			errors.append("%s must be positive" % key)
+	if panel_corner_px < 0 or panel_padding_px.x < 0 or panel_padding_px.y < 0 or label_gap_px < 0:
+		errors.append("panel_corner_px, panel_padding_px and label_gap_px must be 0 or more")
+	if text_outline_px < 0:
+		errors.append("text_outline_px must be 0 or more")
+	if play_clock_warning_sec < 0.0:
+		errors.append("play_clock_warning_sec must be 0 or more")
+	if icon_height_m <= 0.0:
+		errors.append("icon_height_m must be positive")
+	if icon_shapes.is_empty() or icon_colors.is_empty():
+		errors.append("icon_shapes and icon_colors need at least one entry")
+	for s in icon_shapes:
+		if s < 0 or s >= Shape.size():
+			errors.append("icon_shapes has an unknown shape %d" % s)
+	# Shape + color must tell slots apart even without color.
+	var seen := {}
+	for i in icon_shapes.size():
+		if seen.has(icon_shapes[i]):
+			errors.append("icon_shapes repeats a shape at slot %d" % i)
+		seen[icon_shapes[i]] = true
+	return errors

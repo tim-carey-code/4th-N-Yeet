@@ -1,0 +1,29 @@
+[gd_resource type="Resource" script_class="DefenseAITuning" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/ai/defense_ai_tuning.gd" id="1_def"]
+
+[resource]
+script = ExtResource("1_def")
+reaction_delay_s = 0.3
+pursuit_angle_quality = 0.7
+pursuit_lookahead_max_s = 3.0
+man_trail_yd = 1.0
+ball_attack_radius_yd = 10.0
+zone_radius_yd = 7.0
+zone_release_yd = 9.0
+zone_depth_weight = 1.0
+zone_closeness_weight = 0.5
+arrival_yd = 0.75
+wrap_range_yd = 1.2
+dive_range_yd = 2.5
+dive_closing_speed_max_yd_s = 1.0
+big_hit_min_advantage = 0.1
+big_hit_min_rating = 70.0
+missed_tackle_recover_s = 0.8
+default_speed_yd_s = 8.5
+default_tackling = 60.0
+default_hit_power = 60.0
+default_mass_kg = 95.0
+carrier_mass_kg = 90.0
+carrier_break_tackle = 50.0
+carrier_strength = 50.0

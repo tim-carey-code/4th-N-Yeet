@@ -1,0 +1,27 @@
+# The match HUD (issue #27): the scoreboard and the receiver icons on one
+# CanvasLayer. The match scene (#28) instances it and calls setup() before
+# adding it to the tree.
+class_name Hud
+extends CanvasLayer
+
+const EventsBus := preload("res://scripts/autoload/events.gd")
+
+
+## Wires the HUD to the match. events may be null (the Events autoload).
+func setup(events: EventsBus, clock: MatchClock, ball: Ball, camera: Camera3D, arena: ArenaData) -> void:
+	var board := get_node(^"Scoreboard") as Scoreboard
+	board.events = events
+	board.clock = clock
+	if arena != null:
+		board.arena = arena
+	var icons := get_node(^"ReceiverIcons") as ReceiverIcons
+	icons.ball = ball
+	icons.camera = camera
+
+
+func get_scoreboard() -> Scoreboard:
+	return get_node(^"Scoreboard") as Scoreboard
+
+
+func get_receiver_icons() -> ReceiverIcons:
+	return get_node(^"ReceiverIcons") as ReceiverIcons
