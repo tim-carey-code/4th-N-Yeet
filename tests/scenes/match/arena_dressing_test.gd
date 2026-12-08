@@ -182,5 +182,19 @@ func test_jumbotrons_stand_behind_the_ends_and_face_the_field() -> void:
 		assert_float(absf(board.position.z)).is_greater(half_len + Field.WALL_THICKNESS_M)
 		assert_float(board.position.y).is_equal_approx(d.stands_height_m(), MM)
 		# The screen's front (+Z of the quad) points back toward midfield.
-		var facing := board.transform.basis * screen.transform.basis * Vector3.BACK
+		var facing := (board.transform.basis * screen.transform.basis * Vector3.BACK).normalized()
+		assert_float(facing.z * signf(board.position.z)).is_less(-0.99)
+
+
+func test_jumbotrons_shrink_on_a_narrow_arena_and_still_face_the_field() -> void:
+	var arena: ArenaData = load(CAPSULE_7V7).duplicate()
+	arena.field_width_yd = 15.0
+	_field.arena = arena
+	assert_bool(_field.build()).is_true()
+	var d := _field.get_node("Built/Dressing")
+	for side in ["Home", "Away"]:
+		var board := d.get_node("Jumbotron_%s" % side) as Node3D
+		assert_float(board.scale.x).is_less(1.0)
+		var screen := board.get_node("Screen") as Node3D
+		var facing := (board.transform.basis * screen.transform.basis * Vector3.BACK).normalized()
 		assert_float(facing.z * signf(board.position.z)).is_less(-0.99)

@@ -48,7 +48,7 @@ const LIGHT_ANGLE_DEG := 55.0
 
 ## Jumbotron model (issue #218): Meshy scoreboard, decimated and re-baked by
 ## tools/art/bake_prop.py to BOARD_MODEL_WIDTH_M wide, base on Y = 0, front on +Z.
-const BOARD_SCENE_PATH := "res://assets/arenas/jumbotron.glb"
+const BOARD_SCENE: PackedScene = preload("res://assets/arenas/jumbotron.glb")
 const BOARD_MODEL_WIDTH_M := 14.0
 ## Widest the board may be, and its share of the arena width. GUESS.
 const BOARD_MAX_WIDTH_M := 14.0
@@ -352,7 +352,7 @@ func _build_jumbotrons() -> void:
 		if sign_z > 0.0:
 			board.rotation.y = PI
 		add_child(board)
-		var model: Node3D = (load(BOARD_SCENE_PATH) as PackedScene).instantiate()
+		var model: Node3D = BOARD_SCENE.instantiate()
 		model.name = "Model"
 		board.add_child(model)
 		var quad := QuadMesh.new()

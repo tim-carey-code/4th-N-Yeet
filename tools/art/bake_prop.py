@@ -20,7 +20,8 @@ budget. This script ignores the old UVs instead:
    on Y = 0 and writes a .glb with one material and the baked base colour.
 
 Meshy exports only a base colour texture for these props, so only that is baked.
-Needs (not part of the game): pip install pymeshlab xatlas trimesh numpy pillow.
+Needs (not part of the game):
+  pip install -r tools/art/requirements-bake-prop.txt
 On a bare Linux box pymeshlab also needs libopengl0. Raw downloads stay out of
 the repo; only the output goes in assets/.
 """
