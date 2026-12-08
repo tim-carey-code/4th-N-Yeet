@@ -1,0 +1,23 @@
+[gd_resource type="Resource" script_class="PlayPickerTuning" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/ui/play_picker_tuning.gd" id="1_pp_tuning"]
+
+[resource]
+script = ExtResource("1_pp_tuning")
+columns = 3
+card_min_size_px = Vector2i(220, 68)
+grid_gap_px = Vector2i(14, 12)
+panel_padding_px = Vector2i(20, 16)
+panel_corner_px = 10
+bottom_margin_frac = 0.04
+grid_max_height_frac = 0.45
+action_button_scale = Vector2(0.85, 0.7)
+min_font_px = 9
+title_font_size = 24
+button_font_size = 18
+text_color = Color(1, 1, 1, 1)
+panel_color = Color(0.05, 0.07, 0.12, 0.9)
+button_color = Color(0.14, 0.19, 0.28, 1)
+button_focus_color = Color(0.91, 0.35, 0.05, 1)
+coach_button_color = Color(0.06, 0.56, 0.62, 1)
+selected_color = Color(0.16, 0.5, 0.2, 1)

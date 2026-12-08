@@ -1,0 +1,434 @@
+# Controller-first Play Picker HUD (issue #92, feeds #28 playable capsule match).
+# Displays any Array[Play] (6 starter plays or larger 7v7/11v11 playbooks),
+# a "Coach pick" button powered by CoachAI.coach_pick(), a Flip toggle
+# (Play.flipped()), and 1-pt Run / 2-pt Pass try selection after touchdowns.
+# Listens to Events.match_phase_changed (visible on PLAY_CALL) and
+# Events.match_play_clock_expired (auto-picks via CoachAI.coach_pick()).
+class_name PlayPicker
+extends Control
+
+## Emitted when the player (or play-clock auto-pick) selects a play.
+## play is already flipped if flipped is true. try_choice is CoachAI.TryChoice
+## on a conversion try, or -1 on a normal down.
+signal play_selected(play: Play, flipped: bool, try_choice: int)
+
+const EventsBus := preload("res://scripts/autoload/events.gd")
+const DEFAULT_TUNING := preload("res://data/ui/play_picker_tuning.tres")
+const DEFAULT_COACH_TUNING := preload("res://data/difficulty/coach_ai_default.tres")
+
+const CATEGORY_KEYS := {
+	Play.Category.RUN: &"HUD_CAT_RUN",
+	Play.Category.SHORT: &"HUD_CAT_SHORT",
+	Play.Category.DEEP: &"HUD_CAT_DEEP",
+	Play.Category.TRICK: &"HUD_CAT_TRICK",
+	Play.Category.MAN: &"HUD_CAT_MAN",
+	Play.Category.ZONE: &"HUD_CAT_ZONE",
+	Play.Category.BLITZ: &"HUD_CAT_BLITZ",
+	Play.Category.SPECIAL: &"HUD_CAT_SPECIAL",
+}
+
+@export var tuning: PlayPickerTuning = DEFAULT_TUNING
+@export var coach_tuning: CoachAITuning = DEFAULT_COACH_TUNING
+
+## Event bus to listen on. Null means the Events autoload; tests inject their own.
+var events: EventsBus = null
+var playbook: Array[Play] = []
+## Not refreshed on PLAY_CALL: the match scene must set this, or call open() with a
+## fresh CoachSituation, before each play call.
+var situation: CoachSituation = CoachSituation.new()
+var rng := RandomNumberGenerator.new()
+var is_flipped: bool = false
+var is_try: bool = false
+var try_choice: CoachAI.TryChoice = CoachAI.TryChoice.RUN
+
+var _connected_bus: EventsBus = null
+var _panel: PanelContainer
+var _title: Label
+var _try_row: HBoxContainer
+var _try_run_btn: Button
+var _try_pass_btn: Button
+var _scroll: ScrollContainer
+var _grid: GridContainer
+var _coach_ai: CoachAI
+var _coach_btn: Button
+var _flip_btn: Button
+var _play_buttons: Array[Button] = []
+
+
+func _enter_tree() -> void:
+	_connect_bus()
+
+
+func _exit_tree() -> void:
+	_disconnect_bus()
+
+
+func _connect_bus() -> void:
+	_disconnect_bus()
+	_connected_bus = events if events != null else Events
+	_connected_bus.match_phase_changed.connect(_on_phase_changed)
+	_connected_bus.match_play_clock_expired.connect(_on_play_clock_expired)
+
+
+func _disconnect_bus() -> void:
+	if _connected_bus != null:
+		_connected_bus.match_phase_changed.disconnect(_on_phase_changed)
+		_connected_bus.match_play_clock_expired.disconnect(_on_play_clock_expired)
+		_connected_bus = null
+
+
+func _ready() -> void:
+	if tuning != null:
+		for problem: String in tuning.validate():
+			push_error("PlayPicker: invalid play_picker_tuning: %s" % problem)
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_build()
+	get_viewport().size_changed.connect(_on_viewport_resized)
+	_on_viewport_resized()
+	visible = false
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_TRANSLATION_CHANGED and _panel != null:
+		_refresh_texts()
+
+
+## Flip shortcut. flip_play is registered at runtime by InputService from
+## data/input/default_bindings.tres (not project.godot).
+func _unhandled_input(event: InputEvent) -> void:
+	if not visible:
+		return
+	if InputMap.has_action(&"flip_play") and event.is_action_pressed(&"flip_play"):
+		toggle_flip()
+		get_viewport().set_input_as_handled()
+
+
+## Configures the event bus, playbook, and optional initial situation.
+func setup(p_events: EventsBus, p_playbook: Array[Play] = [], p_situation: CoachSituation = null) -> void:
+	events = p_events
+	if is_inside_tree():
+		_connect_bus()
+	playbook = p_playbook.duplicate()
+	if p_situation != null:
+		situation = p_situation
+	if _panel != null:
+		_rebuild_grid()
+		_refresh_texts()
+
+
+## Opens the picker for a playbook and situation, focusing the first play for controller use.
+func open(p_playbook: Array[Play], p_situation: CoachSituation = null, p_is_try: bool = false) -> void:
+	playbook = p_playbook.duplicate()
+	if p_situation != null:
+		situation = p_situation
+	is_try = p_is_try
+	is_flipped = false
+	if is_try:
+		try_choice = CoachAI.TryChoice.RUN
+	if _panel != null:
+		_rebuild_grid()
+		_refresh_texts()
+		apply_sizes(get_viewport_rect().size.y)
+	visible = true
+	if not _play_buttons.is_empty():
+		_play_buttons[0].grab_focus()
+	elif _coach_btn != null:
+		_coach_btn.grab_focus()
+
+
+## Hides the picker.
+func close() -> void:
+	visible = false
+
+
+## Selects the play at idx, applying Play.flipped() when is_flipped is true.
+func select_index(idx: int) -> Play:
+	if idx < 0 or idx >= playbook.size() or playbook[idx] == null:
+		return null
+	var base_play := playbook[idx]
+	var chosen := base_play.flipped() if is_flipped else base_play
+	var out_try := int(try_choice) if is_try else -1
+	close()
+	play_selected.emit(chosen, is_flipped, out_try)
+	return chosen
+
+
+## Picks a play using CoachAI.coach_pick() (and CoachAI.pick_try_type() on tries).
+func select_coach_pick() -> Play:
+	if playbook.is_empty():
+		return null
+	var sit := situation if situation != null else CoachSituation.new()
+	var picked := CoachAI.coach_pick(playbook, sit, rng, coach_tuning)
+	if picked == null:
+		return null
+	var out_try := -1
+	if is_try:
+		if _coach_ai == null or _coach_ai.tuning != coach_tuning:
+			_coach_ai = CoachAI.new(coach_tuning)
+		try_choice = _coach_ai.pick_try_type(sit, rng)
+		out_try = int(try_choice)
+	var final_play := picked.flipped() if is_flipped else picked
+	close()
+	play_selected.emit(final_play, is_flipped, out_try)
+	return final_play
+
+
+## Toggles play mirroring (GDD 06).
+func toggle_flip() -> void:
+	is_flipped = not is_flipped
+	if _panel != null:
+		_refresh_texts()
+
+
+## Sets 1-pt Run vs 2-pt Pass try selection.
+func set_try_choice(choice: CoachAI.TryChoice) -> void:
+	try_choice = choice
+	if _panel != null:
+		_refresh_texts()
+
+
+func get_play_buttons() -> Array[Button]:
+	return _play_buttons.duplicate()
+
+
+func get_coach_button() -> Button:
+	return _coach_btn
+
+
+func get_flip_button() -> Button:
+	return _flip_btn
+
+
+func get_panel() -> PanelContainer:
+	return _panel
+
+
+## Scales fonts, card sizes, and margins for a viewport height (720 p = 1:1).
+func apply_sizes(screen_height: float) -> void:
+	if _panel == null or tuning == null:
+		return
+	var k := maxf(screen_height, 1.0) / PlayPickerTuning.REFERENCE_HEIGHT_PX
+	var title_px := maxi(tuning.min_font_px, roundi(tuning.title_font_size * k))
+	var btn_px := maxi(tuning.min_font_px, roundi(tuning.button_font_size * k))
+	_title.add_theme_font_size_override(&"font_size", title_px)
+	var card_min := Vector2(tuning.card_min_size_px.x * k, tuning.card_min_size_px.y * k)
+	for btn: Button in _play_buttons:
+		btn.custom_minimum_size = card_min
+		btn.add_theme_font_size_override(&"font_size", btn_px)
+	for action_btn: Button in [_coach_btn, _flip_btn, _try_run_btn, _try_pass_btn]:
+		action_btn.add_theme_font_size_override(&"font_size", btn_px)
+		action_btn.custom_minimum_size = Vector2(card_min.x * tuning.action_button_scale.x, card_min.y * tuning.action_button_scale.y)
+	_grid.columns = maxi(1, tuning.columns)
+	_grid.add_theme_constant_override(&"h_separation", roundi(tuning.grid_gap_px.x * k))
+	_grid.add_theme_constant_override(&"v_separation", roundi(tuning.grid_gap_px.y * k))
+	var box := _panel.get_theme_stylebox(&"panel") as StyleBoxFlat
+	if box != null:
+		box.set_corner_radius_all(roundi(tuning.panel_corner_px * k))
+		box.content_margin_left = tuning.panel_padding_px.x * k
+		box.content_margin_right = tuning.panel_padding_px.x * k
+		box.content_margin_top = tuning.panel_padding_px.y * k
+		box.content_margin_bottom = tuning.panel_padding_px.y * k
+	var grid_size := _grid.get_combined_minimum_size()
+	var scroll_bar_w := _scroll.get_v_scroll_bar().get_combined_minimum_size().x
+	_scroll.custom_minimum_size = Vector2(
+		grid_size.x + scroll_bar_w, minf(grid_size.y, screen_height * tuning.grid_max_height_frac))
+	_panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM, Control.PRESET_MODE_MINSIZE)
+	_panel.offset_bottom = -screen_height * tuning.bottom_margin_frac
+	_panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_panel.grow_vertical = Control.GROW_DIRECTION_BEGIN
+
+
+func _on_phase_changed(phase: int, _previous: int, p_is_try: bool) -> void:
+	if phase == MatchStateMachine.Phase.PLAY_CALL:
+		if not playbook.is_empty():
+			open(playbook, situation, p_is_try)
+	else:
+		close()
+
+
+func _on_play_clock_expired(phase: int) -> void:
+	if phase == MatchStateMachine.Phase.PLAY_CALL and visible and not playbook.is_empty():
+		select_coach_pick()
+
+
+func _on_viewport_resized() -> void:
+	apply_sizes(get_viewport_rect().size.y)
+
+
+func _build() -> void:
+	if tuning == null:
+		tuning = DEFAULT_TUNING
+	_panel = PanelContainer.new()
+	_panel.name = &"Panel"
+	var box := StyleBoxFlat.new()
+	box.bg_color = tuning.panel_color
+	_panel.add_theme_stylebox_override(&"panel", box)
+	add_child(_panel)
+
+	var vbox := VBoxContainer.new()
+	vbox.name = &"Layout"
+	vbox.alignment = BoxContainer.ALIGNMENT_CENTER
+	_panel.add_child(vbox)
+
+	_title = Label.new()
+	_title.name = &"Title"
+	_title.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+	_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_title.add_theme_color_override(&"font_color", tuning.text_color)
+	vbox.add_child(_title)
+
+	_try_row = HBoxContainer.new()
+	_try_row.name = &"TryRow"
+	_try_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	vbox.add_child(_try_row)
+
+	_try_run_btn = _make_button(&"TryRun", tuning.button_color)
+	_try_run_btn.toggle_mode = true
+	_try_run_btn.pressed.connect(func() -> void: set_try_choice(CoachAI.TryChoice.RUN))
+	_try_row.add_child(_try_run_btn)
+
+	_try_pass_btn = _make_button(&"TryPass", tuning.button_color)
+	_try_pass_btn.toggle_mode = true
+	_try_pass_btn.pressed.connect(func() -> void: set_try_choice(CoachAI.TryChoice.PASS))
+	_try_row.add_child(_try_pass_btn)
+
+	_grid = GridContainer.new()
+	_grid.name = &"PlayGrid"
+	_grid.columns = tuning.columns
+	_scroll = ScrollContainer.new()
+	_scroll.name = &"PlayScroll"
+	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_scroll.follow_focus = true
+	_scroll.add_child(_grid)
+	vbox.add_child(_scroll)
+
+	var actions := HBoxContainer.new()
+	actions.name = &"Actions"
+	actions.alignment = BoxContainer.ALIGNMENT_CENTER
+	vbox.add_child(actions)
+
+	_coach_btn = _make_button(&"CoachPick", tuning.coach_button_color)
+	_coach_btn.pressed.connect(select_coach_pick)
+	actions.add_child(_coach_btn)
+
+	_flip_btn = _make_button(&"Flip", tuning.button_color)
+	_flip_btn.pressed.connect(toggle_flip)
+	actions.add_child(_flip_btn)
+
+	_rebuild_grid()
+	_refresh_texts()
+
+
+func _rebuild_grid() -> void:
+	for btn: Button in _play_buttons:
+		if is_instance_valid(btn):
+			_grid.remove_child(btn)
+			btn.free()
+	_play_buttons.clear()
+	for i in playbook.size():
+		var play := playbook[i]
+		if play == null:
+			continue
+		var btn := _make_button(StringName("Play%d" % i), tuning.button_color)
+		var idx := i
+		btn.pressed.connect(func() -> void: select_index(idx))
+		_grid.add_child(btn)
+		_play_buttons.append(btn)
+	_wire_focus()
+
+
+## Explicit focus neighbors: try row (when shown), then the play grid, then the
+## Coach Pick / Flip row; left/right and up/down move within and between them.
+func _wire_focus() -> void:
+	var cols := maxi(1, tuning.columns)
+	var n := _play_buttons.size()
+	var top: Array[Button] = []
+	if is_try:
+		top.append_array([_try_run_btn, _try_pass_btn])
+	var bottom: Array[Button] = [_coach_btn, _flip_btn]
+	for i in n:
+		var b := _play_buttons[i]
+		_link(b, SIDE_LEFT, _play_buttons[i - 1] if i % cols > 0 else b)
+		_link(b, SIDE_RIGHT, _play_buttons[i + 1] if i % cols < cols - 1 and i + 1 < n else b)
+		var above: Button = _play_buttons[i - cols] if i >= cols else _nearest(top, i % cols, b)
+		var below: Button = _play_buttons[i + cols] if i + cols < n else _nearest(bottom, i % cols, b)
+		_link(b, SIDE_TOP, above)
+		_link(b, SIDE_BOTTOM, below)
+	var first: Button = _play_buttons[0] if n > 0 else null
+	var last_row: Button = _play_buttons[maxi(0, n - 1)] if n > 0 else null
+	for row: Array in [top, bottom]:
+		for j in row.size():
+			var b: Button = row[j]
+			_link(b, SIDE_LEFT, row[maxi(0, j - 1)])
+			_link(b, SIDE_RIGHT, row[mini(row.size() - 1, j + 1)])
+	if is_try:
+		for b: Button in top:
+			_link(b, SIDE_TOP, b)
+			_link(b, SIDE_BOTTOM, first if first != null else _coach_btn)
+	for b: Button in bottom:
+		_link(b, SIDE_BOTTOM, b)
+		_link(b, SIDE_TOP, (last_row if last_row != null else (top[0] if not top.is_empty() else b)))
+
+
+func _nearest(row: Array[Button], col: int, fallback: Button) -> Button:
+	if row.is_empty():
+		return fallback
+	return row[mini(col, row.size() - 1)]
+
+
+func _link(from: Control, side: Side, to: Control) -> void:
+	from.set_focus_neighbor(side, from.get_path_to(to))
+
+
+func _refresh_texts() -> void:
+	var is_off := not playbook.is_empty() and playbook[0] != null and playbook[0].is_offense()
+	if is_try:
+		_title.text = _t(&"HUD_PICK_TRY")
+	elif is_off:
+		_title.text = _t(&"HUD_PICK_PLAY_OFFENSE")
+	else:
+		_title.text = _t(&"HUD_PICK_PLAY_DEFENSE")
+
+	_try_row.visible = is_try
+	_try_run_btn.text = _t(&"HUD_TRY_RUN")
+	_try_pass_btn.text = _t(&"HUD_TRY_PASS")
+	_try_run_btn.set_pressed_no_signal(try_choice == CoachAI.TryChoice.RUN)
+	_try_pass_btn.set_pressed_no_signal(try_choice == CoachAI.TryChoice.PASS)
+
+	_coach_btn.text = _t(&"HUD_COACH_PICK")
+	_flip_btn.text = _t(&"HUD_FLIP_ON") if is_flipped else _t(&"HUD_FLIP_OFF")
+
+	var btn_i := 0
+	for play: Play in playbook:
+		if play == null or btn_i >= _play_buttons.size():
+			continue
+		var cat_key: StringName = CATEGORY_KEYS.get(play.category, &"HUD_CAT_RUN")
+		_play_buttons[btn_i].text = "%s\n[%s]" % [play.display_name, _t(cat_key)]
+		btn_i += 1
+
+
+func _make_button(btn_name: StringName, bg_color: Color) -> Button:
+	var btn := Button.new()
+	btn.name = String(btn_name)
+	btn.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+	btn.focus_mode = Control.FOCUS_ALL
+	var normal := StyleBoxFlat.new()
+	normal.bg_color = bg_color
+	normal.set_corner_radius_all(tuning.panel_corner_px)
+	var focused := StyleBoxFlat.new()
+	focused.bg_color = tuning.button_focus_color
+	focused.set_corner_radius_all(tuning.panel_corner_px)
+	btn.add_theme_stylebox_override(&"normal", normal)
+	btn.add_theme_stylebox_override(&"hover", focused)
+	btn.add_theme_stylebox_override(&"focus", focused)
+	var selected := StyleBoxFlat.new()
+	selected.bg_color = tuning.selected_color
+	selected.set_corner_radius_all(tuning.panel_corner_px)
+	btn.add_theme_stylebox_override(&"pressed", selected)
+	btn.add_theme_color_override(&"font_color", tuning.text_color)
+	return btn
+
+
+static func _t(key: StringName) -> String:
+	return String(TranslationServer.translate(key))
