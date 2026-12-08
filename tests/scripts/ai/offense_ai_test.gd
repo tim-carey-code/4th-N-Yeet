@@ -564,3 +564,37 @@ func test_catch_resolver_roll_matches_resolve() -> void:
 			assert_int(live).is_equal(CatchResolver.roll(case[2], case[3], bt, b))
 	r.free()
 	d.free()
+
+
+func test_carrier_never_runs_backward_against_wall_of_defenders() -> void:
+	var t := _tuning()
+	# Wall of pursuers directly ahead in both attack directions never flips direction backward.
+	var wall_pos: Array[Vector2] = [Vector2(-2.0, 22.0), Vector2(0.0, 21.5), Vector2(2.0, 22.0)]
+	var dir_pos := CarrierAI.compute_potential_direction(Vector2(0.0, 20.0), 1, wall_pos, 21.0, t)
+	assert_float(dir_pos.y).is_greater(0.0)
+
+	var wall_neg: Array[Vector2] = [Vector2(-2.0, 58.0), Vector2(0.0, 58.5), Vector2(2.0, 58.0)]
+	var dir_neg := CarrierAI.compute_potential_direction(Vector2(0.0, 60.0), -1, wall_neg, 21.0, t)
+	assert_float(dir_neg.y).is_less(0.0)
+
+	# Off-center defender close ahead still deflects laterally while keeping downfield progress.
+	var dir_cut := CarrierAI.compute_potential_direction(
+		Vector2(0.0, 20.0), 1, [Vector2(1.0, 21.5)], 21.0, t)
+	assert_float(dir_cut.x).is_less(-0.3)
+	assert_float(dir_cut.y).is_greater(0.0)
+
+	# Multi-step run against a closing wall of defenders ahead never loses ground.
+	var ctx := _ctx(1)
+	ctx.ball_carrier_role = &"HB"
+	ctx.defender_positions = [Vector2(-1.5, 22.5), Vector2(0.5, 22.0), Vector2(2.5, 22.5)]
+	var carrier := CarrierAI.new()
+	carrier.role = &"HB"
+	carrier.position_yd = Vector2(0.0, 20.0)
+	carrier.speed_yd_s = t.default_player_speed_yd_s
+	carrier.design_path_complete = true
+	var min_y := carrier.position_yd.y
+	for i in 90:
+		carrier.step_carrier(STEP, ctx, t)
+		min_y = minf(min_y, carrier.position_yd.y)
+	assert_float(min_y).is_greater_equal(20.0)
+	assert_float(carrier.position_yd.y).is_greater(20.0)
