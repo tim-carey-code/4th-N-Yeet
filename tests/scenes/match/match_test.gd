@@ -578,3 +578,32 @@ func test_a_snap_button_held_through_the_pause_menu_does_not_snap_on_resume() ->
 	_match.step(STEP)
 	Input.action_release(&"snap")
 	assert_int(_match.get_phase()).is_equal(Phase.LIVE)
+
+
+func test_a_human_defender_is_picked_pre_snap_and_the_button_cycles() -> void:
+	await _make(60.0, 1, 1, true)
+	_match.start()
+	_run(5, func() -> bool: return _match.picker.visible)
+	_match.picker.select_index(1)
+	assert_bool(_run(120, _phase_is(Phase.PRE_SNAP))).is_true()
+	_match.step(STEP)
+	var first := _humans(1)
+	assert_int(first.size()).is_equal(1)
+	# The match cycles with the same call the switch button makes.
+	var second := _match.human_control.cycle(_match.rosters[1])
+	assert_object(second).is_not_same(first[0])
+
+
+func test_a_forced_fumble_turns_the_held_ball_loose_and_keeps_the_play_live() -> void:
+	await _make(60.0, 1, 0, true)
+	_match.start()
+	_run(5, func() -> bool: return _match.picker.visible)
+	_match.picker.select_index(2)
+	_press_snap()
+	assert_bool(_run(120, _phase_is(Phase.LIVE))).is_true()
+	_match.step(STEP)
+	var holder := _match.ball.holder
+	assert_object(holder).is_not_null()
+	_match.tackle.forced_fumble.emit(holder, holder, Vector3(0, 2.5, 0))
+	assert_int(_match.ball.state).is_equal(Ball.State.LOOSE)
+	assert_int(_match.get_phase()).is_equal(Phase.LIVE)

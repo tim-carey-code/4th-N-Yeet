@@ -54,6 +54,8 @@ extends CharacterBody3D
 ## The turbo bar changed (fraction 0.0 to 1.0). For the HUD's turbo meter.
 signal turbo_changed(fraction: float)
 ## A wall run started on the wall with this normal (pointing at the player).
+## A defender leapt at a pass in the air (swat or pick, issue #120).
+signal swatted
 signal wall_run_started(wall_normal: Vector3)
 ## Jump was pressed on the turf but no wall run started; reason is a
 ## WallMoves.Check (NOT_A_WALL when no wall was in reach). For HUD hints.
@@ -92,6 +94,7 @@ signal fence_bounced(impact_mps: float)
 const EventsBus := preload("res://scripts/autoload/events.gd")
 const DEFAULT_TUNING := preload("res://data/players/movement_tuning.tres")
 const DEFAULT_WALL_TUNING := preload("res://data/players/wall_move_tuning.tres")
+const DEFAULT_DEFENSE_TUNING := preload("res://data/players/defense_move_tuning.tres")
 const DEFAULT_CARRIER_TUNING := preload("res://data/players/carrier_move_tuning.tres")
 ## carrier_move_refused reason: this body does not hold the ball.
 const NOT_CARRYING := -1
@@ -108,6 +111,7 @@ const FACING_MIN_MPS := 0.5
 @export var tuning: MovementTuning = DEFAULT_TUNING
 @export var wall_tuning: WallMoveTuning = DEFAULT_WALL_TUNING
 @export var carrier_tuning: CarrierMoveTuning = DEFAULT_CARRIER_TUNING
+@export var defense_tuning: DefenseMoveTuning = DEFAULT_DEFENSE_TUNING
 ## True: read the input actions. False: follow move_command/turbo_command (AI).
 @export var human_controlled := true
 ## Put in front of every action name (couch co-op, see the header).
@@ -133,6 +137,11 @@ var juke_command := 0
 var spin_command := false
 ## AI or script dive button (held; a press acts once).
 var dive_command := false
+## AI or script swat button (held; a press acts once). See try_swat().
+var swat_command := false
+## The swat leap is on: the hands reach higher until the body lands.
+var _swatting := false
+var _swat_was_held := false
 ## AI or script stiff arm button (held; a press acts once). With turbo_command
 ## it is a truck.
 var stiff_arm_command := false
@@ -202,6 +211,9 @@ func physics_step(delta: float) -> void:
 	var jump_held := read_jump_input() if human_controlled else jump_command
 	var jump_pressed := jump_held and not _jump_was_held
 	_jump_was_held = jump_held
+	var swat_held := read_swat_input() if human_controlled else swat_command
+	var swat_pressed := swat_held and not _swat_was_held
+	_swat_was_held = swat_held
 	var catch_pressed := wall_catch_command and not _wall_catch_was_held
 	_wall_catch_was_held = wall_catch_command
 	match wall_moves.state:
@@ -223,7 +235,9 @@ func physics_step(delta: float) -> void:
 			if catch_pressed or (jump_pressed and pass_incoming()) \
 					or (not human_controlled and ai_wants_wall_catch()):
 				leapt = try_wall_catch()
-			if jump_pressed and not leapt and not _try_wall_run(delta):
+			if swat_pressed and not leapt:
+				try_swat()
+			elif jump_pressed and not leapt and not _try_wall_run(delta):
 				_try_standing_jump()
 	var pushed := velocity
 	move_and_slide()
@@ -234,6 +248,11 @@ func physics_step(delta: float) -> void:
 			_land_wall_catch()
 		else:
 			wall_moves.land()
+	if _swatting and wall_moves.state == WallMoves.State.NONE:
+		_swatting = false
+		var leaper := get_catcher()
+		if leaper != null:
+			leaper.end_leap()
 	if wall_moves.state == WallMoves.State.NONE:
 		movement.sync_velocity(velocity - carrier_moves.last_extra)
 	if carrier_moves.consume_dive_landing():
@@ -264,6 +283,35 @@ func read_move_input() -> Vector3:
 func read_turbo_input() -> bool:
 	var action := StringName(action_prefix + "turbo")
 	return InputMap.has_action(action) and Input.is_action_pressed(action)
+
+
+func read_swat_input() -> bool:
+	var action := StringName(action_prefix + "swat")
+	return InputMap.has_action(action) and Input.is_action_pressed(action)
+
+
+## Swat or pick (issue #120): a defender leaps toward where an enemy pass comes
+## down. Needs `ball` in the air, thrown by the other team, to land within
+## swat_range_m. The hands reach swat_reach_bonus_m higher while airborne; the
+## catch resolver then decides tip, interception or nothing. Returns true if
+## the leap started.
+func try_swat() -> bool:
+	var c := get_catcher()
+	if c == null or defense_tuning == null or ball == null or not is_instance_valid(ball) \
+			or not is_on_floor() or wall_moves.state != WallMoves.State.NONE \
+			or ball.state != Ball.State.IN_FLIGHT or ball.team == c.team:
+		return false
+	var at := ball.position_in(ball.flight_time_left())
+	var to_ball := Vector3(at.x - global_position.x, 0.0, at.z - global_position.z)
+	if to_ball.length() > defense_tuning.swat_range_m:
+		return false
+	velocity = wall_moves.start_jump(velocity)
+	if to_ball.length_squared() > 0.0001:
+		velocity += to_ball.normalized() * defense_tuning.swat_lunge_mps
+	c.begin_leap(defense_tuning.swat_reach_bonus_m)
+	_swatting = true
+	swatted.emit()
+	return true
 
 
 func read_jump_input() -> bool:

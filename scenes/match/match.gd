@@ -366,6 +366,10 @@ func _build() -> void:
 	tackle.name = "Tackle"
 	tackle.events = events
 	tackle.rng.seed = seed_value * 31 + 7
+	tackle.fumble_rng.seed = seed_value * 17 + 3
+	# A tackle or a strip that knocks the ball loose (issue #120).
+	tackle.forced_fumble.connect(func(_carrier: Node3D, _tackler: Node3D, velocity: Vector3) -> void:
+		ball.fumble(velocity))
 	add_child(tackle)
 
 	pass_wiring = IncomingPassWiring.new()
@@ -671,17 +675,33 @@ func _update_human_control() -> void:
 	if human_control == null:
 		return
 	var roster: Array = rosters[human_team]
+	if _phase == Phase.PRE_SNAP and human_team != offense_team:
+		# Pre-snap on defense: switch_defender cycles through the defenders.
+		var cycle := InputMap.has_action(&"switch_defender") and Input.is_action_just_pressed(&"switch_defender")
+		if cycle or human_control.current == null:
+			human_control.cycle(roster)
+		human_control.apply(human_control.current, roster)
+		return
 	if _phase != Phase.LIVE:
 		human_control.reset()
 		human_control.apply(null, roster)
 		return
 	var switch := InputMap.has_action(&"switch_defender") and Input.is_action_just_pressed(&"switch_defender")
+	human_control.auto_switch = _auto_switch_option()
 	var chosen := human_control.choose(ball, roster, switch)
 	human_control.apply(chosen, roster)
 	_human_tackles(chosen)
 
 
-## The human's tackle and dive tackle buttons, with turbo for a big hit.
+## The player's auto-switch option (gameplay/auto_switch); on when unknown.
+func _auto_switch_option() -> bool:
+	var settings := get_node_or_null(^"/root/GameSettings")
+	if settings == null or not settings.has_setting(&"gameplay", &"auto_switch"):
+		return true
+	return bool(settings.get_value(&"gameplay", &"auto_switch"))
+
+
+## The human's tackle, dive tackle and strip buttons, with turbo for a big hit.
 func _human_tackles(chosen: PlayerController) -> void:
 	if chosen == null or ball.state != Ball.State.HELD or ball.holder == null or not is_instance_valid(ball.holder):
 		return
@@ -689,11 +709,15 @@ func _human_tackles(chosen: PlayerController) -> void:
 		return
 	var tackle_pressed := InputMap.has_action(&"tackle") and Input.is_action_just_pressed(&"tackle")
 	var dive_pressed := InputMap.has_action(&"dive_tackle") and Input.is_action_just_pressed(&"dive_tackle")
-	if not tackle_pressed and not dive_pressed:
+	var strip_pressed := InputMap.has_action(&"strip") and Input.is_action_just_pressed(&"strip")
+	if not tackle_pressed and not dive_pressed and not strip_pressed:
 		return
 	var carrier := ball.holder as PlayerController
 	if carrier == null:
 		carrier = ball.holder.get_parent() as PlayerController
+	if strip_pressed:
+		human_tackle.strip(chosen, carrier, tackle, setup.defense_ai)
+		return
 	human_tackle.attempt(chosen, carrier, tackle, setup.defense_ai, dive_pressed, chosen.read_turbo_input())
 
 

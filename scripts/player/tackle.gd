@@ -20,8 +20,13 @@ signal carrier_down(carrier: Node3D, outcome: int)
 ## truck); `move` is CarrierMoves.State. For the shove, the SFX and the HUD.
 signal move_beat_tackle(carrier: Node3D, tackler: Node3D, move: int)
 
+## A tackle or a strip knocked the ball loose; the match turns it into a fumble.
+## velocity is the loose ball's launch velocity.
+signal forced_fumble(carrier: Node3D, tackler: Node3D, velocity: Vector3)
+
 enum Attempt { WRAP, BIG_HIT, DIVE }
-enum Outcome { NONE, BROKEN_TACKLE, STUMBLE, WRAP, BIG_HIT, WALL_PIN }
+## FUMBLE (issue #120): the ball came loose, the carrier is not down.
+enum Outcome { NONE, BROKEN_TACKLE, STUMBLE, WRAP, BIG_HIT, WALL_PIN, FUMBLE }
 
 const EventsBus := preload("res://scripts/autoload/events.gd")
 
@@ -32,12 +37,19 @@ const EventsBus := preload("res://scripts/autoload/events.gd")
 var events: EventsBus = null
 ## Seeded RNG for repeatable contests in tests and headless AI sims.
 var rng := RandomNumberGenerator.new()
+## Separate RNG for fumble and strip rolls, so adding them did not shift the
+## tackle contests of seeded games.
+var fumble_rng := RandomNumberGenerator.new()
 
 var _live := false
 var _down_this_play := false
 var _pin_carrier: Node3D = null
 var _pin_elapsed_s := 0.0
 var _connected_bus: EventsBus = null
+
+
+func _init() -> void:
+	fumble_rng.seed = 0x4F00D
 
 
 func _enter_tree() -> void:
@@ -136,10 +148,55 @@ func attempt_tackle(carrier_node: Node3D, carrier: TackleParticipant,
 	var outcome := Outcome.BROKEN_TACKLE
 	if not _evaded_by_move(carrier_node, tackler_node, attempt, carrier, tackler):
 		outcome = resolve_contest(carrier, tackler, tuning, rng, attempt)
+	if is_down_outcome(outcome) and outcome != Outcome.WALL_PIN \
+			and fumble_rng.randf() < fumble_chance(outcome, attempt, tuning):
+		outcome = Outcome.FUMBLE
+		tackle_resolved.emit(carrier_node, tackler_node, outcome)
+		_emit_forced_fumble(carrier_node, tackler_node)
+		return outcome
 	tackle_resolved.emit(carrier_node, tackler_node, outcome)
 	if is_down_outcome(outcome):
 		_mark_down(carrier_node, outcome)
 	return outcome
+
+
+## Chance that a tackle with this down outcome knocks the ball loose instead.
+static func fumble_chance(outcome: Outcome, attempt: Attempt, t: TackleTuning) -> float:
+	var chance := t.big_hit_fumble_chance if outcome == Outcome.BIG_HIT else t.wrap_fumble_chance
+	if attempt == Attempt.BIG_HIT:
+		chance += t.big_hit_attempt_fumble_bonus
+	return clampf(chance, 0.0, 1.0)
+
+
+## Chance a strip knocks the ball loose, from the tackler's advantage.
+static func strip_chance(carrier: TackleParticipant, tackler: TackleParticipant,
+		t: TackleTuning) -> float:
+	return clampf(t.strip_base_chance + tackler_advantage(carrier, tackler, t) * t.strip_advantage_shift, 0.0, 1.0)
+
+
+## A strip (issue #120): a swipe at the ball. On success the ball comes loose
+## (FUMBLE) and the play stays live; a miss is BROKEN_TACKLE and does not tackle
+## or whistle. Carriers cannot evade it with moves. NONE when not a live play.
+func attempt_strip(carrier_node: Node3D, carrier: TackleParticipant,
+		tackler_node: Node3D, tackler: TackleParticipant) -> Outcome:
+	if not _live or _down_this_play or tuning == null:
+		return Outcome.NONE
+	var outcome := Outcome.BROKEN_TACKLE
+	if fumble_rng.randf() < strip_chance(carrier, tackler, tuning):
+		outcome = Outcome.FUMBLE
+	tackle_resolved.emit(carrier_node, tackler_node, outcome)
+	if outcome == Outcome.FUMBLE:
+		_emit_forced_fumble(carrier_node, tackler_node)
+	return outcome
+
+
+func _emit_forced_fumble(carrier_node: Node3D, tackler_node: Node3D) -> void:
+	var v := Vector3.ZERO
+	var body := carrier_node as CharacterBody3D
+	if body != null:
+		v = Vector3(body.velocity.x, 0.0, body.velocity.z) * tuning.fumble_carry_share
+	v.y = tuning.fumble_pop_mps
+	forced_fumble.emit(carrier_node, tackler_node, v)
 
 
 ## Steps the wall-pin timer by delta seconds. Call each physics frame while
