@@ -75,7 +75,7 @@ func test_screen_starts_hidden_and_shows_translated_result_with_focus() -> void:
 	assert_str(_screen.get_headline_label().text).is_equal("TIE GAME")
 	assert_str(_screen.get_score_label().text).contains("14")
 	assert_str(_screen.get_rematch_button().text).is_equal("REMATCH")
-	assert_str(_screen.get_quit_button().text).is_equal("QUIT")
+	assert_str(_screen.get_quit_button().text).is_equal("MAIN MENU")
 	assert_bool(_screen.get_rematch_button().has_focus()).is_true()
 
 	# Controller navigation toggles cleanly between Rematch and Quit and never escapes.
@@ -212,7 +212,7 @@ func test_match_shows_end_screen_on_game_end_and_rematch_preserves_settings() ->
 	match_node.quarter_length_override_sec = 30.0
 	match_node.seed_value = 7
 	var quit_calls := [0]
-	match_node.quit_handler = func() -> void: quit_calls[0] += 1
+	match_node.main_menu_handler = func() -> void: quit_calls[0] += 1
 	add_child(match_node)
 	await get_tree().process_frame
 
@@ -227,7 +227,7 @@ func test_match_shows_end_screen_on_game_end_and_rematch_preserves_settings() ->
 	assert_int(match_node.end_screen.model.score_1).is_equal(match_node.rules.get_score(1))
 	assert_bool(match_node.end_screen.model.is_tie()).is_true()
 
-	# Quit invokes quit_handler.
+	# Main Menu invokes main_menu_handler.
 	match_node.end_screen.trigger_quit()
 	assert_int(quit_calls[0]).is_equal(1)
 

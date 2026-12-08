@@ -1,8 +1,7 @@
 # The main menu (issue #163): Exhibition, Tutorial (issue #173), Settings and Quit. Exhibition opens
 # the setup screen; confirming it starts capsule match scene with the chosen
 # MatchSetup, Back returns here. Settings opens the shared options screen.
-# Making this the project's main scene is a one-line project.godot change,
-# left to its own small PR (AGENTS.md "Shared files").
+# It is the project's main scene (#183); Pause and End-of-Game quit back here.
 class_name MainMenu
 extends Control
 
