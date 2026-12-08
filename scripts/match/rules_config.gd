@@ -40,7 +40,7 @@ extends Resource
 @export var timeouts_per_half: int = 0
 ## Play clock, in seconds, from the whistle. Covers play selection and the line.
 @export var play_clock_sec: float = 0.0
-## PLACEHOLDER (not in the GDD): when the play clock runs out during play
+## 5 s by default (GDD 03, issue #117): when the play clock runs out during play
 ## selection and the suggested play is picked, the line gets this many seconds
 ## before the ball is snapped automatically.
 @export var play_clock_after_auto_pick_sec: float = 0.0

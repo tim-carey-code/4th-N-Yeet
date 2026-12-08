@@ -32,7 +32,7 @@ Our rules follow the spirit of arcade street football: 7v7, no penalties, no kic
 
 - **Game clock:** 4 quarters, 3:00 each by default (option: 2 to 5 minutes, whole minutes; settings enforce it, issue #60). The clock runs only during live play, plus a 5-second runoff after each play to keep games near 20 minutes. No runoff in the final 1:00 of each half. The try after a touchdown is a normal play for the clock: it runs while the try is live and takes its runoff (Tim, 2026-12-08). A touchdown on the last play of a period still gets its try, with the clock at 0:00; the period ends at the try's whistle.
 - **Timeouts:** 2 per team per half. A timeout cancels the runoff.
-- **Play clock:** 40 seconds, starting at the whistle. It covers play selection and the pre-snap phase. If it hits 0 during selection, the AI-suggested play is chosen. If it hits 0 at the line, the ball is snapped automatically. No delay-of-game penalty.
+- **Play clock:** 40 seconds, starting at the whistle. It covers play selection and the pre-snap phase. If it hits 0 during selection, the AI-suggested play is chosen. If it hits 0 at the line, the ball is snapped automatically. If it hits 0 during selection, the line gets 5 more seconds before the snap. No delay-of-game penalty.
 - **Alternative game length (option):** "First to X" (21, 28 or 35 points), no game clock, as a score-target game.
 
 **Overtime:** alternating possessions from the opponent 30, each followed by a conversion, until one team leads after equal possessions. No game clock in OT; play clock still applies.
