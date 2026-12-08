@@ -372,10 +372,8 @@ func test_ai_defender_who_intercepts_the_human_still_pitches() -> void:
 	add_child(d)
 	d.set_physics_process(false)
 	_nodes.append(d)
-	var none: Dictionary[StringName, PlayerController] = {}
-	assert_bool(d.setup(load(SLANT_FLAT), _arena, load("res://data/difficulty/offense_ai_default.tres"),
-		_ball, none, DEFENSE, LOS, -1)).is_true()
-	d.deactivate()
+	# The human had the first possession: this driver never ran setup().
+	d.deactivate(_ball, DEFENSE)
 	d.carrier_decision.rng.seed = 1
 	var picker := _c(DEFENSE, Vector3(0, 0, 10))
 	var mate := _c(DEFENSE, Vector3(1, 0, 13))

@@ -72,9 +72,15 @@ func setup(p_play: Play, p_arena: ArenaData, p_tuning: OffenseAITuning, p_ball: 
 	return true
 
 
-## This team doesn't have the ball: stop and leave the Ball alone.
-func deactivate() -> void:
+## This team doesn't have the ball: stop and leave the Ball alone. Pass the
+## match's Ball and this team's number if setup() never ran (the human had the
+## first possession), so its defenders still decide laterals after a takeaway.
+func deactivate(p_ball: Ball = null, p_team: int = -1) -> void:
 	active = false
+	if p_ball != null:
+		ball = p_ball
+	if p_team >= 0:
+		team = p_team
 	if coordinator != null:
 		coordinator.end_play()
 	_stop_bodies()
@@ -144,7 +150,8 @@ func step(delta: float) -> void:
 	if not active:
 		# The human has the ball: this AI team's defenders still decide their
 		# own laterals after a takeaway.
-		if ball != null and is_instance_valid(ball) and ball.human_team >= 0 and ball.team == ball.human_team:
+		if ball != null and is_instance_valid(ball) and ball.human_team >= 0 \
+				and ball.team == ball.human_team and team != ball.human_team:
 			carrier_decision.step(delta, ball)
 		return
 	if coordinator == null or coordinator.status == OffenseCoordinator.PlayStatus.PRE_SNAP:
