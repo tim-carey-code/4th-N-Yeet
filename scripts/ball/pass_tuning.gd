@@ -22,9 +22,28 @@ extends Resource
 ## A throw-away (#112) comes down this far, in meters, in front of the nearest
 ## wall. A guess for the game-designer.
 @export var throw_away_inset_m: float = 1.0
+## Wall throw (#172): how far a wall throw's landing may stray from the aimed
+## receiver, in meters, flat — the accuracy penalty (docs/gdd/05: "Throw
+## accuracy drops a little"). 0 is a perfect throw. A guess for the
+## game-designer.
+@export var wall_throw_scatter_m: float = 1.2
+## Wall throw (#172): style points the throw pays, carried on the Ball's
+## `wall_thrown` signal for the Yeet Meter (docs/gdd/05: "style points go up a
+## lot"). A guess for the game-designer.
+@export var wall_throw_style_bonus: float = 15.0
 
 
 ## Gravity acting on the ball, in m/s^2.
 func ball_gravity() -> float:
 	var base: float = ProjectSettings.get_setting("physics/3d/default_gravity", 9.8)
 	return base * gravity_scale
+
+
+## Sanity checks on the values above; an empty array is a valid tuning.
+func validate() -> PackedStringArray:
+	var errors := PackedStringArray()
+	if wall_throw_scatter_m < 0.0:
+		errors.append("wall_throw_scatter_m cannot be negative")
+	if wall_throw_style_bonus < 0.0:
+		errors.append("wall_throw_style_bonus cannot be negative")
+	return errors
