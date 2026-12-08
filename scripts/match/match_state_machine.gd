@@ -20,13 +20,21 @@
 # inside a listener should watch Events.match_transition_rejected, not the return
 # value.
 #
-# Not here yet: the game and play clocks, quarter/half/game end and overtime
-# (issue #30), downs, lines, possession and scoring (issue #22).
+# Quarter, half and game ends: when a MatchClock is set, the whistle asks it
+# whether the quarter just ended. If so, the machine goes to QUARTER_END,
+# HALF_END or GAME_END instead of PLAY_CALL. QUARTER_END and HALF_END go on to
+# PLAY_CALL when match_period_continued arrives; GAME_END is final. A touchdown
+# on the last play of a period gets no try (open question on issue #30). With
+# no clock set, the machine never ends a period.
+#
+# Not here yet: overtime and "First to X" (out of scope of issue #30), downs,
+# lines, possession and scoring (issue #22).
 class_name MatchStateMachine
 extends Node
 
-## NONE is before start_match(); the other four are the GDD's phases.
-enum Phase { NONE, PLAY_CALL, PRE_SNAP, LIVE, WHISTLE }
+## NONE is before start_match(); the next four are the GDD's phases. The last
+## three follow a whistle that ended a period (see the top).
+enum Phase { NONE, PLAY_CALL, PRE_SNAP, LIVE, WHISTLE, QUARTER_END, HALF_END, GAME_END }
 ## What the whistle decided (GDD 14, "What happened?").
 enum Outcome { NORMAL, TURNOVER, TOUCHDOWN }
 
@@ -35,6 +43,9 @@ const EventsBus := preload("res://scripts/autoload/events.gd")
 ## The bus to listen and emit on. Null means the Events autoload; tests pass
 ## their own. Set it before the machine enters the tree.
 var events: EventsBus = null
+## The clock that decides when a period ends. Null means no period ever ends.
+## Set it before the match starts.
+var clock: MatchClock = null
 
 var _phase: Phase = Phase.NONE
 var _is_try := false
@@ -52,6 +63,7 @@ func _enter_tree() -> void:
 	_connected_bus.match_ball_snapped.connect(snap_ball)
 	_connected_bus.match_play_ended.connect(end_play)
 	_connected_bus.match_play_outcome_decided.connect(decide_outcome)
+	_connected_bus.match_period_continued.connect(continue_match)
 
 
 func _exit_tree() -> void:
@@ -64,6 +76,7 @@ func _exit_tree() -> void:
 	_connected_bus.match_ball_snapped.disconnect(snap_ball)
 	_connected_bus.match_play_ended.disconnect(end_play)
 	_connected_bus.match_play_outcome_decided.disconnect(decide_outcome)
+	_connected_bus.match_period_continued.disconnect(continue_match)
 	_connected_bus = null
 
 
@@ -113,6 +126,19 @@ func decide_outcome(outcome: int) -> bool:
 	return _request(&"play_outcome_decided", Phase.WHISTLE, _do_resolve.bind(outcome))
 
 
+## QUARTER_END or HALF_END -> PLAY_CALL. Also runs on
+## Events.match_period_continued. Rejected in every other phase, GAME_END too.
+## Returns false if rejected now; true if applied, or queued (see the top).
+func continue_match() -> bool:
+	if _announcing:
+		_pending.append(continue_match)
+		return true
+	if _phase != Phase.QUARTER_END and _phase != Phase.HALF_END:
+		_reject(&"period_continued")
+		return false
+	return _request(&"period_continued", _phase, _change_phase.bind(Phase.PLAY_CALL))
+
+
 ## Runs action if the machine is in from_phase, else announces a rejection.
 ## While a change is being announced the request is queued and checked when it
 ## runs, so this returns true for it.
@@ -137,10 +163,22 @@ func _do_start() -> void:
 
 func _do_resolve(outcome: int) -> void:
 	var was_try := _is_try
+	var period_end := MatchClock.PeriodEnd.NONE
+	if clock != null:
+		period_end = clock.end_play_and_check()
 	# A touchdown on a normal play earns a try; anything after a try restarts.
-	_is_try = outcome == Outcome.TOUCHDOWN and not was_try
+	# No try after the last play of a period.
+	_is_try = outcome == Outcome.TOUCHDOWN and not was_try and period_end == MatchClock.PeriodEnd.NONE
 	_bus().match_play_resolved.emit(outcome, was_try)
-	_change_phase(Phase.PLAY_CALL)
+	match period_end:
+		MatchClock.PeriodEnd.QUARTER:
+			_change_phase(Phase.QUARTER_END)
+		MatchClock.PeriodEnd.HALF:
+			_change_phase(Phase.HALF_END)
+		MatchClock.PeriodEnd.GAME:
+			_change_phase(Phase.GAME_END)
+		_:
+			_change_phase(Phase.PLAY_CALL)
 
 
 func _change_phase(phase: Phase) -> void:

@@ -1,5 +1,5 @@
 # Core rule numbers from docs/gdd/03-rules-of-the-game.md.
-# Clocks and conversions get their own fields when their issues land.
+# Conversions get their own fields when their issue lands.
 class_name RulesConfig
 extends Resource
 
@@ -13,3 +13,22 @@ extends Resource
 @export var safety_points: int = 0
 ## After a safety, the scoring team starts at this many yards from its own goal line.
 @export var safety_restart_yd: float = 0.0
+
+# --- Clocks (docs/gdd/03-rules-of-the-game.md, "Clocks") ---
+
+## Quarters in a game. The first half is the first half of them.
+@export var quarters_per_game: int = 0
+## Length of one quarter, in seconds. The GDD option allows 2 to 5 minutes.
+@export var quarter_length_sec: float = 0.0
+## After a play ends, this many seconds come off the game clock (the "runoff").
+@export var runoff_sec: float = 0.0
+## No runoff when a play ends with this many seconds or fewer left in a half.
+@export var runoff_exempt_final_sec: float = 0.0
+## Timeouts each team gets per half. A timeout cancels the runoff.
+@export var timeouts_per_half: int = 0
+## Play clock, in seconds, from the whistle. Covers play selection and the line.
+@export var play_clock_sec: float = 0.0
+## PLACEHOLDER (not in the GDD): when the play clock runs out during play
+## selection and the suggested play is picked, the line gets this many seconds
+## before the ball is snapped automatically.
+@export var play_clock_after_auto_pick_sec: float = 0.0
