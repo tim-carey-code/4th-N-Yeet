@@ -383,6 +383,7 @@ func _build() -> void:
 		sfx.bind_ball(ball)
 		sfx.bind_tackle(tackle)
 
+	var kits := setup.uniforms()
 	rosters.clear()
 	for team in TEAM_COUNT:
 		var roster: Array[PlayerController] = []
@@ -395,7 +396,7 @@ func _build() -> void:
 			catcher.team = team
 			body.add_child(catcher)
 			add_child(body)
-			_paint(body, setup.team_colors[team] if team < setup.team_colors.size() else Color.WHITE)
+			_paint(body, kits[team].primary if team < kits.size() else Color.WHITE)
 			roster.append(body)
 		rosters.append(roster)
 
