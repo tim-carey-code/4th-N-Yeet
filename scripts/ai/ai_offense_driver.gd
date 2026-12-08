@@ -127,6 +127,7 @@ func prepare() -> bool:
 		catchers[slot.role] = catcher
 	var coord := OffenseCoordinator.new()
 	coord.human_qb = human_team
+	coord.passes_disabled = ball.forward_passes_disabled
 	if not coord.setup(play, arena, tuning, los_yd, attack_dir, ball_x_yd, seed_value, ratings):
 		return false
 	coord.sync_positions(_positions())

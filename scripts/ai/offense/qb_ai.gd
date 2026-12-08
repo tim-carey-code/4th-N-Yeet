@@ -98,6 +98,10 @@ func step_qb(delta: float, ctx: OffenseContext, tuning: OffenseAITuning) -> Deci
 		steer_toward(carrier_pos, delta, tuning.handoff_distance_yd * tuning.handoff_approach_factor)
 		return Decision.NONE
 
+	# Run try: no forward pass is allowed, so a pass play can only be run by the QB.
+	if ctx.passes_disabled:
+		return _commit_scramble()
+
 	# Pass/trick play: check urgent pressure first. One look at the current and
 	# remaining reads, with the same read-accuracy roll as a normal read (GDD 07).
 	if is_under_pressure(ctx, tuning):

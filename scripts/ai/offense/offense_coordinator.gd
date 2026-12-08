@@ -52,6 +52,8 @@ var brains: Dictionary[StringName, PlayerBrain] = {}
 var qb: QBAI = null
 ## Set before setup(): a human plays the QB on pass plays (#28).
 var human_qb := false
+## Set before setup(): a run try, so the QB never throws (it scrambles instead).
+var passes_disabled := false
 ## The football (HarnessBall unless set_port() gave another).
 var port: BallPort = null
 ## Read-only copies of the port's state, refreshed every step (for the brains,
@@ -280,6 +282,7 @@ func _build_context(defender_positions: Array[Vector2]) -> OffenseContext:
 	ctx.qb_position_yd = qb.position_yd if qb != null else Vector2(ball_x_yd, los_yd)
 	ctx.defender_positions = defender_positions
 	ctx.rng = rng
+	ctx.passes_disabled = passes_disabled
 	ctx.offense_positions.clear()
 	ctx.offense_velocities.clear()
 	for role: StringName in brains:

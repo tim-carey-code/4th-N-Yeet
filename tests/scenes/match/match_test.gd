@@ -121,6 +121,8 @@ func test_full_games_play_tries_by_the_rules() -> void:
 			if phase == Phase.PRE_SNAP and is_try:
 				seen_try_play[0] = true
 				n.tries += 1
+				if _match.rules.get_try_kind() == MatchRules.TryKind.RUN:
+					assert_int(_match.offense_play.category).is_equal(Play.Category.RUN)
 				var from_goal := _match.setup.arena.field_length_yd - _match.to_team_yd(_match.los_field_yd, _match.offense_team)
 				if _match.rules.get_try_kind() == MatchRules.TryKind.RUN:
 					n.run += 1
@@ -147,6 +149,9 @@ func test_full_games_play_tries_by_the_rules() -> void:
 		_match = null
 	assert_int(n.tries).is_greater(0)
 	assert_int(n.scoring).is_greater(0)
+	# The CPU coaches (#110) call both kinds of try across these games.
+	assert_int(n.run).is_greater(0)
+	assert_int(n.pass).is_greater(0)
 	print("Tries over the games: %s" % str(n))
 
 
