@@ -1,0 +1,79 @@
+# Tuning for defensive Player AI v0 (issue #25, docs/gdd/07). One file per
+# difficulty profile; data/difficulty/defense_ai_default.tres is Pro.
+class_name DefenseAITuning
+extends Resource
+
+@export_group("Difficulty (GDD 07 table)")
+## Seconds before man coverage and pursuit react to what the offense did.
+@export var reaction_delay_s: float = 0.0
+## 0 chases where the carrier is; 1 aims at the true intercept point.
+@export_range(0.0, 1.0) var pursuit_angle_quality: float = 0.0
+
+@export_group("Pursuit")
+## Longest look-ahead (seconds) when aiming at a carrier you can't catch.
+@export var pursuit_lookahead_max_s: float = 0.0
+
+@export_group("Coverage")
+## Cushion (yards) a man defender keeps on the goal-line side of his receiver.
+@export var man_trail_yd: float = 0.0
+## Defenders this close (yards) to where a pass will land go for the ball.
+@export var ball_attack_radius_yd: float = 0.0
+## A zone defender looks for receivers this close (yards) to his landmark.
+@export var zone_radius_yd: float = 0.0
+## He hands a receiver off once the receiver is this far (yards) from the landmark.
+@export var zone_release_yd: float = 0.0
+## Danger score weight for how deep a receiver is past the line of scrimmage.
+@export var zone_depth_weight: float = 0.0
+## Danger score weight for how close a receiver is to the landmark.
+@export var zone_closeness_weight: float = 0.0
+## Distance (yards) at which a waypoint or landmark counts as reached.
+@export var arrival_yd: float = 0.0
+
+@export_group("Tackles")
+## A tackler this close (yards) wraps up or lays a big hit.
+@export var wrap_range_yd: float = 0.0
+## A tackler this close (yards) but not closing in dives instead.
+@export var dive_range_yd: float = 0.0
+## Dive when closing on the carrier slower than this (yards/sec).
+@export var dive_closing_speed_max_yd_s: float = 0.0
+## Big hit only with at least this tackler advantage (Tackle.tackler_advantage, -1 to 1).
+@export_range(-1.0, 1.0) var big_hit_min_advantage: float = 0.0
+## Big hit only with at least this Hit Power rating (0 to 100).
+@export var big_hit_min_rating: float = 0.0
+## Seconds a defender needs to recover after a missed tackle.
+@export var missed_tackle_recover_s: float = 0.0
+
+@export_group("Default ratings")
+## Until player data (#8) arrives; setup() can override per role.
+@export var default_speed_yd_s: float = 0.0
+@export var default_tackling: float = 0.0
+@export var default_hit_power: float = 0.0
+@export var default_mass_kg: float = 0.0
+## The ball carrier in tackle contests (the offense harness has no masses yet).
+@export var carrier_mass_kg: float = 0.0
+@export var carrier_break_tackle: float = 0.0
+@export var carrier_strength: float = 0.0
+
+
+## Problems with the values, one line each. Empty means valid.
+func validate() -> PackedStringArray:
+	var errors := PackedStringArray()
+	for key: String in ["pursuit_lookahead_max_s", "ball_attack_radius_yd", "zone_radius_yd",
+			"zone_release_yd", "arrival_yd", "wrap_range_yd", "dive_range_yd", "default_speed_yd_s",
+			"default_mass_kg", "carrier_mass_kg"]:
+		if float(get(key)) <= 0.0:
+			errors.append("%s must be positive" % key)
+	for key: String in ["reaction_delay_s", "man_trail_yd", "zone_depth_weight", "zone_closeness_weight",
+			"dive_closing_speed_max_yd_s", "missed_tackle_recover_s"]:
+		if float(get(key)) < 0.0:
+			errors.append("%s must be 0 or more" % key)
+	if dive_range_yd < wrap_range_yd:
+		errors.append("dive_range_yd must be at least wrap_range_yd")
+	if zone_release_yd < zone_radius_yd:
+		errors.append("zone_release_yd must be at least zone_radius_yd")
+	for key: String in ["big_hit_min_rating", "default_tackling", "default_hit_power",
+			"carrier_break_tackle", "carrier_strength"]:
+		var v := float(get(key))
+		if v < 0.0 or v > 100.0:
+			errors.append("%s must be between 0 and 100" % key)
+	return errors
