@@ -27,11 +27,6 @@ extends Resource
 @export var max_play_s: float = 0.0
 ## A game with more plays than this is stopped and reported as stuck.
 @export var max_plays_per_game: int = 0
-## Yards from the goal line a try is snapped from, by the coach's run or pass
-## choice (GDD 03: run try from the 5, pass try from the 10). The sim's own
-## spot until the conversions issue gives the rules one.
-@export var try_run_distance_yd: float = 0.0
-@export var try_pass_distance_yd: float = 0.0
 ## A play "wins" for the offense when it gains at least this many yards, makes
 ## a first down or scores.
 @export var success_yards: float = 0.0
@@ -45,15 +40,13 @@ func validate() -> PackedStringArray:
 	for key: String in ["arena", "rules", "offense_tuning", "defense_tuning", "coach_tuning"]:
 		if get(key) == null:
 			errors.append("%s is missing" % key)
-	for key: String in ["step_s", "max_play_s", "try_run_distance_yd", "try_pass_distance_yd"]:
+	for key: String in ["step_s", "max_play_s"]:
 		if float(get(key)) <= 0.0:
 			errors.append("%s must be positive" % key)
 	if max_plays_per_game <= 0:
 		errors.append("max_plays_per_game must be positive")
 	if success_yards < 0.0:
 		errors.append("success_yards must be 0 or more")
-	if arena != null and maxf(try_run_distance_yd, try_pass_distance_yd) >= arena.field_length_yd:
-		errors.append("try distances must be inside the field")
 	var off := get_offense_plays()
 	var def := get_defense_plays()
 	if off.is_empty():

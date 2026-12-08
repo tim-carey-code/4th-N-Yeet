@@ -79,7 +79,8 @@ func play_game(game_index: int, game_seed: int) -> void:
 		result.add_issue("game %d (seed %d) stopped after %d plays in phase %s" % [
 			game_index, game_seed, plays, Phase.keys()[_msm.get_phase()]])
 	result.add_game({"game": game_index, "seed": game_seed, "score_0": _rules.get_score(0),
-		"score_1": _rules.get_score(1), "plays": plays, "stuck": stuck})
+		"score_1": _rules.get_score(1), "plays": plays, "stuck": stuck,
+		"overtime": _rules.is_overtime()})
 	_free_match()
 
 
@@ -105,6 +106,15 @@ static func spot_after(h: AIPlayHarness, los_spot: float, attack_dir: int, field
 	return [los_spot, false]
 
 
+## A forward pass was caught: the ball landed and an offensive player other
+## than the QB has it (the harness's stand-in for Ball.caught).
+static func pass_completed(h: AIPlayHarness) -> bool:
+	var o := h.offense
+	var qb_role: StringName = o.qb.role if o.qb != null else &""
+	return o.ball_target_role != &"" and not o.ball_in_flight \
+		and o.ball_carrier_role != &"" and o.ball_carrier_role != qb_role
+
+
 ## Field y (yards) as yards from the offense's own goal line.
 static func _to_spot(field_y: float, attack_dir: int, field_length: float) -> float:
 	return field_y if attack_dir == 1 else field_length - field_y
@@ -116,6 +126,7 @@ func _play_one(game_index: int) -> void:
 	var offense := _rules.get_offense()
 	var defense := 1 - offense
 	var is_try := _msm.is_try()
+	var points_before := [_rules.get_score(offense), _rules.get_score(defense)]
 	var sit := CoachSituation.new()
 	sit.score_diff = _rules.get_score(offense) - _rules.get_score(defense)
 	sit.time_remaining_s = _clock.get_game_clock_sec()
@@ -123,9 +134,11 @@ func _play_one(game_index: int) -> void:
 	sit.is_try = is_try
 	var wants_pass := false
 	if is_try:
+		# The rules own the try: choose_try() puts the ball on the run or pass
+		# try spot (RulesConfig), and only a pass try can score 2.
 		wants_pass = _coaches[offense].pick_try_type(sit, _rng) == CoachAI.TryChoice.PASS
-	var try_distance := config.try_pass_distance_yd if wants_pass else config.try_run_distance_yd
-	var spot := length - try_distance if is_try else _rules.get_spot_yd()
+		_rules.choose_try(MatchRules.TryKind.PASS if wants_pass else MatchRules.TryKind.RUN)
+	var spot := _rules.get_spot_yd()
 	var line_to_gain := length if is_try else _rules.get_line_to_gain_yd()
 	var down := 1 if is_try else _rules.get_down()
 	sit.down = down
@@ -166,17 +179,23 @@ func _play_one(game_index: int) -> void:
 		result.add_issue("game %d: %s vs %s could not start (seed %d)" % [
 			game_index, off_play.display_name, def_play.display_name, play_seed])
 	_msm.end_play()
+	if ok and pass_completed(h):
+		_rules.report_forward_pass_completed()
 	var spotted := spot_after(h, spot, dir, length) if ok else [spot, false]
 	_last_outcome = -1
 	_bus.match_ball_spotted.emit(spotted[0], spotted[1])
 	if ok and h.result == AIPlayHarness.Result.TIMEOUT:
 		result.add_issue("game %d: TIMEOUT, %s vs %s at the %.0f (seed %d)" % [
 			game_index, off_play.display_name, def_play.display_name, spot, play_seed])
-	_record_play(h if ok else null, off_play, def_play, is_try, down, spot, line_to_gain, spotted, game_index, play_seed)
+	var try_kind := ("PASS" if wants_pass else "RUN") if is_try else ""
+	_record_play(h if ok else null, off_play, def_play, is_try, down, spot, line_to_gain, spotted, game_index,
+		play_seed, try_kind, _rules.get_score(offense) - points_before[0],
+		_rules.get_score(defense) - points_before[1])
 
 
 func _record_play(h: AIPlayHarness, off_play: Play, def_play: Play, is_try: bool, down: int,
-		spot: float, line_to_gain: float, spotted: Array, game_index: int, play_seed: int) -> void:
+		spot: float, line_to_gain: float, spotted: Array, game_index: int, play_seed: int,
+		try_kind: String, points: int, defense_points: int) -> void:
 	var result_name := "SETUP_FAILED"
 	var pass_attempt := false
 	var complete := false
@@ -188,9 +207,7 @@ func _record_play(h: AIPlayHarness, off_play: Play, def_play: Play, is_try: bool
 		var qb_role: StringName = o.qb.role if o.qb != null else &""
 		# A throw-away counts as an incomplete attempt, as in real stats.
 		pass_attempt = o.ball_target_role != &"" or h.result == AIPlayHarness.Result.THROW_AWAY
-		# Caught: the ball landed and an offensive player other than the QB has it.
-		complete = o.ball_target_role != &"" and not o.ball_in_flight \
-			and o.ball_carrier_role != &"" and o.ball_carrier_role != qb_role
+		complete = pass_completed(h)
 		sack = off_play.category != Play.Category.RUN and not pass_attempt and qb_role != &"" \
 			and o.ball_carrier_role == qb_role \
 			and h.result in [AIPlayHarness.Result.TACKLED, AIPlayHarness.Result.SAFETY] and h.yards_gained < 0.0
@@ -209,6 +226,9 @@ func _record_play(h: AIPlayHarness, off_play: Play, def_play: Play, is_try: bool
 		"game": game_index,
 		"seed": play_seed,
 		"is_try": is_try,
+		"try_kind": try_kind,
+		"points": points,
+		"defense_points": defense_points,
 		"down": down,
 		"spot": snappedf(spot, 0.01),
 		"offense_play": off_play.display_name,
@@ -242,6 +262,9 @@ func _build_match(first_offense: int) -> void:
 	_msm = MatchStateMachine.new()
 	_msm.events = _bus
 	_msm.clock = _clock
+	# As in scenes/match/match.gd: the rules decide overtime and game over. The
+	# player's GameSettings are not applied; the sim plays RulesConfig's defaults.
+	_msm.rules = _rules
 	add_child(_clock)
 	add_child(_rules)
 	add_child(_msm)

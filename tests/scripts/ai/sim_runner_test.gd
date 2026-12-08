@@ -49,9 +49,13 @@ func test_7v7_games_play_to_the_end_and_the_score_follows_the_rules() -> void:
 		assert_bool(g["stuck"]).is_false()
 		var expected := 0
 		for p in r.plays:
-			if p["game"] != g["game"] or p["is_try"]:
+			if p["game"] != g["game"]:
 				continue
-			if p["outcome"] == "TOUCHDOWN":
+			if p["is_try"]:
+				# A good try: 1 for a run try, 2 for a pass try; the defense
+				# can score on a return.
+				expected += int(p["points"]) + int(p["defense_points"])
+			elif p["outcome"] == "TOUCHDOWN":
 				expected += c.rules.touchdown_points
 			elif p["safety"]:
 				expected += c.rules.safety_points
@@ -173,15 +177,52 @@ func test_play_flags_are_consistent() -> void:
 		assert_int(counts[k]).override_failure_message("no %s in 4 games" % k).is_greater(0)
 
 
-func test_tries_snap_from_the_run_or_pass_distance() -> void:
+func test_tries_snap_from_the_rules_run_or_pass_spot() -> void:
 	var c := _config(3)
 	var r := _run(c)
 	var L := c.arena.field_length_yd
 	var tries := r.plays.filter(func(p: Dictionary) -> bool: return p["is_try"])
 	assert_int(tries.size()).is_greater(0)
 	for p in tries:
-		var expected := L - (c.try_pass_distance_yd if p["pass_play"] else c.try_run_distance_yd)
-		assert_float(float(p["spot"])).is_equal_approx(expected, 0.01)
+		assert_str(p["try_kind"]).is_not_empty()
+		var spot_yd := c.rules.pass_try_spot_yd if p["try_kind"] == "PASS" else c.rules.run_try_spot_yd
+		assert_float(float(p["spot"])).is_equal_approx(L - spot_yd, 0.01)
+
+
+func test_tries_score_by_kind_and_a_pass_try_needs_a_catch() -> void:
+	var c := _config(6)
+	var r := _run(c)
+	var kinds := {"RUN": 0, "PASS": 0}
+	for p in r.plays:
+		if not p["is_try"]:
+			assert_str(p["try_kind"]).is_empty()
+			continue
+		kinds[p["try_kind"]] += 1
+		var pts := int(p["points"])
+		if p["try_kind"] == "RUN":
+			assert_bool(pts == 0 or pts == c.rules.run_try_points).is_true()
+		else:
+			assert_bool(pts == 0 or pts == c.rules.pass_try_points).is_true()
+			if pts > 0:
+				assert_bool(p["complete"]).override_failure_message(
+					"pass try scored without a completed pass (seed %d)" % p["seed"]).is_true()
+	assert_int(kinds["RUN"] + kinds["PASS"]).is_greater(0)
+	var s := r.summary()
+	assert_int(s["run_tries"]).is_equal(kinds["RUN"])
+	assert_int(s["pass_tries"]).is_equal(kinds["PASS"])
+
+
+func test_a_tied_game_goes_to_overtime_and_ends() -> void:
+	# One-second quarters: a play or two each, so most games end regulation 0-0.
+	var c := _config(4, 1, 1.0)
+	var r := _run(c)
+	assert_array(r.issues).is_empty()
+	var s := r.summary()
+	assert_int(s["overtime_games"]).is_greater(0)
+	for g in r.games:
+		assert_bool(g["stuck"]).is_false()
+		if g["overtime"]:
+			assert_int(int(g["score_0"])).is_not_equal(int(g["score_1"]))
 
 
 func test_timeouts_are_reported_and_the_command_exits_1() -> void:
