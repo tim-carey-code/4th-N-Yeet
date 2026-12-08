@@ -27,6 +27,9 @@ func before_test() -> void:
 	_ball.events = _bus
 	add_child(_ball)
 	_player.ball = _ball
+	_player.set_physics_process(false)
+	_ball.set_physics_process(false)
+	_ball.set_process(false)
 
 
 func after_test() -> void:
