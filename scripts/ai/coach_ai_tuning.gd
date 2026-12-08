@@ -1,0 +1,104 @@
+# Coach AI play-calling, tendency tracking, try decision, and audible tuning
+# (issue #78, docs/gdd/07-ai-play-calling-players-and-difficulty.md).
+# All gameplay tuning numbers live in data/difficulty/*.tres; one profile per
+# difficulty level (Rookie / Pro / All-Pro / Legend).
+class_name CoachAITuning
+extends Resource
+
+@export_group("Top-level weights")
+## Weight applied to situational fit (down, distance, field position, score, clock).
+@export var situation_weight: float = 0.0
+## Weight applied to counter value against the opponent's recent call tendencies.
+@export var counter_weight: float = 0.0
+## Maximum random jitter added per play during pick_play() to keep calls varied.
+@export var randomness_weight: float = 0.0
+
+@export_group("Tendency tracking")
+## Number of recent opponent calls tracked (GDD 07: 0 Rookie, 5 Pro, 10 All-Pro/Legend).
+@export var tendency_window: int = 0
+## Weight multiplier (0..1) for secondary counter matchups in counter_score().
+@export var secondary_counter_scale: float = 0.0
+
+@export_group("Situation thresholds")
+## Yards to go at or below this counts as short yardage.
+@export var short_yardage_yd: float = 0.0
+## Yards to go at or above this counts as long yardage.
+@export var long_yardage_yd: float = 0.0
+## Distance from the opponent's goal line at or below this counts as red zone.
+@export var red_zone_yd: float = 0.0
+## Distance from own goal line at or below this counts as backed up.
+@export var backed_up_yd: float = 0.0
+## Seconds remaining in a late quarter at or below this triggers late-clock strategy.
+@export var late_clock_s: float = 0.0
+## Score lead at or above this triggers clock-protecting / prevent tendencies late.
+@export var protect_lead_margin: int = 0
+## Score deficit magnitude at or above this triggers aggressive catch-up calls.
+@export var trail_aggressively_margin: int = 0
+## Quarter number at or above which late-game clock logic activates.
+@export var late_quarter: int = 0
+## Down number at or above which long-yardage passing-down logic activates (e.g. 3rd/4th).
+@export var passing_down: int = 0
+## Down number treated as final/money down.
+@export var fourth_down: int = 0
+
+@export_group("Situation fit bonuses")
+## Score bonus when a play category strongly fits the situation.
+@export var primary_fit_bonus: float = 0.0
+## Score bonus when a play category moderately fits the situation.
+@export var secondary_fit_bonus: float = 0.0
+## Score penalty when a play category clashes with the situation.
+@export var mismatch_penalty: float = 0.0
+## Base penalty keeping trick / prevent plays situational in neutral game states.
+@export var rare_category_penalty: float = 0.0
+
+@export_group("Try decision (1-pt run vs 2-pt pass)")
+## Deficit magnitude at or above which the coach leans heavily toward a 2-pt pass try.
+@export var try_pass_trailing_min: int = 0
+## Probability (0..1) of picking a 2-pt pass try in a neutral score state.
+@export var try_pass_base_chance: float = 0.0
+## Probability (0..1) of picking a 2-pt pass try when trailing.
+@export var try_pass_trailing_chance: float = 0.0
+## Probability (0..1) of picking a 2-pt pass try when leading.
+@export var try_pass_leading_chance: float = 0.0
+
+@export_group("Audibles")
+## Whether the coach reads the defensive look and audibles at the line (Legend tier).
+@export var audible_enabled: bool = false
+## Minimum defenders near the line of scrimmage to count as a heavy box vs a run.
+@export var audible_heavy_box_min: int = 0
+## Minimum deep safeties to count as a deep shell vs a deep pass.
+@export var audible_deep_shell_min: int = 0
+
+
+## Problems with this tuning data, one line each. Empty means valid.
+func validate() -> PackedStringArray:
+	var errors := PackedStringArray()
+	if situation_weight < 0.0 or counter_weight < 0.0 or randomness_weight < 0.0:
+		errors.append("Top-level weights cannot be negative")
+	if situation_weight == 0.0 and counter_weight == 0.0:
+		errors.append("At least one of situation_weight or counter_weight must be positive")
+	if tendency_window < 0:
+		errors.append("tendency_window cannot be negative")
+	if secondary_counter_scale < 0.0 or secondary_counter_scale > 1.0:
+		errors.append("secondary_counter_scale must be between 0 and 1")
+	if short_yardage_yd <= 0.0 or long_yardage_yd <= short_yardage_yd:
+		errors.append("long_yardage_yd must be greater than positive short_yardage_yd")
+	if red_zone_yd <= 0.0 or backed_up_yd <= 0.0:
+		errors.append("red_zone_yd and backed_up_yd must be positive")
+	if late_clock_s <= 0.0:
+		errors.append("late_clock_s must be positive")
+	if protect_lead_margin <= 0 or trail_aggressively_margin <= 0:
+		errors.append("Score margins must be positive")
+	if late_quarter <= 0 or passing_down <= 0 or fourth_down < passing_down:
+		errors.append("late_quarter, passing_down must be positive and fourth_down >= passing_down")
+	if primary_fit_bonus <= 0.0 or secondary_fit_bonus < 0.0 or mismatch_penalty < 0.0 or rare_category_penalty < 0.0:
+		errors.append("Fit bonuses/penalties must be non-negative and primary_fit_bonus positive")
+	if try_pass_trailing_min <= 0:
+		errors.append("try_pass_trailing_min must be positive")
+	for key: String in ["try_pass_base_chance", "try_pass_trailing_chance", "try_pass_leading_chance"]:
+		var chance := float(get(key))
+		if chance < 0.0 or chance > 1.0:
+			errors.append("%s must be between 0 and 1" % key)
+	if audible_heavy_box_min <= 0 or audible_deep_shell_min <= 0:
+		errors.append("Audible defender thresholds must be positive")
+	return errors
