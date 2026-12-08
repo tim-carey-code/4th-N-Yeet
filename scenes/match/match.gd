@@ -221,7 +221,9 @@ func toggle_pause() -> void:
 		pause_game()
 
 
-## The human calls a timeout from the pause menu, then play resumes.
+## The human calls a timeout from the pause menu, then play resumes. The
+## clock effects (runoff refund, timeout count) apply as the timeout is called;
+## the game clock only starts moving again once resume_game() unpauses.
 func _on_pause_timeout() -> void:
 	if human_team >= 0:
 		_bus().match_timeout_requested.emit(human_team)
