@@ -5,6 +5,7 @@ TUT_MENU_HINT,{action} - drill menu (skip / exit)
 TUT_MENU_RESUME,RESUME
 TUT_MENU_SKIP,SKIP DRILL
 TUT_MENU_EXIT,EXIT TUTORIAL
+TUT_MENU_ENTRY,TUTORIAL
 TUT_D1_TITLE,DRILL 1 OF 4 - SNAP AND PASS
 TUT_D1_SNAP,Press {action} to snap the ball
 TUT_D1_FAKE,Hold {action} and tap {action2} to pump fake
