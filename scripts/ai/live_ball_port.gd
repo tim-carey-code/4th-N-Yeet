@@ -77,6 +77,7 @@ func disconnect_ball() -> void:
 	if not _connected or not is_instance_valid(ball):
 		_connected = false
 		return
+	ball.thrown.disconnect(_on_thrown)
 	ball.caught.disconnect(_on_caught)
 	ball.incomplete.disconnect(_on_incomplete)
 	ball.intercepted.disconnect(_on_intercepted)
@@ -143,6 +144,9 @@ func refresh() -> void:
 	if not is_instance_valid(ball):
 		return
 	in_flight = ball.state == Ball.State.IN_FLIGHT
+	if in_flight:
+		# A human's throw (#28) lands where the real arc says; an AI throw already agrees.
+		landing_yd = world_to_yd(ball.position_in(ball.flight_time_left()), arena)
 	carrier_role = &""
 	if ball.state == Ball.State.HELD:
 		carrier_role = _role_of.get(_holder_catcher(), &"")
@@ -162,6 +166,7 @@ func _holder_catcher() -> BallCatcher:
 func _connect() -> void:
 	if _connected or not is_instance_valid(ball):
 		return
+	ball.thrown.connect(_on_thrown)
 	ball.caught.connect(_on_caught)
 	ball.incomplete.connect(_on_incomplete)
 	ball.intercepted.connect(_on_intercepted)
@@ -169,6 +174,12 @@ func _connect() -> void:
 	ball.fumbled.connect(_on_fumbled)
 	ball.recovered.connect(_on_recovered)
 	_connected = true
+
+
+## Any throw, the human's included, tells the receivers who it is for.
+func _on_thrown(receiver: BallCatcher, _is_lob: bool) -> void:
+	target_role = _role_of.get(receiver, &"")
+	refresh()
 
 
 func _on_caught(_catcher: BallCatcher) -> void:

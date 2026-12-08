@@ -271,19 +271,42 @@ func test_only_the_active_driver_takes_the_ball() -> void:
 	assert_object(other.coordinator).is_null()
 
 
-func test_the_driver_refuses_the_humans_team() -> void:
+func test_the_humans_team_gets_routes_but_the_qb_is_left_to_the_human() -> void:
 	_ball.human_team = OFFENSE
-	var play: Play = load(SLANT_FLAT)
-	var p := _player(OFFENSE, Vector2(0, LOS))
-	p.human_controlled = true
-	var d := AIOffenseDriver.new()
-	d.events = _bus
-	add_child(d)
-	_nodes.append(d)
-	var players: Dictionary[StringName, PlayerController] = {&"QB": p}
-	assert_bool(d.setup(play, _arena, load("res://data/difficulty/offense_ai_default.tres"), _ball, players, OFFENSE, LOS, 1)).is_false()
-	assert_bool(d.active).is_false()
-	assert_bool(p.human_controlled).is_true()
+	_offense(SLANT_FLAT)
+	var qb_body := _players[&"QB"]
+	qb_body.human_controlled = true
+	_players[&"WR1"].human_controlled = false
+	assert_bool(_driver.active).is_true()
+	assert_bool(_driver.human_team).is_true()
+	_snap()
+	# The match, not the driver, says who the human plays.
+	assert_bool(qb_body.human_controlled).is_true()
+	assert_bool(_driver.coordinator.qb.human).is_true()
+	var start := qb_body.global_position
+	_run(120)
+	# The human QB never moves on his own and never throws on his own.
+	assert_vector(qb_body.global_position).is_equal(start)
+	assert_int(_ball.state).is_equal(Ball.State.HELD)
+	assert_array(_events("caught") + _events("incomplete") + _events("intercepted")).is_empty()
+	# His receivers ran their routes.
+	assert_float(_players[&"WR1"].global_position.distance_to(
+			LiveBallPort.yd_to_world(Vector2(0, LOS), _arena))).is_greater(2.0)
+
+
+func test_a_humans_throw_sends_the_receivers_after_it() -> void:
+	_ball.human_team = OFFENSE
+	_offense(SLANT_FLAT, 100)
+	_players[&"QB"].human_controlled = true
+	_snap()
+	_run(20)
+	var slot := _ball.receivers_by_slot.find(CarrierDecision._catcher_of(_players[&"WR1"]))
+	assert_int(slot).is_greater_equal(0)
+	assert_bool(_ball.throw_to_slot(slot, false)).is_true()
+	_driver.step(STEP)
+	assert_int(_ball.state).is_equal(Ball.State.IN_FLIGHT)
+	assert_str(_driver.port.target_role).is_equal("WR1")
+	assert_vector(_driver.port.landing_yd).is_not_equal(Vector2.ZERO)
 
 
 # --- Laterals: scripts/ai decides, Ball executes ---

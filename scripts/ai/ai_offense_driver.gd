@@ -1,8 +1,10 @@
 # Drives one AI offense in a live match (issue #72, docs/gdd/07). The match
-# scene (#28) calls setup() on the driver of the AI team that has the ball
-# before each snap (that makes it active) and deactivate() on the other team's
-# driver: only the active driver touches the Ball. It never drives the human's
-# team. The active driver follows the match flow on Events.match_phase_changed:
+# scene (#28) calls setup() on the driver of the team that has the ball before
+# each snap (that makes it active) and deactivate() on the other team's driver:
+# only the active driver touches the Ball. For the human's team (Ball.human_team)
+# it runs the receivers' routes and blocks and the AI's handoff on run plays,
+# but leaves the QB to the human on pass plays (QBAI.human) and never touches
+# the bodies' human_controlled flags: the match decides who the human plays. The active driver follows the match flow on Events.match_phase_changed:
 # - PRE_SNAP: builds the play's brains (OffenseCoordinator) on a LiveBallPort,
 #   lines them up from the real bodies, and readies the Ball (team, line of
 #   scrimmage, receiver slots, QB holds it).
@@ -40,6 +42,8 @@ var ratings: Dictionary = {}
 
 ## Only the active driver prepares plays and moves the Ball. setup() sets it.
 var active: bool = false
+## True when this driver's team is the human's: the QB is left to the human.
+var human_team := false
 var coordinator: OffenseCoordinator = null
 var port: LiveBallPort = null
 var carrier_decision := CarrierDecision.new()
@@ -48,14 +52,9 @@ var _connected_bus: EventsBus = null
 
 
 ## Sets the next play and makes this driver active. Call before PRE_SNAP.
-## Returns false (and stays inactive) for the human's team.
 func setup(p_play: Play, p_arena: ArenaData, p_tuning: OffenseAITuning, p_ball: Ball,
 		p_players: Dictionary[StringName, PlayerController], p_team: int, p_los_yd: float,
 		p_attack_dir: int, p_ball_x_yd: float = 0.0, p_seed: int = 1) -> bool:
-	if p_ball != null and p_team == p_ball.human_team:
-		push_error("AIOffenseDriver: team %d is the human's team" % p_team)
-		deactivate()
-		return false
 	play = p_play
 	arena = p_arena
 	tuning = p_tuning
@@ -66,8 +65,10 @@ func setup(p_play: Play, p_arena: ArenaData, p_tuning: OffenseAITuning, p_ball: 
 	attack_dir = p_attack_dir
 	ball_x_yd = p_ball_x_yd
 	seed_value = p_seed
-	for role: StringName in players:
-		players[role].human_controlled = false
+	human_team = p_ball != null and p_team == p_ball.human_team
+	if not human_team:
+		for role: StringName in players:
+			players[role].human_controlled = false
 	active = true
 	return true
 
@@ -125,6 +126,7 @@ func prepare() -> bool:
 			return false
 		catchers[slot.role] = catcher
 	var coord := OffenseCoordinator.new()
+	coord.human_qb = human_team
 	if not coord.setup(play, arena, tuning, los_yd, attack_dir, ball_x_yd, seed_value, ratings):
 		return false
 	coord.sync_positions(_positions())
