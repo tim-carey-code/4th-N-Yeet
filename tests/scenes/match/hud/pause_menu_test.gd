@@ -57,8 +57,9 @@ func test_menu_lists_resume_restart_quit_and_hides_timeout_by_default() -> void:
 	menu.open(false)
 	assert_bool(menu.is_open()).is_true()
 	assert_bool(menu.is_timeout_listed()).is_false()
-	assert_int(menu.get_buttons().size()).is_equal(3)
+	assert_int(menu.get_buttons().size()).is_equal(4)
 	assert_str(menu.get_resume_button().text).is_equal("RESUME")
+	assert_str(menu.get_settings_button().text).is_equal("SETTINGS")
 	assert_str(menu.get_restart_button().text).is_equal("RESTART GAME")
 	assert_str(menu.get_quit_button().text).is_equal("QUIT TO DESKTOP")
 	assert_bool(menu.get_resume_button().has_focus()).is_true()
@@ -71,10 +72,10 @@ func test_menu_shows_timeout_when_available_and_focus_wraps() -> void:
 	assert_bool(menu.is_timeout_listed()).is_true()
 	assert_str(menu.get_timeout_button().text).is_equal("TIMEOUT")
 	var list := menu.get_buttons()
-	assert_int(list.size()).is_equal(4)
+	assert_int(list.size()).is_equal(5)
 	# Down walks the list and wraps; up wraps the other way.
 	var first := list[0]
-	var last := list[3]
+	var last := list[4]
 	assert_object(last.get_node(last.get_focus_neighbor(SIDE_BOTTOM))).is_same(first)
 	assert_object(first.get_node(first.get_focus_neighbor(SIDE_TOP))).is_same(last)
 	assert_object(first.get_node(first.get_focus_neighbor(SIDE_BOTTOM))).is_same(list[1])
@@ -235,3 +236,17 @@ func test_restart_starts_a_fresh_unpaused_match_and_quit_calls_the_handler() -> 
 	assert_bool(fresh.is_game_paused()).is_false()
 	assert_bool(fresh.pause_menu.is_open()).is_false()
 	assert_int(fresh.seed_value).is_equal(4)
+
+
+func test_settings_button_emits_and_show_again_refocuses_it() -> void:
+	var menu := _menu()
+	await get_tree().process_frame
+	menu.open(false)
+	var asked := [0]
+	menu.settings_requested.connect(func() -> void: asked[0] += 1)
+	menu.get_settings_button().pressed.emit()
+	assert_int(asked[0]).is_equal(1)
+	menu.close()
+	menu.show_again()
+	assert_bool(menu.is_open()).is_true()
+	assert_bool(menu.get_settings_button().has_focus()).is_true()

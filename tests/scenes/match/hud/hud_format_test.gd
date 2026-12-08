@@ -64,3 +64,11 @@ func test_every_hud_key_used_in_code_is_in_the_table() -> void:
 	# Every key in the table translates in the running game.
 	for key: String in keys:
 		assert_str(tr(key)).is_not_equal(key)
+
+
+func test_period_text_says_ot_first_to_or_the_quarter() -> void:
+	assert_str(HudFormat.period_text(2, 4, false, 0)).is_equal("2nd")
+	assert_str(HudFormat.period_text(5, 4, true, 0)).is_equal("OT")
+	assert_str(HudFormat.period_text(1, 4, false, 28)).is_equal("FIRST TO 28")
+	# Overtime wins over a First to X target.
+	assert_str(HudFormat.period_text(1, 4, true, 28)).is_equal("OT")

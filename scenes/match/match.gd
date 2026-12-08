@@ -54,6 +54,7 @@ const HUD_SCENE := preload("res://scenes/match/hud/hud.tscn")
 const PICKER_SCENE := preload("res://scenes/match/hud/play_picker.tscn")
 const END_SCREEN_SCENE := preload("res://scenes/match/hud/end_of_game_screen.tscn")
 const PAUSE_SCENE := preload("res://scenes/match/hud/pause_menu.tscn")
+const OPTIONS_SCENE := preload("res://scenes/menus/options_menu.tscn")
 const CAMERA_SCENE := preload("res://scenes/match/match_camera.tscn")
 const TEAM_COUNT := 2
 const Phase := MatchStateMachine.Phase
@@ -92,6 +93,8 @@ var hud: Hud
 var picker: PlayPicker
 var end_screen: EndOfGameScreen
 var pause_menu: PauseMenu
+## The settings screen the pause menu opens (#140).
+var options_menu: OptionsMenu
 var human_control: HumanControl
 var human_tackle := HumanTackle.new()
 var offense_drivers: Array[AIOffenseDriver] = []
@@ -213,6 +216,7 @@ func resume_game() -> void:
 		return
 	_game_paused = false
 	pause_menu.close()
+	options_menu.visible = false
 	_set_tree_paused(false)
 	# The menu's confirm button is often the snap button: a press that began in
 	# the menu, still held on resume, must not snap the ball (#112).
@@ -233,6 +237,16 @@ func toggle_pause() -> void:
 ## The human calls a timeout from the pause menu, then play resumes. The
 ## clock effects (runoff refund, timeout count) apply as the timeout is called;
 ## the game clock only starts moving again once resume_game() unpauses.
+func _on_pause_settings() -> void:
+	pause_menu.close()
+	options_menu.open()
+
+
+func _on_options_closed() -> void:
+	if _game_paused:
+		pause_menu.show_again()
+
+
 func _on_pause_timeout() -> void:
 	if human_team >= 0:
 		_bus().match_timeout_requested.emit(human_team)
@@ -254,6 +268,7 @@ func rematch() -> Match:
 	_game_paused = false
 	if pause_menu != null:
 		pause_menu.close()
+		options_menu.visible = false
 	_set_tree_paused(false)
 	var parent := get_parent()
 	var tree := get_tree()
@@ -403,7 +418,7 @@ func _build() -> void:
 
 	if with_hud:
 		hud = HUD_SCENE.instantiate() as Hud
-		hud.setup(events, clock, ball, camera, setup.arena)
+		hud.setup(events, clock, ball, camera, setup.arena, rules)
 		add_child(hud)
 		if human_team >= 0:
 			var layer := CanvasLayer.new()
@@ -434,6 +449,10 @@ func _build() -> void:
 		pause_menu.timeout_requested.connect(_on_pause_timeout)
 		pause_menu.restart_requested.connect(rematch, CONNECT_DEFERRED)
 		pause_menu.quit_requested.connect(quit_game)
+		pause_menu.settings_requested.connect(_on_pause_settings)
+		options_menu = OPTIONS_SCENE.instantiate() as OptionsMenu
+		pause_layer.add_child(options_menu)
+		options_menu.closed.connect(_on_options_closed)
 
 	if human_team >= 0:
 		human_control = HumanControl.new(human_team, setup.human_switch_margin_m)
