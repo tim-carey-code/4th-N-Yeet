@@ -1,0 +1,12 @@
+[gd_resource type="Resource" script_class="LandingRingTuning" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/match/landing_ring_tuning.gd" id="1_ring"]
+
+[resource]
+script = ExtResource("1_ring")
+outer_radius_m = 1.1
+thickness_m = 0.18
+turf_y_m = 0.02
+alpha = 0.8
+fallback_color = Color(1, 1, 1, 1)
+shrink_to = 0.6

@@ -1,0 +1,84 @@
+class_name PassLandingRing
+extends Node3D
+## A ring on the turf where the pass in the air will come down (issue #198,
+## docs/gdd/11). Shown only while the Ball is IN_FLIGHT (a throw, a wall throw or a throw away; not a lateral), in the color of the
+## team that threw, and hidden the moment it is caught, intercepted, incomplete
+## or dead. It only reads the ball (position_in, flight_time_left) and never
+## changes play, so it is safe to leave out of headless sims.
+
+const TUNING_PATH := "res://data/match/landing_ring_tuning.tres"
+
+var tuning: LandingRingTuning
+## Ring color per team index (the uniform primary colors). A missing team uses
+## the tuning's fallback color.
+var team_colors: Array[Color] = []
+
+var _ball: Ball = null
+var _mesh: MeshInstance3D
+var _material: StandardMaterial3D
+var _total_time := 0.0
+var _was_flying := false
+
+
+func _ready() -> void:
+	if tuning == null:
+		tuning = load(TUNING_PATH) as LandingRingTuning
+	if tuning == null:
+		tuning = LandingRingTuning.new()
+	var torus := TorusMesh.new()
+	torus.outer_radius = tuning.outer_radius_m
+	torus.inner_radius = tuning.outer_radius_m - tuning.thickness_m
+	_mesh = MeshInstance3D.new()
+	_mesh.name = "Ring"
+	_mesh.mesh = torus
+	# Flatten the torus into a disc-like ring lying on the turf.
+	_mesh.scale = Vector3(1.0, 0.02, 1.0)
+	_material = StandardMaterial3D.new()
+	_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	_material.no_depth_test = false
+	_mesh.material_override = _material
+	_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(_mesh)
+	visible = false
+
+
+func bind_ball(ball: Ball) -> void:
+	_ball = ball
+	_was_flying = false
+	visible = false
+
+
+func _exit_tree() -> void:
+	_ball = null
+
+
+## Places or hides the ring from the ball's current state. Runs every frame;
+## tests call it to step by hand.
+func refresh() -> void:
+	if _ball == null or not is_instance_valid(_ball) or _ball.state != Ball.State.IN_FLIGHT:
+		visible = false
+		_was_flying = false
+		return
+	if not _was_flying:
+		_was_flying = true
+		_total_time = maxf(_ball.flight_time_left(), 0.001)
+		_material.albedo_color = _color_for(_ball.holding_team())
+	var spot := _ball.position_in(_ball.flight_time_left())
+	global_position = Vector3(spot.x, tuning.turf_y_m, spot.z)
+	var left := clampf(_ball.flight_time_left() / _total_time, 0.0, 1.0)
+	var s := lerpf(tuning.shrink_to, 1.0, left)
+	_mesh.scale = Vector3(s, 0.02, s)
+	visible = true
+
+
+func _process(_delta: float) -> void:
+	refresh()
+
+
+func _color_for(team: int) -> Color:
+	var c := tuning.fallback_color
+	if team >= 0 and team < team_colors.size():
+		c = team_colors[team]
+	c.a = tuning.alpha
+	return c
