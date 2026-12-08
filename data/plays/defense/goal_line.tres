@@ -1,0 +1,57 @@
+[gd_resource type="Resource" script_class="Play" format=3]
+
+[ext_resource type="Script" uid="uid://bf3stax0fud10" path="res://scripts/match/play_assignment.gd" id="1_gl4mn"]
+[ext_resource type="Resource" path="res://data/formations/defense_4_1_2_pressure.tres" id="2_d4122"]
+[ext_resource type="Script" uid="uid://b41v7eurf0kju" path="res://scripts/match/play.gd" id="3_pl4ys"]
+
+[sub_resource type="Resource" id="Resource_gl4m1"]
+script = ExtResource("1_gl4mn")
+role = &"DL1"
+kind = 6
+waypoints_yd = PackedVector2Array(0.5, 4)
+
+[sub_resource type="Resource" id="Resource_gl4m2"]
+script = ExtResource("1_gl4mn")
+role = &"DL2"
+kind = 6
+waypoints_yd = PackedVector2Array(0.5, 4)
+
+[sub_resource type="Resource" id="Resource_gl4m3"]
+script = ExtResource("1_gl4mn")
+role = &"LB1"
+kind = 6
+waypoints_yd = PackedVector2Array(2, 4)
+
+[sub_resource type="Resource" id="Resource_gl4m4"]
+script = ExtResource("1_gl4mn")
+role = &"LB2"
+kind = 6
+waypoints_yd = PackedVector2Array(2, 4)
+
+[sub_resource type="Resource" id="Resource_gl4m5"]
+script = ExtResource("1_gl4mn")
+role = &"CB1"
+kind = 4
+waypoints_yd = PackedVector2Array()
+target_role = &"WR1"
+
+[sub_resource type="Resource" id="Resource_gl4m6"]
+script = ExtResource("1_gl4mn")
+role = &"CB2"
+kind = 4
+waypoints_yd = PackedVector2Array()
+target_role = &"WR2"
+
+[sub_resource type="Resource" id="Resource_gl4m7"]
+script = ExtResource("1_gl4mn")
+role = &"S"
+kind = 4
+waypoints_yd = PackedVector2Array()
+target_role = &"SL"
+
+[resource]
+script = ExtResource("3_pl4ys")
+display_name = "Goal Line"
+category = 4
+formation = ExtResource("2_d4122")
+assignments = Array[ExtResource("1_gl4mn")]([SubResource("Resource_gl4m1"), SubResource("Resource_gl4m2"), SubResource("Resource_gl4m3"), SubResource("Resource_gl4m4"), SubResource("Resource_gl4m5"), SubResource("Resource_gl4m6"), SubResource("Resource_gl4m7")])

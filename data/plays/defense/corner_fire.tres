@@ -1,0 +1,56 @@
+[gd_resource type="Resource" script_class="Play" format=3]
+
+[ext_resource type="Script" uid="uid://bf3stax0fud10" path="res://scripts/match/play_assignment.gd" id="1_c4f4r"]
+[ext_resource type="Resource" path="res://data/formations/defense_4_1_2_pressure.tres" id="2_d4121"]
+[ext_resource type="Script" uid="uid://b41v7eurf0kju" path="res://scripts/match/play.gd" id="3_pl4ys"]
+
+[sub_resource type="Resource" id="Resource_c4f41"]
+script = ExtResource("1_c4f4r")
+role = &"DL1"
+kind = 6
+waypoints_yd = PackedVector2Array(0.5, 5)
+
+[sub_resource type="Resource" id="Resource_c4f42"]
+script = ExtResource("1_c4f4r")
+role = &"DL2"
+kind = 6
+waypoints_yd = PackedVector2Array(0.5, 5)
+
+[sub_resource type="Resource" id="Resource_c4f43"]
+script = ExtResource("1_c4f4r")
+role = &"LB1"
+kind = 6
+waypoints_yd = PackedVector2Array(2, 5)
+
+[sub_resource type="Resource" id="Resource_c4f44"]
+script = ExtResource("1_c4f4r")
+role = &"LB2"
+kind = 6
+waypoints_yd = PackedVector2Array(2, 5)
+
+[sub_resource type="Resource" id="Resource_c4f45"]
+script = ExtResource("1_c4f4r")
+role = &"CB1"
+kind = 6
+waypoints_yd = PackedVector2Array(0.5, 5)
+
+[sub_resource type="Resource" id="Resource_c4f46"]
+script = ExtResource("1_c4f4r")
+role = &"CB2"
+kind = 4
+waypoints_yd = PackedVector2Array()
+target_role = &"WR2"
+
+[sub_resource type="Resource" id="Resource_c4f47"]
+script = ExtResource("1_c4f4r")
+role = &"S"
+kind = 4
+waypoints_yd = PackedVector2Array()
+target_role = &"WR1"
+
+[resource]
+script = ExtResource("3_pl4ys")
+display_name = "Corner Fire"
+category = 6
+formation = ExtResource("2_d4121")
+assignments = Array[ExtResource("1_c4f4r")]([SubResource("Resource_c4f41"), SubResource("Resource_c4f42"), SubResource("Resource_c4f43"), SubResource("Resource_c4f44"), SubResource("Resource_c4f45"), SubResource("Resource_c4f46"), SubResource("Resource_c4f47")])

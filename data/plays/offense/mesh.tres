@@ -1,0 +1,51 @@
+[gd_resource type="Resource" script_class="Play" format=3]
+
+[ext_resource type="Script" uid="uid://bf3stax0fud10" path="res://scripts/match/play_assignment.gd" id="1_me5hm"]
+[ext_resource type="Resource" path="res://data/formations/offense_gun_spread.tres" id="2_gs4me"]
+[ext_resource type="Script" uid="uid://b41v7eurf0kju" path="res://scripts/match/play.gd" id="3_pl4ys"]
+
+[sub_resource type="Resource" id="Resource_me5h1"]
+script = ExtResource("1_me5hm")
+role = &"C"
+kind = 1
+waypoints_yd = PackedVector2Array()
+
+[sub_resource type="Resource" id="Resource_me5h2"]
+script = ExtResource("1_me5hm")
+role = &"G"
+kind = 1
+waypoints_yd = PackedVector2Array()
+
+[sub_resource type="Resource" id="Resource_me5h3"]
+script = ExtResource("1_me5hm")
+role = &"QB"
+kind = 3
+waypoints_yd = PackedVector2Array(0, -4)
+
+[sub_resource type="Resource" id="Resource_me5h4"]
+script = ExtResource("1_me5hm")
+role = &"HB"
+waypoints_yd = PackedVector2Array(-4, 0, -8, 2, -9, 14)
+
+[sub_resource type="Resource" id="Resource_me5h5"]
+script = ExtResource("1_me5hm")
+role = &"WR1"
+waypoints_yd = PackedVector2Array(8, 2, 16, 3)
+
+[sub_resource type="Resource" id="Resource_me5h6"]
+script = ExtResource("1_me5hm")
+role = &"SL"
+waypoints_yd = PackedVector2Array(10, 3, 18, 3.5)
+
+[sub_resource type="Resource" id="Resource_me5h7"]
+script = ExtResource("1_me5hm")
+role = &"WR2"
+waypoints_yd = PackedVector2Array(0, 10, 10, 12)
+
+[resource]
+script = ExtResource("3_pl4ys")
+display_name = "Mesh"
+category = 1
+formation = ExtResource("2_gs4me")
+assignments = Array[ExtResource("1_me5hm")]([SubResource("Resource_me5h1"), SubResource("Resource_me5h2"), SubResource("Resource_me5h3"), SubResource("Resource_me5h4"), SubResource("Resource_me5h5"), SubResource("Resource_me5h6"), SubResource("Resource_me5h7")])
+read_order = Array[StringName]([&"WR1", &"SL", &"WR2", &"HB"])

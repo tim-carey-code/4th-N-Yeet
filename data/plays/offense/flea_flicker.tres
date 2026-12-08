@@ -1,0 +1,52 @@
+[gd_resource type="Resource" script_class="Play" format=3]
+
+[ext_resource type="Script" uid="uid://bf3stax0fud10" path="res://scripts/match/play_assignment.gd" id="1_fl4af"]
+[ext_resource type="Resource" path="res://data/formations/offense_pistol.tres" id="2_pi4fl"]
+[ext_resource type="Script" uid="uid://b41v7eurf0kju" path="res://scripts/match/play.gd" id="3_pl4ys"]
+
+[sub_resource type="Resource" id="Resource_fl4a1"]
+script = ExtResource("1_fl4af")
+role = &"C"
+kind = 1
+waypoints_yd = PackedVector2Array()
+
+[sub_resource type="Resource" id="Resource_fl4a2"]
+script = ExtResource("1_fl4af")
+role = &"G"
+kind = 1
+waypoints_yd = PackedVector2Array()
+
+[sub_resource type="Resource" id="Resource_fl4a3"]
+script = ExtResource("1_fl4af")
+role = &"QB"
+kind = 3
+waypoints_yd = PackedVector2Array(0, -2, 0, 1)
+
+[sub_resource type="Resource" id="Resource_fl4a4"]
+script = ExtResource("1_fl4af")
+role = &"HB"
+kind = 2
+waypoints_yd = PackedVector2Array(0, -1, -2, 1, 0, 2)
+
+[sub_resource type="Resource" id="Resource_fl4a5"]
+script = ExtResource("1_fl4af")
+role = &"WR1"
+waypoints_yd = PackedVector2Array(2, 8, 10, 22)
+
+[sub_resource type="Resource" id="Resource_fl4a6"]
+script = ExtResource("1_fl4af")
+role = &"SL"
+waypoints_yd = PackedVector2Array(8, 1, 14, 3)
+
+[sub_resource type="Resource" id="Resource_fl4a7"]
+script = ExtResource("1_fl4af")
+role = &"WR2"
+waypoints_yd = PackedVector2Array(0, 14, 0, 26)
+
+[resource]
+script = ExtResource("3_pl4ys")
+display_name = "Flea Flicker"
+category = 3
+formation = ExtResource("2_pi4fl")
+assignments = Array[ExtResource("1_fl4af")]([SubResource("Resource_fl4a1"), SubResource("Resource_fl4a2"), SubResource("Resource_fl4a3"), SubResource("Resource_fl4a4"), SubResource("Resource_fl4a5"), SubResource("Resource_fl4a6"), SubResource("Resource_fl4a7")])
+read_order = Array[StringName]([&"WR1", &"WR2", &"SL"])

@@ -1,0 +1,51 @@
+[gd_resource type="Resource" script_class="Play" format=3]
+
+[ext_resource type="Script" uid="uid://bf3stax0fud10" path="res://scripts/match/play_assignment.gd" id="1_cu4rl"]
+[ext_resource type="Resource" path="res://data/formations/offense_gun_trips.tres" id="2_gt4cu"]
+[ext_resource type="Script" uid="uid://b41v7eurf0kju" path="res://scripts/match/play.gd" id="3_pl4ys"]
+
+[sub_resource type="Resource" id="Resource_cu4r1"]
+script = ExtResource("1_cu4rl")
+role = &"C"
+kind = 1
+waypoints_yd = PackedVector2Array()
+
+[sub_resource type="Resource" id="Resource_cu4r2"]
+script = ExtResource("1_cu4rl")
+role = &"G"
+kind = 1
+waypoints_yd = PackedVector2Array()
+
+[sub_resource type="Resource" id="Resource_cu4r3"]
+script = ExtResource("1_cu4rl")
+role = &"QB"
+kind = 3
+waypoints_yd = PackedVector2Array(0, -3)
+
+[sub_resource type="Resource" id="Resource_cu4r4"]
+script = ExtResource("1_cu4rl")
+role = &"HB"
+waypoints_yd = PackedVector2Array(1, 0, -1, 1, -5, 2, -9, 4)
+
+[sub_resource type="Resource" id="Resource_cu4r5"]
+script = ExtResource("1_cu4rl")
+role = &"WR1"
+waypoints_yd = PackedVector2Array(1, 10, 1, 20)
+
+[sub_resource type="Resource" id="Resource_cu4r6"]
+script = ExtResource("1_cu4rl")
+role = &"SL"
+waypoints_yd = PackedVector2Array(-4, 2, -8, 4)
+
+[sub_resource type="Resource" id="Resource_cu4r7"]
+script = ExtResource("1_cu4rl")
+role = &"WR2"
+waypoints_yd = PackedVector2Array(0, 12, 2, 10)
+
+[resource]
+script = ExtResource("3_pl4ys")
+display_name = "Curl Flat"
+category = 1
+formation = ExtResource("2_gt4cu")
+assignments = Array[ExtResource("1_cu4rl")]([SubResource("Resource_cu4r1"), SubResource("Resource_cu4r2"), SubResource("Resource_cu4r3"), SubResource("Resource_cu4r4"), SubResource("Resource_cu4r5"), SubResource("Resource_cu4r6"), SubResource("Resource_cu4r7")])
+read_order = Array[StringName]([&"WR2", &"SL", &"WR1", &"HB"])
