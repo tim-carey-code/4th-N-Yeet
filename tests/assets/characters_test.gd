@@ -72,3 +72,21 @@ func test_characters_use_humanoid_bone_names() -> void:
 						"%s is missing bone %s (set the bone map in the import dock)" % [path, bone_name]
 					).is_greater_equal(0)
 		root.free()
+
+
+func test_base_player_has_locomotion_clips() -> void:
+	var root: Node = auto_free(load(CHARACTER_DIR + "/base_player.glb").instantiate())
+	var player: AnimationPlayer = root.find_children("*", "AnimationPlayer", true, false)[0]
+	var expected := {
+		"Idle_A": Animation.LOOP_LINEAR,
+		"Jog": Animation.LOOP_LINEAR,
+		"Sprint": Animation.LOOP_LINEAR,
+		"Stop": Animation.LOOP_NONE,
+		"Turn_Left_90": Animation.LOOP_NONE,
+		"Turn_Right_90": Animation.LOOP_NONE,
+	}
+	for clip: String in expected:
+		assert_bool(player.has_animation(clip)).override_failure_message("missing " + clip).is_true()
+		if player.has_animation(clip):
+			assert_int(player.get_animation(clip).loop_mode).override_failure_message(
+				"wrong loop mode on " + clip).is_equal(expected[clip])
