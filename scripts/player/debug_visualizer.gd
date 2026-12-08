@@ -106,14 +106,17 @@ func is_enabled() -> bool:
 
 ## Rebuilds the whole overlay from the live nodes. Runs every frame while
 ## enabled; public so tests can redraw without waiting for an engine frame.
+## All shapes are line segments, so they share one PRIMITIVE_LINES surface.
 func rebuild() -> void:
 	if not _enabled:
 		return
 	_ensure_overlay()
 	_mesh.clear_surfaces()
 	_stats = _empty_stats()
+	_mesh.surface_begin(Mesh.PRIMITIVE_LINES)
 	_draw_rosters()
 	_draw_strip_rings()
+	_mesh.surface_end()
 	if _mesh.get_surface_count() > 0:
 		_mesh.surface_set_material(0, _material)
 
@@ -276,26 +279,24 @@ func _catcher_of(body: Node3D) -> BallCatcher:
 
 
 ## One horizontal circle (normal +Y) as line segments, at a world point.
+## Inside the rebuild's open PRIMITIVE_LINES surface.
 func _circle(center: Vector3, radius: float, color: Color) -> void:
 	if radius <= 0.0 or _mesh == null:
 		return
-	_mesh.surface_begin(Mesh.PRIMITIVE_LINES)
 	for i in RING_SEGMENTS:
 		var angle_0 := TAU * float(i) / float(RING_SEGMENTS)
 		var angle_1 := TAU * float(i + 1) / float(RING_SEGMENTS)
 		_vertex(center + Vector3(cos(angle_0) * radius, 0.0, sin(angle_0) * radius), color)
 		_vertex(center + Vector3(cos(angle_1) * radius, 0.0, sin(angle_1) * radius), color)
-	_mesh.surface_end()
 
 
 ## One straight line segment between two world points.
+## Inside the rebuild's open PRIMITIVE_LINES surface.
 func _line(from: Vector3, to: Vector3, color: Color) -> void:
 	if _mesh == null:
 		return
-	_mesh.surface_begin(Mesh.PRIMITIVE_LINES)
 	_vertex(from, color)
 	_vertex(to, color)
-	_mesh.surface_end()
 
 
 func _vertex(position: Vector3, color: Color) -> void:
