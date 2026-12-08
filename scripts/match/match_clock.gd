@@ -15,6 +15,9 @@
 #   Events.match_play_clock_expired so the suggested play is picked; at 0 in
 #   PRE_SNAP it emits Events.match_ball_snapped. No penalty either way.
 #
+# Pausing: the clock only moves in _process, so pausing the scene tree (the pause
+# menu) stops it. Leave this node's process mode on the default for that.
+#
 # The clock follows the match through Events.match_phase_changed and is driven
 # by advance(delta), which _process calls unless auto_advance is false (tests).
 # The MatchStateMachine asks end_play_and_check() at the whistle to learn
@@ -52,6 +55,8 @@ var _timeout_pending := false
 var _runoff_charged := 0.0
 ## The play clock ran out in PLAY_CALL and the suggested play was requested.
 var _auto_picked := false
+## The auto snap was requested for this PRE_SNAP, so it is asked for only once.
+var _snap_sent := false
 var _connected_bus: EventsBus = null
 
 
@@ -92,7 +97,8 @@ func advance(delta: float) -> void:
 				_bus().match_play_clock_expired.emit(_phase)
 		MatchStateMachine.Phase.PRE_SNAP:
 			_play_clock = maxf(_play_clock - delta, 0.0)
-			if _play_clock <= 0.0:
+			if _play_clock <= 0.0 and not _snap_sent:
+				_snap_sent = true
 				_bus().match_ball_snapped.emit()
 
 
@@ -187,6 +193,7 @@ func _on_phase_changed(phase: int, previous: int, _is_try: bool) -> void:
 			_play_clock = rules.play_clock_sec
 			_auto_picked = false
 		MatchStateMachine.Phase.PRE_SNAP:
+			_snap_sent = false
 			if _auto_picked:
 				_play_clock = rules.play_clock_after_auto_pick_sec
 		MatchStateMachine.Phase.LIVE:
@@ -201,6 +208,7 @@ func _start_match() -> void:
 
 func _start_next_quarter(new_half: bool) -> void:
 	_quarter += 1
+	_runoff_charged = 0.0
 	_game_clock = _quarter_length()
 	if new_half:
 		_reset_timeouts()

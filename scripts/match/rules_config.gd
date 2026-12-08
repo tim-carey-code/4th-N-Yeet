@@ -16,7 +16,7 @@ extends Resource
 
 # --- Clocks (docs/gdd/03-rules-of-the-game.md, "Clocks") ---
 
-## Quarters in a game. The first half is the first half of them.
+## Quarters in a game. Must be even: the first half is the first half of them.
 @export var quarters_per_game: int = 0
 ## Length of one quarter, in seconds. The GDD option allows 2 to 5 minutes.
 @export var quarter_length_sec: float = 0.0

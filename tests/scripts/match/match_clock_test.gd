@@ -214,6 +214,17 @@ func test_runoff_is_charged_again_after_the_next_play() -> void:
 	assert_float(_clock.get_game_clock_sec()).is_equal(75.0)  # 90 - 10 - 5
 
 
+func test_timeout_in_the_first_play_call_of_a_quarter_adds_no_time() -> void:
+	_full_play(97.0)  # runoff takes the last 3 s and ends the quarter
+	_machine.continue_match()
+	assert_bool(_clock.call_timeout(0)).is_true()
+	assert_float(_clock.get_game_clock_sec()).is_equal(100.0)
+	_go_to_quarter(3)  # across the half too
+	_machine.lock_play_calls()
+	assert_bool(_clock.call_timeout(1)).is_true()
+	assert_float(_clock.get_game_clock_sec()).is_equal(100.0)
+
+
 func test_two_timeouts_per_team_per_half() -> void:
 	assert_bool(_clock.call_timeout(0)).is_true()
 	assert_bool(_clock.call_timeout(0)).is_true()
@@ -313,6 +324,13 @@ func test_play_clock_expiring_on_the_line_snaps_the_ball() -> void:
 	assert_int(_snaps).is_equal(1)
 	assert_array(_expired).is_empty()
 	assert_int(_machine.get_phase()).is_equal(Phase.LIVE)
+
+
+func test_auto_snap_is_asked_for_once() -> void:
+	_machine.lock_play_calls()
+	_clock.advance(40.0)
+	_clock.advance(1.0)
+	assert_int(_snaps).is_equal(1)
 
 
 func test_play_clock_is_back_to_forty_for_the_next_play() -> void:
