@@ -1,0 +1,69 @@
+# Ball carrier AI using a potential field (issue #24, docs/gdd/07).
+# Follows designed CARRY waypoints first, then steers through open lanes:
+# the opponent's end zone pulls forward, nearby defenders push away, and walls
+# apply soft inward repulsion so carriers never get stuck.
+class_name CarrierAI
+extends PlayerBrain
+
+var waypoints_yd: PackedVector2Array = PackedVector2Array()
+var current_waypoint: int = 0
+var design_path_complete: bool = false
+
+
+## Computes the unit steering direction from the carrier potential field.
+static func compute_potential_direction(pos_yd: Vector2, attack_dir: int,
+		defenders: Array[Vector2], half_width_yd: float, tuning: OffenseAITuning) -> Vector2:
+	# Pull downfield toward the opponent's end zone.
+	var force := Vector2(0.0, float(attack_dir) * tuning.carrier_goal_pull)
+	# Push away from nearby defenders (inverse-square falloff).
+	for d: Vector2 in defenders:
+		var away := pos_yd - d
+		var dist := away.length()
+		if dist >= tuning.carrier_defender_range_yd:
+			continue
+		if dist < 0.01:
+			# Directly on top of defender: sidestep away from the nearest wall.
+			away = Vector2(-1.0 if pos_yd.x >= 0.0 else 1.0, float(attack_dir)).normalized()
+			dist = tuning.carrier_repulsion_softening
+		var strength := tuning.carrier_defender_repulsion / (dist * dist + tuning.carrier_repulsion_softening)
+		force += (away / dist) * strength
+	# Soft inward push near sidelines/walls so carriers stay in play.
+	var dist_left := half_width_yd + pos_yd.x
+	if dist_left < tuning.carrier_wall_margin_yd:
+		var ratio := (tuning.carrier_wall_margin_yd - dist_left) / tuning.carrier_wall_margin_yd
+		force.x += ratio * tuning.carrier_wall_repulsion
+	var dist_right := half_width_yd - pos_yd.x
+	if dist_right < tuning.carrier_wall_margin_yd:
+		var ratio := (tuning.carrier_wall_margin_yd - dist_right) / tuning.carrier_wall_margin_yd
+		force.x -= ratio * tuning.carrier_wall_repulsion
+	if force.length_squared() < 1e-6:
+		return Vector2(0.0, float(attack_dir))
+	return force.normalized()
+
+
+func step_carrier(delta: float, ctx: OffenseContext, tuning: OffenseAITuning) -> void:
+	if state == State.PRE_SNAP:
+		state = State.ASSIGNMENT
+	if state == State.CELEBRATE:
+		velocity_yd = Vector2.ZERO
+		return
+	var is_carrying := ctx.ball_carrier_role == role
+	if not design_path_complete and current_waypoint < waypoints_yd.size():
+		var target := waypoints_yd[current_waypoint]
+		if is_carrying:
+			# Blend designed hole with defender avoidance once holding the ball.
+			var to_wp := (target - position_yd).normalized() if position_yd.distance_to(target) > 0.01 else Vector2(0.0, float(ctx.attack_dir))
+			var pot := compute_potential_direction(position_yd, ctx.attack_dir, ctx.defender_positions, ctx.half_width_yd, tuning)
+			steer_direction((to_wp + pot * tuning.carrier_path_avoid_blend).normalized(), delta, ctx.half_width_yd, ctx.field_length_yd, ctx.end_zone_depth_yd)
+			if position_yd.distance_to(target) <= tuning.waypoint_arrival_yd:
+				current_waypoint += 1
+				if current_waypoint >= waypoints_yd.size():
+					design_path_complete = true
+		else:
+			if steer_toward(target, delta, tuning.waypoint_arrival_yd):
+				current_waypoint += 1
+				if current_waypoint >= waypoints_yd.size():
+					design_path_complete = true
+		return
+	var dir := compute_potential_direction(position_yd, ctx.attack_dir, ctx.defender_positions, ctx.half_width_yd, tuning)
+	steer_direction(dir, delta, ctx.half_width_yd, ctx.field_length_yd, ctx.end_zone_depth_yd)
