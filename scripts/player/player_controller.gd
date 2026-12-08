@@ -28,8 +28,8 @@
 # higher until it lands. A human triggers it with Jump (Jump does this instead
 # of a wall run while such a pass is in the air); an AI player auto-plants when
 # WallMoves.should_wall_catch() says the ball will pass over its head, or when
-# a script sets wall_catch_command. The match wiring that sets incoming_ball
-# comes with the live match (#72).
+# a script sets wall_catch_command. In a live match IncomingPassWiring
+# (scripts/ai, #83) sets incoming_ball when a pass is thrown and clears it.
 class_name PlayerController
 extends CharacterBody3D
 
