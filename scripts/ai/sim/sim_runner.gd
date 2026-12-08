@@ -1,0 +1,238 @@
+# Plays N full AI-vs-AI games headless and collects a SimResult (issue #26,
+# docs/gdd/07). The match is the real one, on a private Events bus:
+# MatchStateMachine (phases, tries, quarter ends), MatchRules (downs, spots,
+# scoring, possession) and MatchClock (driven by each play's length). Each team
+# has a CoachAI (#78) that calls its plays; every play runs through
+# AIPlayHarness (#24 offense vs #25 defense), and the runner spots the ball for
+# the rules at the whistle. Everything comes from SimConfig data, and every
+# game and play gets its own seed from SimConfig.seed_value, so a run repeats.
+#
+# Command line: scenes/tools/ai_sim.tscn (see scripts/ai/sim/ai_sim_main.gd).
+class_name SimRunner
+extends Node
+
+const EventsScript := preload("res://scripts/autoload/events.gd")
+const Phase := MatchStateMachine.Phase
+
+var config: SimConfig
+var result: SimResult
+
+var _bus: Node
+var _msm: MatchStateMachine
+var _rules: MatchRules
+var _clock: MatchClock
+var _coaches: Array[CoachAI] = []
+var _rng := RandomNumberGenerator.new()
+var _offense_plays: Array[Play] = []
+var _defense_plays: Array[Play] = []
+var _last_outcome: int = -1
+
+
+## Plays config.games games. Returns null (and pushes errors) on bad config.
+func run(p_config: SimConfig) -> SimResult:
+	config = p_config
+	var problems := config.validate() if config != null else PackedStringArray(["no config"])
+	if not problems.is_empty():
+		for p in problems:
+			push_error("SimRunner: %s" % p)
+		return null
+	_offense_plays = config.get_offense_plays()
+	_defense_plays = config.get_defense_plays()
+	result = SimResult.new()
+	for p in _offense_plays:
+		result.offense_playbook.append(p.display_name)
+	for p in _defense_plays:
+		result.defense_playbook.append(p.display_name)
+	result.config_name = config.display_name
+	result.seed_value = config.seed_value
+	result.games_requested = config.games
+	var master := RandomNumberGenerator.new()
+	master.seed = config.seed_value
+	for g in config.games:
+		play_game(g, master.randi())
+	return result
+
+
+## One full game. Team (g % 2) gets the first drive, so both sides start half
+## the games.
+func play_game(game_index: int, game_seed: int) -> void:
+	_build_match(game_index % 2)
+	_rng.seed = game_seed
+	_coaches = [CoachAI.new(config.coach_tuning), CoachAI.new(config.coach_tuning)]
+	_msm.start_match()
+	var plays := 0
+	var stuck := false
+	while _msm.get_phase() != Phase.GAME_END:
+		match _msm.get_phase():
+			Phase.QUARTER_END, Phase.HALF_END:
+				_msm.continue_match()
+			Phase.PLAY_CALL:
+				if plays >= config.max_plays_per_game:
+					stuck = true
+					break
+				_play_one(game_index)
+				plays += 1
+			_:
+				stuck = true
+				break
+	if stuck:
+		result.add_issue("game %d (seed %d) stopped after %d plays in phase %s" % [
+			game_index, game_seed, plays, Phase.keys()[_msm.get_phase()]])
+	result.add_game({"game": game_index, "seed": game_seed, "score_0": _rules.get_score(0),
+		"score_1": _rules.get_score(1), "plays": plays, "stuck": stuck})
+	_free_match()
+
+
+## Where the ball goes for the rules after a play, in yards from the offense's
+## own goal line: [spot_yd, defense_has_ball]. los_spot is where it was snapped.
+static func spot_after(h: AIPlayHarness, los_spot: float, attack_dir: int, field_length: float) -> Array:
+	match h.result:
+		AIPlayHarness.Result.TACKLED, AIPlayHarness.Result.SAFETY:
+			return [los_spot + h.yards_gained, false]
+		AIPlayHarness.Result.TOUCHDOWN:
+			return [field_length, false]
+		AIPlayHarness.Result.INTERCEPTED:
+			return [_to_spot(h.offense.ball_landing_yd.y, attack_dir, field_length), true]
+		AIPlayHarness.Result.TIMEOUT:
+			var role := h.offense.ball_carrier_role
+			if role != &"" and h.offense.brains.has(role):
+				return [_to_spot(h.offense.brains[role].position_yd.y, attack_dir, field_length), false]
+	# Incomplete, throw-away, or a dead ball with nobody carrying: back to the line.
+	return [los_spot, false]
+
+
+## Field y (yards) as yards from the offense's own goal line.
+static func _to_spot(field_y: float, attack_dir: int, field_length: float) -> float:
+	return field_y if attack_dir == 1 else field_length - field_y
+
+
+func _play_one(game_index: int) -> void:
+	var arena := config.arena
+	var length := arena.field_length_yd
+	var offense := _rules.get_offense()
+	var defense := 1 - offense
+	var is_try := _msm.is_try()
+	var spot := length - config.try_distance_yd if is_try else _rules.get_spot_yd()
+	var to_go := config.try_distance_yd if is_try else _rules.get_yards_to_go()
+	var line_to_gain := length if is_try else _rules.get_line_to_gain_yd()
+	var down := 1 if is_try else _rules.get_down()
+
+	var sit := CoachSituation.new()
+	sit.down = down
+	sit.yards_to_go = to_go
+	sit.yards_to_goal = length - spot
+	sit.yards_from_own_goal = spot
+	sit.score_diff = _rules.get_score(offense) - _rules.get_score(defense)
+	sit.time_remaining_s = _clock.get_game_clock_sec()
+	sit.quarter = _clock.get_quarter()
+	sit.is_try = is_try
+	var book := _offense_plays
+	if is_try:
+		var wants_pass := _coaches[offense].pick_try_type(sit, _rng) == CoachAI.TryChoice.PASS
+		var picked := _offense_plays.filter(func(p: Play) -> bool:
+			return (p.category != Play.Category.RUN) == wants_pass)
+		if not picked.is_empty():
+			book = Array(picked, TYPE_OBJECT, &"Resource", Play)
+	var off_play := _coaches[offense].pick_play(book, sit, _rng)
+	var def_sit := CoachSituation.new()
+	def_sit.down = sit.down
+	def_sit.yards_to_go = sit.yards_to_go
+	def_sit.yards_to_goal = sit.yards_to_goal
+	def_sit.yards_from_own_goal = sit.yards_from_own_goal
+	def_sit.score_diff = -sit.score_diff
+	def_sit.time_remaining_s = sit.time_remaining_s
+	def_sit.quarter = sit.quarter
+	def_sit.is_try = is_try
+	var def_play := _coaches[defense].pick_play(_defense_plays, def_sit, _rng)
+	_coaches[offense].record_opponent_call(def_play)
+	_coaches[defense].record_opponent_call(off_play)
+
+	_msm.lock_play_calls()
+	_msm.snap_ball()
+	var dir := 1 if offense == 0 else -1
+	var play_seed := _rng.randi()
+	var h := AIPlayHarness.new()
+	var ok := h.setup(off_play, def_play, arena, config.offense_tuning, config.defense_tuning,
+		spot if dir == 1 else length - spot, dir, play_seed)
+	if ok:
+		h.run(config.step_s, config.max_play_s)
+		_clock.advance(h.elapsed_s)
+	else:
+		result.add_issue("game %d: %s vs %s could not start (seed %d)" % [
+			game_index, off_play.display_name, def_play.display_name, play_seed])
+	_msm.end_play()
+	var spotted := spot_after(h, spot, dir, length) if ok else [spot, false]
+	_last_outcome = -1
+	_bus.match_ball_spotted.emit(spotted[0], spotted[1])
+	if ok and h.result == AIPlayHarness.Result.TIMEOUT:
+		result.add_issue("game %d: TIMEOUT, %s vs %s at the %.0f (seed %d)" % [
+			game_index, off_play.display_name, def_play.display_name, spot, play_seed])
+	_record_play(h if ok else null, off_play, def_play, is_try, down, spot, line_to_gain, spotted, game_index, play_seed)
+
+
+func _record_play(h: AIPlayHarness, off_play: Play, def_play: Play, is_try: bool, down: int,
+		spot: float, line_to_gain: float, spotted: Array, game_index: int, play_seed: int) -> void:
+	var result_name := "SETUP_FAILED"
+	var pass_attempt := false
+	var complete := false
+	var sack := false
+	var yards := 0.0
+	if h != null:
+		result_name = AIPlayHarness.Result.keys()[h.result]
+		pass_attempt = h.offense.ball_target_role != &""
+		complete = pass_attempt and h.result not in [AIPlayHarness.Result.INCOMPLETE,
+			AIPlayHarness.Result.INTERCEPTED, AIPlayHarness.Result.THROW_AWAY]
+		sack = not pass_attempt and h.offense.qb != null and h.offense.ball_carrier_role == h.offense.qb.role \
+			and h.result in [AIPlayHarness.Result.TACKLED, AIPlayHarness.Result.SAFETY] and h.yards_gained < 0.0
+		if not spotted[1]:
+			yards = float(spotted[0]) - spot
+	var success: bool = not spotted[1] and (result_name == "TOUCHDOWN"
+		or (not is_try and (yards >= config.success_yards or float(spotted[0]) >= line_to_gain)))
+	result.add_play({
+		"game": game_index,
+		"seed": play_seed,
+		"is_try": is_try,
+		"down": down,
+		"spot": snappedf(spot, 0.01),
+		"offense_play": off_play.display_name,
+		"defense_play": def_play.display_name,
+		"pass_play": off_play.category != Play.Category.RUN,
+		"result": result_name,
+		"outcome": MatchStateMachine.Outcome.keys()[_last_outcome] if _last_outcome >= 0 else "NONE",
+		"yards": snappedf(yards, 0.01),
+		"pass_attempt": pass_attempt,
+		"complete": complete,
+		"sack": sack,
+		"success": success,
+	})
+
+
+func _build_match(first_offense: int) -> void:
+	_bus = EventsScript.new()
+	_bus.match_play_resolved.connect(func(outcome: int, _was_try: bool) -> void: _last_outcome = outcome)
+	_clock = MatchClock.new()
+	_clock.events = _bus
+	_clock.rules = config.rules
+	_clock.auto_advance = false
+	_rules = MatchRules.new()
+	_rules.events = _bus
+	_rules.rules = config.rules
+	_rules.arena = config.arena
+	_rules.first_offense = first_offense
+	_msm = MatchStateMachine.new()
+	_msm.events = _bus
+	_msm.clock = _clock
+	add_child(_clock)
+	add_child(_rules)
+	add_child(_msm)
+
+
+func _free_match() -> void:
+	for n: Node in [_msm, _rules, _clock]:
+		remove_child(n)
+		n.free()
+	_bus.free()
+	_msm = null
+	_rules = null
+	_clock = null
+	_bus = null
