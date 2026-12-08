@@ -61,6 +61,22 @@ extends Resource
 ## The QB slows to a stop this close (share of handoff_distance_yd) to the carrier.
 @export var handoff_approach_factor: float = 0.0
 
+@export_group("Carrier moves (issue #179)")
+## Chance (0 to 1) an AI carrier uses a juke, spin or truck at each decision
+## while a defender is inside carrier_move_trigger_yd. DifficultyRamp sets it
+## from the level's move usage; 0 means the AI carrier never uses moves.
+@export_range(0.0, 1.0) var carrier_move_chance: float = 0.0
+## Smart usage: pick the move that best counters the defender's likely tackle.
+@export var carrier_move_smart: bool = false
+## A defender this close (yards) makes the carrier think about a move. Guess.
+@export var carrier_move_trigger_yd: float = 0.0
+## Seconds between move decisions. Guess.
+@export var carrier_move_interval_s: float = 0.0
+## Relative odds of juke, spin and truck when the move is not Smart. Guess.
+@export var carrier_move_juke_weight: float = 0.0
+@export var carrier_move_spin_weight: float = 0.0
+@export var carrier_move_truck_weight: float = 0.0
+
 @export_group("Default ratings")
 ## Ratings (0 to 100) for players with none of their own until player data (#8)
 ## arrives. setup() can override them per role.
@@ -106,6 +122,17 @@ func validate() -> PackedStringArray:
 		errors.append("carrier potential field parameters must be valid")
 	if carrier_wall_margin_yd <= 0.0 or carrier_wall_repulsion < 0.0:
 		errors.append("carrier wall margin and repulsion must be valid")
+	if carrier_move_chance < 0.0 or carrier_move_chance > 1.0:
+		errors.append("carrier_move_chance must be between 0 and 1")
+	if carrier_move_trigger_yd < 0.0 or carrier_move_interval_s < 0.0:
+		errors.append("carrier move trigger and interval cannot be negative")
+	if carrier_move_chance > 0.0 and (carrier_move_trigger_yd <= 0.0 or carrier_move_interval_s <= 0.0):
+		errors.append("carrier moves need a trigger distance and an interval")
+	if carrier_move_juke_weight < 0.0 or carrier_move_spin_weight < 0.0 or carrier_move_truck_weight < 0.0:
+		errors.append("carrier move weights cannot be negative")
+	if carrier_move_chance > 0.0 and not carrier_move_smart \
+			and carrier_move_juke_weight + carrier_move_spin_weight + carrier_move_truck_weight <= 0.0:
+		errors.append("carrier move weights need one above 0")
 	if handoff_distance_yd <= 0.0:
 		errors.append("handoff distance must be positive")
 	return errors

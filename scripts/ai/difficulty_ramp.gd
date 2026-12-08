@@ -5,7 +5,10 @@
 # blend(levels, d) copies the base tunings and sets each GDD knob by straight
 # lines between the two levels around d (by their ramp_d), so d = a level's
 # ramp_d gives exactly that level. tendency_window is rounded; audible_enabled
-# comes from the nearer level.
+# comes from the nearer level. The #179 extras blend the same way: the rating
+# bonus is rounded, the move chance is a straight line between the two levels'
+# usage chances, and move usage Smart and the comeback assist come from the
+# nearer level.
 class_name DifficultyRamp
 extends RefCounted
 
@@ -15,6 +18,14 @@ class Tunings:
 	var offense: OffenseAITuning
 	var defense: DefenseAITuning
 	var coach: CoachAITuning
+	## Rating points added to the AI team's players (DifficultyProfile).
+	var opponent_rating_bonus := 0
+	## The level's comeback assist (DifficultyProfile.ComebackAssist) and its
+	## nudge sizes, for ComebackAssist.nudge().
+	var comeback_assist := DifficultyProfile.ComebackAssist.OFF
+	var comeback_strong_nudge := 0
+	var comeback_light_nudge := 0
+	var comeback_trigger_points := 0
 
 
 ## d for game g of a season of G games (GDD 09):
@@ -65,4 +76,11 @@ static func blend(levels: DifficultyLevels, d: float) -> Tunings:
 	out.offense.qb_read_accuracy = lerpf(lo.qb_read_accuracy, hi.qb_read_accuracy, t)
 	out.coach.tendency_window = roundi(lerpf(float(lo.tendency_window), float(hi.tendency_window), t))
 	out.coach.audible_enabled = near.audible_enabled
+	out.opponent_rating_bonus = roundi(lerpf(float(lo.opponent_rating_bonus), float(hi.opponent_rating_bonus), t))
+	out.offense.carrier_move_chance = lerpf(levels.move_chance(lo.move_usage), levels.move_chance(hi.move_usage), t)
+	out.offense.carrier_move_smart = near.move_usage == DifficultyProfile.MoveUsage.SMART
+	out.comeback_assist = near.comeback_assist
+	out.comeback_strong_nudge = levels.comeback_strong_nudge
+	out.comeback_light_nudge = levels.comeback_light_nudge
+	out.comeback_trigger_points = levels.comeback_trigger_points
 	return out

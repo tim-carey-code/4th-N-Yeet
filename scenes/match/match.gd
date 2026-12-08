@@ -130,6 +130,13 @@ var coaches: Array[CoachAI] = []
 var team_ai: Array[DifficultyRamp.Tunings] = []
 ## Each team's bodies, in formation slot order.
 var rosters: Array = []
+## Who the bodies are, by team (issue #179). Set before the scene is added.
+## Starters, in slot order, give each body its ratings. Empty: bodies keep
+## their default ratings, so the difficulty rating bonus and the comeback
+## assist have nothing to change.
+var team_rosters: Array[TeamRoster] = []
+## Comeback assist rating points on the human team now.
+var _comeback_nudge := 0
 ## The plays called for the play now running.
 var offense_play: Play
 var defense_play: Play
@@ -191,6 +198,34 @@ func _tunings_for(team: int) -> DifficultyRamp.Tunings:
 		base.coach = setup.coach_ai
 		return base
 	return DifficultyRamp.for_id(setup.difficulty_levels, _difficulty_id())
+
+
+## Gives a team's bodies their players' ratings, every one shifted by `points`.
+func _apply_ratings(team: int, points: int) -> void:
+	if team >= team_rosters.size() or team_rosters[team] == null or team >= rosters.size():
+		return
+	var bodies: Array = rosters[team]
+	var players := team_rosters[team].starters(bodies.size())
+	for i in mini(bodies.size(), players.size()):
+		(bodies[i] as PlayerController).set_player_data(RatingAdjust.shifted(players[i], points))
+
+
+## Comeback assist (#179): before each play the trailing human team gets the
+## level's rating nudge. The player's gameplay/comeback_assist option beats the
+## level's own setting.
+func _update_comeback() -> void:
+	if human_team < 0 or setup.difficulty_levels == null or rules == null:
+		return
+	var level := DifficultyRamp.for_id(setup.difficulty_levels, _difficulty_id())
+	var option := ComebackNudge.FROM_LEVEL
+	var settings := get_node_or_null(^"/root/GameSettings") if auto_run else null
+	if settings != null and settings.has_setting(&"gameplay", &"comeback_assist"):
+		option = StringName(settings.get_value(&"gameplay", &"comeback_assist"))
+	var setting := ComebackNudge.resolve(option, level.comeback_assist)
+	var nudge := ComebackNudge.nudge(setting, rules.get_score(human_team) - rules.get_score(1 - human_team), level)
+	if nudge != _comeback_nudge:
+		_comeback_nudge = nudge
+		_apply_ratings(human_team, nudge)
 
 
 ## The difficulty export if set, else the player's option when auto_run, else
@@ -546,6 +581,8 @@ func _build() -> void:
 		defense_drivers.append(dd)
 		team_ai.append(_tunings_for(team))
 		coaches.append(CoachAI.new(team_ai[team].coach))
+		# The CPU team's difficulty rating bonus; never the human's (#179).
+		_apply_ratings(team, team_ai[team].opponent_rating_bonus if team != human_team else 0)
 
 	yeet_meter.bind_rosters(rosters)
 	stats_feed = MatchStatsFeed.new()
@@ -673,6 +710,7 @@ func _on_phase_changed(phase: int, _previous: int, is_try: bool) -> void:
 	match phase:
 		Phase.PLAY_CALL:
 			_calls_pending = true
+			_update_comeback()
 			human_flipped = false
 			human_audibled = false
 		Phase.LIVE:
@@ -842,6 +880,7 @@ func _setup_drivers() -> void:
 	var seed_now := seed_value * 1000 + plays_run
 	od.setup(offense_play, setup.arena, team_ai[offense_team].offense, ball, _off_bodies, offense_team,
 			los_field_yd, dir, 0.0, seed_now)
+	od.defense_tuning = team_ai[defense_team].defense
 	dd.setup(defense_play, setup.arena, team_ai[defense_team].defense, ball, _def_bodies, _off_bodies,
 			offense_play, defense_team, los_field_yd, dir, tackle, 0.0, seed_now + 1, od)
 
