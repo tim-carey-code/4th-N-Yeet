@@ -19,6 +19,8 @@ var switch_margin_m := 0.0
 ## The body the human plays now, or null.
 var current: PlayerController = null
 
+var _ball: Ball = null
+
 
 func _init(p_team := 0, p_switch_margin_m := 0.0) -> void:
 	team = p_team
@@ -35,6 +37,7 @@ func choose(ball: Ball, roster: Array, manual_switch := false) -> PlayerControll
 	if bodies.is_empty() or ball == null or not is_instance_valid(ball):
 		current = null
 		return null
+	_ball = ball
 	var holder := _holder_in(ball, bodies)
 	if holder != null:
 		current = holder
@@ -62,6 +65,9 @@ func apply(chosen: PlayerController, roster: Array) -> void:
 	for b: PlayerController in roster:
 		if is_instance_valid(b):
 			b.human_controlled = b == chosen
+			# Carrier moves (issue #118) need to know who holds the ball.
+			if _ball != null and is_instance_valid(_ball):
+				b.ball = _ball
 
 
 func _holder_in(ball: Ball, bodies: Array[PlayerController]) -> PlayerController:

@@ -22,6 +22,15 @@
 # Field.surface_of() / Field.allows_wall_moves(). Jump away from a wall does
 # nothing yet (no standing jump or hurdle).
 #
+# Carrier moves (issue #118, docs/gdd/05): while this body holds the ball
+# (ball.holder, the Ball set on `ball`), juke_left / juke_right, spin and dive
+# act once per press. The math is in CarrierMoves, values in
+# data/players/carrier_move_tuning.tres. Tackle reads `carrier_moves` to let a
+# juke or spin beat a tackle attempt and to free a pinned carrier. A dive ends
+# the play when the carrier lands. Spin and dive share buttons with the pass
+# buttons, so they do nothing while the human can still throw. An AI player
+# sets juke_command, spin_command, dive_command.
+#
 # Wall catch (issue #32, docs/gdd/05): with a pass of its own team in the air
 # (incoming_ball) and a wall-move wall within wall_catch_range_m, the player
 # plants and leaps, and its BallCatcher child reaches wall_catch_reach_bonus_m
@@ -48,6 +57,17 @@ signal wall_jumped
 signal wall_catch_started(wall_normal: Vector3)
 ## Landed after a wall catch leap (caught or not).
 signal wall_catch_landed
+## A juke started to this side (-1 left, +1 right).
+signal juked(side: int)
+## A spin started.
+signal spun
+## A dive started.
+signal dove
+## The carrier landed from a dive; the play is over.
+signal dive_landed
+## A carrier move button was pressed but the move did not start; reason is a
+## CarrierMoves.Check, or NOT_CARRYING (-1).
+signal carrier_move_refused(reason: int)
 ## Bounced off a chain-link fence, hitting it at this speed in m/s (for the
 ## rattle sound and camera shake later).
 signal fence_bounced(impact_mps: float)
@@ -55,6 +75,9 @@ signal fence_bounced(impact_mps: float)
 const EventsBus := preload("res://scripts/autoload/events.gd")
 const DEFAULT_TUNING := preload("res://data/players/movement_tuning.tres")
 const DEFAULT_WALL_TUNING := preload("res://data/players/wall_move_tuning.tres")
+const DEFAULT_CARRIER_TUNING := preload("res://data/players/carrier_move_tuning.tres")
+## carrier_move_refused reason: this body does not hold the ball.
+const NOT_CARRYING := -1
 ## A wall seen during a wall run counts as the same wall when its normal is at
 ## least this close (dot product) to the one the run started on. Geometry
 ## tolerance, not tuning.
@@ -67,6 +90,7 @@ const FACING_MIN_MPS := 0.5
 
 @export var tuning: MovementTuning = DEFAULT_TUNING
 @export var wall_tuning: WallMoveTuning = DEFAULT_WALL_TUNING
+@export var carrier_tuning: CarrierMoveTuning = DEFAULT_CARRIER_TUNING
 ## True: read the input actions. False: follow move_command/turbo_command (AI).
 @export var human_controlled := true
 ## Put in front of every action name (couch co-op, see the header).
@@ -86,17 +110,33 @@ var wall_catch_command := false
 ## The ball, while a pass may be coming: wall catches only happen while it is
 ## in flight for this player's team. Set by the match; null means none.
 var incoming_ball: Ball = null
+## AI or script juke: -1 left, +1 right, 0 none (held; a press acts once).
+var juke_command := 0
+## AI or script spin button (held; a press acts once).
+var spin_command := false
+## AI or script dive button (held; a press acts once).
+var dive_command := false
+## The ball, so the body knows when it is the carrier. Set by the match (the
+## human body is set by HumanControl.apply()). Null: no carrier moves.
+var ball: Ball = null
+## False lets the moves work without a ball (demos, tests).
+var carrier_moves_need_ball := true
 ## The bus to listen on. Null means the Events autoload; tests pass their own.
 var events: EventsBus = null
 
 var movement: PlayerMovement
 var wall_moves: WallMoves
+var carrier_moves: CarrierMoves
 ## What the last Jump press near a wall found (WallMoves.Check), for debugging
 ## and tests. NOT_A_WALL when no wall was in reach.
 var last_wall_check := WallMoves.Check.NOT_A_WALL
 var _warned_missing_actions := false
 var _jump_was_held := false
 var _wall_catch_was_held := false
+var _juke_was_held := 0
+var _spin_was_held := false
+var _dive_was_held := false
+var _live := false
 var _body_radius := 0.0
 var _catcher: BallCatcher = null
 var _chest_height := 0.0
@@ -113,6 +153,12 @@ func _ready() -> void:
 		for e in wall_tuning.validate():
 			push_error("PlayerController: invalid wall move tuning: %s" % e)
 	wall_moves = WallMoves.new(wall_tuning, tuning.gravity_mps2 if tuning != null else 0.0)
+	if carrier_tuning == null:
+		push_error("PlayerController: no carrier move tuning")
+	else:
+		for e in carrier_tuning.validate():
+			push_error("PlayerController: invalid carrier move tuning: %s" % e)
+	carrier_moves = CarrierMoves.new(carrier_tuning)
 	_read_body_size()
 	_bus().match_phase_changed.connect(_on_match_phase_changed)
 
@@ -143,7 +189,7 @@ func physics_step(delta: float) -> void:
 		WallMoves.State.AIRBORNE, WallMoves.State.WALL_CATCH:
 			velocity = wall_moves.air_step(velocity, delta)
 		_:
-			var flat := movement.step(dir, held, delta)
+			var flat := _carrier_step(movement.step(dir, held, delta), delta)
 			var fall := velocity.y
 			if is_on_floor():
 				fall = 0.0
@@ -166,10 +212,15 @@ func physics_step(delta: float) -> void:
 		else:
 			wall_moves.land()
 	if wall_moves.state == WallMoves.State.NONE:
-		movement.sync_velocity(velocity)
+		movement.sync_velocity(velocity - carrier_moves.last_extra)
+	if carrier_moves.consume_dive_landing():
+		dive_landed.emit()
+		if _live:
+			_bus().match_play_ended.emit()
 	var flat_now := Vector3(velocity.x, 0.0, velocity.z)
 	if flat_now.length() >= FACING_MIN_MPS:
 		rotation.y = atan2(flat_now.x, flat_now.z)
+	rotation.y += carrier_moves.spin_angle()
 	if movement.turbo != before:
 		turbo_changed.emit(movement.turbo)
 
@@ -310,8 +361,80 @@ func _bus() -> EventsBus:
 
 
 func _on_match_phase_changed(phase: int, _previous: int, _is_try: bool) -> void:
+	_live = phase == MatchStateMachine.Phase.LIVE
+	if not _live:
+		carrier_moves.reset()
 	if phase == MatchStateMachine.Phase.PLAY_CALL:
 		refill_turbo()
+
+
+## True while this body holds the ball (or moves work without one).
+func is_carrier() -> bool:
+	if not carrier_moves_need_ball:
+		return true
+	if ball == null or not is_instance_valid(ball) or ball.state != Ball.State.HELD \
+			or ball.holder == null or not is_instance_valid(ball.holder):
+		return false
+	return ball.holder == self or ball.holder.get_parent() == self
+
+
+## Presses for this step (human buttons or AI commands), then starts a move.
+## Takes the plain run velocity and returns the velocity to move at.
+func _carrier_step(run: Vector3, delta: float) -> Vector3:
+	var juke := read_juke_input() if human_controlled else juke_command
+	var spin := read_action_held(&"spin") if human_controlled else spin_command
+	var dive := read_action_held(&"dive") if human_controlled else dive_command
+	var juke_pressed := juke != 0 and juke != _juke_was_held
+	var spin_pressed := spin and not _spin_was_held
+	var dive_pressed := dive and not _dive_was_held
+	_juke_was_held = juke
+	_spin_was_held = spin
+	_dive_was_held = dive
+	if human_controlled and ball != null and is_instance_valid(ball) and ball.accepts_pass_input():
+		# The pass buttons share spin and dive: only the juke stick is free.
+		spin_pressed = false
+		dive_pressed = false
+	var speed := run.length()
+	if juke_pressed or spin_pressed or dive_pressed:
+		if not is_carrier():
+			carrier_move_refused.emit(NOT_CARRYING)
+		elif dive_pressed:
+			var check := carrier_moves.check_dive(speed)
+			if check == CarrierMoves.Check.OK:
+				carrier_moves.start_dive(run)
+				dove.emit()
+			else:
+				carrier_move_refused.emit(check)
+		elif spin_pressed:
+			var check := carrier_moves.check_spin(speed)
+			if check == CarrierMoves.Check.OK:
+				run = carrier_moves.start_spin(run)
+				movement.velocity = run
+				spun.emit()
+			else:
+				carrier_move_refused.emit(check)
+		else:
+			var check := carrier_moves.check_juke(speed)
+			if check == CarrierMoves.Check.OK:
+				run = carrier_moves.start_juke(juke, run)
+				movement.velocity = run
+				juked.emit(juke)
+			else:
+				carrier_move_refused.emit(check)
+	return carrier_moves.step(run, delta)
+
+
+func read_juke_input() -> int:
+	var left := read_action_held(&"juke_left")
+	var right := read_action_held(&"juke_right")
+	if left == right:
+		return 0
+	return -1 if left else 1
+
+
+func read_action_held(action_name: StringName) -> bool:
+	var action := StringName(action_prefix + action_name)
+	return InputMap.has_action(action) and Input.is_action_pressed(action)
 
 
 func _land_wall_catch() -> void:
