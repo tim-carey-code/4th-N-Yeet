@@ -29,8 +29,13 @@
 # the clock (still at 0) reports the end again. With no clock set, the machine
 # never ends a period.
 #
+# Game length modes (issue #123): when a MatchRules is set, it also has a say in
+# how the game ends. "First to X" and the mercy rule end it at a whistle (GAME_END
+# in place of the period end); a tie when regulation ends goes to QUARTER_END and
+# then to overtime, which the rules run with the clock untimed. A touchdown that
+# reaches the "First to X" target ends the game at once, without its try.
+#
 # Downs, lines, possession and scoring are MatchRules (scripts/match/rules.gd).
-# Not here yet: overtime and "First to X" (out of scope of issue #30).
 class_name MatchStateMachine
 extends Node
 
@@ -48,6 +53,9 @@ var events: EventsBus = null
 ## The clock that decides when a period ends. Null means no period ever ends.
 ## Set it before the match starts.
 var clock: MatchClock = null
+## The rules that decide the game length modes. Null means a timed game with no
+## overtime, mercy rule or "First to X". Set it before the match starts.
+var rules: MatchRules = null
 
 var _phase: Phase = Phase.NONE
 var _is_try := false
@@ -160,6 +168,9 @@ func _request(request: StringName, from_phase: Phase, action: Callable) -> bool:
 
 func _do_start() -> void:
 	_is_try = false
+	# Rules state from an earlier match must not leak: only the mode counts here.
+	if clock != null and rules != null:
+		clock.untimed = rules.game_length == RulesConfig.GameLength.FIRST_TO
 	_change_phase(Phase.PLAY_CALL)
 
 
@@ -173,6 +184,15 @@ func _do_resolve(outcome: int) -> void:
 	_is_try = outcome == Outcome.TOUCHDOWN and not was_try
 	if _is_try:
 		period_end = MatchClock.PeriodEnd.NONE
+	if rules != null:
+		var quarter := clock.get_quarter() if clock != null else 0
+		if rules.is_game_over():
+			# "First to X" reached: no try, the game is over.
+			_is_try = false
+			period_end = MatchClock.PeriodEnd.GAME
+		else:
+			period_end = rules.decide_period_end(period_end, quarter, _is_try) as MatchClock.PeriodEnd
+		_sync_clock_mode()
 	_bus().match_play_resolved.emit(outcome, was_try)
 	match period_end:
 		MatchClock.PeriodEnd.QUARTER:
@@ -183,6 +203,13 @@ func _do_resolve(outcome: int) -> void:
 			_change_phase(Phase.GAME_END)
 		_:
 			_change_phase(Phase.PLAY_CALL)
+
+
+## The clock has no game clock in "First to X" and in overtime. Set both ways,
+## so a clock reused for a second match starts timed again.
+func _sync_clock_mode() -> void:
+	if clock != null and rules != null:
+		clock.untimed = rules.is_untimed()
 
 
 func _change_phase(phase: Phase) -> void:

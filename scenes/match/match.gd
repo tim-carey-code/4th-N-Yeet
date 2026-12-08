@@ -262,6 +262,9 @@ func _build() -> void:
 	rules.rules = setup.rules
 	rules.arena = setup.arena
 	add_child(rules)
+	state_machine.rules = rules
+	if auto_run:
+		rules.apply_settings(get_node_or_null(^"/root/GameSettings"))
 	# A caught forward pass counts toward a pass try.
 	ball.caught.connect(func(_catcher: BallCatcher) -> void: rules.report_forward_pass_completed())
 
