@@ -22,6 +22,8 @@ enum Shape { CIRCLE, SQUARE, TRIANGLE, DIAMOND, HEXAGON }
 ## The play clock turns this color at play_clock_warning_sec or less.
 @export var warning_color: Color = Color(1.0, 0.82, 0.1)
 @export var play_clock_warning_sec: float = 5.0
+## Gap between scoreboard items, in pixels at 720 p height.
+@export var label_gap_px: int = 22
 ## Gap between the HUD and the screen edge, as a share of the screen height.
 @export_range(0.0, 0.2) var margin_frac: float = 0.025
 

@@ -132,14 +132,21 @@ func _on_timeout_used(team: int, timeouts_left: int) -> void:
 
 
 func _build() -> void:
+	# Two centered rows so the board stays narrow on a 16:10 Steam Deck screen:
+	# score and clocks on top, the down and the spot under them.
 	_board = _panel(&"Board")
-	var row := HBoxContainer.new()
-	row.name = &"Row"
-	_board.add_child(row)
-	for label_name: StringName in [&"home_name", &"home_score", &"away_name", &"away_score",
-			&"quarter", &"game_clock", &"play_clock_title", &"play_clock",
-			&"down_distance", &"ball_on", &"timeouts"]:
-		row.add_child(_label(label_name))
+	var rows := VBoxContainer.new()
+	rows.name = &"Rows"
+	_board.add_child(rows)
+	for row_labels: Array in [
+			[&"home_name", &"home_score", &"away_name", &"away_score", &"quarter", &"game_clock",
+				&"play_clock_title", &"play_clock"],
+			[&"down_distance", &"ball_on", &"timeouts"]]:
+		var row := HBoxContainer.new()
+		row.alignment = BoxContainer.ALIGNMENT_CENTER
+		rows.add_child(row)
+		for label_name: StringName in row_labels:
+			row.add_child(_label(label_name))
 	_bug = _panel(&"Bug")
 	_bug.add_child(_label(&"bug"))
 
@@ -152,7 +159,8 @@ func _apply_sizes() -> void:
 		var size := tuning.score_bug_font_size if label_name == &"bug" else tuning.scoreboard_font_size
 		_labels[label_name].add_theme_font_size_override(&"font_size", maxi(1, roundi(size * scale)))
 		_labels[label_name].add_theme_constant_override(&"outline_size", roundi(tuning.text_outline_px * scale))
-	(_board.get_node(^"Row") as HBoxContainer).add_theme_constant_override(&"separation", roundi(22 * scale))
+	for row in _board.get_node(^"Rows").get_children():
+		(row as HBoxContainer).add_theme_constant_override(&"separation", roundi(tuning.label_gap_px * scale))
 	# Board: top center. Bug: top left.
 	_board.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP, Control.PRESET_MODE_MINSIZE)
 	_board.offset_top = margin
