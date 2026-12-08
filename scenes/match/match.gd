@@ -82,6 +82,7 @@ var camera: MatchCamera
 var hud: Hud
 var picker: PlayPicker
 var human_control: HumanControl
+var human_tackle := HumanTackle.new()
 var offense_drivers: Array[AIOffenseDriver] = []
 var defense_drivers: Array[AIDefenseDriver] = []
 var coaches: Array[CoachAI] = []
@@ -322,6 +323,7 @@ func _on_phase_changed(phase: int, _previous: int, is_try: bool) -> void:
 
 func _tick(delta: float) -> void:
 	_phase_time += delta
+	human_tackle.advance(delta)
 	_update_human_control()
 	match _phase:
 		Phase.PLAY_CALL:
@@ -427,7 +429,25 @@ func _update_human_control() -> void:
 		human_control.apply(null, roster)
 		return
 	var switch := InputMap.has_action(&"switch_defender") and Input.is_action_just_pressed(&"switch_defender")
-	human_control.apply(human_control.choose(ball, roster, switch), roster)
+	var chosen := human_control.choose(ball, roster, switch)
+	human_control.apply(chosen, roster)
+	_human_tackles(chosen)
+
+
+## The human's tackle and dive tackle buttons, with turbo for a big hit.
+func _human_tackles(chosen: PlayerController) -> void:
+	if chosen == null or ball.state != Ball.State.HELD or ball.holder == null or not is_instance_valid(ball.holder):
+		return
+	if ball.holding_team() == human_team:
+		return
+	var tackle_pressed := InputMap.has_action(&"tackle") and Input.is_action_just_pressed(&"tackle")
+	var dive_pressed := InputMap.has_action(&"dive_tackle") and Input.is_action_just_pressed(&"dive_tackle")
+	if not tackle_pressed and not dive_pressed:
+		return
+	var carrier := ball.holder as PlayerController
+	if carrier == null:
+		carrier = ball.holder.get_parent() as PlayerController
+	human_tackle.attempt(chosen, carrier, tackle, setup.defense_ai, dive_pressed, chosen.read_turbo_input())
 
 
 ## Puts a team's bodies on the play's formation spots and returns them by role.
