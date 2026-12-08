@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="FranchiseQuickSim" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/franchise/franchise_quick_sim.gd" id="1_qs"]
+
+[resource]
+; Issue #195. Every value is a guess for the game designer (GDD 09 is silent):
+; 8 drives a side, 7 points a score (touchdown + 1-point try), 35% a drive,
+; +/-2% per rating point of strength difference, clamped to 10..75%.
+script = ExtResource("1_qs")
+drives = 8
+points_per_score = 7
+score_chance_base = 0.35
+chance_per_rating = 0.02
+score_chance_min = 0.1
+score_chance_max = 0.75

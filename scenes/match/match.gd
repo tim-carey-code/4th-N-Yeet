@@ -87,6 +87,11 @@ const Phase := MatchStateMachine.Phase
 ## player's gameplay/difficulty option when auto_run, else the default level.
 ## The human's team always plays the setup's own tunings.
 @export var difficulty: StringName = &""
+## Franchise Heat (issue #195, docs/gdd/09): when 0 or more, the CPU team plays
+## the difficulty blend at this d instead of a level. -1: use `difficulty`.
+@export var heat_d := -1.0
+## False hides Rematch on the end-of-game screen (a Franchise game is played once).
+@export var allow_rematch := true
 ## Audibles, flip and the pre-snap line of scrimmage clamp (#165).
 @export var pre_snap_tuning: PreSnapTuning = DEFAULT_PRE_SNAP
 
@@ -96,6 +101,9 @@ var events: EventsBus = null
 var quit_handler: Callable = Callable()
 ## Optional hook called instead of switching to the main menu scene (used by tests).
 var main_menu_handler: Callable = Callable()
+## Optional hook called at GAME_END with (score_0, score_1, stats: MatchStats),
+## before the end-of-game screen shows; kept across a restart (Franchise, #195).
+var finished_handler: Callable = Callable()
 
 var field: Field
 var ball: Ball
@@ -190,6 +198,8 @@ func _tunings_for(team: int) -> DifficultyRamp.Tunings:
 		base.defense = setup.defense_ai
 		base.coach = setup.coach_ai
 		return base
+	if heat_d >= 0.0:
+		return DifficultyRamp.blend(setup.difficulty_levels, heat_d)
 	return DifficultyRamp.for_id(setup.difficulty_levels, _difficulty_id())
 
 
@@ -374,6 +384,9 @@ func rematch() -> Match:
 	next.human_team = human_team
 	next.human_slot = human_slot
 	next.difficulty = difficulty
+	next.heat_d = heat_d
+	next.allow_rematch = allow_rematch
+	next.finished_handler = finished_handler
 	next.quarter_length_override_sec = quarter_length_override_sec
 	next.seed_value = seed_value + 1
 	next.with_hud = with_hud
@@ -610,6 +623,7 @@ func _build() -> void:
 		end_screen = END_SCREEN_SCENE.instantiate() as EndOfGameScreen
 		end_layer.add_child(end_screen)
 		end_screen.rematch_requested.connect(rematch)
+		end_screen.set_rematch_allowed(allow_rematch)
 		end_screen.quit_requested.connect(return_to_main_menu)
 		var pause_layer := CanvasLayer.new()
 		pause_layer.name = "PauseLayer"
@@ -688,6 +702,8 @@ func _on_phase_changed(phase: int, _previous: int, is_try: bool) -> void:
 				d.deactivate()
 			if picker != null:
 				picker.close()
+			if finished_handler.is_valid():
+				finished_handler.call(rules.get_score(0), rules.get_score(1), stats_feed.stats)
 			if end_screen != null:
 				end_screen.show_result(rules.get_score(0), rules.get_score(1), "", "", stats_feed.stats)
 			finished.emit(rules.get_score(0), rules.get_score(1))

@@ -1,0 +1,244 @@
+# Tests for the Franchise screens (issue #195): the Main Menu entry, the slot
+# picker (new, continue, delete with confirm), a new run, the hub tabs, Heat on
+# the schedule, playing a game in the real match scene (Heat, no rematch,
+# result and autosave on GAME_END, coming back to the hub) and text sizes at
+# 1280x800 and 1280x720. Uses its own SaveService and save folder.
+extends GdUnitTestSuite
+
+const SaveServiceScript := preload("res://scripts/autoload/save_service.gd")
+const EventsScript := preload("res://scripts/autoload/events.gd")
+const MENU_SCENE := preload("res://scenes/menus/franchise_menu.tscn")
+const MAIN_MENU_SCENE := preload("res://scenes/menus/main_menu.tscn")
+const CONFIG_FILE := "user://test_franchise_menu_config.tres"
+const SAVE_DIR := "user://test_franchise_menu_saves"
+const Phase := MatchStateMachine.Phase
+
+var _service: Node
+var _bus: Node
+var _menu: FranchiseMenu
+
+
+func before_test() -> void:
+	var cfg := SaveConfig.new()
+	cfg.slot_count = 3
+	ResourceSaver.save(cfg, CONFIG_FILE)
+	_clear_dir()
+	_bus = EventsScript.new()
+	_service = SaveServiceScript.new()
+	_service.events = _bus
+	_service.config_path = CONFIG_FILE
+	_service.save_dir = SAVE_DIR
+	_service.load_config()
+	FranchiseMenu.resume_slot = -1
+
+
+func after_test() -> void:
+	if is_instance_valid(_menu):
+		_menu.free()
+	_service.free()
+	_bus.free()
+	_clear_dir()
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(CONFIG_FILE))
+	FranchiseMenu.resume_slot = -1
+	get_tree().paused = false
+
+
+func _clear_dir() -> void:
+	var dir := ProjectSettings.globalize_path(SAVE_DIR)
+	if DirAccess.dir_exists_absolute(dir):
+		for f in DirAccess.get_files_at(dir):
+			DirAccess.remove_absolute(dir.path_join(f))
+		DirAccess.remove_absolute(dir)
+
+
+func _open() -> FranchiseMenu:
+	_menu = MENU_SCENE.instantiate() as FranchiseMenu
+	_menu.save_service = _service
+	_menu.new_run_seed = 9
+	_menu.main_menu_handler = func() -> void: pass
+	add_child(_menu)
+	await get_tree().process_frame
+	return _menu
+
+
+func _press(path: String) -> void:
+	var btn := _menu.find_child(path, true, false) as Button
+	assert_object(btn).override_failure_message("no button %s" % path).is_not_null()
+	btn.pressed.emit()
+
+
+func _texts() -> String:
+	return " | ".join(_menu.visible_texts())
+
+
+func _start_run() -> void:
+	_press("New0")
+	_press("Start")
+	assert_int(_menu.view).is_equal(FranchiseMenu.View.HUB)
+
+
+func _finish_draft() -> void:
+	var guard := 0
+	while _menu.session.state.active_draft() != null and guard < 20:
+		guard += 1
+		var board := _menu.session.state.active_draft().unpicked()
+		_press("Pick%d" % board[0].id)
+
+
+func test_main_menu_has_a_franchise_entry() -> void:
+	var menu := auto_free(MAIN_MENU_SCENE.instantiate()) as MainMenu
+	var opened := [0]
+	menu.franchise_handler = func() -> void: opened[0] += 1
+	add_child(menu)
+	await get_tree().process_frame
+	assert_str(menu.get_franchise_button().text).is_equal("FRANCHISE")
+	menu.get_franchise_button().pressed.emit()
+	assert_int(opened[0]).is_equal(1)
+
+
+func test_slot_picker_lists_three_empty_slots_and_focuses_a_button() -> void:
+	await _open()
+	assert_int(_menu.view).is_equal(FranchiseMenu.View.SLOTS)
+	assert_int(_menu.get_content().get_child_count()).is_equal(3)
+	assert_str(_texts()).contains("Slot 1 · Empty")
+	assert_str(_texts()).contains("Slot 3 · Empty")
+	var focus := get_viewport().gui_get_focus_owner()
+	assert_object(focus).is_not_null()
+	assert_bool(_menu.is_ancestor_of(focus)).is_true()
+
+
+func test_new_run_starts_in_the_street_draft_and_is_saved() -> void:
+	await _open()
+	_press("New0")
+	assert_int(_menu.view).is_equal(FranchiseMenu.View.NEW_RUN)
+	_menu.step_new_team(1)
+	assert_str(_texts()).contains("Bandits")
+	_press("Start")
+	assert_int(_menu.view).is_equal(FranchiseMenu.View.HUB)
+	assert_int(_menu.tab).is_equal(FranchiseMenu.Tab.DRAFT)
+	assert_str(_texts()).contains("Street Draft")
+	assert_str(_menu.session.state.user_team).is_equal("bandits")
+	assert_bool(_service.slot_exists(0)).is_true()
+
+
+func test_continue_and_delete_with_confirm() -> void:
+	await _open()
+	_start_run()
+	_menu.open_slots()
+	assert_str(_texts()).contains("Wreckers · Season 1 · Preseason")
+	_press("Delete0")
+	assert_bool(_service.slot_exists(0)).is_true()
+	assert_str(_texts()).contains("CONFIRM DELETE")
+	_press("Delete0")
+	assert_bool(_service.slot_exists(0)).is_false()
+	assert_str(_texts()).contains("Slot 1 · Empty")
+
+
+func test_new_on_a_used_slot_asks_before_overwriting() -> void:
+	await _open()
+	_start_run()
+	_menu.open_slots()
+	_press("New0")
+	assert_int(_menu.view).is_equal(FranchiseMenu.View.SLOTS)
+	assert_str(_texts()).contains("OVERWRITE SAVE?")
+	_press("New0")
+	assert_int(_menu.view).is_equal(FranchiseMenu.View.NEW_RUN)
+
+
+func test_draft_then_schedule_shows_heat_and_opponent_bonus() -> void:
+	await _open()
+	_start_run()
+	_finish_draft()
+	assert_object(_menu.session.state.active_draft()).is_null()
+	_menu.show_tab(FranchiseMenu.Tab.SCHEDULE)
+	var texts := _texts()
+	assert_str(texts).contains("Preseason")
+	assert_str(texts).contains("Heat 30 (Pro)")
+	assert_str(texts).contains("Opponent +0 OVR")
+	assert_str(texts).contains("Week 7")
+	assert_object(_menu.find_child("Play", true, false)).is_not_null()
+	assert_object(_menu.find_child("SimMine", true, false)).is_not_null()
+
+
+func test_roster_tab_raises_a_rating_and_respecs() -> void:
+	await _open()
+	_start_run()
+	var s := _menu.session.state
+	s.progress.unspent_points = 2
+	s.progress.level = 3
+	_menu.show_tab(FranchiseMenu.Tab.ROSTER)
+	var before := s.roster[0].get_rating(&"speed")
+	_press("Raise_speed")
+	assert_int(s.roster[0].get_rating(&"speed")).is_equal(before + 1)
+	assert_int(s.progress.unspent_points).is_equal(1)
+	_press("Respec")
+	assert_int(s.roster[0].get_rating(&"speed")).is_equal(before)
+	assert_int(s.progress.unspent_points).is_equal(2)
+	assert_int(s.progress.level).is_equal(2)
+	# Autosaved: a fresh load sees the respec.
+	var loaded := FranchiseSession.new(_service)
+	loaded.load_run(0)
+	assert_int(loaded.state.progress.level).is_equal(2)
+
+
+func test_tabs_build_without_errors() -> void:
+	await _open()
+	_start_run()
+	for t in FranchiseMenu.Tab.values():
+		_menu.show_tab(t)
+		assert_int(_menu.get_content().get_child_count()).is_greater(0)
+	assert_int(_menu.get_tabs().get_child_count()).is_equal(FranchiseMenu.Tab.size())
+
+
+func test_playing_a_game_launches_the_match_and_records_the_result() -> void:
+	await _open()
+	_start_run()
+	_finish_draft()
+	var launched: Array[Match] = []
+	_menu.launch_handler = func(m: Match) -> void: launched.append(m)
+	var g := _menu.session.next_user_game()
+	var m := _menu.play_game(int(g["id"]))
+	assert_int(launched.size()).is_equal(1)
+	assert_bool(m.allow_rematch).is_false()
+	assert_float(m.heat_d).is_equal_approx(_menu.session.state.heat_d(g), 0.0001)
+	assert_int(m.human_team).is_equal(0 if g["home"] == "wreckers" else 1)
+	assert_int(FranchiseMenu.resume_slot).is_equal(0)
+	# Run it in the tree like the real launch would, with a test bus.
+	m.events = auto_free(EventsScript.new())
+	m.auto_start = false
+	m.quarter_length_override_sec = 60.0
+	add_child(m)
+	auto_free(m)
+	await get_tree().process_frame
+	assert_bool(m.end_screen.get_rematch_button().visible).is_false()
+	m.start()
+	m.rules.get_score(0)
+	m.events.match_phase_changed.emit(Phase.GAME_END, Phase.WHISTLE, false)
+	var played := _menu.session.state.game(int(g["id"]))
+	assert_bool(played["played"]).is_true()
+	assert_bool(played.has("box")).is_true()
+	assert_bool(m.end_screen.get_quit_button().has_focus()).is_true()
+	var loaded := FranchiseSession.new(_service)
+	loaded.load_run(0)
+	assert_bool(loaded.state.game(int(g["id"]))["played"]).is_true()
+
+
+func test_resume_slot_opens_the_hub() -> void:
+	await _open()
+	_start_run()
+	_menu.free()
+	FranchiseMenu.resume_slot = 0
+	await _open()
+	assert_int(_menu.view).is_equal(FranchiseMenu.View.HUB)
+	assert_int(FranchiseMenu.resume_slot).is_equal(-1)
+
+
+func test_text_stays_readable_at_deck_and_720p() -> void:
+	await _open()
+	_start_run()
+	for size in [Vector2i(1280, 800), Vector2i(1280, 720)]:
+		get_tree().root.size = size
+		await get_tree().process_frame
+		_menu.show_tab(FranchiseMenu.Tab.SCHEDULE)
+		assert_int(_menu.theme.default_font_size).is_greater_equal(_menu.tuning.min_font_px)
+		assert_int(_menu.theme.default_font_size).is_greater_equal(9)

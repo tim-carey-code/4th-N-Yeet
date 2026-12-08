@@ -1,0 +1,111 @@
+keys,en
+FR_MENU_ENTRY,FRANCHISE
+FR_TITLE,FRANCHISE
+FR_SLOT,Slot {n}
+FR_SLOT_EMPTY,Empty
+FR_SLOT_UNREADABLE,This save can't be read
+FR_SLOT_SUMMARY,{team} · Season {season} · {phase} · {record}
+FR_RECORD,{w}-{l}-{t}
+FR_CONTINUE,CONTINUE
+FR_NEW,NEW
+FR_DELETE,DELETE
+FR_CONFIRM_DELETE,CONFIRM DELETE
+FR_CONFIRM_OVERWRITE,OVERWRITE SAVE?
+FR_BACK,BACK
+FR_NEW_TITLE,NEW FRANCHISE
+FR_NEW_TEAM,Your team
+FR_NEW_DIFFICULTY,Difficulty
+FR_NEW_START,START FRANCHISE
+FR_PHASE_PRESEASON,Preseason
+FR_PHASE_REGULAR,Regular season
+FR_PHASE_PLAYOFFS,Playoffs
+FR_PHASE_OFFSEASON,Offseason
+FR_HUB_HEADER,{team} · Season {season} · {phase}
+FR_HUB_PROGRESS,Level {level} · XP {xp}/{next} · Attribute points {points} · Scout points {scout}
+FR_TAB_SCHEDULE,SCHEDULE
+FR_TAB_STANDINGS,STANDINGS
+FR_TAB_PLAYOFFS,PLAYOFFS
+FR_TAB_DRAFT,DRAFT
+FR_TAB_ROSTER,ROSTER
+FR_KIND_PRESEASON,Preseason
+FR_KIND_REGULAR,Week {week}
+FR_KIND_SEMIFINAL,Semifinal
+FR_KIND_CHAMPIONSHIP,Championship
+FR_VS,vs {team}
+FR_AT,at {team}
+FR_HEAT,Heat {heat} ({level})
+FR_OPP_BONUS,Opponent +{bonus} OVR
+FR_RESULT_WIN,W {us}-{them}
+FR_RESULT_LOSS,L {us}-{them}
+FR_RESULT_TIE,T {us}-{them}
+FR_UPCOMING,Upcoming
+FR_COL_TEAM,Team
+FR_COL_RECORD,W-L-T
+FR_COL_PF,PF
+FR_COL_PA,PA
+FR_PLAYOFFS_NONE,The playoffs start after the regular season. The top {n} teams qualify.
+FR_SEED,#{n} {team}
+FR_CHAMPION,Champion: {team}
+FR_GAME_PLAYED,{home} {hp} - {ap} {away}
+FR_GAME_UPCOMING,{home} vs {away}
+FR_ACT_PLAY,PLAY {game}
+FR_ACT_SIM_MINE,SIM MY GAME
+FR_ACT_SIM_OTHERS,SIM THE OTHER GAMES
+FR_ACT_ADVANCE_PRESEASON,START THE REGULAR SEASON
+FR_ACT_ADVANCE_REGULAR,START THE PLAYOFFS
+FR_ACT_ADVANCE_PLAYOFFS,GO TO THE OFFSEASON
+FR_ACT_ADVANCE_OFFSEASON,START NEXT SEASON
+FR_ACT_DRAFT,GO TO THE DRAFT
+FR_ACT_CUT,CUT A PLAYER TO PICK
+FR_ACT_MAIN_MENU,MAIN MENU
+FR_DRAFT_NONE,No draft is open.
+FR_DRAFT_STREET,Street Draft · pick {pick} of {total}
+FR_DRAFT_ROOKIE,Rookie Draft · pick {pick} of {total}
+FR_DRAFT_ON_CLOCK,You're on the clock. Roster {size}/{cap}.
+FR_DRAFT_NEED_CUT,"Your roster is full ({cap}). Cut a player on the Roster tab, then pick."
+FR_DRAFT_PROSPECT,{name} · {arch} · Age {age} · Ratings {lo}-{hi} · Potential {grade}
+FR_GRADE_UNKNOWN,?
+FR_SCOUT,SCOUT ({cost})
+FR_PICK,PICK
+FR_ARCH_0,Speedster
+FR_ARCH_1,Possession
+FR_ARCH_2,Bruiser
+FR_ARCH_3,Field General
+FR_ARCH_4,Scrambler
+FR_ARCH_5,Ballhawk
+FR_ARCH_6,Enforcer
+FR_ARCH_7,Wall Runner
+FR_ROSTER_PLAYER,#{jersey} {name} · Age {age} · Avg {avg}
+FR_BENCH,Bench
+FR_FINAL_SEASON,FINAL SEASON
+FR_RETIRED,Retired last offseason: {names}
+FR_PLAYER_DETAIL,{name} · Potential {potential} · Points spent {spent}
+FR_RATING_LINE,{rating} {value}
+FR_RAISE,+1 ({cost})
+FR_RESPEC,RESPEC (costs {levels} level)
+FR_CUT,CUT
+FR_RECRUIT_OFFER,Recruit offer: {name} of the {team} (Avg {avg}). Swap one of your bench players for him?
+FR_RECRUIT_SWAP,SWAP {out} FOR {name}
+FR_RECRUIT_DECLINE,DECLINE OFFER
+FR_MSG_SAVE_FAILED,Autosave failed (error {err}).
+FR_MSG_TIE_PLAYOFF,"A playoff game can't end tied, so it wasn't recorded. Play it again."
+FR_RATING_SPEED,Speed
+FR_RATING_ACCELERATION,Acceleration
+FR_RATING_AGILITY,Agility
+FR_RATING_STRENGTH,Strength
+FR_RATING_JUMPING,Jumping
+FR_RATING_STAMINA,Stamina
+FR_RATING_CATCHING,Catching
+FR_RATING_CARRYING,Carrying
+FR_RATING_THROW_POWER,Throw Power
+FR_RATING_THROW_ACCURACY,Throw Accuracy
+FR_RATING_ELUSIVENESS,Elusiveness
+FR_RATING_BREAK_TACKLE,Break Tackle
+FR_RATING_WALL_GAME,Wall Game
+FR_RATING_BLOCKING,Blocking
+FR_RATING_TACKLING,Tackling
+FR_RATING_HIT_POWER,Hit Power
+FR_RATING_COVERAGE,Coverage
+FR_RATING_PASS_RUSH,Pass Rush
+FR_RATING_AWARENESS,Awareness
+FR_RATING_STYLE,Style

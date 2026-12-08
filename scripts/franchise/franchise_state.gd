@@ -296,7 +296,7 @@ func to_dict() -> Dictionary:
 		players.append(p.to_dict())
 	var game_list: Array = []
 	for g in games:
-		game_list.append(g.duplicate())
+		game_list.append(g.duplicate(true))
 	return {
 		"team_ids": Array(team_ids),
 		"user_team": user_team,
@@ -336,10 +336,15 @@ static func from_dict(d: Dictionary, p_tuning: FranchiseTuning) -> FranchiseStat
 	s.phase = Phase.keys().find(phase_name) as Phase
 	for g in d["games"]:
 		var game_dict: Dictionary = g
-		s.games.append({"id": int(game_dict["id"]), "week": int(game_dict["week"]),
+		var loaded := {"id": int(game_dict["id"]), "week": int(game_dict["week"]),
 			"kind": str(game_dict["kind"]), "home": str(game_dict["home"]), "away": str(game_dict["away"]),
 			"played": bool(game_dict["played"]), "home_pts": int(game_dict["home_pts"]),
-			"away_pts": int(game_dict["away_pts"])})
+			"away_pts": int(game_dict["away_pts"])}
+		# Optional box score of a played user game (issue #195); older saves
+		# have none, so no version bump.
+		if game_dict.get("box") is Dictionary:
+			loaded["box"] = (game_dict["box"] as Dictionary).duplicate(true)
+		s.games.append(loaded)
 	for t in d.get("seeds", []):
 		s.seeds.append(str(t))
 	s.champion = str(d.get("champion", ""))

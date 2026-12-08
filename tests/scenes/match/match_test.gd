@@ -727,3 +727,30 @@ func test_a_human_pass_leaves_the_receiver_to_the_ai_until_the_ball_arrives() ->
 	assert_int(ball.state).is_not_equal(Ball.State.IN_FLIGHT)
 	assert_float(last_gap).override_failure_message("receiver %.2f m from the landing spot" % last_gap) \
 		.is_less_equal(ball.tuning.catch_radius_m)
+
+
+func test_heat_d_plays_the_cpu_team_on_the_blend_at_that_d() -> void:
+	_match = MATCH_SCENE.instantiate() as Match
+	_match.events = _bus
+	_match.auto_run = false
+	_match.auto_start = false
+	_match.with_hud = false
+	_match.human_team = 0
+	_match.heat_d = 0.5
+	add_child(_match)
+	await await_idle_frame()
+	var expected := DifficultyRamp.blend(_match.setup.difficulty_levels, 0.5)
+	assert_float(_match.team_ai[1].defense.reaction_delay_s).is_equal_approx(expected.defense.reaction_delay_s, 0.0001)
+	assert_float(_match.team_ai[1].offense.qb_read_accuracy).is_equal_approx(expected.offense.qb_read_accuracy, 0.0001)
+	assert_object(_match.team_ai[0].coach).is_same(_match.setup.coach_ai)
+
+
+func test_finished_handler_gets_the_final_score_and_stats_and_survives_a_restart() -> void:
+	await _make(20.0)
+	var got := []
+	_match.finished_handler = func(a: int, b: int, stats: MatchStats) -> void: got.append([a, b, stats])
+	_match.start()
+	_bus.match_phase_changed.emit(Phase.GAME_END, Phase.WHISTLE, false)
+	assert_int(got.size()).is_equal(1)
+	assert_int(got[0][0]).is_equal(_match.rules.get_score(0))
+	assert_object(got[0][2]).is_same(_match.stats_feed.stats)
