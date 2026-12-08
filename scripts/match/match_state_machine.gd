@@ -15,7 +15,10 @@
 #
 # A request made while a change is being announced (for example an AI that locks
 # its play the moment PLAY_CALL starts) waits until every listener has heard the
-# change, so listeners always hear phases in order.
+# change, so listeners always hear phases in order. Such a request method returns
+# true because it was only queued; it can still be rejected when it runs, so code
+# inside a listener should watch Events.match_transition_rejected, not the return
+# value.
 #
 # Not here yet: the game and play clocks, quarter/half/game end and overtime
 # (issue #30), downs, lines, possession and scoring (issue #22).
@@ -52,6 +55,9 @@ func _enter_tree() -> void:
 
 
 func _exit_tree() -> void:
+	# Requests queued during an announcement are dropped with the connections, so
+	# nothing runs against a machine that is no longer listening.
+	_pending.clear()
 	if _connected_bus == null:
 		return
 	_connected_bus.match_play_calls_locked.disconnect(lock_play_calls)
@@ -77,22 +83,26 @@ func start_match() -> bool:
 
 
 ## PLAY_CALL -> PRE_SNAP. Also runs on Events.match_play_calls_locked.
+## Returns false if rejected now; true if applied, or queued (see the top).
 func lock_play_calls() -> bool:
 	return _request(&"play_calls_locked", Phase.PLAY_CALL, _change_phase.bind(Phase.PRE_SNAP))
 
 
 ## PRE_SNAP -> LIVE. Also runs on Events.match_ball_snapped.
+## Returns false if rejected now; true if applied, or queued (see the top).
 func snap_ball() -> bool:
 	return _request(&"ball_snapped", Phase.PRE_SNAP, _change_phase.bind(Phase.LIVE))
 
 
 ## LIVE -> WHISTLE. Also runs on Events.match_play_ended.
+## Returns false if rejected now; true if applied, or queued (see the top).
 func end_play() -> bool:
 	return _request(&"play_ended", Phase.LIVE, _change_phase.bind(Phase.WHISTLE))
 
 
 ## WHISTLE -> PLAY_CALL with an Outcome. Also runs on
 ## Events.match_play_outcome_decided. An unknown outcome is rejected.
+## Returns false if rejected now; true if applied, or queued (see the top).
 func decide_outcome(outcome: int) -> bool:
 	if not Outcome.values().has(outcome):
 		if _announcing:

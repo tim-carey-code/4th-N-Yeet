@@ -303,3 +303,50 @@ func test_uses_the_events_autoload_by_default() -> void:
 	Events.match_phase_changed.disconnect(listener)
 	machine.free()
 	assert_array(heard).contains_exactly([Phase.PLAY_CALL, Phase.PRE_SNAP])
+
+
+func test_several_queued_requests_run_in_order() -> void:
+	_bus.match_phase_changed.connect(func(phase: int, _previous: int, _is_try: bool) -> void:
+		if phase == Phase.PLAY_CALL:
+			_bus.match_play_calls_locked.emit()
+			_bus.match_ball_snapped.emit())
+	_machine.start_match()
+	assert_int(_machine.get_phase()).is_equal(Phase.LIVE)
+	assert_array(_log).contains_exactly(["phase:NONE>PLAY_CALL", "phase:PLAY_CALL>PRE_SNAP", "phase:PRE_SNAP>LIVE"])
+
+
+func test_queued_request_returns_true_even_if_rejected_later() -> void:
+	var returned: Array[bool] = []
+	_bus.match_phase_changed.connect(func(phase: int, _previous: int, _is_try: bool) -> void:
+		if phase == Phase.PLAY_CALL:
+			returned.append(_machine.end_play()))
+	_machine.start_match()
+	assert_array(returned).contains_exactly([true])
+	assert_array(_log).contains_exactly(["phase:NONE>PLAY_CALL", "rejected:play_ended@PLAY_CALL"])
+
+
+func test_start_match_from_a_listener_is_rejected_after_the_change() -> void:
+	_bus.match_phase_changed.connect(func(phase: int, _previous: int, _is_try: bool) -> void:
+		if phase == Phase.PLAY_CALL:
+			_machine.start_match())
+	_machine.start_match()
+	assert_array(_log).contains_exactly(["phase:NONE>PLAY_CALL", "rejected:start_match@PLAY_CALL"])
+
+
+func test_rejection_listener_can_make_a_request() -> void:
+	_go_to(Phase.PLAY_CALL)
+	_bus.match_transition_rejected.connect(func(_request: StringName, _phase: int) -> void:
+		_bus.match_play_calls_locked.emit())
+	_machine.snap_ball()
+	assert_int(_machine.get_phase()).is_equal(Phase.PRE_SNAP)
+	assert_array(_log).contains_exactly(["rejected:ball_snapped@PLAY_CALL", "phase:PLAY_CALL>PRE_SNAP"])
+
+
+func test_leaving_the_tree_mid_announcement_drops_queued_requests() -> void:
+	_bus.match_phase_changed.connect(func(phase: int, _previous: int, _is_try: bool) -> void:
+		if phase == Phase.PLAY_CALL:
+			_bus.match_play_calls_locked.emit()
+			remove_child(_machine))
+	_machine.start_match()
+	assert_int(_machine.get_phase()).is_equal(Phase.PLAY_CALL)
+	assert_array(_log).contains_exactly(["phase:NONE>PLAY_CALL"])
