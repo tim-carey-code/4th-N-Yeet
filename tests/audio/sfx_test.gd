@@ -167,11 +167,28 @@ func test_match_sfx_ball_and_tackle_cues() -> void:
 	sfx.bind_tackle(tackle)
 	ball.thrown.emit(null, false)
 	ball.caught.emit(null)
+	# A wall catch fires wall_caught and caught together: one catch sound only.
+	ball.wall_caught.emit(null)
+	ball.caught.emit(null)
 	tackle.carrier_down.emit(null, Tackle.Outcome.WRAP)
 	tackle.carrier_down.emit(null, Tackle.Outcome.BIG_HIT)
 	tackle.wall_pinned.emit(null, null)
-	assert_array(rec.log).is_equal(["throw", "catch", "tackle", "big_hit", "wall_hit"])
+	assert_array(rec.log).is_equal(["throw", "catch", "catch", "tackle", "big_hit", "wall_hit"])
 	ball.free()
 	tackle.free()
 	sfx.free()
 	parts[1].free()
+
+
+func test_match_sfx_disconnects_events_on_exit() -> void:
+	var parts := _sfx()
+	var sfx: MatchSfx = parts[0]
+	var bus: Node = parts[1]
+	var rec: Recorder = parts[2]
+	remove_child(sfx)
+	rec.log.clear()
+	bus.match_scored.emit(0, 0, 6, 6, 0)
+	assert_array(rec.log).is_empty()
+	assert_bool(bus.match_scored.is_connected(sfx._on_scored)).is_false()
+	sfx.free()
+	bus.free()
