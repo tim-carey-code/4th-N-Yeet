@@ -1,0 +1,19 @@
+[gd_resource type="Resource" script_class="OverallWeights" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/data/overall_weights.gd" id="1_w"]
+
+[resource]
+script = ExtResource("1_w")
+; WR is the GDD 08 example. Every other position is a GUESS for the game-designer.
+weights = {
+&"QB": {&"throw_accuracy": 0.3, &"throw_power": 0.2, &"awareness": 0.2, &"agility": 0.1, &"carrying": 0.1, &"speed": 0.1},
+&"C": {&"blocking": 0.35, &"strength": 0.25, &"awareness": 0.15, &"carrying": 0.1, &"agility": 0.1, &"stamina": 0.05},
+&"G": {&"blocking": 0.35, &"strength": 0.25, &"agility": 0.15, &"awareness": 0.1, &"stamina": 0.1, &"carrying": 0.05},
+&"HB": {&"speed": 0.2, &"elusiveness": 0.2, &"break_tackle": 0.15, &"carrying": 0.15, &"acceleration": 0.1, &"agility": 0.1, &"catching": 0.1},
+&"WR": {&"speed": 0.25, &"catching": 0.25, &"agility": 0.15, &"jumping": 0.15, &"elusiveness": 0.1, &"awareness": 0.1},
+&"SL": {&"catching": 0.25, &"agility": 0.2, &"speed": 0.15, &"elusiveness": 0.15, &"awareness": 0.15, &"blocking": 0.1},
+&"DL": {&"pass_rush": 0.3, &"strength": 0.25, &"tackling": 0.2, &"hit_power": 0.15, &"acceleration": 0.1},
+&"LB": {&"tackling": 0.25, &"hit_power": 0.2, &"awareness": 0.15, &"speed": 0.15, &"strength": 0.1, &"pass_rush": 0.1, &"coverage": 0.05},
+&"CB": {&"coverage": 0.3, &"speed": 0.25, &"agility": 0.15, &"awareness": 0.1, &"jumping": 0.1, &"catching": 0.1},
+&"S": {&"coverage": 0.25, &"tackling": 0.2, &"awareness": 0.2, &"speed": 0.15, &"hit_power": 0.1, &"catching": 0.1}
+}
