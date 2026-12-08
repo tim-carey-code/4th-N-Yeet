@@ -1,7 +1,8 @@
 # The real Ball as the offense AI's football (issue #72). Throws go through
 # Ball.throw_to_slot() (receiver slot = the role's FormationSlot.receiver_button
 # - 1), a handoff is Ball.give_to(), and what happens next comes from Ball's
-# signals. Possession is read from Ball.holder.
+# signals. Possession is read from Ball.holder. intercepted_by_index stays -1:
+# the live Ball reports the intercepting catcher itself (Ball.intercepted).
 #
 # Field yards <-> world meters (scenes/match/field.gd): the world origin is the
 # middle of the field, +Z runs from the home goal line (yard 0) to the away one,
@@ -23,6 +24,7 @@ var events: EventsBus = null
 
 var _role_of: Dictionary = {}
 var _connected := false
+var _whistle_pending := false
 
 
 func _init(p_ball: Ball, p_arena: ArenaData, p_catchers: Dictionary[StringName, BallCatcher],
@@ -65,6 +67,7 @@ func configure_receivers(formation: Formation) -> void:
 
 func reset(start_carrier: StringName) -> void:
 	super.reset(start_carrier)
+	_whistle_pending = false
 	_connect()
 	refresh()
 
@@ -84,7 +87,8 @@ func disconnect_ball() -> void:
 
 
 func hand_to(role: StringName) -> void:
-	if not catchers.has(role):
+	# Only a held ball changes hands (never teleport a loose or flying ball).
+	if not catchers.has(role) or ball.state != Ball.State.HELD:
 		return
 	if _role_of.get(_holder_catcher(), &"") != role:
 		var catcher := catchers[role]
@@ -94,7 +98,9 @@ func hand_to(role: StringName) -> void:
 
 
 func throw_to(role: StringName, is_lob: bool, _ctx: OffenseContext) -> bool:
-	var slot := ball.receivers_by_slot.find(catchers.get(role))
+	if not catchers.has(role) or not ball.can_throw():
+		return false
+	var slot := ball.receivers_by_slot.find(catchers[role])
 	if slot < 0:
 		return false
 	# Where the receivers break to: exactly the solve Ball.throw_to_slot() makes
@@ -117,11 +123,20 @@ func _ball_landing(receiver: BallCatcher, is_lob: bool) -> Vector3:
 
 
 ## The Ball has no throw-away: the QB grounds it, which is an incomplete pass,
-## so the play is whistled dead.
+## so the play is whistled dead. The whistle waits for flush_whistle() (after
+## the coordinator's step), so no brain moves after the match has stopped.
 func throw_away() -> void:
+	_whistle_pending = true
+	refresh()
+
+
+## Blows a whistle a throw-away asked for. AIOffenseDriver calls it after each step.
+func flush_whistle() -> void:
+	if not _whistle_pending:
+		return
+	_whistle_pending = false
 	var bus: EventsBus = events if events != null else Events
 	bus.match_play_ended.emit()
-	refresh()
 
 
 func refresh() -> void:

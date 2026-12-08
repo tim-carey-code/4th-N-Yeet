@@ -1,13 +1,18 @@
 # Drives one AI offense in a live match (issue #72, docs/gdd/07). The match
-# scene (#28) adds one per AI team, calls setup() before each snap, and the
-# driver follows the match flow on Events.match_phase_changed:
+# scene (#28) calls setup() on the driver of the AI team that has the ball
+# before each snap (that makes it active) and deactivate() on the other team's
+# driver: only the active driver touches the Ball. It never drives the human's
+# team. The active driver follows the match flow on Events.match_phase_changed:
 # - PRE_SNAP: builds the play's brains (OffenseCoordinator) on a LiveBallPort,
 #   lines them up from the real bodies, and readies the Ball (team, line of
 #   scrimmage, receiver slots, QB holds it).
 # - LIVE: snaps. Every physics frame the bodies' positions go into the brains,
 #   the coordinator steps, and each brain's run direction goes to its
 #   PlayerController.move_command (the body's MovementTuning sets the speed).
-#   CarrierDecision decides laterals.
+#   CarrierDecision decides laterals for any carrier the human doesn't control
+#   (the #31 rule, now in scripts/ai), including an AI defender after a takeaway.
+#   After an interception, a turnover or a throw-away the offense stops running
+#   its play (the defense side of a takeaway return is a follow-up).
 # - Anything else (WHISTLE, quarter ends): the play is over and everyone stops.
 # Touchdowns and downs are the rules' job (#22); tackles are Tackle's (#21).
 class_name AIOffenseDriver
@@ -31,6 +36,8 @@ var seed_value: int = 1
 ## Ratings per role for OffenseCoordinator.setup() (player data, #8).
 var ratings: Dictionary = {}
 
+## Only the active driver prepares plays and moves the Ball. setup() sets it.
+var active: bool = false
 var coordinator: OffenseCoordinator = null
 var port: LiveBallPort = null
 var carrier_decision := CarrierDecision.new()
@@ -38,10 +45,15 @@ var carrier_decision := CarrierDecision.new()
 var _connected_bus: EventsBus = null
 
 
-## Sets the next play. Call before PRE_SNAP.
+## Sets the next play and makes this driver active. Call before PRE_SNAP.
+## Returns false (and stays inactive) for the human's team.
 func setup(p_play: Play, p_arena: ArenaData, p_tuning: OffenseAITuning, p_ball: Ball,
 		p_players: Dictionary[StringName, PlayerController], p_team: int, p_los_yd: float,
-		p_attack_dir: int, p_ball_x_yd: float = 0.0, p_seed: int = 1) -> void:
+		p_attack_dir: int, p_ball_x_yd: float = 0.0, p_seed: int = 1) -> bool:
+	if p_ball != null and p_team == p_ball.human_team:
+		push_error("AIOffenseDriver: team %d is the human's team" % p_team)
+		active = false
+		return false
 	play = p_play
 	arena = p_arena
 	tuning = p_tuning
@@ -54,6 +66,20 @@ func setup(p_play: Play, p_arena: ArenaData, p_tuning: OffenseAITuning, p_ball: 
 	seed_value = p_seed
 	for role: StringName in players:
 		players[role].human_controlled = false
+	active = true
+	return true
+
+
+## This team doesn't have the ball: stop and leave the Ball alone.
+func deactivate() -> void:
+	active = false
+	if coordinator != null:
+		coordinator.end_play()
+	_stop_bodies()
+	if port != null:
+		port.disconnect_ball()
+		port = null
+	coordinator = null
 
 
 func _enter_tree() -> void:
@@ -104,7 +130,8 @@ func prepare() -> bool:
 		ball.give_to(qb_body if qb_body != null else catchers[coord.qb.role])
 	coord.set_port(port)
 	coordinator = coord
-	carrier_decision.team = team
+	# Any carrier the human doesn't control (only one driver is active).
+	carrier_decision.team = -1
 	carrier_decision.rng.seed = seed_value
 	carrier_decision.reset()
 	return true
@@ -112,23 +139,31 @@ func prepare() -> bool:
 
 ## One frame of live play: sync, think, steer, decide laterals.
 func step(delta: float) -> void:
-	if coordinator == null or coordinator.status == OffenseCoordinator.PlayStatus.PRE_SNAP \
-			or coordinator.status in OffenseCoordinator.TERMINAL:
+	if not active or coordinator == null or coordinator.status == OffenseCoordinator.PlayStatus.PRE_SNAP:
 		return
-	coordinator.sync_positions(_positions())
-	coordinator.step(delta, _defender_positions())
-	for role: StringName in coordinator.brains:
-		var body: PlayerController = players.get(role)
-		if body == null:
-			continue
-		var brain := coordinator.brains[role]
-		var amount := brain.velocity_yd.length() / brain.speed_yd_s if brain.speed_yd_s > 0.0 else 0.0
-		var dir := brain.velocity_yd.normalized() * minf(amount, 1.0)
-		body.move_command = LiveBallPort.yd_dir_to_world(dir)
+	if coordinator.status not in OffenseCoordinator.TERMINAL:
+		coordinator.sync_positions(_positions())
+		coordinator.step(delta, _defender_positions())
+	# A throw-away's whistle, after every brain has moved.
+	if port != null:
+		port.flush_whistle()
+	if coordinator == null or coordinator.status in OffenseCoordinator.TERMINAL:
+		_stop_bodies()
+	else:
+		for role: StringName in coordinator.brains:
+			var body: PlayerController = players.get(role)
+			if body == null:
+				continue
+			var brain := coordinator.brains[role]
+			var amount := brain.velocity_yd.length() / brain.speed_yd_s if brain.speed_yd_s > 0.0 else 0.0
+			var dir := brain.velocity_yd.normalized() * minf(amount, 1.0)
+			body.move_command = LiveBallPort.yd_dir_to_world(dir)
 	carrier_decision.step(delta, ball)
 
 
 func _on_phase_changed(phase: int, _previous: int, _is_try: bool) -> void:
+	if not active:
+		return
 	match phase:
 		MatchStateMachine.Phase.PRE_SNAP:
 			prepare()
@@ -138,9 +173,13 @@ func _on_phase_changed(phase: int, _previous: int, _is_try: bool) -> void:
 		_:
 			if coordinator != null:
 				coordinator.end_play()
-			for role: StringName in players:
-				if is_instance_valid(players[role]):
-					players[role].move_command = Vector3.ZERO
+			_stop_bodies()
+
+
+func _stop_bodies() -> void:
+	for role: StringName in players:
+		if is_instance_valid(players[role]):
+			players[role].move_command = Vector3.ZERO
 
 
 func _positions() -> Dictionary:

@@ -152,7 +152,10 @@ func sync_positions(positions_yd: Dictionary) -> void:
 func end_play() -> void:
 	if status == PlayStatus.PRE_SNAP or status in TERMINAL:
 		return
-	status = PlayStatus.WHISTLE
+	# What the ball did just before the whistle (a drop is INCOMPLETE) wins.
+	_apply_outcomes()
+	if status not in TERMINAL:
+		status = PlayStatus.WHISTLE
 	for role: StringName in brains:
 		brains[role].velocity_yd = Vector2.ZERO
 

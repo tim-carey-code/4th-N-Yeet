@@ -92,7 +92,7 @@ func _offense(play_path: String, catching := 50, tuning_edit := Callable()) -> P
 	_driver.events = _bus
 	add_child(_driver)
 	_driver.set_physics_process(false)
-	_driver.setup(play, _arena, t, _ball, _players, OFFENSE, LOS, 1)
+	assert_bool(_driver.setup(play, _arena, t, _ball, _players, OFFENSE, LOS, 1)).is_true()
 	return play
 
 
@@ -172,8 +172,8 @@ func test_dropped_ai_pass_is_incomplete_and_ends_the_play() -> void:
 	assert_int(_events("incomplete").size()).is_equal(1)
 	assert_int(_whistles).is_equal(1)
 	assert_int(_msm.get_phase()).is_equal(MatchStateMachine.Phase.WHISTLE)
-	# The match whistle stops the AI and every body.
-	assert_bool(_driver.coordinator.status in OffenseCoordinator.TERMINAL).is_true()
+	# The drop wins over the whistle that follows it, and everyone stops.
+	assert_int(_driver.coordinator.status).is_equal(OffenseCoordinator.PlayStatus.INCOMPLETE)
 	for role: StringName in _players:
 		assert_vector(_players[role].move_command).is_equal(Vector3.ZERO)
 
@@ -201,17 +201,89 @@ func test_ai_pass_is_intercepted_by_a_defender_on_the_spot() -> void:
 func test_a_refused_throw_keeps_the_qb_reading() -> void:
 	_offense(SLANT_FLAT, 50)
 	_snap()
-	var port := _driver.port
-	var qb: QBAI = _driver.coordinator.qb
+	var coord := _driver.coordinator
+	var qb: QBAI = coord.qb
 	# Past the line of scrimmage the Ball refuses every forward pass.
 	_players[&"QB"].global_position = LiveBallPort.yd_to_world(Vector2(0, LOS + 3.0), _arena)
-	_driver.coordinator.sync_positions({&"QB": Vector2(0, LOS + 3.0)})
-	assert_bool(port.throw_to(&"WR1", false, _driver.coordinator._build_context([]))).is_false()
+	coord.sync_positions({&"QB": Vector2(0, LOS + 3.0)})
+	qb.target_role = &"WR1"
+	qb.last_decision = QBAI.Decision.THROW
+	coord._handle_qb_decision(qb, QBAI.Decision.THROW, coord._build_context([]))
 	assert_int(_ball.state).is_equal(Ball.State.HELD)
+	assert_object(_ball.holder).is_same(_players[&"QB"])
 	assert_array(_events("caught") + _events("incomplete")).is_empty()
-	# The QB is still holding and reading.
-	assert_object(_ball.holder).is_same(_players[qb.role])
-	assert_bool(_driver.coordinator.status in OffenseCoordinator.TERMINAL).is_false()
+	# cancel_throw(): the QB is reading again and the play goes on.
+	assert_int(qb.last_decision).is_not_equal(QBAI.Decision.THROW)
+	assert_int(coord.status).is_equal(OffenseCoordinator.PlayStatus.IN_PROGRESS)
+
+
+func test_a_throw_away_whistles_after_everyone_has_stopped() -> void:
+	_offense(SLANT_FLAT, 50)
+	_snap()
+	_run(30)
+	var coord := _driver.coordinator
+	coord._handle_qb_decision(coord.qb, QBAI.Decision.THROW_AWAY, coord._build_context([]))
+	# No whistle in the middle of the AI's step: it comes from the driver.
+	assert_int(_whistles).is_equal(0)
+	_driver.step(STEP)
+	assert_int(_whistles).is_equal(1)
+	assert_int(_msm.get_phase()).is_equal(MatchStateMachine.Phase.WHISTLE)
+	assert_int(coord.status).is_equal(OffenseCoordinator.PlayStatus.THROW_AWAY)
+	for role: StringName in _players:
+		assert_vector(_players[role].move_command).is_equal(Vector3.ZERO)
+
+
+func test_after_an_interception_the_offense_stops_its_routes() -> void:
+	_ball.tuning.catch_base = 0.0
+	_ball.tuning.catch_rating_weight = 0.0
+	_ball.tuning.interception_base = 1.0
+	_offense(SLANT_FLAT, 0)
+	_snap()
+	var defender := _player(DEFENSE, Vector2(0, 60), 100)
+	_run(400, func() -> bool:
+		if _ball.state == Ball.State.IN_FLIGHT:
+			defender.global_position = _players[_driver.coordinator.ball_target_role].global_position
+		return not _events("intercepted").is_empty())
+	assert_int(_msm.get_phase()).is_equal(MatchStateMachine.Phase.LIVE)
+	_run(30)
+	for role: StringName in _players:
+		assert_vector(_players[role].move_command).is_equal(Vector3.ZERO)
+
+
+func test_only_the_active_driver_takes_the_ball() -> void:
+	_offense(SLANT_FLAT)
+	# The other AI team's driver, set up last play, now on defense.
+	var other := AIOffenseDriver.new()
+	other.events = _bus
+	add_child(other)
+	other.set_physics_process(false)
+	_nodes.append(other)
+	var their: Dictionary[StringName, PlayerController] = {}
+	var play: Play = load(SLANT_FLAT)
+	for slot: FormationSlot in play.formation.slots:
+		their[slot.role] = _player(DEFENSE, Formation.to_field(slot.offset_yd, LOS, -1, 0.0))
+	assert_bool(other.setup(play, _arena, (load("res://data/difficulty/offense_ai_default.tres") as OffenseAITuning),
+		_ball, their, DEFENSE, LOS, -1)).is_true()
+	other.deactivate()
+	_snap()
+	assert_object(_ball.holder).is_same(_players[&"QB"])
+	assert_int(_ball.team).is_equal(OFFENSE)
+	assert_object(other.coordinator).is_null()
+
+
+func test_the_driver_refuses_the_humans_team() -> void:
+	_ball.human_team = OFFENSE
+	var play: Play = load(SLANT_FLAT)
+	var p := _player(OFFENSE, Vector2(0, LOS))
+	p.human_controlled = true
+	var d := AIOffenseDriver.new()
+	d.events = _bus
+	add_child(d)
+	_nodes.append(d)
+	var players: Dictionary[StringName, PlayerController] = {&"QB": p}
+	assert_bool(d.setup(play, _arena, load("res://data/difficulty/offense_ai_default.tres"), _ball, players, OFFENSE, LOS, 1)).is_false()
+	assert_bool(d.active).is_false()
+	assert_bool(p.human_controlled).is_true()
 
 
 # --- Laterals: scripts/ai decides, Ball executes ---
@@ -288,6 +360,22 @@ func test_human_carrier_is_never_auto_pitched() -> void:
 	_live_with(carrier)
 	_tick(d, 120)
 	assert_array(_events("lateraled")).is_empty()
+
+
+func test_an_ai_defender_who_took_the_ball_away_still_pitches() -> void:
+	# The #31 rule covers any carrier the human doesn't control, so the AI's
+	# decision (team -1, as the live driver uses it) pitches for the defense too.
+	var d := _always_pitch()
+	_ball.human_team = OFFENSE
+	var picker := _c(DEFENSE, Vector3(0, 0, 10))
+	var mate := _c(DEFENSE, Vector3(1, 0, 13))
+	var tackler := _c(OFFENSE, Vector3(0, 0, 0))
+	_live_with(picker)
+	_tick(d, 40)
+	tackler.global_position = Vector3(0, 0, 8.5)
+	_tick(d, 60, true)
+	assert_array(_events("lateraled")).has_size(1)
+	assert_object(_events("lateraled")[0][2]).is_same(mate)
 
 
 func test_decision_only_pitches_for_its_own_team() -> void:
