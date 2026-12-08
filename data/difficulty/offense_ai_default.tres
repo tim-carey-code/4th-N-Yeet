@@ -1,0 +1,23 @@
+[gd_resource type="Resource" script_class="OffenseAITuning" load_steps=2 format=3]
+
+[ext_resource type="Script" uid="uid://56d127m2q10r" path="res://scripts/ai/offense_ai_tuning.gd" id="1_tuning"]
+
+[resource]
+script = ExtResource("1_tuning")
+waypoint_arrival_yd = 0.75
+default_player_speed_yd_s = 8.75
+qb_read_window_s = 0.55
+qb_open_separation_yd = 3.0
+qb_pressure_radius_yd = 3.5
+qb_scramble_lane_clear_yd = 4.0
+qb_throw_away_awareness_min = 65.0
+qb_max_throw_distance_yd = 55.0
+qb_read_accuracy = 0.75
+blocker_zone_radius_yd = 6.0
+blocker_engage_distance_yd = 1.2
+carrier_goal_pull = 1.0
+carrier_defender_repulsion = 14.0
+carrier_defender_range_yd = 8.0
+carrier_wall_margin_yd = 2.5
+carrier_wall_repulsion = 3.0
+handoff_distance_yd = 2.0
