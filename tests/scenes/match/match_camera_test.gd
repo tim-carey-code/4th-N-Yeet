@@ -1,0 +1,138 @@
+# Tests for MatchCamera and CameraTuning (issue #86, feeds #28 gate build).
+extends GdUnitTestSuite
+
+const CAMERA_SCENE := preload("res://scenes/match/match_camera.tscn")
+const BALL_SCENE := preload("res://scenes/match/ball.tscn")
+const TUNING_PATH := "res://data/match/camera_tuning.tres"
+const ARENA_7V7 := "res://data/arenas/capsule_7v7.tres"
+const ARENA_11V11 := "res://data/arenas/standard_11v11.tres"
+const DT := 1.0 / 60.0
+
+var _nodes: Array[Node] = []
+
+
+func after_test() -> void:
+	for n: Node in _nodes:
+		if is_instance_valid(n):
+			if n.is_inside_tree():
+				n.get_parent().remove_child(n)
+			n.free()
+	_nodes.clear()
+
+
+func _add(n: Node) -> Node:
+	add_child(n)
+	_nodes.append(n)
+	return n
+
+
+func _make_camera(arena_path: String = ARENA_7V7) -> MatchCamera:
+	var cam := CAMERA_SCENE.instantiate() as MatchCamera
+	cam.arena = load(arena_path) as ArenaData
+	cam.set_physics_process(false)
+	_add(cam)
+	return cam
+
+
+func test_default_tuning_validates_and_catches_bad_values() -> void:
+	var t := load(TUNING_PATH) as CameraTuning
+	assert_object(t).is_not_null()
+	assert_array(Array(t.validate())).is_empty()
+
+	var empty := CameraTuning.new()
+	assert_bool(empty.validate().is_empty()).is_false()
+
+	var bad := t.duplicate() as CameraTuning
+	bad.follow_back_m = 0.0
+	bad.wall_margin_m = -1.0
+	bad.fov_deg = 150.0
+	assert_int(bad.validate().size()).is_equal(3)
+
+
+func test_scene_frames_behind_offense_for_both_attack_directions() -> void:
+	var cam := _make_camera()
+	var focus := _add(Node3D.new()) as Node3D
+	focus.global_position = Vector3(0.0, 0.0, 0.0)
+
+	# Attacking +Z: camera sits behind (-Z) and looks downfield (+Z).
+	cam.setup(null, cam.arena, 1, focus)
+	assert_float(cam.fov).is_equal_approx(cam.tuning.fov_deg, 0.01)
+	assert_float(cam.global_position.z).is_equal_approx(-cam.tuning.follow_back_m, 0.01)
+	assert_float(cam.global_position.y).is_equal_approx(cam.tuning.follow_height_m, 0.01)
+	assert_float((-cam.global_basis.z).z).is_greater(0.5)
+
+	# Attacking -Z: camera sits behind (+Z) and looks downfield (-Z).
+	cam.setup(null, cam.arena, -1, focus)
+	assert_float(cam.global_position.z).is_equal_approx(cam.tuning.follow_back_m, 0.01)
+	assert_float((-cam.global_basis.z).z).is_less(-0.5)
+
+
+func test_smoothly_follows_ball_carrier_without_snapping() -> void:
+	var cam := _make_camera()
+	var ball := BALL_SCENE.instantiate() as Ball
+	ball.set_physics_process(false)
+	ball.set_process(false)
+	_add(ball)
+	var carrier := _add(Node3D.new()) as Node3D
+	carrier.global_position = Vector3(0.0, 0.0, -5.0)
+	ball.attack_dir = 1
+	ball.give_to(carrier)
+	cam.setup(ball, cam.arena, 1)
+
+	var start_pos := cam.global_position
+	# Move carrier 12 m downfield and 6 m right.
+	carrier.global_position = Vector3(-6.0, 0.0, 7.0)
+	cam.step_camera(DT)
+	# One tick moves smoothly toward target without jumping all the way there.
+	assert_float(cam.global_position.distance_to(start_pos)).is_greater(0.1)
+	assert_float(cam.global_position.distance_to(cam.desired_position())).is_greater(1.0)
+
+	# Over 1.5 seconds it converges cleanly onto the carrier's framing.
+	for i in 90:
+		cam.step_camera(DT)
+	assert_float(cam.global_position.distance_to(cam.desired_position())).is_less(0.25)
+
+
+func test_tracks_ball_in_flight_with_wider_framing() -> void:
+	var cam := _make_camera()
+	var ball := BALL_SCENE.instantiate() as Ball
+	ball.set_physics_process(false)
+	ball.set_process(false)
+	_add(ball)
+	ball.attack_dir = 1
+	ball.global_position = Vector3(4.0, 4.5, 10.0)
+	ball.state = Ball.State.IN_FLIGHT
+	cam.setup(ball, cam.arena, 1)
+
+	assert_bool(cam.is_tracking_flight()).is_true()
+	assert_float(cam.global_position.y).is_equal_approx(cam.tuning.flight_height_m, 0.01)
+	assert_float(cam.global_position.z).is_equal_approx(10.0 - cam.tuning.flight_back_m, 0.01)
+
+
+func test_clamps_inside_arena_walls_for_7v7_and_11v11() -> void:
+	for arena_path: String in [ARENA_7V7, ARENA_11V11]:
+		var cam := _make_camera(arena_path)
+		var focus := _add(Node3D.new()) as Node3D
+		var half_w := cam.arena.total_width_m() / 2.0
+		var half_l := cam.arena.total_length_m() / 2.0
+		# Place focus right in the far corner of the end zone.
+		focus.global_position = Vector3(half_w + 5.0, 0.0, -half_l - 5.0)
+		cam.setup(null, cam.arena, 1, focus)
+		assert_float(absf(cam.global_position.x)).is_less_equal(half_w - cam.tuning.wall_margin_m + 0.001)
+		assert_float(absf(cam.global_position.z)).is_less_equal(half_l - cam.tuning.wall_margin_m + 0.001)
+		assert_float(cam.global_position.y).is_greater_equal(cam.tuning.min_height_m)
+
+
+func test_snap_and_zero_delta_and_null_tuning_are_safe() -> void:
+	var cam := _make_camera()
+	var focus := _add(Node3D.new()) as Node3D
+	focus.global_position = Vector3(5.0, 0.0, 12.0)
+	cam.setup(null, cam.arena, 1, focus)
+	var before := cam.global_position
+	cam.step_camera(0.0)
+	assert_vector(cam.global_position).is_equal(before)
+
+	cam.tuning = null
+	cam.step_camera(DT)
+	cam.snap_to_target()
+	assert_vector(cam.global_position).is_equal(before)
