@@ -67,7 +67,7 @@ signal match_play_resolved(outcome: int, was_try: bool)
 ## example &"ball_snapped"), or &"start_match" for a second start.
 signal match_transition_rejected(request: StringName, phase: int)
 
-# --- Match flow requests (emitted by other systems, heard by MatchStateMachine) ---
+# --- Match flow requests (emitted by other systems, heard by MatchStateMachine and MatchClock) ---
 
 ## Both sides have a play (picked by a human, by the AI, or by the play clock).
 ## Moves PLAY_CALL to PRE_SNAP.
