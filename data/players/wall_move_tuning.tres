@@ -1,0 +1,17 @@
+[gd_resource type="Resource" script_class="WallMoveTuning" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/player/wall_move_tuning.gd" id="1_wall"]
+
+[resource]
+script = ExtResource("1_wall")
+max_approach_angle_deg = 45.0
+max_departure_angle_deg = 10.0
+min_speed_share = 0.75
+wall_reach_m = 0.5
+wall_run_duration_s = 0.6
+wall_run_peak_height_m = 1.0
+standing_jump_height_m = 0.5
+wall_jump_extra_height_m = 1.2
+wall_jump_angle_deg = 45.0
+fence_bounce = 0.5
+fence_min_bounce_speed_mps = 1.0
