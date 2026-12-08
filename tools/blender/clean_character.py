@@ -9,16 +9,17 @@ Run with Blender 4.2 or newer, in the background:
 
 What it does: imports the file, joins nothing, scales every mesh together to the
 reference height, puts the feet on Z=0 and the model centered, applies transforms,
-decimates to the triangle target, recalculates normals, and prints a report.
+welds the seam vertices glTF splits, decimates to the triangle target, recalculates normals, and prints a report.
 It does NOT split body/head/hair/gear, fix the pose, bake textures or rig.
 Run it on the UNRIGGED mesh: decimating a skinned mesh breaks the weights.
-Written without a Blender install to test against: fix it in place if an API
-call has moved, and note the change in assets/characters/README.md.
+Tested on Blender 5.3. Fix it in place if an API call has moved, and note the
+change in assets/characters/README.md.
 """
 import argparse
 import os
 import sys
 
+import bmesh
 import bpy
 from mathutils import Vector
 
@@ -71,6 +72,16 @@ def bounds(objs):
     return lo, hi
 
 
+def weld(obj):
+    # glTF splits vertices along UV seams. Decimating those loose edges tears the
+    # mesh open, so merge them first. UVs are stored per face corner and survive.
+    bm = bmesh.new()
+    bm.from_mesh(obj.data)
+    bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=1e-5)
+    bm.to_mesh(obj.data)
+    bm.free()
+
+
 def report(label):
     objs = meshes()
     lo, hi = bounds(objs)
@@ -120,6 +131,9 @@ def main():
         o.select_set(True)
         bpy.context.view_layer.objects.active = o
         bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
+
+    for o in objs:
+        weld(o)
 
     # Decimate each mesh by its share of the total, toward the target.
     total = sum(tri_count(o) for o in objs)

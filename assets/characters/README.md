@@ -41,7 +41,7 @@ blender --background --python tools/blender/clean_character.py -- \
   --input ~/meshy/base_player_raw.glb --output ~/meshy/base_player_clean.glb
 ```
 
-The script scales to 1.83 m, puts the feet on Z=0 and the model centered, applies transforms, decimates toward 25k triangles, recalculates normals, and prints a report (triangles, height, UV and material check, separate objects). Add `--report-only` to only measure.
+The script scales to 1.83 m, puts the feet on Z=0 and the model centered, applies transforms, welds the seam vertices (without this, decimating tears the mesh into pieces; found on the first Meshy model with Blender 5.3), decimates toward 25k triangles, recalculates normals, and prints a report (triangles, height, UV and material check, separate objects). Add `--report-only` to only measure.
 
 It does not split the model into body, head, hair and gear and does not bake. Do these by hand in Blender:
 
