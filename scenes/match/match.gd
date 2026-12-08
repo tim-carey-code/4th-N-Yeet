@@ -98,6 +98,18 @@ var _whistled_in_flight := false
 var _connected_bus: EventsBus = null
 
 
+## Quarter length to play: the export if set, else the player's game length
+## option (gameplay/quarter_minutes, 2 to 5 minutes; issue #60). A match stepped
+## by hand (auto_run off, tests) always uses the rules' length.
+func _quarter_length_sec() -> float:
+	if quarter_length_override_sec > 0.0 or not auto_run:
+		return quarter_length_override_sec
+	var settings := get_node_or_null(^"/root/GameSettings")
+	if settings == null or not settings.has_setting(&"gameplay", &"quarter_minutes"):
+		return 0.0
+	return float(settings.get_value(&"gameplay", &"quarter_minutes")) * 60.0
+
+
 func _ready() -> void:
 	for e in setup.validate():
 		push_error("Match: invalid match setup: %s" % e)
@@ -177,7 +189,7 @@ func _build() -> void:
 	clock.name = "Clock"
 	clock.events = events
 	clock.rules = setup.rules
-	clock.quarter_length_override_sec = quarter_length_override_sec
+	clock.quarter_length_override_sec = _quarter_length_sec()
 	clock.auto_advance = auto_run
 	add_child(clock)
 
