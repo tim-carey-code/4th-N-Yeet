@@ -60,6 +60,12 @@ extends Resource
 @export var try_pass_trailing_chance: float = 0.0
 ## Probability (0..1) of picking a 2-pt pass try when leading.
 @export var try_pass_leading_chance: float = 0.0
+## Probability (0..1) of a 2-pt pass try late in the game (late_quarter, late_clock_s)
+## while still tied or trailing after the touchdown: one possession is all that is left.
+@export var try_pass_late_trailing_chance: float = 0.0
+## Probability (0..1) of a 2-pt pass try late in the game with a lead of at least
+## protect_lead_margin: take the safe point and run the clock.
+@export var try_pass_late_leading_chance: float = 0.0
 
 @export_group("Audibles")
 ## Whether the coach reads the defensive look and audibles at the line (Legend tier).
@@ -95,7 +101,8 @@ func validate() -> PackedStringArray:
 		errors.append("Fit bonuses/penalties must be non-negative and primary_fit_bonus positive")
 	if try_pass_trailing_min <= 0:
 		errors.append("try_pass_trailing_min must be positive")
-	for key: String in ["try_pass_base_chance", "try_pass_trailing_chance", "try_pass_leading_chance"]:
+	for key: String in ["try_pass_base_chance", "try_pass_trailing_chance", "try_pass_leading_chance",
+			"try_pass_late_trailing_chance", "try_pass_late_leading_chance"]:
 		var chance := float(get(key))
 		if chance < 0.0 or chance > 1.0:
 			errors.append("%s must be between 0 and 1" % key)

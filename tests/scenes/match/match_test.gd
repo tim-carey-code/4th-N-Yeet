@@ -146,6 +146,9 @@ func test_full_games_play_tries_by_the_rules() -> void:
 		_match = null
 	assert_int(n.tries).is_greater(0)
 	assert_int(n.scoring).is_greater(0)
+	# The CPU coaches (#110) call both kinds of try across these games.
+	assert_int(n.run).is_greater(0)
+	assert_int(n.pass).is_greater(0)
 	print("Tries over the games: %s" % str(n))
 
 

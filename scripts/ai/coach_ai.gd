@@ -125,11 +125,18 @@ static func coach_pick(playbook: Array[Play], sit: CoachSituation,
 
 ## Picks a 1-pt RUN try or 2-pt PASS try after a touchdown based on score diff and difficulty.
 ## sit.score_diff is the caller's score minus opponent's score right after the TD.
+## Late in the game (sit.quarter / time_remaining_s against the tuning): tied or trailing
+## goes for 2, a lead of protect_lead_margin or more takes the 1. Otherwise score gap only.
 func pick_try_type(sit: CoachSituation, rng: RandomNumberGenerator = null) -> TryChoice:
 	if sit == null or tuning == null:
 		return TryChoice.RUN
 	var pass_chance := tuning.try_pass_base_chance
-	if sit.score_diff <= -tuning.try_pass_trailing_min:
+	var late := sit.quarter >= tuning.late_quarter and sit.time_remaining_s <= tuning.late_clock_s
+	if late and sit.score_diff <= 0:
+		pass_chance = tuning.try_pass_late_trailing_chance
+	elif late and sit.score_diff >= tuning.protect_lead_margin:
+		pass_chance = tuning.try_pass_late_leading_chance
+	elif sit.score_diff <= -tuning.try_pass_trailing_min:
 		pass_chance = tuning.try_pass_trailing_chance
 	elif sit.score_diff > 0:
 		pass_chance = tuning.try_pass_leading_chance
