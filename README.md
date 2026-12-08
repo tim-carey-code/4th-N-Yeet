@@ -16,6 +16,9 @@ A 3D arcade street football game: over-the-top moves, wall plays and big hits. S
 3. Open `project.godot` in the editor, or check it loads with `godot --headless --path . --import`.
 4. Tests use gdUnit4 (vendored in `addons/gdUnit4/`, plugin enabled). Run them with `godot --headless --path . -s res://addons/gdUnit4/bin/GdUnitCmdTool.gd -a res://tests --ignoreHeadlessMode -c`, or from the GdUnit panel in the editor. CI runs them on every PR.
 
+## Playtest builds
+Linux and Windows builds are exported by hand, never per PR or merge. On GitHub open **Actions > Export builds > Run workflow** (pick a branch), or push a release tag like `v0.1.0`. When it finishes, download `4th-n-yeet-linux-x86_64` or `4th-n-yeet-windows-x86_64` from the run's Artifacts (kept 14 days) and unzip it. Linux: `chmod +x 4th-n-yeet.x86_64` then run it. Windows: run `4th-n-yeet.exe` (unsigned, so SmartScreen may warn: More info > Run anyway). The build starts in the main scene. To export locally, install the Godot 4.7 export templates and run `godot --headless --path . --export-release "Linux x86_64"` (or `"Windows x86_64"`); output goes to `builds/`.
+
 ## Working in the studio
 File work with the issue templates (feature, bug, asset request, balance change). Each PR follows the PR template and the rules in `AGENTS.md`. CI imports the project with Godot and runs the gdUnit4 tests on pull requests (docs-only PRs pass in seconds) and on demand. It does not run on push to `main` (see `CLAUDE.md`, "CI cost").
 

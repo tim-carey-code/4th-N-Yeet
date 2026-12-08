@@ -1,0 +1,101 @@
+name: Export builds
+
+# Linux and Windows builds for playtesting (issue #129). Kept cheap on purpose
+# (see CLAUDE.md, "CI cost"):
+# - runs only by hand ("Run workflow") or when a release tag (v*) is pushed
+# - never runs on pull requests or on push to main
+# - ubuntu-latest only, 10-minute timeout, one run per ref at a time
+# - caches the Godot binary, the export templates and Git LFS files
+# - uploads both builds as artifacts; no secrets and no Steam keys are used
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - "v*"
+
+concurrency:
+  group: export-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  GODOT_VERSION: 4.7.2
+
+jobs:
+  export:
+    name: Export Linux and Windows
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: false
+
+      - name: List LFS files
+        run: git lfs ls-files --long | cut -d ' ' -f1 | sort > .lfs-assets-id
+
+      - name: Cache LFS files
+        uses: actions/cache@v4
+        with:
+          path: .git/lfs
+          key: lfs-${{ hashFiles('.lfs-assets-id') }}
+
+      - name: Pull LFS files
+        run: git lfs pull
+
+      - name: Cache Godot and export templates
+        id: cache-godot
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/godot
+            ~/.local/share/godot/export_templates
+          key: godot-export-${{ env.GODOT_VERSION }}-linux-x86_64
+
+      - name: Download Godot ${{ env.GODOT_VERSION }} and export templates
+        if: steps.cache-godot.outputs.cache-hit != 'true'
+        run: |
+          base="https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-stable"
+          mkdir -p ~/godot ~/.local/share/godot/export_templates
+          curl -sSL -o godot.zip "$base/Godot_v${GODOT_VERSION}-stable_linux.x86_64.zip"
+          unzip -q godot.zip -d ~/godot
+          mv ~/godot/Godot_v${GODOT_VERSION}-stable_linux.x86_64 ~/godot/godot
+          curl -sSL -o templates.tpz "$base/Godot_v${GODOT_VERSION}-stable_export_templates.tpz"
+          unzip -q templates.tpz -d templates
+          mv templates/templates ~/.local/share/godot/export_templates/${GODOT_VERSION}.stable
+          rm -rf godot.zip templates.tpz templates
+
+      - name: Install Godot
+        run: |
+          sudo ln -sf ~/godot/godot /usr/local/bin/godot
+          godot --version
+
+      - name: Import project
+        run: godot --headless --path . --import
+
+      - name: Export Linux x86_64
+        run: |
+          mkdir -p builds/linux
+          godot --headless --path . --export-release "Linux x86_64" builds/linux/4th-n-yeet.x86_64
+          chmod +x builds/linux/4th-n-yeet.x86_64
+
+      - name: Export Windows x86_64
+        run: |
+          mkdir -p builds/windows
+          godot --headless --path . --export-release "Windows x86_64" builds/windows/4th-n-yeet.exe
+
+      - name: Upload Linux build
+        uses: actions/upload-artifact@v4
+        with:
+          name: 4th-n-yeet-linux-x86_64
+          path: builds/linux/
+          retention-days: 14
+
+      - name: Upload Windows build
+        uses: actions/upload-artifact@v4
+        with:
+          name: 4th-n-yeet-windows-x86_64
+          path: builds/windows/
+          retention-days: 14
