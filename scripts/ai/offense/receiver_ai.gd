@@ -23,9 +23,7 @@ func step_receiver(delta: float, ctx: OffenseContext, tuning: OffenseAITuning) -
 		steer_direction(dir, delta, ctx.half_width_yd, ctx.field_length_yd, ctx.end_zone_depth_yd)
 		return
 	# When the ball is thrown, break off the route to attack the landing spot.
-	if ctx.ball_in_flight and (ctx.ball_target_role == &"" or ctx.ball_target_role == role):
-		state = State.REACT_TO_BALL
-		steer_toward(ctx.ball_landing_yd, delta, tuning.waypoint_arrival_yd * tuning.receiver_ball_arrival_factor)
+	if attack_thrown_ball(delta, ctx, tuning, true):
 		return
 	state = State.ASSIGNMENT
 	if not route_complete and current_waypoint < waypoints_yd.size():
