@@ -63,6 +63,68 @@ extends Resource
 @export var decline_ratings: int = 0
 @export var decline_amount: int = 0
 
+@export_group("Roster (GDD 09: cap 10, 3 bench spots)")
+## Players on the franchise roster at most. Starters come first (the team's
+## PlayerData roster order), the bench follows.
+@export var roster_cap: int = 0
+## Bench spots the preseason Street Draft fills (GDD 09: 3).
+@export var bench_spots: int = 0
+
+@export_group("Prospects and drafts (guesses, GDD 09)")
+## Board size of the preseason Street Draft (GDD 09: 30 prospects).
+@export var street_pool_size: int = 0
+## Board size of the Rookie Draft (guess: 2 rounds x 8 teams, plus spares).
+@export var rookie_pool_size: int = 0
+## Rounds in the offseason Rookie Draft (GDD 09: 2). 0 disables the draft.
+@export var rookie_rounds: int = 0
+## Prospect age range (rookies; guess: 19 to 22).
+@export var prospect_age_min: int = 0
+@export var prospect_age_max: int = 0
+## Every prospect rating rolls between these (guesses), then the archetype's
+## key ratings (see FranchiseProspects.ARCHETYPE_RATINGS) get a flat boost.
+@export var prospect_rating_min: int = 0
+@export var prospect_rating_max: int = 0
+@export var prospect_archetype_boost: int = 0
+## Hidden potential rolls between these, never below a rating he already has.
+@export var prospect_potential_min: int = 0
+@export var prospect_potential_max: int = 0
+## Chance a generated prospect wears a helmet (GDD 08: most do).
+@export_range(0.0, 1.0) var prospect_helmet_chance: float = 0.0
+## AI teams pick best available plus a random roll in +- this, so drafts
+## differ between runs (GDD 09: "a little randomness").
+@export var draft_ai_noise: int = 0
+## Hidden potential grade thresholds, A down to C (D is everything below C).
+@export var grade_a_min: int = 0
+@export var grade_b_min: int = 0
+@export var grade_c_min: int = 0
+
+@export_group("Scouting (GDD 09: scout points narrow ranges)")
+## Scout points a new franchise starts with (guess).
+@export var scout_points_start: int = 0
+## Scout points earned per win, playoff win on top, and completed challenge.
+@export var scout_points_per_win: int = 0
+@export var scout_points_per_playoff_win: int = 0
+@export var scout_points_per_challenge: int = 0
+## Scout points one narrowing step costs.
+@export var scout_cost_per_step: int = 0
+## A rating shows as a window of this many points at first (GDD 09: e.g.
+## 72-85), shrinking by narrow_per_point per step, never under width_min.
+@export var scout_range_width_start: int = 0
+@export var scout_range_narrow_per_point: int = 0
+@export var scout_range_width_min: int = 0
+## Scout points spent on one prospect before his potential grade is revealed.
+@export var scout_points_to_reveal: int = 0
+
+@export_group("Respec and recruiting (GDD 09)")
+## Team levels a respec costs (GDD 09: a full level, so 1).
+@export var respec_level_cost: int = 0
+## The recruit-after-win rule: beat a playoff team and you may swap a bench
+## player for one of theirs. Optional per GDD 09.
+@export var recruit_rule_enabled: bool = false
+## Age range of the player a playoff win puts on offer (guesses).
+@export var recruit_age_min: int = 0
+@export var recruit_age_max: int = 0
+
 @export_group("Heat (GDD 09 difficulty ramp)")
 ## Season 1 d_start by difficulty id (GDD 09: Pro 0.30; the others are guesses).
 @export var season_one_d_start: Dictionary = {}
@@ -107,6 +169,40 @@ func validate() -> PackedStringArray:
 		errors.append("retirement weights must add up to more than 0")
 	if decline_age_min <= young_age_max:
 		errors.append("decline_age_min must be above young_age_max")
+	if bench_spots < 1 or roster_cap <= bench_spots:
+		errors.append("roster needs 1+ bench_spots and a roster_cap above them")
+	if rookie_rounds < 0:
+		errors.append("rookie_rounds must be 0 or more")
+	for key in ["street_pool_size", "rookie_pool_size", "prospect_age_min",
+			"prospect_rating_min", "prospect_potential_min", "draft_ai_noise",
+			"grade_c_min", "scout_points_start", "scout_cost_per_step",
+			"scout_range_width_min", "scout_points_to_reveal", "respec_level_cost",
+			"recruit_age_min"]:
+		if int(get(key)) < 0:
+			errors.append("%s must be 0 or more" % key)
+	for key in ["prospect_age_max", "prospect_rating_max", "prospect_potential_max",
+			"scout_range_width_start", "scout_range_narrow_per_point", "recruit_age_max"]:
+		if int(get(key)) <= 0:
+			errors.append("%s must be positive" % key)
+	for key in ["prospect_rating_min", "prospect_potential_min", "grade_c_min",
+			"scout_range_width_start"]:
+		if int(get(key)) < rating_floor or int(get(key)) > rating_cap:
+			errors.append("%s must sit inside rating_floor..rating_cap" % key)
+	for key in ["prospect_rating_max", "prospect_potential_max"]:
+		if int(get(key)) < rating_floor or int(get(key)) > rating_cap:
+			errors.append("%s must sit inside rating_floor..rating_cap" % key)
+	if prospect_age_max < prospect_age_min or recruit_age_max < recruit_age_min:
+		errors.append("age ranges must run low to high")
+	if prospect_rating_max < prospect_rating_min or prospect_potential_max < prospect_potential_min:
+		errors.append("prospect rating and potential ranges must run low to high")
+	if not (grade_a_min > grade_b_min and grade_b_min > grade_c_min):
+		errors.append("potential grades must run grade_a_min > grade_b_min > grade_c_min")
+	for key in ["scout_points_per_win", "scout_points_per_playoff_win",
+			"scout_points_per_challenge"]:
+		if int(get(key)) < 0:
+			errors.append("%s must be 0 or more" % key)
+	if prospect_helmet_chance < 0.0 or prospect_helmet_chance > 1.0:
+		errors.append("prospect_helmet_chance must be between 0 and 1")
 	if season_d_span < 0.0:
 		errors.append("season_d_span must be 0 or more")
 	for id in season_one_d_start:

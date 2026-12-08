@@ -36,12 +36,30 @@ var progress := FranchiseProgression.TeamProgress.new()
 var roster: Array[FranchisePlayer] = []
 ## Names of the players who retired at the last offseason.
 var last_retired: Array[String] = []
+## The preseason Street Draft of season 1 (issue #194). Stays after it is done
+## as the draft's history; null only in runs from older saves.
+var street_draft: FranchiseDraft.Session = null
+## The offseason Rookie Draft, open from the playoffs' end until it is done.
+var rookie_draft: FranchiseDraft.Session = null
+## The recruit-after-win offer (GDD 09 optional rule): beat a playoff team and
+## you may swap one bench player for this one of theirs. Valid until the next
+## season starts (or used / declined).
+var recruit_team: String = ""
+var recruit_player: FranchisePlayer = null
 var d_start: float = 0.0
 var d_end: float = 0.0
 
 
+## The roster spots that start on the field (roster_cap - bench_spots); the
+## Street Draft fills the bench behind them.
+func starters_count() -> int:
+	return tuning.roster_cap - tuning.bench_spots
+
+
 ## A new franchise. Returns null (and pushes errors) if the inputs don't fit the
-## tuning: team count, user team, roster or difficulty.
+## tuning: team count, user team, roster or difficulty. The franchise takes the
+## roster's starters (GDD 09: the Street Draft fills the 3 bench spots, so the
+## picked team's bench players from PlayerData don't come along).
 static func create(p_tuning: FranchiseTuning, p_team_ids: Array[String], p_user_team: String,
 		user_roster: TeamRoster, p_difficulty_id: String, p_seed: int) -> FranchiseState:
 	var problems := p_tuning.validate() if p_tuning != null else PackedStringArray(["no tuning"])
@@ -52,8 +70,11 @@ static func create(p_tuning: FranchiseTuning, p_team_ids: Array[String], p_user_
 			problems.append("user team %s is not in the league" % p_user_team)
 		if not p_tuning.season_one_d_start.has(p_difficulty_id):
 			problems.append("no season-one Heat for difficulty %s" % p_difficulty_id)
-	if user_roster == null or user_roster.players.is_empty():
-		problems.append("the user team has no roster")
+		if user_roster == null or user_roster.players.is_empty():
+			problems.append("the user team has no roster")
+		elif user_roster.players.size() < p_tuning.roster_cap - p_tuning.bench_spots:
+			problems.append("the user roster needs %d starters, has %d"
+				% [p_tuning.roster_cap - p_tuning.bench_spots, user_roster.players.size()])
 	var unique := {}
 	for t in p_team_ids:
 		unique[t] = true
@@ -70,8 +91,9 @@ static func create(p_tuning: FranchiseTuning, p_team_ids: Array[String], p_user_
 	s.difficulty_id = p_difficulty_id
 	s.seed_value = p_seed
 	var rng := s._rng("roster")
-	for pd in user_roster.players:
-		s.roster.append(FranchisePlayer.from_player_data(pd, rng, p_tuning))
+	for i in s.starters_count():
+		s.roster.append(FranchisePlayer.from_player_data(user_roster.players[i], rng, p_tuning))
+	s.progress.scout_points = p_tuning.scout_points_start
 	s.d_start = float(p_tuning.season_one_d_start[p_difficulty_id])
 	s.d_end = minf(s.d_start + p_tuning.season_d_span, p_tuning.difficulty_levels.d_max)
 	s._start_season()
@@ -97,11 +119,13 @@ func game(id: int) -> Dictionary:
 ## Reports a game's final score. stats are the user team's numbers for XP
 ## ({ "touchdowns", "style_points", "challenges" }) and only count when the user
 ## played. Returns false, and changes nothing, for an unknown or played game, a
-## game outside the current phase, negative points, or a tie where none is
-## allowed (playoffs).
+## game outside the current phase, a preseason game before the Street Draft is
+## done, negative points, or a tie where none is allowed (playoffs).
 func record_result(id: int, home_pts: int, away_pts: int, stats: Dictionary = {}) -> bool:
 	var g := game(id)
 	if g.is_empty() or g["played"] or not _kind_in_phase(g["kind"]):
+		return false
+	if g["kind"] == FranchiseSchedule.PRESEASON and _draft_is_open(street_draft):
 		return false
 	if home_pts < 0 or away_pts < 0:
 		return false
@@ -113,8 +137,12 @@ func record_result(id: int, home_pts: int, away_pts: int, stats: Dictionary = {}
 	if g["home"] == user_team or g["away"] == user_team:
 		var user_pts := home_pts if g["home"] == user_team else away_pts
 		var opp_pts := away_pts if g["home"] == user_team else home_pts
-		var xp := FranchiseProgression.game_xp(signi(user_pts - opp_pts), g["kind"], stats, tuning)
+		var outcome := signi(user_pts - opp_pts)
+		var xp := FranchiseProgression.game_xp(outcome, g["kind"], stats, tuning)
 		FranchiseProgression.add_xp(progress, xp, tuning)
+		progress.scout_points += FranchiseProgression.game_scout_points(outcome, g["kind"], stats, tuning)
+		if g["kind"] == FranchiseSchedule.SEMIFINAL or g["kind"] == FranchiseSchedule.CHAMPIONSHIP:
+			_maybe_open_recruit_offer(g)
 	if g["kind"] == FranchiseSchedule.SEMIFINAL:
 		_maybe_add_championship()
 	elif g["kind"] == FranchiseSchedule.CHAMPIONSHIP:
@@ -123,12 +151,16 @@ func record_result(id: int, home_pts: int, away_pts: int, stats: Dictionary = {}
 
 
 ## Moves to the next phase when the current one is done. Returns false, and
-## changes nothing, while games are still to play.
+## changes nothing, while games are still to play or a draft waits for picks
+## (the Street Draft before the regular season, the Rookie Draft in the
+## offseason).
 func advance() -> bool:
 	if not pending_games().is_empty():
 		return false
 	match phase:
 		Phase.PRESEASON:
+			if _draft_is_open(street_draft):
+				return false
 			phase = Phase.REGULAR
 		Phase.REGULAR:
 			seeds.clear()
@@ -146,8 +178,15 @@ func advance() -> bool:
 			var next := DifficultyRamp.next_season(d_start, d_end, tuning.difficulty_levels)
 			d_start = next[0]
 			d_end = next[1]
+			if tuning.rookie_rounds > 0:
+				rookie_draft = _new_draft(FranchiseDraft.ROOKIE, tuning.rookie_rounds,
+					tuning.rookie_pool_size, "rookie_pool", "rookie_order")
 			phase = Phase.OFFSEASON
 		Phase.OFFSEASON:
+			if _draft_is_open(rookie_draft):
+				return false
+			recruit_team = ""
+			recruit_player = null
 			season += 1
 			_start_season()
 	return true
@@ -175,6 +214,82 @@ func opponent_rating_bonus(g: Dictionary) -> int:
 	return game_index(g) / tuning.opponent_bonus_every_games
 
 
+## The draft waiting for picks right now (the season-1 Street Draft or an
+## offseason Rookie Draft), null when none is open.
+func active_draft() -> FranchiseDraft.Session:
+	if _draft_is_open(street_draft):
+		return street_draft
+	if _draft_is_open(rookie_draft):
+		return rookie_draft
+	return null
+
+
+## The user takes a board prospect on his turn. AI teams then pick until it is
+## his turn again or the draft is done. Returns false, and changes nothing,
+## when no draft is open, it is not his turn, the prospect is not on the board,
+## or his roster is at the cap (cut a player first).
+func user_draft_pick(prospect_id: int) -> bool:
+	var session := active_draft()
+	if session == null or roster.size() >= tuning.roster_cap:
+		return false
+	var prospect := session.find_prospect(prospect_id)
+	if prospect == null:
+		return false
+	if not session.user_pick(prospect_id):
+		return false
+	roster.append(_drafted_player(prospect))
+	session.advance_to_user_or_done(tuning)
+	return true
+
+
+## Spends scout points on a board prospect: his rating windows narrow and, at
+## the reveal threshold, his potential grade shows. Returns false, and changes
+## nothing, when no draft is open, the prospect is not on the board or the
+## points don't cover a step.
+func scout_prospect(prospect_id: int) -> bool:
+	var session := active_draft()
+	if session == null:
+		return false
+	var p := session.find_prospect(prospect_id)
+	if p == null or progress.scout_points < tuning.scout_cost_per_step:
+		return false
+	progress.scout_points -= tuning.scout_cost_per_step
+	p.scouted_points += 1
+	return true
+
+
+## Cuts a roster player (any index). Returns the player, or null for a bad
+## index or when he is the last one keeping the team fieldable: the roster
+## never drops under the starters count.
+func cut_player(index: int) -> FranchisePlayer:
+	if index < 0 or index >= roster.size() or roster.size() <= starters_count():
+		return null
+	var p := roster[index]
+	roster.remove_at(index)
+	return p
+
+
+## Swaps the bench player at bench_index for the recruit-after-win offer
+## (GDD 09: beat a playoff team, swap one bench player for one of theirs).
+## Returns false, and changes nothing, without an offer or for a non-bench
+## index. The roster size never changes, so the cap holds.
+func recruit_swap(bench_index: int) -> bool:
+	if recruit_player == null or bench_index < starters_count() or bench_index >= roster.size():
+		return false
+	roster.remove_at(bench_index)
+	recruit_player.jersey = _free_jersey(recruit_player.jersey)
+	roster.append(recruit_player)
+	recruit_team = ""
+	recruit_player = null
+	return true
+
+
+## Turns down the recruit-after-win offer.
+func decline_recruit() -> void:
+	recruit_team = ""
+	recruit_player = null
+
+
 func to_dict() -> Dictionary:
 	var players: Array = []
 	for p in roster:
@@ -195,6 +310,10 @@ func to_dict() -> Dictionary:
 		"progress": progress.to_dict(),
 		"roster": players,
 		"last_retired": Array(last_retired),
+		"street_draft": street_draft.to_dict() if street_draft != null else {},
+		"rookie_draft": rookie_draft.to_dict() if rookie_draft != null else {},
+		"recruit_team": recruit_team,
+		"recruit_player": recruit_player.to_dict() if recruit_player != null else {},
 		"d_start": d_start,
 		"d_end": d_end,
 	}
@@ -229,6 +348,16 @@ static func from_dict(d: Dictionary, p_tuning: FranchiseTuning) -> FranchiseStat
 		s.roster.append(FranchisePlayer.from_dict(p))
 	for n in d.get("last_retired", []):
 		s.last_retired.append(str(n))
+	var street: Dictionary = d.get("street_draft", {})
+	if not street.is_empty():
+		s.street_draft = FranchiseDraft.Session.from_dict(street)
+	var rookie: Dictionary = d.get("rookie_draft", {})
+	if not rookie.is_empty():
+		s.rookie_draft = FranchiseDraft.Session.from_dict(rookie)
+	s.recruit_team = str(d.get("recruit_team", ""))
+	var offer: Dictionary = d.get("recruit_player", {})
+	if not offer.is_empty():
+		s.recruit_player = FranchisePlayer.from_dict(offer)
 	s.d_start = float(d.get("d_start", 0.0))
 	s.d_end = float(d.get("d_end", 0.0))
 	return s
@@ -247,6 +376,73 @@ func _start_season() -> void:
 		g["id"] = games.size()
 		g["week"] = int(g["week"]) + 1
 		games.append(g)
+
+
+func _start_season() -> void:
+	games.clear()
+	seeds.clear()
+	champion = ""
+	phase = Phase.PRESEASON
+	var rng := _rng("preseason")
+	var others := team_ids.filter(func(t: String) -> bool: return t != user_team)
+	games.append(FranchiseSchedule.new_game(0, 0, FranchiseSchedule.PRESEASON, user_team,
+		others[rng.randi_range(0, others.size() - 1)]))
+	for g in FranchiseSchedule.round_robin(team_ids, _rng("schedule").randi()):
+		g["id"] = games.size()
+		g["week"] = int(g["week"]) + 1
+		games.append(g)
+	# Season 1 opens with the Street Draft (GDD 09: it fills the bench before
+	# the preseason game). Seasons 2+ keep last year's sessions as history.
+	if season == 1 and street_draft == null:
+		street_draft = _new_draft(FranchiseDraft.STREET, tuning.bench_spots,
+			tuning.street_pool_size, "street_pool", "street_order")
+
+
+## A draft session: a generated pool, a seeded snake order and the AI picks up
+## to the user's first turn.
+func _new_draft(kind: String, rounds: int, pool_size: int, pool_purpose: String,
+		order_purpose: String) -> FranchiseDraft.Session:
+	var pool := FranchiseProspects.generate_pool(pool_size, _rng(pool_purpose), tuning)
+	var session := FranchiseDraft.Session.create(kind, season, team_ids, user_team,
+		rounds, pool, seed_value, _rng(order_purpose))
+	session.advance_to_user_or_done(tuning)
+	return session
+
+
+## The recruit-after-win offer: beat a playoff team (GDD 09 optional rule) and
+## one of theirs goes on the board until the season ends.
+func _maybe_open_recruit_offer(game_dict: Dictionary) -> void:
+	if not tuning.recruit_rule_enabled or recruit_player != null:
+		return
+	var winner := FranchiseSchedule.winner(game_dict)
+	if winner != user_team:
+		return
+	recruit_team = game_dict["away"] if game_dict["home"] == user_team else game_dict["home"]
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash([seed_value, season, "recruit", int(game_dict["id"])])
+	var prospect := FranchiseProspects.generate_one(-1, rng, tuning,
+		tuning.recruit_age_min, tuning.recruit_age_max)
+	recruit_player = _drafted_player(prospect)
+
+
+## A prospect becomes a roster player, his jersey bumped until it is free.
+func _drafted_player(prospect: FranchiseProspects.Prospect) -> FranchisePlayer:
+	var p := FranchisePlayer.from_prospect(prospect)
+	p.jersey = _free_jersey(p.jersey)
+	return p
+
+
+func _free_jersey(jersey: int) -> int:
+	var taken := {}
+	for p in roster:
+		taken[p.jersey] = true
+	while taken.has(jersey):
+		jersey = (jersey + 1) % (PlayerData.JERSEY_MAX + 1)
+	return jersey
+
+
+func _draft_is_open(session: FranchiseDraft.Session) -> bool:
+	return session != null and not session.is_done()
 
 
 func _maybe_add_championship() -> void:

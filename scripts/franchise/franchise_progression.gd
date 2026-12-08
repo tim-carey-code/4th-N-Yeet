@@ -7,6 +7,11 @@
 # 300...) and gives attribute points. A point buys +1 on any rating of any player
 # up to cheap_rating_max; above that a +1 costs expensive_cost points. No rating
 # goes past the player's potential or rating_cap. Unspent points carry over.
+#
+# Scout points (issue #194, docs/gdd/09) are a second currency earned from wins
+# and challenges; they narrow prospect rating ranges in the drafts. A respec
+# (GDD 09: costs a full team level) takes a player's bought +1s back off his
+# ratings and refunds the points, so they can be spent elsewhere.
 class_name FranchiseProgression
 extends RefCounted
 
@@ -17,10 +22,12 @@ class TeamProgress:
 	var xp_into_level: int = 0
 	var level: int = 1
 	var unspent_points: int = 0
+	## Scout points for narrowing prospect ranges (issue #194).
+	var scout_points: int = 0
 
 	func to_dict() -> Dictionary:
 		return {"xp_total": xp_total, "xp_into_level": xp_into_level, "level": level,
-			"unspent_points": unspent_points}
+			"unspent_points": unspent_points, "scout_points": scout_points}
 
 	static func from_dict(d: Dictionary) -> TeamProgress:
 		var p := TeamProgress.new()
@@ -28,6 +35,7 @@ class TeamProgress:
 		p.xp_into_level = int(d.get("xp_into_level", 0))
 		p.level = int(d.get("level", 1))
 		p.unspent_points = int(d.get("unspent_points", 0))
+		p.scout_points = int(d.get("scout_points", 0))
 		return p
 
 
@@ -58,6 +66,20 @@ static func add_xp(progress: TeamProgress, xp: int, tuning: FranchiseTuning) -> 
 	return gained
 
 
+## Scout points earned for one game (GDD 09: from wins and challenges), beside
+## the XP. Same inputs as game_xp.
+static func game_scout_points(outcome: int, kind: String, stats: Dictionary,
+		tuning: FranchiseTuning) -> int:
+	var points := 0
+	if outcome > 0:
+		points += tuning.scout_points_per_win
+		if kind == FranchiseSchedule.SEMIFINAL or kind == FranchiseSchedule.CHAMPIONSHIP:
+			points += tuning.scout_points_per_playoff_win
+	points += tuning.scout_points_per_challenge \
+		* clampi(int(stats.get("challenges", 0)), 0, tuning.challenges_per_game)
+	return points
+
+
 ## Points a +1 costs on a rating now at current (cheap up to cheap_rating_max).
 static func raise_cost(current: int, tuning: FranchiseTuning) -> int:
 	return tuning.cheap_cost if current + 1 <= tuning.cheap_rating_max else tuning.expensive_cost
@@ -70,6 +92,7 @@ static func rating_ceiling(player: FranchisePlayer, tuning: FranchiseTuning) -> 
 
 ## Spends points for +1 on the player's rating. Returns false, and changes
 ## nothing, if the rating is unknown, at its ceiling or the points don't cover it.
+## Records what was bought, so a respec can undo it.
 static func try_raise(progress: TeamProgress, player: FranchisePlayer, rating: StringName,
 		tuning: FranchiseTuning) -> bool:
 	if not PlayerData.RATING_NAMES.has(rating):
@@ -82,4 +105,31 @@ static func try_raise(progress: TeamProgress, player: FranchisePlayer, rating: S
 		return false
 	progress.unspent_points -= cost
 	player.set_rating(rating, current + 1)
+	var name := String(rating)
+	player.boosts[name] = int(player.boosts.get(name, 0)) + 1
+	player.spent_points += cost
+	return true
+
+
+## Respec (GDD 09: costs a full team level): takes back every +1 attribute
+## points bought on this player, refunds the points they cost, and drops the
+## team a level. Returns false, and changes nothing, when the team has no level
+## to give up or the player never spent a point. Ratings that drifted below
+## their boosted value (offseason decline) just keep the refund on the points.
+static func respec(progress: TeamProgress, player: FranchisePlayer,
+		tuning: FranchiseTuning) -> bool:
+	if player.spent_points <= 0:
+		return false
+	if progress.level - tuning.respec_level_cost < 1:
+		return false
+	progress.level -= tuning.respec_level_cost
+	for r in player.boosts:
+		var rating := StringName(String(r))
+		var current := player.get_rating(rating)
+		var restored := clampi(current - int(player.boosts[r]), tuning.rating_floor,
+			rating_ceiling(player, tuning))
+		player.set_rating(rating, restored)
+	progress.unspent_points += player.spent_points
+	player.spent_points = 0
+	player.boosts = {}
 	return true
