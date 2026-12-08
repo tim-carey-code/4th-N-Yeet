@@ -90,6 +90,8 @@ var tackle: Tackle
 var pass_wiring: IncomingPassWiring
 var camera: MatchCamera
 var hud: Hud
+## Big-play hit-stop, shake, slow-mo and banner (#171). Only on engine frames.
+var juice: MatchJuice
 var picker: PlayPicker
 var end_screen: EndOfGameScreen
 var pause_menu: PauseMenu
@@ -155,6 +157,8 @@ func _ready() -> void:
 
 func _exit_tree() -> void:
 	_set_tree_paused(false)
+	if juice != null:
+		juice.cancel_effects()
 	if _connected_bus != null:
 		_connected_bus.match_phase_changed.disconnect(_on_phase_changed)
 		_connected_bus = null
@@ -203,6 +207,8 @@ func pause_game() -> bool:
 	if _game_paused or pause_menu == null or _phase == Phase.NONE or _phase == Phase.GAME_END:
 		return false
 	_game_paused = true
+	if juice != null:
+		juice.cancel_effects()
 	_focus_before_pause = get_viewport().gui_get_focus_owner()
 	_set_tree_paused(true)
 	var can_timeout := human_team >= 0 and clock.can_call_timeout(human_team)
@@ -266,6 +272,8 @@ func rematch() -> Match:
 	if not is_inside_tree():
 		return null
 	_game_paused = false
+	if juice != null:
+		juice.cancel_effects()
 	if pause_menu != null:
 		pause_menu.close()
 		options_menu.visible = false
@@ -441,6 +449,21 @@ func _build() -> void:
 		hud = HUD_SCENE.instantiate() as Hud
 		hud.setup(events, clock, ball, camera, setup.arena, rules)
 		add_child(hud)
+		if auto_run:
+			var banner_layer := CanvasLayer.new()
+			banner_layer.name = "BigPlayBannerLayer"
+			add_child(banner_layer)
+			var banner := BigPlayBanner.new()
+			banner.name = "BigPlayBanner"
+			banner_layer.add_child(banner)
+			juice = MatchJuice.new()
+			juice.name = "MatchJuice"
+			juice.events = events
+			juice.camera = camera
+			juice.banner = banner
+			add_child(juice)
+			juice.bind_ball(ball)
+			juice.bind_tackle(tackle)
 		if human_team >= 0:
 			var layer := CanvasLayer.new()
 			layer.name = "PlayPickerLayer"

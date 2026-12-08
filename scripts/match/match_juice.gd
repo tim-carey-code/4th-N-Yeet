@@ -1,0 +1,296 @@
+class_name MatchJuice
+extends Node
+## Big-play presentation juice (issue #171, docs/gdd/11): a short hit-stop and
+## camera shake on big hits, forced fumbles and touchdowns, a 0.3 s slow-mo and
+## side lean on wall catches, and the big-play banner. All numbers come from
+## data/match/presentation_juice.tres.
+##
+## It only listens: Events (scores, phase changes) and, through bind_ball() and
+## bind_tackle(), the Ball's and Tackle's own signals. It never changes play.
+## It is built only for a match running on engine frames (auto_run), so a match
+## stepped by hand (tests, headless AI sims) keeps exact timing.
+##
+## Time safety: hit-stop and slow-mo set Engine.time_scale, timed on the real
+## clock (not the scaled one), so they always end. time_scale is put back to 1.0
+## when the last effect ends, on pause (cancel_effects), when a new play call
+## starts, and when this node leaves the tree (a rematch, quitting a scene).
+## A whistle ends a wall catch slow-mo at once; a hit-stop that started the same
+## moment (the tackle itself whistles the play) runs out its tenth of a second.
+##
+## Screen shake can be turned off with GameSettings gameplay/screen_shake. Hit-stop
+## and slow-mo are brief time effects, not camera motion, and stay on.
+
+const EventsBus := preload("res://scripts/autoload/events.gd")
+const TUNING_PATH := "res://data/match/presentation_juice.tres"
+const SETTING_SECTION := &"gameplay"
+const SETTING_SHAKE := &"screen_shake"
+## Banner priorities: a lower one never replaces a higher one still showing.
+const BANNER_PRIORITY := {
+	&"HUD_BANNER_TOUCHDOWN": 3,
+	&"HUD_BANNER_SAFETY": 3,
+	&"HUD_BANNER_INTERCEPTION": 2,
+	&"HUD_BANNER_WALL_CATCH": 1,
+	&"HUD_BANNER_BIG_HIT": 1,
+}
+
+## The bus to listen on. Null means the Events autoload; tests pass their own.
+var events: EventsBus = null
+var tuning: PresentationJuiceTuning
+var tuning_path: String = TUNING_PATH
+## The settings store. Null means the GameSettings autoload (if there is one).
+var settings: Node = null
+## The camera that shakes, and the banner that shows the big play. Both optional.
+var camera: MatchCamera = null
+var banner: BigPlayBanner = null
+## Where "now" comes from, in seconds of real time. Null means the engine's
+## real clock; tests pass a fake.
+var now_sec: Callable = Callable()
+## False in tests that only check the bookkeeping: never touch Engine.time_scale.
+var drive_engine_time_scale := true
+
+var _ball: Ball = null
+var _tackle: Tackle = null
+var _bound_bus: EventsBus = null
+## Effect id -> { "scale": float, "end": real seconds }.
+var _time_effects: Dictionary = {}
+var _shake_amp := 0.0
+var _last_tick := -1.0
+var _lean_end := 0.0
+var _lean_target := 0.0
+var _lean := 0.0
+var _banner_end := 0.0
+var _banner_priority := 0
+
+
+func _ready() -> void:
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	if not now_sec.is_valid():
+		now_sec = func() -> float: return Time.get_ticks_usec() / 1000000.0
+	_last_tick = _now()
+	if settings == null:
+		settings = get_node_or_null(^"/root/GameSettings")
+	if tuning == null:
+		tuning = _load_tuning()
+	_bound_bus = _bus()
+	_bound_bus.match_scored.connect(_on_scored)
+	_bound_bus.match_phase_changed.connect(_on_phase_changed)
+
+
+func _exit_tree() -> void:
+	cancel_effects()
+	if _bound_bus != null:
+		if _bound_bus.match_scored.is_connected(_on_scored):
+			_bound_bus.match_scored.disconnect(_on_scored)
+		if _bound_bus.match_phase_changed.is_connected(_on_phase_changed):
+			_bound_bus.match_phase_changed.disconnect(_on_phase_changed)
+		_bound_bus = null
+	if _ball != null and is_instance_valid(_ball):
+		if _ball.intercepted.is_connected(_on_intercepted):
+			_ball.intercepted.disconnect(_on_intercepted)
+		if _ball.wall_caught.is_connected(_on_wall_caught):
+			_ball.wall_caught.disconnect(_on_wall_caught)
+	if _tackle != null and is_instance_valid(_tackle):
+		if _tackle.forced_fumble.is_connected(_on_forced_fumble):
+			_tackle.forced_fumble.disconnect(_on_forced_fumble)
+		if _tackle.carrier_down.is_connected(_on_carrier_down):
+			_tackle.carrier_down.disconnect(_on_carrier_down)
+
+
+func _process(_delta: float) -> void:
+	tick()
+
+
+func bind_ball(ball: Ball) -> void:
+	_ball = ball
+	ball.intercepted.connect(_on_intercepted)
+	ball.wall_caught.connect(_on_wall_caught)
+
+
+func bind_tackle(tackle: Tackle) -> void:
+	_tackle = tackle
+	tackle.forced_fumble.connect(_on_forced_fumble)
+	tackle.carrier_down.connect(_on_carrier_down)
+
+
+## Ends every effect now: time_scale back to 1.0, no shake or lean, banner gone
+## (unless keep_banner). Call on pause, rematch and teardown.
+func cancel_effects(keep_banner := false) -> void:
+	_time_effects.clear()
+	_shake_amp = 0.0
+	_lean = 0.0
+	_lean_target = 0.0
+	_lean_end = 0.0
+	_apply_time_scale()
+	_apply_camera_offset(0.0)
+	if not keep_banner:
+		_banner_end = 0.0
+		_banner_priority = 0
+		if banner != null and is_instance_valid(banner):
+			banner.hide_banner()
+
+
+## True while a hit-stop or slow-mo is running.
+func time_effect_active() -> bool:
+	return not _time_effects.is_empty()
+
+
+func current_shake_amplitude() -> float:
+	return _shake_amp
+
+
+func shake_enabled() -> bool:
+	if settings != null and settings.has_method("has_setting") \
+			and settings.has_setting(SETTING_SECTION, SETTING_SHAKE):
+		return bool(settings.get_value(SETTING_SECTION, SETTING_SHAKE))
+	return true
+
+
+## Advances the effects to the current real time (engine frames call this every
+## frame; tests call it with a fake clock).
+func tick() -> void:
+	var now := _now()
+	for id: StringName in _time_effects.keys():
+		if now >= float(_time_effects[id]["end"]):
+			_time_effects.erase(id)
+	_apply_time_scale()
+	var dt := maxf(now - _last_tick, 0.0) if _last_tick >= 0.0 else 0.0
+	_last_tick = now
+	_shake_amp *= exp(-tuning.shake_decay_per_sec * dt)
+	if _shake_amp < 0.001:
+		_shake_amp = 0.0
+	if now >= _lean_end:
+		_lean_target = 0.0
+	_lean = lerpf(_lean, _lean_target, 1.0 - exp(-10.0 * dt))
+	_apply_camera_offset(now)
+	if _banner_priority > 0 and now >= _banner_end:
+		_banner_priority = 0
+		if banner != null and is_instance_valid(banner):
+			banner.hide_banner()
+
+
+func _on_scored(_team: int, kind: int, _points: int, _score_0: int, _score_1: int) -> void:
+	if kind == MatchScore.Kind.TOUCHDOWN:
+		_add_shake(tuning.shake_touchdown_m)
+		_show_banner(&"HUD_BANNER_TOUCHDOWN")
+	elif kind == MatchScore.Kind.SAFETY:
+		_show_banner(&"HUD_BANNER_SAFETY")
+
+
+func _on_phase_changed(phase: int, _previous: int, _is_try: bool) -> void:
+	match phase:
+		MatchStateMachine.Phase.WHISTLE:
+			# The slow-mo and lean of a wall catch end with the play.
+			_time_effects.erase(&"wall_slow_mo")
+			_lean_target = 0.0
+			_apply_time_scale()
+		MatchStateMachine.Phase.LIVE:
+			pass
+		_:
+			# A new play call, a break or the end of the game: no motion effect
+			# carries over. The banner finishes its own few seconds.
+			cancel_effects(true)
+
+
+func _on_intercepted(_catcher: BallCatcher) -> void:
+	_show_banner(&"HUD_BANNER_INTERCEPTION")
+
+
+func _on_wall_caught(_catcher: BallCatcher) -> void:
+	_show_banner(&"HUD_BANNER_WALL_CATCH")
+	if tuning.wall_slow_mo_enabled:
+		_add_time_effect(&"wall_slow_mo", tuning.wall_slow_mo_scale, tuning.wall_slow_mo_sec)
+		if tuning.wall_lean_m > 0.0:
+			_lean_target = tuning.wall_lean_m
+			_lean_end = _now() + tuning.wall_slow_mo_sec
+
+
+func _on_forced_fumble(_carrier: Node3D, _tackler: Node3D, _velocity: Vector3) -> void:
+	_add_time_effect(&"hit_stop_fumble", tuning.hit_stop_time_scale, tuning.hit_stop_fumble_sec)
+	_add_shake(tuning.shake_fumble_m)
+
+
+func _on_carrier_down(_carrier: Node3D, outcome: int) -> void:
+	if outcome != Tackle.Outcome.BIG_HIT:
+		return
+	_add_time_effect(&"hit_stop_big_hit", tuning.hit_stop_time_scale, tuning.hit_stop_big_hit_sec)
+	_add_shake(tuning.shake_big_hit_m)
+	_show_banner(&"HUD_BANNER_BIG_HIT")
+
+
+func _add_time_effect(id: StringName, scale: float, seconds: float) -> void:
+	if _is_tree_paused():
+		return
+	_time_effects[id] = {"scale": maxf(scale, PresentationJuiceTuning.MIN_TIME_SCALE),
+			"end": _now() + seconds}
+	_apply_time_scale()
+
+
+func _add_shake(amplitude_m: float) -> void:
+	if not shake_enabled():
+		return
+	_shake_amp = maxf(_shake_amp, amplitude_m)
+
+
+func _show_banner(key: StringName) -> void:
+	var priority: int = BANNER_PRIORITY.get(key, 1)
+	if _banner_priority > priority:
+		return
+	_banner_priority = priority
+	_banner_end = _now() + tuning.banner_sec
+	if banner != null and is_instance_valid(banner):
+		banner.show_banner(key)
+
+
+## Engine.time_scale is the slowest running effect, or 1.0 with none.
+func _apply_time_scale() -> void:
+	if not drive_engine_time_scale:
+		return
+	var scale := 1.0
+	for effect: Dictionary in _time_effects.values():
+		scale = minf(scale, float(effect["scale"]))
+	if not is_equal_approx(Engine.time_scale, scale):
+		Engine.time_scale = scale
+
+
+## Current time scale this node wants, for tests that do not drive the engine.
+func wanted_time_scale() -> float:
+	var scale := 1.0
+	for effect: Dictionary in _time_effects.values():
+		scale = minf(scale, float(effect["scale"]))
+	return scale
+
+
+func _apply_camera_offset(now: float) -> void:
+	if camera == null or not is_instance_valid(camera):
+		return
+	var offset := Vector2(_lean, 0.0)
+	if _shake_amp > 0.0 and shake_enabled():
+		var w := now * tuning.shake_frequency_hz * TAU
+		offset += Vector2(sin(w * 1.0), sin(w * 1.31 + 1.7)) * _shake_amp
+	elif not shake_enabled():
+		_shake_amp = 0.0
+	camera.set_view_offset(offset)
+
+
+func _is_tree_paused() -> bool:
+	return is_inside_tree() and get_tree().paused
+
+
+func _now() -> float:
+	return now_sec.call()
+
+
+func _load_tuning() -> PresentationJuiceTuning:
+	var t: PresentationJuiceTuning = null
+	if ResourceLoader.exists(tuning_path):
+		t = load(tuning_path) as PresentationJuiceTuning
+	if t == null:
+		push_error("MatchJuice: missing or invalid tuning at %s, using built-in values" % tuning_path)
+		t = PresentationJuiceTuning.new()
+	for problem in t.validate():
+		push_error("MatchJuice: tuning %s: %s" % [tuning_path, problem])
+	return t
+
+
+func _bus() -> EventsBus:
+	return events if events != null else Events

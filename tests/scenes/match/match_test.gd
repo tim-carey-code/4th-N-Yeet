@@ -609,3 +609,33 @@ func test_a_forced_fumble_turns_the_held_ball_loose_and_keeps_the_play_live() ->
 	_match.tackle.forced_fumble.emit(holder, holder, Vector3(0, 2.5, 0))
 	assert_int(_match.ball.state).is_equal(Ball.State.LOOSE)
 	assert_int(_match.get_phase()).is_equal(Phase.LIVE)
+
+
+func test_a_hand_stepped_match_has_no_juice_so_timing_stays_exact() -> void:
+	await _make(60.0, 1, -1, true)
+	assert_object(_match.juice).is_null()
+	assert_float(Engine.time_scale).is_equal(1.0)
+
+
+func test_pause_and_leaving_the_scene_restore_time_scale_mid_effect() -> void:
+	_match = MATCH_SCENE.instantiate() as Match
+	_match.events = _bus
+	_match.auto_start = false
+	_match.with_hud = true
+	add_child(_match)
+	await await_idle_frame()
+	assert_object(_match.juice).is_not_null()
+	_bus.match_phase_changed.emit(Phase.LIVE, Phase.PRE_SNAP, false)
+	_match.ball.wall_caught.emit(null)
+	assert_float(Engine.time_scale).is_less(1.0)
+	_match.start()
+	_match._phase = Phase.LIVE
+	_match.pause_game()
+	assert_float(Engine.time_scale).is_equal(1.0)
+	_match.resume_game()
+	_match.ball.wall_caught.emit(null)
+	assert_float(Engine.time_scale).is_less(1.0)
+	remove_child(_match)
+	assert_float(Engine.time_scale).is_equal(1.0)
+	_match.free()
+	_match = null
