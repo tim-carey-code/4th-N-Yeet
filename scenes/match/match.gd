@@ -376,8 +376,8 @@ func _call_plays() -> void:
 		_finish_calls(null, -1)
 		return
 	var human_offense := human_team == offense_team
-	var los_team_yd := rules.get_spot_yd()
-	var sit := _situation(offense_team, los_team_yd, not human_offense)
+	# On a try the rules' spot is the run try spot until a try is chosen.
+	var sit := _situation(offense_team, rules.get_spot_yd(), not human_offense)
 	_human_calling = true
 	var book: Array[Play] = setup.offense_playbook if human_offense else setup.defense_playbook
 	picker.open(book, sit, _is_try and human_offense)
@@ -402,8 +402,9 @@ func _finish_calls(human_play: Play, try_choice: int) -> void:
 	var human_offense := human_play != null and human_team == offense_team
 	var human_defense := human_play != null and human_team == defense_team
 	if _is_try:
-		# The human offense's pick, else the coach's, goes to the rules, which
-		# put the ball on that try's spot. Run tries disable the forward pass.
+		# The try is chosen from the run try spot, where the rules put the ball
+		# until a try is chosen: the human's pick, else the coach's. Run tries
+		# disable the forward pass.
 		var choice: int = try_choice
 		if not human_offense or choice < 0:
 			choice = off_coach.pick_try_type(_situation(offense_team, rules.get_spot_yd()), _rng)
