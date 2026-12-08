@@ -1,4 +1,5 @@
-# Ball carrier moves: juke, spin and dive (issue #118, docs/gdd/05), with no
+# Ball carrier moves: juke, spin, dive (issue #118) and stiff arm, hurdle,
+# truck (issue #119), all docs/gdd/05, with no
 # scene nodes, so the controller, AI and tests share the same math. The
 # controller decides when a move may start (human has the ball, input pressed)
 # and asks this class whether the move is allowed, what velocity it gives and
@@ -14,10 +15,18 @@
 # - Dive: extra forward reach for yards or the goal line. The carrier cannot
 #   steer, and the play ends when the carrier lands (the controller asks for
 #   the whistle).
+# - Stiff arm: a short window where a tackler beside the carrier (within the
+#   arm's reach and far enough to the side) loses a tackle attempt, mostly
+#   wraps (GDD 05: "beats wraps from the side").
+# - Hurdle: the carrier's standing jump. While in the air, a close defender's
+#   dive tackle (and often a low wrap) whiffs; a standing big hit still lands.
+# - Truck: turbo + stiff arm. Within reach, in any direction, the carrier runs
+#   through a tackle; the chance goes up with the carrier's mass over the
+#   defender's mass (flat weights until ratings exist).
 class_name CarrierMoves
 extends RefCounted
 
-enum State { NONE, JUKE, SPIN, DIVE }
+enum State { NONE, JUKE, SPIN, DIVE, STIFF_ARM, HURDLE, TRUCK }
 
 ## Why a move did not start.
 enum Check { OK, BUSY, COOLDOWN, TOO_SLOW }
@@ -36,6 +45,9 @@ var _freeze_left := 0.0
 var _side := Vector3.ZERO
 var _dive_velocity := Vector3.ZERO
 var _dive_landed := false
+var _arm_cooldown := 0.0
+## Last run direction on the field plane, for telling which side a tackler is on.
+var _heading := Vector3.ZERO
 
 
 func _init(p_tuning: CarrierMoveTuning = null) -> void:
@@ -79,6 +91,29 @@ func check_dive(speed_mps: float) -> Check:
 	return Check.OK
 
 
+func check_stiff_arm(speed_mps: float) -> Check:
+	if state != State.NONE:
+		return Check.BUSY
+	if _arm_cooldown > 0.0:
+		return Check.COOLDOWN
+	if speed_mps < tuning.min_speed_mps:
+		return Check.TOO_SLOW
+	return Check.OK
+
+
+## Same checks as the stiff arm; the truck shares its cooldown. The controller
+## only asks for it while turbo is held.
+func check_truck(speed_mps: float) -> Check:
+	return check_stiff_arm(speed_mps)
+
+
+## A hurdle is the standing jump, so only a busy move stops it.
+func check_hurdle() -> Check:
+	if state != State.NONE:
+		return Check.BUSY
+	return Check.OK
+
+
 ## Starts a juke to the side (-1 left, +1 right, as the carrier sees it).
 ## Returns the run velocity after the speed cost. Call after check_juke() is OK.
 func start_juke(side: int, run_velocity: Vector3) -> Vector3:
@@ -108,12 +143,40 @@ func start_dive(run_velocity: Vector3) -> void:
 	_move_time = 0.0
 
 
+## Starts a stiff arm. Returns the run velocity after the speed cost. Call
+## after check_stiff_arm() is OK.
+func start_stiff_arm(run_velocity: Vector3) -> Vector3:
+	state = State.STIFF_ARM
+	_move_time = 0.0
+	_arm_cooldown = tuning.stiff_arm_cooldown_s
+	return run_velocity * (1.0 - tuning.stiff_arm_speed_cost)
+
+
+## Starts a truck (no speed cost: the turbo carries it). Call after
+## check_truck() is OK.
+func start_truck() -> void:
+	state = State.TRUCK
+	_move_time = 0.0
+	_arm_cooldown = tuning.truck_cooldown_s
+
+
+## Starts a hurdle window as the carrier leaves the turf. Call after
+## check_hurdle() is OK.
+func start_hurdle() -> void:
+	state = State.HURDLE
+	_move_time = 0.0
+
+
 ## Advances timers by delta and returns the velocity for this step: the run
 ## velocity plus the juke's side-step, the run velocity during a spin, or the
 ## locked dive velocity. Sets last_extra to the difference from run_velocity.
 func step(run_velocity: Vector3, delta: float) -> Vector3:
 	_juke_cooldown = maxf(_juke_cooldown - delta, 0.0)
 	_spin_cooldown = maxf(_spin_cooldown - delta, 0.0)
+	_arm_cooldown = maxf(_arm_cooldown - delta, 0.0)
+	var flat_run := Vector3(run_velocity.x, 0.0, run_velocity.z)
+	if flat_run.length_squared() > 0.0001:
+		_heading = flat_run.normalized()
 	_freeze_left = maxf(_freeze_left - delta, 0.0)
 	var out := run_velocity
 	match state:
@@ -126,6 +189,10 @@ func step(run_velocity: Vector3, delta: float) -> Vector3:
 			_move_time += delta
 			if _move_time >= tuning.spin_duration_s:
 				state = State.NONE
+		State.STIFF_ARM, State.HURDLE, State.TRUCK:
+			_move_time += delta
+			if _move_time >= _contact_duration():
+				state = State.NONE
 		State.DIVE:
 			out = _dive_velocity
 			_move_time += delta
@@ -134,6 +201,17 @@ func step(run_velocity: Vector3, delta: float) -> Vector3:
 				_dive_landed = true
 	last_extra = out - run_velocity
 	return out
+
+
+func _contact_duration() -> float:
+	match state:
+		State.STIFF_ARM:
+			return tuning.stiff_arm_duration_s
+		State.HURDLE:
+			return tuning.hurdle_duration_s
+		State.TRUCK:
+			return tuning.truck_duration_s
+	return 0.0
 
 
 ## True once, on the first call after a dive's time ran out: the carrier has
@@ -165,6 +243,21 @@ func spin_cooldown_left() -> float:
 	return _spin_cooldown
 
 
+## Stiff arm and truck share this cooldown.
+func arm_cooldown_left() -> float:
+	return _arm_cooldown
+
+
+## How far to the side an offset (from the carrier to a defender, on the field
+## plane) is of the carrier's run: 0 straight ahead or behind, 1 square to
+## the side. 1.0 when the carrier has no heading yet.
+func side_fraction(offset_to_defender: Vector3) -> float:
+	var flat := Vector3(offset_to_defender.x, 0.0, offset_to_defender.z)
+	if flat.length_squared() < 0.000001 or _heading == Vector3.ZERO:
+		return 1.0
+	return absf(flat.normalized().cross(_heading).y)
+
+
 ## True while a spin is on and it breaks wall pins (tuning).
 func frees_from_pin() -> bool:
 	return state == State.SPIN and tuning.spin_breaks_wall_pin
@@ -173,7 +266,11 @@ func frees_from_pin() -> bool:
 ## Chance (0 to 1) that a tackle attempt of this kind (Tackle.Attempt) from a
 ## defender this far away loses to the carrier's move right now. 0 when no
 ## move helps. rating is the carrier's Elusiveness/Balance, 50 = flat default.
-func evade_chance(attempt: int, defender_distance_m: float, rating: float = 50.0) -> float:
+## side_fraction (see side_fraction()) matters to the stiff arm; mass_ratio is
+## the carrier's mass over the defender's, which matters to the truck. The
+## defaults suit a defender square to the side and as heavy as the carrier.
+func evade_chance(attempt: int, defender_distance_m: float, rating: float = 50.0,
+		side_fraction_to_defender: float = 1.0, mass_ratio: float = 1.0) -> float:
 	var best := 0.0
 	if is_freezing() and defender_distance_m <= tuning.juke_freeze_range_m:
 		best = tuning.rated_chance(tuning.juke_evade_chance, rating)
@@ -184,13 +281,33 @@ func evade_chance(attempt: int, defender_distance_m: float, rating: float = 50.0
 		elif attempt == Tackle.Attempt.DIVE:
 			base = tuning.spin_evade_chance_dive
 		best = maxf(best, tuning.rated_chance(base, rating))
+	if state == State.STIFF_ARM and defender_distance_m <= tuning.stiff_arm_range_m \
+			and side_fraction_to_defender >= tuning.stiff_arm_side_min:
+		best = maxf(best, tuning.rated_chance(_by_attempt(attempt, tuning.stiff_arm_evade_chance_wrap,
+				tuning.stiff_arm_evade_chance_big_hit, tuning.stiff_arm_evade_chance_dive), rating))
+	if state == State.HURDLE and defender_distance_m <= tuning.hurdle_range_m:
+		best = maxf(best, tuning.rated_chance(_by_attempt(attempt, tuning.hurdle_evade_chance_wrap,
+				tuning.hurdle_evade_chance_big_hit, tuning.hurdle_evade_chance_dive), rating))
+	if state == State.TRUCK and defender_distance_m <= tuning.truck_range_m:
+		var truck := tuning.truck_evade_chance + (mass_ratio - 1.0) * tuning.truck_mass_shift
+		if attempt == Tackle.Attempt.BIG_HIT:
+			truck *= tuning.truck_big_hit_scale
+		best = maxf(best, tuning.rated_chance(clampf(truck, 0.0, 1.0), rating))
 	return best
+
+
+static func _by_attempt(attempt: int, wrap: float, big_hit: float, dive: float) -> float:
+	if attempt == Tackle.Attempt.BIG_HIT:
+		return big_hit
+	if attempt == Tackle.Attempt.DIVE:
+		return dive
+	return wrap
 
 
 ## Rolls evade_chance() with a seeded RNG. True means the attempt whiffs.
 func evades(attempt: int, defender_distance_m: float, random: RandomNumberGenerator,
-		rating: float = 50.0) -> bool:
-	var chance := evade_chance(attempt, defender_distance_m, rating)
+		rating: float = 50.0, side_fraction_to_defender: float = 1.0, mass_ratio: float = 1.0) -> bool:
+	var chance := evade_chance(attempt, defender_distance_m, rating, side_fraction_to_defender, mass_ratio)
 	return chance > 0.0 and random.randf() < chance
 
 
@@ -203,3 +320,5 @@ func reset() -> void:
 	_spin_cooldown = 0.0
 	_freeze_left = 0.0
 	_dive_landed = false
+	_arm_cooldown = 0.0
+	_heading = Vector3.ZERO

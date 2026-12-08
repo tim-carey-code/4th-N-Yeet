@@ -28,8 +28,7 @@ extends Resource
 ## Guess (GDD has no value), game-designer to tune.
 @export var wall_run_peak_height_m: float = 0.0
 ## Height of an ordinary standing jump, in meters. The wall jump is this plus
-## wall_jump_extra_height_m. No standing jump exists yet; the jump/hurdle work
-## should share this value. Guess (GDD gives hand reach, not jump height).
+## wall_jump_extra_height_m. The standing jump and hurdle (#119) use it too. Guess (GDD gives hand reach, not jump height).
 @export var standing_jump_height_m: float = 0.0
 ## Extra height a wall jump gains over a standing jump, in meters (GDD 04: +1.2,
 ## fixed, plus the Jumping rating later).

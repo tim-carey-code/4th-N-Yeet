@@ -1,4 +1,5 @@
-# Ball carrier move values: juke, spin and dive (issue #118). Starting values
+# Ball carrier move values: juke, spin and dive (issue #118), plus stiff arm,
+# hurdle and truck (issue #119). Starting values
 # come from docs/gdd/05-core-gameplay-and-controls.md (Ball carrier moves:
 # juke "sharp side-step that freezes a defender", spin "360 spin, beats arm
 # tackles, costs speed", dive "extra yards or the goal line"). The GDD gives no
@@ -58,6 +59,58 @@ extends Resource
 ## Guess.
 @export var dive_duration_s: float = 0.0
 
+## Stiff arm (issue #119). GDD 05: "shoves a tackler away, beats wraps from the
+## side". Seconds the arm is out. Guess.
+@export var stiff_arm_duration_s: float = 0.0
+## Stiff arm: seconds before another stiff arm or truck may start. Guess.
+@export var stiff_arm_cooldown_s: float = 0.0
+## Stiff arm: share of run speed lost when it starts (0 to 1). Guess.
+@export var stiff_arm_speed_cost: float = 0.0
+## Stiff arm: reach of the arm from the carrier's centre, in meters. Guess.
+@export var stiff_arm_range_m: float = 0.0
+## Stiff arm: how far to the side a tackler must be, as the sideways share of
+## the line to them (0 straight ahead or behind, 1 square to the side). Only
+## tacklers at least this far to the side get shoved. Guess.
+@export var stiff_arm_side_min: float = 0.0
+## Stiff arm: chance a wrap from the side whiffs. "Beats wraps": the high one. Guess.
+@export var stiff_arm_evade_chance_wrap: float = 0.0
+## Stiff arm: chance a big hit from the side whiffs. Guess.
+@export var stiff_arm_evade_chance_big_hit: float = 0.0
+## Stiff arm: chance a dive tackle from the side whiffs. Guess.
+@export var stiff_arm_evade_chance_dive: float = 0.0
+
+## Hurdle (issue #119). GDD 05: "leaps a low or diving defender; fails against
+## a standing high tackle". It is the standing jump while carrying the ball:
+## seconds after the jump starts that it counts as a hurdle. Guess.
+@export var hurdle_duration_s: float = 0.0
+## Hurdle: a defender within this distance can be leapt, in meters. Guess.
+@export var hurdle_range_m: float = 0.0
+## Hurdle: chance a dive tackle whiffs. The low defender: the high one. Guess.
+@export var hurdle_evade_chance_dive: float = 0.0
+## Hurdle: chance a wrap (arm tackle at the legs and waist) whiffs. Guess.
+@export var hurdle_evade_chance_wrap: float = 0.0
+## Hurdle: chance a big hit whiffs. 0: a standing high tackle beats a hurdle. Guess.
+@export var hurdle_evade_chance_big_hit: float = 0.0
+
+## Truck (issue #119). GDD 05: turbo + stiff arm lowers the shoulder and runs
+## through a smaller defender. Seconds the shoulder is down. Guess.
+@export var truck_duration_s: float = 0.0
+## Truck: seconds before another truck or stiff arm may start. Guess.
+@export var truck_cooldown_s: float = 0.0
+## Truck: a defender within this distance (any side) is hit, in meters. Guess.
+@export var truck_range_m: float = 0.0
+## Truck: chance a wrap or dive tackle whiffs against a defender as heavy as the
+## carrier. Weights are flat until ratings exist (docs/gdd/08), so this is the
+## chance every truck gets for now. Guess.
+@export var truck_evade_chance: float = 0.0
+## Truck: how much the chance moves for each 1.0 of carrier mass over defender
+## mass above 1 (chance += (mass ratio - 1) * this). A smaller defender is
+## easier to run through. Guess.
+@export var truck_mass_shift: float = 0.0
+## Truck: share of the chance that carries over to a big hit (0 to 1): a big
+## hit is harder to run through. Guess.
+@export var truck_big_hit_scale: float = 0.0
+
 ## Rating hook: how far one rating point away from 50 moves an evade chance
 ## (chance += (rating - 50) / 100 * this). 0 means ratings do nothing yet.
 @export var rating_chance_shift: float = 0.0
@@ -100,6 +153,28 @@ func validate() -> PackedStringArray:
 	for pair in [["juke evade chance", juke_evade_chance], ["spin wrap evade chance", spin_evade_chance_wrap],
 			["spin big hit evade chance", spin_evade_chance_big_hit],
 			["spin dive evade chance", spin_evade_chance_dive]]:
+		if pair[1] < 0.0 or pair[1] > 1.0:
+			errors.append("%s must be between 0 and 1" % pair[0])
+	for pair in [["stiff arm duration", stiff_arm_duration_s], ["hurdle duration", hurdle_duration_s],
+			["truck duration", truck_duration_s]]:
+		if pair[1] <= 0.0:
+			errors.append("%s must be positive" % pair[0])
+	for pair in [["stiff arm cooldown", stiff_arm_cooldown_s], ["stiff arm range", stiff_arm_range_m],
+			["hurdle range", hurdle_range_m], ["truck cooldown", truck_cooldown_s],
+			["truck range", truck_range_m], ["truck mass shift", truck_mass_shift]]:
+		if pair[1] < 0.0:
+			errors.append("%s cannot be negative" % pair[0])
+	if stiff_arm_speed_cost < 0.0 or stiff_arm_speed_cost > 1.0:
+		errors.append("stiff arm speed cost must be between 0 and 1")
+	if stiff_arm_side_min < 0.0 or stiff_arm_side_min > 1.0:
+		errors.append("stiff arm side minimum must be between 0 and 1")
+	for pair in [["stiff arm wrap evade chance", stiff_arm_evade_chance_wrap],
+			["stiff arm big hit evade chance", stiff_arm_evade_chance_big_hit],
+			["stiff arm dive evade chance", stiff_arm_evade_chance_dive],
+			["hurdle dive evade chance", hurdle_evade_chance_dive],
+			["hurdle wrap evade chance", hurdle_evade_chance_wrap],
+			["hurdle big hit evade chance", hurdle_evade_chance_big_hit],
+			["truck evade chance", truck_evade_chance], ["truck big hit scale", truck_big_hit_scale]]:
 		if pair[1] < 0.0 or pair[1] > 1.0:
 			errors.append("%s must be between 0 and 1" % pair[0])
 	if rating_chance_shift < 0.0:

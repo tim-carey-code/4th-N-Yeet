@@ -16,6 +16,9 @@ signal tackle_resolved(carrier: Node3D, tackler: Node3D, outcome: int)
 signal wall_pinned(carrier: Node3D, defender: Node3D)
 ## Emitted when a tackle or wall pin marks the carrier down (before whistle).
 signal carrier_down(carrier: Node3D, outcome: int)
+## A carrier move made the tackler whiff (juke, spin, stiff arm, hurdle or
+## truck); `move` is CarrierMoves.State. For the shove, the SFX and the HUD.
+signal move_beat_tackle(carrier: Node3D, tackler: Node3D, move: int)
 
 enum Attempt { WRAP, BIG_HIT, DIVE }
 enum Outcome { NONE, BROKEN_TACKLE, STUMBLE, WRAP, BIG_HIT, WALL_PIN }
@@ -131,7 +134,7 @@ func attempt_tackle(carrier_node: Node3D, carrier: TackleParticipant,
 	if not _live or _down_this_play or tuning == null:
 		return Outcome.NONE
 	var outcome := Outcome.BROKEN_TACKLE
-	if not _evaded_by_move(carrier_node, tackler_node, attempt):
+	if not _evaded_by_move(carrier_node, tackler_node, attempt, carrier, tackler):
 		outcome = resolve_contest(carrier, tackler, tuning, rng, attempt)
 	tackle_resolved.emit(carrier_node, tackler_node, outcome)
 	if is_down_outcome(outcome):
@@ -182,16 +185,24 @@ func get_wall_pin_elapsed() -> float:
 	return _pin_elapsed_s
 
 
-## The carrier's juke or spin (issue #118) can make the defender whiff: a
+## The carrier's juke, spin, stiff arm, hurdle or truck (issues #118, #119) can make the defender whiff: a
 ## BROKEN_TACKLE result without the contest. Carriers without moves (anything
 ## that has no carrier_moves property) never evade.
-func _evaded_by_move(carrier_node: Node3D, tackler_node: Node3D, attempt: Attempt) -> bool:
+func _evaded_by_move(carrier_node: Node3D, tackler_node: Node3D, attempt: Attempt,
+		carrier: TackleParticipant = null, tackler: TackleParticipant = null) -> bool:
 	var moves := _moves_of(carrier_node)
 	if moves == null or tackler_node == null:
 		return false
-	var dist := Vector2(carrier_node.global_position.x - tackler_node.global_position.x,
-			carrier_node.global_position.z - tackler_node.global_position.z).length()
-	return moves.evades(attempt, dist, rng)
+	var offset := tackler_node.global_position - carrier_node.global_position
+	var dist := Vector2(offset.x, offset.z).length()
+	var mass_ratio := 1.0
+	if carrier != null and tackler != null and tackler.mass_kg > 0.0:
+		mass_ratio = carrier.mass_kg / tackler.mass_kg
+	var move := moves.state
+	var beaten := moves.evades(attempt, dist, rng, 50.0, moves.side_fraction(offset), mass_ratio)
+	if beaten:
+		move_beat_tackle.emit(carrier_node, tackler_node, move)
+	return beaten
 
 
 static func _moves_of(carrier_node: Variant) -> CarrierMoves:
