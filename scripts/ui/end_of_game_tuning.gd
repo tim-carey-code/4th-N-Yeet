@@ -31,6 +31,18 @@ const REFERENCE_HEIGHT_PX := 720.0
 @export var score_font_size: int = 28
 ## Rematch / Quit button font size at 720 p height.
 @export var button_font_size: int = 20
+## Box score row font size at 720 p height (#170).
+@export var stats_font_size: int = 17
+## "PLAYER OF THE GAME" eyebrow font size at 720 p height.
+@export var potg_header_font_size: int = 15
+## Player of the Game name font size at 720 p height.
+@export var potg_name_font_size: int = 26
+## Player of the Game numbers font size at 720 p height.
+@export var potg_detail_font_size: int = 17
+## Gap between box score columns and rows at 720 p height.
+@export var stats_gap_px: Vector2i = Vector2i(28, 4)
+## Box score column widths (stat name, home, away) at 720 p height.
+@export var stats_column_px: Vector3i = Vector3i(200, 130, 130)
 @export var backdrop_color: Color = Color(0.02, 0.03, 0.06, 0.65)
 @export var panel_color: Color = Color(0.05, 0.07, 0.12, 0.94)
 @export var text_color: Color = Color(1.0, 1.0, 1.0, 1.0)
@@ -52,6 +64,13 @@ func validate() -> PackedStringArray:
 		errors.append("panel_padding_px and panel_corner_px cannot be negative")
 	if title_font_size <= 0 or headline_font_size <= 0 or score_font_size <= 0 or button_font_size <= 0:
 		errors.append("font sizes must be positive")
+	if stats_font_size <= 0 or potg_header_font_size <= 0 or potg_name_font_size <= 0 \
+			or potg_detail_font_size <= 0:
+		errors.append("stats font sizes must be positive")
+	if stats_gap_px.x < 0 or stats_gap_px.y < 0:
+		errors.append("stats_gap_px cannot be negative")
+	if stats_column_px.x <= 0 or stats_column_px.y <= 0 or stats_column_px.z <= 0:
+		errors.append("stats_column_px must be positive")
 	if min_font_px < 9:
 		errors.append("min_font_px cannot go below 9")
 	return errors
