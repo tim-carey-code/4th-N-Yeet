@@ -9,15 +9,14 @@ extends Node
 ## Events.setting_changed / settings_reloaded.
 ##
 ## Announcer queue: queue_announcer_line() plays lines one at a time, in order.
-## While any line plays the Music bus is ducked (data/audio/audio_tuning.tres).
-## The duck is added on top of the player's music slider, so the slider still
-## works during a line.
+## While any line plays the Music and Crowd buses are ducked
+## (data/audio/audio_tuning.tres, each bus has its own depth). The duck is
+## added on top of the player's sliders, so the sliders still work during a
+## line.
 ##
 ## Sound effects: play_sfx(cue_id) plays a one-shot from the catalog
 ## (data/audio/sfx_catalog.tres) on the cue's bus; start_loop / stop_loop run a
-## bed such as the crowd. A cue not in the catalog is reported and skipped. Only
-## the Music bus is ducked under the announcer; SFX and Crowd are left alone
-## (guess for the Audio Designer: duck the Crowd bed too once real lines exist).
+## bed such as the crowd. A cue not in the catalog is reported and skipped.
 ##
 ## Startup order: GameSettings loads before this autoload, so _ready() reads the
 ## volumes once and then listens for changes.
@@ -37,6 +36,8 @@ const BUS_SETTINGS := {
 }
 ## What a volume of 0 means: silent.
 const SILENT_DB := -80.0
+## Buses that duck under announcer lines, each with its own depth in tuning.
+const DUCKED_BUSES: Array[StringName] = [&"Music", &"Crowd"]
 const EventsBus := preload("res://scripts/autoload/events.gd")
 
 var tuning_path: String = TUNING_PATH
@@ -57,15 +58,17 @@ var _player: AudioStreamPlayer
 var _queue: Array[Dictionary] = []
 var _current_id: StringName = &""
 var _playing := false
-## Current duck on the Music bus, in dB (0 = none), and where it is heading.
-var _duck := 0.0
-var _duck_target := 0.0
+## The duck on each ducked bus, in dB: bus name -> { "current": float,
+## "target": float } (0 = no duck).
+var _ducks: Dictionary = {}
 
 
 func _ready() -> void:
 	_load_tuning()
 	_load_catalog()
 	ensure_buses()
+	for bus_name: StringName in DUCKED_BUSES:
+		_ducks[bus_name] = {"current": 0.0, "target": 0.0}
 	_player = AudioStreamPlayer.new()
 	_player.bus = &"Announcer"
 	_player.finished.connect(_on_player_finished)
@@ -78,12 +81,18 @@ func _ready() -> void:
 
 
 func _process(delta: float) -> void:
-	var rate := _duck_rate()
-	_duck = move_toward(_duck, _duck_target, rate * delta)
-	_apply_bus(&"Music")
-	if is_equal_approx(_duck, _duck_target):
-		_duck = _duck_target
-		_apply_bus(&"Music")
+	var settled := true
+	for bus_name: StringName in _ducks:
+		var duck: Dictionary = _ducks[bus_name]
+		var rate := _duck_rate(bus_name)
+		if rate == INF:
+			duck["current"] = duck["target"]
+		else:
+			duck["current"] = move_toward(duck["current"], duck["target"], rate * delta)
+		_apply_bus(bus_name)
+		if not is_equal_approx(duck["current"], duck["target"]):
+			settled = false
+	if settled:
 		set_process(false)
 
 
@@ -153,7 +162,17 @@ func get_queued_line_count() -> int:
 
 ## The music duck right now in dB (0 when music is at the player's level).
 func get_music_duck_db() -> float:
-	return _duck
+	return _duck_db(&"Music")
+
+
+## The crowd duck right now in dB (0 when the crowd is at the player's level).
+func get_crowd_duck_db() -> float:
+	return _duck_db(&"Crowd")
+
+
+func _duck_db(bus_name: StringName) -> float:
+	var duck: Dictionary = _ducks.get(bus_name, {})
+	return duck.get("current", 0.0)
 
 
 func get_bus_volume_db(bus_name: StringName) -> float:
@@ -253,12 +272,12 @@ func _play_next() -> void:
 		return
 	if _queue.is_empty():
 		_playing = false
-		_set_duck_target(0.0)
+		_set_ducks(false)
 		return
 	var line: Dictionary = _queue.pop_front()
 	_playing = true
 	_current_id = line["id"]
-	_set_duck_target(_tuning.duck_db)
+	_set_ducks(true)
 	_player.stream = line["stream"]
 	_player.play()
 	_bus().announcer_line_started.emit(_current_id)
@@ -277,20 +296,36 @@ func _on_player_finished() -> void:
 		_finish_current()
 
 
-func _set_duck_target(target: float) -> void:
-	_duck_target = target
-	if is_inside_tree() and not is_equal_approx(_duck, target) and _duck_rate() != INF:
+## Ducks every ducked bus (true) or opens them all again (false). Each bus
+## moves to its own depth from tuning; a depth of 0 means that bus stays open.
+func _set_ducks(ducking: bool) -> void:
+	var fading := false
+	for bus_name: StringName in _ducks:
+		var duck: Dictionary = _ducks[bus_name]
+		duck["target"] = _duck_depth(bus_name) if ducking else 0.0
+		if is_inside_tree() and not is_equal_approx(duck["current"], duck["target"]) \
+				and _duck_rate(bus_name) != INF:
+			fading = true
+		else:
+			duck["current"] = duck["target"]
+	if fading:
 		set_process(true)
-	else:
-		_duck = target
-		_apply_bus(&"Music")
+	for bus_name: StringName in _ducks:
+		_apply_bus(bus_name)
 
 
-func _duck_rate() -> float:
-	var seconds := _tuning.duck_fade_in if _duck_target < _duck else _tuning.duck_fade_out
+## This bus's duck depth from tuning, in dB (a negative number or 0).
+func _duck_depth(bus_name: StringName) -> float:
+	return _tuning.duck_db if bus_name == &"Music" else _tuning.crowd_duck_db
+
+
+## dB per second for this bus's duck, or INF when the fade time is zero.
+func _duck_rate(bus_name: StringName) -> float:
+	var duck: Dictionary = _ducks[bus_name]
+	var seconds := _tuning.duck_fade_in if duck["target"] < duck["current"] else _tuning.duck_fade_out
 	if seconds <= 0.0:
 		return INF
-	return absf(_tuning.duck_db) / seconds
+	return absf(_duck_depth(bus_name)) / seconds
 
 
 func _apply_bus(bus_name: StringName) -> void:
@@ -299,8 +334,8 @@ func _apply_bus(bus_name: StringName) -> void:
 		return
 	var value: Variant = _settings().get_value(SETTINGS_SECTION, BUS_SETTINGS[bus_name])
 	var db := volume_to_db(float(value)) if value != null else 0.0
-	if bus_name == &"Music" and db > SILENT_DB:
-		db = maxf(db + _duck, SILENT_DB)
+	if _ducks.has(bus_name) and db > SILENT_DB:
+		db = maxf(db + _ducks[bus_name]["current"], SILENT_DB)
 	AudioServer.set_bus_volume_db(idx, db)
 
 
@@ -318,9 +353,10 @@ func _load_tuning() -> void:
 	if _tuning == null:
 		push_error("AudioService: missing or invalid tuning at %s, using built-in values" % tuning_path)
 		_tuning = AudioTuning.new()
-	if _tuning.duck_db > 0.0 or _tuning.max_queued_lines < 1:
-		push_error("AudioService: tuning at %s has a positive duck_db or max_queued_lines below 1, clamped" % tuning_path)
+	if _tuning.duck_db > 0.0 or _tuning.crowd_duck_db > 0.0 or _tuning.max_queued_lines < 1:
+		push_error("AudioService: tuning at %s has a positive duck_db or crowd_duck_db or max_queued_lines below 1, clamped" % tuning_path)
 		_tuning.duck_db = minf(_tuning.duck_db, 0.0)
+		_tuning.crowd_duck_db = minf(_tuning.crowd_duck_db, 0.0)
 		_tuning.max_queued_lines = maxi(_tuning.max_queued_lines, 1)
 
 

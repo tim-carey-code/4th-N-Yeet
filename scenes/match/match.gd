@@ -378,7 +378,8 @@ func _build() -> void:
 	pass_wiring.ball = ball
 	add_child(pass_wiring)
 
-	# Sound effects (#131): listens only, never changes play. Tests leave it out.
+	# Sound effects (#131) and announcer callouts (#167): listen only, never
+	# change play. Tests leave them out.
 	if with_hud:
 		var sfx := MatchSfx.new()
 		sfx.name = "MatchSfx"
@@ -386,6 +387,12 @@ func _build() -> void:
 		add_child(sfx)
 		sfx.bind_ball(ball)
 		sfx.bind_tackle(tackle)
+		var announcer := MatchAnnouncer.new()
+		announcer.name = "MatchAnnouncer"
+		announcer.events = events
+		add_child(announcer)
+		announcer.bind_ball(ball)
+		announcer.bind_tackle(tackle)
 
 	var kits := setup.uniforms()
 	rosters.clear()
