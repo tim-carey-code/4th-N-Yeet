@@ -1,0 +1,20 @@
+[gd_resource type="Resource" script_class="LateralTuning" load_steps=2 format=3]
+
+[ext_resource type="Script" uid="uid://dn3pku6e2f8vd" path="res://scripts/ball/lateral_tuning.gd" id="1_lat"]
+
+[resource]
+script = ExtResource("1_lat")
+max_range_m = 12.0
+pitch_speed_mps = 12.0
+level_tolerance_m = 0.0
+catch_base = 0.8
+catch_rating_weight = 0.18
+loose_bounce = 0.6
+loose_friction = 0.5
+loose_mass_kg = 0.42
+drop_speed_keep = 0.5
+recover_radius_m = 1.0
+recover_height_m = 1.0
+ai_threat_radius_m = 2.5
+ai_lateral_chance = 0.35
+ai_decision_interval_s = 0.5

@@ -1,0 +1,328 @@
+# Tests for laterals and loose balls on scripts/ball/ball.gd (issue #31).
+extends GdUnitTestSuite
+
+const EventsScript := preload("res://scripts/autoload/events.gd")
+const OFFENSE := 0
+const DEFENSE := 1
+const STEP := 1.0 / 60.0
+
+var _bus: Node
+var _ball: Ball
+var _nodes: Array[Node] = []
+var _whistles := 0
+var _log: Array = []
+
+
+func before_test() -> void:
+	_whistles = 0
+	_log.clear()
+	_bus = EventsScript.new()
+	_bus.match_play_ended.connect(func() -> void: _whistles += 1)
+	_ball = (load("res://scenes/match/ball.tscn") as PackedScene).instantiate()
+	_ball.events = _bus
+	_ball.rng.seed = 1
+	_ball.tuning = _ball.tuning.duplicate()
+	_ball.tuning.catch_base = 1.0
+	_ball.lateral_tuning = _ball.lateral_tuning.duplicate()
+	_ball.lateral_tuning.catch_base = 1.0
+	_ball.lateral_tuning.catch_rating_weight = 0.0
+	_ball.team = OFFENSE
+	_ball.human_team = OFFENSE
+	_ball.line_of_scrimmage_z = 0.0
+	_ball.attack_dir = 1
+	add_child(_ball)
+	_ball.set_physics_process(false)
+	_ball.set_process(false)
+	_ball.thrown.connect(func(r: BallCatcher, _lob: bool) -> void: _log.append(["thrown", r]))
+	_ball.caught.connect(func(c: BallCatcher) -> void: _log.append(["caught", c]))
+	_ball.intercepted.connect(func(c: BallCatcher) -> void: _log.append(["intercepted", c]))
+	_ball.lateraled.connect(func(a: BallCatcher, b: BallCatcher) -> void: _log.append(["lateraled", a, b]))
+	_ball.lateral_caught.connect(func(c: BallCatcher) -> void: _log.append(["lateral_caught", c]))
+	_ball.fumbled.connect(func() -> void: _log.append(["fumbled"]))
+	_ball.recovered.connect(func(c: BallCatcher, d: bool) -> void: _log.append(["recovered", c, d]))
+
+
+func after_test() -> void:
+	for n in _nodes + [_ball]:
+		if is_instance_valid(n):
+			n.get_parent().remove_child(n)
+			n.free()
+	_nodes.clear()
+	_bus.free()
+
+
+func _c(team: int, pos: Vector3, catching := 50) -> BallCatcher:
+	var c := BallCatcher.new()
+	c.team = team
+	c.catching = catching
+	add_child(c)
+	c.global_position = pos
+	_nodes.append(c)
+	return c
+
+
+func _live(carrier: Node3D) -> void:
+	_bus.match_phase_changed.emit(MatchStateMachine.Phase.PRE_SNAP, MatchStateMachine.Phase.PLAY_CALL, false)
+	_ball.give_to(carrier)
+	_bus.match_phase_changed.emit(MatchStateMachine.Phase.LIVE, MatchStateMachine.Phase.PRE_SNAP, false)
+
+
+func _fly() -> void:
+	for i in 600:
+		if _ball.state != Ball.State.IN_FLIGHT and _ball.state != Ball.State.LATERAL:
+			return
+		_ball.advance(STEP)
+
+
+func _events(kind: String) -> Array:
+	return _log.filter(func(e: Array) -> bool: return e[0] == kind)
+
+
+func test_lateral_is_caught_and_play_stays_live() -> void:
+	var carrier := _c(OFFENSE, Vector3(0, 0, 10))
+	var back := _c(OFFENSE, Vector3(4, 0, 6))
+	_live(carrier)
+	assert_bool(_ball.lateral()).is_true()
+	assert_int(_ball.state).is_equal(Ball.State.LATERAL)
+	assert_array(_log.back()).is_equal(["lateraled", carrier, back])
+	_fly()
+	assert_int(_ball.state).is_equal(Ball.State.HELD)
+	assert_object(_ball.holder).is_same(back)
+	assert_array(_log.back()).is_equal(["lateral_caught", back])
+	assert_int(_whistles).is_equal(0)
+
+
+func test_pitch_never_moves_forward() -> void:
+	var carrier := _c(OFFENSE, Vector3(0, 0, 10))
+	_c(OFFENSE, Vector3(5, 0, 10))
+	_live(carrier)
+	_ball.lateral()
+	var max_z := -INF
+	while _ball.state == Ball.State.LATERAL:
+		_ball.advance(STEP)
+		max_z = maxf(max_z, _ball.global_position.z)
+	assert_float(max_z).is_less_equal(10.0 + 0.001)
+
+
+func test_lateral_past_the_line_and_after_the_forward_pass() -> void:
+	var qb := _c(OFFENSE, Vector3(0, 0, -5))
+	var wr := _c(OFFENSE, Vector3(0, 0, 12))
+	var trailer := _c(OFFENSE, Vector3(3, 0, 9))
+	_ball.receivers_by_slot = [wr]
+	_live(qb)
+	assert_bool(_ball.throw_to_slot(0, true)).is_true()
+	_fly()
+	assert_object(_ball.holder).is_same(wr)
+	# Past the line, forward pass used: a lateral is still fine.
+	assert_bool(_ball.can_throw()).is_false()
+	assert_bool(_ball.lateral()).is_true()
+	_fly()
+	assert_object(_ball.holder).is_same(trailer)
+
+
+func test_lateral_does_not_use_up_the_forward_pass() -> void:
+	var qb := _c(OFFENSE, Vector3(0, 0, -3))
+	var rb := _c(OFFENSE, Vector3(4, 0, -6))
+	var wr := _c(OFFENSE, Vector3(-6, 0, 12))
+	_ball.receivers_by_slot = [wr]
+	_live(qb)
+	assert_bool(_ball.lateral()).is_true()
+	_fly()
+	assert_object(_ball.holder).is_same(rb)
+	assert_bool(_ball.throw_to_slot(0, true)).is_true()
+
+
+func test_refused_with_nobody_to_take_it_or_outside_live_play() -> void:
+	var carrier := _c(OFFENSE, Vector3(0, 0, 10))
+	_c(OFFENSE, Vector3(0, 0, 15))
+	_c(DEFENSE, Vector3(0, 0, 8))
+	_live(carrier)
+	assert_bool(_ball.lateral()).is_false()
+	var back := _c(OFFENSE, Vector3(2, 0, 8))
+	_bus.match_phase_changed.emit(MatchStateMachine.Phase.WHISTLE, MatchStateMachine.Phase.LIVE, false)
+	assert_bool(_ball.lateral()).is_false()
+	assert_object(_ball.holder).is_same(carrier)
+	assert_array(_events("lateraled")).is_empty()
+	assert_object(back).is_not_null()
+
+
+func test_dropped_lateral_comes_loose_without_a_whistle() -> void:
+	_ball.lateral_tuning.catch_base = 0.0
+	var carrier := _c(OFFENSE, Vector3(0, 0, 10))
+	_c(OFFENSE, Vector3(4, 0, 6))
+	_live(carrier)
+	_ball.lateral()
+	_fly()
+	assert_int(_ball.state).is_equal(Ball.State.LOOSE)
+	assert_object(_ball.holder).is_null()
+	assert_array(_log.back()).is_equal(["fumbled"])
+	assert_int(_whistles).is_equal(0)
+	var body: RigidBody3D = _ball.get_node("Loose")
+	assert_bool(body.freeze).is_false()
+	assert_int(body.collision_layer).is_equal(1 << (Field.LAYER_BALL - 1))
+	assert_int(body.collision_mask).is_equal((1 << (Field.LAYER_GROUND - 1)) | Field.WALL_COLLISION_MASK)
+	assert_float(body.physics_material_override.bounce).is_equal_approx(_ball.lateral_tuning.loose_bounce, 0.0001)
+
+
+func test_teammate_gone_means_loose() -> void:
+	var carrier := _c(OFFENSE, Vector3(0, 0, 10))
+	var back := _c(OFFENSE, Vector3(4, 0, 6))
+	_live(carrier)
+	_ball.lateral()
+	back.global_position = Vector3(15, 0, 0)
+	_fly()
+	assert_int(_ball.state).is_equal(Ball.State.LOOSE)
+
+
+func _loose_at(pos: Vector3) -> void:
+	var carrier := _c(OFFENSE, Vector3(-10, 0, -10))
+	_live(carrier)
+	_nodes.erase(carrier)
+	remove_child(carrier)
+	carrier.free()
+	_ball.global_position = pos
+	_ball.fumble()
+	_ball.get_node("Loose").freeze = true  # keep it still for these checks
+	_ball.get_node("Loose").global_position = pos
+
+
+func test_offense_recovers_its_own_fumble() -> void:
+	_loose_at(Vector3(0, 0.1, 5))
+	var mate := _c(OFFENSE, Vector3(0.5, 0, 5))
+	_ball.advance(STEP)
+	assert_object(_ball.holder).is_same(mate)
+	assert_array(_log.back()).is_equal(["recovered", mate, false])
+	assert_bool(_ball.get_node("Loose").freeze).is_true()
+	assert_int(_ball.get_node("Loose").collision_layer).is_equal(0)
+
+
+func test_defense_recovery_is_a_returnable_turnover() -> void:
+	_loose_at(Vector3(0, 0.1, 5))
+	var far_mate := _c(OFFENSE, Vector3(0.9, 0, 5))
+	var lb := _c(DEFENSE, Vector3(0.3, 0, 5))
+	_ball.advance(STEP)
+	assert_object(_ball.holder).is_same(lb)
+	assert_array(_log.back()).is_equal(["recovered", lb, true])
+	assert_int(_whistles).is_equal(0)
+	assert_int(_ball.holding_team()).is_equal(DEFENSE)
+	assert_int(_ball.holding_dir()).is_equal(-1)
+	assert_object(far_mate).is_not_null()
+
+
+func test_ball_too_high_or_too_far_is_not_recovered() -> void:
+	_loose_at(Vector3(0, _ball.lateral_tuning.recover_height_m + 0.5, 5))
+	_c(DEFENSE, Vector3(0, 0, 5))
+	_ball.advance(STEP)
+	assert_int(_ball.state).is_equal(Ball.State.LOOSE)
+	_ball.get_node("Loose").global_position = Vector3(0, 0.1, 5 + _ball.lateral_tuning.recover_radius_m + 0.2)
+	_ball.advance(STEP)
+	assert_int(_ball.state).is_equal(Ball.State.LOOSE)
+
+
+func test_whistle_while_loose_kills_the_ball() -> void:
+	_loose_at(Vector3(0, 0.1, 5))
+	_bus.match_phase_changed.emit(MatchStateMachine.Phase.WHISTLE, MatchStateMachine.Phase.LIVE, false)
+	assert_int(_ball.state).is_equal(Ball.State.DEAD)
+	assert_bool(_ball.get_node("Loose").freeze).is_true()
+	_c(OFFENSE, Vector3(0, 0, 5))
+	_ball.advance(STEP)
+	assert_int(_ball.state).is_equal(Ball.State.DEAD)
+
+
+func test_interceptor_laterals_toward_his_own_goal() -> void:
+	var qb := _c(OFFENSE, Vector3(0, 0, -5))
+	var wr := _c(OFFENSE, Vector3(0, 0, 15))
+	var cb := _c(DEFENSE, Vector3(0, 0, 15), 100)
+	var trailing_d := _c(DEFENSE, Vector3(3, 0, 19))
+	_c(DEFENSE, Vector3(-3, 0, 12))  # "behind" for the offense, ahead for the defense
+	_ball.receivers_by_slot = [wr]
+	_ball.tuning.interception_base = 1.0
+	_ball.human_team = DEFENSE
+	_live(qb)
+	_ball.throw_to_slot(0, false)
+	wr.global_position = Vector3(12, 0, 15)
+	_fly()
+	assert_object(_ball.holder).is_same(cb)
+	assert_bool(_ball.lateral()).is_true()
+	assert_array(_log.back()).is_equal(["lateraled", cb, trailing_d])
+
+
+func _press_lateral() -> void:
+	var e := InputEventAction.new()
+	e.action = &"lateral"
+	e.pressed = true
+	_ball._unhandled_input(e)
+
+
+func test_lateral_button_pitches_for_the_human_team_only() -> void:
+	var carrier := _c(OFFENSE, Vector3(0, 0, 10))
+	_c(OFFENSE, Vector3(4, 0, 6))
+	_ball.human_team = DEFENSE
+	_live(carrier)
+	_press_lateral()
+	assert_array(_events("lateraled")).is_empty()
+	_ball.human_team = OFFENSE
+	_press_lateral()
+	assert_int(_events("lateraled").size()).is_equal(1)
+
+
+func test_ai_carrier_pitches_when_a_tackler_closes_in() -> void:
+	_ball.lateral_tuning.ai_lateral_chance = 1.0
+	_ball.human_team = DEFENSE
+	var carrier := _c(OFFENSE, Vector3(0, 0, 10))
+	var back := _c(OFFENSE, Vector3(4, 0, 6))
+	var tackler := _c(DEFENSE, Vector3(0, 0, 20))
+	_live(carrier)
+	for i in 60:
+		_ball.advance(STEP)
+	assert_int(_ball.state).is_equal(Ball.State.HELD)
+	tackler.global_position = Vector3(0, 0, 11.5)
+	for i in 60:
+		_ball.advance(STEP)
+		if _ball.state != Ball.State.HELD:
+			break
+	assert_array(_log.back()).is_equal(["lateraled", carrier, back])
+
+
+func test_human_carrier_is_never_auto_pitched() -> void:
+	_ball.lateral_tuning.ai_lateral_chance = 1.0
+	var carrier := _c(OFFENSE, Vector3(0, 0, 10))
+	_c(OFFENSE, Vector3(4, 0, 6))
+	_c(DEFENSE, Vector3(0, 0, 11))
+	_live(carrier)
+	for i in 120:
+		_ball.advance(STEP)
+	assert_array(_events("lateraled")).is_empty()
+
+
+func test_loose_ball_falls_and_bounces_under_physics() -> void:
+	var ground := StaticBody3D.new()
+	var shape := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = Vector3(40, 1, 40)
+	shape.shape = box
+	ground.add_child(shape)
+	ground.collision_layer = 1 << (Field.LAYER_GROUND - 1)
+	add_child(ground)
+	ground.global_position = Vector3(0, -0.5, 0)
+	_nodes.append(ground)
+	var carrier := _c(OFFENSE, Vector3(-10, 0, -10))
+	_live(carrier)
+	_ball.global_position = Vector3(0, 3, 0)
+	_ball.fumble(Vector3(0, 0, 2))
+	_ball.set_physics_process(true)
+	var min_y := INF
+	var rose := false
+	var last_y := 3.0
+	for i in 120:
+		await get_tree().physics_frame
+		var y := _ball.global_position.y
+		if y < min_y:
+			min_y = y
+		if min_y < 0.4 and y > last_y + 0.001:
+			rose = true
+		last_y = y
+	assert_float(min_y).is_less(0.4)
+	assert_float(min_y).is_greater(-0.05)
+	assert_bool(rose).is_true()
+	assert_float(_ball.global_position.z).is_greater(0.1)
