@@ -121,6 +121,9 @@ var pause_menu: PauseMenu
 var options_menu: OptionsMenu
 ## Photo Mode, opened from the pause menu (#184).
 var photo_mode: PhotoMode
+## The debug overlay (#197): F3 draws capsule hitboxes and the catch / strip /
+## wall-move radii. Off until pressed; while off it draws nothing.
+var debug_visualizer: DebugVisualizer
 var human_control: HumanControl
 var human_tackle := HumanTackle.new()
 var offense_drivers: Array[AIOffenseDriver] = []
@@ -555,6 +558,13 @@ func _build() -> void:
 		return offense_play != null and offense_play.category != Play.Category.RUN
 	add_child(stats_feed)
 	stats_feed.bind(ball, tackle, rosters, setup.arena)
+
+	# The debug overlay (#197) reads these refs only and draws nothing until
+	# F3, so matches without a playtester pressing it run as before.
+	debug_visualizer = DebugVisualizer.new()
+	debug_visualizer.name = "DebugVisualizer"
+	debug_visualizer.bind(ball, tackle, rosters)
+	add_child(debug_visualizer)
 
 	_los_marker = Marker3D.new()
 	_los_marker.name = "LineOfScrimmage"
