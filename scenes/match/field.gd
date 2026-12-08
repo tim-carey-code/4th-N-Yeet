@@ -47,6 +47,10 @@ const SURFACE_COLORS: Array[Color] = [Color(0.55, 0.52, 0.5), Color(0.75, 0.2, 0
 const DEFAULT_ARENA := preload("res://data/arenas/capsule_7v7.tres")
 
 @export var arena: ArenaData = DEFAULT_ARENA
+## Adds the visual arena dressing (stands, crowd, panels, towers, jumbotrons) from
+## scenes/match/arena_dressing.gd. It never has collision. Turn off for physics
+## tests or tools that only want the blockout.
+@export var dressing_enabled: bool = true
 
 var _built: Node3D
 
@@ -78,6 +82,8 @@ func build() -> bool:
 	_build_ground()
 	_build_lines()
 	_build_walls()
+	if dressing_enabled:
+		_built.add_child(ArenaDressing.create(arena))
 	return true
 
 

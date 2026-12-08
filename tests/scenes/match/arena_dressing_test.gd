@@ -1,0 +1,133 @@
+# Tests for scenes/match/arena_dressing.gd (issue #166): the arena art pass is
+# visual only, scales with ArenaData and leaves the blockout walls alone.
+extends GdUnitTestSuite
+
+const CAPSULE_7V7 := "res://data/arenas/capsule_7v7.tres"
+const STANDARD_11V11 := "res://data/arenas/standard_11v11.tres"
+const MM := 0.001
+
+var _field: Field
+
+
+func before_test() -> void:
+	_field = Field.new()
+
+
+func after_test() -> void:
+	if is_instance_valid(_field):
+		_field.free()
+
+
+func _build(path: String, dressed: bool = true) -> ArenaData:
+	var arena: ArenaData = load(path)
+	_field.arena = arena
+	_field.dressing_enabled = dressed
+	assert_bool(_field.build()).is_true()
+	return arena
+
+
+func _all(node: Node, out: Array[Node] = []) -> Array[Node]:
+	for c in node.get_children():
+		out.append(c)
+		_all(c, out)
+	return out
+
+
+func test_dressing_is_added_by_default_and_can_be_switched_off() -> void:
+	_build(CAPSULE_7V7)
+	assert_object(_field.get_node_or_null("Built/Dressing")).is_not_null()
+	_build(CAPSULE_7V7, false)
+	assert_object(_field.get_node_or_null("Built/Dressing")).is_null()
+
+
+func test_dressing_has_no_collision_of_any_kind() -> void:
+	for path in [CAPSULE_7V7, STANDARD_11V11]:
+		_build(path)
+		for n in _all(_field.get_node("Built/Dressing")):
+			assert_bool(n is CollisionObject3D or n is CollisionShape3D).is_false()
+
+
+func test_walls_and_ground_are_identical_with_and_without_dressing() -> void:
+	for path in [CAPSULE_7V7, STANDARD_11V11]:
+		_build(path, false)
+		var plain := _wall_signature()
+		_build(path, true)
+		assert_array(_wall_signature()).is_equal(plain)
+
+
+func _wall_signature() -> Array:
+	var sig: Array = []
+	var ground: StaticBody3D = _field.get_node("Built/Ground")
+	sig.append([ground.collision_layer, ((ground.get_child(0) as CollisionShape3D).shape as BoxShape3D).size])
+	for wall in _field.get_node("Built/Walls").get_children():
+		for seg in wall.get_children():
+			var body := seg as StaticBody3D
+			sig.append([body.name, body.position, body.collision_layer,
+				((body.get_child(0) as CollisionShape3D).shape as BoxShape3D).size, body.get_meta(Field.WALL_MOVES_META)])
+	return sig
+
+
+func test_stands_sit_outside_the_walls_for_both_arenas() -> void:
+	for path in [CAPSULE_7V7, STANDARD_11V11]:
+		var arena := _build(path)
+		var half_w := arena.total_width_m() / 2.0
+		var half_l := arena.total_length_m() / 2.0
+		var limit := Field.WALL_THICKNESS_M
+		for tier in _field.get_node("Built/Dressing/Stands").get_children():
+			var mi := tier as MeshInstance3D
+			var size := (mi.mesh as BoxMesh).size
+			var inner_x := absf(mi.position.x) - size.x / 2.0
+			var inner_z := absf(mi.position.z) - size.z / 2.0
+			# Side tiers start past the side walls, end tiers past the end walls.
+			if mi.name.contains("Side"):
+				assert_float(inner_x).is_greater_equal(half_w + limit - MM)
+			else:
+				assert_float(inner_z).is_greater_equal(half_l + limit - MM)
+
+
+func test_dressing_scales_with_arena_size() -> void:
+	_build(CAPSULE_7V7)
+	var small: MultiMeshInstance3D = _field.get_node("Built/Dressing/Crowd")
+	var small_count := small.multimesh.instance_count
+	_build(STANDARD_11V11)
+	var big: MultiMeshInstance3D = _field.get_node("Built/Dressing/Crowd")
+	assert_int(big.multimesh.instance_count).is_greater(small_count)
+	assert_int(small_count).is_greater(500)
+
+
+func test_floodlight_towers_and_two_jumbotrons_exist() -> void:
+	_build(CAPSULE_7V7)
+	var d := _field.get_node("Built/Dressing")
+	var towers := 0
+	var lights := 0
+	for n in _all(d):
+		if n.name.begins_with("Tower_"):
+			towers += 1
+		if n is SpotLight3D:
+			lights += 1
+	assert_int(towers).is_equal(4)
+	assert_int(lights).is_equal(4)
+	assert_object(d.get_node_or_null("Jumbotron_Home/Screen")).is_not_null()
+	assert_object(d.get_node_or_null("Jumbotron_Away/Screen")).is_not_null()
+
+
+func test_wall_panels_skip_chainlink_walls() -> void:
+	var arena: ArenaData = load(CAPSULE_7V7).duplicate()
+	arena.wall_surfaces = PackedInt32Array([0, 2, 1, 2])
+	_field.arena = arena
+	assert_bool(_field.build()).is_true()
+	var panels := _field.get_node("Built/Dressing/WallPanels")
+	assert_object(panels.get_node_or_null("Panels_%d" % ArenaData.Wall.HOME_END)).is_not_null()
+	assert_object(panels.get_node_or_null("Panels_%d" % ArenaData.Wall.LEFT_SIDE)).is_not_null()
+	assert_object(panels.get_node_or_null("Panels_%d" % ArenaData.Wall.AWAY_END)).is_null()
+	assert_object(panels.get_node_or_null("Panels_%d" % ArenaData.Wall.RIGHT_SIDE)).is_null()
+
+
+func test_draw_call_budget() -> void:
+	_build(CAPSULE_7V7)
+	var meshes := 0
+	for n in _all(_field.get_node("Built/Dressing")):
+		if n is MeshInstance3D or n is MultiMeshInstance3D:
+			meshes += 1
+	# Steam Deck budget guard: the dressing must stay a few dozen draws.
+	assert_int(meshes).is_less(90)
