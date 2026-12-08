@@ -745,7 +745,7 @@ func test_heat_d_plays_the_cpu_team_on_the_blend_at_that_d() -> void:
 	assert_object(_match.team_ai[0].coach).is_same(_match.setup.coach_ai)
 
 
-func test_finished_handler_gets_the_final_score_and_stats_and_survives_a_restart() -> void:
+func test_finished_handler_gets_the_final_score_and_stats() -> void:
 	await _make(20.0)
 	var got := []
 	_match.finished_handler = func(a: int, b: int, stats: MatchStats) -> void: got.append([a, b, stats])
@@ -754,3 +754,44 @@ func test_finished_handler_gets_the_final_score_and_stats_and_survives_a_restart
 	assert_int(got.size()).is_equal(1)
 	assert_int(got[0][0]).is_equal(_match.rules.get_score(0))
 	assert_object(got[0][2]).is_same(_match.stats_feed.stats)
+
+
+# --- Issue #209: the control ring ---
+
+
+func _visible_rings() -> Array:
+	var out: Array = []
+	for roster: Array in _match.rosters:
+		for b: PlayerController in roster:
+			var ring := b.get_node_or_null("ControlRing") as ControlRing
+			assert_object(ring).is_not_null()
+			ring.refresh()
+			if ring.visible:
+				out.append(b)
+	return out
+
+
+func test_the_control_ring_follows_the_human_controlled_player() -> void:
+	await _make(60.0, 1, 1, true)
+	_match.start()
+	_run(5, func() -> bool: return _match.picker.visible)
+	# Picking a play: nobody is controlled, so no ring.
+	assert_array(_visible_rings()).is_empty()
+	_match.picker.select_index(1)
+	assert_bool(_run(120, _phase_is(Phase.LIVE))).is_true()
+	_match.step(STEP)
+	var humans := _humans(1)
+	assert_int(humans.size()).is_equal(1)
+	assert_array(_visible_rings()).contains_exactly([humans[0]])
+	# A switch moves the ring to the new body.
+	var other: PlayerController = (_match.rosters[1] as Array).filter(
+		func(b: PlayerController) -> bool: return b != humans[0])[0]
+	HumanControl.new().apply(other, _match.rosters[1])
+	assert_array(_visible_rings()).contains_exactly([other])
+
+
+func test_no_control_ring_in_a_cpu_only_match() -> void:
+	await _make(60.0, 1, -1)
+	_match.start()
+	_run(200, _phase_is(Phase.LIVE))
+	assert_array(_visible_rings()).is_empty()

@@ -6,6 +6,12 @@
 class_name DifficultyProfile
 extends Resource
 
+## How often and how well AI carriers use juke, spin and truck (GDD 07 table).
+## SMART also counters the defender's tackle (see CarrierMoveAI).
+enum MoveUsage { RARE, NORMAL, OFTEN, SMART }
+## Rating nudge for a trailing human team (GDD 07 "Comeback assist").
+enum ComebackAssist { STRONG, LIGHT, OFF }
+
 ## Settings value (gameplay/difficulty), e.g. &"all_pro".
 @export var id: StringName = &""
 @export var display_name: String = ""
@@ -23,6 +29,15 @@ extends Resource
 @export var tendency_window: int = 0
 ## The coach audibles against the defensive look (CoachAITuning).
 @export var audible_enabled: bool = false
+## Points added to every rating of the AI team's players at match start
+## (issue #179). Never applied to the human's team. GDD 07: -5, 0, +3, +6.
+@export var opponent_rating_bonus: int = 0
+## How AI carriers use moves (issue #179). The chance each usage gives is in
+## DifficultyLevels (move_chance_*).
+@export var move_usage: MoveUsage = MoveUsage.NORMAL
+## Comeback assist this level starts with (the player can override it in
+## gameplay/comeback_assist). The nudge sizes are in DifficultyLevels.
+@export var comeback_assist: ComebackAssist = ComebackAssist.OFF
 
 
 ## Problems with the values, one line each. Empty means valid.
@@ -40,4 +55,6 @@ func validate() -> PackedStringArray:
 			errors.append("%s must be between 0 and 1" % key)
 	if tendency_window < 0:
 		errors.append("tendency_window must be 0 or more")
+	if absi(opponent_rating_bonus) > PlayerData.RATING_MAX - PlayerData.RATING_MIN:
+		errors.append("opponent_rating_bonus is larger than the rating range")
 	return errors

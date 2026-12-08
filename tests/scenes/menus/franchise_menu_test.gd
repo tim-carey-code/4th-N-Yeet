@@ -203,6 +203,11 @@ func test_playing_a_game_launches_the_match_and_records_the_result() -> void:
 	assert_float(m.heat_d).is_equal_approx(_menu.session.state.heat_d(g), 0.0001)
 	assert_int(m.human_team).is_equal(0 if g["home"] == "wreckers" else 1)
 	assert_int(FranchiseMenu.resume_slot).is_equal(0)
+	assert_int(m.team_rosters.size()).is_equal(2)
+	var user_roster := m.team_rosters[m.human_team]
+	assert_str(user_roster.players[0].display_name()).is_equal(_menu.session.state.roster[0].display_name())
+	assert_int(m.franchise_opponent_bonus).is_equal(_menu.session.state.opponent_rating_bonus(g))
+	assert_str(String(m.difficulty)).is_equal("pro")
 	# Run it in the tree like the real launch would, with a test bus.
 	m.events = auto_free(EventsScript.new())
 	m.auto_start = false
@@ -211,6 +216,10 @@ func test_playing_a_game_launches_the_match_and_records_the_result() -> void:
 	auto_free(m)
 	await get_tree().process_frame
 	assert_bool(m.end_screen.get_rematch_button().visible).is_false()
+	# Bodies carry the franchise players' ratings.
+	var body: PlayerController = m.rosters[m.human_team][0]
+	assert_object(body.player_data).is_not_null()
+	assert_str(body.player_data.display_name()).is_equal(_menu.session.state.roster[0].display_name())
 	m.start()
 	m.rules.get_score(0)
 	m.events.match_phase_changed.emit(Phase.GAME_END, Phase.WHISTLE, false)

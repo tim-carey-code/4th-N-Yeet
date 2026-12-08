@@ -9,7 +9,8 @@
 #   draft or move to the next phase. Every change autosaves (FranchiseSession).
 #
 # Playing a game launches the real match scene with both teams' kits, the
-# user's side and the game's Heat; the final score and box score come back
+# user's side, both rosters (the user's franchise players, ratings and all), the
+# game's Heat and opponent rating bonus; the final score and box score come back
 # through Match.finished_handler, and leaving the match returns here
 # (resume_slot) instead of to the Main Menu.
 #
@@ -173,6 +174,12 @@ func play_game(game_id: int) -> Match:
 	game.setup = cfg["setup"]
 	game.human_team = cfg["human_team"]
 	game.heat_d = cfg["heat_d"]
+	game.difficulty = StringName(session.state.difficulty_id)
+	var rosters: Array[TeamRoster] = []
+	for r: TeamRoster in cfg["rosters"]:
+		rosters.append(r)
+	game.team_rosters = rosters
+	game.franchise_opponent_bonus = cfg["opponent_bonus"]
 	game.seed_value = cfg["seed"]
 	game.allow_rematch = false
 	var run := session
