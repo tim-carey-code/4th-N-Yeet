@@ -308,6 +308,9 @@ func assign_device(slot: int, device_id: int) -> void:
 	if slot < 0 or slot >= MAX_SLOTS:
 		push_error("InputService: slot %d is out of range (0 to %d)" % [slot, MAX_SLOTS - 1])
 		return
+	if device_id < KEYBOARD_DEVICE_ID:
+		push_error("InputService: %d is not a device id (use unassign_slot to clear a slot)" % device_id)
+		return
 	if device_id == KEYBOARD_DEVICE_ID:
 		for other: int in _slot_devices:
 			if other != slot and _slot_devices[other] == KEYBOARD_DEVICE_ID:

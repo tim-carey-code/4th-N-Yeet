@@ -469,3 +469,9 @@ func test_slot_device_type() -> void:
 	_input.assign_device(0, InputServiceScript.KEYBOARD_DEVICE_ID)
 	assert_str(_input.get_slot_device_type(0)).is_equal("keyboard")
 	assert_str(_input.get_slot_device_type(3)).is_equal(str(_input.get_last_device()))
+
+
+func test_invalid_device_id_is_refused() -> void:
+	_input.assign_device(1, InputServiceScript.NO_DEVICE)
+	assert_bool(_input.has_slot_device(1)).is_false()
+	assert_bool(InputMap.has_action(&"p2_t_snap")).is_false()
