@@ -36,7 +36,7 @@ func _enter_tree() -> void:
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_hint_label.text = tr(&"TUT_MENU_HINT")
+	_refresh()
 
 
 func _exit_tree() -> void:
@@ -73,6 +73,7 @@ func label_for(action: StringName) -> String:
 
 
 func _refresh() -> void:
+	_hint_label.text = tr(&"TUT_MENU_HINT").format({"action": label_for(&"pause")})
 	var args := {}
 	for i in _actions.size():
 		args["action" if i == 0 else "action%d" % (i + 1)] = label_for(_actions[i])

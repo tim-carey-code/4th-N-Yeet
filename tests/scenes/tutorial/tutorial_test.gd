@@ -27,6 +27,7 @@ func before_test() -> void:
 
 
 func after_test() -> void:
+	get_tree().paused = false
 	for action in _held:
 		Input.action_release(action)
 	_held.clear()
@@ -342,3 +343,34 @@ func test_prompts_name_the_current_actions_with_glyph_labels() -> void:
 	Events.input_binding_changed.emit(&"pass_1")
 	assert_str(String(_tutorial.prompt.task_key())).is_equal("TUT_D1_FAKE")
 	assert_str(_tutorial.prompt.label_for(&"pass_1")).is_not_empty()
+
+
+func test_the_menu_hint_shows_the_pause_glyph_not_the_raw_placeholder() -> void:
+	var hint: Label = _tutorial.prompt.get_node(^"MenuHint")
+	assert_str(hint.text).is_not_empty()
+	assert_bool(hint.text.contains("{action}")).is_false()
+	assert_bool(hint.text.contains(_tutorial.prompt.label_for(&"pause"))).is_true()
+	# A binding change refreshes the hint in place.
+	Events.input_binding_changed.emit(&"pause")
+	assert_bool(hint.text.contains("{action}")).is_false()
+
+
+func test_pause_closes_the_menu_while_the_tree_is_paused() -> void:
+	_tutorial.start()
+	_tutorial.auto_run = true
+	var watcher: Node = _tutorial.get_node(^"PauseWatcher")
+	_press(&"pause")
+	watcher._physics_process(STEP)
+	_release(&"pause")
+	watcher._physics_process(STEP)
+	assert_bool(_tutorial.is_menu_open()).is_true()
+	get_tree().paused = true
+	# The paused tree stops the Tutorial but not the watcher.
+	assert_bool(_tutorial.can_process()).is_false()
+	assert_bool(watcher.can_process()).is_true()
+	_press(&"pause")
+	watcher._physics_process(STEP)
+	_release(&"pause")
+	watcher._physics_process(STEP)
+	get_tree().paused = false
+	assert_bool(_tutorial.is_menu_open()).is_false()

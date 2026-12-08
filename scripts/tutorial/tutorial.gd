@@ -277,6 +277,11 @@ func _build() -> void:
 	prompt.set_task(tr(&"TUT_TITLE"), &"TUT_INTRO", [])
 
 	_build_menu()
+	var watcher := _PauseWatcher.new()
+	watcher.name = "PauseWatcher"
+	watcher.process_mode = Node.PROCESS_MODE_ALWAYS
+	watcher.tutorial = self
+	add_child(watcher)
 
 	_drills.clear()
 	for drill_script: GDScript in DRILLS:
@@ -334,7 +339,9 @@ func _paint(body: PlayerController, color: Color) -> void:
 func _tick(delta: float) -> void:
 	if is_exited:
 		return
-	if _read_menu_edge():
+	# With auto_run the always-processing watcher reads the pause button, so it
+	# still closes the menu while the tree is paused; stepped tests poll here.
+	if not auto_run and _read_menu_edge():
 		toggle_menu()
 	if is_finished:
 		_done_left -= delta
@@ -402,3 +409,16 @@ func _on_skip() -> void:
 func _on_exit() -> void:
 	_close_menu()
 	exit_tutorial()
+
+
+## Reads the pause button on an always-processing node: the Tutorial itself
+## stops while the tree is paused, so it could never see the second press that
+## closes the drill menu.
+class _PauseWatcher:
+	extends Node
+
+	var tutorial: Tutorial
+
+	func _physics_process(_delta: float) -> void:
+		if tutorial.auto_run and not tutorial.is_exited and tutorial._read_menu_edge():
+			tutorial.toggle_menu()
