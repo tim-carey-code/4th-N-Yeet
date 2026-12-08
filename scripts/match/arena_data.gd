@@ -7,6 +7,12 @@ extends Resource
 ## Meters in one yard. A unit conversion, not a tuning value.
 const YARDS_TO_METERS: float = 0.9144
 
+## Wall surface types (docs/gdd/04). Each has its own physics layer.
+enum WallSurface {CONCRETE, PADDED, CHAINLINK}
+## The four walls, in the order wall_surfaces lists them. The home end is behind
+## the home goal line; left and right are as the home team attacks downfield.
+enum Wall {HOME_END, AWAY_END, LEFT_SIDE, RIGHT_SIDE}
+
 ## Distance between the two goal lines, in yards.
 @export var field_length_yd: float = 0.0
 ## Width of the playing field between the painted sidelines, in yards.
@@ -21,6 +27,9 @@ const YARDS_TO_METERS: float = 0.9144
 @export var wall_height_m: float = 0.0
 ## No wall moves within this distance of a corner, in meters.
 @export var corner_no_wall_moves_m: float = 0.0
+## Surface of each wall (WallSurface values), in Wall order: home end, away end,
+## left sideline, right sideline.
+@export var wall_surfaces: PackedInt32Array = PackedInt32Array()
 
 
 static func yd_to_m(yards: float) -> float:
@@ -65,6 +74,13 @@ func validate() -> PackedStringArray:
 		errors.append("wall height must be positive")
 	if corner_no_wall_moves_m < 0.0:
 		errors.append("corner distance can't be negative")
+	if wall_surfaces.size() != Wall.size():
+		errors.append("arena needs %d wall surfaces, has %d" % [Wall.size(), wall_surfaces.size()])
+	for surface: int in wall_surfaces:
+		if surface < 0 or surface >= WallSurface.size():
+			errors.append("unknown wall surface %d" % surface)
+	if 2.0 * corner_no_wall_moves_m >= minf(total_width_m(), total_length_m()) and total_width_m() > 0.0:
+		errors.append("corner zones cover a whole wall")
 	if first_down_lines_yd.is_empty():
 		errors.append("arena has no first-down lines")
 	var previous := 0.0

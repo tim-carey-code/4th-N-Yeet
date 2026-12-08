@@ -67,3 +67,25 @@ func test_validate_catches_line_outside_field() -> void:
 
 func test_validate_catches_empty_arena() -> void:
 	assert_array(Array(ArenaData.new().validate())).is_not_empty()
+
+
+func test_arenas_have_a_surface_for_every_wall() -> void:
+	var capsule: ArenaData = load(CAPSULE_7V7)
+	assert_array(Array(capsule.wall_surfaces)).is_equal([
+		ArenaData.WallSurface.CONCRETE, ArenaData.WallSurface.CONCRETE,
+		ArenaData.WallSurface.PADDED, ArenaData.WallSurface.PADDED])
+	assert_int((load(STANDARD_11V11) as ArenaData).wall_surfaces.size()).is_equal(ArenaData.Wall.size())
+
+
+func test_validate_catches_bad_wall_surfaces() -> void:
+	var arena: ArenaData = (load(CAPSULE_7V7) as ArenaData).duplicate()
+	arena.wall_surfaces = PackedInt32Array([0, 0, 1])
+	assert_array(Array(arena.validate())).is_not_empty()
+	arena.wall_surfaces = PackedInt32Array([0, 0, 1, 7])
+	assert_array(Array(arena.validate())).is_not_empty()
+
+
+func test_validate_catches_corners_covering_a_wall() -> void:
+	var arena: ArenaData = (load(CAPSULE_7V7) as ArenaData).duplicate()
+	arena.corner_no_wall_moves_m = 20.0
+	assert_array(Array(arena.validate())).is_not_empty()

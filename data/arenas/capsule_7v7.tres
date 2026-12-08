@@ -11,3 +11,4 @@ apron_yd = 1.0
 first_down_lines_yd = PackedFloat32Array(30, 50, 70)
 wall_height_m = 3.0
 corner_no_wall_moves_m = 2.0
+wall_surfaces = PackedInt32Array(0, 0, 1, 1)
