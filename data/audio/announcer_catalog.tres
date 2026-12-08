@@ -1,0 +1,57 @@
+[gd_resource type="Resource" script_class="AnnouncerCatalog" format=3]
+
+[ext_resource type="Script" path="res://scripts/audio/announcer_catalog.gd" id="1_cat"]
+[ext_resource type="Script" path="res://scripts/audio/announcer_line.gd" id="2_line"]
+[ext_resource type="AudioStream" path="res://assets/audio/announcer/touchdown.wav" id="a0"]
+[ext_resource type="AudioStream" path="res://assets/audio/announcer/first_down.wav" id="a1"]
+[ext_resource type="AudioStream" path="res://assets/audio/announcer/fourth_down.wav" id="a2"]
+[ext_resource type="AudioStream" path="res://assets/audio/announcer/interception.wav" id="a3"]
+[ext_resource type="AudioStream" path="res://assets/audio/announcer/forced_fumble.wav" id="a4"]
+[ext_resource type="AudioStream" path="res://assets/audio/announcer/big_hit.wav" id="a5"]
+[ext_resource type="AudioStream" path="res://assets/audio/announcer/wall_catch.wav" id="a6"]
+
+[sub_resource type="Resource" id="line0"]
+script = ExtResource("2_line")
+id = &"touchdown"
+stream = ExtResource("a0")
+priority = 1
+
+[sub_resource type="Resource" id="line1"]
+script = ExtResource("2_line")
+id = &"first_down"
+stream = ExtResource("a1")
+priority = 0
+
+[sub_resource type="Resource" id="line2"]
+script = ExtResource("2_line")
+id = &"fourth_down"
+stream = ExtResource("a2")
+priority = 0
+
+[sub_resource type="Resource" id="line3"]
+script = ExtResource("2_line")
+id = &"interception"
+stream = ExtResource("a3")
+priority = 1
+
+[sub_resource type="Resource" id="line4"]
+script = ExtResource("2_line")
+id = &"forced_fumble"
+stream = ExtResource("a4")
+priority = 1
+
+[sub_resource type="Resource" id="line5"]
+script = ExtResource("2_line")
+id = &"big_hit"
+stream = ExtResource("a5")
+priority = 0
+
+[sub_resource type="Resource" id="line6"]
+script = ExtResource("2_line")
+id = &"wall_catch"
+stream = ExtResource("a6")
+priority = 1
+
+[resource]
+script = ExtResource("1_cat")
+lines = Array[ExtResource("2_line")]([SubResource("line0"), SubResource("line1"), SubResource("line2"), SubResource("line3"), SubResource("line4"), SubResource("line5"), SubResource("line6")])

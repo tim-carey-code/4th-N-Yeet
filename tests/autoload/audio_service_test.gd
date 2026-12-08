@@ -23,6 +23,7 @@ func before_test() -> void:
 	DirAccess.remove_absolute(SETTINGS_FILE)
 	var tuning := AudioTuning.new()
 	tuning.duck_db = -10.0
+	tuning.crowd_duck_db = -5.0
 	tuning.duck_fade_in = 0.0
 	tuning.duck_fade_out = 0.0
 	tuning.max_queued_lines = 3
@@ -138,6 +139,50 @@ func test_duck_adds_to_the_music_slider() -> void:
 	assert_float(_audio.get_bus_volume_db(&"Music")).is_equal_approx(-16.0206, 0.001)
 	_settings.set_value(&"audio", &"music_volume", 1.0)
 	assert_float(_audio.get_bus_volume_db(&"Music")).is_equal_approx(-10.0, 0.001)
+
+
+func test_one_line_also_ducks_the_crowd() -> void:
+	_audio.queue_announcer_line(_stream(), &"a")
+	assert_float(_audio.get_bus_volume_db(&"Crowd")).is_equal_approx(-5.0, 0.001)
+	assert_float(_audio.get_crowd_duck_db()).is_equal_approx(-5.0, 0.001)
+	_audio._on_player_finished()
+	assert_float(_audio.get_bus_volume_db(&"Crowd")).is_equal_approx(0.0, 0.001)
+	assert_float(_audio.get_crowd_duck_db()).is_equal_approx(0.0, 0.001)
+
+
+func test_crowd_duck_adds_to_the_crowd_slider() -> void:
+	_settings.set_value(&"audio", &"crowd_volume", 0.5)
+	_audio.queue_announcer_line(_stream(), &"a")
+	assert_float(_audio.get_bus_volume_db(&"Crowd")).is_equal_approx(-11.0206, 0.001)
+
+
+func test_zero_crowd_duck_leaves_the_crowd_alone() -> void:
+	var tuning := AudioTuning.new()
+	tuning.duck_db = -10.0
+	tuning.crowd_duck_db = 0.0
+	tuning.duck_fade_in = 0.0
+	tuning.duck_fade_out = 0.0
+	_audio._tuning = tuning
+	_audio.queue_announcer_line(_stream(), &"a")
+	assert_float(_audio.get_bus_volume_db(&"Crowd")).is_equal_approx(0.0, 0.001)
+	assert_float(_audio.get_bus_volume_db(&"Music")).is_equal_approx(-10.0, 0.001)
+
+
+func test_crowd_duck_fades_over_time() -> void:
+	var tuning := AudioTuning.new()
+	tuning.duck_db = -10.0
+	tuning.crowd_duck_db = -6.0
+	tuning.duck_fade_in = 1.0
+	_audio._tuning = tuning
+	_audio.queue_announcer_line(_stream(), &"a")
+	assert_float(_audio.get_crowd_duck_db()).is_equal(0.0)
+	_audio._process(0.5)
+	assert_float(_audio.get_crowd_duck_db()).is_equal_approx(-3.0, 0.001)
+	assert_float(_audio.get_music_duck_db()).is_equal_approx(-5.0, 0.001)
+	_audio._process(1.0)
+	assert_float(_audio.get_crowd_duck_db()).is_equal_approx(-6.0, 0.001)
+	assert_float(_audio.get_music_duck_db()).is_equal_approx(-10.0, 0.001)
+	assert_bool(_audio.is_processing()).is_false()
 
 
 func test_duck_fades_over_time() -> void:

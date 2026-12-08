@@ -20,7 +20,7 @@ Cues are listed in `data/audio/sfx_catalog.tres` (`SfxCatalog`) and played by `A
 
 ## Volume and ducking
 
-Master, SFX and Crowd sliders (Options) already drive their buses through `AudioService`. Only the Music bus ducks under announcer lines today. SFX and Crowd are not ducked; whether the Crowd bed should dip under the announcer is left for the Audio Designer once real lines exist.
+Master, SFX and Crowd sliders (Options) already drive their buses through `AudioService`. Since the first announcer lines exist (#167), the Music **and Crowd** buses duck under a line while it plays (`duck_db` / `crowd_duck_db` in `data/audio/audio_tuning.tres`); the duck adds on top of the sliders. SFX and UI are not ducked.
 
 ## Not wired yet (no event exists, no gameplay edits allowed here)
 
