@@ -7,5 +7,6 @@
 [resource]
 script = ExtResource("1_tu")
 team_name = "Wreckers"
+abbreviation = "WRK"
 home = ExtResource("2_home")
 away = ExtResource("3_away")
