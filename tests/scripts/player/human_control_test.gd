@@ -77,12 +77,13 @@ func test_apply_sets_exactly_one() -> void:
 	assert_int(_bodies.filter(func(b: PlayerController) -> bool: return b.human_controlled).size()).is_equal(0)
 
 
-func test_a_pass_in_the_air_goes_to_the_teammate_nearest_where_it_lands() -> void:
+func test_the_other_teams_pass_in_the_air_goes_to_the_defender_nearest_where_it_lands() -> void:
 	var hc := HumanControl.new(0, 3.0)
 	hc.current = _bodies[0]
 	_ball.global_position = Vector3(0, 0, 0)
 	_ball._start_flight(Vector3(0, 1, 0), Vector3(20, 5, 0), 9.8, 1.0)
 	_ball.state = Ball.State.IN_FLIGHT
+	_ball.team = 1
 	var landing := _ball.position_in(_ball.flight_time_left())
 	var expected: PlayerController = _bodies[0]
 	for b: PlayerController in _bodies:
@@ -100,15 +101,40 @@ func _throw_landing_at(landing_x: float) -> void:
 	_ball.state = Ball.State.IN_FLIGHT
 
 
-func test_a_pass_toward_the_humans_receiver_moves_control_to_him_at_once() -> void:
-	# On offense: the QB (body 0) throws, the receiver (body 2, x=20) is where it lands.
+func test_the_humans_own_pass_keeps_control_on_the_qb_so_the_receiver_runs_his_route() -> void:
+	# Issue #193. On offense: the QB (body 0) throws to the receiver (body 2,
+	# x=20). Control stays on the QB, so the receiver stays the AI's and keeps
+	# running to the landing spot.
 	var hc := HumanControl.new(0, 3.0)
 	hc.current = _bodies[0]
+	_ball.team = 0
 	_throw_landing_at(20.0)
-	assert_object(hc.choose(_ball, _bodies)).is_same(_bodies[2])
-	# While it flies, control stays with the receiver.
+	assert_object(hc.choose(_ball, _bodies)).is_same(_bodies[0])
+	_ball.advance(0.5)
+	assert_object(hc.choose(_ball, _bodies)).is_same(_bodies[0])
+	hc.apply(hc.current, _bodies)
+	assert_bool(_bodies[2].human_controlled).is_false()
+
+
+func test_the_switch_button_takes_the_receiver_of_the_humans_own_pass() -> void:
+	var hc := HumanControl.new(0, 3.0)
+	hc.current = _bodies[0]
+	_ball.team = 0
+	_throw_landing_at(20.0)
+	assert_object(hc.choose(_ball, _bodies, true)).is_same(_bodies[2])
+	# Once taken, he stays the human's for the rest of the flight.
 	_ball.advance(0.5)
 	assert_object(hc.choose(_ball, _bodies)).is_same(_bodies[2])
+
+
+func test_with_auto_switch_off_the_other_teams_pass_keeps_the_defender() -> void:
+	var hc := HumanControl.new(0, 3.0)
+	hc.auto_switch = false
+	hc.current = _bodies[0]
+	_ball.team = 1
+	_throw_landing_at(30.0)
+	assert_object(hc.choose(_ball, _bodies)).is_same(_bodies[0])
+	assert_object(hc.choose(_ball, _bodies, true)).is_same(_bodies[1])
 
 
 func test_a_pass_toward_a_defender_moves_control_past_the_switch_margin() -> void:
@@ -116,6 +142,7 @@ func test_a_pass_toward_a_defender_moves_control_past_the_switch_margin() -> voi
 	# body 3. The margin rule would keep body 1; a ball in the air does not.
 	var hc := HumanControl.new(0, 100.0)
 	hc.current = _bodies[1]
+	_ball.team = 1
 	_throw_landing_at(30.0)
 	assert_object(hc.choose(_ball, _bodies)).is_same(_bodies[3])
 
@@ -124,7 +151,8 @@ func test_a_pass_that_lands_caught_by_the_human_team_makes_the_catcher_the_carri
 	var hc := HumanControl.new(0, 3.0)
 	hc.current = _bodies[0]
 	_throw_landing_at(20.0)
-	assert_object(hc.choose(_ball, _bodies)).is_same(_bodies[2])
+	# In the air: still the QB (issue #193). Caught: the catcher.
+	assert_object(hc.choose(_ball, _bodies)).is_same(_bodies[0])
 	_ball.give_to(_bodies[2])
 	assert_object(hc.choose(_ball, _bodies)).is_same(_bodies[2])
 	# A later carrier change (a lateral caught) follows the ball.
