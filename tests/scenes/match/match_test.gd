@@ -143,6 +143,13 @@ func test_a_carrier_crossing_the_goal_line_scores_and_the_try_starts_at_the_gdd_
 	var from_goal := _match.setup.arena.field_length_yd - _match.to_team_yd(_match.los_field_yd, _match.offense_team)
 	assert_bool(is_equal_approx(from_goal, _match.setup.run_try_spot_yd)
 			or is_equal_approx(from_goal, _match.setup.pass_try_spot_yd)).is_true()
+	# The coach saw 1st and goal from the try spot, not the touchdown's spot.
+	var sit := _match.offense_situation
+	assert_bool(sit.is_try).is_true()
+	assert_int(sit.down).is_equal(1)
+	assert_float(sit.yards_to_goal).is_equal_approx(from_goal, 0.001)
+	assert_float(sit.yards_to_go).is_equal_approx(from_goal, 0.001)
+	assert_float(sit.yards_from_own_goal).is_equal_approx(_match.setup.arena.field_length_yd - from_goal, 0.001)
 
 
 func test_incomplete_pass_is_spotted_at_the_line() -> void:
@@ -189,3 +196,27 @@ func test_a_play_that_runs_too_long_is_whistled() -> void:
 	assert_float(_match._phase_time).is_less(STEP * 2)
 	_match.step(STEP)
 	assert_int(_spots.size()).is_equal(1)
+
+
+func test_a_pass_in_the_air_when_the_play_runs_too_long_is_incomplete_at_the_line() -> void:
+	await _make(180.0)
+	_match.start()
+	_run(200, _phase_is(Phase.LIVE))
+	for d in _match.offense_drivers + _match.defense_drivers:
+		d.active = false
+	var los := _match.to_team_yd(_match.los_field_yd, _match.offense_team)
+	# A long pass still flying, 30 yards downfield, when max_play_s runs out.
+	var b := _match.ball
+	var dir := Match.attack_dir_of(_match.offense_team)
+	var from := b.global_position + Vector3(0, 2, 0)
+	b._start_flight(from, Vector3(0, 0, 0.5 * dir), 0.0, 1000.0)
+	b.state = Ball.State.IN_FLIGHT
+	b.holder = null
+	b.global_position = from + Vector3(0, 0, 27.0 * dir)
+	_match._phase_time = _match.setup.max_play_s
+	_match.step(STEP)
+	assert_int(_match.get_phase()).is_not_equal(Phase.LIVE)
+	_match.step(STEP)
+	assert_int(_spots.size()).is_equal(1)
+	assert_float(_spots[0][0]).is_equal_approx(los, 0.001)
+	assert_bool(_spots[0][1]).is_false()

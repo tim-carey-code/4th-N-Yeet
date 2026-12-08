@@ -78,6 +78,8 @@ var rosters: Array = []
 ## The plays called for the play now running.
 var offense_play: Play
 var defense_play: Play
+## What the offense's coach saw when calling the play now running.
+var offense_situation: CoachSituation
 ## Team with the ball at the snap, and where the line of scrimmage is (field yards).
 var offense_team := 0
 var los_field_yd := 0.0
@@ -91,6 +93,8 @@ var _phase_time := 0.0
 var _calls_pending := false
 var _spot_pending := false
 var _incomplete := false
+## A forward pass was still in the air when the play was whistled.
+var _whistled_in_flight := false
 var _connected_bus: EventsBus = null
 
 
@@ -275,6 +279,7 @@ func _on_phase_changed(phase: int, _previous: int, is_try: bool) -> void:
 		Phase.LIVE:
 			plays_run += 1
 			_incomplete = false
+			_whistled_in_flight = false
 		Phase.WHISTLE:
 			_spot_pending = true
 		Phase.GAME_END:
@@ -297,6 +302,9 @@ func _tick(delta: float) -> void:
 				state_machine.snap_ball()
 		Phase.LIVE:
 			if _carrier_scored() or _phase_time >= setup.max_play_s:
+				# The Ball drops a flying pass as soon as the match leaves LIVE,
+				# so note it before the whistle.
+				_whistled_in_flight = ball.state == Ball.State.IN_FLIGHT
 				_bus().match_play_ended.emit()
 		Phase.WHISTLE:
 			if _spot_pending:
@@ -312,16 +320,18 @@ func _tick(delta: float) -> void:
 func _call_plays() -> void:
 	offense_team = rules.get_offense()
 	var defense_team := 1 - offense_team
-	var sit := _situation(offense_team)
 	var off_coach: CoachAI = coaches[offense_team]
 	var def_coach: CoachAI = coaches[defense_team]
 	var los_team_yd := rules.get_spot_yd()
 	if _is_try:
-		var choice := off_coach.pick_try_type(sit, _rng)
+		# MatchRules has no try spot yet (conversions issue): the coaches see
+		# the try as 1st and goal from the GDD spot of the try type picked.
+		var choice := off_coach.pick_try_type(_situation(offense_team, setup.arena.field_length_yd - setup.run_try_spot_yd), _rng)
 		var from_goal := setup.run_try_spot_yd if choice == CoachAI.TryChoice.RUN else setup.pass_try_spot_yd
 		los_team_yd = setup.arena.field_length_yd - from_goal
-	offense_play = off_coach.pick_play(setup.offense_playbook, sit, _rng)
-	defense_play = def_coach.pick_play(setup.defense_playbook, _situation(offense_team, true), _rng)
+	offense_situation = _situation(offense_team, los_team_yd)
+	offense_play = off_coach.pick_play(setup.offense_playbook, offense_situation, _rng)
+	defense_play = def_coach.pick_play(setup.defense_playbook, _situation(offense_team, los_team_yd, true), _rng)
 	def_coach.record_opponent_call(offense_play)
 	off_coach.record_opponent_call(defense_play)
 	los_field_yd = to_field_yd(los_team_yd, offense_team)
@@ -362,13 +372,16 @@ func _line_up(team: int, play: Play, dir: int) -> Dictionary[StringName, PlayerC
 	return out
 
 
-## What the coach sees. for_defense: from the defending team's side.
-func _situation(team_with_ball: int, for_defense := false) -> CoachSituation:
+## What the coach sees, with the ball at los_team_yd (from the offense's own
+## goal line). for_defense: from the defending team's side. On a try it is
+## 1st and goal from the try spot (the rules' spot is still the touchdown's).
+func _situation(team_with_ball: int, los_team_yd: float, for_defense := false) -> CoachSituation:
 	var sit := CoachSituation.new()
-	sit.down = rules.get_down()
-	sit.yards_to_go = rules.get_yards_to_go()
-	sit.yards_from_own_goal = rules.get_spot_yd()
-	sit.yards_to_goal = setup.arena.field_length_yd - rules.get_spot_yd()
+	var to_goal := setup.arena.field_length_yd - los_team_yd
+	sit.down = 1 if _is_try else rules.get_down()
+	sit.yards_to_go = to_goal if _is_try else rules.get_yards_to_go()
+	sit.yards_from_own_goal = los_team_yd
+	sit.yards_to_goal = to_goal
 	var us := 1 - team_with_ball if for_defense else team_with_ball
 	sit.score_diff = rules.get_score(us) - rules.get_score(1 - us)
 	sit.time_remaining_s = clock.get_game_clock_sec()
@@ -387,13 +400,15 @@ func _carrier_scored() -> bool:
 
 
 ## Spots the ball for MatchRules, in yards from the offense's own goal line.
+## An incomplete pass, a throw-away, or a pass still in the air at the whistle
+## (max_play_s) goes back to the line of scrimmage.
 func _spot() -> void:
 	var los_team_yd := to_team_yd(los_field_yd, offense_team)
 	var spot := los_team_yd
 	var defense_has_ball := false
 	var oc := offense_drivers[offense_team].coordinator
 	var thrown_away := oc != null and oc.status == OffenseCoordinator.PlayStatus.THROW_AWAY
-	if not _incomplete and not thrown_away:
+	if not _incomplete and not thrown_away and not _whistled_in_flight:
 		var at: Vector3 = ball.holder.global_position if ball.holder != null and is_instance_valid(ball.holder) \
 				else ball.global_position
 		spot = to_team_yd(LiveBallPort.world_to_yd(at, setup.arena).y, offense_team)
