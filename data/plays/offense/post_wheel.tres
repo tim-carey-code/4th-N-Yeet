@@ -1,0 +1,52 @@
+[gd_resource type="Resource" script_class="Play" format=3]
+
+[ext_resource type="Script" uid="uid://bf3stax0fud10" path="res://scripts/match/play_assignment.gd" id="1_po5tw"]
+[ext_resource type="Resource" path="res://data/formations/offense_gun_trips.tres" id="2_gt4pw"]
+[ext_resource type="Script" uid="uid://b41v7eurf0kju" path="res://scripts/match/play.gd" id="3_pl4ys"]
+
+[sub_resource type="Resource" id="Resource_po5t1"]
+script = ExtResource("1_po5tw")
+role = &"C"
+kind = 1
+waypoints_yd = PackedVector2Array()
+
+[sub_resource type="Resource" id="Resource_po5t2"]
+script = ExtResource("1_po5tw")
+role = &"G"
+kind = 1
+waypoints_yd = PackedVector2Array()
+
+[sub_resource type="Resource" id="Resource_po5t3"]
+script = ExtResource("1_po5tw")
+role = &"QB"
+kind = 3
+waypoints_yd = PackedVector2Array(0, -5)
+
+[sub_resource type="Resource" id="Resource_po5t4"]
+script = ExtResource("1_po5tw")
+role = &"HB"
+kind = 1
+waypoints_yd = PackedVector2Array()
+
+[sub_resource type="Resource" id="Resource_po5t5"]
+script = ExtResource("1_po5tw")
+role = &"WR1"
+waypoints_yd = PackedVector2Array(2, 8, 8, 18)
+
+[sub_resource type="Resource" id="Resource_po5t6"]
+script = ExtResource("1_po5tw")
+role = &"SL"
+waypoints_yd = PackedVector2Array(-5, 1, -8, 3, -8, 16)
+
+[sub_resource type="Resource" id="Resource_po5t7"]
+script = ExtResource("1_po5tw")
+role = &"WR2"
+waypoints_yd = PackedVector2Array(0, 10, -4, 11)
+
+[resource]
+script = ExtResource("3_pl4ys")
+display_name = "Post Wheel"
+category = 2
+formation = ExtResource("2_gt4pw")
+assignments = Array[ExtResource("1_po5tw")]([SubResource("Resource_po5t1"), SubResource("Resource_po5t2"), SubResource("Resource_po5t3"), SubResource("Resource_po5t4"), SubResource("Resource_po5t5"), SubResource("Resource_po5t6"), SubResource("Resource_po5t7")])
+read_order = Array[StringName]([&"SL", &"WR1", &"WR2"])

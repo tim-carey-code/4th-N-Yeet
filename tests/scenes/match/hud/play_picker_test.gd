@@ -270,8 +270,10 @@ func test_open_grabs_focus_and_every_button_is_reachable() -> void:
 			queue.append(_neighbor(b, side))
 	for b: Button in all:
 		assert_bool(seen.has(b)).is_true()
-	# Down from the last play (column 1 of 3) reaches the action row (Flip).
-	assert_object(_neighbor(plays[plays.size() - 1], SIDE_BOTTOM)).is_same(_picker.get_flip_button())
+	# Down from the last play lands on the action row: whichever action button
+	# shares its column (Coach Pick in column 0, Flip in column 1 of two).
+	var actions: Array[Button] = [_picker.get_coach_button(), _picker.get_flip_button()]
+	assert_bool(_neighbor(plays[plays.size() - 1], SIDE_BOTTOM) in actions).is_true()
 
 
 func test_setup_after_entering_tree_reconnects_to_new_bus() -> void:

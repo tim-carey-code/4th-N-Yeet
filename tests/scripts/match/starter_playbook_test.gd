@@ -1,4 +1,5 @@
-# Tests for the starter 7v7 playbook in data/formations/ and data/plays/ (issue #23).
+# Tests for the 7v7 playbook data in data/formations/ and data/plays/
+# (starter book: issue #23, full core book: issue #132).
 extends GdUnitTestSuite
 
 const FORMAT_7V7 := "res://data/rules/format_7v7.tres"
@@ -53,20 +54,26 @@ func test_all_formations_load_and_validate() -> void:
 	assert_int(defense_count).is_equal(4)
 
 
-func test_starter_playbook_has_six_offense_and_six_defense_plays() -> void:
+func test_starter_playbook_plays_are_still_present() -> void:
 	var expected := _team_size()
 	var offense := _load_plays(OFFENSE_DIR)
 	var defense := _load_plays(DEFENSE_DIR)
-	assert_int(offense.size()).is_equal(6)
-	assert_int(defense.size()).is_equal(6)
+	var off_names: Array[String] = []
 	for p: Play in offense:
 		assert_bool(p.is_offense()).is_true()
 		assert_array(Array(p.validate(expected))).is_empty()
 		assert_array(Array(p.flipped().validate(expected))).is_empty()
+		off_names.append(p.display_name)
+	var def_names: Array[String] = []
 	for p: Play in defense:
 		assert_bool(p.is_offense()).is_false()
 		assert_array(Array(p.validate(expected))).is_empty()
 		assert_array(Array(p.flipped().validate(expected))).is_empty()
+		def_names.append(p.display_name)
+	for starter: String in ["Slant Flat", "Four Verts", "Wall Fade", "Inside Zone", "HB Screen", "Hook and Lateral"]:
+		assert_bool(starter in off_names).is_true()
+	for starter: String in ["Cover 1 Man", "Cover 3", "Cover 0 All Out", "Zone Blitz", "Wall Trap", "Prevent"]:
+		assert_bool(starter in def_names).is_true()
 
 
 func test_offense_and_defense_cover_every_category() -> void:

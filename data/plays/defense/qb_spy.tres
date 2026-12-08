@@ -1,0 +1,59 @@
+[gd_resource type="Resource" script_class="Play" format=3]
+
+[ext_resource type="Script" uid="uid://bf3stax0fud10" path="res://scripts/match/play_assignment.gd" id="1_qb5py"]
+[ext_resource type="Resource" path="res://data/formations/defense_2_1_4_nickel.tres" id="2_d2141"]
+[ext_resource type="Script" uid="uid://b41v7eurf0kju" path="res://scripts/match/play.gd" id="3_pl4ys"]
+
+[sub_resource type="Resource" id="Resource_qb5p1"]
+script = ExtResource("1_qb5py")
+role = &"DL1"
+kind = 6
+waypoints_yd = PackedVector2Array(0.5, 4)
+
+[sub_resource type="Resource" id="Resource_qb5p2"]
+script = ExtResource("1_qb5py")
+role = &"DL2"
+kind = 6
+waypoints_yd = PackedVector2Array(0.5, 4)
+
+[sub_resource type="Resource" id="Resource_qb5p3"]
+script = ExtResource("1_qb5py")
+role = &"LB1"
+kind = 5
+waypoints_yd = PackedVector2Array()
+zone_landmark_yd = Vector2(0, 6)
+
+[sub_resource type="Resource" id="Resource_qb5p4"]
+script = ExtResource("1_qb5py")
+role = &"LB2"
+kind = 4
+waypoints_yd = PackedVector2Array()
+target_role = &"SL"
+
+[sub_resource type="Resource" id="Resource_qb5p5"]
+script = ExtResource("1_qb5py")
+role = &"CB1"
+kind = 4
+waypoints_yd = PackedVector2Array()
+target_role = &"WR1"
+
+[sub_resource type="Resource" id="Resource_qb5p6"]
+script = ExtResource("1_qb5py")
+role = &"CB2"
+kind = 4
+waypoints_yd = PackedVector2Array()
+target_role = &"WR2"
+
+[sub_resource type="Resource" id="Resource_qb5p7"]
+script = ExtResource("1_qb5py")
+role = &"S"
+kind = 4
+waypoints_yd = PackedVector2Array()
+target_role = &"HB"
+
+[resource]
+script = ExtResource("3_pl4ys")
+display_name = "QB Spy"
+category = 7
+formation = ExtResource("2_d2141")
+assignments = Array[ExtResource("1_qb5py")]([SubResource("Resource_qb5p1"), SubResource("Resource_qb5p2"), SubResource("Resource_qb5p3"), SubResource("Resource_qb5p4"), SubResource("Resource_qb5p5"), SubResource("Resource_qb5p6"), SubResource("Resource_qb5p7")])

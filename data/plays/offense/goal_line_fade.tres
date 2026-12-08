@@ -1,0 +1,52 @@
+[gd_resource type="Resource" script_class="Play" format=3]
+
+[ext_resource type="Script" uid="uid://bf3stax0fud10" path="res://scripts/match/play_assignment.gd" id="1_gl4fa"]
+[ext_resource type="Resource" path="res://data/formations/offense_bunch.tres" id="2_bu4gl"]
+[ext_resource type="Script" uid="uid://b41v7eurf0kju" path="res://scripts/match/play.gd" id="3_pl4ys"]
+
+[sub_resource type="Resource" id="Resource_gl4f1"]
+script = ExtResource("1_gl4fa")
+role = &"C"
+kind = 1
+waypoints_yd = PackedVector2Array()
+
+[sub_resource type="Resource" id="Resource_gl4f2"]
+script = ExtResource("1_gl4fa")
+role = &"G"
+kind = 1
+waypoints_yd = PackedVector2Array()
+
+[sub_resource type="Resource" id="Resource_gl4f3"]
+script = ExtResource("1_gl4fa")
+role = &"QB"
+kind = 3
+waypoints_yd = PackedVector2Array(0, -1.5)
+
+[sub_resource type="Resource" id="Resource_gl4f4"]
+script = ExtResource("1_gl4fa")
+role = &"HB"
+kind = 1
+waypoints_yd = PackedVector2Array()
+
+[sub_resource type="Resource" id="Resource_gl4f5"]
+script = ExtResource("1_gl4fa")
+role = &"WR1"
+waypoints_yd = PackedVector2Array(-2, 6, -4, 16)
+
+[sub_resource type="Resource" id="Resource_gl4f6"]
+script = ExtResource("1_gl4fa")
+role = &"SL"
+waypoints_yd = PackedVector2Array(2, 2, 5, 6)
+
+[sub_resource type="Resource" id="Resource_gl4f7"]
+script = ExtResource("1_gl4fa")
+role = &"WR2"
+waypoints_yd = PackedVector2Array(0, 3, 4, 7)
+
+[resource]
+script = ExtResource("3_pl4ys")
+display_name = "Goal Line Fade"
+category = 1
+formation = ExtResource("2_bu4gl")
+assignments = Array[ExtResource("1_gl4fa")]([SubResource("Resource_gl4f1"), SubResource("Resource_gl4f2"), SubResource("Resource_gl4f3"), SubResource("Resource_gl4f4"), SubResource("Resource_gl4f5"), SubResource("Resource_gl4f6"), SubResource("Resource_gl4f7")])
+read_order = Array[StringName]([&"WR1", &"SL", &"WR2"])

@@ -1,0 +1,54 @@
+[gd_resource type="Resource" script_class="Play" format=3]
+
+[ext_resource type="Script" uid="uid://bf3stax0fud10" path="res://scripts/match/play_assignment.gd" id="1_to5ss"]
+[ext_resource type="Resource" path="res://data/formations/offense_pistol.tres" id="2_pi4to"]
+[ext_resource type="Script" uid="uid://b41v7eurf0kju" path="res://scripts/match/play.gd" id="3_pl4ys"]
+
+[sub_resource type="Resource" id="Resource_to5s1"]
+script = ExtResource("1_to5ss")
+role = &"C"
+kind = 1
+waypoints_yd = PackedVector2Array()
+
+[sub_resource type="Resource" id="Resource_to5s2"]
+script = ExtResource("1_to5ss")
+role = &"G"
+kind = 1
+waypoints_yd = PackedVector2Array()
+
+[sub_resource type="Resource" id="Resource_to5s3"]
+script = ExtResource("1_to5ss")
+role = &"QB"
+kind = 3
+waypoints_yd = PackedVector2Array(0, -0.5, 2, 0.5)
+
+[sub_resource type="Resource" id="Resource_to5s4"]
+script = ExtResource("1_to5ss")
+role = &"HB"
+kind = 2
+waypoints_yd = PackedVector2Array(1, 0.5, 4, 1.5, 8, 6)
+
+[sub_resource type="Resource" id="Resource_to5s5"]
+script = ExtResource("1_to5ss")
+role = &"WR1"
+kind = 1
+waypoints_yd = PackedVector2Array()
+
+[sub_resource type="Resource" id="Resource_to5s6"]
+script = ExtResource("1_to5ss")
+role = &"SL"
+kind = 1
+waypoints_yd = PackedVector2Array()
+
+[sub_resource type="Resource" id="Resource_to5s7"]
+script = ExtResource("1_to5ss")
+role = &"WR2"
+kind = 1
+waypoints_yd = PackedVector2Array()
+
+[resource]
+script = ExtResource("3_pl4ys")
+display_name = "Toss Sweep"
+category = 0
+formation = ExtResource("2_pi4to")
+assignments = Array[ExtResource("1_to5ss")]([SubResource("Resource_to5s1"), SubResource("Resource_to5s2"), SubResource("Resource_to5s3"), SubResource("Resource_to5s4"), SubResource("Resource_to5s5"), SubResource("Resource_to5s6"), SubResource("Resource_to5s7")])

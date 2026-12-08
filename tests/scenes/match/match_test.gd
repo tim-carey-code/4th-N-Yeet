@@ -94,7 +94,9 @@ func test_a_full_cpu_game_plays_to_game_end() -> void:
 	assert_int(done.size()).is_equal(1)
 	assert_int(done[0][0]).is_equal(_match.rules.get_score(0))
 	assert_int(done[0][1]).is_equal(_match.rules.get_score(1))
-	assert_int(_match.clock.get_quarter()).is_equal(_match.setup.rules.quarters_per_game)
+	# Regulation can end tied: the rules send a tie to overtime as another
+	# quarter (rules.gd), so the game may legally end past quarters_per_game.
+	assert_int(_match.clock.get_quarter()).is_greater_equal(_match.setup.rules.quarters_per_game)
 	# Every whistle was spotted exactly once, and the flow never stalled.
 	var whistles := _phases.filter(func(p: Array) -> bool: return p[0] == Phase.WHISTLE).size()
 	assert_int(_spots.size()).is_equal(whistles)
