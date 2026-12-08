@@ -2,7 +2,7 @@
 
 Owner: technical-artist. This page is the working recipe for taking one player from concept to a `.glb` that plays an animation in Godot 4.7.2. The design side is in `docs/gdd/13-art-animation-and-audio-pipeline.md` (Character pipeline); the look is in `art/bible.md` section 3. Keep notes on what broke at the bottom, so the next characters are faster.
 
-Status: the first model is cleaned, split and rigged with idle and jog (2026-12-08). The `.glb` is committed; still to do: a look on screen in Godot, a GIF, and the Meshy task id for the prompt log.
+Status: the first model is cleaned, split and rigged with idle and jog (2026-12-08). The `.glb` is committed and both clips were checked playing in Godot 4.7.2 (see the notes). Still to do: the Meshy task id for the prompt log.
 
 ## Targets (from the issue)
 
@@ -70,8 +70,6 @@ Take the idle or run clip from the Mesh2Motion CC0 library (or Mixamo, retargete
 
 ## Notes: what broke
 
-Fill in as you go.
-
 - 2026-12-08, Blender 5.3 cleanup: decimating the imported mesh tore it into 160 pieces. glTF splits vertices at UV seams; the script now welds them first.
 - The Flatpak Blender runs from `/app/blender` and has a private `/tmp`, so pass full paths under your home folder.
 - First Meshy model: one mesh, one material, already in A-pose, so no pose fix or bake. Tank top, shorts and shoes are part of the body surface (no separate gear mesh).
@@ -80,6 +78,9 @@ Fill in as you go.
 - Rigging is scripted in `tools/blender/rig_character.py` (steps 4 and 6 without the Mesh2Motion website). Shared skeleton: Mesh2Motion human (CC0), bones already renamed to the Godot humanoid names, so no bone map is needed for the character. Idle and jog clips are embedded in the `.glb`. Godot 4.7.2 imports it with no errors.
 - A mesh named `Head` made Godot rename the `Head` bone, so rigged meshes are `BodyMesh`, `HeadMesh`, `HairMesh`.
 - Fingers move with the hand (no finger weights yet).
+- On screen in Godot 4.7.2 (2026-12-08, Compatibility renderer): `Idle_A` and `Jog` play with no skin stretching or tearing. Feet touch the floor in idle and in the jog's planted steps.
+- The skin looks glossy under a plain sun and ambient light. Not changed here; check the roughness map and material when the look is tuned.
+- The clips import without a loop mode, so whatever plays them must set looping (or set it in the Import dock).
 
 ## Meshy credit log
 
