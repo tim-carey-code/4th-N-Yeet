@@ -19,6 +19,11 @@ enum Shape { CIRCLE, SQUARE, TRIANGLE, DIAMOND, HEXAGON }
 @export var text_color: Color = Color(1, 1, 1)
 @export var outline_color: Color = Color(0, 0, 0)
 @export var panel_color: Color = Color(0.05, 0.07, 0.12, 0.85)
+## Rounded corners of the HUD panels, in pixels at 720 p height.
+@export var panel_corner_px: int = 8
+## Space inside the HUD panels (x: left and right, y: top and bottom), in
+## pixels at 720 p height.
+@export var panel_padding_px: Vector2i = Vector2i(18, 10)
 ## The play clock turns this color at play_clock_warning_sec or less.
 @export var warning_color: Color = Color(1.0, 0.82, 0.1)
 @export var play_clock_warning_sec: float = 5.0
@@ -57,6 +62,8 @@ func validate() -> PackedStringArray:
 	for key: String in ["scoreboard_font_size", "score_bug_font_size", "icon_font_size", "icon_size_px"]:
 		if int(get(key)) <= 0:
 			errors.append("%s must be positive" % key)
+	if panel_corner_px < 0 or panel_padding_px.x < 0 or panel_padding_px.y < 0 or label_gap_px < 0:
+		errors.append("panel_corner_px, panel_padding_px and label_gap_px must be 0 or more")
 	if text_outline_px < 0:
 		errors.append("text_outline_px must be 0 or more")
 	if play_clock_warning_sec < 0.0:

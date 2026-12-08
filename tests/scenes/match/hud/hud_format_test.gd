@@ -43,6 +43,9 @@ func test_ball_spot_on_both_field_sizes() -> void:
 	assert_str(HudFormat.spot_text(50.0, 100.0)).is_equal("MIDFIELD")
 	assert_str(HudFormat.spot_text(40.0, 100.0)).is_equal("OWN 40")
 	assert_str(HudFormat.spot_text(97.0, 100.0)).is_equal("OPP 3")
+	# Never "0": a ball on the goal line's edge still reads 1.
+	assert_str(HudFormat.spot_text(79.6, 80.0)).is_equal("OPP 1")
+	assert_str(HudFormat.spot_text(0.2, 80.0)).is_equal("OWN 1")
 
 
 func test_every_hud_key_used_in_code_is_in_the_table() -> void:

@@ -76,10 +76,14 @@ func test_timeout_used_updates_the_board() -> void:
 
 func test_play_clock_warning_color() -> void:
 	var t: HudTuning = _board.tuning
+	_phase(Phase.PRE_SNAP)
 	_board.model.set_clocks(1, 120.0, t.play_clock_warning_sec + 3.0)
 	assert_object(_board.get_label(&"play_clock").get_theme_color(&"font_color")).is_equal(t.text_color)
 	_board.model.set_clocks(1, 120.0, t.play_clock_warning_sec)
 	assert_object(_board.get_label(&"play_clock").get_theme_color(&"font_color")).is_equal(t.warning_color)
+	# Not running (after the whistle): no warning even at a low value.
+	_phase(Phase.WHISTLE)
+	assert_object(_board.get_label(&"play_clock").get_theme_color(&"font_color")).is_equal(t.text_color)
 
 
 func test_scores_and_downs() -> void:
@@ -119,3 +123,27 @@ func test_tuning_validates() -> void:
 	var bad: HudTuning = t.duplicate()
 	bad.icon_shapes = PackedInt32Array([0, 0, 9])
 	assert_int(bad.validate().size()).is_equal(2)
+
+
+
+func test_try_shows_try_instead_of_the_old_down() -> void:
+	_board.on_downs_changed(0, 2, 70.0, 80.0)
+	_bus.match_phase_changed.emit(Phase.PLAY_CALL, Phase.WHISTLE, true)
+	assert_str(_text(&"down_distance")).is_equal("TRY")
+	assert_bool(_board.get_label(&"down_distance").visible).is_true()
+	assert_bool(_board.get_label(&"ball_on").visible).is_false()
+	_bus.match_phase_changed.emit(Phase.PLAY_CALL, Phase.WHISTLE, false)
+	assert_str(_text(&"down_distance")).is_equal("2nd & Goal")
+
+
+func test_board_fits_a_steam_deck_screen() -> void:
+	# Widest likely values at 1280x800.
+	_phase(Phase.PLAY_CALL)
+	_board.on_scored(0, 0, 0, 99, 99)
+	_board.on_downs_changed(0, 4, 40.0, 50.0)
+	_board.model.set_timeouts(0, 3)
+	_board.model.set_timeouts(1, 3)
+	_board.model.set_clocks(5, 900.0, 40.0)
+	_board.apply_sizes(800.0)
+	var width := (_board.get_node(^"Board") as Control).get_combined_minimum_size().x
+	assert_float(width).is_less(1280.0 * 0.9)

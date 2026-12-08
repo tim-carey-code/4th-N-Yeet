@@ -4,9 +4,11 @@
 class_name Hud
 extends CanvasLayer
 
+const EventsBus := preload("res://scripts/autoload/events.gd")
+
 
 ## Wires the HUD to the match. events may be null (the Events autoload).
-func setup(events: Node, clock: MatchClock, ball: Ball, camera: Camera3D, arena: ArenaData) -> void:
+func setup(events: EventsBus, clock: MatchClock, ball: Ball, camera: Camera3D, arena: ArenaData) -> void:
 	var board := get_node(^"Scoreboard") as Scoreboard
 	board.events = events
 	board.clock = clock

@@ -45,9 +45,15 @@ func set_downs(p_offense: int, p_down: int, p_spot_yd: float, p_line_yd: float) 
 
 ## Clocks change every frame; this only signals when the shown text would.
 func set_clocks(p_quarter: int, p_game_sec: float, p_play_sec: float) -> void:
-	var before := [quarter, HudFormat.clock_text(game_clock_sec), HudFormat.play_clock_text(play_clock_sec)]
+	var same := p_quarter == quarter and _whole(p_game_sec) == _whole(game_clock_sec) \
+		and _whole(p_play_sec) == _whole(play_clock_sec)
 	quarter = p_quarter
 	game_clock_sec = p_game_sec
 	play_clock_sec = p_play_sec
-	if before != [quarter, HudFormat.clock_text(game_clock_sec), HudFormat.play_clock_text(play_clock_sec)]:
+	if not same:
 		changed.emit()
+
+
+## Whole seconds as shown (rounded up, like HudFormat).
+static func _whole(sec: float) -> int:
+	return ceili(maxf(sec, 0.0) - 0.0001)

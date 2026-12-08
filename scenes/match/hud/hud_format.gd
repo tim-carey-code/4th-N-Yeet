@@ -45,8 +45,8 @@ static func spot_text(spot_yd: float, field_length_yd: float) -> String:
 	if absf(spot - half) < 0.5:
 		return _t(&"HUD_MIDFIELD")
 	if spot < half:
-		return _t(&"HUD_SPOT_OWN").format({"yards": roundi(spot)})
-	return _t(&"HUD_SPOT_OPP").format({"yards": roundi(field_length_yd - spot)})
+		return _t(&"HUD_SPOT_OWN").format({"yards": maxi(1, roundi(spot))})
+	return _t(&"HUD_SPOT_OPP").format({"yards": maxi(1, roundi(field_length_yd - spot))})
 
 
 static func _t(key: StringName) -> String:

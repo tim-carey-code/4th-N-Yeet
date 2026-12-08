@@ -5,6 +5,7 @@
 # - Phases come from Events.match_phase_changed.
 # - Scores and downs come from the rules (#22): on_scored() and
 #   on_downs_changed() take the match_scored / match_downs_changed values.
+# - On a try there is no down: the board shows TRY instead of down and spot.
 # Every word goes through the hud translation table.
 class_name Scoreboard
 extends Control
@@ -23,6 +24,7 @@ var clock: MatchClock = null
 var model := ScoreboardModel.new()
 
 var _phase: int = MatchStateMachine.Phase.NONE
+var _is_try := false
 var _connected_bus: EventsBus = null
 var _labels: Dictionary = {}
 var _board: PanelContainer
@@ -43,13 +45,20 @@ func _exit_tree() -> void:
 
 
 func _ready() -> void:
+	for problem in tuning.validate():
+		push_error("hud_tuning: %s" % problem)
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_build()
 	model.changed.connect(refresh)
-	get_viewport().size_changed.connect(_apply_sizes)
-	_apply_sizes()
+	get_viewport().size_changed.connect(_on_viewport_resized)
+	_on_viewport_resized()
 	refresh()
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_TRANSLATION_CHANGED:
+		refresh()
 
 
 func _process(_delta: float) -> void:
@@ -106,24 +115,32 @@ func refresh() -> void:
 	_put(&"game_clock", game_clock)
 	_put(&"play_clock_title", tr(&"HUD_PLAY_CLOCK"))
 	_put(&"play_clock", HudFormat.play_clock_text(model.play_clock_sec))
-	var warn := model.play_clock_sec <= tuning.play_clock_warning_sec
+	# The play clock only runs while picking a play and on the line.
+	var running := _phase == MatchStateMachine.Phase.PLAY_CALL or _phase == MatchStateMachine.Phase.PRE_SNAP
+	var warn := running and model.play_clock_sec <= tuning.play_clock_warning_sec
 	get_label(&"play_clock").add_theme_color_override(&"font_color",
 		tuning.warning_color if warn else tuning.text_color)
-	_put(&"timeouts", "%s %d-%d" % [tr(&"HUD_TIMEOUTS"), model.timeouts_left[0], model.timeouts_left[1]])
-	var downs_known := model.has_downs
-	_put(&"down_distance", HudFormat.down_distance_text(model.down, model.spot_yd,
-		model.line_to_gain_yd, arena.field_length_yd) if downs_known else "")
-	_put(&"ball_on", "%s %s" % [tr(&"HUD_BALL_ON"), HudFormat.spot_text(model.spot_yd, arena.field_length_yd)] \
-		if downs_known else "")
-	get_label(&"down_distance").visible = downs_known
+	_put(&"timeouts", tr(&"HUD_TIMEOUTS_FMT").format(
+		{"home": model.timeouts_left[0], "away": model.timeouts_left[1]}))
+	var downs_known := model.has_downs and not _is_try
+	if _is_try:
+		_put(&"down_distance", tr(&"HUD_TRY"))
+	elif downs_known:
+		_put(&"down_distance", HudFormat.down_distance_text(model.down, model.spot_yd,
+			model.line_to_gain_yd, arena.field_length_yd))
+	_put(&"ball_on", tr(&"HUD_BALL_ON_FMT").format(
+		{"spot": HudFormat.spot_text(model.spot_yd, arena.field_length_yd)}) if downs_known else "")
+	get_label(&"down_distance").visible = downs_known or _is_try
 	get_label(&"ball_on").visible = downs_known
-	_put(&"bug", "%s %d   %s %d   %s %s" % [home, model.scores[0], away, model.scores[1], quarter, game_clock])
+	_put(&"bug", tr(&"HUD_SCORE_BUG_FMT").format({"home": home, "home_score": model.scores[0],
+		"away": away, "away_score": model.scores[1], "quarter": quarter, "clock": game_clock}))
 	_board.visible = _phase != MatchStateMachine.Phase.NONE and _phase != MatchStateMachine.Phase.LIVE
 	_bug.visible = _phase == MatchStateMachine.Phase.LIVE
 
 
-func _on_phase_changed(phase: int, _previous: int, _is_try: bool) -> void:
+func _on_phase_changed(phase: int, _previous: int, is_try: bool) -> void:
 	_phase = phase
+	_is_try = is_try
 	refresh()
 
 
@@ -151,16 +168,27 @@ func _build() -> void:
 	_bug.add_child(_label(&"bug"))
 
 
-## Sizes scale with the window height from the 720 p reference.
-func _apply_sizes() -> void:
-	var scale := get_viewport_rect().size.y / HudTuning.REFERENCE_HEIGHT_PX
-	var margin := get_viewport_rect().size.y * tuning.margin_frac
+func _on_viewport_resized() -> void:
+	apply_sizes(get_viewport_rect().size.y)
+
+
+## Sizes everything for a window this many pixels high (720 p is 1:1).
+func apply_sizes(screen_height: float) -> void:
+	var k := screen_height / HudTuning.REFERENCE_HEIGHT_PX
+	var margin := screen_height * tuning.margin_frac
 	for label_name: StringName in _labels:
-		var size := tuning.score_bug_font_size if label_name == &"bug" else tuning.scoreboard_font_size
-		_labels[label_name].add_theme_font_size_override(&"font_size", maxi(1, roundi(size * scale)))
-		_labels[label_name].add_theme_constant_override(&"outline_size", roundi(tuning.text_outline_px * scale))
+		var font_px := tuning.score_bug_font_size if label_name == &"bug" else tuning.scoreboard_font_size
+		_labels[label_name].add_theme_font_size_override(&"font_size", maxi(1, roundi(font_px * k)))
+		_labels[label_name].add_theme_constant_override(&"outline_size", roundi(tuning.text_outline_px * k))
+	for panel: PanelContainer in [_board, _bug]:
+		var box := panel.get_theme_stylebox(&"panel") as StyleBoxFlat
+		box.set_corner_radius_all(roundi(tuning.panel_corner_px * k))
+		box.content_margin_left = tuning.panel_padding_px.x * k
+		box.content_margin_right = tuning.panel_padding_px.x * k
+		box.content_margin_top = tuning.panel_padding_px.y * k
+		box.content_margin_bottom = tuning.panel_padding_px.y * k
 	for row in _board.get_node(^"Rows").get_children():
-		(row as HBoxContainer).add_theme_constant_override(&"separation", roundi(tuning.label_gap_px * scale))
+		(row as HBoxContainer).add_theme_constant_override(&"separation", roundi(tuning.label_gap_px * k))
 	# Board: top center. Bug: top left.
 	_board.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP, Control.PRESET_MODE_MINSIZE)
 	_board.offset_top = margin
@@ -175,10 +203,6 @@ func _panel(panel_name: StringName) -> PanelContainer:
 	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var box := StyleBoxFlat.new()
 	box.bg_color = tuning.panel_color
-	box.set_corner_radius_all(8)
-	box.set_content_margin_all(10)
-	box.content_margin_left = 18
-	box.content_margin_right = 18
 	p.add_theme_stylebox_override(&"panel", box)
 	add_child(p)
 	return p

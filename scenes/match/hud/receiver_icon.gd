@@ -9,6 +9,7 @@ var color := Color.WHITE
 var text := ""
 var font_size := 22
 var outline_color := Color.BLACK
+var text_color := Color.WHITE
 var outline_px := 3
 
 
@@ -18,11 +19,12 @@ func _init() -> void:
 
 ## Sets what the icon shows; redraws only when something changed.
 func configure(p_shape: int, p_color: Color, p_text: String, size_px: float, p_font_size: int,
-		p_outline: Color) -> void:
+		p_outline: Color, p_text_color: Color) -> void:
 	var new_size := Vector2(size_px, size_px)
 	if p_shape == shape and p_color == color and p_text == text and new_size == size \
-			and p_font_size == font_size and p_outline == outline_color:
+			and p_font_size == font_size and p_outline == outline_color and p_text_color == text_color:
 		return
+	text_color = p_text_color
 	shape = p_shape
 	color = p_color
 	text = p_text
@@ -49,7 +51,7 @@ func _draw() -> void:
 	var w := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
 	var at := c + Vector2(-w / 2.0, font_size * 0.35)
 	draw_string_outline(font, at, text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, outline_px * 2, outline_color)
-	draw_string(font, at, text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, Color.WHITE)
+	draw_string(font, at, text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, text_color)
 
 
 ## Corner points for a shape around center with radius r (CIRCLE gives none).
