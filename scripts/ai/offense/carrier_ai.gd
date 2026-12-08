@@ -36,8 +36,13 @@ static func compute_potential_direction(pos_yd: Vector2, attack_dir: int,
 	if dist_right < tuning.carrier_wall_margin_yd:
 		var ratio := (tuning.carrier_wall_margin_yd - dist_right) / tuning.carrier_wall_margin_yd
 		force.x -= ratio * tuning.carrier_wall_repulsion
+	# Defenders in front should steer the carrier laterally into open lanes,
+	# never push them backward toward their own end zone (issue #75).
+	var dir_y := float(attack_dir)
+	if force.y * dir_y < tuning.carrier_goal_pull:
+		force.y = dir_y * tuning.carrier_goal_pull
 	if force.length_squared() < 1e-6:
-		return Vector2(0.0, float(attack_dir))
+		return Vector2(0.0, dir_y)
 	return force.normalized()
 
 
