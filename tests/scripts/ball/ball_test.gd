@@ -176,6 +176,18 @@ func test_no_pass_from_past_the_line() -> void:
 	assert_bool(_ball.throw_to_slot(0, true)).is_true()
 
 
+func test_no_forward_pass_when_passes_are_disabled_for_a_run_try() -> void:
+	var wr := _catcher(OFFENSE, Vector3(0, 0, 20))
+	_ball.receivers_by_slot = [wr]
+	_ball.forward_passes_disabled = true
+	_snap()
+	assert_bool(_ball.can_throw()).is_false()
+	assert_bool(_ball.throw_to_slot(0, true)).is_false()
+	assert_int(_ball.state).is_equal(Ball.State.HELD)
+	_ball.forward_passes_disabled = false
+	assert_bool(_ball.throw_to_slot(0, true)).is_true()
+
+
 func test_line_works_attacking_the_other_way() -> void:
 	var wr := _catcher(OFFENSE, Vector3(0, 0, -20))
 	_ball.receivers_by_slot = [wr]

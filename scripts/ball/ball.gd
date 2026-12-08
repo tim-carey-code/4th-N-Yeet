@@ -79,6 +79,9 @@ var receivers_by_slot: Array[BallCatcher] = []
 ## The team the local human plays; pass buttons only work while this team has
 ## the ball. -1 means no human (AI vs AI), so the ball ignores input.
 var human_team: int = -1
+## True on a run try: no forward pass may be thrown (docs/gdd/03). Laterals are
+## still allowed. The match sets it before each snap.
+var forward_passes_disabled := false
 ## The InputService player slot whose device throws; -1 takes any device.
 var input_player_slot: int = -1
 
@@ -184,7 +187,8 @@ func fumble(velocity := Vector3.ZERO) -> void:
 
 ## True while a forward pass can still be thrown this play.
 func can_throw() -> bool:
-	return _live and state == State.HELD and not _forward_pass_thrown and holding_team() == team \
+	return _live and state == State.HELD and not _forward_pass_thrown and not forward_passes_disabled \
+		and holding_team() == team \
 		and tuning != null and pass_tuning != null \
 		and holder != null and is_instance_valid(holder) and holder.is_inside_tree() \
 		and is_behind_line(holder.global_position)

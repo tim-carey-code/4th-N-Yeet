@@ -105,6 +105,51 @@ func test_a_full_cpu_game_plays_to_game_end() -> void:
 	print("Full CPU game: %d plays, score %d-%d, scores %s" % [_match.plays_run, done[0][0], done[0][1], str(_scores)])
 
 
+## Plays whole games and checks every try: a run try never throws, tries start
+## at the rules' spot, and the scoreboard equals the points announced.
+func test_full_games_play_tries_by_the_rules() -> void:
+	# Lambdas copy plain numbers, so the counts live in a dictionary.
+	var n := {"tries": 0, "run": 0, "pass": 0, "points": 0, "scoring": 0}
+	for game_seed in [7, 9]:
+		await _make(60.0, game_seed)
+		var throws := [0]
+		_match.ball.thrown.connect(func(_r: BallCatcher, _lob: bool) -> void:
+			if _match.rules.get_try_kind() == MatchRules.TryKind.RUN and _match.state_machine.is_try():
+				throws[0] += 1)
+		var seen_try_play := [false]
+		_bus.match_phase_changed.connect(func(phase: int, _prev: int, is_try: bool) -> void:
+			if phase == Phase.PRE_SNAP and is_try:
+				seen_try_play[0] = true
+				n.tries += 1
+				var from_goal := _match.setup.arena.field_length_yd - _match.to_team_yd(_match.los_field_yd, _match.offense_team)
+				if _match.rules.get_try_kind() == MatchRules.TryKind.RUN:
+					n.run += 1
+					assert_float(from_goal).is_equal_approx(_match.setup.rules.run_try_spot_yd, 0.001)
+					assert_bool(_match.ball.forward_passes_disabled).is_true()
+				else:
+					n.pass += 1
+					assert_float(from_goal).is_equal_approx(_match.setup.rules.pass_try_spot_yd, 0.001)
+					assert_bool(_match.ball.forward_passes_disabled).is_false())
+		_scores.clear()
+		_match.start()
+		assert_bool(_run(60 * 60 * 60, _phase_is(Phase.GAME_END))).is_true()
+		assert_int(throws[0]).is_equal(0)
+		var announced := [0, 0]
+		for sc: Array in _scores:
+			announced[sc[0]] += sc[2]
+			if sc[1] >= MatchScore.Kind.TRY_RUN:
+				n.points += sc[2]
+				n.scoring += 1
+		assert_int(_match.rules.get_score(0)).is_equal(announced[0])
+		assert_int(_match.rules.get_score(1)).is_equal(announced[1])
+		remove_child(_match)
+		_match.free()
+		_match = null
+	assert_int(n.tries).is_greater(0)
+	assert_int(n.scoring).is_greater(0)
+	print("Tries over the games: %s" % str(n))
+
+
 func test_first_play_lines_up_at_the_drive_start_and_snaps() -> void:
 	await _make()
 	_match.start()
@@ -142,8 +187,8 @@ func test_a_carrier_crossing_the_goal_line_scores_and_the_try_starts_at_the_gdd_
 	assert_bool(_run(5, _phase_is(Phase.PRE_SNAP))).is_true()
 	assert_bool(_phases.back()[1]).is_true()
 	var from_goal := _match.setup.arena.field_length_yd - _match.to_team_yd(_match.los_field_yd, _match.offense_team)
-	assert_bool(is_equal_approx(from_goal, _match.setup.run_try_spot_yd)
-			or is_equal_approx(from_goal, _match.setup.pass_try_spot_yd)).is_true()
+	assert_bool(is_equal_approx(from_goal, _match.setup.rules.run_try_spot_yd)
+			or is_equal_approx(from_goal, _match.setup.rules.pass_try_spot_yd)).is_true()
 	# The coach saw 1st and goal from the try spot, not the touchdown's spot.
 	var sit := _match.offense_situation
 	assert_bool(sit.is_try).is_true()

@@ -33,8 +33,9 @@
 # to the next). Everyone else on that team is still run by the AI drivers. The
 # MatchCamera (#86) follows the ball and the carrier.
 #
-# Run tries do not block forward passes yet and pass tries do not require one
-# (the conversions issue).
+# Tries: the rules own the spot and points (MatchRules, #109). The coach's pick
+# goes to rules.choose_try(); a run try turns forward passes off on the Ball and
+# a caught pass is reported to the rules for the pass try.
 #
 # Tests set auto_run = false before adding the scene and call step(delta),
 # which advances every system in a fixed order instead of the engine's frames.
@@ -221,6 +222,8 @@ func _build() -> void:
 	rules.rules = setup.rules
 	rules.arena = setup.arena
 	add_child(rules)
+	# A caught forward pass counts toward a pass try.
+	ball.caught.connect(func(_catcher: BallCatcher) -> void: rules.report_forward_pass_completed())
 
 	tackle = Tackle.new()
 	tackle.name = "Tackle"
@@ -373,10 +376,8 @@ func _call_plays() -> void:
 		_finish_calls(null, -1)
 		return
 	var human_offense := human_team == offense_team
-	var los_team_yd := rules.get_spot_yd()
-	if _is_try:
-		los_team_yd = setup.arena.field_length_yd - setup.run_try_spot_yd
-	var sit := _situation(offense_team, los_team_yd, not human_offense)
+	# On a try the rules' spot is the run try spot until a try is chosen.
+	var sit := _situation(offense_team, rules.get_spot_yd(), not human_offense)
 	_human_calling = true
 	var book: Array[Play] = setup.offense_playbook if human_offense else setup.defense_playbook
 	picker.open(book, sit, _is_try and human_offense)
@@ -400,15 +401,16 @@ func _finish_calls(human_play: Play, try_choice: int) -> void:
 	var def_coach: CoachAI = coaches[defense_team]
 	var human_offense := human_play != null and human_team == offense_team
 	var human_defense := human_play != null and human_team == defense_team
-	var los_team_yd := rules.get_spot_yd()
 	if _is_try:
-		# MatchRules has no try spot yet (conversions issue): the coaches see
-		# the try as 1st and goal from the GDD spot of the try type picked.
+		# The try is chosen from the run try spot, where the rules put the ball
+		# until a try is chosen: the human's pick, else the coach's. Run tries
+		# disable the forward pass.
 		var choice: int = try_choice
 		if not human_offense or choice < 0:
-			choice = off_coach.pick_try_type(_situation(offense_team, setup.arena.field_length_yd - setup.run_try_spot_yd), _rng)
-		var from_goal := setup.run_try_spot_yd if choice == CoachAI.TryChoice.RUN else setup.pass_try_spot_yd
-		los_team_yd = setup.arena.field_length_yd - from_goal
+			choice = off_coach.pick_try_type(_situation(offense_team, rules.get_spot_yd()), _rng)
+		rules.choose_try(MatchRules.TryKind.PASS if choice == CoachAI.TryChoice.PASS else MatchRules.TryKind.RUN)
+	ball.forward_passes_disabled = _is_try and rules.get_try_kind() == MatchRules.TryKind.RUN
+	var los_team_yd := rules.get_spot_yd()
 	offense_situation = _situation(offense_team, los_team_yd)
 	offense_play = human_play if human_offense \
 			else off_coach.pick_play(setup.offense_playbook, offense_situation, _rng)
@@ -489,7 +491,7 @@ func _line_up(team: int, play: Play, dir: int) -> Dictionary[StringName, PlayerC
 
 ## What the coach sees, with the ball at los_team_yd (from the offense's own
 ## goal line). for_defense: from the defending team's side. On a try it is
-## 1st and goal from the try spot (the rules' spot is still the touchdown's).
+## 1st and goal from the try spot.
 func _situation(team_with_ball: int, los_team_yd: float, for_defense := false) -> CoachSituation:
 	var sit := CoachSituation.new()
 	var to_goal := setup.arena.field_length_yd - los_team_yd
