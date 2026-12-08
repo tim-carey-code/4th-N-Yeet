@@ -98,6 +98,10 @@ var settings: GameSettingsScript = null
 ## When false, actions are not put in the InputMap and no events are read
 ## (tests that must not touch the global InputMap).
 var register_in_input_map := true
+## When true, a newly connected pad automatically reclaims a reserved
+## (disconnected) slot. Set false while a controller-picker UI lets the player
+## choose which slot gets the pad via assign_device().
+var auto_reconnect_slots := true
 
 var _defaults: Dictionary = {}
 ## action -> { kind -> PackedStringArray }; only what differs from the defaults.
@@ -108,6 +112,11 @@ var _last_device_id := KEYBOARD_DEVICE_ID
 var _last_controller_type := DEVICE_XBOX
 ## slot -> device id (KEYBOARD_DEVICE_ID or a joypad id).
 var _slot_devices: Dictionary = {}
+## Reserved slots whose assigned pad was unplugged, in disconnect order.
+var _disconnected_slots: Array[int] = []
+## slot -> last joypad device id held before disconnect, used to prefer the
+## same slot if the OS hands back the same id on reconnect.
+var _disconnected_last_device: Dictionary = {}
 var _registered: Array[StringName] = []
 var _writing := false
 var _initialized := false
@@ -118,6 +127,8 @@ func _ready() -> void:
 
 
 func _exit_tree() -> void:
+	if Input.joy_connection_changed.is_connected(handle_joy_connection_changed):
+		Input.joy_connection_changed.disconnect(handle_joy_connection_changed)
 	unregister_actions()
 
 
@@ -133,6 +144,8 @@ func initialize() -> void:
 		_initialized = true
 		_bus().setting_changed.connect(_on_setting_changed)
 		_bus().settings_reloaded.connect(reload_bindings)
+		if not Input.joy_connection_changed.is_connected(handle_joy_connection_changed):
+			Input.joy_connection_changed.connect(handle_joy_connection_changed)
 	reload_bindings()
 
 
@@ -315,13 +328,58 @@ func assign_device(slot: int, device_id: int) -> void:
 		for other: int in _slot_devices:
 			if other != slot and _slot_devices[other] == KEYBOARD_DEVICE_ID:
 				push_warning("InputService: slots %d and %d both use the keyboard; they will share keys" % [other, slot])
+	var was_disconnected := _clear_disconnected(slot)
 	_slot_devices[slot] = device_id
 	_apply_slots()
+	if was_disconnected:
+		_bus().input_slot_reconnected.emit(slot, device_id)
 
 
 func unassign_slot(slot: int) -> void:
 	_slot_devices.erase(slot)
+	_clear_disconnected(slot)
 	_apply_slots()
+
+
+## Handles a gamepad plug or unplug (connected to Input.joy_connection_changed;
+## public so tests can drive disconnect, reconnect and id reuse directly).
+func handle_joy_connection_changed(device_id: int, connected: bool) -> void:
+	if device_id < 0:
+		return
+	if not connected:
+		var detached: Array[int] = []
+		for slot: int in _slot_devices:
+			if _slot_devices[slot] == device_id:
+				detached.append(slot)
+		if detached.is_empty():
+			return
+		for slot in detached:
+			_slot_devices.erase(slot)
+			if not _disconnected_slots.has(slot):
+				_disconnected_slots.append(slot)
+			_disconnected_last_device[slot] = device_id
+		_apply_slots()
+		for slot in detached:
+			_bus().input_slot_disconnected.emit(slot, device_id)
+		return
+	if not auto_reconnect_slots or _disconnected_slots.is_empty():
+		return
+	for slot: int in _slot_devices:
+		if _slot_devices[slot] == device_id:
+			return
+	var target_slot := _pick_reconnect_slot(device_id)
+	assign_device(target_slot, device_id)
+
+
+## True while a slot's assigned pad is unplugged and the slot is reserved
+## waiting for a pad to reconnect (or manual reassignment).
+func is_slot_disconnected(slot: int) -> bool:
+	return _disconnected_slots.has(slot)
+
+
+## Reserved slots currently waiting for a pad to reconnect, in disconnect order.
+func get_disconnected_slots() -> Array[int]:
+	return _disconnected_slots.duplicate()
 
 
 ## Action name for a player slot: the plain name for slot 0, "p2_" + name for
@@ -362,8 +420,11 @@ func get_slot_for_event(event: InputEvent) -> int:
 	return -1
 
 
-## True if the event came from the slot's device. A slot with no device takes any.
+## True if the event came from the slot's device. A slot with no device takes any,
+## unless the slot is reserved waiting for a disconnected pad to return.
 func is_event_for_slot(event: InputEvent, slot: int) -> bool:
+	if is_slot_disconnected(slot):
+		return false
 	if not _slot_devices.has(slot):
 		return true
 	var device_id: int = _slot_devices[slot]
@@ -559,7 +620,8 @@ func _load_defaults() -> void:
 		_defaults[action] = clean
 
 
-## Rebuilds one action in the InputMap, for slot 0 and every slot with a device.
+## Rebuilds one action in the InputMap, for slot 0 and every assigned or
+## reserved (disconnected) slot.
 func _apply_action(action: StringName) -> void:
 	if not register_in_input_map or not _defaults.has(action):
 		return
@@ -567,10 +629,15 @@ func _apply_action(action: StringName) -> void:
 	for slot: int in _slot_devices:
 		if slot > 0:
 			_apply_slot_action(action, slot)
+	for slot in _disconnected_slots:
+		if slot > 0:
+			_apply_slot_action(action, slot)
 
 
 ## Rebuilds the plain or per-slot copy of one action. A slot with a device only
-## gets that device's kind of binding, with the pad's id on the events.
+## gets that device's kind of binding, with the pad's id on the events. A
+## reserved (disconnected) slot keeps the action registered with no events so
+## polling never errors and a reused device id cannot hijack it.
 func _apply_slot_action(action: StringName, slot: int) -> void:
 	var name := action_name(slot, action)
 	if InputMap.has_action(name):
@@ -579,6 +646,8 @@ func _apply_slot_action(action: StringName, slot: int) -> void:
 		InputMap.add_action(name, _defaults[action]["deadzone"])
 	if not _registered.has(name):
 		_registered.append(name)
+	if is_slot_disconnected(slot):
+		return
 	var device_id: int = _slot_devices.get(slot, NO_DEVICE)
 	for kind: StringName in [KEYBOARD, CONTROLLER]:
 		if device_id == KEYBOARD_DEVICE_ID and kind != KEYBOARD:
@@ -591,6 +660,22 @@ func _apply_slot_action(action: StringName, slot: int) -> void:
 				if device_id >= 0:
 					event.device = device_id
 				InputMap.action_add_event(name, event)
+
+
+func _clear_disconnected(slot: int) -> bool:
+	_disconnected_last_device.erase(slot)
+	var idx := _disconnected_slots.find(slot)
+	if idx == -1:
+		return false
+	_disconnected_slots.remove_at(idx)
+	return true
+
+
+func _pick_reconnect_slot(device_id: int) -> int:
+	for slot in _disconnected_slots:
+		if int(_disconnected_last_device.get(slot, NO_DEVICE)) == device_id:
+			return slot
+	return _disconnected_slots[0]
 
 
 ## A slot's device changed: rebuild every action so each slot hears only its own device.
