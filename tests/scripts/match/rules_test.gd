@@ -251,13 +251,27 @@ func test_11v11_line_to_gain_is_10_past_the_line_of_scrimmage() -> void:
 	_assert_ball(0, 1, 10.0, 20.0)
 	_play(14.0)
 	_assert_ball(0, 2, 14.0, 20.0)
-	_play(27.5)
-	# The new line of scrimmage is the spot of the new 1st down.
-	_assert_ball(0, 1, 27.5, 37.5)
+	_play(27.4)
+	# The new line of scrimmage is the spot of the new 1st down, on a whole yard.
+	_assert_ball(0, 1, 27.0, 37.0)
+	_play(37.6)
+	_assert_ball(0, 1, 38.0, 48.0)
 	_play(95.0)
 	_assert_ball(0, 1, 95.0, 100.0)
 	_play(100.0)
 	assert_int(_rules.get_score(0)).is_equal(6)
+
+
+func test_11v11_line_of_scrimmage_rounds_and_stays_off_the_goal_lines() -> void:
+	_start(STANDARD)
+	_play(99.7)
+	_assert_ball(0, 1, 99.0, 100.0)
+	# Intercepted 0.3 yd from team 1's goal line: team 1 starts on its own 1.
+	_play(99.7, true)
+	_assert_ball(1, 1, 1.0, 11.0)
+	# Down spots inside a set are not rounded.
+	_play(4.6)
+	_assert_ball(1, 2, 4.6, 11.0)
 
 
 func test_spot_outside_the_whistle_or_twice_is_ignored() -> void:

@@ -471,6 +471,15 @@ func test_touchdown_on_the_last_play_of_the_game_still_gets_its_try() -> void:
 	assert_int(_machine.get_phase()).is_equal(Phase.GAME_END)
 
 
+func test_clock_runs_during_a_try_and_takes_its_runoff() -> void:
+	_full_play(10.0, Outcome.TOUCHDOWN)
+	# 100 - 10 live - 5 runoff.
+	assert_float(_clock.get_game_clock_sec()).is_equal(85.0)
+	assert_bool(_machine.is_try()).is_true()
+	_full_play(4.0)
+	assert_float(_clock.get_game_clock_sec()).is_equal(76.0)
+
+
 func test_touchdown_mid_quarter_still_gets_a_try() -> void:
 	_full_play(10.0, Outcome.TOUCHDOWN)
 	assert_bool(_machine.is_try()).is_true()

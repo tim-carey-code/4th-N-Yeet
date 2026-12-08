@@ -17,7 +17,8 @@
 #   its try the team scored on gets the ball there too.
 # - First downs: with fixed lines (capsule) the line to gain is the next painted
 #   line past the ball; passing two lines on one play skips ahead. Without them
-#   (11v11) it is first_down_distance_yd past the spot of the new 1st down. Past
+#   (11v11) it is first_down_distance_yd past the spot of the new 1st down,
+#   rounded to the whole yard (the line of scrimmage). Past
 #   the last line, or closer than that to the goal, the goal line is the target.
 # - Downs: fail to reach the line in downs_per_series and the other team takes
 #   over at the spot (reported as a TURNOVER).
@@ -183,9 +184,13 @@ func _begin_try(team: int) -> void:
 
 
 ## A fresh set of downs for team, with the ball at spot_yd from its own goal line.
+## Without fixed lines (11v11) the ball goes on the nearest whole yard, which is
+## the line of scrimmage, kept off both goal lines (docs/decisions/0011).
 func _new_series(team: int, spot_yd: float) -> void:
 	_offense = team
 	_down = 1
+	if not arena.uses_fixed_lines():
+		spot_yd = clampf(roundf(spot_yd), 1.0, arena.field_length_yd - 1.0)
 	_spot = spot_yd
 	_line_to_gain = _line_to_gain_from(spot_yd)
 
