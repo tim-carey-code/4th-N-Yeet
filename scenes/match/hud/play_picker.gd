@@ -163,6 +163,7 @@ func select_coach_pick() -> Play:
 		return null
 	var sit := situation if situation != null else CoachSituation.new()
 	var out_try := -1
+	var previous_try := try_choice
 	if is_try:
 		if _coach_ai == null or _coach_ai.tuning != coach_tuning:
 			_coach_ai = CoachAI.new(coach_tuning)
@@ -172,6 +173,9 @@ func select_coach_pick() -> Play:
 		_refresh_texts()
 	var picked := CoachAI.coach_pick(_shown, sit, rng, coach_tuning)
 	if picked == null:
+		# Leave the picker as the human had it, not on a try the coach switched.
+		if is_try and try_choice != previous_try:
+			set_try_choice(previous_try)
 		return null
 	var final_play := picked.flipped() if is_flipped else picked
 	close()
@@ -349,7 +353,9 @@ func _rebuild_grid() -> void:
 	for play: Play in playbook:
 		if play != null and (not is_try or play_fits_try(play, try_choice)):
 			_shown.append(play)
-	# A playbook with no play for this try still has to be playable.
+	# A playbook with no play for this try (run try with only pass plays, or the
+	# reverse) still has to be playable: show everything. On a run try the ball
+	# has forward passes off, so a pass play's throw is simply not allowed.
 	if _shown.is_empty():
 		for play: Play in playbook:
 			if play != null:
