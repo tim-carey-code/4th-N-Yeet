@@ -3,8 +3,9 @@
 # resize everything; nothing here assumes 7v7.
 #
 # Axes: origin at the center of the field, +Z runs downfield from the home goal
-# line to the away goal line, X runs across (left sideline at -X), y = 0 is the
-# turf. 1 unit = 1 meter.
+# line to the away goal line, X runs across, y = 0 is the turf. 1 unit = 1 meter.
+# Godot is right-handed, so facing downfield (+Z) the home team's left sideline
+# is at +X and its right sideline at -X.
 #
 # Walls are split into a middle segment and a corner segment at each end. Corner
 # segments are corner_no_wall_moves_m long (measured from the inside corner),
@@ -24,6 +25,8 @@ const LAYER_BALL := 6
 
 ## Layer for each ArenaData.WallSurface, in enum order.
 const SURFACE_LAYERS: Array[int] = [LAYER_WALL_CONCRETE, LAYER_WALL_PADDED, LAYER_WALL_CHAINLINK]
+## Collision mask with every wall layer, for wall raycasts and shape queries.
+const WALL_COLLISION_MASK := (1 << (LAYER_WALL_CONCRETE - 1)) | (1 << (LAYER_WALL_PADDED - 1)) | (1 << (LAYER_WALL_CHAINLINK - 1))
 ## surface_of() result for anything that isn't a wall.
 const NOT_A_WALL := -1
 const NO_WALL_MOVES_GROUP := &"no_wall_moves"
@@ -177,8 +180,8 @@ func _build_walls() -> void:
 	# along Z between them. Inner faces sit on the edge of the play area.
 	_wall(walls, "HomeEnd", ArenaData.Wall.HOME_END, Vector3(0, h / 2.0, -l / 2.0 - t / 2.0), Vector3.RIGHT, w, t, c, h)
 	_wall(walls, "AwayEnd", ArenaData.Wall.AWAY_END, Vector3(0, h / 2.0, l / 2.0 + t / 2.0), Vector3.RIGHT, w, t, c, h)
-	_wall(walls, "LeftSide", ArenaData.Wall.LEFT_SIDE, Vector3(-w / 2.0 - t / 2.0, h / 2.0, 0), Vector3.BACK, l, 0.0, c, h)
-	_wall(walls, "RightSide", ArenaData.Wall.RIGHT_SIDE, Vector3(w / 2.0 + t / 2.0, h / 2.0, 0), Vector3.BACK, l, 0.0, c, h)
+	_wall(walls, "LeftSide", ArenaData.Wall.LEFT_SIDE, Vector3(w / 2.0 + t / 2.0, h / 2.0, 0), Vector3.BACK, l, 0.0, c, h)
+	_wall(walls, "RightSide", ArenaData.Wall.RIGHT_SIDE, Vector3(-w / 2.0 - t / 2.0, h / 2.0, 0), Vector3.BACK, l, 0.0, c, h)
 
 
 ## One wall as three segments along `along` (a unit X or Z axis): corner, middle,

@@ -10,7 +10,8 @@ const YARDS_TO_METERS: float = 0.9144
 ## Wall surface types (docs/gdd/04). Each has its own physics layer.
 enum WallSurface {CONCRETE, PADDED, CHAINLINK}
 ## The four walls, in the order wall_surfaces lists them. The home end is behind
-## the home goal line; left and right are as the home team attacks downfield.
+## the home goal line; left and right are as the home team attacks downfield
+## (in the Field scene, left is +X and right is -X).
 enum Wall {HOME_END, AWAY_END, LEFT_SIDE, RIGHT_SIDE}
 
 ## Distance between the two goal lines, in yards.

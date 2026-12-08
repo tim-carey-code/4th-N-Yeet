@@ -62,12 +62,12 @@ func test_walls_enclose_the_play_area_at_data_height() -> void:
 	var half_l := arena.total_length_m() / 2.0
 	var t := Field.WALL_THICKNESS_M
 	var home: Node3D = _field.get_node("Built/Walls/HomeEnd/Middle")
-	var left: Node3D = _field.get_node("Built/Walls/LeftSide/Middle")
+	var right: Node3D = _field.get_node("Built/Walls/RightSide/Middle")
 	# Inner faces sit exactly on the edge of the play area.
 	assert_float(home.position.z + t / 2.0).is_equal_approx(-half_l, MM)
-	assert_float(left.position.x + t / 2.0).is_equal_approx(-half_w, MM)
+	assert_float(right.position.x + t / 2.0).is_equal_approx(-half_w, MM)
 	assert_float((_field.get_node("Built/Walls/AwayEnd/Middle") as Node3D).position.z - t / 2.0).is_equal_approx(half_l, MM)
-	assert_float((_field.get_node("Built/Walls/RightSide/Middle") as Node3D).position.x - t / 2.0).is_equal_approx(half_w, MM)
+	assert_float((_field.get_node("Built/Walls/LeftSide/Middle") as Node3D).position.x - t / 2.0).is_equal_approx(half_w, MM)
 	for seg in _segments():
 		assert_float(_box(seg).y).is_equal_approx(arena.wall_height_m, MM)
 	# Each wall's segments add up to its inside length (plus corner overlap on end walls).
@@ -217,7 +217,8 @@ func test_every_segment_has_the_right_span_and_inner_face() -> void:
 			assert_float(seg.position.z - sign * t / 2.0).is_equal_approx(sign * hl, MM)
 	# Sidelines run along Z between the end walls.
 	for wall: String in ["LeftSide", "RightSide"]:
-		var sign := -1.0 if wall == "LeftSide" else 1.0
+		# Facing downfield (+Z), left is +X in Godot's right-handed axes.
+		var sign := 1.0 if wall == "LeftSide" else -1.0
 		var spans := {
 			"CornerA": Vector2(-hl, -hl + c),
 			"Middle": Vector2(-hl + c, hl - c),
@@ -248,9 +249,10 @@ func test_raycasts_hit_corners_middles_and_no_gaps() -> void:
 	var hl := arena.total_length_m() / 2.0
 	var c := arena.corner_no_wall_moves_m
 	var y := 1.0
-	# Toward the left sideline, 1.9 m and 2.1 m from the home corner.
+	# Toward the right sideline (-X), 1.9 m and 2.1 m from the home corner.
 	var near := _ray(Vector3(0, y, -hl + c - 0.1), Vector3(-hw - 1.0, y, -hl + c - 0.1))
 	var far := _ray(Vector3(0, y, -hl + c + 0.1), Vector3(-hw - 1.0, y, -hl + c + 0.1))
+	assert_str(String((near as Node).get_parent().name)).is_equal("RightSide")
 	assert_str(String((near as Node).name)).is_equal("CornerA")
 	assert_bool(Field.allows_wall_moves(near)).is_false()
 	assert_str(String((far as Node).name)).is_equal("Middle")
@@ -275,3 +277,28 @@ func test_freed_collider_is_not_a_wall() -> void:
 	seg.free()
 	assert_int(Field.surface_of(seg)).is_equal(Field.NOT_A_WALL)
 	assert_bool(Field.allows_wall_moves(seg)).is_false()
+
+
+func test_left_and_right_match_godot_handedness() -> void:
+	_build(CAPSULE_7V7)
+	# Facing downfield (+Z) with +Y up, Godot's right-hand vector is -X.
+	var facing_downfield := Basis.looking_at(Vector3.BACK, Vector3.UP)
+	var right_dir := facing_downfield.x
+	var right: Node3D = _field.get_node("Built/Walls/RightSide/Middle")
+	var left: Node3D = _field.get_node("Built/Walls/LeftSide/Middle")
+	assert_float(right.position.dot(right_dir)).is_greater(0.0)
+	assert_float(left.position.dot(right_dir)).is_less(0.0)
+
+
+func test_wall_mask_hits_walls_only() -> void:
+	add_child(_field)
+	await await_idle_frame()
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	var hw := _field.arena.total_width_m() / 2.0
+	var query := PhysicsRayQueryParameters3D.create(Vector3(0, 1, 0), Vector3(hw + 1.0, 1, 0), Field.WALL_COLLISION_MASK)
+	var hit := _field.get_world_3d().direct_space_state.intersect_ray(query)
+	assert_int(Field.surface_of(hit.get("collider"))).is_not_equal(Field.NOT_A_WALL)
+	# Straight down, the mask ignores the ground.
+	var down := PhysicsRayQueryParameters3D.create(Vector3(0, 5, 0), Vector3(0, -5, 0), Field.WALL_COLLISION_MASK)
+	assert_dict(_field.get_world_3d().direct_space_state.intersect_ray(down)).is_empty()
