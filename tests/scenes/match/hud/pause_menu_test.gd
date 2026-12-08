@@ -62,7 +62,7 @@ func test_menu_lists_resume_restart_quit_and_hides_timeout_by_default() -> void:
 	assert_str(menu.get_settings_button().text).is_equal("SETTINGS")
 	assert_str(menu.get_photo_button().text).is_equal("PHOTO MODE")
 	assert_str(menu.get_restart_button().text).is_equal("RESTART GAME")
-	assert_str(menu.get_quit_button().text).is_equal("QUIT TO DESKTOP")
+	assert_str(menu.get_quit_button().text).is_equal("QUIT TO MAIN MENU")
 	assert_bool(menu.get_resume_button().has_focus()).is_true()
 
 
@@ -214,10 +214,10 @@ func test_no_timeout_entry_in_a_cpu_only_game() -> void:
 	assert_bool(m.pause_menu.is_timeout_listed()).is_false()
 
 
-func test_restart_starts_a_fresh_unpaused_match_and_quit_calls_the_handler() -> void:
+func test_restart_starts_a_fresh_unpaused_match_and_quit_returns_to_the_main_menu() -> void:
 	var m := _match()
 	var quits := [0]
-	m.quit_handler = func() -> void: quits[0] += 1
+	m.main_menu_handler = func() -> void: quits[0] += 1
 	await get_tree().process_frame
 	m.start()
 	m.pause_game()

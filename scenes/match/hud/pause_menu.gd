@@ -6,7 +6,7 @@
 #
 # It keeps running while the tree is paused (process_mode ALWAYS) so it can hear
 # the pause action to close itself. It never pauses anything itself: Match owns
-# that and reacts to these signals. Settings opens the options screen (#140); Quit to main menu comes later.
+# that and reacts to these signals. Settings opens the options screen (#140); Quit returns to the main menu (#183).
 class_name PauseMenu
 extends Control
 
@@ -226,7 +226,7 @@ func _refresh_texts() -> void:
 	_settings_btn.text = _t(&"HUD_SETTINGS")
 	_photo_btn.text = _t(&"HUD_PHOTO_MODE")
 	_restart_btn.text = _t(&"HUD_RESTART")
-	_quit_btn.text = _t(&"HUD_QUIT_TO_DESKTOP")
+	_quit_btn.text = _t(&"HUD_QUIT_TO_MENU")
 
 
 func _add_button(btn_name: StringName, sig: Signal) -> Button:

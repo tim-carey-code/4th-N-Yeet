@@ -59,6 +59,10 @@ func test_team_and_side_rows_step_through_data_and_wrap() -> void:
 	_menu.step(&"home", 1, false)
 	assert_str(_menu.get_row(&"home").text).contains("Bandits")
 	_menu.step(&"home", 1, false)
+	assert_str(_menu.get_row(&"home").text).contains("Rattlers")
+	# Stepping through the rest of the league wraps back to the first team.
+	for i in _menu.match_setup.all_teams.size() - 2:
+		_menu.step(&"home", 1, false)
 	assert_str(_menu.get_row(&"home").text).contains("Wreckers")
 	_menu.step(&"side", 1, false)
 	assert_str(_menu.get_row(&"side").text).contains("Visitor")
@@ -90,7 +94,7 @@ func test_start_hands_the_chosen_setup_to_the_match() -> void:
 	var got: Array = []
 	_menu.confirmed.connect(func(config: Dictionary) -> void: got.append(config))
 	_menu.step(&"home", 1, false)      # Bandits home
-	_menu.step(&"visitor", 1, false)   # Wreckers visitor
+	_wrap_visitor_to_first_team()      # Wreckers visitor
 	_menu.step(&"side", 1, false)      # human plays the visitor
 	_menu.get_start_button().pressed.emit()
 	assert_int(got.size()).is_equal(1)
@@ -104,13 +108,19 @@ func test_start_hands_the_chosen_setup_to_the_match() -> void:
 	assert_str(_menu.match_setup.home_team.team_name).is_equal("Wreckers")
 
 
+## The visitor row starts on the second team; step it round the whole league.
+func _wrap_visitor_to_first_team() -> void:
+	for i in _menu.match_setup.all_teams.size() - 1:
+		_menu.step(&"visitor", 1, false)
+
+
 func test_watch_cpu_vs_cpu_has_no_human_team() -> void:
 	_menu.step(&"side", -1, false)
 	assert_int(_menu.model.human_team()).is_equal(-1)
 
 
 func test_mirror_match_resolves_dark_home_and_light_visitor() -> void:
-	_menu.step(&"visitor", 1, false)   # the visitor starts as Bandits, wraps to Wreckers
+	_wrap_visitor_to_first_team()      # the visitor starts as Bandits, wraps to Wreckers
 	assert_str(_menu.model.visitor_team().team_name).is_equal("Wreckers")
 	var kits := _menu.model.kits()
 	var wreckers := _menu.match_setup.home_team

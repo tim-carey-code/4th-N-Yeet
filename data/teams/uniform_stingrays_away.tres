@@ -1,0 +1,10 @@
+[gd_resource type="Resource" script_class="UniformColors" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/art/uniform_colors.gd" id="1_uc"]
+
+[resource]
+script = ExtResource("1_uc")
+label = "Stingrays away"
+primary = Color(0.9059, 0.9569, 0.9961, 1)
+secondary = Color(1, 0.7608, 0.1176, 1)
+trim = Color(0.0588, 0.1569, 0.3922, 1)
