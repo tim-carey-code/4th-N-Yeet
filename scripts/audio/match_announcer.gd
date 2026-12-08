@@ -17,7 +17,8 @@ extends Node
 ## lines (the one playing is never cut); a priority-0 line is dropped.
 ##
 ## No sack callout yet: the game has no sack mechanic, so there is no signal
-## to listen to. One is a one-line follow-up here once pass rush exists
+## to listen to. Deferred by Tim (PR #177) and tracked in issue #180; one is a
+## one-line follow-up here once pass rush exists
 ## (assets/audio/announcer/README.md).
 
 const EventsBus := preload("res://scripts/autoload/events.gd")

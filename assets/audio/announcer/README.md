@@ -24,7 +24,7 @@ Lines are listed in `data/audio/announcer_catalog.tres` (`AnnouncerCatalog`) and
 
 ## Not wired yet (no event exists, no gameplay edits allowed here)
 
-**Sack.** The game has no sack mechanic (no pass rush, no in-throw QB tackle detection), so there is no signal to listen to and no `sack.wav` in the catalog. Adding one needs a rule decision from the CEOs (what counts as a sack in a walls-and-tackles arcade game) plus the detection in `MatchSfx`/`MatchAnnouncer` - a small follow-up once that exists.
+**Sack.** The game has no sack mechanic (no pass rush, no in-throw QB tackle detection), so there is no signal to listen to and no `sack.wav` in the catalog. Deferred by Tim on PR #177 and tracked in issue #180: it needs a rule decision from the CEOs (what counts as a sack in a walls-and-tackles arcade game), then the mechanic's signal, then a small audio-designer follow-up here.
 
 ## Guesses for the Audio Designer / Game Designer
 
