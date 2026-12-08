@@ -105,6 +105,8 @@ var end_screen: EndOfGameScreen
 var pause_menu: PauseMenu
 ## The settings screen the pause menu opens (#140).
 var options_menu: OptionsMenu
+## Photo Mode, opened from the pause menu (#184).
+var photo_mode: PhotoMode
 var human_control: HumanControl
 var human_tackle := HumanTackle.new()
 var offense_drivers: Array[AIOffenseDriver] = []
@@ -190,6 +192,8 @@ func _ready() -> void:
 
 
 func _exit_tree() -> void:
+	if photo_mode != null and is_instance_valid(photo_mode):
+		photo_mode.close()
 	_set_tree_paused(false)
 	if juice != null:
 		juice.cancel_effects()
@@ -255,6 +259,8 @@ func resume_game() -> void:
 	if not _game_paused:
 		return
 	_game_paused = false
+	if photo_mode != null:
+		photo_mode.close()
 	pause_menu.close()
 	options_menu.visible = false
 	_set_tree_paused(false)
@@ -280,6 +286,26 @@ func toggle_pause() -> void:
 func _on_pause_settings() -> void:
 	pause_menu.close()
 	options_menu.open()
+
+
+## Pause menu -> Photo Mode: the menu steps aside, the free camera takes over.
+func _on_pause_photo_mode() -> void:
+	if photo_mode == null:
+		return
+	var hud_nodes: Array[Node] = []
+	for n: Node in [hud, picker.get_parent() if picker != null else null]:
+		if n != null:
+			hud_nodes.append(n)
+	var world := get_node_or_null(^"WorldEnvironment") as WorldEnvironment
+	photo_mode.setup(setup.arena, camera, world.environment if world != null else null, hud_nodes)
+	pause_menu.close()
+	if not photo_mode.enter():
+		pause_menu.show_again(true)
+
+
+func _on_photo_mode_exited() -> void:
+	if _game_paused:
+		pause_menu.show_again(true)
 
 
 func _on_options_closed() -> void:
@@ -552,6 +578,12 @@ func _build() -> void:
 		options_menu = OPTIONS_SCENE.instantiate() as OptionsMenu
 		pause_layer.add_child(options_menu)
 		options_menu.closed.connect(_on_options_closed)
+		# Last child of the layer, so it hears input before the pause menu does.
+		photo_mode = PhotoMode.new()
+		photo_mode.name = "PhotoMode"
+		pause_layer.add_child(photo_mode)
+		photo_mode.exited.connect(_on_photo_mode_exited)
+		pause_menu.photo_mode_requested.connect(_on_pause_photo_mode)
 
 	if human_team >= 0:
 		human_control = HumanControl.new(human_team, setup.human_switch_margin_m)

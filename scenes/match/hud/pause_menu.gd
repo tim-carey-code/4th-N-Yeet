@@ -15,6 +15,7 @@ signal toggle_requested
 signal resume_requested
 signal timeout_requested
 signal settings_requested
+signal photo_mode_requested
 signal restart_requested
 signal quit_requested
 
@@ -29,6 +30,7 @@ var _title_label: Label
 var _resume_btn: Button
 var _timeout_btn: Button
 var _settings_btn: Button
+var _photo_btn: Button
 var _restart_btn: Button
 var _quit_btn: Button
 var _timeout_available := false
@@ -102,11 +104,15 @@ func get_settings_button() -> Button:
 	return _settings_btn
 
 
-## Shows the menu again after a sub-screen (Settings) closed, with that screen's
-## button focused.
-func show_again() -> void:
+## Shows the menu again after a sub-screen (Settings, or Photo Mode when
+## from_photo_mode) closed, with that screen's button focused.
+func show_again(from_photo_mode: bool = false) -> void:
 	visible = true
-	_settings_btn.grab_focus()
+	(_photo_btn if from_photo_mode else _settings_btn).grab_focus()
+
+
+func get_photo_button() -> Button:
+	return _photo_btn
 
 
 func get_restart_button() -> Button:
@@ -120,7 +126,7 @@ func get_quit_button() -> Button:
 ## The buttons that are showing, top to bottom.
 func get_buttons() -> Array[Button]:
 	var out: Array[Button] = []
-	for b: Button in [_resume_btn, _timeout_btn, _settings_btn, _restart_btn, _quit_btn]:
+	for b: Button in [_resume_btn, _timeout_btn, _settings_btn, _photo_btn, _restart_btn, _quit_btn]:
 		if b.visible:
 			out.append(b)
 	return out
@@ -137,7 +143,7 @@ func apply_sizes(screen_height: float) -> void:
 	_vbox.add_theme_constant_override(&"separation", roundi(tuning.content_gap_px * k))
 	var corner := roundi(tuning.panel_corner_px * k)
 	var btn_min := Vector2(tuning.button_min_size_px.x * k * 1.6, tuning.button_min_size_px.y * k)
-	for btn: Button in [_resume_btn, _timeout_btn, _settings_btn, _restart_btn, _quit_btn]:
+	for btn: Button in [_resume_btn, _timeout_btn, _settings_btn, _photo_btn, _restart_btn, _quit_btn]:
 		btn.custom_minimum_size = btn_min
 		btn.add_theme_font_size_override(&"font_size", btn_px)
 		for style_name: StringName in [&"normal", &"hover", &"focus", &"pressed"]:
@@ -193,6 +199,7 @@ func _build() -> void:
 	_resume_btn = _add_button(&"Resume", resume_requested)
 	_timeout_btn = _add_button(&"Timeout", timeout_requested)
 	_settings_btn = _add_button(&"Settings", settings_requested)
+	_photo_btn = _add_button(&"PhotoMode", photo_mode_requested)
 	_restart_btn = _add_button(&"Restart", restart_requested)
 	_quit_btn = _add_button(&"Quit", quit_requested)
 	_timeout_btn.visible = false
@@ -217,6 +224,7 @@ func _refresh_texts() -> void:
 	_resume_btn.text = _t(&"HUD_RESUME")
 	_timeout_btn.text = _t(&"HUD_TIMEOUT")
 	_settings_btn.text = _t(&"HUD_SETTINGS")
+	_photo_btn.text = _t(&"HUD_PHOTO_MODE")
 	_restart_btn.text = _t(&"HUD_RESTART")
 	_quit_btn.text = _t(&"HUD_QUIT_TO_DESKTOP")
 
