@@ -2,8 +2,11 @@
 # The match calls choose() and apply() every physics frame of a live play; the answer is the
 # one body with human_controlled set, every other body of the team is the AI's.
 # - The carrier, whenever the human's team holds the ball (the QB at the snap).
-# - A pass in the air: the teammate nearest where it comes down (the receiver
-#   on offense, the best man to pick it off on defense).
+# - The human team's own pass in the air: control stays on the QB who threw,
+#   so every receiver keeps running his AI route to the landing spot (issue
+#   #193). switch_defender takes the teammate nearest the landing spot by hand.
+# - The other team's pass in the air: the defender nearest where it comes down,
+#   the best man to pick it off.
 # - A loose ball or a lateral in the air: the teammate nearest the ball.
 # - Otherwise (the other team has the ball): the teammate nearest the ball,
 #   and he is kept until someone else is closer by switch_margin_m, so control
@@ -51,6 +54,10 @@ func choose(ball: Ball, roster: Array, manual_switch := false) -> PlayerControll
 	if ball.state == Ball.State.IN_FLIGHT:
 		at = ball.position_in(ball.flight_time_left())
 	var nearest := _nearest(bodies, at, null)
+	if ball.state == Ball.State.IN_FLIGHT and ball.team == team and current != null and bodies.has(current):
+		if manual_switch:
+			current = nearest
+		return current
 	if not auto_switch and not manual_switch and _on_defense(ball) \
 			and current != null and bodies.has(current):
 		return current
