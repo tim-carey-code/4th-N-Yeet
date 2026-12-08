@@ -250,9 +250,11 @@ func _slot_of(node: Node) -> Vector2i:
 	var n := node
 	while n != null and is_instance_valid(n):
 		for team in _rosters.size():
-			var idx: int = (_rosters[team] as Array).find(n)
-			if idx >= 0:
-				return Vector2i(team, idx)
+			# Not Array.find(): the rosters are typed arrays and n may be a BallCatcher.
+			var roster: Array = _rosters[team]
+			for idx in roster.size():
+				if roster[idx] == n:
+					return Vector2i(team, idx)
 		n = n.get_parent()
 	return Vector2i(-1, -1)
 
