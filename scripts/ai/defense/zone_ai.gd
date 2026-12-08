@@ -1,0 +1,52 @@
+# Zone coverage (issue #25, docs/gdd/07): drops to a landmark, then sticks to
+# the most dangerous receiver in its area. When that receiver leaves the area
+# he is handed off and the defender picks the next one (or returns home).
+class_name ZoneAI
+extends DefenderAI
+
+## The zone's landmark, in field yards.
+var landmark_yd: Vector2 = Vector2.ZERO
+## The receiver this defender has picked up, or empty.
+var covering_role: StringName = &""
+var reached_landmark: bool = false
+## Roles handed off so far (for tests).
+var handed_off: Array[StringName] = []
+
+
+func _assignment(delta: float, ctx: DefenseContext, tuning: DefenseAITuning) -> void:
+	if not reached_landmark:
+		reached_landmark = _move_to(landmark_yd, delta, ctx, tuning.arrival_yd)
+		return
+	update_coverage(ctx, tuning)
+	if covering_role == &"":
+		_move_to(landmark_yd, delta, ctx, tuning.arrival_yd)
+		return
+	var rec: Vector2 = ctx.offense_positions[covering_role]
+	_move_to(rec + Vector2(0.0, tuning.man_trail_yd * ctx.offense_attack_dir), delta, ctx)
+
+
+## Hands off a receiver who left the zone, and picks up the most dangerous one
+## in it: deepest past the line, then closest to the landmark.
+func update_coverage(ctx: DefenseContext, tuning: DefenseAITuning) -> void:
+	if covering_role != &"":
+		var gone := not ctx.offense_positions.has(covering_role)
+		if gone or ctx.offense_positions[covering_role].distance_to(landmark_yd) > tuning.zone_release_yd:
+			handed_off.append(covering_role)
+			covering_role = &""
+	if covering_role != &"":
+		return
+	var best := &""
+	var best_score := -INF
+	for role: StringName in ctx.eligible_roles:
+		if not ctx.offense_positions.has(role):
+			continue
+		var p: Vector2 = ctx.offense_positions[role]
+		var d := p.distance_to(landmark_yd)
+		if d > tuning.zone_radius_yd:
+			continue
+		var score := ctx.depth_past_los(p) * tuning.zone_depth_weight \
+			+ (tuning.zone_radius_yd - d) * tuning.zone_closeness_weight
+		if score > best_score:
+			best_score = score
+			best = role
+	covering_role = best

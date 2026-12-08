@@ -1,0 +1,61 @@
+# Shared defender behavior (issue #25, docs/gdd/07). Each defender runs his
+# assignment (man, zone, blitz) until:
+# - a pass is in the air and lands near him: he goes for the ball;
+# - the ball has a runner (handoff, catch, scramble): after the reaction delay
+#   he pursues, aiming at the carrier's predicted intercept point.
+# Subclasses fill in _assignment().
+class_name DefenderAI
+extends PlayerBrain
+
+## Tackle ratings (0 to 100) and mass for tackle contests.
+var tackling: float = 50.0
+var hit_power: float = 50.0
+var mass_kg: float = 95.0
+## Seconds left on the ground after a missed tackle.
+var recover_s: float = 0.0
+## Where this defender is aiming this step (for tests and debugging).
+var aim_yd: Vector2 = Vector2.ZERO
+
+
+func step_defender(delta: float, ctx: DefenseContext, tuning: DefenseAITuning) -> void:
+	if state == State.PRE_SNAP:
+		state = State.ASSIGNMENT
+	if state == State.CELEBRATE:
+		velocity_yd = Vector2.ZERO
+		return
+	if recover_s > 0.0:
+		recover_s = maxf(recover_s - delta, 0.0)
+		velocity_yd = Vector2.ZERO
+		return
+	if ctx.run_known(tuning.reaction_delay_s):
+		state = State.PURSUE
+		_move_to(pursuit_target(ctx, tuning), delta, ctx)
+		return
+	if ctx.ball_in_flight and _goes_for_ball(ctx, tuning):
+		state = State.REACT_TO_BALL
+		_move_to(ctx.ball_landing_yd, delta, ctx)
+		return
+	state = State.ASSIGNMENT
+	_assignment(delta, ctx, tuning)
+
+
+## Where a pursuer aims: the carrier's intercept point, from what the defender
+## saw reaction_delay_s ago.
+func pursuit_target(ctx: DefenseContext, tuning: DefenseAITuning) -> Vector2:
+	var seen := ctx.delayed(ctx.carrier_role, tuning.reaction_delay_s)
+	return Pursuit.intercept_point(position_yd, speed_yd_s, seen[0], seen[1],
+		tuning.pursuit_angle_quality, tuning.pursuit_lookahead_max_s)
+
+
+func _goes_for_ball(ctx: DefenseContext, tuning: DefenseAITuning) -> bool:
+	return position_yd.distance_to(ctx.ball_landing_yd) <= tuning.ball_attack_radius_yd
+
+
+## The assignment itself; subclasses override.
+func _assignment(_delta: float, _ctx: DefenseContext, _tuning: DefenseAITuning) -> void:
+	velocity_yd = Vector2.ZERO
+
+
+func _move_to(target: Vector2, delta: float, ctx: DefenseContext, arrival := 0.0) -> bool:
+	aim_yd = ctx.clamp_to_field(target)
+	return steer_toward(aim_yd, delta, arrival)
