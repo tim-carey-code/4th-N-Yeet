@@ -374,3 +374,14 @@ func test_pause_closes_the_menu_while_the_tree_is_paused() -> void:
 	watcher._physics_process(STEP)
 	get_tree().paused = false
 	assert_bool(_tutorial.is_menu_open()).is_false()
+
+
+func test_the_human_body_gets_a_control_ring_and_the_ai_does_not() -> void:
+	var human := _tutorial.spawn_body(0, Vector3(0, 0, 5), true)
+	var cpu := _tutorial.spawn_body(1, Vector3(3, 0, 5), false)
+	var human_ring := human.get_node("ControlRing") as ControlRing
+	var cpu_ring := cpu.get_node("ControlRing") as ControlRing
+	human_ring.refresh()
+	cpu_ring.refresh()
+	assert_bool(human_ring.visible).is_true()
+	assert_bool(cpu_ring.visible).is_false()
