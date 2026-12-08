@@ -112,6 +112,8 @@ var camera: MatchCamera
 var hud: Hud
 ## Big-play hit-stop, shake, slow-mo and banner (#171). Only on engine frames.
 var juice: MatchJuice
+## Turf ring where the pass in the air will land (#198).
+var landing_ring: PassLandingRing
 var picker: PlayPicker
 ## The human's pre-snap audible strip, hint and callout (#165).
 var audible_strip: AudibleStrip
@@ -627,6 +629,12 @@ func _build() -> void:
 			add_child(juice)
 			juice.bind_ball(ball)
 			juice.bind_tackle(tackle)
+		landing_ring = PassLandingRing.new()
+		landing_ring.name = "PassLandingRing"
+		for kit: UniformColors in kits:
+			landing_ring.team_colors.append(PassLandingRing.ring_color(kit))
+		add_child(landing_ring)
+		landing_ring.bind_ball(ball)
 		if human_team >= 0:
 			var layer := CanvasLayer.new()
 			layer.name = "PlayPickerLayer"
