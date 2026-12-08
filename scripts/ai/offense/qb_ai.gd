@@ -11,6 +11,9 @@ enum Decision { NONE, HANDOFF, THROW, SCRAMBLE, THROW_AWAY }
 var drop_waypoints_yd: PackedVector2Array = PackedVector2Array()
 var read_order: Array[StringName] = []
 var handoff_role: StringName = &""
+## A human plays this QB on a pass play (#28): the brain makes no decisions and
+## never moves him. On a run play the AI still makes the handoff.
+var human := false
 
 var drop_waypoint_index: int = 0
 var drop_complete: bool = false
@@ -70,6 +73,9 @@ func step_qb(delta: float, ctx: OffenseContext, tuning: OffenseAITuning) -> Deci
 	if state == State.CELEBRATE:
 		velocity_yd = Vector2.ZERO
 		return last_decision
+	if human and handoff_role == &"":
+		velocity_yd = Vector2.ZERO
+		return Decision.NONE
 	# Already committed to throwing away or handing off/throwing: hold still or trail.
 	if last_decision == Decision.THROW_AWAY or last_decision == Decision.THROW or last_decision == Decision.HANDOFF:
 		velocity_yd = Vector2.ZERO

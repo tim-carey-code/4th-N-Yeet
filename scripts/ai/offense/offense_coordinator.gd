@@ -50,6 +50,8 @@ var rng := RandomNumberGenerator.new()
 var status: PlayStatus = PlayStatus.PRE_SNAP
 var brains: Dictionary[StringName, PlayerBrain] = {}
 var qb: QBAI = null
+## Set before setup(): a human plays the QB on pass plays (#28).
+var human_qb := false
 ## The football (HarnessBall unless set_port() gave another).
 var port: BallPort = null
 ## Read-only copies of the port's state, refreshed every step (for the brains,
@@ -108,6 +110,7 @@ func setup(p_play: Play, p_arena: ArenaData, p_tuning: OffenseAITuning,
 				q.drop_waypoints_yd = field_waypoints
 				q.read_order = play.read_order.duplicate()
 				q.handoff_role = carry_role
+				q.human = human_qb
 				qb = q
 				brain = q
 			PlayAssignment.Kind.ROUTE:
