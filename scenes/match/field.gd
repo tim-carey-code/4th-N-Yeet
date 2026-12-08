@@ -87,8 +87,9 @@ func z_for_yards(yards: float) -> float:
 
 
 ## Every first-down line painted on the field, in yards from the home goal line:
-## each line in the arena data plus its mirror, since each team attacks the
-## other way. Sorted, no duplicates.
+## each fixed line in the arena data plus its mirror, since each team attacks the
+## other way. Sorted, no duplicates. Empty for arenas without fixed lines, whose
+## line to gain moves with the line of scrimmage (docs/decisions/0011).
 func painted_first_down_yards() -> PackedFloat32Array:
 	var out: Array[float] = []
 	for yards: float in arena.first_down_lines_yd:
@@ -97,6 +98,25 @@ func painted_first_down_yards() -> PackedFloat32Array:
 				out.append(y)
 	out.sort()
 	return PackedFloat32Array(out)
+
+
+## White yard lines, in yards from the home goal line: every multiple of the
+## arena's spacing strictly between the goal lines, minus any yard that already
+## has a first-down line painted on it.
+func yard_marker_yards() -> PackedFloat32Array:
+	var out := PackedFloat32Array()
+	var firsts := painted_first_down_yards()
+	var spacing := arena.yard_marker_spacing_yd
+	var yards := spacing
+	while yards < arena.field_length_yd - 0.001:
+		var taken := false
+		for f: float in firsts:
+			if absf(f - yards) < 0.001:
+				taken = true
+		if not taken:
+			out.append(yards)
+		yards += spacing
+	return out
 
 
 ## The wall surface (an ArenaData.WallSurface) of a collider, read from its
@@ -160,6 +180,11 @@ func _build_lines() -> void:
 		_plane(lines, "GoalLine_%+.1f" % z, Vector2(field_w, LINE_WIDTH_M), Vector3(0, LINE_LIFT_M, z), CHALK_COLOR)
 	for x: float in [-field_w / 2.0, field_w / 2.0]:
 		_plane(lines, "Sideline_%+.1f" % x, Vector2(LINE_WIDTH_M, l), Vector3(x, LINE_LIFT_M, 0), CHALK_COLOR)
+	for yards: float in yard_marker_yards():
+		var marker := _plane(lines, "YardLine_%dyd" % roundi(yards), Vector2(field_w, LINE_WIDTH_M / 2.0),
+			Vector3(0, LINE_LIFT_M, z_for_yards(yards)), CHALK_COLOR)
+		marker.add_to_group(&"yard_markers")
+		marker.set_meta(&"yards_from_home_goal", yards)
 	for yards: float in painted_first_down_yards():
 		var line := _plane(lines, "FirstDown_%dyd" % roundi(yards), Vector2(field_w, LINE_WIDTH_M * 2.0),
 			Vector3(0, LINE_LIFT_M * 2.0, z_for_yards(yards)), FIRST_DOWN_COLOR)

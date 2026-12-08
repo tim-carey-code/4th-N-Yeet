@@ -97,8 +97,8 @@ func test_swapping_in_11v11_resizes_the_field() -> void:
 
 func test_first_down_lines_painted_for_both_directions() -> void:
 	var arena := _build(CAPSULE_7V7)
-	# Own 30, opp 30, opp 10 for each team: 10, 30, 50, 70 yd from the home goal.
-	assert_array(Array(_field.painted_first_down_yards())).is_equal([10.0, 30.0, 50.0, 70.0])
+	# Decision 0011: own 20, midfield 40, opp 20 for each team: 20, 40, 60 yd.
+	assert_array(Array(_field.painted_first_down_yards())).is_equal([20.0, 40.0, 60.0])
 	var found: Array[float] = []
 	for node in _field.get_node("Built/Lines").get_children():
 		if node.is_in_group(&"first_down_lines"):
@@ -108,12 +108,34 @@ func test_first_down_lines_painted_for_both_directions() -> void:
 				-arena.field_length_m() / 2.0 + ArenaData.yd_to_m(yards), MM)
 			assert_float((node as Node3D).position.y).is_greater(0.0)
 	found.sort()
-	assert_array(found).is_equal([10.0, 30.0, 50.0, 70.0])
+	assert_array(found).is_equal([20.0, 40.0, 60.0])
 
 
-func test_11v11_lines_follow_its_data() -> void:
-	_build(STANDARD_11V11)
-	assert_array(Array(_field.painted_first_down_yards())).is_equal([10.0, 30.0, 50.0, 70.0, 90.0])
+func test_11v11_has_no_fixed_lines_only_yard_lines() -> void:
+	var arena := _build(STANDARD_11V11)
+	# Decision 0011: 10 to go from the line of scrimmage, so nothing fixed to paint.
+	assert_bool(arena.uses_fixed_lines()).is_false()
+	assert_array(Array(_field.painted_first_down_yards())).is_empty()
+	assert_int(get_tree_nodes_in(_field, &"first_down_lines").size()).is_equal(0)
+	assert_array(Array(_field.yard_marker_yards())).is_equal([10.0, 20.0, 30.0, 40.0, 50.0, 60.0, 70.0, 80.0, 90.0])
+
+
+func test_capsule_yard_lines_skip_first_down_lines() -> void:
+	var arena := _build(CAPSULE_7V7)
+	assert_array(Array(_field.yard_marker_yards())).is_equal([10.0, 30.0, 50.0, 70.0])
+	var markers := get_tree_nodes_in(_field, &"yard_markers")
+	assert_int(markers.size()).is_equal(4)
+	for node: Node3D in markers:
+		var yards: float = node.get_meta(&"yards_from_home_goal")
+		assert_float(node.position.z).is_equal_approx(-arena.field_length_m() / 2.0 + ArenaData.yd_to_m(yards), MM)
+
+
+func get_tree_nodes_in(root: Node, group: StringName) -> Array[Node3D]:
+	var out: Array[Node3D] = []
+	for node in root.get_node("Built/Lines").get_children():
+		if node.is_in_group(group):
+			out.append(node as Node3D)
+	return out
 
 
 func test_wall_surface_reads_from_physics_layer() -> void:

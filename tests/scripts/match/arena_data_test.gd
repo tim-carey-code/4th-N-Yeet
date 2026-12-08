@@ -20,7 +20,7 @@ func test_capsule_7v7_has_gdd_values() -> void:
 	assert_float(arena.apron_yd).is_equal(1.0)
 	assert_float(arena.wall_height_m).is_equal(3.0)
 	assert_float(arena.corner_no_wall_moves_m).is_equal(2.0)
-	assert_array(Array(arena.first_down_lines_yd)).contains_exactly([30.0, 50.0, 70.0])
+	assert_array(Array(arena.first_down_lines_yd)).contains_exactly([20.0, 40.0, 60.0])
 
 
 func test_capsule_7v7_sizes_in_meters() -> void:
@@ -32,7 +32,8 @@ func test_capsule_7v7_sizes_in_meters() -> void:
 	assert_float(arena.total_width_m()).is_equal_approx(38.405, 0.001)
 	var lines := arena.first_down_lines_m()
 	assert_int(lines.size()).is_equal(3)
-	assert_float(lines[0]).is_equal_approx(27.432, 0.001)
+	# Own 20 is 18.288 m from the goal line.
+	assert_float(lines[0]).is_equal_approx(18.288, 0.001)
 
 
 func test_standard_11v11_loads_with_bigger_field() -> void:
@@ -90,4 +91,31 @@ func test_validate_catches_corners_covering_a_wall() -> void:
 	arena.corner_no_wall_moves_m = 20.0
 	assert_array(Array(arena.validate())).is_not_empty()
 	arena.corner_no_wall_moves_m = 0.0
+	assert_array(Array(arena.validate())).is_not_empty()
+
+
+
+func test_first_down_systems_from_decision_0011() -> void:
+	var capsule: ArenaData = load(CAPSULE_7V7)
+	assert_bool(capsule.uses_fixed_lines()).is_true()
+	assert_float(capsule.yard_marker_spacing_yd).is_equal(10.0)
+	var big: ArenaData = load(STANDARD_11V11)
+	assert_bool(big.uses_fixed_lines()).is_false()
+	assert_float(big.first_down_distance_yd).is_equal(10.0)
+	assert_float(big.yard_marker_spacing_yd).is_equal(10.0)
+
+
+func test_validate_needs_exactly_one_first_down_system() -> void:
+	var arena: ArenaData = (load(CAPSULE_7V7) as ArenaData).duplicate()
+	arena.first_down_distance_yd = 10.0
+	assert_array(Array(arena.validate())).is_not_empty()
+	arena.first_down_lines_yd = PackedFloat32Array()
+	assert_array(Array(arena.validate())).is_empty()
+	arena.first_down_distance_yd = 0.0
+	assert_array(Array(arena.validate())).is_not_empty()
+
+
+func test_validate_needs_positive_yard_line_spacing() -> void:
+	var arena: ArenaData = (load(CAPSULE_7V7) as ArenaData).duplicate()
+	arena.yard_marker_spacing_yd = 0.0
 	assert_array(Array(arena.validate())).is_not_empty()
