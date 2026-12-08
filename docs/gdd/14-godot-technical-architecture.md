@@ -12,7 +12,7 @@ We build on the current stable Godot 4 release (4.7.x as of December 2026), pinn
 | Physics | Jolt, kinematic players, solved pass arcs | Control and fairness (see physics section) |
 | Data | Godot Resources (.tres) for teams, players, plays, formations, arenas, difficulty | Text files diff cleanly in Git, agents can edit them |
 | Saves | JSON in `user://`, versioned, with migrations | Survives updates |
-| Input | Godot InputMap + per-device player slots | Rebinding now, couch co-op later |
+| Input | Godot InputMap + per-device player slots; slot 0 uses plain action names, slot 1 `p2_`, slot 2 `p3_` (`docs/decisions/0013-input-service-rules-and-couch-co-op.md`) | Rebinding now, couch co-op later |
 | Steam | GodotSteam (GDExtension): achievements, cloud saves, on-screen keyboard, Steam Input | Standard for Godot on Steam |
 | Tests | gdUnit4 + headless AI-vs-AI simulations | Agents can verify their own work |
 | Version control | Git + Git LFS for models, textures, audio; GitHub repo, public since December 2026 (see note below) | Large binaries |
