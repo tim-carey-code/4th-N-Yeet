@@ -138,3 +138,51 @@ func test_with_no_arena_it_is_grounded_at_the_qbs_feet() -> void:
 	assert_bool(_ball.throw_away()).is_true()
 	assert_int(_ball.state).is_equal(Ball.State.DEAD)
 	assert_int(_whistles).is_equal(1)
+
+
+func test_a_throw_away_cut_off_by_the_whistle_does_not_taint_the_next_play() -> void:
+	_ball.tuning = _ball.tuning.duplicate()
+	_ball.tuning.catch_base = 1.0
+	_qb.global_position = Vector3(8.0, 0, -5)
+	_live()
+	_ball.throw_away()
+	_ball.advance(STEP)
+	# The play is whistled (max play time) while the ball is in the air.
+	_bus.match_phase_changed.emit(MatchStateMachine.Phase.WHISTLE, MatchStateMachine.Phase.LIVE, false)
+	assert_int(_ball.state).is_equal(Ball.State.DEAD)
+	_log.clear()
+	var wr := _body(0, Vector3(0, 0, 12))
+	_ball.receivers_by_slot = [wr]
+	_qb.global_position = Vector3(0, 0, -5)
+	_live()
+	assert_bool(_ball.throw_to_slot(0, true)).is_true()
+	var caught: Array = []
+	_ball.caught.connect(func(c: BallCatcher) -> void: caught.append(c))
+	_fly()
+	assert_array(_log).is_empty()
+	assert_array(caught).has_size(1)
+	assert_object(_ball.holder).is_same(wr)
+	wr.get_parent().remove_child(wr)
+	wr.free()
+
+
+func test_a_leaping_receiver_cannot_wall_catch_a_throw_away() -> void:
+	_ball.tuning = _ball.tuning.duplicate()
+	_ball.tuning.catch_base = 1.0
+	_qb.global_position = Vector3(8.0, 0, -5)
+	_live()
+	_ball.throw_away()
+	var wr := _body(0, Vector3.ZERO)
+	wr.begin_leap(20.0)
+	var caught: Array = []
+	_ball.caught.connect(func(c: BallCatcher) -> void: caught.append(c))
+	for i in 600:
+		if _ball.state != Ball.State.IN_FLIGHT:
+			break
+		# The leaper hangs right on the ball's path the whole way.
+		wr.global_position = _ball.global_position - Vector3.UP * 1.0
+		_ball.advance(STEP)
+	assert_array(caught).is_empty()
+	assert_array(_log.map(func(e: Array) -> Variant: return e[0])).is_equal(["away", "incomplete"])
+	wr.get_parent().remove_child(wr)
+	wr.free()

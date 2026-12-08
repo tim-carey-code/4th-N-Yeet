@@ -390,6 +390,8 @@ func _arrive() -> void:
 ## A leaping receiver can play the pass now, over their head (#32): the contest
 ## is resolved here, as if the ball had arrived. True if it was.
 func _try_wall_catch() -> bool:
+	if _throwing_away:
+		return false
 	var catchers := _catchers()
 	if CatchResolver.wall_catcher(global_position, team, catchers, tuning) == null:
 		return false
@@ -465,6 +467,9 @@ func _try_recover() -> void:
 
 func _on_phase_changed(phase: int, _previous: int, _is_try: bool) -> void:
 	_live = phase == MatchStateMachine.Phase.LIVE
+	if not _live:
+		# A throw-away still in the air when the play ends must not carry over.
+		_throwing_away = false
 	if not _live:
 		_press_slot = -1
 	if phase == MatchStateMachine.Phase.PRE_SNAP:

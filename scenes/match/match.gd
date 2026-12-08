@@ -192,6 +192,7 @@ func rematch() -> Match:
 	var next := packed.instantiate() as Match if packed != null else Match.new()
 	next.setup = setup
 	next.human_team = human_team
+	next.human_slot = human_slot
 	next.quarter_length_override_sec = quarter_length_override_sec
 	next.seed_value = seed_value + 1
 	next.with_hud = with_hud
