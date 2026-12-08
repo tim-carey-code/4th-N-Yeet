@@ -1,8 +1,14 @@
-[gd_resource type="Resource" script_class="MatchSetup" load_steps=39 format=3]
+[gd_resource type="Resource" script_class="MatchSetup" load_steps=45 format=3]
 
 [ext_resource type="Script" path="res://scenes/match/match_setup.gd" id="1"]
 [ext_resource type="Resource" path="res://data/teams/team_wreckers.tres" id="u_w"]
 [ext_resource type="Resource" path="res://data/teams/team_bandits.tres" id="u_b"]
+[ext_resource type="Resource" path="res://data/teams/team_rattlers.tres" id="u_x0"]
+[ext_resource type="Resource" path="res://data/teams/team_drifters.tres" id="u_x1"]
+[ext_resource type="Resource" path="res://data/teams/team_foxes.tres" id="u_x2"]
+[ext_resource type="Resource" path="res://data/teams/team_stingrays.tres" id="u_x3"]
+[ext_resource type="Resource" path="res://data/teams/team_cobras.tres" id="u_x4"]
+[ext_resource type="Resource" path="res://data/teams/team_jackals.tres" id="u_x5"]
 [ext_resource type="Resource" path="res://data/teams/uniform_bandits_away.tres" id="u_n"]
 [ext_resource type="Script" path="res://scripts/match/play.gd" id="play_script"]
 [ext_resource type="Resource" path="res://data/arenas/capsule_7v7.tres" id="2"]
@@ -58,7 +64,7 @@ max_play_s = 20.0
 ; Home dark, visitor light (issue #153).
 home_team = ExtResource("u_w")
 visitor_team = ExtResource("u_b")
-all_teams = [ExtResource("u_w"), ExtResource("u_b")]
+all_teams = [ExtResource("u_w"), ExtResource("u_b"), ExtResource("u_x0"), ExtResource("u_x1"), ExtResource("u_x2"), ExtResource("u_x3"), ExtResource("u_x4"), ExtResource("u_x5")]
 neutral_light = ExtResource("u_n")
 ; Reviewed in #117 (Tim signed off).
 human_switch_margin_m = 2.0

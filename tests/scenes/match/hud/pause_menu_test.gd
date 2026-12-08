@@ -57,11 +57,12 @@ func test_menu_lists_resume_restart_quit_and_hides_timeout_by_default() -> void:
 	menu.open(false)
 	assert_bool(menu.is_open()).is_true()
 	assert_bool(menu.is_timeout_listed()).is_false()
-	assert_int(menu.get_buttons().size()).is_equal(4)
+	assert_int(menu.get_buttons().size()).is_equal(5)
 	assert_str(menu.get_resume_button().text).is_equal("RESUME")
 	assert_str(menu.get_settings_button().text).is_equal("SETTINGS")
+	assert_str(menu.get_photo_button().text).is_equal("PHOTO MODE")
 	assert_str(menu.get_restart_button().text).is_equal("RESTART GAME")
-	assert_str(menu.get_quit_button().text).is_equal("QUIT TO DESKTOP")
+	assert_str(menu.get_quit_button().text).is_equal("QUIT TO MAIN MENU")
 	assert_bool(menu.get_resume_button().has_focus()).is_true()
 
 
@@ -72,10 +73,10 @@ func test_menu_shows_timeout_when_available_and_focus_wraps() -> void:
 	assert_bool(menu.is_timeout_listed()).is_true()
 	assert_str(menu.get_timeout_button().text).is_equal("TIMEOUT")
 	var list := menu.get_buttons()
-	assert_int(list.size()).is_equal(5)
+	assert_int(list.size()).is_equal(6)
 	# Down walks the list and wraps; up wraps the other way.
 	var first := list[0]
-	var last := list[4]
+	var last := list[5]
 	assert_object(last.get_node(last.get_focus_neighbor(SIDE_BOTTOM))).is_same(first)
 	assert_object(first.get_node(first.get_focus_neighbor(SIDE_TOP))).is_same(last)
 	assert_object(first.get_node(first.get_focus_neighbor(SIDE_BOTTOM))).is_same(list[1])
@@ -213,10 +214,10 @@ func test_no_timeout_entry_in_a_cpu_only_game() -> void:
 	assert_bool(m.pause_menu.is_timeout_listed()).is_false()
 
 
-func test_restart_starts_a_fresh_unpaused_match_and_quit_calls_the_handler() -> void:
+func test_restart_starts_a_fresh_unpaused_match_and_quit_returns_to_the_main_menu() -> void:
 	var m := _match()
 	var quits := [0]
-	m.quit_handler = func() -> void: quits[0] += 1
+	m.main_menu_handler = func() -> void: quits[0] += 1
 	await get_tree().process_frame
 	m.start()
 	m.pause_game()
@@ -250,3 +251,54 @@ func test_settings_button_emits_and_show_again_refocuses_it() -> void:
 	menu.show_again()
 	assert_bool(menu.is_open()).is_true()
 	assert_bool(menu.get_settings_button().has_focus()).is_true()
+
+
+func test_photo_mode_button_signals_and_returns_focus() -> void:
+	var menu := _menu()
+	await get_tree().process_frame
+	menu.open(false)
+	var got: Array[StringName] = []
+	menu.photo_mode_requested.connect(func() -> void: got.append(&"photo"))
+	menu.get_photo_button().pressed.emit()
+	assert_array(got).contains_exactly([&"photo"])
+	menu.close()
+	menu.show_again(true)
+	assert_bool(menu.get_photo_button().has_focus()).is_true()
+
+
+func test_photo_mode_from_pause_freezes_the_clock_and_returns_to_the_menu() -> void:
+	var m := _match()
+	await get_tree().process_frame
+	m.start()
+	for i in 30:
+		m.step(1.0 / 60.0)
+	m.pause_game()
+	var clock_before := m.clock.get_game_clock_sec()
+	var env := (m.get_node("WorldEnvironment") as WorldEnvironment).environment
+	var saturation := env.adjustment_saturation
+	m.pause_menu.get_photo_button().pressed.emit()
+	assert_bool(m.photo_mode.is_active()).is_true()
+	assert_bool(m.pause_menu.is_open()).is_false()
+	assert_bool(m.photo_mode.get_camera().current).is_true()
+	m.photo_mode.next_filter()
+	m.photo_mode.toggle_hud()
+	m.photo_mode.exit()
+	assert_bool(m.photo_mode.is_active()).is_false()
+	assert_bool(m.pause_menu.is_open()).is_true()
+	assert_bool(m.camera.current).is_true()
+	assert_float(env.adjustment_saturation).is_equal(saturation)
+	assert_bool(m.hud.visible).is_true()
+	assert_float(m.clock.get_game_clock_sec()).is_equal(clock_before)
+
+
+func test_resuming_while_in_photo_mode_restores_everything() -> void:
+	var m := _match()
+	await get_tree().process_frame
+	m.start()
+	m.pause_game()
+	m.pause_menu.get_photo_button().pressed.emit()
+	m.photo_mode.toggle_hud()
+	m.resume_game()
+	assert_bool(m.photo_mode.is_active()).is_false()
+	assert_bool(m.camera.current).is_true()
+	assert_bool(m.hud.visible).is_true()

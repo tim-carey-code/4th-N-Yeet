@@ -1,0 +1,10 @@
+[gd_resource type="Resource" script_class="UniformColors" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/art/uniform_colors.gd" id="1_uc"]
+
+[resource]
+script = ExtResource("1_uc")
+label = "Foxes home"
+primary = Color(0.4, 0.0627, 0.1098, 1)
+secondary = Color(0.9686, 0.6392, 0.1176, 1)
+trim = Color(0.9608, 0.8588, 0.7686, 1)
