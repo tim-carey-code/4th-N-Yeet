@@ -22,7 +22,7 @@ The Gemini concept image itself is not in the repo.
 
 Two raw downloads from the same Meshy generation, kept outside the repo on Tim's machine:
 
-- `nut_ass_fan.glb`: 28.8 MB, 796,728 triangles, 1.9 m tall, 2048 px albedo, metal/rough and normal textures.
-- `nut_ass_fan_low_poly.glb`: 3.9 MB, 2,866 triangles, same frame, normal map only (no colour).
+- Textured high-poly mesh: 28.8 MB, 796,728 triangles, 1.9 m tall, 2048 px albedo, metal/rough and normal textures.
+- Meshy "low poly" export: 3.9 MB, 2,866 triangles, same frame, normal map only (no colour).
 
 Processed with `tools/godot/bake_crowd_prop.gd` (defaults): the low-poly mesh simplified to 358 triangles, one flat colour per triangle sampled from the high-poly albedo, hoodie tint mask in vertex alpha, 1.8 m tall, feet on the origin, facing +Z, no textures, 64 KB. The next simplifier step up (716 triangles) looked a little smoother up close but is over the 600-triangle budget; at stand distance the two read the same. It was the only fan generation supplied.
