@@ -7,6 +7,9 @@
 #   Pass buttons share controller buttons with snap, jump and tackles, so the
 #   ball only listens while the local human's team (human_team) holds it and a
 #   throw is allowed, and only marks input handled when it uses it.
+# - Pump fake (#113): the pump_fake modifier (LB) held while a receiver button is
+#   pressed calls pump_fake(slot): `pump_faked` fires, the ball stays in hand and
+#   the QB can throw or fake again. The AI defense listens (AIDefenseDriver).
 # - One forward pass per play, and only from behind the line of scrimmage.
 # - A catch or an interception keeps the play live; possession and downs are the
 #   rules' job (#22), which listen to the signals below. An incomplete pass
@@ -54,6 +57,9 @@ signal fumbled
 ## the team that had the ball at the snap (`team`): a turnover, returnable.
 ## Like `intercepted`, possession is left to the rules (#22).
 signal recovered(catcher: BallCatcher, by_defense: bool)
+
+## The QB pump faked to this receiver (#113): the ball stays in his hand.
+signal pump_faked(receiver: BallCatcher)
 
 ## The QB threw the ball away (#112). It lands, then `incomplete` fires.
 signal thrown_away(landing: Vector3)
@@ -104,7 +110,16 @@ var _gravity := 0.0
 var _flight_time := 0.0
 var _t := 0.0
 var _press_slot := -1
-var _press_started_ms := 0
+## Game seconds the pass button has been held (#145): counted in advance(), which
+## stops while the tree is paused, so a pause never counts as hold time.
+var _press_held_s := 0.0
+## True while the pump fake modifier is held (#113).
+var _pump_held := false
+## The modifier shares LB with the lateral: a lateral press waits for the release
+## so LB + receiver button can fake instead. True until the release or a fake.
+var _lateral_pending := false
+## Game seconds left of the QB's fake motion (the animation state, #113).
+var _pump_fake_left_s := 0.0
 var _connected_bus: EventsBus = null
 var _lateral_target: BallCatcher = null
 ## The team of the last player to hold the ball, for while nobody holds it
@@ -127,6 +142,7 @@ func _exit_tree() -> void:
 ## Puts the ball in someone's hands (the QB at the snap, a catcher after a catch).
 func give_to(new_holder: Node3D) -> void:
 	_press_slot = -1
+	_pump_fake_left_s = 0.0
 	_lateral_target = null
 	_set_loose(false)
 	holder = new_holder
@@ -234,6 +250,27 @@ func throw_to_slot(slot: int, is_lob: bool) -> bool:
 	return true
 
 
+## Pump fake (#113): the QB shows the throw to this roster slot without letting
+## go. The ball stays in his hand, the forward pass is not used up, and he can
+## throw or fake again at once. Returns false, changing nothing, if he can't throw
+## or nobody is in that slot.
+func pump_fake(slot: int) -> bool:
+	if not can_throw() or slot < 0 or slot >= receivers_by_slot.size():
+		return false
+	var receiver := receivers_by_slot[slot]
+	if receiver == null or not is_instance_valid(receiver) or not receiver.is_inside_tree() \
+			or receiver.team != team:
+		return false
+	_pump_fake_left_s = tuning.pump_fake_s
+	pump_faked.emit(receiver)
+	return true
+
+
+## True while the QB is mid-fake (for his animation state).
+func is_pump_faking() -> bool:
+	return _pump_fake_left_s > 0.0
+
+
 ## True while the local human QB can throw the ball away.
 func accepts_throw_away_input() -> bool:
 	return human_team >= 0 and team == human_team and can_throw()
@@ -290,6 +327,9 @@ func _settle_thrown_away(landing: Vector3) -> void:
 ## Moves the ball on by delta seconds. Called every physics frame; tests call it
 ## directly to step a flight without waiting.
 func advance(delta: float) -> void:
+	if _press_slot >= 0:
+		_press_held_s += delta
+	_pump_fake_left_s = maxf(_pump_fake_left_s - delta, 0.0)
 	match state:
 		State.HELD:
 			_follow_holder()
@@ -338,6 +378,22 @@ func accepts_lateral_input() -> bool:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	# The pump fake modifier (#113). On a pad it is LB, which is also the lateral:
+	# a QB's lateral press waits for the release, so LB + a receiver button fakes.
+	var pump := InputService.action_name(maxi(input_player_slot, 0), &"pump_fake")
+	if InputMap.has_action(pump) and (input_player_slot < 0 or InputService.is_event_for_slot(event, input_player_slot)):
+		if event.is_action_pressed(pump, false) and accepts_pass_input():
+			_pump_held = true
+			if InputMap.has_action(&"lateral") and event.is_action_pressed(&"lateral", false):
+				_lateral_pending = true
+				return
+		elif event.is_action_released(pump):
+			_pump_held = false
+			if _lateral_pending:
+				_lateral_pending = false
+				if accepts_lateral_input() and lateral():
+					get_viewport().set_input_as_handled()
+				return
 	# LB / Tab also does other things, so only mark it handled when a pitch goes.
 	if InputMap.has_action(&"lateral") and event.is_action_pressed(&"lateral", false) \
 			and accepts_lateral_input() \
@@ -368,8 +424,14 @@ func _unhandled_input(event: InputEvent) -> void:
 			if receiver == null or not is_instance_valid(receiver) or not receiver.is_inside_tree() \
 					or receiver.team != team:
 				continue
+			if _pump_held:
+				# LB + receiver button: fake, don't throw, and the modifier no longer pitches.
+				_lateral_pending = false
+				if pump_fake(slot):
+					get_viewport().set_input_as_handled()
+				return
 			_press_slot = slot
-			_press_started_ms = Time.get_ticks_msec()
+			_press_held_s = 0.0
 			get_viewport().set_input_as_handled()
 			return
 		if event.is_action_released(action) and _press_slot == slot:
@@ -472,6 +534,9 @@ func _on_phase_changed(phase: int, _previous: int, _is_try: bool) -> void:
 		_throwing_away = false
 	if not _live:
 		_press_slot = -1
+		_pump_held = false
+		_lateral_pending = false
+		_pump_fake_left_s = 0.0
 	if phase == MatchStateMachine.Phase.PRE_SNAP:
 		_forward_pass_thrown = false
 		_press_slot = -1
@@ -539,7 +604,7 @@ static func _catcher_of(node: Variant) -> BallCatcher:
 
 
 func _held_seconds() -> float:
-	return (Time.get_ticks_msec() - _press_started_ms) / 1000.0
+	return _press_held_s
 
 
 func _bus() -> EventsBus:

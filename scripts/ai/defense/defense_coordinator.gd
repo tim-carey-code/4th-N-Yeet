@@ -183,6 +183,18 @@ func step(delta: float, offense: OffenseCoordinator) -> Status:
 	return step_view(delta, _view.fill_from_coordinator(offense))
 
 
+## The QB pump faked to a receiver at spot_yd (#113). Every defender rolls once
+## on the seeded rng, in slot order. Returns how many bit.
+func pump_fake(spot_yd: Vector2) -> int:
+	if status != Status.LIVE:
+		return 0
+	var bit := 0
+	for b in brains:
+		if b.try_bite(spot_yd, rng.randf(), tuning):
+			bit += 1
+	return bit
+
+
 ## step() for any offense (live bodies included).
 func step_view(delta: float, offense: OffenseView) -> Status:
 	if status != Status.LIVE:

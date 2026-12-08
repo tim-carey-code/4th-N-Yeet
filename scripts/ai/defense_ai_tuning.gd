@@ -43,6 +43,14 @@ extends Resource
 ## Seconds a defender needs to recover after a missed tackle.
 @export var missed_tackle_recover_s: float = 0.0
 
+@export_group("Pump fake (#113)")
+## Chance each defender near the faked receiver bites (0 to 1). GUESS, GDD silent.
+@export_range(0.0, 1.0) var pump_fake_bite_chance: float = 0.0
+## Seconds a biting defender breaks to the spot the receiver was at, then recovers.
+@export var pump_fake_bite_s: float = 0.0
+## Defenders within this distance (yards) of the faked receiver can bite.
+@export var pump_fake_bite_radius_yd: float = 0.0
+
 @export_group("Default ratings")
 ## Until player data (#8) arrives; setup() can override per role.
 @export var default_speed_yd_s: float = 0.0
@@ -67,6 +75,10 @@ func validate() -> PackedStringArray:
 			"dive_closing_speed_max_yd_s", "missed_tackle_recover_s"]:
 		if float(get(key)) < 0.0:
 			errors.append("%s must be 0 or more" % key)
+	if pump_fake_bite_chance < 0.0 or pump_fake_bite_chance > 1.0:
+		errors.append("pump_fake_bite_chance must be between 0 and 1")
+	if pump_fake_bite_s < 0.0 or pump_fake_bite_radius_yd < 0.0:
+		errors.append("pump_fake_bite_s and pump_fake_bite_radius_yd must be 0 or more")
 	if dive_range_yd < wrap_range_yd:
 		errors.append("dive_range_yd must be at least wrap_range_yd")
 	if zone_release_yd < zone_radius_yd:
