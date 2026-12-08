@@ -75,6 +75,10 @@ const Phase := MatchStateMachine.Phase
 ## The InputService player slot of that human (0 is the first pad or keyboard).
 ## The snap and throw-away read this slot's actions (decision 0013).
 @export var human_slot := 0
+## Difficulty level id for the CPU team (issue #169), e.g. &"legend". Empty: the
+## player's gameplay/difficulty option when auto_run, else the default level.
+## The human's team always plays the setup's own tunings.
+@export var difficulty: StringName = &""
 
 ## The bus to use. Null means the Events autoload; tests pass their own.
 var events: EventsBus = null
@@ -102,6 +106,8 @@ var human_tackle := HumanTackle.new()
 var offense_drivers: Array[AIOffenseDriver] = []
 var defense_drivers: Array[AIDefenseDriver] = []
 var coaches: Array[CoachAI] = []
+## The AI tunings each team plays (DifficultyRamp.Tunings), by team.
+var team_ai: Array[DifficultyRamp.Tunings] = []
 ## Each team's bodies, in formation slot order.
 var rosters: Array = []
 ## The plays called for the play now running.
@@ -144,6 +150,30 @@ func _quarter_length_sec() -> float:
 	if settings == null or not settings.has_setting(&"gameplay", &"quarter_minutes"):
 		return 0.0
 	return float(settings.get_value(&"gameplay", &"quarter_minutes")) * 60.0
+
+
+## The tunings a team's AI plays: the setup's own for the human's team (and
+## when the setup has no difficulty levels), else the chosen difficulty level.
+func _tunings_for(team: int) -> DifficultyRamp.Tunings:
+	if setup.difficulty_levels == null or team == human_team:
+		var base := DifficultyRamp.Tunings.new()
+		base.offense = setup.offense_ai
+		base.defense = setup.defense_ai
+		base.coach = setup.coach_ai
+		return base
+	return DifficultyRamp.for_id(setup.difficulty_levels, _difficulty_id())
+
+
+## The difficulty export if set, else the player's option when auto_run, else
+## the levels' default.
+func _difficulty_id() -> StringName:
+	if difficulty != &"":
+		return difficulty
+	if auto_run:
+		var settings := get_node_or_null(^"/root/GameSettings")
+		if settings != null and settings.has_setting(&"gameplay", &"difficulty"):
+			return StringName(settings.get_value(&"gameplay", &"difficulty"))
+	return setup.difficulty_levels.default_id
 
 
 func _ready() -> void:
@@ -279,6 +309,7 @@ func rematch() -> Match:
 	next.setup = setup
 	next.human_team = human_team
 	next.human_slot = human_slot
+	next.difficulty = difficulty
 	next.quarter_length_override_sec = quarter_length_override_sec
 	next.seed_value = seed_value + 1
 	next.with_hud = with_hud
@@ -407,6 +438,7 @@ func _build() -> void:
 
 	var kits := setup.uniforms()
 	rosters.clear()
+	team_ai.clear()
 	for team in TEAM_COUNT:
 		var roster: Array[PlayerController] = []
 		for i in setup.team_config.players_on_field:
@@ -418,7 +450,7 @@ func _build() -> void:
 			catcher.team = team
 			body.add_child(catcher)
 			add_child(body)
-			_paint(body, kits[team].primary if team < kits.size() else Color.WHITE)
+			_paint(body, kits[team] if team < kits.size() else null)
 			roster.append(body)
 		rosters.append(roster)
 
@@ -432,7 +464,8 @@ func _build() -> void:
 		dd.events = events
 		add_child(dd)
 		defense_drivers.append(dd)
-		coaches.append(CoachAI.new(setup.coach_ai))
+		team_ai.append(_tunings_for(team))
+		coaches.append(CoachAI.new(team_ai[team].coach))
 
 	yeet_meter.bind_rosters(rosters)
 
@@ -504,13 +537,10 @@ func _build() -> void:
 	ball.incomplete.connect(func() -> void: _incomplete = true)
 
 
-func _paint(body: PlayerController, color: Color) -> void:
-	var mesh := body.get_node_or_null(^"Mesh") as MeshInstance3D
-	if mesh == null:
-		return
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = color
-	mesh.material_override = mat
+## Puts the team's uniform colours on the character model (issue #124).
+func _paint(body: PlayerController, colors: UniformColors) -> void:
+	if colors != null:
+		JerseyMaterial.apply(body, colors)
 
 
 # --- Match flow ---
@@ -668,9 +698,9 @@ func _finish_calls(human_play: Play, try_choice: int) -> void:
 	var seed_now := seed_value * 1000 + plays_run
 	offense_drivers[defense_team].deactivate(ball, defense_team)
 	defense_drivers[offense_team].deactivate()
-	od.setup(offense_play, setup.arena, setup.offense_ai, ball, off_bodies, offense_team,
+	od.setup(offense_play, setup.arena, team_ai[offense_team].offense, ball, off_bodies, offense_team,
 			los_field_yd, dir, 0.0, seed_now)
-	dd.setup(defense_play, setup.arena, setup.defense_ai, ball, def_bodies, off_bodies,
+	dd.setup(defense_play, setup.arena, team_ai[defense_team].defense, ball, def_bodies, off_bodies,
 			offense_play, defense_team, los_field_yd, dir, tackle, 0.0, seed_now + 1, od)
 	_los_marker.global_position = LiveBallPort.yd_to_world(Vector2(0.0, los_field_yd), setup.arena)
 	camera.set_play_call_shot(false)
