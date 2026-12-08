@@ -16,6 +16,7 @@ var _dt: float
 
 
 func before_test() -> void:
+	# Async on purpose: the floor must reach the physics space before any step.
 	_dt = 1.0 / float(Engine.physics_ticks_per_second)
 	_bus = EventsScript.new()
 	_floor = StaticBody3D.new()
@@ -24,6 +25,7 @@ func before_test() -> void:
 	box.size = Vector3(200, 1, 200)
 	shape.shape = box
 	_floor.add_child(shape)
+	_floor.collision_layer = 1
 	_floor.position = Vector3(0, -0.5, 0)
 	add_child(_floor)
 	_player = SCENE.instantiate() as PlayerController
@@ -34,6 +36,12 @@ func before_test() -> void:
 	_ball.events = _bus
 	add_child(_ball)
 	_player.ball = _ball
+	# The test steps the player by hand; live physics ticks must not consume
+	# edge-triggered input or advance cooldowns behind it (#162).
+	_player.set_physics_process(false)
+	_ball.set_physics_process(false)
+	_ball.set_process(false)
+	await get_tree().physics_frame
 
 
 func after_test() -> void:
