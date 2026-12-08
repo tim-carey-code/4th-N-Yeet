@@ -1,0 +1,297 @@
+# Coach AI v0: situational play calling, opponent tendency tracking, 1-pt/2-pt
+# try choice, high-difficulty audibles, and the human's "Coach pick" helper
+# (issue #78, docs/gdd/07-ai-play-calling-players-and-difficulty.md).
+# Works with any Play array (offense or defense, 7v7 or 11v11).
+class_name CoachAI
+extends RefCounted
+
+enum TryChoice { RUN, PASS }
+
+const DEFAULT_TUNING := preload("res://data/difficulty/coach_ai_default.tres")
+
+var tuning: CoachAITuning
+var _opponent_history: Array[Play.Category] = []
+
+
+func _init(p_tuning: CoachAITuning = DEFAULT_TUNING) -> void:
+	tuning = p_tuning
+
+
+func reset_history() -> void:
+	_opponent_history.clear()
+
+
+func get_opponent_history() -> Array[Play.Category]:
+	return _opponent_history.duplicate()
+
+
+## Records an opponent's called play into the bounded tendency window.
+## Does nothing when tendency_window is 0 (Rookie difficulty).
+func record_opponent_call(play: Play) -> void:
+	if play == null:
+		return
+	record_opponent_category(play.category)
+
+
+## Records an opponent play category into the bounded tendency window.
+func record_opponent_category(category: Play.Category) -> void:
+	if tuning == null or tuning.tendency_window <= 0:
+		return
+	_opponent_history.append(category)
+	while _opponent_history.size() > tuning.tendency_window:
+		_opponent_history.pop_front()
+
+
+## Share (0.0 to 1.0) of recent opponent calls matching category.
+func tendency_share(category: Play.Category) -> float:
+	if _opponent_history.is_empty():
+		return 0.0
+	var count := 0
+	for seen: Play.Category in _opponent_history:
+		if seen == category:
+			count += 1
+	return float(count) / float(_opponent_history.size())
+
+
+## Deterministic situational fit score for a play (before counter/random weights).
+func situation_fit(play: Play, sit: CoachSituation) -> float:
+	if play == null or sit == null or tuning == null:
+		return 0.0
+	if play.is_offense():
+		return _offense_situation_fit(play.category, sit)
+	return _defense_situation_fit(play.category, sit)
+
+
+## Counter value of this play against tracked opponent tendencies.
+func counter_score(play: Play) -> float:
+	if play == null or tuning == null or _opponent_history.is_empty():
+		return 0.0
+	var sec := tuning.secondary_counter_scale
+	match play.category:
+		# Defense countering offense tendencies.
+		Play.Category.MAN:
+			return tendency_share(Play.Category.SHORT) + sec * tendency_share(Play.Category.RUN)
+		Play.Category.ZONE:
+			return tendency_share(Play.Category.DEEP) + tendency_share(Play.Category.TRICK)
+		Play.Category.BLITZ:
+			return tendency_share(Play.Category.RUN) + sec * tendency_share(Play.Category.DEEP)
+		Play.Category.SPECIAL:
+			return tendency_share(Play.Category.DEEP)
+		# Offense countering defense tendencies.
+		Play.Category.RUN:
+			return tendency_share(Play.Category.ZONE) + tendency_share(Play.Category.SPECIAL)
+		Play.Category.SHORT:
+			return tendency_share(Play.Category.BLITZ) + sec * tendency_share(Play.Category.MAN)
+		Play.Category.DEEP:
+			return tendency_share(Play.Category.MAN) + sec * tendency_share(Play.Category.BLITZ)
+		Play.Category.TRICK:
+			return tendency_share(Play.Category.BLITZ) + tendency_share(Play.Category.MAN)
+	return 0.0
+
+
+## Deterministic weighted score: situation_fit * situation_weight + counter_score * counter_weight.
+func score_play(play: Play, sit: CoachSituation) -> float:
+	if play == null or sit == null or tuning == null:
+		return -INF
+	return situation_fit(play, sit) * tuning.situation_weight \
+			+ counter_score(play) * tuning.counter_weight
+
+
+## Scores every non-null play in playbook and returns the highest-scoring pick.
+## Pass a seeded RandomNumberGenerator for varied but repeatable calls, or null for pure deterministic scoring.
+func pick_play(playbook: Array[Play], sit: CoachSituation, rng: RandomNumberGenerator = null) -> Play:
+	if playbook.is_empty() or sit == null or tuning == null:
+		return null
+	var best: Play = null
+	var best_score := -INF
+	for play: Play in playbook:
+		if play == null:
+			continue
+		var jitter := rng.randf() * tuning.randomness_weight if rng != null else 0.0
+		var total := score_play(play, sit) + jitter
+		if total > best_score:
+			best_score = total
+			best = play
+	return best
+
+
+## Fixed medium-skill recommendation for the human "Coach pick" button and
+## play-clock auto-pick (GDD 07 / GDD 03). Does not mutate CPU tendency history.
+static func coach_pick(playbook: Array[Play], sit: CoachSituation,
+		rng: RandomNumberGenerator = null, medium_tuning: CoachAITuning = DEFAULT_TUNING) -> Play:
+	var helper := CoachAI.new(medium_tuning)
+	return helper.pick_play(playbook, sit, rng)
+
+
+## Picks a 1-pt RUN try or 2-pt PASS try after a touchdown based on score diff and difficulty.
+## sit.score_diff is the caller's score minus opponent's score right after the TD.
+func pick_try_type(sit: CoachSituation, rng: RandomNumberGenerator = null) -> TryChoice:
+	if sit == null or tuning == null:
+		return TryChoice.RUN
+	var pass_chance := tuning.try_pass_base_chance
+	if sit.score_diff <= -tuning.try_pass_trailing_min:
+		pass_chance = tuning.try_pass_trailing_chance
+	elif sit.score_diff > 0:
+		pass_chance = tuning.try_pass_leading_chance
+	if rng == null:
+		return TryChoice.PASS if pass_chance >= 0.5 else TryChoice.RUN
+	return TryChoice.PASS if rng.randf() < pass_chance else TryChoice.RUN
+
+
+## At higher difficulty (audible_enabled), reads the defensive look and switches
+## to a hot counter play from playbook when the called play runs into a bad look.
+func check_audible(current_play: Play, playbook: Array[Play], sit: CoachSituation) -> Play:
+	if current_play == null or sit == null or tuning == null:
+		return current_play
+	if not tuning.audible_enabled or not current_play.is_offense():
+		return current_play
+	# Heavy box against a called run -> audible to a quick short pass (e.g., HB Screen / Slant-Flat).
+	if current_play.category == Play.Category.RUN and sit.defenders_in_box >= tuning.audible_heavy_box_min:
+		var hot_short := _best_in_category(playbook, Play.Category.SHORT, sit)
+		if hot_short != null:
+			return hot_short
+	# Deep 2-high shell against a called deep shot -> audible to a run (or short checkdown).
+	if current_play.category == Play.Category.DEEP and sit.deep_safeties >= tuning.audible_deep_shell_min:
+		var hot_run := _best_in_category(playbook, Play.Category.RUN, sit)
+		if hot_run != null:
+			return hot_run
+		var hot_short := _best_in_category(playbook, Play.Category.SHORT, sit)
+		if hot_short != null:
+			return hot_short
+	return current_play
+
+
+func _offense_situation_fit(cat: Play.Category, sit: CoachSituation) -> float:
+	var score := 0.0
+	var is_short := sit.yards_to_go <= tuning.short_yardage_yd
+	var is_long := sit.down >= tuning.passing_down and sit.yards_to_go >= tuning.long_yardage_yd
+	var in_red_zone := sit.yards_to_goal <= tuning.red_zone_yd
+	var backed_up := sit.yards_from_own_goal <= tuning.backed_up_yd
+	var late_game := sit.quarter >= tuning.late_quarter and sit.time_remaining_s <= tuning.late_clock_s
+	var protecting := late_game and sit.score_diff >= tuning.protect_lead_margin
+	var trailing_late := late_game and sit.score_diff < 0
+	var trailing_big := sit.score_diff <= -tuning.trail_aggressively_margin
+
+	if cat == Play.Category.TRICK:
+		score -= tuning.rare_category_penalty
+		if trailing_big or (sit.down >= tuning.fourth_down and is_long):
+			score += tuning.primary_fit_bonus
+		if protecting or backed_up:
+			score -= tuning.mismatch_penalty
+		return score
+
+	if sit.is_try:
+		if cat == Play.Category.RUN or cat == Play.Category.SHORT:
+			score += tuning.primary_fit_bonus
+		elif cat == Play.Category.DEEP:
+			score -= tuning.mismatch_penalty
+		return score
+
+	if protecting:
+		if cat == Play.Category.RUN:
+			score += tuning.primary_fit_bonus
+		elif cat == Play.Category.SHORT:
+			score += tuning.secondary_fit_bonus
+		elif cat == Play.Category.DEEP:
+			score -= tuning.mismatch_penalty
+		return score
+
+	if is_short:
+		if cat == Play.Category.RUN:
+			score += tuning.primary_fit_bonus
+		elif cat == Play.Category.SHORT:
+			score += tuning.secondary_fit_bonus
+		elif cat == Play.Category.DEEP:
+			score -= tuning.mismatch_penalty
+	elif is_long:
+		if cat == Play.Category.DEEP:
+			score += tuning.primary_fit_bonus
+		elif cat == Play.Category.SHORT:
+			score += tuning.secondary_fit_bonus
+		elif cat == Play.Category.RUN:
+			score -= tuning.mismatch_penalty
+	else:
+		if cat == Play.Category.SHORT or cat == Play.Category.RUN:
+			score += tuning.secondary_fit_bonus
+
+	if in_red_zone:
+		if cat == Play.Category.SHORT:
+			score += tuning.primary_fit_bonus
+		elif cat == Play.Category.RUN:
+			score += tuning.secondary_fit_bonus
+		elif cat == Play.Category.DEEP:
+			score -= tuning.mismatch_penalty
+
+	if backed_up and (cat == Play.Category.RUN or cat == Play.Category.SHORT):
+		score += tuning.secondary_fit_bonus
+
+	if trailing_late or trailing_big:
+		if cat == Play.Category.DEEP:
+			score += tuning.primary_fit_bonus
+		elif cat == Play.Category.SHORT:
+			score += tuning.secondary_fit_bonus
+		elif cat == Play.Category.RUN:
+			score -= tuning.mismatch_penalty
+
+	if sit.down >= tuning.fourth_down and cat == Play.Category.SHORT:
+		score += tuning.secondary_fit_bonus
+
+	return score
+
+
+func _defense_situation_fit(cat: Play.Category, sit: CoachSituation) -> float:
+	var score := 0.0
+	var is_short := sit.yards_to_go <= tuning.short_yardage_yd
+	var is_long := sit.down >= tuning.passing_down and sit.yards_to_go >= tuning.long_yardage_yd
+	var in_red_zone := sit.yards_to_goal <= tuning.red_zone_yd
+	var opp_backed_up := sit.yards_from_own_goal <= tuning.backed_up_yd
+	var late_game := sit.quarter >= tuning.late_quarter and sit.time_remaining_s <= tuning.late_clock_s
+	var protecting := late_game and sit.score_diff >= tuning.protect_lead_margin
+
+	if cat == Play.Category.SPECIAL:
+		score -= tuning.rare_category_penalty
+
+	if protecting:
+		if cat == Play.Category.SPECIAL:
+			score += tuning.primary_fit_bonus + tuning.rare_category_penalty
+		elif cat == Play.Category.ZONE:
+			score += tuning.secondary_fit_bonus
+		elif cat == Play.Category.BLITZ:
+			score -= tuning.mismatch_penalty
+		return score
+
+	if is_short or in_red_zone or sit.is_try:
+		if cat == Play.Category.MAN:
+			score += tuning.primary_fit_bonus
+		elif cat == Play.Category.BLITZ:
+			score += tuning.secondary_fit_bonus
+		elif cat == Play.Category.SPECIAL:
+			score -= tuning.mismatch_penalty
+	elif is_long:
+		if cat == Play.Category.ZONE:
+			score += tuning.primary_fit_bonus
+		elif cat == Play.Category.SPECIAL:
+			score += tuning.secondary_fit_bonus
+		elif cat == Play.Category.BLITZ:
+			score -= tuning.mismatch_penalty
+	else:
+		if cat == Play.Category.ZONE or cat == Play.Category.MAN:
+			score += tuning.secondary_fit_bonus
+
+	if opp_backed_up and cat == Play.Category.BLITZ:
+		score += tuning.primary_fit_bonus
+
+	return score
+
+
+func _best_in_category(playbook: Array[Play], category: Play.Category, sit: CoachSituation) -> Play:
+	var best: Play = null
+	var best_score := -INF
+	for play: Play in playbook:
+		if play == null or play.category != category:
+			continue
+		var s := score_play(play, sit)
+		if s > best_score:
+			best_score = s
+			best = play
+	return best
