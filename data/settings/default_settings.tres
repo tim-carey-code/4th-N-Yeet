@@ -6,6 +6,9 @@
 script = ExtResource("1_r4fnq")
 values = Dictionary[StringName, Dictionary]({
 &"gameplay": {
+&"first_to_points": 21,
+&"game_length": &"timed",
+&"mercy_rule": false,
 &"quarter_minutes": 3
 },
 &"controls": {
@@ -23,6 +26,12 @@ values = Dictionary[StringName, Dictionary]({
 })
 limits = Dictionary[StringName, Dictionary]({
 &"gameplay": {
+&"first_to_points": {
+"options": [21, 28, 35]
+},
+&"game_length": {
+"options": [&"timed", &"first_to"]
+},
 &"quarter_minutes": {
 "max": 5,
 "min": 2

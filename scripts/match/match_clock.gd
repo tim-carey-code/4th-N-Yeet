@@ -43,6 +43,10 @@ var rules: RulesConfig = null
 ## Set above 0 to use this quarter length instead of the rules' (the game
 ## length option). Set it before the match starts.
 var quarter_length_override_sec := 0.0
+## True when there is no game clock: "First to X" and overtime. The game clock
+## stays at 0, no runoff is charged and no period ever ends by the clock; the
+## play clock still runs. Set by the MatchStateMachine (from the MatchRules).
+var untimed := false
 ## False to stop _process from advancing the clock (tests call advance()).
 var auto_advance := true
 
@@ -89,7 +93,8 @@ func advance(delta: float) -> void:
 		return
 	match _phase:
 		MatchStateMachine.Phase.LIVE:
-			_game_clock = maxf(_game_clock - delta, 0.0)
+			if not untimed:
+				_game_clock = maxf(_game_clock - delta, 0.0)
 		MatchStateMachine.Phase.PLAY_CALL:
 			if _auto_picked:
 				return
@@ -159,6 +164,9 @@ func call_timeout(team: int) -> bool:
 ## goes to QUARTER_END, HALF_END or GAME_END instead of PLAY_CALL.
 func end_play_and_check() -> PeriodEnd:
 	_runoff_charged = 0.0
+	if untimed:
+		_timeout_pending = false
+		return PeriodEnd.NONE
 	if not _timeout_pending and not _is_runoff_exempt():
 		_runoff_charged = minf(rules.runoff_sec, _game_clock)
 		_game_clock -= _runoff_charged
@@ -204,14 +212,14 @@ func _on_phase_changed(phase: int, previous: int, _is_try: bool) -> void:
 
 func _start_match() -> void:
 	_quarter = 1
-	_game_clock = _quarter_length()
+	_game_clock = 0.0 if untimed else _quarter_length()
 	_reset_timeouts()
 
 
 func _start_next_quarter(new_half: bool) -> void:
 	_quarter += 1
 	_runoff_charged = 0.0
-	_game_clock = _quarter_length()
+	_game_clock = 0.0 if untimed else _quarter_length()
 	if new_half:
 		_reset_timeouts()
 
