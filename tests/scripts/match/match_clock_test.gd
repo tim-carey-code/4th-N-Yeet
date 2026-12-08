@@ -307,8 +307,8 @@ func test_play_clock_expiring_during_selection_asks_for_the_suggested_play() -> 
 func test_after_the_auto_pick_the_line_gets_the_grace_time() -> void:
 	_clock.advance(40.0)
 	_machine.lock_play_calls()  # what the play-call screen does after the auto-pick
-	assert_float(_clock.get_play_clock_sec()).is_equal(10.0)
-	_clock.advance(9.0)
+	assert_float(_clock.get_play_clock_sec()).is_equal(5.0)
+	_clock.advance(4.0)
 	assert_int(_snaps).is_equal(0)
 	_clock.advance(1.0)
 	assert_int(_snaps).is_equal(1)
@@ -336,7 +336,7 @@ func test_auto_snap_is_asked_for_once() -> void:
 func test_play_clock_is_back_to_forty_for_the_next_play() -> void:
 	_clock.advance(40.0)
 	_machine.lock_play_calls()
-	_clock.advance(10.0)  # auto snap
+	_clock.advance(5.0)  # auto snap
 	_machine.end_play()
 	_machine.decide_outcome(Outcome.NORMAL)
 	assert_float(_clock.get_play_clock_sec()).is_equal(40.0)

@@ -34,10 +34,10 @@ defense_playbook = Array[ExtResource("play_script")]([ExtResource("14"), ExtReso
 offense_ai = ExtResource("5")
 defense_ai = ExtResource("6")
 coach_ai = ExtResource("7")
-; GUESS, GDD silent: flagged for the game designer.
+; Reviewed in #117 (Tim signed off).
 pre_snap_s = 1.0
-; GUESS, GDD silent: flagged for the game designer.
-period_break_s = 2.0
+; Reviewed in #117 (Tim signed off).
+period_break_s = 3.0
 ; GUESS, GDD silent: safety net against stalled plays, flagged for the game designer.
 max_play_s = 20.0
 ; Home dark, visitor light (issue #153).
@@ -45,5 +45,5 @@ home_team = ExtResource("u_w")
 visitor_team = ExtResource("u_b")
 all_teams = [ExtResource("u_w"), ExtResource("u_b")]
 neutral_light = ExtResource("u_n")
-; GUESS, GDD silent: flagged for the game designer.
-human_switch_margin_m = 3.0
+; Reviewed in #117 (Tim signed off).
+human_switch_margin_m = 2.0

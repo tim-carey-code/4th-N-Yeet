@@ -9,8 +9,8 @@
 # players per team, each with a BallCatcher.
 #
 # Field frame: team 0 defends the home goal line (field yard 0, world -Z) and
-# attacks +Z for the whole game; team 1 the other way. (Guess: the GDD does not
-# say whether teams change ends; flagged for the game designer.)
+# attacks +Z for the whole game; team 1 the other way. (Decision 0014: the teams
+# do not change ends.)
 #
 # Each play:
 # - PLAY_CALL: both Coach AIs call a play (and, after a touchdown, the try type).

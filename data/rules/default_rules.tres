@@ -20,8 +20,8 @@ runoff_sec = 5.0
 runoff_exempt_final_sec = 60.0
 timeouts_per_half = 2
 play_clock_sec = 40.0
-; PLACEHOLDER, not in the GDD (open question in the PR for issue #30).
-play_clock_after_auto_pick_sec = 10.0
+; Tim signed off on 5 s (issue #117); GDD 03 notes it.
+play_clock_after_auto_pick_sec = 5.0
 game_length = 0
 first_to_points = 21
 mercy_rule_enabled = false
