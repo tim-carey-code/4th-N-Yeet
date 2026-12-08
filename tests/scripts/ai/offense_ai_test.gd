@@ -619,3 +619,80 @@ func test_carrier_never_runs_backward_against_wall_of_defenders() -> void:
 		min_y = minf(min_y, carrier.position_yd.y)
 	assert_float(min_y).is_greater_equal(20.0)
 	assert_float(carrier.position_yd.y).is_greater(20.0)
+
+
+# --- Issue #204: blockers and carriers track a pass thrown to them ---
+
+func _brain(brain: PlayerBrain, role: StringName, pos: Vector2, t: OffenseAITuning) -> PlayerBrain:
+	brain.role = role
+	brain.position_yd = pos
+	brain.speed_yd_s = t.default_player_speed_yd_s
+	return brain
+
+
+func _pass_to(ctx: OffenseContext, role: StringName, landing: Vector2) -> void:
+	ctx.ball_in_flight = true
+	ctx.ball_target_role = role
+	ctx.ball_landing_yd = landing
+
+
+func test_a_blocker_that_the_pass_is_thrown_to_breaks_to_the_landing_spot() -> void:
+	var t := _tuning()
+	var ctx := _ctx()
+	ctx.qb_position_yd = Vector2(0.0, 15.0)
+	ctx.defender_positions = [Vector2(1.0, 17.5)]
+	var hb := _brain(BlockerAI.new(), &"HB", Vector2(3.0, 18.0), t) as BlockerAI
+	_pass_to(ctx, &"HB", Vector2(-2.0, 26.0))
+	for i in 90:
+		hb.step_blocker(STEP, ctx, t)
+	assert_int(hb.state).is_equal(PlayerBrain.State.REACT_TO_BALL)
+	assert_float(hb.position_yd.distance_to(ctx.ball_landing_yd)).is_less_equal(t.waypoint_arrival_yd)
+
+
+func test_a_carrier_that_the_pass_is_thrown_to_leaves_his_path_for_the_ball() -> void:
+	var t := _tuning()
+	var ctx := _ctx()
+	var hb := _brain(CarrierAI.new(), &"HB", Vector2(0.0, 18.0), t) as CarrierAI
+	hb.waypoints_yd = PackedVector2Array([Vector2(0.0, 30.0), Vector2(0.0, 40.0)])
+	_pass_to(ctx, &"HB", Vector2(6.0, 24.0))
+	for i in 90:
+		hb.step_carrier(STEP, ctx, t)
+	assert_int(hb.state).is_equal(PlayerBrain.State.REACT_TO_BALL)
+	assert_float(hb.position_yd.distance_to(ctx.ball_landing_yd)).is_less_equal(t.waypoint_arrival_yd)
+
+
+func test_a_blocker_and_a_carrier_not_targeted_ignore_the_pass() -> void:
+	var t := _tuning()
+	var ctx := _ctx()
+	ctx.qb_position_yd = Vector2(0.0, 15.0)
+	var rusher := Vector2(1.0, 17.5)
+	ctx.defender_positions = [rusher]
+	_pass_to(ctx, &"WR1", Vector2(-2.0, 40.0))
+	var blocker := _brain(BlockerAI.new(), &"C", Vector2(0.0, 20.0), t) as BlockerAI
+	for i in 45:
+		blocker.step_blocker(STEP, ctx, t)
+	assert_vector(blocker.target_rusher_yd).is_equal(rusher)
+	assert_int(blocker.state).is_equal(PlayerBrain.State.TACKLE_OR_BLOCK)
+	var carrier := _brain(CarrierAI.new(), &"HB", Vector2(0.0, 18.0), t) as CarrierAI
+	carrier.waypoints_yd = PackedVector2Array([Vector2(10.0, 18.0)])
+	for i in 30:
+		carrier.step_carrier(STEP, ctx, t)
+	assert_int(carrier.state).is_equal(PlayerBrain.State.ASSIGNMENT)
+	assert_float(carrier.position_yd.x).is_greater(0.0)
+	assert_float(carrier.position_yd.y).is_equal_approx(18.0, 0.01)
+
+
+func test_a_blocker_who_catches_the_ball_runs_downfield_not_toward_himself() -> void:
+	var t := _tuning()
+	for dir in [1, -1]:
+		var ctx := _ctx(dir)
+		var start_y := 30.0
+		var tight_end := _brain(BlockerAI.new(), &"TE", Vector2(0.0, start_y), t) as BlockerAI
+		ctx.ball_carrier_role = &"TE"
+		ctx.offense_positions = {&"TE": tight_end.position_yd}
+		ctx.qb_position_yd = Vector2(0.0, start_y - dir * 12.0)
+		for i in 60:
+			tight_end.step_blocker(STEP, ctx, t)
+		assert_float((tight_end.position_yd.y - start_y) * dir).override_failure_message(
+			"blocker with the ball (attack dir %d) did not run downfield" % dir).is_greater(3.0)
+		assert_vector(tight_end.target_rusher_yd).is_equal(Vector2.INF)

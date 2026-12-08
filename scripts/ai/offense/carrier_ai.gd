@@ -52,6 +52,9 @@ func step_carrier(delta: float, ctx: OffenseContext, tuning: OffenseAITuning) ->
 	if state == State.CELEBRATE:
 		velocity_yd = Vector2.ZERO
 		return
+	# A pass thrown to him: leave the path for the landing spot (issue #204).
+	if attack_thrown_ball(delta, ctx, tuning):
+		return
 	var is_carrying := ctx.ball_carrier_role == role
 	if not design_path_complete and current_waypoint < waypoints_yd.size():
 		var target := waypoints_yd[current_waypoint]

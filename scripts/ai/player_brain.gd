@@ -41,6 +41,22 @@ func steer_toward(target_yd: Vector2, delta: float, arrival_yd: float) -> bool:
 	return position_yd.distance_to(target_yd) <= arrival_yd
 
 
+## When a pass is in the air for this player, breaks off whatever he was doing
+## and runs to the landing spot (issue #204, docs/gdd/07). any_target also
+## answers a pass nobody is named for yet (receivers only: a blocker or a
+## carrier leaves his job only when the ball is thrown to him). Returns true
+## when he did, so the caller skips the rest of his step.
+func attack_thrown_ball(delta: float, ctx: OffenseContext, tuning: OffenseAITuning,
+		any_target := false) -> bool:
+	if not ctx.ball_in_flight:
+		return false
+	if ctx.ball_target_role != role and not (any_target and ctx.ball_target_role == &""):
+		return false
+	state = State.REACT_TO_BALL
+	steer_toward(ctx.ball_landing_yd, delta, tuning.waypoint_arrival_yd * tuning.receiver_ball_arrival_factor)
+	return true
+
+
 ## Moves along a desired unit direction at speed_yd_s, clamped inside the walls.
 func steer_direction(direction: Vector2, delta: float, half_width_yd: float,
 		field_length_yd: float, end_zone_depth_yd: float) -> void:

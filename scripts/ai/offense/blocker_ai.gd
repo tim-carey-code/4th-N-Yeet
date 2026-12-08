@@ -32,6 +32,17 @@ func step_blocker(delta: float, ctx: OffenseContext, tuning: OffenseAITuning) ->
 	if state == State.CELEBRATE:
 		velocity_yd = Vector2.ZERO
 		return
+	# A pass thrown to him (a pass-blocking HB or TE): go get it (issue #204).
+	if attack_thrown_ball(delta, ctx, tuning):
+		return
+	# He has the ball (a catch or a lateral): run for open space, as a receiver does.
+	if ctx.ball_carrier_role == role:
+		state = State.ASSIGNMENT
+		target_rusher_yd = Vector2.INF
+		var dir := CarrierAI.compute_potential_direction(
+			position_yd, ctx.attack_dir, ctx.defender_positions, ctx.half_width_yd, tuning)
+		steer_direction(dir, delta, ctx.half_width_yd, ctx.field_length_yd, ctx.end_zone_depth_yd)
+		return
 	var anchor := ctx.qb_position_yd
 	if ctx.ball_carrier_role != &"" and ctx.offense_positions.has(ctx.ball_carrier_role):
 		anchor = ctx.offense_positions[ctx.ball_carrier_role]
