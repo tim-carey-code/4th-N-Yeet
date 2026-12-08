@@ -19,7 +19,7 @@ Our rules follow the spirit of arcade street football: 7v7, no penalties, no kic
 | Out of bounds | There is none: walls are the boundary. A carrier pinned against a wall by a defender for 1 second is down. |
 | Injuries | None. |
 
-**Conversions after a touchdown** (the scoring team picks before the play-call screen):
+**Conversions after a touchdown** (the scoring team picks the try on the play-call screen, which is the next play; it is a normal play marked as the try):
 
 | Try | Spot | Rule | Points |
 | --- | --- | --- | --- |

@@ -55,7 +55,7 @@ We build on the current stable Godot 4 release (4.7.x as of December 2026), pinn
 
 **Global services (autoloads):** `GameSettings` (options), `SaveService`, `InputService` (devices, glyphs, rebinding), `AudioService` (buses, announcer queue), `SteamService` (wraps GodotSteam, safe no-op without Steam), `Events` (signal bus).
 
-**Match state machine:** PlayCall, PreSnap (audibles, shifts), Live, Whistle (spot the ball, check first-down lines, check score), then either Conversion, Turnover or the next PlayCall; Quarter/Half/Game end and Overtime hang off Whistle. Rules, clock, camera, HUD, AI and audio all react to its signals instead of calling each other.
+**Match state machine:** PlayCall, PreSnap (audibles, shifts), Live, Whistle (spot the ball, check first-down lines, check score), then either Turnover or the next PlayCall. A touchdown also leads to the next PlayCall, which is marked as the try; there is no separate Conversion state. Quarter/Half/Game end and Overtime hang off Whistle. Rules, clock, camera, HUD, AI and audio all react to its signals instead of calling each other.
 
 **Match flow** (4 phases, 3 outcomes). Every play loops back to the 40-second play call.
 
@@ -68,9 +68,9 @@ We build on the current stable Godot 4 release (4.7.x as of December 2026), pinn
 | --- | --- | --- |
 | Normal play | Spot ball, check lines | Back to Play call |
 | Turnover | Ball flips at the spot | Back to Play call |
-| Touchdown | Try, then restart at own 10 | Back to Play call |
+| Touchdown | The next play call is the try (a normal play marked as the try; the run or pass choice is made on the play-call screen), then restart at own 10 | Back to Play call |
 
-Quarter, half, game and overtime ends are checked at the whistle before the next play call.
+The play after a try is always a normal play. Quarter, half, game and overtime ends are checked at the whistle before the next play call.
 
 **Built for 11v11 from day one:** team size, roster size, field size, formation slots and receiver button count all come from data. No code assumes 7.
 
