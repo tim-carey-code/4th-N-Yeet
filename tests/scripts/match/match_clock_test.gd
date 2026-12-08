@@ -446,12 +446,29 @@ func test_continue_before_the_match_is_rejected() -> void:
 	idle.free()
 
 
-func test_touchdown_on_the_last_play_of_a_period_gets_no_try() -> void:
+func test_touchdown_on_the_last_play_of_a_period_still_gets_its_try() -> void:
 	_full_play(100.0, Outcome.TOUCHDOWN)
+	assert_int(_machine.get_phase()).is_equal(Phase.PLAY_CALL)
+	assert_bool(_machine.is_try()).is_true()
+	assert_int(_clock.get_quarter()).is_equal(1)
+	# The quarter ends at the try's whistle, whatever the try's outcome.
+	_full_play(3.0, Outcome.TOUCHDOWN)
 	assert_int(_machine.get_phase()).is_equal(Phase.QUARTER_END)
 	assert_bool(_machine.is_try()).is_false()
 	_machine.continue_match()
+	assert_int(_clock.get_quarter()).is_equal(2)
 	assert_bool(_machine.is_try()).is_false()
+
+
+func test_touchdown_on_the_last_play_of_the_game_still_gets_its_try() -> void:
+	for quarter in 3:
+		_full_play(100.0)
+		_machine.continue_match()
+	_full_play(100.0, Outcome.TOUCHDOWN)
+	assert_int(_machine.get_phase()).is_equal(Phase.PLAY_CALL)
+	assert_bool(_machine.is_try()).is_true()
+	_full_play(3.0, Outcome.NORMAL)
+	assert_int(_machine.get_phase()).is_equal(Phase.GAME_END)
 
 
 func test_touchdown_mid_quarter_still_gets_a_try() -> void:
