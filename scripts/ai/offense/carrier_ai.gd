@@ -24,8 +24,8 @@ static func compute_potential_direction(pos_yd: Vector2, attack_dir: int,
 		if dist < 0.01:
 			# Directly on top of defender: sidestep away from the nearest wall.
 			away = Vector2(-1.0 if pos_yd.x >= 0.0 else 1.0, float(attack_dir)).normalized()
-			dist = 0.5
-		var strength := tuning.carrier_defender_repulsion / (dist * dist + 0.5)
+			dist = tuning.carrier_repulsion_softening
+		var strength := tuning.carrier_defender_repulsion / (dist * dist + tuning.carrier_repulsion_softening)
 		force += (away / dist) * strength
 	# Soft inward push near sidelines/walls so carriers stay in play.
 	var dist_left := half_width_yd + pos_yd.x
@@ -54,7 +54,7 @@ func step_carrier(delta: float, ctx: OffenseContext, tuning: OffenseAITuning) ->
 			# Blend designed hole with defender avoidance once holding the ball.
 			var to_wp := (target - position_yd).normalized() if position_yd.distance_to(target) > 0.01 else Vector2(0.0, float(ctx.attack_dir))
 			var pot := compute_potential_direction(position_yd, ctx.attack_dir, ctx.defender_positions, ctx.half_width_yd, tuning)
-			steer_direction((to_wp + pot * 0.5).normalized(), delta, ctx.half_width_yd, ctx.field_length_yd, ctx.end_zone_depth_yd)
+			steer_direction((to_wp + pot * tuning.carrier_path_avoid_blend).normalized(), delta, ctx.half_width_yd, ctx.field_length_yd, ctx.end_zone_depth_yd)
 			if position_yd.distance_to(target) <= tuning.waypoint_arrival_yd:
 				current_waypoint += 1
 				if current_waypoint >= waypoints_yd.size():

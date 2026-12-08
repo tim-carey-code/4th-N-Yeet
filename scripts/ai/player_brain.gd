@@ -20,7 +20,10 @@ var state: State = State.PRE_SNAP
 var position_yd: Vector2 = Vector2.ZERO
 var velocity_yd: Vector2 = Vector2.ZERO
 var speed_yd_s: float = 0.0
-var awareness: float = 70.0
+## Ratings (0 to 100). OffenseCoordinator.setup() fills them from the tuning
+## defaults or a per-role override; 50 is only a fallback for bare brains.
+var awareness: float = 50.0
+var catching: float = 50.0
 
 
 ## Moves smoothly toward target_yd at speed_yd_s without overshooting.

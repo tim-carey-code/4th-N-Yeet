@@ -19,7 +19,7 @@ static func pick_most_dangerous_rusher(blocker_pos: Vector2, anchor_pos: Vector2
 		if dist_to_blocker > tuning.blocker_zone_radius_yd:
 			continue
 		var dist_to_anchor := anchor_pos.distance_to(d)
-		var score := dist_to_anchor * 1.5 + dist_to_blocker * 0.5
+		var score := dist_to_anchor * tuning.blocker_anchor_weight + dist_to_blocker * tuning.blocker_self_weight
 		if score < best_score:
 			best_score = score
 			best = d
@@ -39,13 +39,13 @@ func step_blocker(delta: float, ctx: OffenseContext, tuning: OffenseAITuning) ->
 	if target_rusher_yd == Vector2.INF:
 		# No rusher in zone: slide gently to stay between the LOS/anchor and center.
 		state = State.ASSIGNMENT
-		var guard_spot := Vector2(position_yd.x, anchor.y + float(ctx.attack_dir) * 2.0)
+		var guard_spot := Vector2(position_yd.x, anchor.y + float(ctx.attack_dir) * tuning.blocker_guard_depth_yd)
 		guard_spot.y = clampf(guard_spot.y, -ctx.end_zone_depth_yd, ctx.field_length_yd + ctx.end_zone_depth_yd)
 		steer_toward(guard_spot, delta, tuning.waypoint_arrival_yd)
 		return
 	# Meet the rusher slightly toward the anchor to seal the lane.
 	var to_anchor := (anchor - target_rusher_yd).normalized() if anchor.distance_to(target_rusher_yd) > 0.01 else Vector2.ZERO
-	var intercept := target_rusher_yd + to_anchor * (tuning.blocker_engage_distance_yd * 0.5)
+	var intercept := target_rusher_yd + to_anchor * (tuning.blocker_engage_distance_yd * tuning.blocker_seal_factor)
 	if steer_toward(intercept, delta, tuning.blocker_engage_distance_yd):
 		state = State.TACKLE_OR_BLOCK
 	else:

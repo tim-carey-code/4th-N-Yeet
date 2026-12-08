@@ -19,6 +19,8 @@ var read_timer_s: float = 0.0
 var reads_checked: Array[StringName] = []
 var last_decision: Decision = Decision.NONE
 var target_role: StringName = &""
+## True when the committed throw is a lob, false for a bullet.
+var throw_is_lob: bool = false
 
 var _read_evaluated: bool = false
 var _read_missed_open: bool = false
@@ -29,17 +31,37 @@ func is_under_pressure(ctx: OffenseContext, tuning: OffenseAITuning) -> bool:
 
 
 func has_scramble_lane(ctx: OffenseContext, tuning: OffenseAITuning) -> bool:
-	var probe := position_yd + Vector2(0.0, float(ctx.attack_dir) * (tuning.qb_scramble_lane_clear_yd * 0.5))
-	return ctx.nearest_defender_distance(probe) >= tuning.qb_scramble_lane_clear_yd * 0.5
+	var reach := tuning.qb_scramble_lane_clear_yd * tuning.qb_scramble_probe_factor
+	var probe := position_yd + Vector2(0.0, float(ctx.attack_dir) * reach)
+	return ctx.nearest_defender_distance(probe) >= reach
 
 
+## True if the QB can throw to this receiver now: behind the line of
+## scrimmage, the real pass physics can reach him, and he has separation.
 func is_receiver_open(rec_role: StringName, ctx: OffenseContext, tuning: OffenseAITuning) -> bool:
-	if not ctx.offense_positions.has(rec_role):
+	if not ctx.offense_positions.has(rec_role) or not ctx.is_behind_line(position_yd):
 		return false
 	var rec_pos := ctx.offense_positions[rec_role]
-	if position_yd.distance_to(rec_pos) > tuning.qb_max_throw_distance_yd:
+	if ctx.nearest_defender_distance(rec_pos) < tuning.qb_open_separation_yd:
 		return false
-	return ctx.nearest_defender_distance(rec_pos) >= tuning.qb_open_separation_yd
+	return ctx.solve_throw(position_yd, rec_role, wants_lob(rec_role, ctx, tuning)).valid
+
+
+## Deep receivers get a lob, near ones a bullet.
+func wants_lob(rec_role: StringName, ctx: OffenseContext, tuning: OffenseAITuning) -> bool:
+	if not ctx.offense_positions.has(rec_role):
+		return true
+	return position_yd.distance_to(ctx.offense_positions[rec_role]) >= tuning.qb_lob_min_distance_yd
+
+
+## The throw the QB committed to couldn't be made after all: treat this read as
+## missed and keep reading.
+func cancel_throw() -> void:
+	if last_decision != Decision.THROW:
+		return
+	last_decision = Decision.NONE
+	target_role = &""
+	_read_missed_open = true
 
 
 func step_qb(delta: float, ctx: OffenseContext, tuning: OffenseAITuning) -> Decision:
@@ -67,14 +89,15 @@ func step_qb(delta: float, ctx: OffenseContext, tuning: OffenseAITuning) -> Deci
 			target_role = handoff_role
 			velocity_yd = Vector2.ZERO
 			return last_decision
-		steer_toward(carrier_pos, delta, tuning.handoff_distance_yd * 0.5)
+		steer_toward(carrier_pos, delta, tuning.handoff_distance_yd * tuning.handoff_approach_factor)
 		return Decision.NONE
 
-	# Pass/trick play: check urgent pressure first.
+	# Pass/trick play: check urgent pressure first. One look at the current and
+	# remaining reads, with the same read-accuracy roll as a normal read (GDD 07).
 	if is_under_pressure(ctx, tuning):
-		var hot_target := _find_any_open_read(ctx, tuning)
-		if hot_target != &"":
-			return _commit_throw(hot_target)
+		var hot_target := _find_open_remaining_read(ctx, tuning)
+		if hot_target != &"" and _passes_read_check(ctx, tuning):
+			return _commit_throw(hot_target, ctx, tuning)
 		return _commit_escape_pressure(ctx, tuning)
 
 	# Run dropback waypoints before reading (or step through drop).
@@ -98,7 +121,7 @@ func step_qb(delta: float, ctx: OffenseContext, tuning: OffenseAITuning) -> Deci
 			reads_checked.append(candidate)
 		if not _read_missed_open and is_receiver_open(candidate, ctx, tuning):
 			if _passes_read_check(ctx, tuning):
-				return _commit_throw(candidate)
+				return _commit_throw(candidate, ctx, tuning)
 			_read_missed_open = true
 		read_timer_s += delta
 		velocity_yd = Vector2.ZERO
@@ -109,16 +132,17 @@ func step_qb(delta: float, ctx: OffenseContext, tuning: OffenseAITuning) -> Deci
 			_read_missed_open = false
 		return Decision.NONE
 
-	# Exhausted all reads with nobody open: scramble or throw away.
-	return _commit_escape_pressure(ctx, tuning)
+	# Exhausted all reads with nobody open and no pressure: take off running.
+	# Throw-aways are for a QB under pressure with nowhere to go.
+	return _commit_scramble()
 
 
-func _find_any_open_read(ctx: OffenseContext, tuning: OffenseAITuning) -> StringName:
-	for rec_role: StringName in read_order:
-		if rec_role not in reads_checked:
-			reads_checked.append(rec_role)
-		if is_receiver_open(rec_role, ctx, tuning):
-			return rec_role
+## The first open receiver from the current read on. Doesn't touch reads_checked,
+## which records the normal progression.
+func _find_open_remaining_read(ctx: OffenseContext, tuning: OffenseAITuning) -> StringName:
+	for i in range(current_read_index, read_order.size()):
+		if is_receiver_open(read_order[i], ctx, tuning):
+			return read_order[i]
 	return &""
 
 
@@ -132,9 +156,10 @@ func _passes_read_check(ctx: OffenseContext, tuning: OffenseAITuning) -> bool:
 	return ctx.rng.randf() < tuning.qb_read_accuracy
 
 
-func _commit_throw(rec_role: StringName) -> Decision:
+func _commit_throw(rec_role: StringName, ctx: OffenseContext, tuning: OffenseAITuning) -> Decision:
 	last_decision = Decision.THROW
 	target_role = rec_role
+	throw_is_lob = wants_lob(rec_role, ctx, tuning)
 	velocity_yd = Vector2.ZERO
 	return last_decision
 

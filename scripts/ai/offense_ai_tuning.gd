@@ -17,26 +17,54 @@ extends Resource
 @export var qb_scramble_lane_clear_yd: float = 0.0
 ## Minimum awareness rating (0 to 100) for a boxed-in QB to throw the ball away.
 @export var qb_throw_away_awareness_min: float = 0.0
-## Maximum horizontal throw distance (yards) the AI QB will attempt.
-@export var qb_max_throw_distance_yd: float = 0.0
+## Throws to receivers at least this far away (yards) are lobs; nearer ones
+## are bullets. How far a throw can go comes from PassSolver (data/rules/pass_tuning.tres).
+@export var qb_lob_min_distance_yd: float = 0.0
+## How far ahead (share of qb_scramble_lane_clear_yd) the QB looks for a lane.
+@export var qb_scramble_probe_factor: float = 0.0
 ## Chance (0 to 1) the QB correctly spots an open receiver on a read (GDD 07).
 @export var qb_read_accuracy: float = 0.0
 ## Radius (yards) around a blocker to scan for threatening rushers.
 @export var blocker_zone_radius_yd: float = 0.0
 ## Distance (yards) at which a blocker engages a rusher.
 @export var blocker_engage_distance_yd: float = 0.0
+## Rusher danger score weight for distance to the protected player.
+@export var blocker_anchor_weight: float = 0.0
+## Rusher danger score weight for distance to the blocker.
+@export var blocker_self_weight: float = 0.0
+## How far (yards) in front of the protected player an idle blocker waits.
+@export var blocker_guard_depth_yd: float = 0.0
+## Where a blocker meets a rusher, as a share of the engage distance toward
+## the protected player.
+@export var blocker_seal_factor: float = 0.0
 ## Potential-field pull weight toward the opponent's end zone.
 @export var carrier_goal_pull: float = 0.0
 ## Potential-field repulsion strength pushing a carrier away from defenders.
 @export var carrier_defender_repulsion: float = 0.0
 ## Maximum distance (yards) at which defenders affect the carrier potential field.
 @export var carrier_defender_range_yd: float = 0.0
+## Softening (yards squared) added to the defender repulsion falloff so a
+## defender right on top of the carrier doesn't give an infinite push.
+@export var carrier_repulsion_softening: float = 0.0
+## How much defender avoidance blends into a designed run path (0 = follow
+## the path exactly).
+@export var carrier_path_avoid_blend: float = 0.0
 ## Distance (yards) from a wall where soft inward repulsion starts.
 @export var carrier_wall_margin_yd: float = 0.0
 ## Repulsion weight keeping AI carriers from getting stuck against walls.
 @export var carrier_wall_repulsion: float = 0.0
 ## Maximum handoff distance (yards) between QB and ball carrier on run plays.
 @export var handoff_distance_yd: float = 0.0
+## The QB slows to a stop this close (share of handoff_distance_yd) to the carrier.
+@export var handoff_approach_factor: float = 0.0
+
+@export_group("Default ratings")
+## Ratings (0 to 100) for players with none of their own until player data (#8)
+## arrives. setup() can override them per role.
+@export var default_awareness: float = 0.0
+@export var default_catching: float = 0.0
+## Catching rating of defenders contesting a pass in the harness.
+@export var default_defender_catching: float = 0.0
 
 
 ## Problems with this tuning data, one line each. Empty means valid.
@@ -54,8 +82,19 @@ func validate() -> PackedStringArray:
 		errors.append("QB pressure and scramble lane radii must be positive")
 	if qb_throw_away_awareness_min < 0.0 or qb_throw_away_awareness_min > 100.0:
 		errors.append("QB throw-away awareness must be between 0 and 100")
-	if qb_max_throw_distance_yd <= 0.0:
-		errors.append("QB max throw distance must be positive")
+	if qb_lob_min_distance_yd < 0.0:
+		errors.append("QB lob distance must be 0 or more")
+	for key: String in ["qb_scramble_probe_factor", "blocker_anchor_weight", "blocker_self_weight",
+			"blocker_guard_depth_yd", "blocker_seal_factor", "carrier_repulsion_softening",
+			"handoff_approach_factor"]:
+		if float(get(key)) <= 0.0:
+			errors.append("%s must be positive" % key)
+	if carrier_path_avoid_blend < 0.0:
+		errors.append("carrier_path_avoid_blend must be 0 or more")
+	for key: String in ["default_awareness", "default_catching", "default_defender_catching"]:
+		var v := float(get(key))
+		if v < 0.0 or v > 100.0:
+			errors.append("%s must be between 0 and 100" % key)
 	if qb_read_accuracy < 0.0 or qb_read_accuracy > 1.0:
 		errors.append("QB read accuracy must be between 0 and 1")
 	if blocker_zone_radius_yd <= 0.0 or blocker_engage_distance_yd <= 0.0:
