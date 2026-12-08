@@ -347,3 +347,44 @@ func test_flip_play_action_toggles_flip_only_while_visible() -> void:
 	assert_bool(_picker.is_flipped).is_true()
 	if added:
 		InputMap.erase_action(&"flip_play")
+
+
+# --- Issue #114: the picker leaves the formations in view ---
+
+func test_picker_sits_at_the_lower_right_and_leaves_the_formations_visible() -> void:
+	_picker.open(_load_plays(OFFENSE_DIR))
+	for res: Vector2 in [Vector2(1280, 800), Vector2(1280, 720)]:
+		_picker.apply_sizes(res.y)
+		var panel := _picker.get_panel()
+		var size := panel.get_combined_minimum_size()
+		var left_edge := res.x + panel.offset_right - size.x
+		assert_float(left_edge).is_greater(res.x * 0.55)
+		assert_float(size.y).is_less(res.y * 0.75)
+		assert_float(panel.offset_bottom).is_less_equal(0.0)
+
+
+func test_play_focused_follows_focus_flip_and_open() -> void:
+	var seen: Array = []
+	_picker.play_focused.connect(func(p: Play, f: bool) -> void: seen.append([p, f]))
+	var plays := _load_plays(OFFENSE_DIR)
+	_picker.open(plays)
+	assert_int(seen.size()).is_greater(0)
+	assert_object(seen.back()[0]).is_equal(plays[0])
+	assert_bool(seen.back()[1]).is_false()
+	_picker._focus_play(2)
+	assert_str((seen.back()[0] as Play).display_name).is_equal(plays[2].display_name)
+	assert_object(_picker.get_diagram().play).is_equal(seen.back()[0])
+	_picker.toggle_flip()
+	assert_bool(seen.back()[1]).is_true()
+	assert_object(_picker.get_focused_play().formation.slots[0]).is_not_null()
+	# Flipped formation is the mirror image.
+	assert_float(_picker.get_focused_play().formation.slots[1].offset_yd.x) \
+		.is_equal(-plays[2].formation.slots[1].offset_yd.x)
+
+
+func test_picker_text_stays_readable_with_the_diagram() -> void:
+	_picker.open(_load_plays(OFFENSE_DIR))
+	_picker.apply_sizes(720.0)
+	for btn: Button in _picker.get_play_buttons():
+		assert_int(btn.get_theme_font_size(&"font_size")).is_greater_equal(9)
+	assert_float(_picker.get_diagram().custom_minimum_size.y).is_greater(0.0)

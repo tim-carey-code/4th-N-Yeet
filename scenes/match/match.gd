@@ -334,6 +334,7 @@ func _build() -> void:
 			picker.events = events
 			layer.add_child(picker)
 			picker.play_selected.connect(_on_play_selected)
+			picker.play_focused.connect(_on_play_focused)
 		var end_layer := CanvasLayer.new()
 		end_layer.name = "EndOfGameLayer"
 		end_layer.layer = 2
@@ -435,7 +436,38 @@ func _call_plays() -> void:
 	var sit := _situation(offense_team, rules.get_spot_yd(), not human_offense)
 	_human_calling = true
 	var book: Array[Play] = setup.offense_playbook if human_offense else setup.defense_playbook
+	# Wide, high shot of both formations, left of the picker (GDD 11, issue #114).
+	los_field_yd = to_field_yd(rules.get_spot_yd(), offense_team)
+	_los_marker.global_position = LiveBallPort.yd_to_world(Vector2(0.0, los_field_yd), setup.arena)
+	_preview_formations(null)
+	camera.setup(ball, setup.arena, attack_dir_of(offense_team), _los_marker)
+	camera.set_play_call_shot(true)
 	picker.open(book, sit, _is_try and human_offense)
+
+
+## The play highlighted in the picker: show its formation on the field.
+func _on_play_focused(play: Play, _flipped: bool) -> void:
+	if _human_calling and _phase == Phase.PLAY_CALL:
+		_preview_formations(play)
+
+
+## Lines both teams up at the line of scrimmage while the human is choosing: the
+## human's side in the highlighted play's formation, the other side in the first
+## play of its playbook (a placeholder: the real call is made after the pick and
+## is not shown, so the preview gives nothing away).
+func _preview_formations(human_play: Play) -> void:
+	var defense_team := 1 - offense_team
+	var off_play: Play = setup.offense_playbook[0] if not setup.offense_playbook.is_empty() else null
+	var def_play: Play = setup.defense_playbook[0] if not setup.defense_playbook.is_empty() else null
+	if human_play != null:
+		if human_team == offense_team:
+			off_play = human_play
+		else:
+			def_play = human_play
+	if off_play != null and off_play.formation != null:
+		_line_up(offense_team, off_play, attack_dir_of(offense_team))
+	if def_play != null and def_play.formation != null:
+		_line_up(defense_team, def_play, -attack_dir_of(offense_team))
 
 
 ## The human picked (or the play clock picked for him).
@@ -488,6 +520,7 @@ func _finish_calls(human_play: Play, try_choice: int) -> void:
 	dd.setup(defense_play, setup.arena, setup.defense_ai, ball, def_bodies, off_bodies,
 			offense_play, defense_team, los_field_yd, dir, tackle, 0.0, seed_now + 1, od)
 	_los_marker.global_position = LiveBallPort.yd_to_world(Vector2(0.0, los_field_yd), setup.arena)
+	camera.set_play_call_shot(false)
 	camera.setup(ball, setup.arena, dir, _los_marker)
 	state_machine.lock_play_calls()
 
