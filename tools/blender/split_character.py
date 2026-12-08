@@ -103,4 +103,5 @@ def main():
     print(f"wrote {args.output}")
 
 
-main()
+if __name__ == "__main__":
+    main()

@@ -2,7 +2,7 @@
 
 Owner: technical-artist. This page is the working recipe for taking one player from concept to a `.glb` that plays an animation in Godot 4.7.2. The design side is in `docs/gdd/13-art-animation-and-audio-pipeline.md` (Character pipeline); the look is in `art/bible.md` section 3. Keep notes on what broke at the bottom, so the next characters are faster.
 
-Status: repo side done (script, checks, log template). Steps 1 to 6 need Tim's Meshy account and a machine with Blender, and are not done yet.
+Status: the first model is cleaned, split and rigged with idle and jog (2026-12-08). The `.glb` is not committed yet, pending a look in game and the prompt log.
 
 ## Targets (from the issue)
 
@@ -76,6 +76,10 @@ Fill in as you go.
 - The Flatpak Blender runs from `/app/blender` and has a private `/tmp`, so pass full paths under your home folder.
 - First Meshy model: one mesh, one material, already in A-pose, so no pose fix or bake. Tank top, shorts and shoes are part of the body surface (no separate gear mesh).
 - Splitting is scripted in `tools/blender/split_character.py` (Body 21.4k, Head 1.7k, Hair 1.9k triangles). The cut edges are slightly jagged. Weight the whole mesh before splitting, so the seams deform together.
+
+- Rigging is scripted in `tools/blender/rig_character.py` (steps 4 and 6 without the Mesh2Motion website). Shared skeleton: Mesh2Motion human (CC0), bones already renamed to the Godot humanoid names, so no bone map is needed for the character. Idle and jog clips are embedded in the `.glb`. Godot 4.7.2 imports it with no errors.
+- A mesh named `Head` made Godot rename the `Head` bone, so rigged meshes are `BodyMesh`, `HeadMesh`, `HairMesh`.
+- Fingers move with the hand (no finger weights yet).
 
 ## Meshy credit log
 
