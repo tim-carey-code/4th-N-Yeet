@@ -136,3 +136,32 @@ func test_snap_and_zero_delta_and_null_tuning_are_safe() -> void:
 	cam.step_camera(DT)
 	cam.snap_to_target()
 	assert_vector(cam.global_position).is_equal(before)
+
+
+# --- Issue #114: the play-call shot ---
+
+func test_play_call_shot_is_wider_higher_and_shifted_off_the_formation() -> void:
+	var cam := _make_camera()
+	var marker := Node3D.new()
+	_add(marker)
+	marker.global_position = Vector3(0, 0, 5)
+	cam.setup(null, load(ARENA_7V7) as ArenaData, 1, marker)
+	cam.snap_to_target()
+	var follow_pos := cam.global_position
+	var follow_fov := cam.fov
+	cam.set_play_call_shot(true)
+	assert_float(cam.global_position.y).is_greater(follow_pos.y)
+	assert_float(cam.fov).is_greater(follow_fov)
+	# The line of scrimmage sits left of center so the picker can take the right.
+	var los_screen := cam.unproject_position(marker.global_position)
+	assert_float(los_screen.x).is_less(cam.get_viewport().get_visible_rect().size.x * 0.5)
+	cam.set_play_call_shot(false)
+	cam.snap_to_target()
+	assert_float(cam.fov).is_equal_approx(follow_fov, 0.01)
+
+
+func test_play_call_tuning_is_validated() -> void:
+	var bad := (load(TUNING_PATH) as CameraTuning).duplicate() as CameraTuning
+	bad.play_call_height_m = 0.0
+	bad.play_call_shift_m = -1.0
+	assert_int(bad.validate().size()).is_equal(2)

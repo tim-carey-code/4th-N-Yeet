@@ -19,6 +19,10 @@ var focus_node: Node3D = null
 ## Downfield attack direction (+1 toward +Z, -1 toward -Z). Updated from ball.attack_dir when set.
 var attack_dir: int = 1
 
+## True on the play-call screen: a wide, high shot of both formations that sits
+## left of center, behind the play picker (GDD 11).
+var play_call_shot: bool = false
+
 var _look_target: Vector3 = Vector3.ZERO
 var _initialized: bool = false
 
@@ -50,10 +54,19 @@ func setup(p_ball: Ball, p_arena: ArenaData, p_attack_dir: int = 1, p_focus: Nod
 		snap_to_target()
 
 
+## Switches the play-call shot on or off. Turning it on cuts straight to the shot;
+## turning it off lets step_camera ease back to the follow framing.
+func set_play_call_shot(on: bool) -> void:
+	play_call_shot = on
+	if on:
+		snap_to_target()
+
+
 ## Instantly places the camera on its desired framing (use on PLAY_CALL / PRE_SNAP resets).
 func snap_to_target() -> void:
 	if tuning == null:
 		return
+	fov = desired_fov()
 	_look_target = desired_look_target()
 	global_position = desired_position()
 	_aim_at(_look_target)
@@ -71,6 +84,7 @@ func step_camera(delta: float) -> void:
 	var target_look := desired_look_target()
 	var pos_alpha := 1.0 - exp(-tuning.position_smooth_hz * delta)
 	var look_alpha := 1.0 - exp(-tuning.look_smooth_hz * delta)
+	fov = lerpf(fov, desired_fov(), look_alpha)
 	global_position = clamp_to_arena(global_position.lerp(target_pos, pos_alpha))
 	_look_target = _look_target.lerp(target_look, look_alpha)
 	_aim_at(_look_target)
@@ -85,6 +99,9 @@ func is_tracking_flight() -> bool:
 
 ## World position of what the camera is currently focusing on.
 func focus_position() -> Vector3:
+	# On the play-call screen the shot is about the line of scrimmage, not the ball.
+	if play_call_shot and focus_node != null and is_instance_valid(focus_node) and focus_node.is_inside_tree():
+		return focus_node.global_position
 	if ball != null and is_instance_valid(ball) and ball.is_inside_tree():
 		if is_tracking_flight():
 			return ball.global_position
@@ -98,12 +115,21 @@ func focus_position() -> Vector3:
 	return Vector3.ZERO
 
 
+## Vertical field of view the camera is heading for.
+func desired_fov() -> float:
+	if tuning == null:
+		return fov
+	return tuning.play_call_fov_deg if play_call_shot else tuning.fov_deg
+
+
 ## Desired camera world position before smoothing, clamped inside arena walls.
 func desired_position() -> Vector3:
 	if tuning == null:
 		return global_position
 	var focus := focus_position()
 	var dir := float(_effective_attack_dir())
+	if play_call_shot:
+		return clamp_to_arena(Vector3(focus.x - dir * tuning.play_call_shift_m, tuning.play_call_height_m, focus.z - dir * tuning.play_call_back_m))
 	var back := tuning.flight_back_m if is_tracking_flight() else tuning.follow_back_m
 	var height := tuning.flight_height_m if is_tracking_flight() else tuning.follow_height_m
 	var raw := Vector3(focus.x, maxf(height, tuning.min_height_m), focus.z - dir * back)
@@ -116,6 +142,8 @@ func desired_look_target() -> Vector3:
 		return Vector3.ZERO
 	var focus := focus_position()
 	var dir := float(_effective_attack_dir())
+	if play_call_shot:
+		return Vector3(focus.x - dir * tuning.play_call_shift_m, 0.0, focus.z)
 	var ahead := tuning.flight_look_ahead_m if is_tracking_flight() else tuning.look_ahead_m
 	var look_y := maxf(focus.y, tuning.look_height_m) if is_tracking_flight() else tuning.look_height_m
 	return Vector3(focus.x, look_y, focus.z + dir * ahead)

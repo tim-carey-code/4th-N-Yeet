@@ -377,3 +377,26 @@ func test_the_human_picks_the_try_after_his_touchdown() -> void:
 	assert_bool(_match.ball.forward_passes_disabled).is_false()
 	var from_goal := _match.setup.arena.field_length_yd - _match.rules.get_spot_yd()
 	assert_float(from_goal).is_equal_approx(_match.setup.rules.pass_try_spot_yd, 0.001)
+
+
+func test_play_call_shows_both_formations_in_the_wide_shot_and_the_pick_cuts_back() -> void:
+	await _make(60.0, 1, 0, true)
+	_match.start()
+	assert_bool(_run(5, func() -> bool: return _match.picker.visible)).is_true()
+	assert_bool(_match.camera.play_call_shot).is_true()
+	# Both teams are already lined up at the line of scrimmage behind the picker.
+	var los_z := _match.los_field_yd
+	var near := 0
+	for team in 2:
+		for body: PlayerController in _match.rosters[team]:
+			var yd := LiveBallPort.world_to_yd(body.global_position, _match.setup.arena).y
+			if absf(yd - los_z) <= 16.0:
+				near += 1
+	assert_int(near).is_equal(_match.rosters[0].size() + _match.rosters[1].size())
+	# Highlighting another play re-forms the human's side.
+	var before: Array = _match.rosters[0].map(func(b: PlayerController) -> Vector3: return b.global_position)
+	_match.picker._focus_play(3)
+	var after: Array = _match.rosters[0].map(func(b: PlayerController) -> Vector3: return b.global_position)
+	assert_bool(before != after or _match.picker.get_shown_plays()[3].formation == _match.picker.get_shown_plays()[0].formation).is_true()
+	_match.picker.select_index(3)
+	assert_bool(_match.camera.play_call_shot).is_false()
