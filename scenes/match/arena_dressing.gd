@@ -1,5 +1,6 @@
 # Vertical Slice arena art pass (issue #166): stands, crowd, wall panels, floodlight
-# towers, end-zone and midfield paint and a jumbotron at each end, all built
+# towers, end-zone and midfield paint, a jumbotron at each end and shipping
+# containers stacked behind the side stands (issue #220), all built
 # procedurally from an ArenaData resource around the blockout field
 # (docs/gdd/04-field-walls-and-physics.md, art/bible.md).
 #
@@ -10,8 +11,8 @@
 #
 # Draw-call budget (Compatibility renderer, Steam Deck): one MeshInstance per
 # stand tier (shared materials), one MultiMesh for the whole crowd, one MultiMesh
-# per wall for panels, 4 towers of 3 meshes, 2 jumbotrons of 2 meshes (#218). About
-# 64 draw calls and 4 lights.
+# per wall for panels, 4 towers of 3 meshes, 2 jumbotrons of 2 meshes (#218), one
+# MultiMesh for every container (#220). About 65 draw calls and 4 lights.
 #
 # Every number marked GUESS is a tuning value the GDD does not give, for the game
 # designer and Art Director to adjust by eye.
@@ -73,8 +74,33 @@ const MIDFIELD_COLOR := Color(0.12, 0.34, 0.18)
 const POLE_COLOR := Color(0.3, 0.32, 0.35)
 const LAMP_COLOR := Color(1.0, 0.95, 0.8)
 
+## Shipping containers behind the side stands (issue #220). The mesh is 6 m long
+## on X, 2.6 m high, 2.4 m deep, origin at the bottom centre. GUESS values.
+const CONTAINER_MESH_PATH := "res://assets/arenas/shipping_container.glb"
+const CONTAINER_SIZE := Vector3(6.0, 2.6, 2.4)
+## Gap between the back of the stands and the container row, in meters.
+const CONTAINER_GAP_M := 1.5
+## Room each slot along a side takes, in meters (container length plus a gap).
+const CONTAINER_PITCH_M := 7.5
+## Hard cap so long arenas stay inside the triangle budget (about 2.8k tris each).
+const CONTAINER_MAX := 20
+## Chance a slot is empty, a single container, or a stack of two.
+const CONTAINER_EMPTY_CHANCE := 0.35
+const CONTAINER_STACK_CHANCE := 0.3
+## Small random turn so the rows do not look machine-placed, in degrees.
+const CONTAINER_YAW_JITTER_DEG := 4.0
+const CONTAINER_SEED := 220
+## Dull paint tints multiplied over the texture; desaturated so team colors pop.
+const CONTAINER_TINTS: Array[Color] = [
+	Color(1.0, 1.0, 1.0), Color(1.0, 0.72, 0.62), Color(0.78, 0.9, 1.0), Color(0.9, 0.95, 0.82),
+]
+
 ## Paint heights, between the end zone (0.004) and the white lines (0.01).
 const PAINT_Y := 0.006
+
+## Where each shipping container went (read by tests: a headless MultiMesh does
+## not keep its instance transforms).
+var container_transforms: Array[Transform3D] = []
 
 var _arena: ArenaData
 var _wall_t: float = Field.WALL_THICKNESS_M
@@ -97,6 +123,7 @@ func _build() -> void:
 	_build_paint()
 	_build_towers()
 	_build_jumbotrons()
+	_build_containers()
 
 
 ## Half the playing area (wall to wall) in X and Z.
@@ -381,6 +408,73 @@ func _board_texture() -> GradientTexture2D:
 	t.width = 64
 	t.height = 32
 	return t
+
+
+# ---- shipping containers ----------------------------------------------------
+
+## Rows of containers behind both side stands, some stacked two high. One
+## MultiMesh, so the whole set is a single draw call. Visual only.
+func _build_containers() -> void:
+	var mesh := _container_mesh()
+	if mesh == null:
+		return
+	var rng := RandomNumberGenerator.new()
+	rng.seed = CONTAINER_SEED
+	var half := _half()
+	# Long axis runs along Z (parallel to the side walls), so the 2.4 m depth faces out.
+	var x := half.x + stands_extent_m() + CONTAINER_GAP_M + CONTAINER_SIZE.z / 2.0
+	var slots := maxi(1, int(2.0 * half.y / CONTAINER_PITCH_M))
+	var start := -(slots - 1) * CONTAINER_PITCH_M / 2.0
+	var transforms := container_transforms
+	transforms.clear()
+	var colors: Array[Color] = []
+	for sign_x: float in [-1.0, 1.0]:
+		for i in slots:
+			var roll := rng.randf()
+			var tint := CONTAINER_TINTS[rng.randi() % CONTAINER_TINTS.size()]
+			var yaw := PI / 2.0 + deg_to_rad(rng.randf_range(-CONTAINER_YAW_JITTER_DEG, CONTAINER_YAW_JITTER_DEG))
+			if roll < CONTAINER_EMPTY_CHANCE:
+				continue
+			var height := 2 if roll > 1.0 - CONTAINER_STACK_CHANCE else 1
+			for level in height:
+				if transforms.size() >= CONTAINER_MAX:
+					break
+				var pos := Vector3(sign_x * x, level * CONTAINER_SIZE.y, start + i * CONTAINER_PITCH_M)
+				# The top box turns a little the other way, like a careless crane drop.
+				var turn := yaw if level == 0 else yaw - deg_to_rad(rng.randf_range(1.0, CONTAINER_YAW_JITTER_DEG))
+				transforms.append(Transform3D(Basis(Vector3.UP, turn), pos))
+				colors.append(CONTAINER_TINTS[rng.randi() % CONTAINER_TINTS.size()] if level > 0 else tint)
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_colors = true
+	mm.mesh = mesh
+	mm.instance_count = transforms.size()
+	for i in transforms.size():
+		mm.set_instance_transform(i, transforms[i])
+		mm.set_instance_color(i, colors[i])
+	var node := MultiMeshInstance3D.new()
+	node.name = "Containers"
+	node.multimesh = mm
+	# Tint the model's own material per instance.
+	var src := mesh.surface_get_material(0)
+	if src is BaseMaterial3D:
+		var m := (src as BaseMaterial3D).duplicate() as BaseMaterial3D
+		m.vertex_color_use_as_albedo = true
+		node.material_override = m
+	add_child(node)
+
+
+## The container model's mesh, or null if the file is missing (the arena still builds).
+func _container_mesh() -> Mesh:
+	var scene := load(CONTAINER_MESH_PATH) as PackedScene
+	if scene == null:
+		push_warning("ArenaDressing: missing %s" % CONTAINER_MESH_PATH)
+		return null
+	var inst := scene.instantiate()
+	var found := inst.find_children("*", "MeshInstance3D", true, false)
+	var mesh: Mesh = (found[0] as MeshInstance3D).mesh if not found.is_empty() else null
+	inst.free()
+	return mesh
 
 
 # ---- helpers -----------------------------------------------------------------
