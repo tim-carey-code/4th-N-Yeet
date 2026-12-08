@@ -24,7 +24,6 @@ play_clock_sec = 40.0
 play_clock_after_auto_pick_sec = 10.0
 game_length = 0
 first_to_points = 21
-first_to_options = PackedInt32Array(21, 28, 35)
 mercy_rule_enabled = false
 mercy_lead_points = 35
 mercy_after_quarter = 3

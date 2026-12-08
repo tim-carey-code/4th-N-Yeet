@@ -99,7 +99,7 @@ func test_data_has_mode_numbers() -> void:
 	assert_int(rules.mercy_lead_points).is_equal(35)
 	assert_int(rules.mercy_after_quarter).is_equal(3)
 	assert_float(rules.overtime_spot_yd).is_equal(30.0)
-	assert_array(Array(rules.first_to_options)).is_equal([21, 28, 35])
+	assert_int(rules.first_to_points).is_equal(21)
 
 
 # --- Overtime ---
@@ -393,3 +393,17 @@ class GameSettingsFake extends Node:
 
 	func get_value(_section: StringName, key: StringName) -> Variant:
 		return values[key]
+
+
+func test_a_reused_clock_is_timed_again_in_the_next_match() -> void:
+	_start(RulesConfig.GameLength.FIRST_TO)
+	assert_bool(_clock.untimed).is_true()
+	_rules.game_length = RulesConfig.GameLength.TIMED
+	var fresh := MatchStateMachine.new()
+	fresh.events = _bus
+	fresh.clock = _clock
+	fresh.rules = _rules
+	add_child(fresh)
+	fresh.start_match()  # the first machine is still in PLAY_CALL, so this is a new start
+	assert_bool(_clock.untimed).is_false()
+	fresh.free()

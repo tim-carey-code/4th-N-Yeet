@@ -54,10 +54,10 @@ enum GameLength { TIMED, FIRST_TO }
 ## gameplay/game_length) overrides it.
 @export var game_length: GameLength = GameLength.TIMED
 ## "First to X": the game ends when a team reaches this many points. The game
-## clock is off. The default; the player's option picks one of first_to_options.
+## clock is off. Used when the player's option (gameplay/first_to_points, whose
+## allowed targets 21, 28 and 35 live in data/settings/default_settings.tres)
+## is not set.
 @export var first_to_points: int = 0
-## The targets the player can pick for "First to X".
-@export var first_to_options: PackedInt32Array = PackedInt32Array()
 ## The mercy rule: the game ends early when a team leads by mercy_lead_points
 ## once the quarter mercy_after_quarter has been played. The default; the
 ## player's option (gameplay/mercy_rule) overrides it.

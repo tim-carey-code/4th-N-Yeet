@@ -168,7 +168,9 @@ func _request(request: StringName, from_phase: Phase, action: Callable) -> bool:
 
 func _do_start() -> void:
 	_is_try = false
-	_sync_clock_mode()
+	# Rules state from an earlier match must not leak: only the mode counts here.
+	if clock != null and rules != null:
+		clock.untimed = rules.game_length == RulesConfig.GameLength.FIRST_TO
 	_change_phase(Phase.PLAY_CALL)
 
 
@@ -203,10 +205,11 @@ func _do_resolve(outcome: int) -> void:
 			_change_phase(Phase.PLAY_CALL)
 
 
-## The clock has no game clock in "First to X" and in overtime.
+## The clock has no game clock in "First to X" and in overtime. Set both ways,
+## so a clock reused for a second match starts timed again.
 func _sync_clock_mode() -> void:
-	if clock != null and rules != null and rules.is_untimed():
-		clock.untimed = true
+	if clock != null and rules != null:
+		clock.untimed = rules.is_untimed()
 
 
 func _change_phase(phase: Phase) -> void:
