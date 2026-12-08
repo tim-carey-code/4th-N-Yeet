@@ -40,7 +40,7 @@ func run_from_args(args: PackedStringArray) -> int:
 	runner.queue_free()
 	if result == null:
 		return 1
-	var paths := write_report(result, config, opts["out"])
+	var paths := write_report(result, config, opts["out"], String(opts["config"]).get_file().get_basename())
 	var s := result.summary()
 	print("ai_sim: %d games, %d plays in %.1f s" % [s["games"], s["plays"], (Time.get_ticks_msec() - started) / 1000.0])
 	print("ai_sim: completion %.1f%%, %.2f yd/play, %.2f points per team per game, %d errors" % [
@@ -70,11 +70,11 @@ static func parse_args(args: PackedStringArray) -> Dictionary:
 
 ## Writes the markdown and JSON reports. out_dir is relative to the project
 ## (or absolute). Returns the absolute paths written.
-static func write_report(result: SimResult, config: SimConfig, out_dir: String) -> Array[String]:
+static func write_report(result: SimResult, config: SimConfig, out_dir: String,
+		config_name: String = "custom") -> Array[String]:
 	var dir := out_dir if out_dir.is_absolute_path() else ProjectSettings.globalize_path("res://").path_join(out_dir)
 	DirAccess.make_dir_recursive_absolute(dir)
-	var stem := "sim_%s_seed%d_n%d" % [config.resource_path.get_file().get_basename() if config.resource_path != "" else "custom",
-		config.seed_value, config.games]
+	var stem := "sim_%s_seed%d_n%d" % [config_name, config.seed_value, config.games]
 	var written: Array[String] = []
 	for pair in [[".md", result.to_markdown()], [".json", result.to_json()]]:
 		var path := dir.path_join(stem + pair[0])
