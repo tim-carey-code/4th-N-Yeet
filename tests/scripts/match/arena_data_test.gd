@@ -89,3 +89,5 @@ func test_validate_catches_corners_covering_a_wall() -> void:
 	var arena: ArenaData = (load(CAPSULE_7V7) as ArenaData).duplicate()
 	arena.corner_no_wall_moves_m = 20.0
 	assert_array(Array(arena.validate())).is_not_empty()
+	arena.corner_no_wall_moves_m = 0.0
+	assert_array(Array(arena.validate())).is_not_empty()

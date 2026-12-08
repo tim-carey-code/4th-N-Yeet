@@ -13,7 +13,10 @@ func before_test() -> void:
 
 
 func after_test() -> void:
-	_field.free()
+	if is_instance_valid(_field):
+		if _field.is_inside_tree():
+			_field.get_parent().remove_child(_field)
+		_field.free()
 
 
 func _build(arena_path: String) -> ArenaData:
@@ -182,3 +185,93 @@ func test_layer_constants_match_project_settings() -> void:
 	}
 	for layer: int in expected:
 		assert_str(ProjectSettings.get_setting("layer_names/3d_physics/layer_%d" % layer, "")).is_equal(expected[layer])
+
+
+# Span of a segment along its wall axis, and the coordinate of its inner face.
+func _span(seg: Node3D, along_x: bool) -> Vector2:
+	var half := _box(seg) / 2.0
+	var c := seg.position
+	return Vector2(c.x - half.x, c.x + half.x) if along_x else Vector2(c.z - half.z, c.z + half.z)
+
+
+func test_every_segment_has_the_right_span_and_inner_face() -> void:
+	var arena := _build(CAPSULE_7V7)
+	var hw := arena.total_width_m() / 2.0
+	var hl := arena.total_length_m() / 2.0
+	var c := arena.corner_no_wall_moves_m
+	var t := Field.WALL_THICKNESS_M
+	# End walls run along X; corners also cover the wall thickness outward.
+	for wall: String in ["HomeEnd", "AwayEnd"]:
+		var sign := -1.0 if wall == "HomeEnd" else 1.0
+		var spans := {
+			"CornerA": Vector2(-hw - t, -hw + c),
+			"Middle": Vector2(-hw + c, hw - c),
+			"CornerB": Vector2(hw - c, hw + t),
+		}
+		for seg_name: String in spans:
+			var seg: Node3D = _field.get_node("Built/Walls/%s/%s" % [wall, seg_name])
+			var span := _span(seg, true)
+			assert_float(span.x).is_equal_approx(spans[seg_name].x, MM)
+			assert_float(span.y).is_equal_approx(spans[seg_name].y, MM)
+			# Inner face on the end of the play area.
+			assert_float(seg.position.z - sign * t / 2.0).is_equal_approx(sign * hl, MM)
+	# Sidelines run along Z between the end walls.
+	for wall: String in ["LeftSide", "RightSide"]:
+		var sign := -1.0 if wall == "LeftSide" else 1.0
+		var spans := {
+			"CornerA": Vector2(-hl, -hl + c),
+			"Middle": Vector2(-hl + c, hl - c),
+			"CornerB": Vector2(hl - c, hl),
+		}
+		for seg_name: String in spans:
+			var seg: Node3D = _field.get_node("Built/Walls/%s/%s" % [wall, seg_name])
+			var span := _span(seg, false)
+			assert_float(span.x).is_equal_approx(spans[seg_name].x, MM)
+			assert_float(span.y).is_equal_approx(spans[seg_name].y, MM)
+			assert_float(seg.position.x - sign * t / 2.0).is_equal_approx(sign * hw, MM)
+
+
+func _ray(from: Vector3, to: Vector3) -> Object:
+	var query := PhysicsRayQueryParameters3D.create(from, to)
+	var hit := _field.get_world_3d().direct_space_state.intersect_ray(query)
+	return hit.get("collider")
+
+
+func test_raycasts_hit_corners_middles_and_no_gaps() -> void:
+	# In the tree, so _ready() builds it and the physics server sees it.
+	add_child(_field)
+	await await_idle_frame()
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	var arena := _field.arena
+	var hw := arena.total_width_m() / 2.0
+	var hl := arena.total_length_m() / 2.0
+	var c := arena.corner_no_wall_moves_m
+	var y := 1.0
+	# Toward the left sideline, 1.9 m and 2.1 m from the home corner.
+	var near := _ray(Vector3(0, y, -hl + c - 0.1), Vector3(-hw - 1.0, y, -hl + c - 0.1))
+	var far := _ray(Vector3(0, y, -hl + c + 0.1), Vector3(-hw - 1.0, y, -hl + c + 0.1))
+	assert_str(String((near as Node).name)).is_equal("CornerA")
+	assert_bool(Field.allows_wall_moves(near)).is_false()
+	assert_str(String((far as Node).name)).is_equal("Middle")
+	assert_bool(Field.allows_wall_moves(far)).is_true()
+	# Straight into each corner on the diagonal: something blocks it (no gap).
+	for corner: Vector3 in [Vector3(-hw, y, -hl), Vector3(hw, y, -hl), Vector3(-hw, y, hl), Vector3(hw, y, hl)]:
+		var hit := _ray(Vector3(0, y, 0), corner * 1.05)
+		assert_object(hit).is_not_null()
+		assert_bool((hit as Node).is_in_group(Field.NO_WALL_MOVES_GROUP)).is_true()
+	# Nothing above the walls.
+	assert_object(_ray(Vector3(0, arena.wall_height_m + 0.1, 0), Vector3(-hw - 1.0, arena.wall_height_m + 0.1, 0))).is_null()
+	# The ground is at y = 0.
+	var down := PhysicsRayQueryParameters3D.create(Vector3(0, 5, 0), Vector3(0, -5, 0))
+	var ground_hit := _field.get_world_3d().direct_space_state.intersect_ray(down)
+	assert_float((ground_hit["position"] as Vector3).y).is_equal_approx(0.0, MM)
+
+
+func test_freed_collider_is_not_a_wall() -> void:
+	_build(CAPSULE_7V7)
+	var seg: Node = _field.get_node("Built/Walls/HomeEnd/Middle")
+	seg.get_parent().remove_child(seg)
+	seg.free()
+	assert_int(Field.surface_of(seg)).is_equal(Field.NOT_A_WALL)
+	assert_bool(Field.allows_wall_moves(seg)).is_false()

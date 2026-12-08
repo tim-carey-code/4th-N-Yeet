@@ -56,8 +56,10 @@ func _ready() -> void:
 ## arena data is missing or invalid.
 func build() -> bool:
 	if _built != null:
+		# Detach now so the old walls stop colliding; free at the end of the frame
+		# in case a collision from this frame still points at them.
 		remove_child(_built)
-		_built.free()
+		_built.queue_free()
 		_built = null
 	if arena == null:
 		push_error("Field: no arena data")
@@ -96,7 +98,11 @@ func painted_first_down_yards() -> PackedFloat32Array:
 
 ## The wall surface (an ArenaData.WallSurface) of a collider, read from its
 ## physics layer, or NOT_A_WALL.
-static func surface_of(collider: Object) -> int:
+static func surface_of(collider: Variant) -> int:
+	# Variant, not Object: a freed collider (say, from a collision reported this
+	# frame on a field that was just rebuilt) must not error at the call.
+	if typeof(collider) != TYPE_OBJECT or not is_instance_valid(collider):
+		return NOT_A_WALL
 	var body := collider as CollisionObject3D
 	if body == null:
 		return NOT_A_WALL
@@ -108,7 +114,7 @@ static func surface_of(collider: Object) -> int:
 
 ## True if wall run / jump / catch / throw are allowed on this collider: a wall
 ## that isn't chain-link and isn't inside a corner zone.
-static func allows_wall_moves(collider: Object) -> bool:
+static func allows_wall_moves(collider: Variant) -> bool:
 	var surface := surface_of(collider)
 	if surface == NOT_A_WALL or surface == ArenaData.WallSurface.CHAINLINK:
 		return false

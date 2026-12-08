@@ -72,8 +72,8 @@ func validate() -> PackedStringArray:
 		errors.append("apron can't be negative")
 	if wall_height_m <= 0.0:
 		errors.append("wall height must be positive")
-	if corner_no_wall_moves_m < 0.0:
-		errors.append("corner distance can't be negative")
+	if corner_no_wall_moves_m <= 0.0:
+		errors.append("corner distance must be positive")
 	if wall_surfaces.size() != Wall.size():
 		errors.append("arena needs %d wall surfaces, has %d" % [Wall.size(), wall_surfaces.size()])
 	for surface: int in wall_surfaces:
