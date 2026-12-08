@@ -1,0 +1,11 @@
+[gd_resource type="Resource" script_class="PlayerVisualTuning" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/player/player_visual_tuning.gd" id="1_vis"]
+
+[resource]
+script = ExtResource("1_vis")
+jog_speed_mps = 4.2
+sprint_speed_mps = 5.8
+min_time_scale = 0.6
+max_time_scale = 1.7
+foot_slide_tolerance = 0.2

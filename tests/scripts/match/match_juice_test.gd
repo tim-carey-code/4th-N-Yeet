@@ -115,6 +115,7 @@ func test_wall_catch_slow_mo_lean_and_banner() -> void:
 
 
 func test_wall_slow_mo_can_be_turned_off_in_the_data() -> void:
+	_juice.tuning = _juice.tuning.duplicate()  # never edit the cached shipped resource
 	_juice.tuning.wall_slow_mo_enabled = false
 	_ball.wall_caught.emit(null)
 	assert_float(Engine.time_scale).is_equal(1.0)
