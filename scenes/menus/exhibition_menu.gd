@@ -48,6 +48,8 @@ const SIDE_KEYS: Array[StringName] = [&"HUD_MENU_EXH_SIDE_HOME", &"HUD_MENU_EXH_
 @export var league: FranchiseLeague = DEFAULT_LEAGUE
 @export var franchise_tuning: FranchiseTuning = DEFAULT_FRANCHISE_TUNING
 @export var overall_weights: OverallWeights = DEFAULT_WEIGHTS
+## Random numbers for the Randomize button. Tests set a seed.
+var rng := RandomNumberGenerator.new()
 ## Seed for the generated rosters (guess: any fixed number keeps them stable).
 @export var roster_seed: int = 1
 ## The settings store. Null means the GameSettings autoload; tests pass their own.
@@ -58,6 +60,7 @@ var model: ExhibitionSetup
 var _panel: PanelContainer
 var _vbox: VBoxContainer
 var _title_label: Label
+var _randomize_btn: Button
 var _start_btn: Button
 var _back_btn: Button
 var _rows: Dictionary = {}  # key -> OptionRow
@@ -102,6 +105,17 @@ func get_row(key: StringName) -> OptionRow:
 	return _rows.get(key)
 
 
+func get_randomize_button() -> Button:
+	return _randomize_btn
+
+
+## Randomize (#351): a new random matchup (teams, kits, side) in one press. The
+## focus stays where it is; rows and the preview refresh.
+func randomize_matchup() -> void:
+	model.randomize_matchup(rng)
+	refresh()
+
+
 func get_start_button() -> Button:
 	return _start_btn
 
@@ -121,6 +135,7 @@ func get_focusables() -> Array[Control]:
 		var row: OptionRow = _rows[row_def["key"]]
 		if row.visible:
 			out.append(row)
+	out.append(_randomize_btn)
 	out.append(_start_btn)
 	out.append(_back_btn)
 	return out
@@ -165,6 +180,7 @@ func refresh() -> void:
 	if _panel == null:
 		return
 	_title_label.text = _t(&"HUD_MENU_EXH_TITLE")
+	_randomize_btn.text = _t(&"HUD_MENU_EXH_RANDOMIZE")
 	_start_btn.text = _t(&"HUD_MENU_EXH_START")
 	_back_btn.text = _t(&"HUD_MENU_EXH_BACK")
 	for row_def: Dictionary in ROWS:
@@ -190,7 +206,7 @@ func apply_sizes(screen_height: float) -> void:
 	_vbox.add_theme_constant_override(&"separation", roundi(tuning.content_gap_px * 0.4 * k))
 	var corner := roundi(tuning.panel_corner_px * k)
 	var btn_min := Vector2(tuning.button_min_size_px.x * k * 3.4, tuning.button_min_size_px.y * 0.75 * k)
-	var buttons: Array[Button] = [_start_btn, _back_btn]
+	var buttons: Array[Button] = [_randomize_btn, _start_btn, _back_btn]
 	for row: OptionRow in _rows.values():
 		buttons.append(row)
 	for btn: Button in buttons:
@@ -296,6 +312,12 @@ func _build() -> void:
 		row.stepped.connect(func(direction: int, wrap: bool) -> void: step(key, direction, wrap))
 		_vbox.add_child(row)
 		_rows[key] = row
+	_randomize_btn = Button.new()
+	_randomize_btn.name = &"Randomize"
+	_style_button(_randomize_btn)
+	UiSfx.bind(_randomize_btn)
+	_randomize_btn.pressed.connect(randomize_matchup)
+	_vbox.add_child(_randomize_btn)
 	_start_btn = Button.new()
 	_start_btn.name = &"Start"
 	_style_button(_start_btn)
