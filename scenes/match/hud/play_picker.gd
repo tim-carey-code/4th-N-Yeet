@@ -195,6 +195,7 @@ func select_coach_pick() -> Play:
 
 ## Toggles play mirroring (GDD 06).
 func toggle_flip() -> void:
+	UiSfx.play(&"audible_chime")
 	is_flipped = not is_flipped
 	if _panel != null:
 		_refresh_texts()
@@ -346,11 +347,13 @@ func _build() -> void:
 	vbox.add_child(_try_row)
 
 	_try_run_btn = _make_button(&"TryRun", tuning.button_color)
+	UiSfx.bind(_try_run_btn)
 	_try_run_btn.toggle_mode = true
 	_try_run_btn.pressed.connect(func() -> void: set_try_choice(CoachAI.TryChoice.RUN))
 	_try_row.add_child(_try_run_btn)
 
 	_try_pass_btn = _make_button(&"TryPass", tuning.button_color)
+	UiSfx.bind(_try_pass_btn)
 	_try_pass_btn.toggle_mode = true
 	_try_pass_btn.pressed.connect(func() -> void: set_try_choice(CoachAI.TryChoice.PASS))
 	_try_row.add_child(_try_pass_btn)
@@ -376,10 +379,12 @@ func _build() -> void:
 	vbox.add_child(actions)
 
 	_coach_btn = _make_button(&"CoachPick", tuning.coach_button_color)
+	UiSfx.bind(_coach_btn)
 	_coach_btn.pressed.connect(select_coach_pick)
 	actions.add_child(_coach_btn)
 
 	_flip_btn = _make_button(&"Flip", tuning.button_color)
+	UiSfx.bind_focus(_flip_btn)
 	_flip_btn.pressed.connect(toggle_flip)
 	actions.add_child(_flip_btn)
 
@@ -407,6 +412,7 @@ func _rebuild_grid() -> void:
 	for i in _shown.size():
 		var btn := _make_button(StringName("Play%d" % i), tuning.button_color)
 		var idx := i
+		UiSfx.bind(btn)
 		btn.pressed.connect(func() -> void: select_index(idx))
 		btn.focus_entered.connect(func() -> void: _focus_play(idx))
 		btn.mouse_entered.connect(func() -> void: _focus_play(idx))

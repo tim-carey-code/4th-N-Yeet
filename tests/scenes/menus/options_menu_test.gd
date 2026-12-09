@@ -167,10 +167,10 @@ func test_rules_pick_up_the_options() -> void:
 func test_back_and_cancel_close_and_focus_walks_the_visible_rows() -> void:
 	_menu.open()
 	var list := _menu.get_focusables()
-	# Two tabs, the five Gameplay rows of Timed mode, Back.
-	assert_int(list.size()).is_equal(8)
+	# Two tabs, five gameplay rows in Timed mode, UI volume, and Back.
+	assert_int(list.size()).is_equal(9)
 	var first := list[0]
-	var last := list[7]
+	var last := list.back() as Control
 	assert_object(last).is_same(_menu.get_back_button())
 	assert_object(last.get_node(last.get_focus_neighbor(SIDE_BOTTOM))).is_same(first)
 	assert_object(first.get_node(first.get_focus_neighbor(SIDE_TOP))).is_same(last)
@@ -182,7 +182,13 @@ func test_back_and_cancel_close_and_focus_walks_the_visible_rows() -> void:
 
 
 func test_controls_tab_hides_gameplay_rows_and_lists_every_action() -> void:
-	_open_controls_tab()
+	_menu.open()
+	var volume := _menu.find_child("UiVolume", true, false) as HSlider
+	assert_bool(volume.is_visible_in_tree()).is_true()
+	assert_array(_menu.get_focusables()).contains([volume])
+	_menu.get_tab_button(&"controls").pressed.emit()
+	assert_bool(volume.is_visible_in_tree()).is_false()
+	assert_bool(_menu.get_focusables().has(volume)).is_false()
 	assert_bool(_menu.get_tab_button(&"controls").text.contains("CONTROLS")).is_true()
 	assert_bool(_menu.get_row(&"quarter_minutes").is_visible_in_tree()).is_false()
 	assert_int(_menu.get_actions_list().size()).is_equal(_real_action_count())

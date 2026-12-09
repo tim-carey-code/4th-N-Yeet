@@ -21,6 +21,9 @@ const SFX_DIR := "res://assets/audio/sfx/"
 const REQUIRED := [&"whistle", &"snap", &"throw", &"catch", &"tackle", &"big_hit",
 		&"wall_hit", &"crowd_bed", &"score_sting"]
 
+const UI_CUES := [&"ui_focus", &"ui_confirm", &"ui_cancel",
+		&"audible_chime", &"play_clock_tick", &"yeet_cash_in"]
+
 
 class Recorder:
 	extends RefCounted
@@ -54,6 +57,53 @@ func test_catalog_is_valid_and_has_every_required_cue() -> void:
 func test_cues_are_on_known_buses() -> void:
 	for cue in _catalog.cues:
 		assert_bool(AudioServiceScript.BUS_SETTINGS.has(cue.bus)).is_true()
+
+
+func test_ui_cues_route_to_the_bus_controlled_by_options() -> void:
+	var bus := auto_free(EventsScript.new()) as Node
+	var settings := auto_free(GameSettingsScript.new()) as Node
+	settings.events = bus
+	settings.settings_path = SETTINGS_FILE
+	settings.load_settings()
+	var audio := auto_free(AudioServiceScript.new()) as Node
+	audio.events = bus
+	audio.settings = settings
+	add_child(audio)
+	var menu := auto_free(OptionsMenu.new()) as OptionsMenu
+	menu.settings = settings
+	add_child(menu)
+	var slider := menu.find_child("UiVolume", true, false) as HSlider
+	var ui_bus := AudioServer.get_bus_index(&"UI")
+	slider.value = 0.25
+	assert_float(AudioServer.get_bus_volume_db(ui_bus)).is_equal_approx(linear_to_db(0.25), 0.01)
+	for cue_id: StringName in UI_CUES:
+		assert_bool(audio.play_sfx(cue_id)).is_true()
+		assert_str(_catalog.find_cue(cue_id).bus).is_equal("UI")
+		var voice := audio.get_children().back() as AudioStreamPlayer
+		assert_str(voice.bus).is_equal("UI")
+	slider.value = 0.0
+	assert_float(AudioServer.get_bus_volume_db(ui_bus)).is_equal(AudioServiceScript.SILENT_DB)
+	settings.set_value(&"audio", &"ui_volume", 1.0)
+	AudioService.apply_volumes()
+	DirAccess.remove_absolute(SETTINGS_FILE)
+
+
+func test_ui_cues_can_play_while_the_match_is_paused() -> void:
+	var tree := get_tree()
+	tree.paused = true
+	UiSfx.play(&"ui_cancel")
+	var voice := AudioService.get_node_or_null(^"PausedUiVoice") as AudioStreamPlayer
+	assert_object(voice).is_not_null()
+	if voice != null:
+		assert_bool(voice.playing).is_true()
+		assert_str(voice.bus).is_equal("UI")
+		voice.stop()
+		UiSfx.play(&"unknown_ui_cue")
+		assert_bool(voice.playing).is_false()
+		UiSfx.play(&"ui_focus")
+		assert_bool(voice.playing).is_true()
+		voice.free()
+	tree.paused = false
 
 
 func test_files_fit_the_budget() -> void:
@@ -236,5 +286,51 @@ func test_match_sfx_disconnects_events_on_exit() -> void:
 	bus.match_scored.emit(0, 0, 6, 6, 0)
 	assert_array(rec.log).is_empty()
 	assert_bool(bus.match_scored.is_connected(sfx._on_scored)).is_false()
+	sfx.free()
+	bus.free()
+
+
+func test_play_clock_ticks_once_per_displayed_second_across_phase_change() -> void:
+	var parts := _sfx()
+	var sfx: MatchSfx = parts[0]
+	var bus: Node = parts[1]
+	var rec: Recorder = parts[2]
+	var clock := MatchClock.new()
+	clock.events = bus
+	clock.auto_advance = false
+	add_child(clock)
+	sfx.clock = clock
+	bus.match_phase_changed.emit(Phase.PLAY_CALL, Phase.NONE, false)
+	sfx._process(0.0)
+	assert_array(rec.log).is_equal(["loop+crowd_bed"])
+	clock.advance(clock.get_play_clock_sec() - 5.0)
+	sfx._process(0.0)
+	bus.match_phase_changed.emit(Phase.PRE_SNAP, Phase.PLAY_CALL, false)
+	sfx._process(0.0)
+	for second in range(4, 0, -1):
+		clock.advance(1.0)
+		sfx._process(0.0)
+		sfx._process(0.0)
+		assert_int(rec.log.size()).is_equal(7 - second)
+	clock.advance(1.0)
+	sfx._process(0.0)
+	bus.match_phase_changed.emit(Phase.LIVE, Phase.PRE_SNAP, false)
+	sfx._process(0.0)
+	assert_array(rec.log).is_equal(["loop+crowd_bed", "play_clock_tick", "play_clock_tick",
+		"play_clock_tick", "play_clock_tick", "play_clock_tick", "snap"])
+	sfx.free()
+	clock.free()
+	bus.free()
+
+
+func test_only_yeet_meter_activation_plays_cash_in() -> void:
+	var parts := _sfx()
+	var sfx: MatchSfx = parts[0]
+	var bus: Node = parts[1]
+	var rec: Recorder = parts[2]
+	bus.yeet_meter_changed.emit(1, 1.0, false)
+	bus.yeet_meter_activated.emit(1)
+	bus.yeet_meter_ended.emit(1)
+	assert_array(rec.log).is_equal(["yeet_cash_in"])
 	sfx.free()
 	bus.free()

@@ -182,6 +182,7 @@ func _add_button(on_pressed: Callable) -> Button:
 	btn.add_theme_stylebox_override(&"focus", focused)
 	btn.add_theme_stylebox_override(&"pressed", focused)
 	btn.add_theme_color_override(&"font_color", tuning.text_color)
+	UiSfx.bind(btn)
 	btn.pressed.connect(on_pressed)
 	_buttons.add_child(btn)
 	return btn

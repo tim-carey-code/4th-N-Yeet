@@ -1,5 +1,6 @@
 # The settings screen (issue #140, docs/gdd/12): a panel with two tabs,
-# Gameplay and Controls (issue #236). Each Gameplay row edits one GameSettings
+# Gameplay and Controls (issue #236). Gameplay includes a live UI volume slider.
+# Each Gameplay row edits one GameSettings
 # value and is built from the setting's limits in
 # data/settings/default_settings.tres, so a new setting needs a translation
 # key and a line in GAMEPLAY_ROWS, not new UI code. Changes are saved by
@@ -28,6 +29,9 @@ const InputServiceScript := preload("res://scripts/autoload/input_service.gd")
 const SECTION := &"gameplay"
 const GAMEPLAY_TAB := &"gameplay"
 const CONTROLS_TAB := &"controls"
+const AUDIO_SECTION := &"audio"
+const UI_VOLUME := &"ui_volume"
+const VOLUME_STEP := 0.05
 ## The Gameplay tab, top to bottom. `shown_if` shows a row only when
 ## another setting has that value.
 const GAMEPLAY_ROWS: Array[Dictionary] = [
@@ -67,6 +71,8 @@ var _title_label: Label
 var _tab_label: Label
 var _note_label: Label
 var _back_btn: Button
+var _ui_volume: HSlider
+var _ui_volume_label: Label
 var _rows: Dictionary = {}  # setting key -> OptionRow
 var _tab := GAMEPLAY_TAB
 ## The action waiting for a key while a binding row listens, or &"" for none.
@@ -184,6 +190,7 @@ func close() -> void:
 	if not visible:
 		return
 	_listening_action = &""
+	UiSfx.play(&"ui_cancel")
 	visible = false
 	closed.emit()
 
@@ -268,6 +275,7 @@ func get_focusables() -> Array[Control]:
 			var row: OptionRow = _rows[row_def["key"]]
 			if row.visible:
 				out.append(row)
+		out.append(_ui_volume)
 	elif _reset_btn != null:
 		for action: StringName in _actions():
 			out.append(_keybind_rows[action])
@@ -287,6 +295,10 @@ func refresh() -> void:
 	_style_tabs()
 	_gameplay_box.visible = _tab == GAMEPLAY_TAB
 	_controls_area.visible = _tab == CONTROLS_TAB
+	_ui_volume_label.text = _t(&"HUD_OPT_UI_VOLUME")
+	_ui_volume.accessibility_name = _ui_volume_label.text
+	if settings != null:
+		_ui_volume.set_value_no_signal(float(settings.get_value(AUDIO_SECTION, UI_VOLUME)))
 	for row_def: Dictionary in GAMEPLAY_ROWS:
 		var key: StringName = row_def["key"]
 		var row: OptionRow = _rows[key]
@@ -339,7 +351,9 @@ func apply_sizes(screen_height: float) -> void:
 	_title_label.add_theme_font_size_override(&"font_size", title_px)
 	_tab_label.add_theme_font_size_override(&"font_size", small_px)
 	_note_label.add_theme_font_size_override(&"font_size", small_px)
-	_vbox.add_theme_constant_override(&"separation", roundi(tuning.content_gap_px * k))
+	_ui_volume_label.add_theme_font_size_override(&"font_size", small_px)
+	_ui_volume.add_theme_font_size_override(&"font_size", small_px)
+	_vbox.add_theme_constant_override(&"separation", roundi(tuning.content_gap_px * k * 0.65))
 	var corner := roundi(tuning.panel_corner_px * k)
 	var btn_min := Vector2(tuning.button_min_size_px.x * k * 3.4, tuning.button_min_size_px.y * k)
 	var tab_min := Vector2(tuning.button_min_size_px.x * k * 1.8, tuning.button_min_size_px.y * k * 0.64)
@@ -492,6 +506,21 @@ func _build() -> void:
 		row.stepped.connect(func(direction: int, wrap: bool) -> void: step(key, direction, wrap))
 		_gameplay_box.add_child(row)
 		_rows[key] = row
+	var volume_row := HBoxContainer.new()
+	_gameplay_box.add_child(volume_row)
+	_ui_volume_label = Label.new()
+	_ui_volume_label.add_theme_color_override(&"font_color", tuning.text_color)
+	volume_row.add_child(_ui_volume_label)
+	_ui_volume = HSlider.new()
+	_ui_volume.name = &"UiVolume"
+	_ui_volume.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_ui_volume.max_value = 1.0
+	_ui_volume.step = VOLUME_STEP
+	_ui_volume.focus_mode = Control.FOCUS_ALL
+	_ui_volume.focus_entered.connect(UiSfx.play.bind(&"ui_focus"))
+	_ui_volume.value_changed.connect(_on_ui_volume_changed)
+	volume_row.add_child(_ui_volume)
+
 	_controls_area = VBoxContainer.new()
 	_controls_area.name = &"ControlsArea"
 	_vbox.add_child(_controls_area)
@@ -533,9 +562,15 @@ func _build() -> void:
 	_back_btn = Button.new()
 	_back_btn.name = &"Back"
 	_style_button(_back_btn)
+	UiSfx.bind_focus(_back_btn)
 	_back_btn.pressed.connect(close)
 	_vbox.add_child(_back_btn)
 	refresh()
+
+
+func _on_ui_volume_changed(value: float) -> void:
+	if settings != null and settings.set_value(AUDIO_SECTION, UI_VOLUME, value):
+		UiSfx.play(&"ui_confirm")
 
 
 ## The active tab lights up in the accent colour; the other stays dim.
