@@ -34,6 +34,12 @@ var _photo_btn: Button
 var _restart_btn: Button
 var _quit_btn: Button
 var _timeout_available := false
+# Live box score (#298): its own panel on the left, apart from the button menu.
+var _stats_model := EndOfGameModel.new()
+var _stats_panel: PanelContainer
+var _stats_box: VBoxContainer
+var _stats_title: Label
+var _stats_grid: GridContainer
 
 
 func _ready() -> void:
@@ -77,6 +83,25 @@ func open(timeout_available: bool) -> void:
 	apply_sizes(get_viewport_rect().size.y)
 	visible = true
 	_resume_btn.grab_focus()
+
+
+## Sets the live box score shown beside the menu (#298). Pass null stats (for
+## example in a standalone demo) to hide the panel. Call before open().
+func show_stats(stats: MatchStats, score_0: int = 0, score_1: int = 0,
+		home_name: String = "", away_name: String = "") -> void:
+	_stats_model.set_result(score_0, score_1, home_name, away_name)
+	_stats_model.set_stats(stats)
+	if _stats_panel != null:
+		_refresh_stats()
+
+
+## True when the box score panel is showing its stats.
+func is_stats_shown() -> bool:
+	return _stats_panel != null and _stats_panel.visible
+
+
+func get_stats_grid() -> GridContainer:
+	return _stats_grid
 
 
 func close() -> void:
@@ -160,10 +185,35 @@ func apply_sizes(screen_height: float) -> void:
 		box.content_margin_right = tuning.panel_padding_px.x * k
 		box.content_margin_top = tuning.panel_padding_px.y * k
 		box.content_margin_bottom = tuning.panel_padding_px.y * k
+	_apply_stats_sizes(k)
 	_panel.custom_minimum_size = Vector2.ZERO
 	_panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER, Control.PRESET_MODE_MINSIZE)
 	_panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	_panel.grow_vertical = Control.GROW_DIRECTION_BOTH
+
+
+func _apply_stats_sizes(k: float) -> void:
+	var px := maxi(tuning.min_font_px, roundi(tuning.stats_font_size * k))
+	_stats_title.add_theme_font_size_override(&"font_size", px)
+	_stats_box.add_theme_constant_override(&"separation", roundi(tuning.content_gap_px * 0.5 * k))
+	_stats_grid.add_theme_constant_override(&"h_separation", roundi(tuning.stats_gap_px.x * 0.4 * k))
+	_stats_grid.add_theme_constant_override(&"v_separation", roundi(tuning.stats_gap_px.y * k))
+	for i in _stats_grid.get_child_count():
+		var lbl := _stats_grid.get_child(i) as Label
+		lbl.add_theme_font_size_override(&"font_size", px)
+		var col := tuning.stats_column_px
+		var w := col.x if i % 3 == 0 else (col.y if i % 3 == 1 else col.z)
+		lbl.custom_minimum_size.x = w * k * (0.6 if i % 3 == 0 else 0.62)
+	var box := _stats_panel.get_theme_stylebox(&"panel") as StyleBoxFlat
+	if box != null:
+		box.set_corner_radius_all(roundi(tuning.panel_corner_px * k))
+		box.content_margin_left = tuning.panel_padding_px.x * 0.5 * k
+		box.content_margin_right = tuning.panel_padding_px.x * 0.5 * k
+		box.content_margin_top = tuning.panel_padding_px.y * 0.6 * k
+		box.content_margin_bottom = tuning.panel_padding_px.y * 0.6 * k
+	# Pinned to the left edge, vertically centred; the button panel stays centred.
+	_stats_panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER_LEFT, Control.PRESET_MODE_MINSIZE, roundi(24.0 * k))
+	_stats_panel.grow_vertical = Control.GROW_DIRECTION_BOTH
 
 
 func _on_viewport_resized() -> void:
@@ -186,6 +236,27 @@ func _build() -> void:
 	box.bg_color = tuning.panel_color
 	_panel.add_theme_stylebox_override(&"panel", box)
 	add_child(_panel)
+
+	_stats_panel = PanelContainer.new()
+	_stats_panel.name = &"StatsPanel"
+	var stats_box_style := StyleBoxFlat.new()
+	stats_box_style.bg_color = tuning.panel_color
+	_stats_panel.add_theme_stylebox_override(&"panel", stats_box_style)
+	_stats_panel.visible = false
+	add_child(_stats_panel)
+	_stats_box = VBoxContainer.new()
+	_stats_box.name = &"StatsLayout"
+	_stats_panel.add_child(_stats_box)
+	_stats_title = Label.new()
+	_stats_title.name = &"StatsTitle"
+	_stats_title.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+	_stats_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_stats_title.add_theme_color_override(&"font_color", tuning.accent_color)
+	_stats_box.add_child(_stats_title)
+	_stats_grid = GridContainer.new()
+	_stats_grid.name = &"BoxScore"
+	_stats_grid.columns = 3
+	_stats_box.add_child(_stats_grid)
 
 	_vbox = VBoxContainer.new()
 	_vbox.name = &"Layout"
@@ -230,6 +301,37 @@ func _refresh_texts() -> void:
 	_photo_btn.text = _t(&"HUD_PHOTO_MODE")
 	_restart_btn.text = _t(&"HUD_RESTART")
 	_quit_btn.text = _t(&"HUD_QUIT_TO_MENU")
+	_refresh_stats()
+
+
+## Rebuilds the box score grid: header row, then one row per stat. The whole
+## panel hides when there are no stats to show (standalone demos).
+func _refresh_stats() -> void:
+	for cell: Node in _stats_grid.get_children():
+		_stats_grid.remove_child(cell)
+		cell.free()
+	_stats_title.text = _t(&"HUD_BOX_SCORE")
+	_stats_panel.visible = _stats_model.stats != null
+	if _stats_model.stats == null:
+		return
+	_add_cell("", HORIZONTAL_ALIGNMENT_LEFT, tuning.accent_color)
+	_add_cell(_stats_model.get_home_label(), HORIZONTAL_ALIGNMENT_CENTER, tuning.accent_color)
+	_add_cell(_stats_model.get_away_label(), HORIZONTAL_ALIGNMENT_CENTER, tuning.accent_color)
+	for row: PackedStringArray in _stats_model.get_live_rows():
+		_add_cell(row[0], HORIZONTAL_ALIGNMENT_LEFT, tuning.text_color)
+		_add_cell(row[1], HORIZONTAL_ALIGNMENT_CENTER, tuning.text_color)
+		_add_cell(row[2], HORIZONTAL_ALIGNMENT_CENTER, tuning.text_color)
+	apply_sizes(get_viewport_rect().size.y)
+
+
+func _add_cell(text: String, align: HorizontalAlignment, color: Color) -> void:
+	var lbl := Label.new()
+	lbl.name = &"Cell"
+	lbl.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+	lbl.horizontal_alignment = align
+	lbl.add_theme_color_override(&"font_color", color)
+	lbl.text = text
+	_stats_grid.add_child(lbl)
 
 
 func _add_button(btn_name: StringName, sig: Signal) -> Button:

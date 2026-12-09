@@ -302,3 +302,59 @@ func test_resuming_while_in_photo_mode_restores_everything() -> void:
 	assert_bool(m.photo_mode.is_active()).is_false()
 	assert_bool(m.camera.current).is_true()
 	assert_bool(m.hud.visible).is_true()
+
+
+func _grid_texts(menu: PauseMenu) -> PackedStringArray:
+	var out := PackedStringArray()
+	for cell: Node in menu.get_stats_grid().get_children():
+		out.append((cell as Label).text)
+	return out
+
+
+func test_box_score_hides_without_stats() -> void:
+	var menu := _menu()
+	await get_tree().process_frame
+	menu.open(false)
+	assert_bool(menu.is_stats_shown()).is_false()
+	menu.show_stats(null)
+	assert_bool(menu.is_stats_shown()).is_false()
+
+
+func test_box_score_renders_live_stats() -> void:
+	var menu := _menu()
+	await get_tree().process_frame
+	var stats := MatchStats.new()
+	stats.record(0, 0, MatchStats.PASS_ATT, 4)
+	stats.record(0, 0, MatchStats.PASS_COMP, 3)
+	stats.record(0, 0, MatchStats.PASS_YD, 40)
+	stats.record(0, 1, MatchStats.RUSH_YD, 12)
+	stats.record(1, 2, MatchStats.SACK, 2)
+	stats.record(1, 2, MatchStats.BIG_HIT, 1)
+	stats.record(0, 0, MatchStats.PASS_INT, 1)
+	menu.show_stats(stats, 14, 7)
+	menu.open(false)
+	assert_bool(menu.is_stats_shown()).is_true()
+	var t := _grid_texts(menu)
+	# Header row, then POINTS, TOTAL YARDS, PASSING, RUSHING, TACKLES, SACKS, TURNOVERS, BIG HITS.
+	assert_int(t.size()).is_equal(27)
+	assert_array(Array(t.slice(0, 3))).is_equal(["", "HOME", "AWAY"])
+	assert_array(Array(t.slice(3, 6))).is_equal(["POINTS", "14", "7"])
+	assert_array(Array(t.slice(6, 9))).is_equal(["TOTAL YARDS", "52", "0"])
+	assert_array(Array(t.slice(9, 12))).is_equal(["PASSING", "3/4  40 YD", "0/0  0 YD"])
+	assert_array(Array(t.slice(12, 15))).is_equal(["RUSHING YARDS", "12", "0"])
+	assert_array(Array(t.slice(18, 21))).is_equal(["SACKS", "0", "2"])
+	assert_array(Array(t.slice(21, 24))).is_equal(["TURNOVERS", "1", "0"])
+	assert_array(Array(t.slice(24, 27))).is_equal(["BIG HITS", "0", "1"])
+	# Updating while open refreshes the numbers.
+	menu.show_stats(stats, 21, 7)
+	assert_str(_grid_texts(menu)[4]).is_equal("21")
+
+
+func test_pausing_a_match_shows_its_live_box_score() -> void:
+	var m := _match()
+	await get_tree().process_frame
+	m.start()
+	m.stats_feed.stats.record(0, 0, MatchStats.RUSH_YD, 9)
+	m.pause_game()
+	assert_bool(m.pause_menu.is_stats_shown()).is_true()
+	assert_str(_grid_texts(m.pause_menu)[7]).is_equal("9")
