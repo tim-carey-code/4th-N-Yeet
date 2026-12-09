@@ -175,6 +175,8 @@ var human_flipped := false
 var human_audibled := false
 
 var _rng := RandomNumberGenerator.new()
+## The catcher of a wall catch that `caught` is about to report (#232).
+var _wall_catcher: BallCatcher = null
 var _phase: int = Phase.NONE
 var _is_try := false
 var _phase_time := 0.0
@@ -547,6 +549,9 @@ func _build() -> void:
 		rules.apply_settings(get_node_or_null(^"/root/GameSettings"))
 	# A caught forward pass counts toward a pass try.
 	ball.caught.connect(func(_catcher: BallCatcher) -> void: rules.report_forward_pass_completed())
+	# Catch in stride (#232): the wall catch signal comes just before `caught`.
+	ball.wall_caught.connect(func(c: BallCatcher) -> void: _wall_catcher = c)
+	ball.caught.connect(_on_pass_caught)
 
 	tackle = Tackle.new()
 	tackle.name = "Tackle"
@@ -985,6 +990,21 @@ func _sync_forward_pass_rule() -> void:
 	var run_try := _is_try and rules.get_try_kind() == MatchRules.TryKind.RUN
 	ball.forward_passes_disabled = run_try \
 			or (offense_play != null and offense_play.category == Play.Category.RUN)
+
+
+## A pass was caught (#232): a clean catch on the move keeps the receiver's
+## momentum, a contested, cross-body or wall-leap catch slows him.
+func _on_pass_caught(catcher: BallCatcher) -> void:
+	var was_wall := catcher == _wall_catcher
+	_wall_catcher = null
+	var body := catcher.get_parent() as PlayerController
+	if body == null:
+		return
+	var t := body.catch_stride_tuning
+	var others := get_tree().get_nodes_in_group(BallCatcher.GROUP)
+	var contested := CatchStride.is_contested(catcher, others, t)
+	body.on_catch(CatchStride.is_in_stride(Vector3(body.velocity.x, 0.0, body.velocity.z),
+		ball.arrival_velocity(), contested, was_wall, t))
 
 
 ## Gives both active drivers the plays now called and the bodies lined up.
