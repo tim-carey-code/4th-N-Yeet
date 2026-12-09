@@ -274,6 +274,58 @@ func test_clear_with_stop_silences_at_once() -> void:
 	assert_float(_audio.get_bus_volume_db(&"Music")).is_equal_approx(0.0, 0.001)
 
 
+func test_swell_rises_holds_and_settles_on_the_crowd_bed() -> void:
+	assert_bool(_audio.start_loop(&"crowd_bed")).is_true()
+	var bed: AudioStreamPlayer = _audio._loops[&"crowd_bed"]
+	var base := bed.volume_db
+	_audio.swell_crowd(4.0, 0.5, 1.0, 1.0)
+	assert_float(_audio.get_crowd_swell_db()).is_equal_approx(0.0, 0.001)
+	_audio._process(0.25)
+	assert_float(bed.volume_db).is_equal_approx(base + 2.0, 0.001)
+	_audio._process(1.25)
+	assert_float(bed.volume_db).is_equal_approx(base + 4.0, 0.001)
+	_audio._process(0.5)
+	assert_float(bed.volume_db).is_equal_approx(base + 2.0, 0.001)
+	_audio._process(0.5)
+	assert_float(_audio.get_crowd_swell_db()).is_equal_approx(0.0, 0.001)
+	assert_float(bed.volume_db).is_equal_approx(base, 0.001)
+	_audio.stop_loop(&"crowd_bed")
+
+
+func test_a_second_swell_does_not_stack_or_dip() -> void:
+	_audio.swell_crowd(3.0, 0.0, 2.0, 1.0)
+	assert_float(_audio.get_crowd_swell_db()).is_equal_approx(3.0, 0.001)
+	_audio.swell_crowd(2.0, 0.0, 2.0, 1.0)
+	assert_float(_audio.get_crowd_swell_db()).is_equal_approx(3.0, 0.001)
+	_audio.swell_crowd(-5.0, 0.0, 2.0, 1.0)
+	assert_float(_audio.get_crowd_swell_db()).is_equal_approx(3.0, 0.001)
+
+
+func test_announcer_duck_still_applies_during_a_swell() -> void:
+	_audio.start_loop(&"crowd_bed")
+	var bed: AudioStreamPlayer = _audio._loops[&"crowd_bed"]
+	var base := bed.volume_db
+	_audio.swell_crowd(4.0, 0.0, 5.0, 1.0)
+	_audio.queue_announcer_line(_stream(), &"a")
+	# The bus ducks by crowd_duck_db (-5) and the bed keeps its swell on top.
+	assert_float(_audio.get_bus_volume_db(&"Crowd")).is_equal_approx(-5.0, 0.001)
+	assert_float(bed.volume_db).is_equal_approx(base + 4.0, 0.001)
+	_audio._on_player_finished()
+	assert_float(_audio.get_bus_volume_db(&"Crowd")).is_equal_approx(0.0, 0.001)
+	assert_float(bed.volume_db).is_equal_approx(base + 4.0, 0.001)
+	_audio.stop_loop(&"crowd_bed")
+
+
+func test_a_reaction_stinger_is_not_swelled_and_stays_on_the_crowd_bus() -> void:
+	_audio.swell_crowd(4.0, 0.0, 5.0, 1.0)
+	assert_bool(_audio.play_sfx(&"crowd_cheer")).is_true()
+	var voice := _audio.get_children().back() as AudioStreamPlayer
+	assert_str(voice.bus).is_equal("Crowd")
+	var cue: SfxCue = _audio.get_sfx_catalog().find_cue(&"crowd_cheer")
+	assert_float(voice.volume_db).is_equal_approx(cue.volume_db, 0.001)
+	voice.stop()
+
+
 func _stream() -> AudioStream:
 	var wav := AudioStreamWAV.new()
 	wav.format = AudioStreamWAV.FORMAT_8_BITS

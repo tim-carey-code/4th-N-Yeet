@@ -15,6 +15,9 @@ Cues are listed in `data/audio/sfx_catalog.tres` (`SfxCatalog`) and played by `A
 | `wall_hit` | `wall_hit.wav` | Carrier pinned against a wall | `Tackle.wall_pinned` | SFX | Generated, CC0 |
 | `score_sting` | `score_sting.wav` | Any score (TD, try, safety) | `Events.match_scored` | SFX | Generated, CC0 |
 | `crowd_bed` | `crowd_bed.wav` | Loops from the first play call to the end of the game | `match_phase_changed` PLAY_CALL (start), GAME_END (stop) | Crowd | Generated, CC0 |
+| `crowd_cheer` | `crowd_cheer.wav` | Touchdown, wall catch, first down | `match_scored` (TD), `Ball.wall_caught`, `match_downs_changed` | Crowd | Generated, CC0 |
+| `crowd_gasp` | `crowd_gasp.wav` | Interception (not against the human team), forced fumble, big hit, sack | `Ball.intercepted`, `Tackle.forced_fumble`, `Tackle.carrier_down` (BIG_HIT, not a sack), `SackDetector.sacked` | Crowd | Generated, CC0 |
+| `crowd_boo` | `crowd_boo.wav` | The human team is intercepted | `Ball.intercepted` with a defender from the other team | Crowd | Generated, CC0 |
 
 "CC0 (own work)" means the project dedicates these generated sounds to the public domain; Tim and Nick can relabel them if they prefer another licence.
 
@@ -31,6 +34,10 @@ The six UI WAVs are deterministic synthesized placeholders from `python3 tools/a
 | `play_clock_tick` | `play_clock_tick.wav` | The play clock reaches each displayed second from 5 to 1 | UI |
 | `yeet_cash_in` | `yeet_cash_in.wav` | `Events.yeet_meter_activated` fires | UI |
 
+## Crowd reactions (#249)
+
+The three `crowd_*` reaction WAVs come from `python3 tools/audio/gen_crowd_reactions.py` (deterministic filtered noise, mono 16-bit 22.05 kHz, peaks 0.34 to 0.40). `MatchCrowd` (`scripts/audio/match_crowd.gd`, added to the match next to `MatchAnnouncer`) plays them and swells the crowd bed. It only listens. Each reaction has a cooldown (`crowd_reaction_cooldown_sec`), and after any reaction `crowd_reaction_gap_sec` drops reactions of equal or lower priority (touchdown 2, wall catch / turnover / fumble / sack 1, first down and big hit 0). A touchdown or a big play also calls `AudioService.swell_crowd()`, which raises the **bed loop** by `crowd_swell_score_db` / `crowd_swell_big_play_db` (attack, hold and release in `audio_tuning.tres`). The swell is on the loop, not the bus, so the announcer duck (`crowd_duck_db`) still applies on top and stingers are not boosted. Not covered: "big gain" (no yardage signal), and boos for sacks or fumbles against the human team (the node's team is not exposed).
+
 ## Volume and ducking
 
 The Options UI volume slider drives the UI bus through `AudioService`. Master, SFX and Crowd levels use the same settings store. Since the first announcer lines exist (#167), the Music **and Crowd** buses duck under a line while it plays (`duck_db` / `crowd_duck_db` in `data/audio/audio_tuning.tres`); the duck adds on top of the sliders. SFX and UI are not ducked.
@@ -39,7 +46,7 @@ After the 2026-12-08 playtest (#227) the mix was softened: the generated WAVs pe
 
 ## Not wired yet (no event exists, no gameplay edits allowed here)
 
-Fumble, incomplete pass, juke/spin/dive, wall run/jump, fence bounce, stiff arm or hurdle (#119), turbo, crowd swell and reaction stingers. The Ball and PlayerController already have local signals for several of these; adding them is a small follow-up in `MatchSfx`.
+Fumble, incomplete pass, juke/spin/dive, wall run/jump, fence bounce, stiff arm or hurdle (#119), turbo. The Ball and PlayerController already have local signals for several of these; adding them is a small follow-up in `MatchSfx`.
 
 ## Guesses for the Audio Designer / Game Designer
 
