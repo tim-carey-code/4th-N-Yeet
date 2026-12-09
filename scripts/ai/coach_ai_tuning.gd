@@ -18,6 +18,13 @@ extends Resource
 @export var tendency_window: int = 0
 ## Weight multiplier (0..1) for secondary counter matchups in counter_score().
 @export var secondary_counter_scale: float = 0.0
+## Adaptive memory weight (#341): scales CoachMemory's efficiency/spam/fatigue
+## adjustment in score_play(). 0 turns adaptive memory off.
+@export var memory_weight: float = 0.0
+## Multiplier for countering opponent play-name spam (#341).
+@export var spam_counter_scale: float = 0.8
+## Penalty scale for repeating the coach's own exact play (#341).
+@export var repeat_penalty_scale: float = 0.5
 
 @export_group("Situation thresholds")
 ## Yards to go at or below this counts as short yardage.
@@ -87,6 +94,8 @@ func validate() -> PackedStringArray:
 		errors.append("tendency_window cannot be negative")
 	if secondary_counter_scale < 0.0 or secondary_counter_scale > 1.0:
 		errors.append("secondary_counter_scale must be between 0 and 1")
+	if memory_weight < 0.0 or spam_counter_scale < 0.0 or repeat_penalty_scale < 0.0:
+		errors.append("adaptive memory weights cannot be negative")
 	if short_yardage_yd <= 0.0 or long_yardage_yd <= short_yardage_yd:
 		errors.append("long_yardage_yd must be greater than positive short_yardage_yd")
 	if red_zone_yd <= 0.0 or backed_up_yd <= 0.0:
