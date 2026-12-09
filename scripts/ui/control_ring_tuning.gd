@@ -17,6 +17,16 @@ extends Resource
 @export var colors: PackedColorArray = PackedColorArray([
 	Color(1, 1, 1), Color(0.941, 0.894, 0.259), Color(0.337, 0.706, 0.914), Color(0.8, 0.475, 0.655)])
 
+@export_group("Turbo arc")
+@export var turbo_gap_m := 0.05
+@export var turbo_thickness_m := 0.11
+@export_range(0.0, 1.0) var turbo_low_threshold := 0.15
+@export var turbo_color := Color(0.18, 0.84, 0.86)
+@export var turbo_active_color := Color(0.75, 1.0, 1.0)
+@export var turbo_low_color := Color(1.0, 0.7, 0.22)
+@export var turbo_track_color := Color(0.055, 0.14, 0.16)
+@export var turbo_low_track_color := Color(0.36, 0.21, 0.075)
+
 
 func color_for_slot(slot: int) -> Color:
 	if colors.is_empty():
@@ -36,4 +46,8 @@ func validate() -> PackedStringArray:
 		errors.append("segments must be at least 8")
 	if colors.is_empty():
 		errors.append("colors needs at least one color")
+	if turbo_gap_m < 0.0 or turbo_thickness_m <= 0.0:
+		errors.append("turbo gap must be nonnegative and thickness must be positive")
+	if turbo_low_threshold < 0.0 or turbo_low_threshold > 1.0:
+		errors.append("turbo_low_threshold must be between 0 and 1")
 	return errors
