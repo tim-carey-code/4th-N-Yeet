@@ -75,6 +75,8 @@ var _tab_buttons: Dictionary = {}  # tab -> Button
 var _tabs_box: HBoxContainer
 var _gameplay_box: VBoxContainer
 var _controls_area: VBoxContainer
+var _scroll: ScrollContainer
+var _bind_box: HBoxContainer
 var _bind_columns: Array[VBoxContainer] = []
 var _keybind_rows: Dictionary = {}  # action -> KeybindRow
 var _reset_btn: Button
@@ -366,6 +368,16 @@ func apply_sizes(screen_height: float) -> void:
 		_reset_btn.custom_minimum_size = reset_min
 		_reset_btn.add_theme_font_size_override(&"font_size", btn_px)
 		_round_corners(_reset_btn, corner)
+	if _scroll != null:
+		# The binding columns scroll when they are taller than what is left of
+		# the screen around them (title, tab labels, tab buttons, note, reset,
+		# Back, gaps and padding).
+		var sep := roundi(tuning.content_gap_px * k)
+		var pad_y := tuning.panel_padding_px.y * k
+		var chrome := title_px * 1.4 + small_px * 1.4 + tab_min.y + small_px * 1.4 \
+				+ reset_min.y + btn_min.y + sep * 5.0 + pad_y * 2.0
+		var avail := maxf(screen_height - chrome - sep, bind_px * 6.0)
+		_scroll.custom_minimum_size.y = minf(avail, _bind_box.get_combined_minimum_size().y)
 	var box := _panel.get_theme_stylebox(&"panel") as StyleBoxFlat
 	if box != null:
 		box.set_corner_radius_all(corner)
@@ -484,17 +496,24 @@ func _build() -> void:
 	_controls_area.name = &"ControlsArea"
 	_vbox.add_child(_controls_area)
 	if _input_service() != null:
-		var columns := HBoxContainer.new()
-		columns.name = &"BindColumns"
-		columns.alignment = BoxContainer.ALIGNMENT_CENTER
-		_controls_area.add_child(columns)
+		# The action list is longer than one screen (30 actions), so the two
+		# columns scroll. Follow focus keeps the walked row visible on a pad.
+		_scroll = ScrollContainer.new()
+		_scroll.name = &"BindScroll"
+		_scroll.follow_focus = true
+		_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+		_controls_area.add_child(_scroll)
+		_bind_box = HBoxContainer.new()
+		_bind_box.name = &"BindColumns"
+		_bind_box.alignment = BoxContainer.ALIGNMENT_CENTER
+		_scroll.add_child(_bind_box)
 		var actions := _actions()
 		var half := ceili(actions.size() / 2.0)
 		for column: int in 2:
 			var list := VBoxContainer.new()
 			list.name = &"BindColumn%d" % (column + 1)
 			list.alignment = BoxContainer.ALIGNMENT_CENTER
-			columns.add_child(list)
+			_bind_box.add_child(list)
 			_bind_columns.append(list)
 		for i in actions.size():
 			var action: StringName = actions[i]

@@ -129,7 +129,7 @@ HUD_PHOTO_HINT_FILTER,Y / F: filter
 HUD_PHOTO_HINT_HUD,X / H: hide HUD
 HUD_PHOTO_HINT_BACK,B / Esc: back
 HUD_OPT_TAB_CONTROLS,CONTROLS
-HUD_CTRL_HINT,Pick a binding, then press a key or button. Esc cancels.
+HUD_CTRL_HINT,"Pick a binding, then press a key or button. Esc cancels."
 HUD_CTRL_LISTENING,Press a key or button...
 HUD_CTRL_RESET,RESET DEFAULTS
 HUD_CTRL_CONFLICT_FMT,Also used by: {actions}
@@ -154,6 +154,13 @@ HUD_CTRL_JUMP,Jump
 HUD_CTRL_SPIN,Spin
 HUD_CTRL_TACKLE,Tackle
 HUD_CTRL_DIVE_TACKLE,Dive tackle
+HUD_CTRL_DIVE,Dive
+HUD_CTRL_STIFF_ARM,Stiff arm
+HUD_CTRL_JUKE_LEFT,Juke left
+HUD_CTRL_JUKE_RIGHT,Juke right
+HUD_CTRL_LATERAL,Lateral
+HUD_CTRL_STYLE,Style modifier
+HUD_CTRL_SWITCH_DEFENDER,Switch defender
 HUD_CTRL_SWAT,Swat
 HUD_CTRL_STRIP,Strip
 HUD_CTRL_AUDIBLE,Audible

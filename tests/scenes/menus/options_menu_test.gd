@@ -21,15 +21,15 @@ func before_test() -> void:
 	TranslationServer.set_locale("en")
 	DirAccess.remove_absolute(SETTINGS_FILE)
 	DirAccess.remove_absolute(INPUT_DEFAULTS_FILE)
+	# The real action list from data/input/default_bindings.tres, renamed t_*,
+	# so the tests see the real scale (30 actions) without touching the real
+	# InputMap actions or the player's saved settings.
+	var real := (load("res://data/input/default_bindings.tres") as InputDefaults).actions
+	var renamed: Dictionary[StringName, Dictionary] = {}
+	for action: StringName in real:
+		renamed[StringName("t_" + String(action))] = (real[action] as Dictionary).duplicate()
 	var actions := InputDefaults.new()
-	# t_snap and t_jump share Space on purpose, like jump and snap do.
-	actions.actions = {
-		&"t_move_left": {"keyboard": PackedStringArray(["key:A"]), "controller": PackedStringArray(["joy_axis:left_x-"]), "deadzone": 0.2},
-		&"t_turbo": {"keyboard": PackedStringArray(["key:Shift"]), "controller": PackedStringArray(["joy_axis:trigger_right+"])},
-		&"t_pass": {"keyboard": PackedStringArray(["key:1"]), "controller": PackedStringArray(["joy_button:a"])},
-		&"t_snap": {"keyboard": PackedStringArray(["key:Space"]), "controller": PackedStringArray(["joy_button:a"])},
-		&"t_jump": {"keyboard": PackedStringArray(["key:Space"]), "controller": PackedStringArray(["joy_button:a"])},
-	}
+	actions.actions = renamed
 	ResourceSaver.save(actions, INPUT_DEFAULTS_FILE)
 	_bus = EventsScript.new()
 	_settings = GameSettingsScript.new()
@@ -177,17 +177,28 @@ func test_back_and_cancel_close_and_focus_walks_the_visible_rows() -> void:
 	assert_int(closes[0]).is_equal(1)
 
 
+func _real_action_count() -> int:
+	return (load("res://data/input/default_bindings.tres") as InputDefaults).actions.size()
+
+
 func test_controls_tab_hides_gameplay_rows_and_lists_every_action() -> void:
 	_open_controls_tab()
 	assert_bool(_menu.get_tab_button(&"controls").text.contains("CONTROLS")).is_true()
 	assert_bool(_menu.get_row(&"quarter_minutes").is_visible_in_tree()).is_false()
-	assert_int(_menu.get_actions_list().size()).is_equal(5)
-	var row := _menu.get_keybind_row(&"t_move_left")
-	assert_object(row).is_not_null()
-	# No translation for the test actions, so the name is the action in words;
-	# the bindings show as "key | pad" (xbox prompts: LS for the left stick).
-	assert_str(row.text).contains("T Move Left").contains("A").contains("LS Left")
+	assert_int(_menu.get_actions_list().size()).is_equal(_real_action_count())
+	for action: StringName in _menu.get_actions_list():
+		assert_object(_menu.get_keybind_row(action)).is_not_null()
+	# No translation for the renamed test actions, so the name is the action in
+	# words; the bindings show as "key | pad" (xbox prompts: LS for the left stick).
+	assert_str(_menu.get_keybind_row(&"t_move_left").text).contains("T Move Left").contains("A").contains("LS Left")
 	assert_str(_menu.get_keybind_row(&"t_turbo").text).contains("T Turbo").contains("RT")
+
+
+func test_every_action_in_the_default_bindings_has_a_translation() -> void:
+	var real := (load("res://data/input/default_bindings.tres") as InputDefaults).actions
+	for action: StringName in real:
+		var key := StringName("HUD_CTRL_%s" % String(action).to_upper())
+		assert_str(String(TranslationServer.translate(key))).is_not_equal(String(key))
 
 
 func test_clicking_a_binding_enters_listening_and_shows_the_prompt() -> void:
@@ -222,13 +233,13 @@ func test_pressing_a_key_rebinds_updates_the_input_map_and_persists() -> void:
 
 func test_a_gamepad_button_binds_to_the_controller_kind() -> void:
 	_open_controls_tab()
-	_menu.get_keybind_row(&"t_pass").pressed.emit()
+	_menu.get_keybind_row(&"t_pass_1").pressed.emit()
 	var press := InputEventJoypadButton.new()
 	press.button_index = JOY_BUTTON_Y
 	press.pressed = true
 	_menu.handle_listen_event(press)
-	assert_str(_binding(&"t_pass", &"controller")).is_equal("joy_button:y")
-	assert_str(_menu.get_keybind_row(&"t_pass").text).contains("1  |  Y")
+	assert_str(_binding(&"t_pass_1", &"controller")).is_equal("joy_button:y")
+	assert_str(_menu.get_keybind_row(&"t_pass_1").text).contains("1  |  Y")
 
 
 func test_escape_cancels_without_changing_the_binding() -> void:
@@ -275,15 +286,28 @@ func test_closing_while_listening_stops_listening() -> void:
 func test_controls_tab_focus_walks_rows_reset_and_back() -> void:
 	_open_controls_tab()
 	var list := _menu.get_focusables()
-	# Two tabs, five binding rows, Reset, Back.
-	assert_int(list.size()).is_equal(9)
-	assert_object(list[7]).is_same(_menu.get_reset_button())
-	var last := list[8]
+	# Two tabs, one row per real action, Reset, Back.
+	assert_int(list.size()).is_equal(2 + _real_action_count() + 2)
+	assert_object(list[list.size() - 2]).is_same(_menu.get_reset_button())
+	var last := list[list.size() - 1]
 	assert_object(last).is_same(_menu.get_back_button())
 	assert_object(last.get_node(last.get_focus_neighbor(SIDE_BOTTOM))).is_same(list[0])
 	# Down from the last row reaches Reset, not Back.
-	var row := list[6]
+	var row := list[list.size() - 3]
 	assert_object(row.get_node(row.get_focus_neighbor(SIDE_BOTTOM))).is_same(_menu.get_reset_button())
+
+
+func test_the_binding_columns_scroll_when_taller_than_the_screen() -> void:
+	_open_controls_tab()
+	_menu.apply_sizes(720.0)
+	var scroll: ScrollContainer = _menu.get_panel().get_node("Layout/ControlsArea/BindScroll")
+	var columns := scroll.get_child(0) as Control
+	var content: float = columns.get_combined_minimum_size().y
+	# 30 actions do not fit one screen, so the view is smaller than the list.
+	assert_float(scroll.custom_minimum_size.y).is_less(content)
+	# The panel still fits the screen with the scroll in place.
+	var size := _menu.get_panel().get_combined_minimum_size()
+	assert_float(size.y).is_less(720.0)
 
 
 func test_fits_1280x800_and_text_is_at_least_9_px() -> void:
