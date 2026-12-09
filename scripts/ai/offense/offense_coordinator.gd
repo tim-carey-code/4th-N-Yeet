@@ -58,6 +58,8 @@ var mesh_point_yd: Vector2 = Vector2.ZERO
 var human_qb := false
 ## Set before setup(): a run try, so the QB never throws (it scrambles instead).
 var passes_disabled := false
+## Set before setup(): a try or the last down, so the QB never throws it away (#234).
+var must_complete := false
 ## The football (HarnessBall unless set_port() gave another).
 var port: BallPort = null
 ## Read-only copies of the port's state, refreshed every step (for the brains,
@@ -309,6 +311,7 @@ func _build_context(defender_positions: Array[Vector2]) -> OffenseContext:
 	ctx.defender_positions = defender_positions
 	ctx.rng = rng
 	ctx.passes_disabled = passes_disabled
+	ctx.must_complete = must_complete
 	ctx.offense_positions.clear()
 	ctx.offense_velocities.clear()
 	for role: StringName in brains:

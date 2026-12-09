@@ -15,6 +15,13 @@ extends Resource
 @export var qb_pressure_radius_yd: float = 0.0
 ## Forward cone clearance (yards) needed for the QB to see an open scramble lane.
 @export var qb_scramble_lane_clear_yd: float = 0.0
+## Under pressure with no lane, the QB throws to a receiver with at least this
+## much room (yards) around him: a checkdown or contested throw (#234). Lower
+## than qb_open_separation_yd.
+@export var qb_checkdown_separation_yd: float = 0.0
+## A boxed-in QB holds off throwing the ball away until this many seconds after
+## the snap, so the routes can develop (#234).
+@export var qb_min_pocket_time_s: float = 0.0
 ## Minimum awareness rating (0 to 100) for a boxed-in QB to throw the ball away.
 @export var qb_throw_away_awareness_min: float = 0.0
 ## Throws to receivers at least this far away (yards) are lobs; nearer ones
@@ -102,6 +109,10 @@ func validate() -> PackedStringArray:
 		errors.append("QB open separation must be positive")
 	if qb_pressure_radius_yd <= 0.0 or qb_scramble_lane_clear_yd <= 0.0:
 		errors.append("QB pressure and scramble lane radii must be positive")
+	if qb_checkdown_separation_yd < 0.0 or qb_checkdown_separation_yd > qb_open_separation_yd:
+		errors.append("QB checkdown separation must be between 0 and the open separation")
+	if qb_min_pocket_time_s < 0.0:
+		errors.append("QB minimum pocket time cannot be negative")
 	if qb_throw_away_awareness_min < 0.0 or qb_throw_away_awareness_min > 100.0:
 		errors.append("QB throw-away awareness must be between 0 and 100")
 	if qb_lob_min_distance_yd < 0.0:
