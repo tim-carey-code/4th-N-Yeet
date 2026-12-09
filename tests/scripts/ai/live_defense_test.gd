@@ -92,6 +92,12 @@ func _player(team: int, at_yd: Vector2, human := false) -> PlayerController:
 	p.add_child(c)
 	add_child(p)
 	p.set_physics_process(false)
+	# Nothing here relies on physics collisions: every body is stepped by hand,
+	# and move_and_slide's depenetration against teammates only sees transforms
+	# synced on real physics ticks, so the runs are repeatable with collisions
+	# off whatever suite ran before this one.
+	p.collision_layer = 0
+	p.collision_mask = 0
 	p.global_position = LiveBallPort.yd_to_world(at_yd, _arena)
 	_nodes.append(p)
 	return p

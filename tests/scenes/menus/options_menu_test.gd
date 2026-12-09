@@ -83,6 +83,10 @@ func _note_text() -> String:
 	return _menu.get_panel().get_node("Layout/Note").text
 
 
+func _real_action_count() -> int:
+	return (load("res://data/input/default_bindings.tres") as InputDefaults).actions.size()
+
+
 func test_hidden_until_opened_then_first_focusable_has_focus() -> void:
 	assert_bool(_menu.is_open()).is_false()
 	_menu.open()
@@ -175,10 +179,6 @@ func test_back_and_cancel_close_and_focus_walks_the_visible_rows() -> void:
 	_menu.get_back_button().pressed.emit()
 	assert_bool(_menu.is_open()).is_false()
 	assert_int(closes[0]).is_equal(1)
-
-
-func _real_action_count() -> int:
-	return (load("res://data/input/default_bindings.tres") as InputDefaults).actions.size()
 
 
 func test_controls_tab_hides_gameplay_rows_and_lists_every_action() -> void:
