@@ -147,6 +147,8 @@ var coaches: Array[CoachAI] = []
 var team_ai: Array[DifficultyRamp.Tunings] = []
 ## Each team's bodies, in formation slot order.
 var rosters: Array = []
+## The sound effects listener, when the match has a HUD (#131).
+var _match_sfx: MatchSfx = null
 ## Who the bodies are, by team (issue #179). Set before the scene is added.
 ## Starters, in slot order, give each body its ratings. Empty: bodies keep
 ## their default ratings, so the difficulty rating bonus and the comeback
@@ -595,6 +597,8 @@ func _build() -> void:
 		add_child(sfx)
 		sfx.bind_ball(ball)
 		sfx.bind_tackle(tackle)
+		sfx.bind_blocking(blocking)
+		_match_sfx = sfx
 		var announcer := MatchAnnouncer.new()
 		announcer.name = "MatchAnnouncer"
 		announcer.events = events
@@ -641,6 +645,11 @@ func _build() -> void:
 
 	yeet_meter.bind_rosters(rosters)
 	blocking.bind(ball, rosters, offense_drivers)
+	if _match_sfx != null:
+		# The players exist only now: their moves get sounds too (#247).
+		for roster: Array in rosters:
+			for body: PlayerController in roster:
+				_match_sfx.bind_player(body)
 	stats_feed = MatchStatsFeed.new()
 	stats_feed.name = "StatsFeed"
 	stats_feed.events = events
