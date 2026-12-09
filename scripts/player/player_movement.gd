@@ -13,6 +13,10 @@ var turbo := 1.0
 ## Multiplies top speed (and turbo speed): 1.0 normally, 1.1 during a Yeet
 ## Meter cash-in (issue #164).
 var speed_scale := 1.0
+## Caps speed while a block holds this player up (issue #231): 1.0 normally;
+## Blocking sets it below 1 for a held defender and his blocker. Unlike
+## speed_scale it bites at once, so a defender stops on contact.
+var hold_scale := 1.0
 
 var _turbo_active := false
 
@@ -48,6 +52,11 @@ func step(direction: Vector3, turbo_held: bool, delta: float) -> Vector3:
 		else:
 			along = maxf(along - decel, target_speed)
 		velocity = dir * along + sideways
+	if hold_scale < 1.0:
+		var cap := tuning.top_speed_mps * speed_scale * hold_scale
+		if _turbo_active:
+			cap *= tuning.turbo_multiplier
+		velocity = velocity.limit_length(cap)
 	_update_turbo(delta)
 	return velocity
 

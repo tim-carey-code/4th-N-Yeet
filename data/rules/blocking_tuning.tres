@@ -1,0 +1,21 @@
+[gd_resource type="Resource" script_class="BlockingTuning" load_steps=2 format=3]
+
+[ext_resource type="Script" uid="uid://dcl5vsj5yutek" path="res://scripts/player/blocking_tuning.gd" id="1_block"]
+
+[resource]
+script = ExtResource("1_block")
+engage_range_m = 1.1
+engage_front_cos = 0.0
+release_range_m = 1.8
+base_hold_s = 1.2
+hold_s_per_rating_point = 0.03
+min_hold_s = 0.4
+max_hold_s = 2.5
+blocker_blocking_share = 0.7
+defender_rush_share = 0.7
+default_rating = 60.0
+held_speed_scale = 0.2
+blocker_speed_scale = 0.5
+shed_cooldown_s = 1.0
+blocker_recover_s = 0.4
+engaged_tackle_reach_m = 0.8

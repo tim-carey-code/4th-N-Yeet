@@ -192,3 +192,22 @@ func test_exit_tree_cleans_up() -> void:
 	remove_child(m)
 	m.free()
 	_match = null
+
+
+func test_running_blocks_are_drawn() -> void:
+	var m: Match = await _make()
+	var viz := m.debug_visualizer
+	viz.set_enabled(true)
+	viz.rebuild()
+	assert_int(viz.stats()["block_links"]).is_equal(0)
+	_bus.match_phase_changed.emit(MatchStateMachine.Phase.LIVE, MatchStateMachine.Phase.PRE_SNAP, false)
+	var blocker := _body(m, HOME)
+	var defender := _body(m, AWAY)
+	blocker.global_position = Vector3(0, 0, 0)
+	defender.global_position = Vector3(0, 0, 0.7)
+	var blockers: Array[PlayerController] = [blocker]
+	var defenders: Array[PlayerController] = [defender]
+	m.blocking.step(1.0 / 60.0, blockers, defenders, Vector3(0, 0, -20))
+	assert_bool(m.blocking.is_held(defender)).is_true()
+	viz.rebuild()
+	assert_int(viz.stats()["block_links"]).is_equal(1)
