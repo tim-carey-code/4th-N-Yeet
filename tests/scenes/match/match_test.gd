@@ -268,7 +268,9 @@ func test_a_big_hit_is_spotted_where_the_carrier_was_hit_not_where_he_landed() -
 	_match.ball.give_to(carrier)
 	var dir := Match.attack_dir_of(_match.offense_team)
 	tackler.global_position = carrier.global_position - Vector3(0, 0, 1.0 * dir)
-	var t := _match.tackle.tuning
+	# A copy: the default tuning is a shared resource every other suite loads.
+	var t := _match.tackle.tuning.duplicate() as TackleTuning
+	_match.tackle.tuning = t
 	t.broken_tackle_base = 0.0
 	t.stumble_base = 0.0
 	t.wrap_base = 0.0
