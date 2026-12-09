@@ -96,6 +96,54 @@ func test_main_menu_has_a_franchise_entry() -> void:
 	assert_int(opened[0]).is_equal(1)
 
 
+func test_main_menu_hides_continue_when_there_is_no_valid_franchise() -> void:
+	assert_int(_service.save_slot(0, {"other_mode": true})).is_equal(OK)
+	var menu := auto_free(MAIN_MENU_SCENE.instantiate()) as MainMenu
+	menu.save_service = _service
+	add_child(menu)
+	assert_bool(menu.get_continue_franchise_button().visible).is_false()
+
+
+func test_main_menu_continue_opens_the_latest_valid_franchise_in_its_hub() -> void:
+	var session := FranchiseSession.new(_service)
+	assert_bool(session.new_run(0, "bandits", &"pro", 1)).is_true()
+	assert_bool(session.new_run(1, "wreckers", &"pro", 2)).is_true()
+	session.state.season = 2
+	assert_int(session.save()).is_equal(OK)
+	assert_int(_service.save_slot(2, {"other_mode": true})).is_equal(OK)
+	_set_saved_at(0, 100)
+	_set_saved_at(1, 200)
+	_set_saved_at(2, 300)
+	var menu := auto_free(MAIN_MENU_SCENE.instantiate()) as MainMenu
+	menu.save_service = _service
+	menu.franchise_handler = func() -> void:
+		_menu = MENU_SCENE.instantiate() as FranchiseMenu
+		_menu.save_service = _service
+		add_child(_menu)
+	var viewport := auto_free(SubViewport.new()) as SubViewport
+	viewport.size = Vector2i(1280, 800)
+	add_child(viewport)
+	viewport.add_child(menu)
+	await get_tree().process_frame
+	var resume := menu.get_continue_franchise_button()
+	assert_bool(resume.visible).is_true()
+	assert_str(resume.text).contains("CONTINUE FRANCHISE").contains("Wreckers").contains("Season 2").contains("0-0-0")
+	assert_bool(Rect2(Vector2.ZERO, Vector2(viewport.size)).encloses(resume.get_global_rect())).is_true()
+	assert_int(resume.get_theme_font_size(&"font_size")).is_greater_equal(9)
+	resume.pressed.emit()
+	assert_int(_menu.view).is_equal(FranchiseMenu.View.HUB)
+	assert_int(_menu.session.slot).is_equal(1)
+	assert_int(_menu.session.state.season).is_equal(2)
+
+
+func _set_saved_at(slot: int, stamp: int) -> void:
+	var path := SAVE_DIR.path_join("slot_%d.json" % slot)
+	var envelope: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(path))
+	envelope["saved_at"] = stamp
+	var file := FileAccess.open(path, FileAccess.WRITE)
+	file.store_string(JSON.stringify(envelope))
+
+
 func test_slot_picker_lists_three_empty_slots_and_focuses_a_button() -> void:
 	await _open()
 	assert_int(_menu.view).is_equal(FranchiseMenu.View.SLOTS)
@@ -411,6 +459,59 @@ func test_text_stays_readable_at_deck_and_720p() -> void:
 		_menu.show_tab(FranchiseMenu.Tab.SCHEDULE)
 		assert_int(_menu.theme.default_font_size).is_greater_equal(_menu.tuning.min_font_px)
 		assert_int(_menu.theme.default_font_size).is_greater_equal(9)
+
+
+func test_depth_chart_fits_at_both_sizes_and_swaps_with_directional_focus() -> void:
+	await _open()
+	_start_run()
+	_finish_draft()
+	_menu.show_tab(FranchiseMenu.Tab.ROSTER)
+	_press("OpenDepthChart")
+	assert_int(_menu.tab).is_equal(FranchiseMenu.Tab.DEPTH)
+	for size in [Vector2i(1280, 800), Vector2i(1280, 720)]:
+		get_tree().root.size = size
+		await get_tree().process_frame
+		var chart := _menu.get_content()
+		var viewport_rect := _menu.get_viewport_rect()
+		assert_bool(viewport_rect.encloses(_menu.get_tabs().get_global_rect())).is_true()
+		var row := chart.get_node("DepthSlot0") as Button
+		var font := row.get_theme_font(&"font")
+		var font_size := row.get_theme_font_size(&"font_size")
+		assert_int(font_size).is_greater_equal(9)
+		assert_float(font.get_string_size(row.text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x) \
+			.is_less(row.size.x - 20.0)
+		assert_bool(viewport_rect.encloses(row.get_global_rect())).is_true()
+		assert_str(_texts()).contains("OVR")
+		assert_str(_texts()).contains("Bench")
+
+	var side := get_viewport().gui_get_focus_owner()
+	assert_str(String(side.name)).is_equal("DepthOffense")
+	_gui_action(&"ui_right")
+	assert_str(String(get_viewport().gui_get_focus_owner().name)).is_equal("DepthDefense")
+	_gui_action(&"ui_accept")
+	_gui_action(&"ui_down")
+	assert_str(String(get_viewport().gui_get_focus_owner().name)).is_equal("DepthSlot0")
+	var roster := _menu.session.depth_roster()
+	var formation := _menu.session.depth_formation(Formation.Side.DEFENSE)
+	var before := roster.depth_order(formation)
+	_gui_action(&"ui_accept")
+	assert_str(_texts()).contains("Selected:")
+	_gui_action(&"ui_down")
+	_gui_action(&"ui_accept")
+	var after := _menu.session.depth_roster().depth_order(formation)
+	assert_int(after[0]).is_equal(before[1])
+	assert_int(after[1]).is_equal(before[0])
+	assert_str(String(get_viewport().gui_get_focus_owner().name)).is_equal("DepthSlot1")
+
+
+func _gui_action(action: StringName) -> void:
+	var event := InputEventAction.new()
+	event.action = action
+	event.pressed = true
+	get_viewport().push_input(event)
+	event = InputEventAction.new()
+	event.action = action
+	get_viewport().push_input(event)
 
 
 func test_playoffs_tab_draws_the_bracket_and_trophy_room_lists_seasons() -> void:

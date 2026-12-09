@@ -21,10 +21,11 @@ class_name FranchiseMenu
 extends Control
 
 enum View { SLOTS, NEW_RUN, HUB }
-enum Tab { SCHEDULE, STANDINGS, PLAYOFFS, DRAFT, ROSTER, FREE_AGENTS, TROPHY }
+enum Tab { SCHEDULE, STANDINGS, PLAYOFFS, DRAFT, ROSTER, FREE_AGENTS, TROPHY, DEPTH }
 enum DraftSort { OVERALL, AGE, ARCHETYPE, NAME }
 
 const DEFAULT_TUNING := preload("res://data/ui/end_of_game_tuning.tres")
+const OVERALL_WEIGHTS := preload("res://data/players/overall_weights.tres")
 const MATCH_SCENE := preload("res://scenes/match/match.tscn")
 const MAIN_MENU_PATH := "res://scenes/menus/main_menu.tscn"
 const FRANCHISE_PATH := "res://scenes/menus/franchise_menu.tscn"
@@ -51,6 +52,8 @@ var tab: Tab = Tab.SCHEDULE
 var selected_player := 0
 var _draft_sort := DraftSort.OVERALL
 var _draft_sort_ascending := false
+var _depth_side := Formation.Side.OFFENSE
+var _depth_selection := -1
 
 var _new_slot := 0
 var _new_team := 0
@@ -169,9 +172,17 @@ func start_new_run() -> bool:
 
 
 func show_tab(p_tab: Tab) -> void:
+	var from_depth := tab == Tab.DEPTH
 	tab = p_tab
 	_pending_action = ""
+	_depth_selection = -1
+	if from_depth:
+		_message = ""
 	refresh()
+	if tab == Tab.DEPTH:
+		_restore_focus(&"DepthOffense" if _depth_side == Formation.Side.OFFENSE else &"DepthDefense")
+	elif from_depth and tab == Tab.ROSTER:
+		_restore_focus(&"OpenDepthChart")
 
 
 ## Launches the match scene for the user's game. Returns the Match (null if
@@ -381,7 +392,7 @@ func _build_hub() -> void:
 		"next": s.tuning.xp_for_level(p.level), "points": p.unspent_points, "scout": p.scout_points})
 	for t in [[Tab.SCHEDULE, &"FR_TAB_SCHEDULE"], [Tab.STANDINGS, &"FR_TAB_STANDINGS"],
 			[Tab.PLAYOFFS, &"FR_TAB_PLAYOFFS"], [Tab.DRAFT, &"FR_TAB_DRAFT"], [Tab.ROSTER, &"FR_TAB_ROSTER"],
-			[Tab.FREE_AGENTS, &"FR_TAB_FREE_AGENTS"], [Tab.TROPHY, &"FR_TAB_TROPHY"]]:
+			[Tab.DEPTH, &"FR_DEPTH_TITLE"], [Tab.FREE_AGENTS, &"FR_TAB_FREE_AGENTS"], [Tab.TROPHY, &"FR_TAB_TROPHY"]]:
 		var btn := _button(_tabs, "Tab%d" % t[0], _t(t[1]), show_tab.bind(t[0]))
 		if t[0] == tab:
 			btn.add_theme_color_override(&"font_color", tuning.accent_color)
@@ -396,6 +407,13 @@ func _build_hub() -> void:
 			_build_draft()
 		Tab.ROSTER:
 			_build_roster()
+		Tab.DEPTH:
+			_title.text = _t(&"FR_DEPTH_TITLE")
+			var last := _build_depth_chart()
+			var back := _button(_actions, "Back", _t(&"FR_BACK"), show_tab.bind(Tab.ROSTER))
+			last.focus_neighbor_bottom = last.get_path_to(back)
+			back.focus_neighbor_top = back.get_path_to(last)
+			return
 		Tab.FREE_AGENTS:
 			_build_free_agents()
 		Tab.TROPHY:
@@ -569,6 +587,7 @@ const RATING_GROUPS: Array[Dictionary] = [
 
 func _build_roster() -> void:
 	var s := session.state
+	_button(_content, "OpenDepthChart", _t(&"FR_DEPTH_TITLE"), show_tab.bind(Tab.DEPTH))
 	selected_player = clampi(selected_player, 0, s.roster.size() - 1)
 	if not s.last_retired.is_empty():
 		_text_line(_t(&"FR_RETIRED").format({"names": ", ".join(s.last_retired)}))
@@ -636,6 +655,92 @@ func _build_roster() -> void:
 
 ## The Free Agents pool (issue #266): cut players, undrafted prospects and
 ## low-tier depth, each with a Sign button while the roster has room.
+func _build_depth_chart() -> Button:
+	var sides := _row(_content, "DepthSides")
+	var offense := _button(sides, "DepthOffense", _t(&"FR_DEPTH_OFFENSE"),
+			_select_depth_side.bind(Formation.Side.OFFENSE))
+	var defense := _button(sides, "DepthDefense", _t(&"FR_DEPTH_DEFENSE"),
+			_select_depth_side.bind(Formation.Side.DEFENSE))
+	offense.focus_neighbor_right = offense.get_path_to(defense)
+	defense.focus_neighbor_left = defense.get_path_to(offense)
+	var active := offense if _depth_side == Formation.Side.OFFENSE else defense
+	active.add_theme_color_override(&"font_color", tuning.accent_color)
+	_text_line(_t(&"FR_DEPTH_PICK_FIRST" if _depth_selection < 0 else &"FR_DEPTH_PICK_SECOND"))
+
+	var formation := session.depth_formation(_depth_side)
+	if formation == null:
+		return active
+	var roster := session.depth_roster()
+	var order := roster.depth_order(formation)
+	var previous: Button = active
+	for i in order.size():
+		if order[i] < 0:
+			continue
+		var player := roster.players[order[i]]
+		var role := String(formation.slots[i].role) if i < formation.slot_count() else ""
+		var row := _button(_content, "DepthSlot%d" % i, _depth_row_text(role, player),
+				_select_depth_slot.bind(i, formation.slot_count()))
+		row.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		row.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		if i == _depth_selection:
+			row.text = _t(&"FR_DEPTH_SELECTED").format({"row": row.text})
+			row.add_theme_color_override(&"font_color", tuning.accent_color)
+		previous.focus_neighbor_bottom = previous.get_path_to(row)
+		row.focus_neighbor_top = row.get_path_to(previous)
+		if previous == active:
+			var other := defense if active == offense else offense
+			other.focus_neighbor_bottom = other.get_path_to(row)
+		previous = row
+	return previous
+
+
+func _depth_row_text(role: String, player: PlayerData) -> String:
+	var role_name := _t(&"FR_BENCH")
+	var position := player.offense_position if _depth_side == Formation.Side.OFFENSE else player.defense_position
+	if role != "":
+		var key := StringName("FR_DEPTH_ROLE_" + role)
+		role_name = _t(key)
+		if role_name == String(key):
+			role_name = role
+		position = StringName(role.rstrip("0123456789"))
+	var overall := player.overall(position, OVERALL_WEIGHTS)
+	if overall == 0:
+		position = player.offense_position if _depth_side == Formation.Side.OFFENSE else player.defense_position
+		overall = player.overall(position, OVERALL_WEIGHTS)
+	var weights: Dictionary = OVERALL_WEIGHTS.weights.get(position, {})
+	var stats := weights.keys()
+	stats.sort_custom(func(a: StringName, b: StringName) -> bool: return weights[a] > weights[b])
+	var details := PackedStringArray()
+	for rating: StringName in stats.slice(0, 2):
+		details.append(_t(&"FR_RATING_LINE").format({
+			"rating": _t(StringName("FR_RATING_" + String(rating).to_upper())),
+			"value": player.get_rating(rating)}))
+	return _t(&"FR_DEPTH_ROW").format({"role": role_name, "jersey": player.jersey,
+		"name": player.display_name().strip_edges(), "overall": overall, "stats": " · ".join(details)})
+
+
+func _select_depth_side(side: Formation.Side) -> void:
+	_depth_side = side
+	_depth_selection = -1
+	_message = ""
+	refresh()
+
+
+func _select_depth_slot(index: int, field_slots: int) -> void:
+	_message = ""
+	if _depth_selection == index:
+		_depth_selection = -1
+	elif _depth_selection < 0:
+		_depth_selection = index
+	elif mini(_depth_selection, index) >= field_slots:
+		_depth_selection = index
+	else:
+		if not session.swap_depth(_depth_side, _depth_selection, index):
+			_message = _t(&"FR_DEPTH_SAVE_FAILED")
+		_depth_selection = -1
+	refresh()
+
+
 func _build_free_agents() -> void:
 	var s := session.state
 	var full := s.roster.size() >= s.tuning.roster_cap

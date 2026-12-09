@@ -22,8 +22,9 @@ func depth_order(formation: Formation) -> PackedInt32Array:
 	for i in formation.slots.size():
 		var role := String(formation.slots[i].role)
 		if chart.has(role):
-			var index := players.find(find_by_jersey(int(chart[role])))
-			if index >= 0 and players[index] != null and not used.has(index):
+			var player := find_by_jersey(int(chart[role]))
+			var index := players.find(player) if player != null else -1
+			if index >= 0 and not used.has(index):
 				order[i] = index
 				used[index] = true
 	# Keep the default player in every unclaimed slot where still available.

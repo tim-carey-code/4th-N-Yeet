@@ -1,6 +1,6 @@
-# The main menu (issue #163): Exhibition, Franchise (issue #195), Tutorial (issue #173), Settings and Quit. Exhibition opens
-# the setup screen; confirming it starts capsule match scene with the chosen
-# MatchSetup, Back returns here. Settings opens the shared options screen.
+# The main menu opens Exhibition setup, the Franchise slot picker, Tutorial,
+# Settings and Quit. Quick Play starts a default Exhibition match. Continue
+# Franchise opens the latest valid run directly in the Franchise hub (#295).
 # It is the project's main scene (#183); Pause and End-of-Game quit back here.
 class_name MainMenu
 extends Control
@@ -16,6 +16,8 @@ const OPTIONS_SCENE := preload("res://scenes/menus/options_menu.tscn")
 @export var tuning: EndOfGameTuning = DEFAULT_TUNING
 ## The settings store handed to the screens. Null means the GameSettings autoload.
 var settings: Node = null
+## The save store. Null means the SaveService autoload.
+var save_service: Node = null
 ## Called with the Match node instead of switching scenes (tests).
 var launch_handler: Callable = Callable()
 ## Called with the Tutorial node instead of switching scenes (tests).
@@ -30,15 +32,23 @@ var options: OptionsMenu
 var _buttons: VBoxContainer
 var _title: Label
 var _exhibition_btn: Button
+var _quick_play_btn: Button
 var _franchise_btn: Button
+var _continue_btn: Button
 var _tutorial_btn: Button
 var _settings_btn: Button
 var _quit_btn: Button
+var _continue_summary: Dictionary
+var _franchise_session: FranchiseSession
 
 
 func _ready() -> void:
 	if settings == null:
 		settings = get_node_or_null(^"/root/GameSettings")
+	if save_service == null:
+		save_service = get_node_or_null(^"/root/SaveService")
+	_franchise_session = FranchiseSession.new(save_service)
+	_continue_summary = _franchise_session.latest_slot_summary()
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var bg := ColorRect.new()
 	bg.color = tuning.panel_color
@@ -56,7 +66,10 @@ func _ready() -> void:
 	_title.add_theme_color_override(&"font_color", tuning.accent_color)
 	_buttons.add_child(_title)
 	_exhibition_btn = _add_button(_open_exhibition)
+	_quick_play_btn = _add_button(_quick_play)
 	_franchise_btn = _add_button(open_franchise)
+	_continue_btn = _add_button(_continue_franchise)
+	_continue_btn.visible = not _continue_summary.is_empty()
 	_tutorial_btn = _add_button(_open_tutorial)
 	_settings_btn = _add_button(_open_options)
 	_quit_btn = _add_button(_quit)
@@ -88,6 +101,14 @@ func get_exhibition_button() -> Button:
 
 func get_franchise_button() -> Button:
 	return _franchise_btn
+
+
+func get_quick_play_button() -> Button:
+	return _quick_play_btn
+
+
+func get_continue_franchise_button() -> Button:
+	return _continue_btn
 
 
 func get_tutorial_button() -> Button:
@@ -135,12 +156,22 @@ func start_tutorial() -> Tutorial:
 	return tutorial
 
 
-## Opens the Franchise screens (issue #195): the save slots first.
-func open_franchise() -> void:
+## Opens Franchise in the slot picker or directly in a saved run's hub.
+func open_franchise(resume_slot := -1) -> void:
+	FranchiseMenu.resume_slot = resume_slot
 	if franchise_handler.is_valid():
 		franchise_handler.call()
 		return
 	get_tree().change_scene_to_file.call_deferred(FRANCHISE_PATH)
+
+
+func _continue_franchise() -> void:
+	if not _continue_summary.is_empty():
+		open_franchise(_continue_summary["slot"])
+
+
+func _quick_play() -> void:
+	launch(exhibition.quick_play_config())
 
 
 func _open_tutorial() -> void:
@@ -195,7 +226,14 @@ func _add_button(on_pressed: Callable) -> Button:
 func _refresh_text() -> void:
 	_title.text = String(TranslationServer.translate(&"HUD_MENU_MAIN_TITLE"))
 	_exhibition_btn.text = String(TranslationServer.translate(&"HUD_MENU_MAIN_EXHIBITION"))
+	_quick_play_btn.text = String(TranslationServer.translate(&"HUD_MENU_MAIN_QUICK_PLAY"))
 	_franchise_btn.text = String(TranslationServer.translate(&"FR_MENU_ENTRY"))
+	if not _continue_summary.is_empty():
+		var record := String(TranslationServer.translate(&"FR_RECORD")).format({
+			"w": _continue_summary["wins"], "l": _continue_summary["losses"], "t": _continue_summary["ties"]})
+		_continue_btn.text = String(TranslationServer.translate(&"HUD_MENU_MAIN_CONTINUE_FRANCHISE")).format({
+			"team": _franchise_session.team_name(_continue_summary["team"]),
+			"season": _continue_summary["season"], "record": record})
 	_tutorial_btn.text = String(TranslationServer.translate(&"TUT_MENU_ENTRY"))
 	_settings_btn.text = String(TranslationServer.translate(&"HUD_MENU_MAIN_SETTINGS"))
 	_quit_btn.text = String(TranslationServer.translate(&"HUD_MENU_MAIN_QUIT"))
@@ -205,6 +243,7 @@ func _apply_sizes() -> void:
 	var k := maxf(get_viewport_rect().size.y, 1.0) / EndOfGameTuning.REFERENCE_HEIGHT_PX
 	_title.add_theme_font_size_override(&"font_size", maxi(tuning.min_font_px, roundi(tuning.headline_font_size * 1.6 * k)))
 	_buttons.add_theme_constant_override(&"separation", roundi(tuning.content_gap_px * k))
-	for btn: Button in [_exhibition_btn, _franchise_btn, _tutorial_btn, _settings_btn, _quit_btn]:
+	for btn: Button in [_exhibition_btn, _quick_play_btn, _franchise_btn, _continue_btn,
+			_tutorial_btn, _settings_btn, _quit_btn]:
 		btn.custom_minimum_size = Vector2(tuning.button_min_size_px.x * 2.4 * k, tuning.button_min_size_px.y * k)
 		btn.add_theme_font_size_override(&"font_size", maxi(tuning.min_font_px, roundi(tuning.button_font_size * k)))

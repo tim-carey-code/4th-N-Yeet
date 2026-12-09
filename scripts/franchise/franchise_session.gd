@@ -79,6 +79,25 @@ func slot_summary(p_slot: int) -> Dictionary:
 	return out
 
 
+## The newest readable Franchise save, or an empty dictionary if none exists.
+func latest_slot_summary() -> Dictionary:
+	var latest := {}
+	var latest_saved_at := 0
+	if service == null:
+		return latest
+	for info: Dictionary in service.list_slots():
+		if info["status"] != SaveServiceScript.SlotStatus.OK:
+			continue
+		var saved_at := int(info.get("saved_at", 0))
+		if not latest.is_empty() and saved_at <= latest_saved_at:
+			continue
+		var summary := slot_summary(info["slot"])
+		if summary["status"] == SLOT_FRANCHISE:
+			latest = summary
+			latest_saved_at = saved_at
+	return latest
+
+
 ## Teams the user can pick, league order.
 func team_ids() -> Array[String]:
 	return league.ids()

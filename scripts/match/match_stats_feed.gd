@@ -258,6 +258,8 @@ func _slot_of(node: Node) -> Vector2i:
 			var roster: Array = _rosters[team]
 			for idx in roster.size():
 				if roster[idx] == n:
+					if n is PlayerController and n.roster_index >= 0:
+						return Vector2i(team, n.roster_index)
 					return Vector2i(team, idx)
 		n = n.get_parent()
 	return Vector2i(-1, -1)
