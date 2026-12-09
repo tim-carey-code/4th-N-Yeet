@@ -18,6 +18,10 @@ extends Resource
 ## yards (the neutral zone). GUESS: 1 yd, the depth of the shallowest defensive
 ## formation slot, so nobody lined up is moved by it.
 @export_range(0.0, 5.0) var los_gap_yd: float = 1.0
+## Closest an offensive player may stand to the line of scrimmage before the
+## snap, in yards behind the line (issue #235). GUESS: 0 yd, so linemen set on
+## the line itself but nobody crosses it.
+@export_range(0.0, 5.0) var offense_los_gap_yd: float = 0.0
 
 @export_group("HUD")
 ## How long the "FLIPPED" / "AUDIBLE" callout stays on screen, in seconds.
@@ -37,4 +41,6 @@ func validate() -> PackedStringArray:
 		errors.append("audible_count must be at least 1")
 	if los_gap_yd < 0.0:
 		errors.append("los_gap_yd must not be negative")
+	if offense_los_gap_yd < 0.0:
+		errors.append("offense_los_gap_yd must not be negative")
 	return errors

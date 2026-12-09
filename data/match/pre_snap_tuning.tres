@@ -17,4 +17,5 @@ offense_audibles = Array[ExtResource("2_play")]([ExtResource("3_sf"), ExtResourc
 defense_audibles = Array[ExtResource("2_play")]([ExtResource("7_c1"), ExtResource("8_c3"), ExtResource("9_c0"), ExtResource("10_prev")])
 audible_count = 4
 los_gap_yd = 1.0
+offense_los_gap_yd = 0.0
 callout_s = 1.5
