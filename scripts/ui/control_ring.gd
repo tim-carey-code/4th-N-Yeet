@@ -7,10 +7,12 @@ class_name ControlRing
 extends MeshInstance3D
 
 const DEFAULT_TUNING := preload("res://data/ui/control_ring_tuning.tres")
+const RING_SHADER := preload("res://scripts/ui/control_ring.gdshader")
 
 var tuning: ControlRingTuning = DEFAULT_TUNING
 var slot := 0
 var body: PlayerController
+var _material: ShaderMaterial
 
 
 ## Puts a ring on `body` and returns it.
@@ -31,11 +33,16 @@ func _ready() -> void:
 	for e in tuning.validate():
 		push_error("ControlRing: invalid tuning: %s" % e)
 	mesh = _build_mesh()
-	var material := StandardMaterial3D.new()
-	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	material.albedo_color = tuning.color_for_slot(slot)
-	material.cull_mode = BaseMaterial3D.CULL_DISABLED
-	material_override = material
+	_material = ShaderMaterial.new()
+	_material.shader = RING_SHADER
+	_material.set_shader_parameter(&"slot_color", tuning.color_for_slot(slot))
+	_material.set_shader_parameter(&"turbo_color", tuning.turbo_color)
+	_material.set_shader_parameter(&"active_color", tuning.turbo_active_color)
+	_material.set_shader_parameter(&"low_color", tuning.turbo_low_color)
+	_material.set_shader_parameter(&"track_color", tuning.turbo_track_color)
+	_material.set_shader_parameter(&"low_track_color", tuning.turbo_low_track_color)
+	_material.set_shader_parameter(&"low_threshold", tuning.turbo_low_threshold)
+	material_override = _material
 	if body == null:
 		body = get_parent() as PlayerController
 	refresh()
@@ -45,38 +52,48 @@ func _process(_delta: float) -> void:
 	refresh()
 
 
-## Shows or hides the ring and puts it on the turf under the body.
+## Follows the human-controlled body on the turf and displays its live Turbo.
 func refresh() -> void:
-	if body == null or not is_instance_valid(body):
-		visible = false
+	visible = is_instance_valid(body) and body.human_controlled
+	if not visible:
 		return
-	visible = body.human_controlled
 	var p := body.global_position
 	global_transform = Transform3D(Basis.IDENTITY, Vector3(p.x, tuning.height_m, p.z))
+	_material.set_shader_parameter(&"turbo_fraction", clampf(body.get_turbo(), 0.0, 1.0))
+	_material.set_shader_parameter(&"turbo_active", body.is_turbo_active())
 
 
 func _build_mesh() -> ArrayMesh:
 	var inner := tuning.inner_radius_m
 	var outer := inner + tuning.thickness_m
+	var turbo_inner := outer + tuning.turbo_gap_m
+	var bands := [Vector2(inner, outer), Vector2(turbo_inner, turbo_inner + tuning.turbo_thickness_m)]
 	var verts := PackedVector3Array()
 	var normals := PackedVector3Array()
+	var uvs := PackedVector2Array()
 	var indices := PackedInt32Array()
-	for i in tuning.segments:
-		var a := TAU * i / tuning.segments
-		var dir := Vector3(cos(a), 0.0, sin(a))
-		verts.append(dir * inner)
-		verts.append(dir * outer)
-		normals.append(Vector3.UP)
-		normals.append(Vector3.UP)
 	var n := tuning.segments
-	for i in n:
-		var a0 := i * 2
-		var b0 := ((i + 1) % n) * 2
-		indices.append_array([a0, a0 + 1, b0, a0 + 1, b0 + 1, b0])
+	for band in bands.size():
+		var start := verts.size()
+		for i in n + 1:
+			var progress := float(i) / n
+			var angle := TAU * progress - PI / 2.0
+			var dir := Vector3(cos(angle), 0.0, sin(angle))
+			verts.append(dir * bands[band].x)
+			verts.append(dir * bands[band].y)
+			normals.append(Vector3.UP)
+			normals.append(Vector3.UP)
+			uvs.append(Vector2(progress, band))
+			uvs.append(Vector2(progress, band))
+		for i in n:
+			var a0 := start + i * 2
+			var b0 := a0 + 2
+			indices.append_array([a0, a0 + 1, b0, a0 + 1, b0 + 1, b0])
 	var arrays := []
 	arrays.resize(Mesh.ARRAY_MAX)
 	arrays[Mesh.ARRAY_VERTEX] = verts
 	arrays[Mesh.ARRAY_NORMAL] = normals
+	arrays[Mesh.ARRAY_TEX_UV] = uvs
 	arrays[Mesh.ARRAY_INDEX] = indices
 	var result := ArrayMesh.new()
 	result.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)

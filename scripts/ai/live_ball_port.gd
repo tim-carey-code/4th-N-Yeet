@@ -139,6 +139,7 @@ func refresh() -> void:
 	if in_flight:
 		# A human's throw (#28) lands where the real arc says; an AI throw already agrees.
 		landing_yd = world_to_yd(ball.position_in(ball.flight_time_left()), arena)
+	flight_left_s = ball.flight_time_left() if in_flight else 0.0
 	carrier_role = &""
 	if ball.state == Ball.State.HELD:
 		carrier_role = _role_of.get(_holder_catcher(), &"")

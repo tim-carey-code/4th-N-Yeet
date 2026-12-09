@@ -14,6 +14,10 @@
 # node's transform moves, never the body's collision or facing. How much depends
 # on the run style the player's archetype picks (RunStyleTuning in the tuning
 # data): heavy, agile or balanced.
+#
+# Wall jump sequence (#259): with no clip yet, the model is posed in code. During
+# a wall run it leans out from the wall with its feet on it and bobs with each
+# quick wall step; on the wall jump it stretches up and settles (the spring).
 class_name PlayerVisual
 extends Node3D
 
@@ -50,6 +54,13 @@ var _amplitude := 0.0
 var _last_speed := 0.0
 var _last_yaw := 0.0
 var _has_yaw := false
+## Seconds since the last wall jump spring started; INF before the first.
+var spring_age_s := INF
+
+var _rest := Transform3D.IDENTITY
+## The wall run or spring pose last computed (identity when neither), composed
+## with the run motion in _write_transform().
+var _wall_pose := Transform3D.IDENTITY
 
 
 func _ready() -> void:
@@ -58,6 +69,9 @@ func _ready() -> void:
 	if controller == null:
 		controller = get_parent() as PlayerController
 	_refresh_style()
+	_rest = transform
+	if controller != null:
+		controller.wall_jumped.connect(func() -> void: spring_age_s = 0.0)
 	animation_player = find_child("AnimationPlayer", true, false) as AnimationPlayer
 	if animation_player == null:
 		push_error("PlayerVisual: model has no AnimationPlayer")
@@ -74,11 +88,45 @@ func _ready() -> void:
 func _physics_process(delta: float) -> void:
 	if controller == null:
 		return
+	spring_age_s += delta
+	_apply_wall_pose()
 	var down := controller.carrier_moves.state == CarrierMoves.State.DIVE
 	var airborne := controller.is_airborne() or controller.is_wall_catching()
 	_refresh_style()
 	apply(controller.get_speed(), airborne, down)
-	step_motion(delta, controller.get_speed(), _yaw_rate(delta), airborne, down)
+	# The wall run has its own lean, so the run motion eases out during it.
+	step_motion(delta, controller.get_speed(), _yaw_rate(delta),
+			airborne or controller.is_wall_running(), down)
+
+
+## Works out the wall run and spring pose. step_motion() then writes it, composed
+## with the run motion, on top of the model's rest transform.
+func _apply_wall_pose() -> void:
+	_wall_pose = Transform3D.IDENTITY
+	if controller.is_wall_running():
+		var away := controller.global_basis.inverse() * controller.wall_moves.wall_normal
+		_wall_pose = wall_run_pose(away, controller.wall_moves.wall_run_time(), tuning)
+	elif spring_age_s < tuning.spring_s:
+		_wall_pose = spring_pose(spring_age_s, tuning)
+
+
+## Pose while wall running: the body leans out from the wall (away_local is the
+## wall's normal in the body's own axes, pointing away from the wall) with the
+## feet planted on it, and bobs once per step.
+static func wall_run_pose(away_local: Vector3, run_time_s: float, t: PlayerVisualTuning) -> Transform3D:
+	var lean_to := Vector3(away_local.x, 0.0, away_local.z)
+	var basis := Basis.IDENTITY
+	if lean_to.length_squared() > 0.000001:
+		var axis := Vector3.UP.cross(lean_to.normalized())
+		basis = Basis(axis, deg_to_rad(t.wall_lean_deg))
+	var bob := absf(sin(run_time_s * t.wall_step_hz * PI)) * t.wall_step_bob_m
+	return Transform3D(basis, Vector3.UP * bob)
+
+
+## Pose just after the spring off the wall: stretched up, settling back to 1.
+static func spring_pose(age_s: float, t: PlayerVisualTuning) -> Transform3D:
+	var left := clampf(1.0 - age_s / t.spring_s, 0.0, 1.0)
+	return Transform3D(Basis.IDENTITY.scaled(Vector3(1.0, 1.0 + t.spring_stretch * left, 1.0)), Vector3.ZERO)
 
 
 ## Sends one frame of state to the animation tree. Public so tests can drive it.
@@ -182,11 +230,13 @@ func _ease(current: float, goal: float, delta: float) -> float:
 	return lerpf(current, goal, 1.0 - exp(-hz * delta))
 
 
-## Leans and rolls about the hips, twists the shoulders and bounces the body.
+## Leans and rolls about the hips, twists the shoulders and bounces the body,
+## then puts the wall pose (#259) and the model's rest transform around it.
 func _write_transform() -> void:
 	var rotation_basis := Basis.from_euler(Vector3(lean_rad, sway_rad, bank_rad))
 	var pivot := Vector3(0.0, tuning.pivot_height_m, 0.0)
-	transform = Transform3D(rotation_basis, pivot - rotation_basis * pivot + Vector3(0.0, bob_m, 0.0))
+	var motion := Transform3D(rotation_basis, pivot - rotation_basis * pivot + Vector3(0.0, bob_m, 0.0))
+	transform = _wall_pose * motion * _rest
 
 
 func _build_tree() -> AnimationNodeBlendTree:

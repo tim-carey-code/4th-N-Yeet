@@ -57,7 +57,7 @@ func test_menu_lists_resume_restart_quit_and_hides_timeout_by_default() -> void:
 	menu.open(false)
 	assert_bool(menu.is_open()).is_true()
 	assert_bool(menu.is_timeout_listed()).is_false()
-	assert_int(menu.get_buttons().size()).is_equal(6)
+	assert_int(menu.get_buttons().size()).is_equal(8)
 	assert_str(menu.get_resume_button().text).is_equal("RESUME")
 	assert_str(menu.get_settings_button().text).is_equal("SETTINGS")
 	assert_str(menu.get_photo_button().text).is_equal("PHOTO MODE")
@@ -73,10 +73,10 @@ func test_menu_shows_timeout_when_available_and_focus_wraps() -> void:
 	assert_bool(menu.is_timeout_listed()).is_true()
 	assert_str(menu.get_timeout_button().text).is_equal("TIMEOUT")
 	var list := menu.get_buttons()
-	assert_int(list.size()).is_equal(7)
+	assert_int(list.size()).is_equal(9)
 	# Down walks the list and wraps; up wraps the other way.
 	var first := list[0]
-	var last := list[6]
+	var last := list[8]
 	assert_object(last.get_node(last.get_focus_neighbor(SIDE_BOTTOM))).is_same(first)
 	assert_object(first.get_node(first.get_focus_neighbor(SIDE_TOP))).is_same(last)
 	assert_object(first.get_node(first.get_focus_neighbor(SIDE_BOTTOM))).is_same(list[1])
@@ -370,3 +370,31 @@ func test_box_score_hides_while_the_controls_sheet_is_open() -> void:
 	assert_bool(menu.is_stats_shown()).is_false()
 	menu._set_controls_view(false)
 	assert_bool(menu.is_stats_shown()).is_true()
+
+
+func test_camera_rows_cycle_save_and_reach_the_live_camera() -> void:
+	var store: Node = auto_free(load("res://scripts/autoload/game_settings.gd").new())
+	store.defaults_path = "res://data/settings/default_settings.tres"
+	store.settings_path = "user://test_pause_camera_settings.cfg"
+	store.events = EventsScript.new()
+	auto_free(store.events)
+	store.load_settings()
+	var menu := _menu()
+	menu.settings = store
+	menu.open(false)
+	assert_str(menu.get_camera_distance_button().text).is_equal("Camera: Standard")
+	assert_str(menu.get_camera_follow_button().text).is_equal("Pass camera: Field")
+	menu.cycle_camera_option(&"distance", 1)
+	menu.cycle_camera_option(&"follow_mode", -1)
+	assert_str(String(store.get_value(&"camera", &"distance"))).is_equal("wide")
+	assert_str(String(store.get_value(&"camera", &"follow_mode"))).is_equal("ball_lock")
+	assert_str(menu.get_camera_distance_button().text).is_equal("Camera: Wide")
+	assert_str(menu.get_camera_follow_button().text).is_equal("Pass camera: Ball lock")
+	# A camera listening on the same bus picks the change up at once.
+	var cam := auto_free(MatchCamera.new()) as MatchCamera
+	cam.settings = store
+	cam.tuning = load("res://data/match/camera_tuning.tres")
+	store.events.setting_changed.connect(cam._on_setting_changed)
+	store.set_value(&"camera", &"distance", &"close")
+	assert_int(cam.distance).is_equal(MatchCamera.Distance.CLOSE)
+	DirAccess.remove_absolute(ProjectSettings.globalize_path("user://test_pause_camera_settings.cfg"))

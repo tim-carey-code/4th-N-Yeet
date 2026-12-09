@@ -297,3 +297,57 @@ func test_run_motion_tuning_is_validated() -> void:
 	var no_rate := _tuning.duplicate(true) as PlayerVisualTuning
 	no_rate.motion_release_hz = 0.0
 	assert_array(no_rate.validate()).is_not_empty()
+
+
+func test_wall_run_pose_leans_out_from_the_wall() -> void:
+	# The wall is on the body's -X side, so its normal points to +X.
+	var pose := PlayerVisual.wall_run_pose(Vector3.RIGHT, 0.0, _tuning)
+	var head := pose.basis * Vector3.UP
+	assert_float(head.x).is_greater(0.3)
+	assert_float(rad_to_deg(Vector3.UP.angle_to(head))).is_equal_approx(_tuning.wall_lean_deg, 0.01)
+
+
+func test_wall_steps_bob_and_the_spring_settles() -> void:
+	var peak := PlayerVisual.wall_run_pose(Vector3.RIGHT, 0.5 / _tuning.wall_step_hz, _tuning)
+	assert_float(peak.origin.y).is_equal_approx(_tuning.wall_step_bob_m, 0.0001)
+	var start := PlayerVisual.spring_pose(0.0, _tuning)
+	assert_float(start.basis.y.y).is_equal_approx(1.0 + _tuning.spring_stretch, 0.0001)
+	var done := PlayerVisual.spring_pose(_tuning.spring_s, _tuning)
+	assert_float(done.basis.y.y).is_equal_approx(1.0, 0.0001)
+
+
+# --- Run motion and the wall pose together (#287 with #259) ---
+
+func test_the_wall_pose_and_the_run_motion_compose() -> void:
+	var plain := _styled(-1)
+	var walled := _styled(-1)
+	_run(plain, 60, _tuning.sprint_speed_mps)
+	_run(walled, 60, _tuning.sprint_speed_mps)
+	walled._wall_pose = PlayerVisual.wall_run_pose(Vector3.RIGHT, 0.0, _tuning)
+	plain.step_motion(FRAME, _tuning.sprint_speed_mps, 0.0, false, false)
+	walled.step_motion(FRAME, _tuning.sprint_speed_mps, 0.0, false, false)
+	# The wall lean sits on top of the run motion instead of replacing it.
+	var expected := walled._wall_pose * plain.transform
+	assert_bool(walled.transform.is_equal_approx(expected)).is_true()
+	assert_bool(walled.transform.is_equal_approx(walled._wall_pose)).is_false()
+	assert_float(walled.lean_rad).is_greater(0.0)
+
+
+func test_the_run_motion_eases_out_during_a_wall_run() -> void:
+	var visual := _styled(-1)
+	_run(visual, 60, _tuning.sprint_speed_mps)
+	assert_float(visual.lean_rad).is_greater(0.05)
+	visual._wall_pose = PlayerVisual.wall_run_pose(Vector3.RIGHT, 0.0, _tuning)
+	# The visual passes "airborne" while wall running.
+	for i in 120:
+		visual.step_motion(FRAME, _tuning.sprint_speed_mps, 0.0, true, false)
+	assert_float(visual.lean_rad).is_equal_approx(0.0, 0.01)
+	var wall_only := visual._wall_pose
+	assert_bool(visual.transform.basis.is_equal_approx(wall_only.basis)).is_true()
+
+
+func test_the_models_rest_transform_is_kept_under_the_motion() -> void:
+	var visual := _styled(-1)
+	visual._rest = Transform3D(Basis.IDENTITY, Vector3(0.0, 0.2, 0.0))
+	_run(visual, 1, 0.0)
+	assert_float(visual.transform.origin.y).is_equal_approx(0.2, 0.0001)

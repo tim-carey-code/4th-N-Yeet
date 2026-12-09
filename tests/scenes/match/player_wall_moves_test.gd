@@ -6,6 +6,8 @@ extends GdUnitTestSuite
 const PLAYER_SCENE := preload("res://scenes/match/player_capsule.tscn")
 const EventsScript := preload("res://scripts/autoload/events.gd")
 const CAPSULE_7V7 := "res://data/arenas/capsule_7v7.tres"
+## Radius of the capsule in scenes/match/player_capsule.tscn: wall reach counts from the centre.
+const BODY_RADIUS := 0.35
 
 var _bus: Node
 var _field: Field
@@ -249,6 +251,141 @@ func test_wall_run_start_does_not_say_refused() -> void:
 	_press_jump()
 	assert_bool(_player.is_wall_running()).is_true()
 	assert_array(reasons).is_empty()
+
+
+## Distance from the player's centre to the left wall's face.
+func _gap_to_left_wall() -> float:
+	return _half_width - _player.global_position.x
+
+
+## Standing jump far enough from the wall that it is not a wall run, then step
+## the flight until the wall is within the normal reach.
+func _jump_then_near_wall(left_surface: int, turbo: bool = false) -> void:
+	await _setup(1.9, 0.0, _toward_left(20.0), left_surface)
+	_player.carrier_moves_need_ball = false
+	_player.turbo_command = turbo
+	_press_jump()
+	assert_bool(_player.is_airborne()).is_true()
+	assert_bool(_player.is_wall_running()).is_false()
+	_release_jump()
+	var reach := BODY_RADIUS + _player.wall_tuning.wall_reach_m - 0.1
+	for i in roundi(1.0 / _dt):
+		if _gap_to_left_wall() <= reach or not _player.is_airborne():
+			break
+		_player.physics_step(_dt)
+
+
+func test_jump_in_the_air_near_a_wall_kicks_off_it() -> void:
+	await _jump_then_near_wall(ArenaData.WallSurface.CONCRETE)
+	assert_bool(_player.is_airborne()).is_true()
+	var jumped := [0]
+	_player.wall_jumped.connect(func() -> void: jumped[0] += 1)
+	var y0 := _player.global_position.y
+	_press_jump()
+	assert_int(jumped[0]).is_equal(1)
+	assert_bool(_player.is_wall_jump_airborne()).is_true()
+	# Away from the left wall (-X), upward, and still going downfield.
+	assert_float(_player.velocity.x).is_less(-1.0)
+	assert_float(_player.velocity.y).is_greater(0.0)
+	assert_float(_player.velocity.z).is_greater(1.0)
+	var top := y0
+	for i in roundi(2.0 / _dt):
+		_player.physics_step(_dt)
+		top = maxf(top, _player.global_position.y)
+	assert_float(top - y0).is_greater(_player.wall_tuning.wall_jump_extra_height_m * 0.5)
+	assert_bool(_player.is_airborne()).is_false()
+
+
+func test_air_kick_off_happens_once_per_flight() -> void:
+	await _jump_then_near_wall(ArenaData.WallSurface.CONCRETE)
+	var jumped := [0]
+	_player.wall_jumped.connect(func() -> void: jumped[0] += 1)
+	_press_jump()
+	_release_jump()
+	_press_jump()
+	assert_int(jumped[0]).is_equal(1)
+
+
+func test_jump_in_the_air_does_nothing_far_from_a_wall() -> void:
+	await _setup(10.0, 0.0, _toward_left(20.0), ArenaData.WallSurface.CONCRETE)
+	_player.carrier_moves_need_ball = false
+	_press_jump()
+	_release_jump()
+	var jumped := [0]
+	_player.wall_jumped.connect(func() -> void: jumped[0] += 1)
+	_press_jump()
+	assert_int(jumped[0]).is_equal(0)
+	assert_int(_player.last_wall_check).is_equal(WallMoves.Check.NOT_A_WALL)
+
+
+func test_jump_in_the_air_near_chainlink_does_not_kick_off() -> void:
+	await _jump_then_near_wall(ArenaData.WallSurface.CHAINLINK)
+	var jumped := [0]
+	_player.wall_jumped.connect(func() -> void: jumped[0] += 1)
+	_press_jump()
+	assert_int(jumped[0]).is_equal(0)
+	assert_int(_player.last_wall_check).is_equal(WallMoves.Check.CHAINLINK)
+
+
+func test_wide_departure_still_starts_a_wall_run() -> void:
+	var wt: WallMoveTuning = load("res://data/players/wall_move_tuning.tres")
+	await _setup(0.8, 0.0, _toward_left(-(wt.max_departure_angle_deg - 3.0)), ArenaData.WallSurface.CONCRETE)
+	_press_jump()
+	assert_bool(_player.is_wall_running()).is_true()
+
+
+func test_turbo_jump_springs_off_the_wall_by_itself() -> void:
+	await _setup(1.5, 0.0, _toward_left(20.0), ArenaData.WallSurface.CONCRETE)
+	var wt := _player.wall_tuning
+	# Past the normal reach, inside the assist reach.
+	assert_float(_gap_to_left_wall()).is_greater(BODY_RADIUS + wt.wall_reach_m)
+	assert_float(_gap_to_left_wall()).is_less(BODY_RADIUS + wt.wall_assist_reach_m)
+	var jumped := [0]
+	_player.wall_jumped.connect(func() -> void: jumped[0] += 1)
+	_player.turbo_command = true
+	_press_jump()
+	assert_bool(_player.is_wall_running()).is_true()
+	_release_jump()
+	_step(wt.wall_assist_steps_s * 0.5)
+	assert_int(jumped[0]).is_equal(0)
+	assert_bool(_player.is_wall_running()).is_true()
+	_step(wt.wall_assist_steps_s)
+	assert_int(jumped[0]).is_equal(1)
+	assert_bool(_player.is_wall_jump_airborne()).is_true()
+	assert_float(_player.velocity.x).is_less(-1.0)
+
+
+func test_turbo_jump_works_running_straight_at_the_wall() -> void:
+	await _setup(1.5, 0.0, _toward_left(85.0), ArenaData.WallSurface.CONCRETE)
+	_player.turbo_command = true
+	_press_jump()
+	assert_int(_player.last_wall_check).is_equal(WallMoves.Check.OK)
+	assert_bool(_player.is_wall_running()).is_true()
+
+
+func test_plain_jump_does_not_reach_as_far_as_turbo_jump() -> void:
+	await _setup(1.5, 0.0, _toward_left(20.0), ArenaData.WallSurface.CONCRETE)
+	_player.carrier_moves_need_ball = false
+	_press_jump()
+	assert_bool(_player.is_wall_running()).is_false()
+	assert_int(_player.last_wall_check).is_equal(WallMoves.Check.NOT_A_WALL)
+
+
+func test_turbo_jump_far_from_the_wall_does_not_magnet_to_it() -> void:
+	var wt: WallMoveTuning = load("res://data/players/wall_move_tuning.tres")
+	await _setup(BODY_RADIUS + wt.wall_assist_reach_m + 1.0, 0.0, _toward_left(20.0), ArenaData.WallSurface.CONCRETE)
+	_player.carrier_moves_need_ball = false
+	_player.turbo_command = true
+	_press_jump()
+	assert_bool(_player.is_wall_running()).is_false()
+
+
+func test_turbo_jump_at_chainlink_does_not_wall_run() -> void:
+	await _setup(1.5, 0.0, _toward_left(20.0), ArenaData.WallSurface.CHAINLINK)
+	_player.turbo_command = true
+	_press_jump()
+	assert_int(_player.last_wall_check).is_equal(WallMoves.Check.CHAINLINK)
+	assert_bool(_player.is_wall_running()).is_false()
 
 
 func test_jump_action_exists() -> void:

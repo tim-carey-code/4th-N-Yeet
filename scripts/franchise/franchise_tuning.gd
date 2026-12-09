@@ -132,8 +132,13 @@ extends Resource
 @export var scout_range_width_start: int = 0
 @export var scout_range_narrow_per_point: int = 0
 @export var scout_range_width_min: int = 0
-## Scout points spent on one prospect before his potential grade is revealed.
-@export var scout_points_to_reveal: int = 0
+## Potential window after the first scout, narrowing on each later scout.
+@export var scout_potential_window_start := 9
+@export var scout_potential_narrow_per_step := 2
+@export var scout_potential_window_min := 3
+## Share of the uncertainty below the projected potential. A smaller share
+## favors showing upside in the estimate.
+@export_range(0.0, 1.0) var scout_potential_downside_share := 0.25
 
 @export_group("Respec and recruiting (GDD 09)")
 ## Team levels a respec costs (GDD 09: a full level, so 1).
@@ -201,7 +206,7 @@ func validate() -> PackedStringArray:
 	for key in ["street_pool_size", "rookie_pool_size", "prospect_age_min",
 			"prospect_rating_min", "prospect_potential_min", "draft_ai_noise",
 			"grade_c_min", "scout_points_start", "scout_cost_per_step",
-			"scout_range_width_min", "scout_points_to_reveal", "respec_level_cost",
+			"scout_range_width_min", "respec_level_cost",
 			"recruit_age_min"]:
 		if int(get(key)) < 0:
 			errors.append("%s must be 0 or more" % key)
@@ -221,6 +226,12 @@ func validate() -> PackedStringArray:
 		errors.append("prospect rating and potential ranges must run low to high")
 	if not (grade_a_min > grade_b_min and grade_b_min > grade_c_min):
 		errors.append("potential grades must run grade_a_min > grade_b_min > grade_c_min")
+	if scout_potential_window_min < 1 or scout_potential_window_start < scout_potential_window_min \
+			or scout_potential_narrow_per_step < 1:
+		errors.append("scout potential window must narrow to a positive minimum")
+	if not is_finite(scout_potential_downside_share) or (scout_potential_downside_share < 0.0 \
+			or scout_potential_downside_share > 1.0):
+		errors.append("scout_potential_downside_share must be between 0 and 1")
 	for key in ["scout_points_per_win", "scout_points_per_playoff_win",
 			"scout_points_per_challenge"]:
 		if int(get(key)) < 0:

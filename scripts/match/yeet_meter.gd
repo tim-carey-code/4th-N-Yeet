@@ -16,7 +16,7 @@ signal ended(team: int)
 
 ## What fills the meter.
 enum Event { TOUCHDOWN, WALL_CATCH, MOVE_BEAT_TACKLE, HURDLE_OR_TRUCK, BIG_HIT, FORCED_FUMBLE,
-		INTERCEPTION, SACK }
+		INTERCEPTION, SACK, WALL_JUKE }
 
 var tuning: YeetMeterTuning
 ## Meter off (the GDD 12 gameplay option): nothing fills or activates.
@@ -84,6 +84,7 @@ func fill_for(event: int) -> float:
 		Event.FORCED_FUMBLE: return tuning.fill_forced_fumble
 		Event.INTERCEPTION: return tuning.fill_interception
 		Event.SACK: return tuning.fill_sack
+		Event.WALL_JUKE: return tuning.fill_wall_juke
 	return 0.0
 
 

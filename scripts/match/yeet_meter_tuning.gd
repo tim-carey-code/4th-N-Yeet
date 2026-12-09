@@ -18,6 +18,8 @@ extends Resource
 @export var fill_wall_catch: float = 20.0
 ## Guess: a move that makes the tackler whiff (juke, spin, stiff arm).
 @export var fill_move_beat_tackle: float = 12.0
+## A wall jump's i-frames beat a tackle (issue #277). Guess.
+@export var fill_wall_juke: float = 15.0
 ## Guess: hurdles and trucks are the riskier moves, so they pay more.
 @export var fill_hurdle_or_truck: float = 18.0
 ## Guess.
@@ -54,7 +56,7 @@ func validate() -> PackedStringArray:
 		errors.append("max value must be positive")
 	for key: String in ["fill_touchdown", "fill_wall_catch", "fill_move_beat_tackle",
 			"fill_hurdle_or_truck", "fill_big_hit", "fill_forced_fumble", "fill_interception",
-			"fill_sack", "decay_per_idle_play"]:
+			"fill_sack", "fill_wall_juke", "decay_per_idle_play"]:
 		if float(get(key)) < 0.0:
 			errors.append("%s cannot be negative" % key)
 	if style_fill_multiplier < 1.0:

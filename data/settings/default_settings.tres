@@ -19,6 +19,10 @@ values = Dictionary[StringName, Dictionary]({
 &"bindings": "",
 &"prompt_style": &"auto"
 },
+&"camera": {
+&"distance": &"standard",
+&"follow_mode": &"field"
+},
 &"audio": {
 &"announcer_volume": 1.0,
 &"crowd_volume": 1.0,
@@ -50,6 +54,14 @@ limits = Dictionary[StringName, Dictionary]({
 &"controls": {
 &"prompt_style": {
 "options": [&"auto", &"xbox", &"playstation", &"steam_deck"]
+}
+},
+&"camera": {
+&"distance": {
+"options": [&"close", &"standard", &"wide"]
+},
+&"follow_mode": {
+"options": [&"field", &"wide_action", &"ball_lock"]
 }
 },
 &"audio": {

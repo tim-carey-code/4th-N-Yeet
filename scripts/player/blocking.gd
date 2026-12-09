@@ -10,8 +10,9 @@
 #   sheds and can't be picked up again for shed_cooldown_s), when the two drift
 #   apart past release_range_m, or when either one gets the ball.
 # - Free blockers (offense bodies whose play job is to block: BlockerAI brains
-#   in the active AIOffenseDriver; never a receiver on a route, never the
-#   carrier) take on the nearest free
+#   in the active AIOffenseDriver, and receivers who pivoted to downfield
+#   blocking once the carrier crossed the line, #256; never a receiver still on
+#   his route, never the carrier) take on the nearest free
 #   defender within engage_range_m who has the blocker between him and the
 #   ball. One blocker holds one defender.
 # - A held defender's top speed is capped at held_speed_scale, his blocker's
@@ -119,7 +120,8 @@ func step_match(delta: float) -> void:
 
 
 ## The bodies of this team whose job this play is to block: those run by a
-## BlockerAI brain in the team's active offense driver. Empty without one.
+## BlockerAI brain in the team's active offense driver, plus receivers who pivoted
+## to downfield blocking (#256) and are not human-controlled. Empty without one.
 func play_blockers(team: int) -> Array[PlayerController]:
 	var out: Array[PlayerController] = []
 	if team < 0 or team >= offense_drivers.size():
@@ -128,9 +130,11 @@ func play_blockers(team: int) -> Array[PlayerController]:
 	if driver == null or not driver.active or driver.coordinator == null:
 		return out
 	for role: StringName in driver.coordinator.brains:
-		if driver.coordinator.brains[role] is BlockerAI:
+		var brain: PlayerBrain = driver.coordinator.brains[role]
+		var receiver := brain as ReceiverAI
+		if brain is BlockerAI or (receiver != null and receiver.pivoted_to_block):
 			var body: PlayerController = driver.players.get(role)
-			if body != null and is_instance_valid(body):
+			if body != null and is_instance_valid(body) and not (receiver != null and body.human_controlled):
 				out.append(body)
 	return out
 
