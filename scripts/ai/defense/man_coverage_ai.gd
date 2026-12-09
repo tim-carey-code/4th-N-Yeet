@@ -9,7 +9,8 @@ var target_role: StringName = &""
 
 
 func _goes_for_ball(ctx: DefenseContext, tuning: DefenseAITuning) -> bool:
-	return ctx.ball_target_role == target_role or super._goes_for_ball(ctx, tuning)
+	return ctx.ball_target_role == target_role or super._goes_for_ball(ctx, tuning) \
+		or _breaks_on_far_ball(ctx, tuning)
 
 
 func _assignment(delta: float, ctx: DefenseContext, tuning: DefenseAITuning) -> void:

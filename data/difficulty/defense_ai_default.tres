@@ -9,6 +9,7 @@ pursuit_angle_quality = 0.7
 pursuit_lookahead_max_s = 3.0
 man_trail_yd = 1.0
 ball_attack_radius_yd = 10.0
+coverage_ball_break_radius_yd = 25.0
 zone_radius_yd = 7.0
 zone_release_yd = 9.0
 zone_depth_weight = 1.0

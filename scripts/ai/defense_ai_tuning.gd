@@ -18,6 +18,9 @@ extends Resource
 @export var man_trail_yd: float = 0.0
 ## Defenders this close (yards) to where a pass will land go for the ball.
 @export var ball_attack_radius_yd: float = 0.0
+## Man and zone defenders break on a pass in the air landing this close (yards)
+## to them, once they read it (#264). GUESS, GDD silent: for the game designer.
+@export var coverage_ball_break_radius_yd: float = 0.0
 ## A zone defender looks for receivers this close (yards) to his landmark.
 @export var zone_radius_yd: float = 0.0
 ## He hands a receiver off once the receiver is this far (yards) from the landmark.
@@ -66,7 +69,7 @@ extends Resource
 ## Problems with the values, one line each. Empty means valid.
 func validate() -> PackedStringArray:
 	var errors := PackedStringArray()
-	for key: String in ["pursuit_lookahead_max_s", "ball_attack_radius_yd", "zone_radius_yd",
+	for key: String in ["pursuit_lookahead_max_s", "ball_attack_radius_yd", "coverage_ball_break_radius_yd", "zone_radius_yd",
 			"zone_release_yd", "arrival_yd", "wrap_range_yd", "dive_range_yd", "default_speed_yd_s",
 			"default_mass_kg", "carrier_mass_kg"]:
 		if float(get(key)) <= 0.0:
@@ -79,6 +82,8 @@ func validate() -> PackedStringArray:
 		errors.append("pump_fake_bite_chance must be between 0 and 1")
 	if pump_fake_bite_s < 0.0 or pump_fake_bite_radius_yd < 0.0:
 		errors.append("pump_fake_bite_s and pump_fake_bite_radius_yd must be 0 or more")
+	if coverage_ball_break_radius_yd < ball_attack_radius_yd:
+		errors.append("coverage_ball_break_radius_yd must be at least ball_attack_radius_yd")
 	if dive_range_yd < wrap_range_yd:
 		errors.append("dive_range_yd must be at least wrap_range_yd")
 	if zone_release_yd < zone_radius_yd:

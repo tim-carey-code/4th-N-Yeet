@@ -120,3 +120,57 @@ func test_freed_and_foreign_entries_are_skipped() -> void:
 	var ok := _catcher(OFFENSE, Vector3(0.2, 0, 0))
 	var picked := CatchResolver.nearest_eligible(Vector3(0, 1.5, 0), [gone, null, 5, auto_free(Node3D.new()), ok], _tuning, OFFENSE, true)
 	assert_object(picked).is_same(ok)
+
+
+# --- Proximity decides contested balls (#264) ---
+
+func _contested_rate(result: int, receiver_frac: float, defender_frac: float, rolls := 4000) -> float:
+	var r := _rng(11)
+	var hits := 0
+	for i in rolls:
+		if CatchResolver.roll(50.0, 50.0, _tuning, r, receiver_frac, defender_frac) == result:
+			hits += 1
+	return float(hits) / rolls
+
+
+func test_defender_on_the_ball_picks_it_far_more_than_one_at_the_edge() -> void:
+	var near := _contested_rate(CatchResolver.Result.INTERCEPTION, 1.0, 0.0)
+	var far := _contested_rate(CatchResolver.Result.INTERCEPTION, 0.0, 1.0)
+	assert_float(near).is_greater(far + 0.3)
+	var catch_near := _contested_rate(CatchResolver.Result.CATCH, 0.0, 1.0)
+	var catch_far := _contested_rate(CatchResolver.Result.CATCH, 1.0, 0.0)
+	assert_float(catch_near).is_greater(catch_far + 0.2)
+
+
+func test_equal_distances_match_the_old_odds() -> void:
+	var r1 := _rng(5)
+	var r2 := _rng(5)
+	for i in 200:
+		assert_int(CatchResolver.roll(60.0, 40.0, _tuning, r1, 0.6, 0.6)) \
+			.is_equal(CatchResolver.roll(60.0, 40.0, _tuning, r2))
+
+
+func test_uncontested_rolls_ignore_distance() -> void:
+	var a := _rng(3)
+	var b := _rng(3)
+	for i in 200:
+		assert_int(CatchResolver.roll(60.0, -1.0, _tuning, a, 1.0, 0.0)) \
+			.is_equal(CatchResolver.roll(60.0, -1.0, _tuning, b, 0.0, 1.0))
+
+
+func test_chances_stay_between_zero_and_one() -> void:
+	for edge: float in [-1.0, 0.0, 1.0]:
+		for rating: float in [0.0, 100.0]:
+			assert_float(CatchResolver.catch_chance_for(rating, true, _tuning, edge)).is_between(0.0, 1.0)
+			assert_float(CatchResolver.interception_chance_for(rating, true, _tuning, edge)).is_between(0.0, 1.0)
+
+
+func test_resolve_favors_the_catcher_standing_closer_to_the_ball() -> void:
+	var ball := Vector3(0, 1.5, 0)
+	var r_near := _catcher(OFFENSE, Vector3(0.1, 0, 0))
+	var d_far := _catcher(DEFENSE, Vector3(1.4, 0, 0))
+	var catch_a := _rate(CatchResolver.Result.CATCH, ball, [r_near, d_far])
+	r_near.global_position = Vector3(1.4, 0, 0)
+	d_far.global_position = Vector3(0.1, 0, 0)
+	var catch_b := _rate(CatchResolver.Result.CATCH, ball, [r_near, d_far])
+	assert_float(catch_a).is_greater(catch_b + 0.2)

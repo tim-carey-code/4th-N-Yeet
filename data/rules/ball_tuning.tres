@@ -14,5 +14,6 @@ contested_catch_penalty = 0.25
 interception_base = 0.1
 interception_rating_weight = 0.25
 uncontested_interception_bonus = 0.3
+contested_proximity_weight = 0.45
 pump_fake_s = 0.35
 spiral_spin_rad_per_s = 15.0

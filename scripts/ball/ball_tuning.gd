@@ -26,6 +26,11 @@ extends Resource
 @export var interception_rating_weight: float = 0.0
 ## Added to the interception chance when no receiver can reach the ball.
 @export var uncontested_interception_bonus: float = 0.0
+## Contested balls (#264): the player closer to where the ball arrives gets up to
+## this much (0 to 1) added to their chance and taken off the other's, scaled by
+## how much closer, as a share of catch_radius_m. GUESS, GDD silent: for the
+## game designer. Bigger than a typical Catching gap, so proximity mostly decides.
+@export var contested_proximity_weight: float = 0.0
 
 
 ## Problems with these values, one line each. Empty means valid.
@@ -38,7 +43,8 @@ func validate() -> PackedStringArray:
 	if catch_radius_m <= 0.0:
 		errors.append("catch radius must be positive")
 	for chance: float in [catch_base, catch_rating_weight, contested_catch_penalty,
-			interception_base, interception_rating_weight, uncontested_interception_bonus]:
+			interception_base, interception_rating_weight, uncontested_interception_bonus,
+			contested_proximity_weight]:
 		if chance < 0.0 or chance > 1.0:
 			errors.append("chances must be between 0 and 1, got %s" % chance)
 	if spiral_spin_rad_per_s < 0.0:
