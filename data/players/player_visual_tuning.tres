@@ -1,6 +1,43 @@
-[gd_resource type="Resource" script_class="PlayerVisualTuning" load_steps=2 format=3]
+[gd_resource type="Resource" script_class="PlayerVisualTuning" load_steps=6 format=3]
 
 [ext_resource type="Script" path="res://scripts/player/player_visual_tuning.gd" id="1_vis"]
+[ext_resource type="Script" path="res://scripts/player/run_style_tuning.gd" id="2_style"]
+
+[sub_resource type="Resource" id="Style_balanced"]
+script = ExtResource("2_style")
+lean_deg_at_sprint = 8.0
+accel_lean_deg_per_mps2 = 0.5
+max_lean_deg = 14.0
+bank_deg_per_rad_s = 0.15
+max_bank_deg = 10.0
+bob_m = 0.03
+sway_deg = 2.0
+cadence_scale = 1.0
+sprint_clip = &""
+
+[sub_resource type="Resource" id="Style_heavy"]
+script = ExtResource("2_style")
+lean_deg_at_sprint = 12.0
+accel_lean_deg_per_mps2 = 0.7
+max_lean_deg = 18.0
+bank_deg_per_rad_s = 0.1
+max_bank_deg = 7.0
+bob_m = 0.05
+sway_deg = 3.5
+cadence_scale = 0.92
+sprint_clip = &""
+
+[sub_resource type="Resource" id="Style_agile"]
+script = ExtResource("2_style")
+lean_deg_at_sprint = 10.0
+accel_lean_deg_per_mps2 = 0.6
+max_lean_deg = 16.0
+bank_deg_per_rad_s = 0.2
+max_bank_deg = 14.0
+bob_m = 0.015
+sway_deg = 1.5
+cadence_scale = 1.08
+sprint_clip = &""
 
 [resource]
 script = ExtResource("1_vis")
@@ -9,6 +46,15 @@ sprint_speed_mps = 5.8
 min_time_scale = 0.6
 max_time_scale = 1.7
 foot_slide_tolerance = 0.2
+balanced_style = SubResource("Style_balanced")
+heavy_style = SubResource("Style_heavy")
+agile_style = SubResource("Style_agile")
+heavy_archetypes = Array[int]([2, 6, 7])
+agile_archetypes = Array[int]([0, 4, 5])
+pivot_height_m = 0.9
+stride_hz = 2.8
+motion_attack_hz = 30.0
+motion_release_hz = 8.0
 wall_lean_deg = 35.0
 wall_step_hz = 9.0
 wall_step_bob_m = 0.1
