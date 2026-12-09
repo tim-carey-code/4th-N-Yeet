@@ -21,7 +21,7 @@ class_name FranchiseMenu
 extends Control
 
 enum View { SLOTS, NEW_RUN, HUB }
-enum Tab { SCHEDULE, STANDINGS, PLAYOFFS, DRAFT, ROSTER }
+enum Tab { SCHEDULE, STANDINGS, PLAYOFFS, DRAFT, ROSTER, TROPHY }
 
 const DEFAULT_TUNING := preload("res://data/ui/end_of_game_tuning.tres")
 const MATCH_SCENE := preload("res://scenes/match/match.tscn")
@@ -370,7 +370,8 @@ func _build_hub() -> void:
 	_progress.text = _t(&"FR_HUB_PROGRESS").format({"level": p.level, "xp": p.xp_into_level,
 		"next": s.tuning.xp_for_level(p.level), "points": p.unspent_points, "scout": p.scout_points})
 	for t in [[Tab.SCHEDULE, &"FR_TAB_SCHEDULE"], [Tab.STANDINGS, &"FR_TAB_STANDINGS"],
-			[Tab.PLAYOFFS, &"FR_TAB_PLAYOFFS"], [Tab.DRAFT, &"FR_TAB_DRAFT"], [Tab.ROSTER, &"FR_TAB_ROSTER"]]:
+			[Tab.PLAYOFFS, &"FR_TAB_PLAYOFFS"], [Tab.DRAFT, &"FR_TAB_DRAFT"], [Tab.ROSTER, &"FR_TAB_ROSTER"],
+			[Tab.TROPHY, &"FR_TAB_TROPHY"]]:
 		var btn := _button(_tabs, "Tab%d" % t[0], _t(t[1]), show_tab.bind(t[0]))
 		if t[0] == tab:
 			btn.add_theme_color_override(&"font_color", tuning.accent_color)
@@ -385,6 +386,8 @@ func _build_hub() -> void:
 			_build_draft()
 		Tab.ROSTER:
 			_build_roster()
+		Tab.TROPHY:
+			_build_trophy()
 	_build_hub_actions()
 
 
@@ -460,17 +463,22 @@ func _build_playoffs() -> void:
 	if s.seeds.is_empty():
 		_text_line(_t(&"FR_PLAYOFFS_NONE").format({"n": s.tuning.playoff_teams}))
 		return
-	for i in s.seeds.size():
-		_text_line(_t(&"FR_SEED").format({"n": i + 1, "team": session.team_name(s.seeds[i])}))
-	for g in s.games:
-		if g["kind"] != FranchiseSchedule.SEMIFINAL and g["kind"] != FranchiseSchedule.CHAMPIONSHIP:
-			continue
-		var names := {"home": session.team_name(g["home"]), "away": session.team_name(g["away"]),
-			"hp": g["home_pts"], "ap": g["away_pts"]}
-		var key := &"FR_GAME_PLAYED" if g["played"] else &"FR_GAME_UPCOMING"
-		_text_line("%s: %s" % [_kind_text(g), _t(key).format(names)])
-	if s.champion != "":
-		_text_line(_t(&"FR_CHAMPION").format({"team": session.team_name(s.champion)}))
+	var bracket := _bracket_view()
+	bracket.build_bracket(s, session.team_name)
+
+
+## The Trophy Room tab: all-time record, titles and past seasons (issue #302).
+func _build_trophy() -> void:
+	_bracket_view().build_trophy_room(session.state, session.team_name)
+
+
+func _bracket_view() -> FranchiseBracket:
+	var view := FranchiseBracket.new()
+	view.name = "Bracket"
+	view.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	view.accent_color = tuning.accent_color
+	_content.add_child(view)
+	return view
 
 
 func _build_draft() -> void:

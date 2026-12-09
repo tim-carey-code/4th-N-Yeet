@@ -109,3 +109,13 @@ FR_RATING_COVERAGE,Coverage
 FR_RATING_PASS_RUSH,Pass Rush
 FR_RATING_AWARENESS,Awareness
 FR_RATING_STYLE,Style
+FR_TAB_TROPHY,TROPHY ROOM
+FR_BRACKET_TBD,TBD
+FR_BRACKET_CHAMPION,CHAMPION
+FR_TROPHY_NONE,No finished seasons yet. Win the title to fill this room.
+FR_TROPHY_TOTALS,All-time {record} · Titles: {titles} · Seasons: {seasons}
+FR_TROPHY_SEASON,Season {season}: {record} · {finish} · Champion {champion}
+FR_FINISH_CHAMPION,Champions
+FR_FINISH_RUNNER_UP,Lost the final
+FR_FINISH_SEMIFINAL,Lost in the semifinals
+FR_FINISH_MISSED,Missed the playoffs
