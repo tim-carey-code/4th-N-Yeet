@@ -118,6 +118,8 @@ var yeet_meter: MatchYeetMeter
 var pass_wiring: IncomingPassWiring
 ## Box score and Player of the Game stats (#170); listens only.
 var stats_feed: MatchStatsFeed
+## Calls QB sacks for the stats, announcer, banner and Yeet Meter (#226).
+var sack_detector: SackDetector
 var camera: MatchCamera
 var hud: Hud
 ## Big-play hit-stop, shake, slow-mo and banner (#171). Only on engine frames.
@@ -554,6 +556,15 @@ func _build() -> void:
 	blocking.set_physics_process(auto_run)
 	tackle.blocking = blocking
 
+	# One place decides what is a sack (#226); everything below listens to it.
+	sack_detector = SackDetector.new()
+	sack_detector.name = "SackDetector"
+	sack_detector.events = events
+	sack_detector.play_is_pass = func() -> bool:
+		return offense_play != null and offense_play.category != Play.Category.RUN
+	add_child(sack_detector)
+	sack_detector.bind(ball, tackle, setup.arena)
+
 	pass_wiring = IncomingPassWiring.new()
 	pass_wiring.name = "IncomingPassWiring"
 	pass_wiring.events = events
@@ -568,6 +579,7 @@ func _build() -> void:
 	add_child(yeet_meter)
 	yeet_meter.bind_ball(ball)
 	yeet_meter.bind_tackle(tackle)
+	yeet_meter.bind_sacks(sack_detector)
 
 	# Sound effects (#131) and announcer callouts (#167): listen only, never
 	# change play. Tests leave them out.
@@ -584,6 +596,7 @@ func _build() -> void:
 		add_child(announcer)
 		announcer.bind_ball(ball)
 		announcer.bind_tackle(tackle)
+		announcer.bind_sacks(sack_detector)
 
 	var kits := setup.uniforms()
 	rosters.clear()
@@ -625,10 +638,8 @@ func _build() -> void:
 	stats_feed = MatchStatsFeed.new()
 	stats_feed.name = "StatsFeed"
 	stats_feed.events = events
-	stats_feed.play_is_pass = func() -> bool:
-		return offense_play != null and offense_play.category != Play.Category.RUN
 	add_child(stats_feed)
-	stats_feed.bind(ball, tackle, rosters, setup.arena)
+	stats_feed.bind(ball, tackle, rosters, setup.arena, sack_detector)
 
 	# The debug overlay (#197) reads these refs only and draws nothing until
 	# F3, so matches without a playtester pressing it run as before.
@@ -677,6 +688,7 @@ func _build() -> void:
 			add_child(juice)
 			juice.bind_ball(ball)
 			juice.bind_tackle(tackle)
+			juice.bind_sacks(sack_detector)
 		landing_ring = PassLandingRing.new()
 		landing_ring.name = "PassLandingRing"
 		for kit: UniformColors in kits:
@@ -794,6 +806,7 @@ func _on_phase_changed(phase: int, _previous: int, is_try: bool) -> void:
 
 func _tick(delta: float) -> void:
 	stats_feed.poll()
+	sack_detector.poll()
 	_phase_time += delta
 	human_tackle.advance(delta)
 	_snap_edge = _read_snap_edge()

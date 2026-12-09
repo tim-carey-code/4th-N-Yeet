@@ -82,6 +82,20 @@ func test_big_hit_slows_time_shakes_and_shows_banner() -> void:
 	assert_bool(_banner.visible).is_true()
 
 
+func test_a_sack_stops_time_shakes_and_shows_its_banner() -> void:
+	var sacks: SackDetector = auto_free(SackDetector.new())
+	_juice.bind_sacks(sacks)
+	sacks.sacked.emit(null, null, 4.0)
+	assert_float(Engine.time_scale).is_equal(_juice.tuning.hit_stop_time_scale)
+	assert_float(_juice.current_shake_amplitude()).is_equal(_juice.tuning.shake_big_hit_m)
+	assert_str(_banner.current_text()).is_equal("SACK")
+	# A sack that was also a big hit keeps the sack banner.
+	_tackle.carrier_down.emit(null, Tackle.Outcome.BIG_HIT)
+	assert_str(_banner.current_text()).is_equal("SACK")
+	remove_child(_juice)
+	assert_bool(sacks.sacked.is_connected(_juice._on_sacked)).is_false()
+
+
 func test_a_wrap_does_nothing() -> void:
 	_tackle.carrier_down.emit(null, Tackle.Outcome.WRAP)
 	assert_float(Engine.time_scale).is_equal(1.0)

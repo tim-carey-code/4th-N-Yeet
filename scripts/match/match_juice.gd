@@ -5,8 +5,10 @@ extends Node
 ## side lean on wall catches, and the big-play banner. All numbers come from
 ## data/match/presentation_juice.tres.
 ##
-## It only listens: Events (scores, phase changes) and, through bind_ball() and
-## bind_tackle(), the Ball's and Tackle's own signals. It never changes play.
+## It only listens: Events (scores, phase changes) and, through bind_ball(),
+## bind_tackle() and bind_sacks(), the Ball's, Tackle's and SackDetector's own
+## signals. It never changes play. A sack gets the big-hit hit-stop and shake
+## and its own banner, which wins over the big-hit one.
 ## It is built only for a match running on engine frames (auto_run), so a match
 ## stepped by hand (tests, headless AI sims) keeps exact timing.
 ##
@@ -31,6 +33,7 @@ const BANNER_PRIORITY := {
 	&"HUD_BANNER_INTERCEPTION": 2,
 	&"HUD_BANNER_WALL_CATCH": 1,
 	&"HUD_BANNER_BIG_HIT": 1,
+	&"HUD_BANNER_SACK": 2,
 }
 
 ## The bus to listen on. Null means the Events autoload; tests pass their own.
@@ -50,6 +53,7 @@ var drive_engine_time_scale := true
 
 var _ball: Ball = null
 var _tackle: Tackle = null
+var _sacks: SackDetector = null
 var _bound_bus: EventsBus = null
 ## Effect id -> { "scale": float, "end": real seconds }.
 var _time_effects: Dictionary = {}
@@ -94,6 +98,8 @@ func _exit_tree() -> void:
 			_tackle.forced_fumble.disconnect(_on_forced_fumble)
 		if _tackle.carrier_down.is_connected(_on_carrier_down):
 			_tackle.carrier_down.disconnect(_on_carrier_down)
+	if _sacks != null and is_instance_valid(_sacks) and _sacks.sacked.is_connected(_on_sacked):
+		_sacks.sacked.disconnect(_on_sacked)
 
 
 func _process(_delta: float) -> void:
@@ -110,6 +116,11 @@ func bind_tackle(tackle: Tackle) -> void:
 	_tackle = tackle
 	tackle.forced_fumble.connect(_on_forced_fumble)
 	tackle.carrier_down.connect(_on_carrier_down)
+
+
+func bind_sacks(sacks: SackDetector) -> void:
+	_sacks = sacks
+	sacks.sacked.connect(_on_sacked)
 
 
 ## Ends every effect now: time_scale back to 1.0, no shake or lean, banner gone
@@ -215,6 +226,13 @@ func _on_carrier_down(_carrier: Node3D, outcome: int) -> void:
 	_add_time_effect(&"hit_stop_big_hit", tuning.hit_stop_time_scale, tuning.hit_stop_big_hit_sec)
 	_add_shake(tuning.shake_big_hit_m)
 	_show_banner(&"HUD_BANNER_BIG_HIT")
+
+
+func _on_sacked(_passer: Node3D, _tackler: Node3D, _loss_yd: float) -> void:
+	# Same id as a big hit's: a sack that is also a big hit stops time once.
+	_add_time_effect(&"hit_stop_big_hit", tuning.hit_stop_time_scale, tuning.hit_stop_big_hit_sec)
+	_add_shake(tuning.shake_big_hit_m)
+	_show_banner(&"HUD_BANNER_SACK")
 
 
 func _add_time_effect(id: StringName, scale: float, seconds: float) -> void:

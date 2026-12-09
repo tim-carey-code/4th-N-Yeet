@@ -9,7 +9,9 @@
 # - A run is any play that ended with the offense holding the ball and no pass
 #   caught: rushing yards go to whoever held it at the whistle.
 # - A tackle is credited when a tackle or wall pin puts the carrier down. A sack
-#   is a tackle of the passer behind the line before he threw, on a pass play.
+#   is credited to the tackler when the SackDetector calls one (#226: the QB
+#   down behind the line before a throw, on a pass play); a sacked QB gets no
+#   rushing attempt or yards.
 # - Touchdowns (not tries) go to the scorer by how he got the ball.
 class_name MatchStatsFeed
 extends Node
@@ -20,12 +22,10 @@ const Phase := MatchStateMachine.Phase
 ## The bus to listen on. Null means the Events autoload; tests pass their own.
 var events: EventsBus = null
 var stats := MatchStats.new()
-## Called with no arguments: true when the play now running is a pass play.
-## Decides if a tackled passer behind the line is a sack. Set by the match.
-var play_is_pass: Callable = Callable()
 
 var _ball: Ball = null
 var _tackle: Tackle = null
+var _sacks: SackDetector = null
 var _rosters: Array = []
 var _arena: ArenaData = null
 
@@ -33,22 +33,24 @@ var _active := false
 var _off_team := 0
 var _los_yd := 0.0
 var _last_holder: Node3D = null
-var _qb: Vector2i = Vector2i(-1, -1)
 var _thrown := false
 var _passer: Vector2i = Vector2i(-1, -1)
 var _catcher: Vector2i = Vector2i(-1, -1)
 var _incomplete := false
 var _tackler: Vector2i = Vector2i(-1, -1)
 var _down_by: Vector2i = Vector2i(-1, -1)
+var _sacked := false
 ## How the last play ended, for a touchdown that follows: "rec", "rush", "def".
 var _result := ""
 var _result_player: Vector2i = Vector2i(-1, -1)
 var _connections: Array = []  # [signal, callable]
 
 
-func bind(p_ball: Ball, p_tackle: Tackle, p_rosters: Array, p_arena: ArenaData) -> void:
+func bind(p_ball: Ball, p_tackle: Tackle, p_rosters: Array, p_arena: ArenaData,
+		p_sacks: SackDetector) -> void:
 	_ball = p_ball
 	_tackle = p_tackle
+	_sacks = p_sacks
 	_rosters = p_rosters
 	_arena = p_arena
 	var bus := _bus()
@@ -63,6 +65,7 @@ func bind(p_ball: Ball, p_tackle: Tackle, p_rosters: Array, p_arena: ArenaData) 
 	_connect(_tackle.wall_pinned, _on_wall_pinned)
 	_connect(_tackle.carrier_down, _on_carrier_down)
 	_connect(_tackle.forced_fumble, _on_forced_fumble)
+	_connect(_sacks.sacked, _on_sacked)
 
 
 func _exit_tree() -> void:
@@ -102,10 +105,10 @@ func _on_phase_changed(phase: int, _previous: int, is_try: bool) -> void:
 			_catcher = Vector2i(-1, -1)
 			_tackler = Vector2i(-1, -1)
 			_down_by = Vector2i(-1, -1)
+			_sacked = false
 			_result = ""
 			_off_team = _ball.team
 			_last_holder = _ball.holder
-			_qb = _slot_of(_ball.holder)
 			_los_yd = _team_yd(Vector3(0.0, 0.0, _ball.line_of_scrimmage_z), _off_team)
 		Phase.WHISTLE:
 			if _active:
@@ -170,11 +173,15 @@ func _on_carrier_down(carrier: Node3D, _outcome: int) -> void:
 		return
 	_down_by = _tackler
 	stats.record(_tackler.x, _tackler.y, MatchStats.TACKLE)
-	var c := _slot_of(carrier)
-	var pass_play := not play_is_pass.is_valid() or bool(play_is_pass.call())
-	if pass_play and not _thrown and c == _qb and c.x >= 0 and c.x == _off_team \
-			and _gain_at(carrier) < 0.0:
-		stats.record(_tackler.x, _tackler.y, MatchStats.SACK)
+
+
+func _on_sacked(_passer: Node3D, tackler: Node3D, _loss_yd: float) -> void:
+	if not _active:
+		return
+	_sacked = true
+	var s := _slot_of(tackler)
+	if s.x >= 0:
+		stats.record(s.x, s.y, MatchStats.SACK)
 
 
 func _on_forced_fumble(_carrier: Node3D, tackler: Node3D, _velocity: Vector3) -> void:
@@ -203,16 +210,11 @@ func _settle_play() -> void:
 			stats.record(_passer.x, _passer.y, MatchStats.PASS_YD, gain)
 		_result = "rec"
 		_result_player = _catcher
-	elif not _thrown and not (_down_by.x >= 0 and _is_sack(h, gain)):
+	elif not _thrown and not _sacked:
 		stats.record(h.x, h.y, MatchStats.RUSH_ATT)
 		stats.record(h.x, h.y, MatchStats.RUSH_YD, gain)
 		_result = "rush"
 		_result_player = h
-
-
-func _is_sack(h: Vector2i, gain: int) -> bool:
-	var pass_play := not play_is_pass.is_valid() or bool(play_is_pass.call())
-	return pass_play and h == _qb and gain < 0
 
 
 func _on_scored(_team: int, kind: int, _points: int, _s0: int, _s1: int) -> void:
