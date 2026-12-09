@@ -273,12 +273,14 @@ static func is_lob_press(duration_s: float, t: BallTuning) -> bool:
 	return duration_s < t.hold_threshold_s
 
 
-## Throws the forward pass to the receiver in this roster slot. `lead_dir` is
-## the QB's stick as a flat world direction (length 0 to 1, #275): it moves the
-## landing point by up to pass_tuning.stick_lead_max_m, kept inside the walls.
-## Zero (AI, neutral stick) is the plain throw. Returns false, and changes
-## nothing, if the throw isn't allowed or can't reach them.
-func throw_to_slot(slot: int, is_lob: bool, lead_dir := Vector3.ZERO) -> bool:
+## Throws the forward pass to the receiver in this roster slot. With
+## `allow_underthrow` off (the AI) a pass beyond the QB's throw range is refused;
+## on (a human) it falls short (#265). `lead_dir` is the QB's stick as a flat
+## world direction (length 0 to 1, #275): it moves the landing point by up to
+## pass_tuning.stick_lead_max_m, kept inside the walls. Zero (AI, neutral stick)
+## is the plain throw. Returns false, and changes nothing, if the throw isn't
+## allowed or can't reach them.
+func throw_to_slot(slot: int, is_lob: bool, allow_underthrow := true, lead_dir := Vector3.ZERO) -> bool:
 	if not can_throw() or slot < 0 or slot >= receivers_by_slot.size():
 		return false
 	var receiver := receivers_by_slot[slot]
@@ -287,10 +289,11 @@ func throw_to_slot(slot: int, is_lob: bool, lead_dir := Vector3.ZERO) -> bool:
 		return false
 	var from := holder.global_position + Vector3.UP * tuning.release_height_m
 	var aim := receiver.global_position + Vector3.UP * tuning.catch_height_m
-	var solution := PassSolver.throw_to(from, aim, receiver.get_velocity(), pass_tuning, is_lob)
+	var solution := PassSolver.throw_to(from, aim, receiver.get_velocity(), pass_tuning, is_lob,
+			pass_tuning.max_range_m(holder_throw_power()), allow_underthrow)
 	if not solution.valid:
 		return false
-	solution = _led(solution, from, aim, receiver.get_velocity(), is_lob, lead_dir)
+	solution = _led(solution, from, aim, receiver.get_velocity(), is_lob, lead_dir, allow_underthrow)
 	# Every throw from here counts as the play's forward pass, even a backward
 	# one. Laterals (#31) get their own path that doesn't use it up.
 	_forward_pass_thrown = true
@@ -316,7 +319,8 @@ func throw_wall_to_slot(slot: int) -> bool:
 		return false
 	var from := holder.global_position + Vector3.UP * tuning.release_height_m
 	var aim := receiver.global_position + Vector3.UP * tuning.catch_height_m + _wall_throw_scatter()
-	var solution := PassSolver.throw_to(from, aim, receiver.get_velocity(), pass_tuning, true)
+	var solution := PassSolver.throw_to(from, aim, receiver.get_velocity(), pass_tuning, true,
+			pass_tuning.max_range_m(holder_throw_power()), true)
 	if not solution.valid:
 		return false
 	# Same rule as throw_to_slot: the play's forward pass is used up.
@@ -330,12 +334,22 @@ func throw_wall_to_slot(slot: int) -> bool:
 	return true
 
 
+## The current thrower's roster rating. A bare holder uses the tuning fallback.
+func holder_throw_power() -> int:
+	if not is_instance_valid(holder):
+		return -1
+	var body := holder as PlayerController
+	if holder is BallCatcher:
+		body = holder.get_parent() as PlayerController
+	return body.player_data.throw_power if body != null and body.player_data != null else -1
+
+
 ## Lead passing (#275): re-solves `plain` so it lands `lead_dir` (flat, length 0
 ## to 1) times pass_tuning.stick_lead_max_m from where the plain throw lands,
 ## clamped inside the walls. Returns `plain` itself when there is no lead, or
 ## when the led throw can't be made.
 func _led(plain: PassSolution, from: Vector3, aim: Vector3, receiver_vel: Vector3,
-		is_lob: bool, lead_dir: Vector3) -> PassSolution:
+		is_lob: bool, lead_dir: Vector3, allow_underthrow: bool) -> PassSolution:
 	var flat := Vector3(lead_dir.x, 0.0, lead_dir.z)
 	if flat.length_squared() < 0.0001 or pass_tuning.stick_lead_max_m <= 0.0:
 		return plain
@@ -344,7 +358,8 @@ func _led(plain: PassSolution, from: Vector3, aim: Vector3, receiver_vel: Vector
 	var base := plain.target
 	var led := lead_landing_clamp(base + flat * pass_tuning.stick_lead_max_m)
 	var shift := Vector3(led.x - base.x, 0.0, led.z - base.z)
-	var solution := PassSolver.throw_to(from, aim + shift, receiver_vel, pass_tuning, is_lob)
+	var solution := PassSolver.throw_to(from, aim + shift, receiver_vel, pass_tuning, is_lob,
+			pass_tuning.max_range_m(holder_throw_power()), allow_underthrow)
 	return solution if solution.valid else plain
 
 
@@ -431,7 +446,8 @@ func throw_away() -> bool:
 		return false
 	var from := holder.global_position + Vector3.UP * tuning.release_height_m
 	var landing := throw_away_landing(holder.global_position)
-	var solution := PassSolver.throw_to(from, landing, Vector3.ZERO, pass_tuning, true)
+	var solution := PassSolver.throw_to(from, landing, Vector3.ZERO, pass_tuning, true,
+			pass_tuning.max_range_m(holder_throw_power()), true)
 	_forward_pass_thrown = true
 	if not solution.valid:
 		# Out of reach of any arc: ground it at his feet.
@@ -514,7 +530,7 @@ func _process(_delta: float) -> void:
 	if _held_seconds() >= tuning.hold_threshold_s:
 		var slot := _press_slot
 		_press_slot = -1
-		throw_to_slot(slot, false, human_lead_dir())
+		throw_to_slot(slot, false, true, human_lead_dir())
 
 
 ## True while the local human can throw with the pass buttons.
@@ -591,7 +607,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			return
 		if event.is_action_released(action) and _press_slot == slot:
 			_press_slot = -1
-			if throw_to_slot(slot, is_lob_press(_held_seconds(), tuning), human_lead_dir()):
+			if throw_to_slot(slot, is_lob_press(_held_seconds(), tuning), true, human_lead_dir()):
 				get_viewport().set_input_as_handled()
 			return
 

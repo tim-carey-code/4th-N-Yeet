@@ -64,7 +64,7 @@ func _live() -> void:
 ## Throws to slot 0 with this lead and returns where the pass comes down.
 func _landing(is_lob: bool, lead: Vector3) -> Vector3:
 	_live()
-	assert_bool(_ball.throw_to_slot(0, is_lob, lead)).is_true()
+	assert_bool(_ball.throw_to_slot(0, is_lob, true, lead)).is_true()
 	return _ball.position_in(_ball.flight_time_left() + 1.0)
 
 
@@ -127,9 +127,13 @@ func test_a_lead_toward_the_wall_stops_inside_it() -> void:
 
 func test_no_arena_means_no_clamp() -> void:
 	_ball.arena = null
+	# Out past where any arena's wall would be, with the QB beside the receiver
+	# so the throw stays inside the throw-power range (#265).
+	_qb.global_position = Vector3(38.0, 0.0, -5.0)
 	_wr.global_position = Vector3(40.0, 0.0, 15.0)
 	var plain := _flat(_landing(true, Vector3.ZERO))
 	_reset()
+	_qb.global_position = Vector3(38.0, 0.0, -5.0)
 	_wr.global_position = Vector3(40.0, 0.0, 15.0)
 	var led := _flat(_landing(true, Vector3(1, 0, 0)))
 	assert_float((led - plain).x).is_equal_approx(2.0, NEAR_M)

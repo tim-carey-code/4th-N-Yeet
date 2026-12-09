@@ -50,6 +50,11 @@ func has_crossed_los() -> bool:
 	return false
 
 
+## Throw power for the offensive read, or the tuning default when missing.
+func throw_power() -> int:
+	return coord.qb_throw_power
+
+
 ## The QB throws it away: the pass falls incomplete. False if prohibited.
 func throw_away() -> bool:
 	if has_crossed_los():

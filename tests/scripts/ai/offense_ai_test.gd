@@ -461,6 +461,17 @@ func test_harness_remembers_the_carrier_crossed_the_line() -> void:
 	coord.port.coord = null
 
 
+func test_harness_checks_the_quarterbacks_throw_power_before_committing() -> void:
+	for rating: int in [55, 95]:
+		var coord := _pass_play_coord([], 1, {&"QB": {"throw_power": rating}})
+		coord.snap()
+		coord.brains[&"WR1"].position_yd = coord.qb.position_yd + Vector2(0, 48.0)
+		var ctx := coord._build_context([])
+		assert_bool(coord.qb.is_receiver_open(&"WR1", ctx, coord.tuning)).is_equal(rating == 95)
+		assert_bool(coord.port.throw_to(&"WR1", true, ctx)).is_equal(rating == 95)
+		coord.port.coord = null
+
+
 func test_out_of_range_receiver_is_not_open() -> void:
 	var ctx := _ctx()
 	var t := _tuning()

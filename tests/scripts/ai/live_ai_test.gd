@@ -208,6 +208,23 @@ func test_ai_pass_is_intercepted_by_a_defender_on_the_spot() -> void:
 	assert_int(_driver.coordinator.status).is_equal(OffenseCoordinator.PlayStatus.INTERCEPTED)
 
 
+func test_live_ai_uses_the_current_holders_throw_power() -> void:
+	_offense(SLANT_FLAT)
+	var qb := _players[&"QB"]
+	var data := PlayerData.new()
+	data.throw_power = 55
+	qb.set_player_data(data)
+	_snap()
+	var coord := _driver.coordinator
+	_players[&"WR1"].global_position = qb.global_position + Vector3.BACK * 44.0
+	coord.sync_positions({&"WR1": coord.qb.position_yd + Vector2(0, 44.0 / ArenaData.YARDS_TO_METERS)})
+	assert_bool(coord._build_context([]).solve_throw(coord.qb.position_yd, &"WR1", true).valid).is_false()
+	assert_bool(_driver.port.throw_to(&"WR1", true, coord._build_context([]))).is_false()
+	data.throw_power = 95
+	assert_bool(coord._build_context([]).solve_throw(coord.qb.position_yd, &"WR1", true).valid).is_true()
+	assert_bool(_driver.port.throw_to(&"WR1", true, coord._build_context([]))).is_true()
+
+
 func test_a_refused_throw_keeps_the_qb_reading() -> void:
 	_offense(SLANT_FLAT, 50)
 	_snap()
