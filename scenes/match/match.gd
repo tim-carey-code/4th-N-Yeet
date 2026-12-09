@@ -839,6 +839,7 @@ func _tick(delta: float) -> void:
 ## call comes from the Play Picker (when there is one): this waits for it.
 func _call_plays() -> void:
 	offense_team = rules.get_offense()
+	_update_first_down_marker()
 	var human_calls := human_team >= 0 and picker != null
 	if not human_calls:
 		_finish_calls(null, -1)
@@ -1245,6 +1246,18 @@ func _carrier_scored() -> bool:
 	var y := LiveBallPort.world_to_yd(ball.holder.global_position, setup.arena).y
 	var team := ball.holding_team()
 	return to_team_yd(y, team) >= setup.arena.field_length_yd
+
+
+## Moves the one yellow first-down line to the line to gain, or hides it when
+## the offense is at goal to go (or on a try).
+func _update_first_down_marker() -> void:
+	if field == null:
+		return
+	var gain := rules.get_line_to_gain_yd()
+	if _is_try or gain >= setup.arena.field_length_yd - 0.001:
+		field.set_active_first_down_yd(-1.0)
+	else:
+		field.set_active_first_down_yd(to_field_yd(gain, offense_team))
 
 
 ## Spots the ball for MatchRules, in yards from the offense's own goal line.

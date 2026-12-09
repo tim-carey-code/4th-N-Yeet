@@ -53,6 +53,8 @@ const DEFAULT_ARENA := preload("res://data/arenas/capsule_7v7.tres")
 @export var dressing_enabled: bool = true
 
 var _built: Node3D
+## The one yellow first-down line; see set_active_first_down_yd().
+var first_down_marker: MeshInstance3D
 
 
 func _ready() -> void:
@@ -92,7 +94,7 @@ func z_for_yards(yards: float) -> float:
 	return -arena.field_length_m() / 2.0 + ArenaData.yd_to_m(yards)
 
 
-## Every first-down line painted on the field, in yards from the home goal line:
+## Every place a first-down line can sit on a fixed-line arena, in yards from the home goal line:
 ## each fixed line in the arena data plus its mirror, since each team attacks the
 ## other way. Sorted, no duplicates. Empty for arenas without fixed lines, whose
 ## line to gain moves with the line of scrimmage (docs/decisions/0011).
@@ -107,21 +109,14 @@ func painted_first_down_yards() -> PackedFloat32Array:
 
 
 ## White yard lines, in yards from the home goal line: every multiple of the
-## arena's spacing strictly between the goal lines, minus any yard that already
-## has a first-down line painted on it.
+## arena's spacing strictly between the goal lines. The yellow first-down marker
+## is drawn over a white line, never instead of one.
 func yard_marker_yards() -> PackedFloat32Array:
 	var out := PackedFloat32Array()
-	var firsts := painted_first_down_yards()
 	var spacing := arena.yard_marker_spacing_yd
 	var yards := spacing
 	while yards < arena.field_length_yd - 0.001:
-		var taken := false
-		for f: float in firsts:
-			if absf(f - yards) < 0.001:
-				taken = true
-				break
-		if not taken:
-			out.append(yards)
+		out.append(yards)
 		yards += spacing
 	return out
 
@@ -192,11 +187,23 @@ func _build_lines() -> void:
 			Vector3(0, LINE_LIFT_M, z_for_yards(yards)), CHALK_COLOR)
 		marker.add_to_group(&"yard_markers")
 		marker.set_meta(&"yards_from_home_goal", yards)
-	for yards: float in painted_first_down_yards():
-		var line := _plane(lines, "FirstDown_%dyd" % roundi(yards), Vector2(field_w, LINE_WIDTH_M * 2.0),
-			Vector3(0, LINE_LIFT_M * 2.0, z_for_yards(yards)), FIRST_DOWN_COLOR)
-		line.add_to_group(&"first_down_lines")
-		line.set_meta(&"yards_from_home_goal", yards)
+	# One yellow marker, moved by set_active_first_down_yd(); hidden until then.
+	first_down_marker = _plane(lines, "FirstDownMarker", Vector2(field_w, LINE_WIDTH_M * 2.0),
+		Vector3(0, LINE_LIFT_M * 2.0, 0), FIRST_DOWN_COLOR)
+	first_down_marker.add_to_group(&"first_down_lines")
+	first_down_marker.visible = false
+
+
+## Shows the single yellow first-down marker at `yards` from the home goal line,
+## or hides it when `yards` is outside the field (goal to go, tries).
+func set_active_first_down_yd(yards: float) -> void:
+	if first_down_marker == null:
+		return
+	var on_field := yards > 0.001 and yards < arena.field_length_yd - 0.001
+	first_down_marker.visible = on_field
+	if on_field:
+		first_down_marker.position.z = z_for_yards(yards)
+		first_down_marker.set_meta(&"yards_from_home_goal", yards)
 
 
 func _build_walls() -> void:
