@@ -1,7 +1,7 @@
 class_name PassLandingRing
 extends Node3D
 ## A ring on the turf where the pass in the air will come down (issue #198,
-## docs/gdd/11). Shown only while the Ball is IN_FLIGHT (a throw, a wall throw or a throw away; not a lateral), in the color of the
+## docs/gdd/11). Shown only while the Ball is in flight (IN_FLIGHT or LATERAL: a throw, a wall throw, a throw away or a floated lateral), in the color of the
 ## team that threw, and hidden the moment it is caught, intercepted, incomplete
 ## or dead. It only reads the ball (position_in, flight_time_left) and never
 ## changes play, so it is safe to leave out of headless sims.
@@ -73,7 +73,7 @@ func _exit_tree() -> void:
 ## Places or hides the ring from the ball's current state. Runs every frame;
 ## tests call it to step by hand.
 func refresh() -> void:
-	if _ball == null or not is_instance_valid(_ball) or _ball.state != Ball.State.IN_FLIGHT:
+	if _ball == null or not is_instance_valid(_ball) or not _ball.is_in_flight():
 		visible = false
 		_was_flying = false
 		return
