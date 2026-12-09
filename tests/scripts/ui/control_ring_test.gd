@@ -78,7 +78,8 @@ func test_ring_size_comes_from_the_tuning() -> void:
 	tuning.thickness_m = 0.5
 	var ring := _ring(_body(), tuning)
 	var aabb := ring.mesh.get_aabb()
-	assert_float(aabb.size.x).is_equal_approx(3.0, 0.05)
+	var radius := tuning.inner_radius_m + tuning.thickness_m + tuning.turbo_gap_m + tuning.turbo_thickness_m
+	assert_float(aabb.size.x).is_equal_approx(radius * 2.0, 0.0001)
 	assert_float(aabb.size.y).is_equal_approx(0.0, 0.0001)
 	var small := _ring(_body())
 	assert_float(small.mesh.get_aabb().size.x).is_less(aabb.size.x)
@@ -88,6 +89,38 @@ func test_slot_picks_the_colour_from_the_tuning() -> void:
 	var tuning := load(TUNING_PATH) as ControlRingTuning
 	var one := _ring(_body(), null, 0)
 	var two := _ring(_body(), null, 1)
-	assert_object((one.material_override as StandardMaterial3D).albedo_color).is_equal(tuning.color_for_slot(0))
-	assert_object((two.material_override as StandardMaterial3D).albedo_color).is_equal(tuning.color_for_slot(1))
+	assert_object((one.material_override as ShaderMaterial).get_shader_parameter(&"slot_color")).is_equal(tuning.color_for_slot(0))
+	assert_object((two.material_override as ShaderMaterial).get_shader_parameter(&"slot_color")).is_equal(tuning.color_for_slot(1))
 	assert_bool(tuning.color_for_slot(0) == tuning.color_for_slot(1)).is_false()
+
+
+func test_turbo_arc_reads_drain_refill_and_active_state() -> void:
+	var body := _body()
+	var ring := _ring(body)
+	var material := ring.material_override as ShaderMaterial
+	assert_float(material.get_shader_parameter(&"turbo_fraction")).is_equal(1.0)
+	body.movement.step(Vector3.FORWARD, true, 0.25)
+	ring.refresh()
+	var drained: float = material.get_shader_parameter(&"turbo_fraction")
+	assert_float(drained).is_less(1.0)
+	assert_float(drained).is_equal_approx(body.get_turbo(), 0.0001)
+	assert_bool(material.get_shader_parameter(&"turbo_active")).is_true()
+	body.movement.step(Vector3.ZERO, false, 1.0)
+	ring.refresh()
+	assert_float(material.get_shader_parameter(&"turbo_fraction")).is_greater(drained)
+	assert_bool(material.get_shader_parameter(&"turbo_active")).is_false()
+
+
+func test_the_arc_uses_the_newly_controlled_bodys_turbo_and_warning_tuning() -> void:
+	var body := _body(false)
+	var ring := _ring(body)
+	var material := ring.material_override as ShaderMaterial
+	assert_bool(ring.visible).is_false()
+	body.movement.turbo = 0.0
+	body.human_controlled = true
+	ring.refresh()
+	assert_bool(ring.visible).is_true()
+	assert_float(material.get_shader_parameter(&"turbo_fraction")).is_equal(0.0)
+	assert_float(material.get_shader_parameter(&"low_threshold")).is_equal_approx(ring.tuning.turbo_low_threshold, 0.0001)
+	assert_object(material.get_shader_parameter(&"low_track_color")).is_equal(ring.tuning.turbo_low_track_color)
+	assert_int(ring.mesh.get_surface_count()).is_equal(1)
