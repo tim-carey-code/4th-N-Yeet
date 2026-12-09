@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generates the placeholder announcer callouts (issue #167) into
+"""Generates the placeholder announcer callouts (issues #167, #180) into
 assets/audio/announcer/.
 
 Every callout is a short stadium-organ-style riff synthesized from sine waves
@@ -124,6 +124,18 @@ def wall_catch():
                 note_len=0.55, decay=0.3)
 
 
+def sack():
+    # Issue #180: a low thud, then a falling "down he goes" slide.
+    n = t(1.2)
+    thud = np.sin(2 * np.pi * 70 * n * (1 - 0.35 * n)) * env(1.2, 0.002, 0.14)
+    fall = riff([(midi(74), 0.18), (midi(70), 0.34), (midi(65), 0.5)],
+                note_len=0.6, decay=0.28)
+    out = np.zeros(int(1.2 * SR))
+    out[:len(thud)] += thud
+    out[:len(fall)] += fall[:len(out)]
+    return norm(out)
+
+
 LINES = {
     "touchdown": touchdown,
     "first_down": first_down,
@@ -132,6 +144,8 @@ LINES = {
     "forced_fumble": forced_fumble,
     "big_hit": big_hit,
     "wall_catch": wall_catch,
+    # Added last so the shared noise seed leaves the older lines unchanged.
+    "sack": sack,
 }
 
 

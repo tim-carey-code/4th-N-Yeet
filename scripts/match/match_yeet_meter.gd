@@ -6,8 +6,8 @@ extends Node
 ##
 ## Fills: touchdowns (Events.match_scored), wall catches and interceptions (the
 ## Ball), big hits, forced fumbles and moves that beat a tackler (the Tackle),
-## each credited to the team that made the play. Sacks have no mechanic yet
-## (issue #180): call add_sack(team) when pass rush exists.
+## each credited to the team that made the play, and sacks (the SackDetector,
+## #226) credited to the sacker's team.
 ##
 ## Cashing in: the human presses the yeet button (the `yeet` action of their
 ## slot) while the offense is lined up or the play is live; CPU teams cash in
@@ -33,6 +33,7 @@ var meter: YeetMeter
 var _rosters: Array = []
 var _ball: Ball = null
 var _tackle: Tackle = null
+var _sacks: SackDetector = null
 var _phase: int = Phase.NONE
 var _connected_bus: EventsBus = null
 
@@ -79,6 +80,18 @@ func bind_ball(ball: Ball) -> void:
 	ball.intercepted.connect(_on_intercepted)
 
 
+## Sacks fill the sacker's team's meter (#226).
+func bind_sacks(sacks: SackDetector) -> void:
+	_sacks = sacks
+	sacks.sacked.connect(_on_sacked)
+
+
+func _on_sacked(_passer: Node3D, tackler: Node3D, _loss_yd: float) -> void:
+	var team := team_of(tackler)
+	if team >= 0:
+		add_sack(team)
+
+
 func bind_tackle(tackle: Tackle) -> void:
 	_tackle = tackle
 	tackle.yeet = meter
@@ -101,6 +114,9 @@ func _unbind() -> void:
 		_tackle.yeet = null
 		_tackle.team_of = Callable()
 	_tackle = null
+	if _sacks != null and is_instance_valid(_sacks) and _sacks.sacked.is_connected(_on_sacked):
+		_sacks.sacked.disconnect(_on_sacked)
+	_sacks = null
 
 
 func _on_wall_caught(catcher: BallCatcher) -> void:
@@ -134,7 +150,7 @@ func _on_move_beat_tackle(carrier: Node3D, _tackler: Node3D, move: int) -> void:
 		meter.add_event(team_of(carrier), event)
 
 
-## A pass rusher took the QB down. No sack exists yet (issue #180).
+## A pass rusher took the QB down (#226).
 func add_sack(team: int) -> void:
 	meter.add_event(team, YeetMeter.Event.SACK)
 

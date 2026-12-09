@@ -9,6 +9,7 @@
 [ext_resource type="AudioStream" path="res://assets/audio/announcer/forced_fumble.wav" id="a4"]
 [ext_resource type="AudioStream" path="res://assets/audio/announcer/big_hit.wav" id="a5"]
 [ext_resource type="AudioStream" path="res://assets/audio/announcer/wall_catch.wav" id="a6"]
+[ext_resource type="AudioStream" path="res://assets/audio/announcer/sack.wav" id="a7"]
 
 [sub_resource type="Resource" id="line0"]
 script = ExtResource("2_line")
@@ -52,6 +53,12 @@ id = &"wall_catch"
 stream = ExtResource("a6")
 priority = 1
 
+[sub_resource type="Resource" id="line7"]
+script = ExtResource("2_line")
+id = &"sack"
+stream = ExtResource("a7")
+priority = 1
+
 [resource]
 script = ExtResource("1_cat")
-lines = Array[ExtResource("2_line")]([SubResource("line0"), SubResource("line1"), SubResource("line2"), SubResource("line3"), SubResource("line4"), SubResource("line5"), SubResource("line6")])
+lines = Array[ExtResource("2_line")]([SubResource("line0"), SubResource("line1"), SubResource("line2"), SubResource("line3"), SubResource("line4"), SubResource("line5"), SubResource("line6"), SubResource("line7")])

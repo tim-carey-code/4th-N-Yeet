@@ -26,7 +26,7 @@ extends Resource
 @export var fill_forced_fumble: float = 25.0
 ## Guess.
 @export var fill_interception: float = 30.0
-## Guess. No sack mechanic exists yet (issue #180), so nothing fills this today.
+## Guess. Filled by SackDetector.sacked (#226) for the sacker's team.
 @export var fill_sack: float = 20.0
 ## Style moves (hold LT + move) fill faster (GDD 05). Multiplies a move's fill.
 ## Guess. No style move exists yet, so the tracker only offers the hook.
