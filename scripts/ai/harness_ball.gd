@@ -28,6 +28,7 @@ func throw_to(role: StringName, is_lob: bool, ctx: OffenseContext) -> bool:
 	in_flight = true
 	target_role = role
 	flight_remaining_s = solution.flight_time
+	flight_left_s = flight_remaining_s
 	landing_yd = Vector2(solution.target.x, solution.target.z) / ArenaData.YARDS_TO_METERS
 	# A pass thrown this step starts counting down next step, so the flight
 	# lasts PassSolver's flight_time.
@@ -42,6 +43,7 @@ func step(delta: float, defender_positions: Array[Vector2]) -> void:
 	# contests it.
 	if counting:
 		flight_remaining_s -= delta
+		flight_left_s = maxf(flight_remaining_s, 0.0)
 		if flight_remaining_s <= 0.0:
 			_resolve_arrival(defender_positions)
 			return
@@ -56,6 +58,7 @@ func step(delta: float, defender_positions: Array[Vector2]) -> void:
 ## nearest defender within the catch radius contest it with CatchResolver.roll().
 func _resolve_arrival(defender_positions: Array[Vector2]) -> void:
 	in_flight = false
+	flight_left_s = 0.0
 	var radius_yd := coord.ball_tuning.catch_radius_m / ArenaData.YARDS_TO_METERS
 	var receiver_role := &""
 	var best_r := INF

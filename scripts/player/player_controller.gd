@@ -101,6 +101,7 @@ const DEFAULT_RATING_MAPPING := preload("res://data/players/rating_mapping.tres"
 const DEFAULT_WALL_TUNING := preload("res://data/players/wall_move_tuning.tres")
 const DEFAULT_DEFENSE_TUNING := preload("res://data/players/defense_move_tuning.tres")
 const DEFAULT_CARRIER_TUNING := preload("res://data/players/carrier_move_tuning.tres")
+const DEFAULT_CATCH_STRIDE_TUNING := preload("res://data/players/catch_stride_tuning.tres")
 ## carrier_move_refused reason: this body does not hold the ball.
 const NOT_CARRYING := -1
 ## A wall seen during a wall run counts as the same wall when its normal is at
@@ -119,6 +120,7 @@ const FACING_MIN_MPS := 0.5
 @export var rating_mapping: RatingMapping = DEFAULT_RATING_MAPPING
 @export var wall_tuning: WallMoveTuning = DEFAULT_WALL_TUNING
 @export var carrier_tuning: CarrierMoveTuning = DEFAULT_CARRIER_TUNING
+@export var catch_stride_tuning: CatchStrideTuning = DEFAULT_CATCH_STRIDE_TUNING
 @export var defense_tuning: DefenseMoveTuning = DEFAULT_DEFENSE_TUNING
 ## True: read the input actions. False: follow move_command/turbo_command (AI).
 @export var human_controlled := true
@@ -129,6 +131,11 @@ const FACING_MIN_MPS := 0.5
 
 ## AI or script steering: wanted run direction on the field plane, length 0 to 1.
 var move_command := Vector3.ZERO
+var _carry_dir := Vector3.ZERO
+var _carry_share := 0.0
+var _carry_left_s := 0.0
+var _carry_total_s := 1.0
+var _recover_left_s := 0.0
 ## AI or script turbo button.
 var turbo_command := false
 ## AI or script Jump button (held). Like the real button, a press acts once.
@@ -239,7 +246,7 @@ func _physics_process(delta: float) -> void:
 ## wall moves, then move the body. Public so tests can step it.
 func physics_step(delta: float) -> void:
 	var before := movement.turbo
-	var dir := read_move_input() if human_controlled else move_command
+	var dir := _with_catch_momentum(read_move_input() if human_controlled else move_command, delta)
 	var held := read_turbo_input() if human_controlled else turbo_command
 	var jump_held := read_jump_input() if human_controlled else jump_command
 	var jump_pressed := jump_held and not _jump_was_held
@@ -300,6 +307,44 @@ func physics_step(delta: float) -> void:
 	rotation.y += carrier_moves.spin_angle()
 	if movement.turbo != before:
 		turbo_changed.emit(movement.turbo)
+
+
+## Just caught the ball (#232). In stride, the run carries on: with the stick
+## near neutral he keeps running the way he was for carry_time_s, fading out,
+## and a push on the stick takes over smoothly. A hard catch cuts his speed and
+## holds him to hard_catch_speed_share of top speed for hard_catch_recover_s.
+func on_catch(in_stride: bool) -> void:
+	var t := catch_stride_tuning
+	var flat := Vector3(velocity.x, 0.0, velocity.z)
+	if in_stride:
+		_carry_dir = flat.normalized()
+		_carry_share = t.in_stride_carry_share * clampf(flat.length() / tuning.top_speed_mps, 0.0, 1.0)
+		_carry_left_s = t.carry_time_s
+		_carry_total_s = t.carry_time_s
+		_recover_left_s = 0.0
+		return
+	_carry_left_s = 0.0
+	_recover_left_s = t.hard_catch_recover_s
+	if wall_moves.state == WallMoves.State.NONE:
+		movement.sync_velocity(flat * t.hard_catch_speed_share)
+		velocity = Vector3(movement.velocity.x, velocity.y, movement.velocity.z)
+
+
+## True while the catch carry or the hard-catch recovery still shapes his run.
+func has_catch_momentum() -> bool:
+	return _carry_left_s > 0.0 or _recover_left_s > 0.0
+
+
+func _with_catch_momentum(dir: Vector3, delta: float) -> Vector3:
+	if _carry_left_s > 0.0:
+		_carry_left_s = maxf(_carry_left_s - delta, 0.0)
+		var fade := _carry_left_s / _carry_total_s
+		var hold := _carry_dir * _carry_share * fade * (1.0 - minf(dir.length(), 1.0))
+		dir = (dir + hold).limit_length(1.0)
+	if _recover_left_s > 0.0:
+		_recover_left_s = maxf(_recover_left_s - delta, 0.0)
+		dir = dir.limit_length(catch_stride_tuning.hard_catch_speed_share)
+	return dir
 
 
 ## The wanted run direction from the move actions, on the field plane.
@@ -477,6 +522,8 @@ func _on_match_phase_changed(phase: int, _previous: int, _is_try: bool) -> void:
 	_live = phase == MatchStateMachine.Phase.LIVE
 	if not _live:
 		carrier_moves.reset()
+		_carry_left_s = 0.0
+		_recover_left_s = 0.0
 	if phase == MatchStateMachine.Phase.PLAY_CALL:
 		refill_turbo()
 

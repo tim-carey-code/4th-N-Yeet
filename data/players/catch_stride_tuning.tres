@@ -1,0 +1,13 @@
+[gd_resource type="Resource" script_class="CatchStrideTuning" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/player/catch_stride_tuning.gd" id="1_stride"]
+
+[resource]
+script = ExtResource("1_stride")
+in_stride_min_speed_mps = 3.0
+in_stride_max_angle_deg = 75.0
+contest_radius_m = 2.0
+in_stride_carry_share = 0.9
+carry_time_s = 0.6
+hard_catch_speed_share = 0.35
+hard_catch_recover_s = 0.35

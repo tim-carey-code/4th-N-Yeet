@@ -813,3 +813,40 @@ func test_no_control_ring_in_a_cpu_only_match() -> void:
 	_match.start()
 	_run(200, _phase_is(Phase.LIVE))
 	assert_array(_visible_rings()).is_empty()
+
+
+## Catch in stride (#232): the receiver is still running when the ball arrives
+## (no brake on the spot). What happens to his speed after the catch is covered
+## in catch_stride_test.gd.
+func test_a_receiver_catches_a_human_pass_on_the_move() -> void:
+	await _make(60.0, 1, 0, true)
+	_human_to_pre_snap()
+	_press_snap()
+	assert_int(_match.get_phase()).is_equal(Phase.LIVE)
+	for i in 30:
+		_match.step(STEP)
+	var ball := _match.ball
+	var qb := ball.holder as PlayerController if ball.holder is PlayerController \
+		else ball.holder.get_parent() as PlayerController
+	var od: AIOffenseDriver = _match.offense_drivers[0]
+	var target: PlayerController = null
+	for slot in ball.receivers_by_slot.size():
+		var catcher := ball.receivers_by_slot[slot]
+		if catcher == null or catcher.get_parent() == qb:
+			continue
+		var role: StringName = od.players.find_key(catcher.get_parent())
+		if not od.coordinator.brains.get(role) is ReceiverAI:
+			continue
+		if ball.throw_to_slot(slot, true):
+			target = catcher.get_parent() as PlayerController
+			break
+	assert_object(target).override_failure_message("no receiver could be thrown to").is_not_null()
+	var speed_at_arrival := 0.0
+	for i in 400:
+		_match.step(STEP)
+		if ball.state != Ball.State.IN_FLIGHT:
+			break
+		speed_at_arrival = Vector2(target.velocity.x, target.velocity.z).length()
+	# He ran through the spot, not parked on it.
+	assert_float(speed_at_arrival).override_failure_message(
+		"receiver arrived at %.2f m/s" % speed_at_arrival).is_greater(2.0)

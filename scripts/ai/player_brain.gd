@@ -53,8 +53,27 @@ func attack_thrown_ball(delta: float, ctx: OffenseContext, tuning: OffenseAITuni
 	if ctx.ball_target_role != role and not (any_target and ctx.ball_target_role == &""):
 		return false
 	state = State.REACT_TO_BALL
-	steer_toward(ctx.ball_landing_yd, delta, tuning.waypoint_arrival_yd * tuning.receiver_ball_arrival_factor)
+	if ctx.ball_time_left_s > 0.0:
+		run_through_catch(ctx.ball_landing_yd, ctx.ball_time_left_s, delta)
+	else:
+		steer_toward(ctx.ball_landing_yd, delta, tuning.waypoint_arrival_yd * tuning.receiver_ball_arrival_factor)
 	return true
+
+
+## Runs to the landing spot at the speed that gets him there as the ball does
+## (#232), so he catches on the move and never brakes to a stop on the spot.
+## Early, he eases down to arrive right on time; he never runs past the spot.
+func run_through_catch(landing_yd: Vector2, time_left_s: float, delta: float) -> void:
+	var to_target := landing_yd - position_yd
+	var dist := to_target.length()
+	if dist <= 1e-4 or delta <= 0.0 or speed_yd_s <= 0.0:
+		velocity_yd = Vector2.ZERO
+		return
+	var wanted := minf(dist / maxf(time_left_s, delta), speed_yd_s)
+	var step_dist := minf(wanted * delta, dist)
+	var dir := to_target / dist
+	position_yd += dir * step_dist
+	velocity_yd = dir * (step_dist / delta)
 
 
 ## Moves along a desired unit direction at speed_yd_s, clamped inside the walls.

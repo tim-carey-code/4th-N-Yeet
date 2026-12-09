@@ -61,6 +61,7 @@ var port: BallPort = null
 var ball_carrier_role: StringName = &""
 var ball_in_flight: bool = false
 var ball_landing_yd: Vector2 = Vector2.ZERO
+var ball_time_left_s: float = 0.0
 var ball_target_role: StringName = &""
 var elapsed_s: float = 0.0
 ## Which defender (index into the step's defender_positions) intercepted, or -1.
@@ -261,6 +262,7 @@ func _pull_port() -> void:
 	ball_carrier_role = port.carrier_role
 	ball_in_flight = port.in_flight
 	ball_landing_yd = port.landing_yd
+	ball_time_left_s = port.flight_left_s
 	ball_target_role = port.target_role
 
 
@@ -277,6 +279,7 @@ func _build_context(defender_positions: Array[Vector2]) -> OffenseContext:
 	ctx.elapsed_s = elapsed_s
 	ctx.ball_in_flight = ball_in_flight
 	ctx.ball_landing_yd = ball_landing_yd
+	ctx.ball_time_left_s = ball_time_left_s
 	ctx.ball_target_role = ball_target_role
 	ctx.ball_carrier_role = ball_carrier_role
 	ctx.qb_position_yd = qb.position_yd if qb != null else Vector2(ball_x_yd, los_yd)

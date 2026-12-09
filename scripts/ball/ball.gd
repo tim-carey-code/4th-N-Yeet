@@ -550,6 +550,12 @@ func position_in(seconds: float) -> Vector3:
 	return PassSolver.position_at(_from, _velocity, _gravity, clampf(_t + seconds, 0.0, _flight_time))
 
 
+## The ball's velocity as it comes down, valid from the catch on (the catch
+## handlers read it for the in-stride check, #232).
+func arrival_velocity() -> Vector3:
+	return _velocity + Vector3.DOWN * _gravity * _t
+
+
 ## Seconds until the pass in the air lands; 0 when none is.
 func flight_time_left() -> float:
 	return _flight_time - _t if state == State.IN_FLIGHT else 0.0

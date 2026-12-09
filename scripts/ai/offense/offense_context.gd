@@ -15,6 +15,8 @@ var passes_disabled: bool = false
 
 var ball_in_flight: bool = false
 var ball_landing_yd: Vector2 = Vector2.ZERO
+## Seconds until the pass in the air lands; 0 when unknown.
+var ball_time_left_s: float = 0.0
 var ball_target_role: StringName = &""
 var ball_carrier_role: StringName = &""
 var qb_position_yd: Vector2 = Vector2.ZERO
