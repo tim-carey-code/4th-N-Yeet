@@ -25,6 +25,10 @@ var _whistles := 0
 
 
 func before_test() -> void:
+	# Bodies are stepped by hand, and CharacterBody3D.move_and_slide moves them by
+	# the real frame time when it is called outside a physics frame. Resume inside
+	# one, so every step is exactly STEP and the play is the same on every machine.
+	await get_tree().physics_frame
 	_log.clear()
 	_players.clear()
 	_whistles = 0
@@ -74,6 +78,12 @@ func _player(team: int, at_yd: Vector2, catching := 50) -> PlayerController:
 	p.add_child(c)
 	add_child(p)
 	p.set_physics_process(false)
+	# Nothing here relies on physics collisions: every body is stepped by hand,
+	# and move_and_slide's depenetration against teammates (the slot receiver
+	# stands under a metre from WR1) only sees transforms synced on real physics
+	# ticks, so the runs are repeatable with collisions off.
+	p.collision_layer = 0
+	p.collision_mask = 0
 	p.global_position = LiveBallPort.yd_to_world(at_yd, _arena)
 	_nodes.append(p)
 	return p
