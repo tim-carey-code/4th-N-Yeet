@@ -25,6 +25,10 @@ var _whistles := 0
 
 
 func before_test() -> void:
+	# Bodies are stepped by hand, and CharacterBody3D.move_and_slide moves them by
+	# the real frame time when it is called outside a physics frame. Resume inside
+	# one, so every step is exactly STEP and the play is the same on every machine.
+	await get_tree().physics_frame
 	_log.clear()
 	_players.clear()
 	_whistles = 0
@@ -74,6 +78,12 @@ func _player(team: int, at_yd: Vector2, catching := 50) -> PlayerController:
 	p.add_child(c)
 	add_child(p)
 	p.set_physics_process(false)
+	# Nothing here relies on physics collisions: every body is stepped by hand,
+	# and move_and_slide's depenetration against teammates (the slot receiver
+	# stands under a metre from WR1) only sees transforms synced on real physics
+	# ticks, so the runs are repeatable with collisions off.
+	p.collision_layer = 0
+	p.collision_mask = 0
 	p.global_position = LiveBallPort.yd_to_world(at_yd, _arena)
 	_nodes.append(p)
 	return p
@@ -196,6 +206,23 @@ func test_ai_pass_is_intercepted_by_a_defender_on_the_spot() -> void:
 		return not _events("intercepted").is_empty())
 	assert_int(_events("intercepted").size()).is_equal(1)
 	assert_int(_driver.coordinator.status).is_equal(OffenseCoordinator.PlayStatus.INTERCEPTED)
+
+
+func test_live_ai_uses_the_current_holders_throw_power() -> void:
+	_offense(SLANT_FLAT)
+	var qb := _players[&"QB"]
+	var data := PlayerData.new()
+	data.throw_power = 55
+	qb.set_player_data(data)
+	_snap()
+	var coord := _driver.coordinator
+	_players[&"WR1"].global_position = qb.global_position + Vector3.BACK * 44.0
+	coord.sync_positions({&"WR1": coord.qb.position_yd + Vector2(0, 44.0 / ArenaData.YARDS_TO_METERS)})
+	assert_bool(coord._build_context([]).solve_throw(coord.qb.position_yd, &"WR1", true).valid).is_false()
+	assert_bool(_driver.port.throw_to(&"WR1", true, coord._build_context([]))).is_false()
+	data.throw_power = 95
+	assert_bool(coord._build_context([]).solve_throw(coord.qb.position_yd, &"WR1", true).valid).is_true()
+	assert_bool(_driver.port.throw_to(&"WR1", true, coord._build_context([]))).is_true()
 
 
 func test_a_refused_throw_keeps_the_qb_reading() -> void:

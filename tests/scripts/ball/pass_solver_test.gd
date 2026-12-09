@@ -42,6 +42,41 @@ func test_ball_gravity_scales_project_gravity() -> void:
 	assert_float(t.ball_gravity()).is_equal_approx(base * 2.0, 0.0001)
 
 
+func test_throw_range_scales_with_the_rating_and_uses_the_tuned_default() -> void:
+	var t := _tuning().duplicate() as PassTuning
+	assert_array(Array(t.validate())).is_empty()
+	assert_float(t.max_range_m(PlayerData.RATING_MIN)).is_equal(t.min_throw_range_m)
+	assert_float(t.max_range_m(PlayerData.RATING_MAX)).is_equal(t.max_throw_range_m)
+	assert_float(t.max_range_m(95)).is_between(48.0, 52.0)
+	assert_float(t.max_range_m(95) - t.max_range_m(55)).is_greater(12.0)
+	t.default_throw_power = 95
+	assert_float(t.max_range_m()).is_equal(t.max_range_m(95))
+
+
+func test_throw_range_tuning_rejects_nonpositive_reversed_and_nonfinite_limits() -> void:
+	var t := _tuning().duplicate() as PassTuning
+	t.min_throw_range_m = 0.0
+	assert_array(Array(t.validate())).is_not_empty()
+	t.min_throw_range_m = 28.0
+	t.max_throw_range_m = 20.0
+	assert_array(Array(t.validate())).is_not_empty()
+	t.max_throw_range_m = INF
+	assert_array(Array(t.validate())).is_not_empty()
+
+
+func test_leading_a_runner_still_respects_the_horizontal_range() -> void:
+	var t := _tuning()
+	var target := Vector3(0, 1.5, 30)
+	var velocity := Vector3(3.0, 0.0, 7.0)
+	var cap := t.max_range_m(55)
+	assert_bool(PassSolver.throw_to(QB, target, velocity, t, true, cap).valid).is_false()
+	var underthrow := PassSolver.throw_to(QB, target, velocity, t, true, cap, true)
+	assert_bool(underthrow.valid).is_true()
+	var landing := PassSolver.position_at(QB, underthrow.velocity, t.ball_gravity(), underthrow.flight_time)
+	assert_float(Vector2(landing.x, landing.z).length()).is_equal_approx(cap, TOLERANCE_M)
+	assert_float(landing.x).is_greater(0.0)
+
+
 func test_position_at_matches_hand_worked_value() -> void:
 	# 1 s after release at (3, 4, 0) m/s under 10 m/s^2: x = 3, y = 4 - 5 = -1.
 	var p := PassSolver.position_at(Vector3.ZERO, Vector3(3, 4, 0), 10.0, 1.0)

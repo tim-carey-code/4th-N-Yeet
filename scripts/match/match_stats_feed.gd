@@ -168,11 +168,13 @@ func _on_wall_pinned(_carrier: Node3D, defender: Node3D) -> void:
 	_tackler = _slot_of(defender)
 
 
-func _on_carrier_down(carrier: Node3D, _outcome: int) -> void:
+func _on_carrier_down(carrier: Node3D, outcome: int) -> void:
 	if not _active or _tackler.x < 0:
 		return
 	_down_by = _tackler
 	stats.record(_tackler.x, _tackler.y, MatchStats.TACKLE)
+	if outcome == Tackle.Outcome.BIG_HIT:
+		stats.record(_tackler.x, _tackler.y, MatchStats.BIG_HIT)
 
 
 func _on_sacked(_passer: Node3D, tackler: Node3D, _loss_yd: float) -> void:

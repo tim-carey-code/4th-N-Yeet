@@ -105,6 +105,28 @@ func test_lob_and_bullet_are_caught() -> void:
 		_log.clear()
 
 
+func test_a_hundred_yard_aim_lands_at_the_holders_throw_power_limit() -> void:
+	var qb := _node(preload("res://scenes/match/player_capsule.tscn").instantiate(),
+			Vector3(0, 0, -5)) as PlayerController
+	qb.set_physics_process(false)
+	var data := PlayerData.new()
+	qb.set_player_data(data)
+	_qb = qb
+	var wr := _catcher(OFFENSE, qb.position + Vector3.BACK * 100.0 * ArenaData.YARDS_TO_METERS)
+	_ball.receivers_by_slot = [wr]
+	var expected_ranges: Array[float] = []
+	for rating: int in [95, 55]:
+		data.throw_power = rating
+		_snap()
+		assert_bool(_ball.throw_to_slot(0, true)).is_true()
+		var landing := _ball.position_in(_ball.flight_time_left())
+		var range_m := landing.z - qb.position.z
+		assert_float(range_m).is_equal_approx(_ball.pass_tuning.max_range_m(rating), 0.02)
+		expected_ranges.append(range_m)
+	assert_float(expected_ranges[0]).is_between(48.0, 52.0)
+	assert_float(expected_ranges[0] - expected_ranges[1]).is_greater(12.0)
+
+
 func test_lob_flies_higher_than_bullet() -> void:
 	var wr := _catcher(OFFENSE, Vector3(0, 0, 20))
 	_ball.receivers_by_slot = [wr]

@@ -25,6 +25,8 @@ const TACKLE := &"tackle"
 const SACK := &"sack"
 const FORCED_FUMBLE := &"forced_fumble"
 const INTERCEPTION := &"interception"
+## A tackler put the carrier down with a big hit (live box score, #298).
+const BIG_HIT := &"big_hit"
 ## A touchdown scored on a return (interception or fumble), not a run or catch.
 const DEF_TD := &"def_td"
 

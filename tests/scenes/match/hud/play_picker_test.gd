@@ -390,3 +390,66 @@ func test_picker_text_stays_readable_with_the_diagram() -> void:
 	for btn: Button in _picker.get_play_buttons():
 		assert_int(btn.get_theme_font_size(&"font_size")).is_greater_equal(9)
 	assert_float(_picker.get_diagram().custom_minimum_size.y).is_greater(0.0)
+
+
+# --- Category filter tabs (issue #299) ---
+
+func _shown_names() -> Array[String]:
+	var names: Array[String] = []
+	for p: Play in _picker.get_shown_plays():
+		names.append(p.display_name)
+	return names
+
+
+func test_filter_tabs_narrow_offense_plays() -> void:
+	var off_plays := _load_plays(OFFENSE_DIR)
+	_picker.setup(_bus, off_plays)
+	_picker.open(off_plays)
+	assert_int(_picker.get_tab_buttons().size()).is_equal(4)
+	assert_bool(_picker.get_tab_buttons()[0].visible).is_true()
+	assert_int(_picker.get_shown_plays().size()).is_equal(off_plays.size())
+
+	_picker.set_filter(PlayPicker.Filter.RUN)
+	assert_array(_picker.get_shown_plays()).is_not_empty()
+	for p: Play in _picker.get_shown_plays():
+		assert_int(p.category).is_equal(Play.Category.RUN)
+	_picker.set_filter(PlayPicker.Filter.PASS)
+	assert_array(_picker.get_shown_plays()).is_not_empty()
+	for p: Play in _picker.get_shown_plays():
+		assert_bool(p.category in Play.PASS_CATEGORIES).is_true()
+	_picker.set_filter(PlayPicker.Filter.WALL)
+	assert_array(_shown_names()).contains(["Wall Fade"])
+	for p: Play in _picker.get_shown_plays():
+		assert_bool(p.wall_play).is_true()
+	assert_int(_picker.get_play_buttons().size()).is_equal(_picker.get_shown_plays().size())
+
+
+func test_filter_selection_and_diagram_follow_tab() -> void:
+	var off_plays := _load_plays(OFFENSE_DIR)
+	_picker.open(off_plays)
+	_picker.set_filter(PlayPicker.Filter.PASS)
+	var focused := _picker.get_focused_play()
+	assert_object(focused).is_not_null()
+	assert_bool(focused.category in Play.PASS_CATEGORIES).is_true()
+	var chosen := _picker.select_index(0)
+	assert_bool(chosen.category in Play.PASS_CATEGORIES).is_true()
+
+
+func test_open_resets_filter_and_tabs_hidden_on_defense() -> void:
+	var off_plays := _load_plays(OFFENSE_DIR)
+	_picker.open(off_plays)
+	_picker.set_filter(PlayPicker.Filter.RUN)
+	_picker.open(off_plays)
+	assert_int(_picker.filter).is_equal(PlayPicker.Filter.ALL)
+
+	var def_plays := _load_plays(DEFENSE_DIR)
+	_picker.open(def_plays)
+	assert_bool(_picker.get_tab_buttons()[0].is_visible_in_tree()).is_false()
+	assert_int(_picker.get_shown_plays().size()).is_equal(def_plays.size())
+
+
+func test_tab_labels_are_translated() -> void:
+	_picker.open(_load_plays(OFFENSE_DIR))
+	for tab: Button in _picker.get_tab_buttons():
+		assert_bool(tab.text.contains("HUD_")).is_false()
+		assert_str(tab.text).is_not_empty()

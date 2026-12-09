@@ -3,9 +3,10 @@ extends Node
 ## Plays the match's sound effects (issue #131). The cue list, with each cue's
 ## event, bus and source, is assets/audio/sfx/README.md.
 ##
-## It only listens: Events (phase changes and scores) and, through bind_ball()
-## and bind_tackle(), the Ball's and Tackle's own signals (throws and catches
-## are not on Events). It never changes gameplay. Sounds go through AudioService
+## It only listens: Events (phase changes and scores) and, through bind_ball(),
+## bind_tackle(), bind_blocking() and bind_player(), the Ball's, Tackle's,
+## Blocking's and each player's own signals (throws, catches, fumbles and
+## moves are not on Events; #247). It never changes gameplay. Sounds go through AudioService
 ## (or the one passed in `audio`; tests pass a recorder with play_sfx,
 ## start_loop and stop_loop).
 
@@ -19,8 +20,14 @@ var events: EventsBus = null
 var audio: Object = null
 ## The match clock is read only.
 var clock: MatchClock = null
+## Cooldowns for the cues that can fire in bursts (#247).
+var tuning: AudioTuning = preload("res://data/audio/audio_tuning.tres")
+## Seconds now, for the cooldowns. Tests swap it for a fake clock.
+var cooldown_clock: Callable = func() -> float: return Time.get_ticks_msec() / 1000.0
 var _phase: int = Phase.NONE
 var _last_play_clock_second := -1
+
+var _next_ok_s := {}
 
 
 func _ready() -> void:
@@ -60,11 +67,36 @@ func bind_ball(ball: Ball) -> void:
 	# `caught` alone gives the one catch sound.
 	ball.intercepted.connect(func(_catcher: BallCatcher) -> void: _cue(&"catch"))
 	ball.lateral_caught.connect(func(_catcher: BallCatcher) -> void: _cue(&"catch"))
+	# Tackle.forced_fumble makes the match call ball.fumble(), so `fumbled` alone
+	# gives the one fumble sound. A throw-away emits thrown_away and incomplete:
+	# the throw, then a soft thud.
+	ball.fumbled.connect(func() -> void: _cue(&"fumble"))
+	ball.incomplete.connect(func() -> void: _cue(&"incomplete"))
+	ball.lateraled.connect(func(_from: BallCatcher, _to: BallCatcher) -> void: _cue(&"lateral"))
 
 
 func bind_tackle(tackle: Tackle) -> void:
 	tackle.carrier_down.connect(_on_carrier_down)
 	tackle.wall_pinned.connect(func(_carrier: Node3D, _defender: Node3D) -> void: _cue(&"wall_hit"))
+	tackle.move_beat_tackle.connect(func(_carrier: Node3D, _tackler: Node3D, _move: int) -> void:
+		_cue_limited(&"move_beat", tuning.move_cue_cooldown_sec))
+
+
+## Block contact (#247): one soft pop, however many blocks start at once.
+func bind_blocking(blocking: Blocking) -> void:
+	blocking.block_engaged.connect(func(_blocker: PlayerController, _defender: PlayerController,
+			_hold_s: float) -> void: _cue_limited(&"block_hit", tuning.block_hit_cooldown_sec))
+
+
+## One player's own moves (#247): bind every body of both rosters.
+func bind_player(body: PlayerController) -> void:
+	var cd := func(cue_id: StringName) -> void: _cue_limited(cue_id, tuning.move_cue_cooldown_sec)
+	body.juked.connect(func(_side: int) -> void: cd.call(&"juke"))
+	body.spun.connect(func() -> void: cd.call(&"spin"))
+	body.dove.connect(func() -> void: cd.call(&"dive"))
+	body.hurdled.connect(func() -> void: cd.call(&"hurdle"))
+	body.wall_jumped.connect(func() -> void: cd.call(&"wall_jump"))
+	body.fence_bounced.connect(func(_impact_mps: float) -> void: cd.call(&"fence_bounce"))
 
 
 func _on_phase_changed(phase: int, previous: int, _is_try: bool) -> void:
@@ -96,6 +128,15 @@ func _on_carrier_down(_carrier: Node3D, outcome: int) -> void:
 
 func _cue(cue_id: StringName) -> void:
 	_audio().play_sfx(cue_id)
+
+
+## Plays the cue unless the same cue played less than cooldown_s ago.
+func _cue_limited(cue_id: StringName, cooldown_s: float) -> void:
+	var now: float = cooldown_clock.call()
+	if now < float(_next_ok_s.get(cue_id, -INF)):
+		return
+	_next_ok_s[cue_id] = now + cooldown_s
+	_cue(cue_id)
 
 
 func _bus() -> EventsBus:

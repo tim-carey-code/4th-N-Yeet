@@ -50,6 +50,7 @@ var rng := RandomNumberGenerator.new()
 var status: PlayStatus = PlayStatus.PRE_SNAP
 var brains: Dictionary[StringName, PlayerBrain] = {}
 var qb: QBAI = null
+var qb_throw_power := -1
 ## The role that takes the handoff on a run play, or &"" on a pass play.
 var carry_role: StringName = &""
 ## Where the QB and the carrier meet for the handoff (field yards, #230).
@@ -94,6 +95,7 @@ func setup(p_play: Play, p_arena: ArenaData, p_tuning: OffenseAITuning,
 	brains.clear()
 	distance_moved_yd.clear()
 	qb = null
+	qb_throw_power = -1
 	carry_role = &""
 	elapsed_s = 0.0
 	intercepted_by_index = -1
@@ -135,6 +137,8 @@ func setup(p_play: Play, p_arena: ArenaData, p_tuning: OffenseAITuning,
 		brain.position_yd = start_pos
 		# Ratings: per-role override (player data, #8) or the tuning defaults.
 		var r: Dictionary = ratings.get(slot.role, {})
+		if brain is QBAI:
+			qb_throw_power = int(r.get("throw_power", -1))
 		brain.speed_yd_s = float(r.get("speed_yd_s", tuning.default_player_speed_yd_s))
 		brain.awareness = float(r.get("awareness", tuning.default_awareness))
 		brain.catching = float(r.get("catching", tuning.default_catching))
@@ -310,6 +314,7 @@ func _build_context(defender_positions: Array[Vector2]) -> OffenseContext:
 	ctx.ball_carrier_role = ball_carrier_role
 	ctx.qb_position_yd = qb.position_yd if qb != null else Vector2(ball_x_yd, los_yd)
 	ctx.qb_role = qb.role if qb != null else &""
+	ctx.qb_throw_power = port.throw_power()
 	ctx.defender_positions = defender_positions
 	ctx.rng = rng
 	ctx.passes_disabled = passes_disabled or port.has_crossed_los()

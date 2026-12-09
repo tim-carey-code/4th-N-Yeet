@@ -32,6 +32,9 @@ var games: Array[Dictionary] = []
 ## Playoff seeds, best first. Empty before the playoffs.
 var seeds: Array[String] = []
 var champion: String = ""
+## One summary per finished season, oldest first (issue #302, see
+## FranchiseHistory). Older saves have none.
+var history: Array[Dictionary] = []
 var progress := FranchiseProgression.TeamProgress.new()
 var roster: Array[FranchisePlayer] = []
 ## Names of the players who retired at the last offseason.
@@ -178,6 +181,7 @@ func advance() -> bool:
 		Phase.PLAYOFFS:
 			if champion == "":
 				return false
+			_record_history()
 			last_retired.clear()
 			var offseason_rng := _rng("offseason")
 			for p in FranchiseOffseason.run(roster, offseason_rng, tuning):
@@ -334,6 +338,7 @@ func to_dict() -> Dictionary:
 		"games": game_list,
 		"seeds": Array(seeds),
 		"champion": champion,
+		"history": history.duplicate(true),
 		"progress": progress.to_dict(),
 		"roster": players,
 		"last_retired": Array(last_retired),
@@ -376,6 +381,10 @@ static func from_dict(d: Dictionary, p_tuning: FranchiseTuning) -> FranchiseStat
 	for t in d.get("seeds", []):
 		s.seeds.append(str(t))
 	s.champion = str(d.get("champion", ""))
+	for e in d.get("history", []):
+		var entry: Variant = FranchiseHistory.entry_from_dict(e) if e is Dictionary else null
+		if entry != null:
+			s.history.append(entry)
 	s.progress = FranchiseProgression.TeamProgress.from_dict(d.get("progress", {}))
 	for p in d.get("roster", []):
 		s.roster.append(FranchisePlayer.from_dict(p))
@@ -502,6 +511,14 @@ func _free_jersey(jersey: int) -> int:
 
 func _draft_is_open(session: FranchiseDraft.Session) -> bool:
 	return session != null and not session.is_done()
+
+
+## Files this season's summary once; a season already in the history stays.
+func _record_history() -> void:
+	for e in history:
+		if int(e["season"]) == season:
+			return
+	history.append(FranchiseHistory.summarize(self))
 
 
 func _maybe_add_championship() -> void:

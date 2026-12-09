@@ -147,6 +147,8 @@ var coaches: Array[CoachAI] = []
 var team_ai: Array[DifficultyRamp.Tunings] = []
 ## Each team's bodies, in formation slot order.
 var rosters: Array = []
+## The sound effects listener, when the match has a HUD (#131).
+var _match_sfx: MatchSfx = null
 ## Who the bodies are, by team (issue #179). Set before the scene is added.
 ## Starters, in slot order, give each body its ratings. Empty: bodies keep
 ## their default ratings, so the difficulty rating bonus and the comeback
@@ -186,6 +188,7 @@ var _los_marker: Marker3D
 var _human_calling := false
 var _snap_was_down := false
 var _snap_edge := false
+var _switch_was_down := false
 var _flip_was_down := false
 var _audible_was_down := false
 ## The bodies each driver was given for the play now called, by role.
@@ -335,6 +338,8 @@ func pause_game() -> bool:
 	_focus_before_pause = get_viewport().gui_get_focus_owner()
 	_set_tree_paused(true)
 	var can_timeout := human_team >= 0 and clock.can_call_timeout(human_team)
+	pause_menu.show_stats(stats_feed.stats if stats_feed != null else null,
+			rules.get_score(0), rules.get_score(1))
 	pause_menu.open(can_timeout)
 	return true
 
@@ -352,6 +357,7 @@ func resume_game() -> void:
 	# The menu's confirm button is often the snap button: a press that began in
 	# the menu, still held on resume, must not snap the ball (#112).
 	_read_snap_edge()
+	_read_switch_edge()
 	_read_pre_snap_edges()
 	if _focus_before_pause != null and is_instance_valid(_focus_before_pause) \
 			and _focus_before_pause.is_visible_in_tree():
@@ -591,6 +597,8 @@ func _build() -> void:
 		add_child(sfx)
 		sfx.bind_ball(ball)
 		sfx.bind_tackle(tackle)
+		sfx.bind_blocking(blocking)
+		_match_sfx = sfx
 		var announcer := MatchAnnouncer.new()
 		announcer.name = "MatchAnnouncer"
 		announcer.events = events
@@ -645,6 +653,11 @@ func _build() -> void:
 
 	yeet_meter.bind_rosters(rosters)
 	blocking.bind(ball, rosters, offense_drivers)
+	if _match_sfx != null:
+		# The players exist only now: their moves get sounds too (#247).
+		for roster: Array in rosters:
+			for body: PlayerController in roster:
+				_match_sfx.bind_player(body)
 	stats_feed = MatchStatsFeed.new()
 	stats_feed.name = "StatsFeed"
 	stats_feed.events = events
@@ -1166,20 +1179,28 @@ func _read_snap_edge() -> bool:
 	return edge
 
 
+func _read_switch_edge() -> bool:
+	var action := InputService.action_name(human_slot, &"switch_defender")
+	var down := human_team >= 0 and InputMap.has_action(action) and Input.is_action_pressed(action)
+	var edge := down and not _switch_was_down
+	_switch_was_down = down
+	return edge
+
+
 ## Human control: exactly one body of the human's team takes the stick while the
 ## play is live; nobody does in between (so a picker or menu can't walk him off).
 func _update_human_control() -> void:
 	if human_control == null:
 		return
 	var roster: Array = rosters[human_team]
+	var switch := _read_switch_edge()
 	if _phase == Phase.PRE_SNAP and human_team != offense_team:
 		# Pre-snap on defense: switch_defender cycles through the defenders.
 		# Nobody moves while the audible strip has the stick.
 		if is_audible_open():
 			human_control.apply(null, roster)
 			return
-		var cycle := InputMap.has_action(&"switch_defender") and Input.is_action_just_pressed(&"switch_defender")
-		if cycle or human_control.current == null:
+		if switch or human_control.current == null:
 			human_control.cycle(roster)
 		human_control.apply(human_control.current, roster)
 		return
@@ -1187,7 +1208,6 @@ func _update_human_control() -> void:
 		human_control.reset()
 		human_control.apply(null, roster)
 		return
-	var switch := InputMap.has_action(&"switch_defender") and Input.is_action_just_pressed(&"switch_defender")
 	human_control.auto_switch = _auto_switch_option()
 	# On a run play the QB and RB meet and trade the ball by themselves (#230).
 	human_control.handoff_pending = human_team == offense_team \

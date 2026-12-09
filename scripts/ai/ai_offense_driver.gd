@@ -141,6 +141,8 @@ func prepare() -> bool:
 			return false
 		catchers[slot.role] = catcher
 	var coord := OffenseCoordinator.new()
+	coord.pass_tuning = ball.pass_tuning
+	coord.ball_tuning = ball.tuning
 	coord.human_qb = human_team
 	coord.passes_disabled = ball.forward_passes_disabled
 	coord.must_complete = must_complete
