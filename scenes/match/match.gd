@@ -336,6 +336,8 @@ func pause_game() -> bool:
 	_focus_before_pause = get_viewport().gui_get_focus_owner()
 	_set_tree_paused(true)
 	var can_timeout := human_team >= 0 and clock.can_call_timeout(human_team)
+	pause_menu.show_stats(stats_feed.stats if stats_feed != null else null,
+			rules.get_score(0), rules.get_score(1))
 	pause_menu.open(can_timeout)
 	return true
 

@@ -62,6 +62,22 @@ func get_stat_rows() -> Array[PackedStringArray]:
 	return rows
 
 
+## Live box score rows for the pause menu (#298): points first, then the final
+## box score rows, then big hits. Shows zeros before anything is recorded.
+func get_live_rows() -> Array[PackedStringArray]:
+	var rows: Array[PackedStringArray] = []
+	rows.append(_row(&"HUD_STAT_POINTS", str(score_0), str(score_1)))
+	if stats == null:
+		return rows
+	for row: PackedStringArray in get_stat_rows():
+		# Short passing line so the narrow pause panel fits beside the menu.
+		if row[0] == _t(&"HUD_STAT_PASSING"):
+			row = _row(&"HUD_STAT_PASSING", _passing(0, &"HUD_STAT_COMP_ATT_SHORT_FMT"), _passing(1, &"HUD_STAT_COMP_ATT_SHORT_FMT"))
+		rows.append(row)
+	rows.append(_row(&"HUD_STAT_BIG_HITS", str(stats.team_total(0, MatchStats.BIG_HIT)), str(stats.team_total(1, MatchStats.BIG_HIT))))
+	return rows
+
+
 ## The Player of the Game: {"team", "slot", "points"}, or empty when none.
 func get_player_of_the_game() -> Dictionary:
 	if stats == null:
@@ -155,8 +171,8 @@ func get_score_line() -> String:
 	})
 
 
-func _passing(team: int) -> String:
-	return _t(&"HUD_STAT_COMP_ATT_FMT").format({
+func _passing(team: int, fmt_key: StringName = &"HUD_STAT_COMP_ATT_FMT") -> String:
+	return _t(fmt_key).format({
 		"comp": stats.team_total(team, MatchStats.PASS_COMP),
 		"att": stats.team_total(team, MatchStats.PASS_ATT),
 		"yd": stats.team_pass_yd(team)})
