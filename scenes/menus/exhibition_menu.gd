@@ -71,9 +71,7 @@ var _roster_cache: Dictionary = {}  # team name -> TeamRoster
 func _ready() -> void:
 	if settings == null:
 		settings = get_node_or_null(^"/root/GameSettings")
-	model = ExhibitionSetup.new(match_setup, settings)
-	model.roster_provider = _roster_for
-	model.weights = overall_weights
+	model = _default_setup()
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	_build()
@@ -149,6 +147,18 @@ func step(key: StringName, direction: int, wrap: bool) -> void:
 ## Confirms the choices (Start).
 func confirm() -> void:
 	confirmed.emit(model.launch_config())
+
+
+## Quick Play uses the default matchup and the player's gameplay settings.
+func quick_play_config() -> Dictionary:
+	return _default_setup().launch_config()
+
+
+func _default_setup() -> ExhibitionSetup:
+	var defaults := ExhibitionSetup.new(match_setup, settings)
+	defaults.roster_provider = _roster_for
+	defaults.weights = overall_weights
+	return defaults
 
 
 func refresh() -> void:
