@@ -96,6 +96,54 @@ func test_main_menu_has_a_franchise_entry() -> void:
 	assert_int(opened[0]).is_equal(1)
 
 
+func test_main_menu_hides_continue_when_there_is_no_valid_franchise() -> void:
+	assert_int(_service.save_slot(0, {"other_mode": true})).is_equal(OK)
+	var menu := auto_free(MAIN_MENU_SCENE.instantiate()) as MainMenu
+	menu.save_service = _service
+	add_child(menu)
+	assert_bool(menu.get_continue_franchise_button().visible).is_false()
+
+
+func test_main_menu_continue_opens_the_latest_valid_franchise_in_its_hub() -> void:
+	var session := FranchiseSession.new(_service)
+	assert_bool(session.new_run(0, "bandits", &"pro", 1)).is_true()
+	assert_bool(session.new_run(1, "wreckers", &"pro", 2)).is_true()
+	session.state.season = 2
+	assert_int(session.save()).is_equal(OK)
+	assert_int(_service.save_slot(2, {"other_mode": true})).is_equal(OK)
+	_set_saved_at(0, 100)
+	_set_saved_at(1, 200)
+	_set_saved_at(2, 300)
+	var menu := auto_free(MAIN_MENU_SCENE.instantiate()) as MainMenu
+	menu.save_service = _service
+	menu.franchise_handler = func() -> void:
+		_menu = MENU_SCENE.instantiate() as FranchiseMenu
+		_menu.save_service = _service
+		add_child(_menu)
+	var viewport := auto_free(SubViewport.new()) as SubViewport
+	viewport.size = Vector2i(1280, 800)
+	add_child(viewport)
+	viewport.add_child(menu)
+	await get_tree().process_frame
+	var resume := menu.get_continue_franchise_button()
+	assert_bool(resume.visible).is_true()
+	assert_str(resume.text).contains("CONTINUE FRANCHISE").contains("Wreckers").contains("Season 2").contains("0-0-0")
+	assert_bool(Rect2(Vector2.ZERO, Vector2(viewport.size)).encloses(resume.get_global_rect())).is_true()
+	assert_int(resume.get_theme_font_size(&"font_size")).is_greater_equal(9)
+	resume.pressed.emit()
+	assert_int(_menu.view).is_equal(FranchiseMenu.View.HUB)
+	assert_int(_menu.session.slot).is_equal(1)
+	assert_int(_menu.session.state.season).is_equal(2)
+
+
+func _set_saved_at(slot: int, stamp: int) -> void:
+	var path := SAVE_DIR.path_join("slot_%d.json" % slot)
+	var envelope: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(path))
+	envelope["saved_at"] = stamp
+	var file := FileAccess.open(path, FileAccess.WRITE)
+	file.store_string(JSON.stringify(envelope))
+
+
 func test_slot_picker_lists_three_empty_slots_and_focuses_a_button() -> void:
 	await _open()
 	assert_int(_menu.view).is_equal(FranchiseMenu.View.SLOTS)

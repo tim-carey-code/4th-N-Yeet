@@ -189,6 +189,32 @@ func test_main_menu_has_a_tutorial_button_that_starts_the_drills() -> void:
 	main.free()
 
 
+func test_main_menu_quick_play_starts_the_default_match_in_one_press() -> void:
+	var main := auto_free((load("res://scenes/menus/main_menu.tscn") as PackedScene).instantiate()) as MainMenu
+	main.settings = _settings
+	var games: Array[Match] = []
+	main.launch_handler = func(game: Match) -> void:
+		games.append(game)
+		game.auto_run = false
+		add_child(auto_free(game))
+	add_child(main)
+	main.get_exhibition_button().pressed.emit()
+	main.exhibition.step(&"side", 1, false)
+	main.exhibition.step(&"home", 1, false)
+	main.exhibition.get_back_button().pressed.emit()
+	assert_str(main.get_quick_play_button().text).is_equal("QUICK PLAY")
+	main.get_quick_play_button().pressed.emit()
+	await get_tree().process_frame
+	assert_int(games.size()).is_equal(1)
+	var game := games[0]
+	assert_bool(main.exhibition.visible).is_false()
+	assert_int(game.human_team).is_equal(0)
+	assert_int(game.get_phase()).is_equal(MatchStateMachine.Phase.PLAY_CALL)
+	assert_object(game.setup.home_team).is_same(main.exhibition.match_setup.home_team)
+	assert_object(game.setup.visitor_team).is_same(main.exhibition.match_setup.visitor_team)
+	assert_int(game.team_rosters.size()).is_equal(2)
+
+
 func test_kit_rows_step_auto_home_away_and_pass_into_the_match_setup() -> void:
 	assert_str(_menu.get_row(&"home_kit").text).contains("Auto")
 	assert_object(_menu.model.build_match_setup().home_kit).is_null()
