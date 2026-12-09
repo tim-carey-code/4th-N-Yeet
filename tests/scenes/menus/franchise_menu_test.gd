@@ -145,6 +145,74 @@ func test_new_on_a_used_slot_asks_before_overwriting() -> void:
 	assert_int(_menu.view).is_equal(FranchiseMenu.View.NEW_RUN)
 
 
+func test_draft_board_sorts_every_column_in_both_directions_without_potential() -> void:
+	await _open()
+	_start_run()
+	var draft := _menu.session.state.active_draft()
+	var ada := _sort_prospect(100, "Ada", 21, PlayerData.Archetype.SPEEDSTER, 70)
+	var beau := _sort_prospect(101, "Beau", 22, PlayerData.Archetype.ANCHOR, 60)
+	var cal := _sort_prospect(102, "Cal", 20, PlayerData.Archetype.FIELD_GENERAL, 80)
+	draft.pool = [beau, cal, ada]
+	_menu.refresh()
+	var expected_descending := [[102, 100, 101], [101, 100, 102], [100, 102, 101], [102, 101, 100]]
+	for descending: Array in expected_descending:
+		assert_array(_draft_row_ids()).contains_exactly(descending)
+		_press("DraftSortDirection")
+		var ascending := descending.duplicate()
+		ascending.reverse()
+		assert_array(_draft_row_ids()).contains_exactly(ascending)
+		# Swap hidden potential while keeping all visible sort keys fixed.
+		var previous := ada.potential
+		ada.potential = cal.potential
+		cal.potential = previous
+		_menu.refresh()
+		assert_array(_draft_row_ids()).contains_exactly(ascending)
+		_press("DraftSortDirection")
+		var criterion := _menu.find_child("DraftSortCriterion", true, false) as OptionRow
+		criterion.stepped.emit(1, true)
+	# These different underlying ratings fall in the exact same visible range.
+	ada.ratings["speed"] = _menu.session.tuning.rating_floor
+	beau.ratings["speed"] = ada.ratings["speed"] + 1
+	ada.potential = 74
+	beau.potential = 99
+	_menu.refresh()
+	assert_array(_draft_row_ids()).contains_exactly([102, 100, 101])
+
+
+func test_draft_row_shows_a_letter_range_as_soon_as_it_is_scouted() -> void:
+	await _open()
+	_start_run()
+	var p := _menu.session.state.active_draft().unpicked()[0]
+	p.potential = 76
+	var row_name := "Prospect%d" % p.id
+	var row := _menu.find_child(row_name, true, false)
+	assert_str((row.get_node(^"Info") as Label).text).contains("Potential ?")
+	_press("Scout%d" % p.id)
+	row = _menu.find_child(row_name, true, false)
+	assert_str((row.get_node(^"Info") as Label).text).contains("Potential C-B")
+
+
+func _sort_prospect(id: int, first_name: String, age: int, archetype: int,
+		visible_rating: int) -> FranchiseProspects.Prospect:
+	var p := FranchiseProspects.Prospect.new()
+	p.id = id
+	p.first_name = first_name
+	p.age = age
+	p.archetype = archetype
+	p.ratings = {"speed": visible_rating}
+	p.potential = visible_rating
+	return p
+
+
+func _draft_row_ids() -> Array[int]:
+	var ids: Array[int] = []
+	for row in _menu.get_content().get_children():
+		var label := String(row.name)
+		if label.begins_with("Prospect"):
+			ids.append(int(label.trim_prefix("Prospect")))
+	return ids
+
+
 func test_draft_then_schedule_shows_heat_and_opponent_bonus() -> void:
 	await _open()
 	_start_run()
