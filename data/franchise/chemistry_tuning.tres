@@ -1,0 +1,19 @@
+[gd_resource type="Resource" script_class="FranchiseChemistryTuning" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/franchise/franchise_chemistry_tuning.gd" id="1_chem"]
+
+[resource]
+script = ExtResource("1_chem")
+max_morale = 10
+cold_threshold = -4
+hot_threshold = 4
+on_fire_threshold = 8
+win_delta = 2
+loss_delta = -2
+td_bonus_delta = 1
+bench_delta = -1
+cold_rating_shift = -2
+hot_rating_shift = 1
+on_fire_rating_shift = 3
+seasons_per_chem_point = 2
+max_chemistry_bonus = 2
