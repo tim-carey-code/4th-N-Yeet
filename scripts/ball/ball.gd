@@ -148,6 +148,10 @@ var _last_holding_team := -1
 @onready var _loose_body: RigidBody3D = get_node_or_null(^"Loose")
 ## The football model, for the cosmetic spiral spin (#216).
 @onready var _mesh: Node3D = get_node_or_null(^"Mesh")
+var _carry_body: Node3D
+var _carry_skeleton: Skeleton3D
+var _carry_bone := -1
+var _carry_left := false
 
 
 func _enter_tree() -> void:
@@ -170,6 +174,7 @@ func give_to(new_holder: Node3D) -> void:
 	_set_loose(false)
 	_reset_visual_spin()
 	holder = new_holder
+	_find_carry_hand()
 	var carrier := _catcher_of(new_holder)
 	_last_holding_team = carrier.team if carrier != null else team
 	state = State.HELD
@@ -232,6 +237,7 @@ func fumble(velocity := Vector3.ZERO) -> void:
 	_record_los_crossing(global_position)
 	_press_slot = -1
 	_flight_target = null
+	_reset_visual_spin()
 	holder = null
 	state = State.LOOSE
 	_set_loose(true, velocity)
@@ -753,10 +759,55 @@ func _follow_holder() -> void:
 	if holder != null and is_instance_valid(holder) and holder.is_inside_tree() and is_inside_tree():
 		global_position = holder.global_position + Vector3.UP * tuning.catch_height_m
 		_record_los_crossing(global_position)
+		_update_held_mesh()
+
+
+## Find the animated hand once when possession changes. The capsule and the
+## catcher remain the gameplay anchors for release, fumble and collision.
+func _find_carry_hand() -> void:
+	_carry_skeleton = null
+	_carry_bone = -1
+	_carry_left = false
+	_carry_body = holder
+	if not is_instance_valid(holder):
+		return
+	var player := holder.get_parent() as PlayerController if holder is BallCatcher else holder as PlayerController
+	if player == null:
+		return
+	_carry_body = player
+	_carry_left = player.player_data != null and player.player_data.dominant_hand == PlayerData.Hand.LEFT
+	var visual := player.get_node_or_null(^"Visual")
+	if visual == null:
+		return
+	var hand := "LeftHand" if _carry_left else "RightHand"
+	for skeleton: Skeleton3D in visual.find_children("*", "Skeleton3D", true, false):
+		var bone := skeleton.find_bone(hand)
+		if bone >= 0:
+			_carry_skeleton = skeleton
+			_carry_bone = bone
+			return
+
+
+func _update_held_mesh() -> void:
+	if _mesh == null or not is_instance_valid(_carry_body):
+		return
+	var facing := _carry_body.global_basis.orthonormalized()
+	var offset := tuning.carry_offset_m
+	if not _carry_left:
+		offset.x = -offset.x
+	var at := global_position + facing * offset
+	if is_instance_valid(_carry_skeleton):
+		var hand := _carry_skeleton.global_transform * _carry_skeleton.get_bone_global_pose(_carry_bone)
+		at = hand * (Vector3.UP * tuning.carry_grip_m)
+	if _live and not _forward_pass_thrown and not forward_passes_disabled \
+			and not _ball_crossed_los and _last_holding_team == team:
+		facing = facing.rotated(facing.x, -deg_to_rad(tuning.carry_ready_angle_deg))
+	_mesh.global_transform = Transform3D(facing, at)
 
 
 func _start_flight(from: Vector3, velocity: Vector3, gravity: float, flight_time: float,
 		target: BallCatcher = null) -> void:
+	_reset_visual_spin()
 	_from = from
 	_velocity = velocity
 	_gravity = gravity
@@ -779,11 +830,11 @@ func _apply_spin(delta: float) -> void:
 		_mesh.rotate_z(rate * delta)
 
 
-## Stops the spiral spin (#216): the model faces the flight axis again, the way
-## it sat before the throw, whenever possession settles or the ball goes dead.
+## Clears both the spiral and the cosmetic hand offset before the model is
+## placed for its next state.
 func _reset_visual_spin() -> void:
 	if _mesh != null and is_instance_valid(_mesh):
-		_mesh.basis = Basis.IDENTITY
+		_mesh.transform = Transform3D.IDENTITY
 
 
 ## Turns the Loose rigid body on (taking over from here with this velocity) or

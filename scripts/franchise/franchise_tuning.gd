@@ -94,6 +94,7 @@ extends Resource
 @export var prospect_potential_max: int = 0
 ## Chance a generated prospect wears a helmet (GDD 08: most do).
 @export_range(0.0, 1.0) var prospect_helmet_chance: float = 0.0
+@export_range(0.0, 1.0) var prospect_right_handed_chance := 0.78
 ## AI teams pick best available plus a random roll in +- this, so drafts
 ## differ between runs (GDD 09: "a little randomness").
 @export var draft_ai_noise: int = 0
@@ -227,6 +228,9 @@ func validate() -> PackedStringArray:
 			errors.append("%s must be 0 or more" % key)
 	if prospect_helmet_chance < 0.0 or prospect_helmet_chance > 1.0:
 		errors.append("prospect_helmet_chance must be between 0 and 1")
+	if not is_finite(prospect_right_handed_chance) or prospect_right_handed_chance < 0.0 \
+			or prospect_right_handed_chance > 1.0:
+		errors.append("prospect_right_handed_chance must be between 0 and 1")
 	for key in ["free_agent_start_size", "free_agent_floor", "free_agent_cap", "free_agent_age_min",
 			"free_agent_rating_min", "free_agent_potential_min"]:
 		if int(get(key)) < 0:

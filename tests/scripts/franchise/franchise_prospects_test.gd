@@ -28,6 +28,26 @@ func test_the_same_seed_generates_the_same_pool() -> void:
 		.is_not_equal(JSON.stringify(a[0].to_dict(), "", true))
 
 
+func test_prospect_handedness_uses_the_right_handed_bias() -> void:
+	var tuning := _tuning()
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 262
+	var count := 4000
+	var right_handed := 0
+	for i in count:
+		var p := FranchiseProspects.generate_one(i, rng, tuning, tuning.prospect_age_min, tuning.prospect_age_max)
+		if p.dominant_hand == PlayerData.Hand.RIGHT:
+			right_handed += 1
+	assert_float(float(right_handed) / count).is_between(0.75, 0.80)
+
+
+func test_prospect_handedness_rejects_probabilities_outside_zero_to_one() -> void:
+	var tuning := _tuning().duplicate() as FranchiseTuning
+	for chance in [-0.1, 1.1]:
+		tuning.prospect_right_handed_chance = chance
+		assert_array(tuning.validate()).contains(["prospect_right_handed_chance must be between 0 and 1"])
+
+
 func test_a_pool_is_well_formed() -> void:
 	var t := _tuning()
 	var pool := _pool(7)

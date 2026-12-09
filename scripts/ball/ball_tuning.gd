@@ -49,6 +49,10 @@ func validate() -> PackedStringArray:
 			errors.append("chances must be between 0 and 1, got %s" % chance)
 	if spiral_spin_rad_per_s < 0.0:
 		errors.append("spiral spin rate cannot be negative")
+	if carry_grip_m < 0.0 or not carry_offset_m.is_finite() or carry_offset_m.x <= 0.0:
+		errors.append("carry grip and offset must put the ball on the holder's side")
+	if carry_ready_angle_deg < 0.0 or carry_ready_angle_deg > 90.0:
+		errors.append("carry ready angle must be between 0 and 90 degrees")
 	return errors
 
 ## Seconds the QB's fake motion lasts after a pump fake (#113). He can throw or
@@ -59,3 +63,12 @@ func validate() -> PackedStringArray:
 ## the flight path, landing point and catch rolls never see it. GUESS: the GDD
 ## has no rate, so a value that reads as a spiral at 60 fps, for the designer.
 @export var spiral_spin_rad_per_s: float = 0.0
+
+@export_group("Held ball visual")
+## Offset from the hand bone toward the fingers, in meters.
+@export var carry_grip_m := 0.055
+## Without a hand bone, offset from the neutral held-ball position. Positive X
+## is the side distance and is mirrored for the right hand.
+@export var carry_offset_m := Vector3(0.36, -0.22, 0.22)
+## Tip of the football rises when the holder can pass.
+@export var carry_ready_angle_deg := 40.0

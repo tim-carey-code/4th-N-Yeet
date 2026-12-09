@@ -50,6 +50,7 @@ prospect_archetype_boost = 6
 prospect_potential_min = 74
 prospect_potential_max = 96
 prospect_helmet_chance = 0.8
+prospect_right_handed_chance = 0.78
 draft_ai_noise = 4
 grade_a_min = 90
 grade_b_min = 82

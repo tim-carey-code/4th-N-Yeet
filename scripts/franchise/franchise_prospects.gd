@@ -242,7 +242,10 @@ static func generate_one(id: int, rng: RandomNumberGenerator,
 	p.archetype = rng.randi_range(0, PlayerData.Archetype.size() - 1)
 	p.height_in = rng.randi_range(PlayerData.HEIGHT_MIN_IN, PlayerData.HEIGHT_MAX_IN)
 	p.weight_lb = rng.randi_range(PlayerData.WEIGHT_MIN_LB, PlayerData.WEIGHT_MAX_LB)
-	p.dominant_hand = rng.randi_range(0, PlayerData.Hand.size() - 1)
+	# One 32-bit draw, as before, so a seed still generates the same other traits.
+	var handedness_roll := float(rng.randi()) / 4294967296.0
+	p.dominant_hand = PlayerData.Hand.RIGHT if handedness_roll < tuning.prospect_right_handed_chance \
+			else PlayerData.Hand.LEFT
 	p.wears_helmet = rng.randf() < tuning.prospect_helmet_chance
 	for r in PlayerData.RATING_NAMES:
 		p.ratings[String(r)] = rng.randi_range(rating_min, rating_max)

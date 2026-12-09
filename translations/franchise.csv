@@ -77,6 +77,8 @@ FR_ARCH_5,Ballhawk
 FR_ARCH_6,Enforcer
 FR_ARCH_7,Anchor
 FR_ARCH_8,Hybrid
+FR_HAND_LEFT,Left-handed
+FR_HAND_RIGHT,Right-handed
 FR_ROSTER_PLAYER,#{jersey} {name} · Age {age} · Avg {avg}
 FR_BENCH,Bench
 FR_FINAL_SEASON,FINAL SEASON
