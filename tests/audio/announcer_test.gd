@@ -15,7 +15,16 @@ const README_FILE := "res://assets/audio/announcer/README.md"
 const MAX_TOTAL_BYTES := 1024 * 1024
 const MAX_LINE_SECONDS := 2.0
 const REQUIRED := [&"touchdown", &"first_down", &"fourth_down", &"interception",
-		&"forced_fumble", &"big_hit", &"wall_catch"]
+		&"forced_fumble", &"big_hit", &"wall_catch", &"sack"]
+
+
+## A SackDetector that calls every carrier a sack, or none.
+class FakeSacks:
+	extends SackDetector
+	var all_sacks := true
+
+	func is_sack(_carrier: Node3D) -> bool:
+		return all_sacks
 
 
 ## Stands in for AudioService's announcer queue (the calls MatchAnnouncer
@@ -148,6 +157,30 @@ func test_ball_and_tackle_route_their_lines() -> void:
 			"queue:forced_fumble", "queue:big_hit"])
 	ball.free()
 	tackle.free()
+	announcer.free()
+	parts[1].free()
+
+
+func test_a_sack_plays_the_sack_line_instead_of_big_hit() -> void:
+	var parts := _announcer(8)
+	var announcer: MatchAnnouncer = parts[0]
+	var rec: Recorder = parts[2]
+	var tackle := Tackle.new()
+	var sacks := FakeSacks.new()
+	announcer.bind_tackle(tackle)
+	announcer.bind_sacks(sacks)
+	# A big hit on the QB behind the line: the sack line only.
+	tackle.carrier_down.emit(null, Tackle.Outcome.BIG_HIT)
+	sacks.sacked.emit(null, null, 3.0)
+	assert_array(rec.log).is_equal(["queue:sack"])
+	# A big hit that is not a sack still gets its own line.
+	sacks.all_sacks = false
+	tackle.carrier_down.emit(null, Tackle.Outcome.BIG_HIT)
+	assert_array(rec.log).is_equal(["queue:sack", "queue:big_hit"])
+	remove_child(announcer)
+	assert_bool(sacks.sacked.is_connected(announcer._on_sacked)).is_false()
+	tackle.free()
+	sacks.free()
 	announcer.free()
 	parts[1].free()
 

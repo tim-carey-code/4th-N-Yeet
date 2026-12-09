@@ -132,7 +132,7 @@ func test_a_tackled_passer_behind_the_line_is_a_sack() -> void:
 	_match.start()
 	assert_bool(_run(60 * 60, func() -> bool: return _match.get_phase() == Phase.LIVE)).is_true()
 	var feed := _match.stats_feed
-	feed.play_is_pass = func() -> bool: return true
+	_match.sack_detector.play_is_pass = func() -> bool: return true
 	var off := _match.offense_team
 	var qb_body := _match.ball.holder as PlayerController
 	var defender_body: PlayerController = (_match.rosters[1 - off] as Array)[1]
