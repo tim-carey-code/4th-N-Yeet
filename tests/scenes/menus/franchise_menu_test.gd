@@ -244,6 +244,35 @@ func test_respec_waits_for_confirm_and_cancels_cleanly() -> void:
 	assert_int(s.progress.level).is_equal(2)
 
 
+func test_free_agents_tab_signs_a_player_and_blocks_a_full_roster() -> void:
+	await _open()
+	_start_run()
+	_finish_draft()
+	var s := _menu.session.state
+	_menu.show_tab(FranchiseMenu.Tab.FREE_AGENTS)
+	assert_str(_texts()).contains("FREE AGENTS")
+	assert_object(_menu.find_child("Sign0", true, false)).is_not_null()
+	# Full roster (the Street Draft left it at the cap): Sign is disabled with a hint.
+	assert_int(s.roster.size()).is_equal(s.tuning.roster_cap)
+	assert_bool((_menu.find_child("Sign0", true, false) as Button).disabled).is_true()
+	assert_str(_texts()).contains("Roster is full")
+	# Cut a bench player on the Roster tab: he shows up as a free agent.
+	var before := s.free_agents.size()
+	_menu.show_tab(FranchiseMenu.Tab.ROSTER)
+	_press("Cut%d" % (s.roster.size() - 1))
+	_press("ConfirmYes")
+	assert_int(s.free_agents.size()).is_equal(before + 1)
+	_menu.show_tab(FranchiseMenu.Tab.FREE_AGENTS)
+	assert_bool((_menu.find_child("Sign0", true, false) as Button).disabled).is_false()
+	_press("Sign0")
+	assert_int(s.roster.size()).is_equal(s.tuning.roster_cap)
+	assert_int(s.free_agents.size()).is_equal(before)
+	# Autosaved: a fresh load sees the signing.
+	var loaded := FranchiseSession.new(_service)
+	loaded.load_run(0)
+	assert_int(loaded.state.free_agents.size()).is_equal(before)
+
+
 func test_tabs_build_without_errors() -> void:
 	await _open()
 	_start_run()
