@@ -49,6 +49,18 @@ extends Resource
 ## Upward pop of the loose ball, in m/s.
 @export var fumble_pop_mps: float = 0.0
 
+## Big hit feel (issue #277). Guesses for the game-designer.
+## Flat speed, in m/s, a big hit sends the carrier backward along the hit.
+@export var big_hit_knockback_mps: float = 0.0
+## Upward pop of that knockback, in m/s.
+@export var big_hit_knockback_pop_mps: float = 0.0
+## A carrier whose Turbo bar (0 to 1) is at or below this is out of Turbo.
+@export var low_turbo_threshold: float = 0.0
+## Added to a big hit's fumble chance when the carrier is out of Turbo.
+@export var low_turbo_fumble_bonus: float = 0.0
+## Seconds after a wall jump the carrier cannot be tackled (wall juke).
+@export var wall_jump_iframe_s: float = 0.0
+
 ## Strip (issue #120): a short-range swipe at the ball that does not tackle.
 ## Guesses for the game-designer.
 ## How close the stripper must be to the carrier, in yards.
@@ -85,11 +97,13 @@ func validate() -> PackedStringArray:
 			big_hit_attempt_big_hit_bonus, big_hit_attempt_whiff_bonus,
 			dive_attempt_whiff_bonus, dive_attempt_big_hit_scale,
 			strip_advantage_shift, strip_cooldown_s, strip_miss_recover_s,
-			fumble_pop_mps, strip_range_yd]:
+			fumble_pop_mps, strip_range_yd, big_hit_knockback_mps,
+			big_hit_knockback_pop_mps, wall_jump_iframe_s]:
 		if s < 0.0:
 			errors.append("shift and attempt modifiers cannot be negative")
 	for c: float in [wrap_fumble_chance, big_hit_fumble_chance, big_hit_attempt_fumble_bonus,
-			fumble_carry_share, strip_base_chance]:
+			fumble_carry_share, strip_base_chance, low_turbo_threshold,
+			low_turbo_fumble_bonus]:
 		if c < 0.0 or c > 1.0:
 			errors.append("fumble and strip chances must be between 0 and 1")
 	return errors

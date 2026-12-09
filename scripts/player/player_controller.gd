@@ -182,6 +182,8 @@ var _live := false
 ## receiver button press while the QB hangs in the air is a wall throw. A wall
 ## run that lost its wall and a standing jump do not count.
 var _wall_jump_airborne := false
+## Seconds since the last wall jump (issue #277's i-frames); INF before the first.
+var _since_wall_jump_s := INF
 var _body_radius := 0.0
 var _catcher: BallCatcher = null
 var _chest_height := 0.0
@@ -244,6 +246,7 @@ func _physics_process(delta: float) -> void:
 ## One movement step: read input (or the AI command), update speed, turbo and
 ## wall moves, then move the body. Public so tests can step it.
 func physics_step(delta: float) -> void:
+	_since_wall_jump_s += delta
 	var before := movement.turbo
 	var dir := read_move_input() if human_controlled else move_command
 	var held := read_turbo_input() if human_controlled else turbo_command
@@ -459,6 +462,20 @@ func get_turbo() -> float:
 	return movement.turbo
 
 
+## Seconds since this body last wall jumped; INF if it has not (issue #277).
+func seconds_since_wall_jump() -> float:
+	return _since_wall_jump_s
+
+
+## A big hit throws the body (issue #277). It goes airborne on the wall-move
+## gravity arc, so the movement step does not overwrite the launch, and lands
+## through the usual landing check. Never counts as a wall jump.
+func apply_knockback(launch: Vector3) -> void:
+	velocity = launch
+	wall_moves.state = WallMoves.State.AIRBORNE
+	_wall_jump_airborne = false
+
+
 func is_turbo_active() -> bool:
 	return movement.is_turbo_active()
 
@@ -631,6 +648,7 @@ func _wall_run_step(jump_pressed: bool, delta: float) -> void:
 	if jump_pressed:
 		velocity = wall_moves.wall_jump()
 		_wall_jump_airborne = true
+		_since_wall_jump_s = 0.0
 		wall_jumped.emit()
 		return
 	var hit := _cast_wall(-wall_moves.wall_normal, _body_radius + wall_tuning.wall_reach_m + WALL_RAY_MARGIN_M)

@@ -257,6 +257,45 @@ func test_a_takeaway_is_spotted_for_the_defense() -> void:
 	assert_float(_spots[0][0]).is_equal_approx(expected, 0.01)
 
 
+func test_a_big_hit_is_spotted_where_the_carrier_was_hit_not_where_he_landed() -> void:
+	await _make(180.0)
+	_match.start()
+	_run(200, _phase_is(Phase.LIVE))
+	for d in _match.offense_drivers + _match.defense_drivers:
+		d.active = false
+	var carrier: PlayerController = _match.rosters[_match.offense_team][0]
+	var tackler: PlayerController = _match.rosters[1 - _match.offense_team][0]
+	_match.ball.give_to(carrier)
+	var dir := Match.attack_dir_of(_match.offense_team)
+	tackler.global_position = carrier.global_position - Vector3(0, 0, 1.0 * dir)
+	# A copy: the default tuning is a shared resource every other suite loads.
+	var t := _match.tackle.tuning.duplicate() as TackleTuning
+	_match.tackle.tuning = t
+	t.broken_tackle_base = 0.0
+	t.stumble_base = 0.0
+	t.wrap_base = 0.0
+	t.big_hit_base = 1.0
+	t.broken_tackle_shift = 0.0
+	t.stumble_shift = 0.0
+	t.wrap_shift = 0.0
+	t.big_hit_shift = 0.0
+	t.big_hit_fumble_chance = 0.0
+	t.big_hit_attempt_fumble_bonus = 0.0
+	t.low_turbo_fumble_bonus = 0.0
+	var hit_at := carrier.global_position
+	var part := TackleParticipant.create(95.0, 8.0, 50.0, 50.0, 50.0, 50.0)
+	assert_int(_match.tackle.attempt_tackle(carrier, part, tackler, part, Tackle.Attempt.BIG_HIT)) \
+			.is_equal(Tackle.Outcome.BIG_HIT)
+	# Let the body fly for a few frames before the whistle's spot is taken.
+	for i in 4:
+		carrier.physics_step(STEP)
+	assert_float(absf(carrier.global_position.z - hit_at.z)).is_greater(0.05)
+	_match.step(STEP)
+	var expected := _match.to_team_yd(LiveBallPort.world_to_yd(hit_at, _match.setup.arena).y, _match.offense_team)
+	assert_int(_spots.size()).is_equal(1)
+	assert_float(_spots[0][0]).is_equal_approx(expected, 0.01)
+
+
 func test_a_play_that_runs_too_long_is_whistled() -> void:
 	await _make(180.0)
 	_match.start()
