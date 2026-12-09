@@ -17,6 +17,9 @@ const PASS_CATEGORIES: Array[Play.Category] = [Play.Category.SHORT, Play.Categor
 @export var assignments: Array[PlayAssignment] = []
 ## Order the QB reads receivers in (offense only). Each role must be an eligible
 ## receiver running a route, listed once.
+## Wall play: built around the field walls (wall run, wall catch). Feeds the Play
+## Picker's Wall tab (issue #299).
+@export var wall_play: bool = false
 @export var read_order: Array[StringName] = []
 
 
