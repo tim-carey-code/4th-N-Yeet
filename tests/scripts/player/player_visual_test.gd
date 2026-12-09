@@ -392,3 +392,88 @@ func test_the_model_winds_up_and_drops_the_pose_on_a_cancel() -> void:
 	ball.throw_released.emit(body)
 	assert_bool(visual.is_winding_up()).is_false()
 	assert_bool(visual.is_following_through()).is_true()
+
+
+# --- Action poses: dive, tackle/big-hit, strip, hit-react (#288) ---
+
+func test_dive_pose_lays_the_player_forward_and_recovers_to_locomotion() -> void:
+	var idle := PlayerVisual.dive_pose(0.0, _tuning)
+	assert_bool(idle.is_equal_approx(Transform3D.IDENTITY)).is_true()
+	var full := PlayerVisual.dive_pose(1.0, _tuning)
+	# +Z is forward: pitching +75 deg tilts Vector3.UP strongly toward +Z.
+	assert_float((full.basis * Vector3.UP).z).is_greater(0.9)
+	assert_float(rad_to_deg(Vector3.UP.angle_to(full.basis * Vector3.UP))).is_equal_approx(_tuning.dive_pitch_deg, 0.05)
+
+	var body := _player()
+	var visual := _visual(body)
+	body.carrier_moves.start_dive(Vector3(0.0, 0.0, 8.0))
+	for i in 12:
+		visual._physics_process(FRAME)
+	assert_int(visual.current_action()).is_equal(PlayerVisual.Action.DIVE)
+	assert_float((visual._action_pose.basis * Vector3.UP).z).is_greater(0.7)
+	body.carrier_moves.reset()
+	for i in 60:
+		visual._physics_process(FRAME)
+	assert_int(visual.current_action()).is_equal(PlayerVisual.Action.NONE)
+	assert_bool(visual._action_pose.is_equal_approx(Transform3D.IDENTITY)).is_true()
+
+
+func test_tackle_big_hit_strip_and_hit_react_poses_peak_and_settle() -> void:
+	var wrap := PlayerVisual.tackle_pose(_tuning.tackle_lunge_s * 0.25, Tackle.Attempt.WRAP, _tuning)
+	var big := PlayerVisual.tackle_pose(_tuning.tackle_lunge_s * 0.25, Tackle.Attempt.BIG_HIT, _tuning)
+	assert_float((wrap.basis * Vector3.UP).z).is_greater(0.3)
+	assert_float((big.basis * Vector3.UP).z).is_greater((wrap.basis * Vector3.UP).z)
+	assert_bool(PlayerVisual.tackle_pose(_tuning.tackle_lunge_s, Tackle.Attempt.WRAP, _tuning)
+			.is_equal_approx(Transform3D.IDENTITY)).is_true()
+
+	var right_strip := PlayerVisual.strip_pose(_tuning.strip_swipe_s * 0.25, false, _tuning)
+	var left_strip := PlayerVisual.strip_pose(_tuning.strip_swipe_s * 0.25, true, _tuning)
+	assert_float((right_strip.basis * Vector3.FORWARD).x * (left_strip.basis * Vector3.FORWARD).x).is_less(0.0)
+	assert_bool(PlayerVisual.strip_pose(_tuning.strip_swipe_s, false, _tuning)
+			.is_equal_approx(Transform3D.IDENTITY)).is_true()
+
+	var react := PlayerVisual.hit_react_pose(_tuning.hit_react_s * 0.25, false, _tuning)
+	var heavy := PlayerVisual.hit_react_pose(_tuning.hit_react_s * 0.25, true, _tuning)
+	assert_float((react.basis * Vector3.UP).z).is_less(-0.2)
+	assert_float((heavy.basis * Vector3.UP).z).is_less((react.basis * Vector3.UP).z)
+
+
+func test_tackle_and_strip_signals_drive_visual_actions_and_return_to_none() -> void:
+	var tackler := _player()
+	var carrier := _player()
+	var tackle := auto_free(Tackle.new()) as Tackle
+	add_child(tackle)
+	tackler.tackle = tackle
+	carrier.tackle = tackle
+	var tackler_vis := _visual(tackler)
+	var carrier_vis := _visual(carrier)
+	tackler_vis._physics_process(FRAME)
+	carrier_vis._physics_process(FRAME)
+
+	tackle.tackle_attempted.emit(carrier, tackler, Tackle.Attempt.BIG_HIT)
+	assert_int(tackler_vis.current_action()).is_equal(PlayerVisual.Action.BIG_HIT)
+	tackle.tackle_resolved.emit(carrier, tackler, Tackle.Outcome.BIG_HIT)
+	assert_int(carrier_vis.current_action()).is_equal(PlayerVisual.Action.BIG_HIT_REACT)
+	for i in 30:
+		tackler_vis._physics_process(FRAME)
+		carrier_vis._physics_process(FRAME)
+	assert_int(tackler_vis.current_action()).is_equal(PlayerVisual.Action.NONE)
+	assert_int(carrier_vis.current_action()).is_equal(PlayerVisual.Action.NONE)
+
+	tackle.strip_attempted.emit(carrier, tackler)
+	assert_int(tackler_vis.current_action()).is_equal(PlayerVisual.Action.STRIP)
+	for i in 25:
+		tackler_vis._physics_process(FRAME)
+	assert_int(tackler_vis.current_action()).is_equal(PlayerVisual.Action.NONE)
+
+
+func test_action_pose_tuning_is_validated() -> void:
+	assert_array(_tuning.validate()).is_empty()
+	for key: String in ["dive_pitch_deg", "tackle_pitch_deg", "big_hit_pitch_deg", "strip_twist_deg"]:
+		var bad := _tuning.duplicate(true) as PlayerVisualTuning
+		bad.set(key, 95.0)
+		assert_array(bad.validate()).is_not_empty()
+	for key: String in ["tackle_lunge_s", "strip_swipe_s", "hit_react_s"]:
+		var bad := _tuning.duplicate(true) as PlayerVisualTuning
+		bad.set(key, 0.0)
+		assert_array(bad.validate()).is_not_empty()

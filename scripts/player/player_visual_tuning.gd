@@ -57,6 +57,27 @@ extends Resource
 @export var throw_follow_deg: float = 0.0
 @export var throw_follow_s: float = 0.0
 
+@export_group("Action poses (issue #288)")
+## Dive layout (#288): forward pitch close to the turf, vertical drop and reach.
+@export var dive_pitch_deg: float = 0.0
+@export var dive_drop_m: float = 0.0
+@export var dive_reach_m: float = 0.0
+## Tackle / big-hit lunge (#288): duration, forward pitch and surge distance.
+@export var tackle_lunge_s: float = 0.0
+@export var tackle_pitch_deg: float = 0.0
+@export var tackle_lunge_m: float = 0.0
+@export var big_hit_pitch_deg: float = 0.0
+@export var big_hit_lunge_m: float = 0.0
+## Strip-ball swipe (#288): duration, forward lean, torso twist and reach.
+@export var strip_swipe_s: float = 0.0
+@export var strip_pitch_deg: float = 0.0
+@export var strip_twist_deg: float = 0.0
+@export var strip_reach_m: float = 0.0
+## Carrier hit-react / stumble recoil (#288).
+@export var hit_react_s: float = 0.0
+@export var hit_react_pitch_deg: float = 0.0
+@export var big_hit_react_pitch_deg: float = 0.0
+
 
 func validate() -> PackedStringArray:
 	var errors := PackedStringArray()
@@ -91,4 +112,14 @@ func validate() -> PackedStringArray:
 		errors.append("throw pose angles must be 0 to under 90")
 	if throw_follow_s <= 0.0:
 		errors.append("throw_follow_s must be above 0")
+	for deg: float in [dive_pitch_deg, tackle_pitch_deg, big_hit_pitch_deg,
+			strip_pitch_deg, strip_twist_deg, hit_react_pitch_deg, big_hit_react_pitch_deg]:
+		if deg < 0.0 or deg >= 90.0:
+			errors.append("action pose angles must be 0 to under 90")
+	for dur: float in [tackle_lunge_s, strip_swipe_s, hit_react_s]:
+		if dur <= 0.0:
+			errors.append("action pose durations must be above 0")
+	for dist: float in [dive_drop_m, dive_reach_m, tackle_lunge_m, big_hit_lunge_m, strip_reach_m]:
+		if dist < 0.0:
+			errors.append("action pose distances cannot be negative")
 	return errors
