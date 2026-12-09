@@ -174,10 +174,11 @@ func _fill_view() -> OffenseView:
 		return view
 	if ball.state == Ball.State.HELD:
 		view.carrier_role = _offense_role_of(ball.holder)
-	elif ball.state == Ball.State.IN_FLIGHT:
+	elif ball.is_in_flight() and ball.holding_team() != team:
 		view.ball_in_flight = true
 		view.ball_landing_yd = LiveBallPort.world_to_yd(ball.position_in(ball.flight_time_left()), arena)
-		view.ball_target_role = _target_role
+		if ball.state == Ball.State.IN_FLIGHT:
+			view.ball_target_role = _target_role
 	if view.carrier_role != &"" and view.carrier_role == view.qb_role:
 		var oc := offense_driver.coordinator if offense_driver != null and offense_driver.active else null
 		if oc != null:

@@ -202,14 +202,18 @@ func lateral() -> bool:
 	var carrier := _catcher_of(holder)
 	if carrier == null or not carrier.is_inside_tree():
 		return false
-	var target := Lateral.pick_target(carrier, _catchers(), holding_dir(), lateral_tuning)
+	var catchers := _catchers()
+	var direction := holding_dir()
+	var target := Lateral.pick_target(carrier, catchers, direction, lateral_tuning)
 	if target == null:
 		return false
-	# Aimed at where the teammate is now, with no lead, so it can't go forward.
 	var from := holder.global_position + Vector3.UP * tuning.catch_height_m
-	var to := target.global_position + Vector3.UP * tuning.catch_height_m
+	var aim := target.global_position + Vector3.UP * tuning.catch_height_m
+	var pressured := Lateral.is_threatened(carrier, catchers, lateral_tuning)
+	var to := Lateral.pitch_target(from, aim, direction, pressured, lateral_tuning, rng)
 	var gravity := pass_tuning.ball_gravity()
-	var solution := PassSolver.solve(from, to, lateral_tuning.pitch_speed_mps, gravity, false)
+	var solution := PassSolver.solve_lob(from, to, lateral_tuning.pitch_speed_mps,
+			gravity, from.y + lateral_tuning.pitch_min_rise_m)
 	if not solution.valid:
 		return false
 	_record_los_crossing(from)
@@ -435,6 +439,8 @@ func advance(delta: float) -> void:
 			global_position = PassSolver.position_at(_from, _velocity, _gravity, _t)
 			if state == State.IN_FLIGHT and _t < _flight_time and _try_wall_catch():
 				return
+			if state == State.LATERAL and _t < _flight_time and _try_tip_lateral():
+				return
 			_apply_spin(delta)
 			if _t >= _flight_time:
 				if state == State.LATERAL:
@@ -564,17 +570,21 @@ func _try_wall_catch() -> bool:
 	return true
 
 
-## Pass position seconds from now on its arc (clamped to the landing), for AI
-## wall catch decisions. The current position when no pass is in the air.
+## Whether the ball is following a solved pass or pitch trajectory.
+func is_in_flight() -> bool:
+	return state == State.IN_FLIGHT or state == State.LATERAL
+
+
+## Position seconds from now on the arc, clamped to the landing.
 func position_in(seconds: float) -> Vector3:
-	if state != State.IN_FLIGHT:
+	if not is_in_flight():
 		return global_position
 	return PassSolver.position_at(_from, _velocity, _gravity, clampf(_t + seconds, 0.0, _flight_time))
 
 
-## Seconds until the pass in the air lands; 0 when none is.
+## Seconds until the pass or pitch lands; 0 when neither is in flight.
 func flight_time_left() -> float:
-	return _flight_time - _t if state == State.IN_FLIGHT else 0.0
+	return _flight_time - _t if is_in_flight() else 0.0
 
 
 func _settle(outcome: Dictionary) -> void:
@@ -599,7 +609,6 @@ func _settle(outcome: Dictionary) -> void:
 func _arrive_lateral() -> void:
 	var target := _lateral_target
 	_lateral_target = null
-	var at_arrival := _velocity + Vector3.DOWN * _gravity * _t
 	if target != null and is_instance_valid(target) and target.is_inside_tree():
 		var flat := Vector2(global_position.x - target.global_position.x,
 			global_position.z - target.global_position.z)
@@ -609,7 +618,20 @@ func _arrive_lateral() -> void:
 			give_to(target)
 			lateral_caught.emit(target)
 			return
-	fumble(at_arrival * lateral_tuning.drop_speed_keep)
+	_drop_lateral()
+
+
+## A leaping opponent can tip an overhead pitch into a live loose ball.
+func _try_tip_lateral() -> bool:
+	if CatchResolver.nearest_eligible(global_position, _catchers(), tuning, holding_team(), false, true) == null:
+		return false
+	_drop_lateral()
+	return true
+
+
+func _drop_lateral() -> void:
+	var current_velocity := _velocity + Vector3.DOWN * _gravity * _t
+	fumble(current_velocity * lateral_tuning.drop_speed_keep)
 
 
 func _try_recover() -> void:

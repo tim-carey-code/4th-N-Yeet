@@ -92,6 +92,39 @@ func test_catch_chance_follows_the_rating() -> void:
 	assert_float(Lateral.catch_chance(good, _t)).is_equal_approx(_t.catch_base + _t.catch_rating_weight, 0.0001)
 
 
+func test_scatter_is_seeded_and_grows_with_distance_and_pressure() -> void:
+	var short_aim := Vector3(0, 1.5, -_t.max_range_m * 0.5)
+	var long_aim := Vector3(0, 1.5, -_t.max_range_m)
+	var short := Lateral.pitch_target(Vector3.ZERO, short_aim, 1, false, _t, _rng(9))
+	var long := Lateral.pitch_target(Vector3.ZERO, long_aim, 1, false, _t, _rng(9))
+	var pressured := Lateral.pitch_target(Vector3.ZERO, long_aim, 1, true, _t, _rng(9))
+	var long_error := long.distance_to(long_aim)
+	assert_vector(pressured).is_equal(Lateral.pitch_target(Vector3.ZERO, long_aim, 1, true, _t, _rng(9)))
+	assert_float(long_error).is_greater(0.0)
+	assert_float(short.distance_to(short_aim)).is_equal_approx(long_error * 0.5, 0.0001)
+	assert_float(pressured.distance_to(long_aim)).is_equal_approx(long_error * _t.pitch_pressure_multiplier, 0.0001)
+	assert_float(pressured.distance_to(long_aim)).is_less_equal(_t.pitch_scatter_m * _t.pitch_pressure_multiplier)
+
+
+func test_level_pitches_stay_legal_in_both_directions_under_scatter() -> void:
+	var from := Vector3(0, 1.5, 5)
+	var aim := from + Vector3.RIGHT * _t.max_range_m
+	for direction: int in [-1, 1]:
+		for seed_value in 30:
+			var forward_edge := aim + Vector3.BACK * LateralTuning.MAX_LEVEL_TOLERANCE_M * direction
+			var landing := Lateral.pitch_target(from, forward_edge, direction, true, _t, _rng(seed_value))
+			assert_float((landing.z - from.z) * direction).is_less_equal(0.001)
+			assert_float(landing.distance_to(aim)).is_less_equal(_t.pitch_scatter_m * _t.pitch_pressure_multiplier)
+
+
+func test_tuning_rejects_invalid_pitch_risk_values() -> void:
+	var bad := _t.duplicate() as LateralTuning
+	bad.pitch_min_rise_m = -1.0
+	bad.pitch_scatter_m = INF
+	bad.pitch_pressure_multiplier = 0.5
+	assert_int(bad.validate().size()).is_equal(3)
+
+
 func test_ai_pitches_only_when_threatened_with_a_target() -> void:
 	var carrier := _c(OFFENSE, Vector3(0, 0, 10))
 	var mate := _c(OFFENSE, Vector3(3, 0, 7))

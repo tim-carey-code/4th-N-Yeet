@@ -102,7 +102,7 @@ static func _dist_frac(ball_pos: Vector3, c: BallCatcher, tuning: BallTuning) ->
 ## The nearest catcher who can play a ball at ball_pos: on the throwing team
 ## when same_team is true, else on any other team.
 static func nearest_eligible(ball_pos: Vector3, catchers: Array, tuning: BallTuning,
-		throwing_team: int, same_team: bool) -> BallCatcher:
+		throwing_team: int, same_team: bool, overhead_only := false) -> BallCatcher:
 	var best: BallCatcher = null
 	var best_d := INF
 	for node: Variant in catchers:
@@ -110,6 +110,8 @@ static func nearest_eligible(ball_pos: Vector3, catchers: Array, tuning: BallTun
 			continue
 		var c := node as BallCatcher
 		if c == null or not c.is_inside_tree() or (c.team == throwing_team) != same_team:
+			continue
+		if overhead_only and (not c.is_leaping() or ball_pos.y <= c.standing_top_y()):
 			continue
 		var feet := c.global_position
 		var d := Vector2(ball_pos.x - feet.x, ball_pos.z - feet.z).length()
@@ -126,20 +128,4 @@ static func nearest_eligible(ball_pos: Vector3, catchers: Array, tuning: BallTun
 ## standing reach and inside the leap's reach. Null if none.
 static func wall_catcher(ball_pos: Vector3, throwing_team: int, catchers: Array,
 		tuning: BallTuning) -> BallCatcher:
-	var best: BallCatcher = null
-	var best_d := INF
-	for node: Variant in catchers:
-		if typeof(node) != TYPE_OBJECT or not is_instance_valid(node):
-			continue
-		var c := node as BallCatcher
-		if c == null or not c.is_inside_tree() or c.team != throwing_team or not c.is_leaping():
-			continue
-		var feet := c.global_position
-		var d := Vector2(ball_pos.x - feet.x, ball_pos.z - feet.z).length()
-		if d > tuning.catch_radius_m or ball_pos.y <= c.standing_top_y() \
-				or ball_pos.y > c.hands_top_y():
-			continue
-		if d < best_d:
-			best = c
-			best_d = d
-	return best
+	return nearest_eligible(ball_pos, catchers, tuning, throwing_team, true, true)
