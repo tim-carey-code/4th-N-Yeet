@@ -4,7 +4,7 @@
 # Built in code from a MatchSetup (data/match/capsule_match.tres) so team size,
 # rules and playbooks all come from data: the Field, the Ball, the
 # MatchStateMachine with its MatchClock, MatchRules, the live Tackle node,
-# IncomingPassWiring (#83), one AIOffenseDriver and one AIDefenseDriver per team
+# IncomingPassWiring (#83), Blocking (#231), one AIOffenseDriver and one AIDefenseDriver per team
 # (#72, #91), the HUD (#27), a placeholder camera and players_on_field capsule
 # players per team, each with a BallCatcher.
 #
@@ -111,6 +111,8 @@ var state_machine: MatchStateMachine
 var clock: MatchClock
 var rules: MatchRules
 var tackle: Tackle
+## Block engagement between the offense's blockers and the defense (#231).
+var blocking: Blocking
 ## The Yeet Meter (#164).
 var yeet_meter: MatchYeetMeter
 var pass_wiring: IncomingPassWiring
@@ -299,6 +301,7 @@ func step(delta: float) -> void:
 		d.step(delta)
 	for d in defense_drivers:
 		d.step(delta)
+	blocking.step_match(delta)
 	for roster: Array in rosters:
 		for body: PlayerController in roster:
 			body.physics_step(delta)
@@ -543,6 +546,14 @@ func _build() -> void:
 		ball.fumble(velocity))
 	add_child(tackle)
 
+	# Blockers hold defenders up (issue #231).
+	blocking = Blocking.new()
+	blocking.name = "Blocking"
+	blocking.events = events
+	add_child(blocking)
+	blocking.set_physics_process(auto_run)
+	tackle.blocking = blocking
+
 	pass_wiring = IncomingPassWiring.new()
 	pass_wiring.name = "IncomingPassWiring"
 	pass_wiring.events = events
@@ -610,6 +621,7 @@ func _build() -> void:
 				if team != human_team else 0)
 
 	yeet_meter.bind_rosters(rosters)
+	blocking.bind(ball, rosters, offense_drivers)
 	stats_feed = MatchStatsFeed.new()
 	stats_feed.name = "StatsFeed"
 	stats_feed.events = events

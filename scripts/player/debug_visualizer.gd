@@ -10,7 +10,11 @@
 #     holds the ball;
 #   - the wall run and wall catch reach rings (WallMoveTuning wall_reach_m /
 #     wall_catch_range_m, plus the capsule radius, the reach the wall rays are
-#     cast at) around every body.
+#     cast at) around every body;
+#   - every running block (issue #231, Blocking via the Tackle): a red line
+#     from the blocker to the defender he holds, and a red ring of
+#     BlockingTuning engaged_tackle_reach_m around the held defender (the only
+#     reach he can still tackle in).
 #
 # Debug tool for playtesters: it only reads the live nodes and draws lines, so
 # it never changes gameplay or physics. It is off until F3; while off its mesh
@@ -40,6 +44,7 @@ const COLOR_TEAM_1 := Color(1.0, 0.55, 0.1, 0.85)
 const COLOR_STRIP := Color(1.0, 0.9, 0.2, 0.85)
 const COLOR_WALL_RUN := Color(0.25, 1.0, 0.45, 0.85)
 const COLOR_WALL_CATCH := Color(0.8, 0.45, 1.0, 0.85)
+const COLOR_BLOCK := Color(1.0, 0.15, 0.2, 0.95)
 
 ## The systems the ranges come from. Set with bind(); a null skips that part
 ## of the overlay until bound, so demos and tests can use it piecemeal.
@@ -116,6 +121,7 @@ func rebuild() -> void:
 	_mesh.surface_begin(Mesh.PRIMITIVE_LINES)
 	_draw_rosters()
 	_draw_strip_rings()
+	_draw_blocks()
 	_mesh.surface_end()
 	if _mesh.get_surface_count() > 0:
 		_mesh.surface_set_material(0, _material)
@@ -140,6 +146,7 @@ func _empty_stats() -> Dictionary:
 		"reach_lines": 0,
 		"strip_rings": 0,
 		"wall_rings": 0,
+		"block_links": 0,
 		"catch_radius_m": -1.0,
 		"strip_radius_m": -1.0,
 		"wall_run_radius_m": -1.0,
@@ -265,6 +272,22 @@ func _draw_strip_rings() -> void:
 			if catcher != null and catcher.team != holder_catcher.team:
 				_circle(body.global_position, radius, COLOR_STRIP)
 				_stats["strip_rings"] += 1
+
+
+## Running blocks (issue #231): blocker-to-defender line plus the held
+## defender's tackle reach ring.
+func _draw_blocks() -> void:
+	if tackle == null or tackle.blocking == null or tackle.blocking.tuning == null:
+		return
+	var b := tackle.blocking
+	var lift := Vector3.UP * 0.1
+	for id: int in b.engagements:
+		var e: Blocking.Engagement = b.engagements[id]
+		if not is_instance_valid(e.blocker) or not is_instance_valid(e.defender):
+			continue
+		_line(e.blocker.global_position + lift, e.defender.global_position + lift, COLOR_BLOCK)
+		_circle(e.defender.global_position, maxf(b.tuning.engaged_tackle_reach_m, 0.05), COLOR_BLOCK)
+		_stats["block_links"] += 1
 
 
 ## The body's BallCatcher child, found by the same child scan
