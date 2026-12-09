@@ -162,6 +162,8 @@ var carrier_moves_need_ball := true
 var events: EventsBus = null
 
 var movement: PlayerMovement
+## Display number for bodies that have no roster data (Exhibition and drills).
+var jersey_slot_number := -1
 ## The tuning before this body's ratings were applied (set_player_data()).
 var _base_tuning: MovementTuning = null
 var wall_moves: WallMoves
@@ -191,6 +193,7 @@ var _chest_height := 0.0
 ## starting from the movement tuning the body was built with.
 func set_player_data(data: PlayerData) -> void:
 	player_data = data
+	Gear.set_jersey_number(self, jersey_number())
 	if not is_node_ready():
 		return
 	var base := _base_tuning if _base_tuning != null else tuning
@@ -199,6 +202,10 @@ func set_player_data(data: PlayerData) -> void:
 		movement.tuning = tuning
 	if data != null and rating_mapping != null:
 		rating_mapping.apply_to_catcher(get_catcher(), data)
+
+
+func jersey_number() -> int:
+	return player_data.jersey if player_data != null else jersey_slot_number
 
 
 func _ready() -> void:

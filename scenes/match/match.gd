@@ -607,6 +607,7 @@ func _build() -> void:
 		for i in setup.team_config.players_on_field:
 			var body := PLAYER_SCENE.instantiate() as PlayerController
 			body.name = "Team%dPlayer%d" % [team, i + 1]
+			body.jersey_slot_number = i + 1
 			body.events = events
 			body.human_controlled = false
 			var catcher := BallCatcher.new()
@@ -762,7 +763,7 @@ func _build() -> void:
 ## body colours, helmet, jersey and cleats.
 func _paint(body: PlayerController, colors: UniformColors) -> void:
 	if colors != null:
-		Gear.dress(body, colors)
+		Gear.dress(body, colors, body.jersey_number())
 
 
 # --- Match flow ---

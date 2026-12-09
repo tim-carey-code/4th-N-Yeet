@@ -8,3 +8,4 @@ label = "Bandits home"
 primary = Color(0.0784, 0.1294, 0.2392, 1)
 secondary = Color(0.0588, 0.6392, 0.6941, 1)
 trim = Color(1, 0.3098, 0.4745, 1)
+jersey_number_font = 1

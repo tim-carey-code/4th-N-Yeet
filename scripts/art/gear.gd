@@ -6,27 +6,33 @@ extends RefCounted
 
 const SCENE := preload("res://assets/characters/base_player_gear.glb")
 const PLAIN := preload("res://assets/characters/gear_plain.tres")
+const DIGITS := preload("res://assets/characters/jersey_digits.svg")
+const JERSEY := "Gear_Jersey"
 const MASKS := {
-	"Gear_Jersey": preload("res://assets/characters/gear_jersey_mask.png"),
+	JERSEY: preload("res://assets/characters/gear_jersey_mask.png"),
 	"Gear_Helmet": preload("res://assets/characters/gear_helmet_mask.png"),
 	"Gear_Cleats": preload("res://assets/characters/gear_cleats_mask.png"),
 }
 ## Hidden while the helmet is on, until each hair style has a helmet version.
 const HAIR_MESH_NAME := "HairMesh"
 
+static var _numbered_jersey_mesh: ArrayMesh
+
 
 ## Dresses a player model for a team (issue #196): the team's colours on the
 ## body (JerseyMaterial) and the helmet, jersey and cleats on top (equip). Safe
 ## to call again, say on a recolour: gear already on the model is replaced, never
 ## doubled. Returns the gear meshes added, by name.
-static func dress(character: Node, colors: UniformColors) -> Dictionary:
+static func dress(character: Node, colors: UniformColors, jersey_number := -1) -> Dictionary:
 	JerseyMaterial.apply(character, colors)
 	for piece: String in MASKS:
 		var old := character.find_child(piece, true, false)
 		if old != null:
 			old.get_parent().remove_child(old)
 			old.free()
-	return equip(character, colors)
+	var added := equip(character, colors)
+	set_jersey_number(character, jersey_number)
+	return added
 
 
 ## Adds the named pieces to `character`. Returns the meshes added, by name.
@@ -42,6 +48,10 @@ static func equip(character: Node, colors: UniformColors, pieces: Array = MASKS.
 			continue
 		mesh.owner = null
 		mesh.get_parent().remove_child(mesh)
+		if piece == JERSEY:
+			if _numbered_jersey_mesh == null:
+				_numbered_jersey_mesh = _with_print_coordinates(mesh.mesh as ArrayMesh)
+			mesh.mesh = _numbered_jersey_mesh
 		skeletons[0].add_child(mesh)
 		mesh.skeleton = NodePath("..")
 		mesh.material_override = material(piece, colors)
@@ -62,4 +72,46 @@ static func material(piece: String, colors: UniformColors) -> ShaderMaterial:
 	result.set_shader_parameter("detail_reference", Vector3.ONE)
 	result.set_shader_parameter("roughness_value", 0.35 if piece == "Gear_Helmet" else 0.8)
 	JerseyMaterial.set_colors(result, colors)
+	if piece == JERSEY:
+		result.set_shader_parameter("digit_atlas", DIGITS)
+		result.set_shader_parameter("digit_row", colors.jersey_number_font)
+		result.set_shader_parameter("number_color", colors.readable_number_color())
+	return result
+
+
+static func set_jersey_number(character: Node, number: int) -> void:
+	var jersey := character.find_child(JERSEY, true, false) as MeshInstance3D
+	if jersey != null and jersey.material_override is ShaderMaterial:
+		jersey.material_override.set_shader_parameter("jersey_number", clampi(number, -1, 99))
+
+
+## Store the rest-pose position in a vertex attribute so the print follows the
+## skinning even across UV seams. Every player shares the resulting mesh.
+static func _with_print_coordinates(source: ArrayMesh) -> ArrayMesh:
+	var result := ArrayMesh.new()
+	for surface in source.get_surface_count():
+		var arrays := source.surface_get_arrays(surface)
+		var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+		var coords := PackedFloat32Array()
+		coords.resize(vertices.size() * 3)
+		for i in vertices.size():
+			coords[i * 3] = vertices[i].x
+			coords[i * 3 + 1] = vertices[i].y
+			coords[i * 3 + 2] = vertices[i].z
+		arrays[Mesh.ARRAY_CUSTOM0] = coords
+		var surface_data := RenderingServer.mesh_get_surface(source.get_rid(), surface)
+		var lods := {}
+		var index_stride := RenderingServer.mesh_surface_get_format_index_stride(
+				source.surface_get_format(surface), vertices.size())
+		for lod: Dictionary in surface_data.get("lods", []):
+			var bytes: PackedByteArray = lod["index_data"]
+			var indices := PackedInt32Array()
+			indices.resize(bytes.size() / index_stride)
+			for i in indices.size():
+				var offset := i * index_stride
+				indices[i] = bytes.decode_u16(offset) if index_stride == 2 else bytes.decode_u32(offset)
+			lods[lod["edge_length"]] = indices
+		var flags := Mesh.ARRAY_CUSTOM_RGB_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT
+		flags |= source.surface_get_format(surface) & Mesh.ARRAY_FLAG_USE_8_BONE_WEIGHTS
+		result.add_surface_from_arrays(source.surface_get_primitive_type(surface), arrays, [], lods, flags)
 	return result
