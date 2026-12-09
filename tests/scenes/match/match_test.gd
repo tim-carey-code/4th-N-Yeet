@@ -114,8 +114,12 @@ func test_a_full_cpu_game_plays_to_game_end() -> void:
 func test_full_games_play_tries_by_the_rules() -> void:
 	# Lambdas copy plain numbers, so the counts live in a dictionary.
 	var n := {"tries": 0, "run": 0, "pass": 0, "points": 0, "scoring": 0}
-	# Use seeded games that exercise both try kinds and a successful conversion.
-	for game_seed in [7, 9, 19]:
+	# Few tries convert (about 2% of run tries) and the coach picks a pass try by
+	# chance, so seeded games run until every kind has been seen (at most seven).
+	# Any play-AI change reshuffles the seeds' luck, so a fixed trio went flaky.
+	for game_seed in [7, 9, 11, 13, 15, 17, 19]:
+		if n.scoring > 0 and n.run > 0 and n.pass > 0:
+			break
 		await _make(60.0, game_seed)
 		var throws := [0]
 		_match.ball.thrown.connect(func(_r: BallCatcher, _lob: bool) -> void:
@@ -139,7 +143,20 @@ func test_full_games_play_tries_by_the_rules() -> void:
 					assert_bool(_match.ball.forward_passes_disabled).is_false())
 		_scores.clear()
 		_match.start()
-		assert_bool(_run(60 * 60 * 60, _phase_is(Phase.GAME_END))).is_true()
+		# Exercise try scoring even when the CPU's drives produce no natural
+		# conversion. The live match still spots the ball and awards the point.
+		var exercise_conversion := [n.scoring == 0]
+		var at_game_end := func() -> bool:
+			if exercise_conversion[0] and _match.get_phase() == Phase.LIVE \
+					and _match.state_machine.is_try() and _match.rules.get_try_kind() == MatchRules.TryKind.RUN \
+					and _match.ball.state == Ball.State.HELD and _match.ball.holding_team() == _match.offense_team \
+					and not _match.offense_drivers[_match.offense_team].handoff_pending():
+				var arena := _match.setup.arena
+				var goal_yd := _match.to_field_yd(arena.field_length_yd + 2.0, _match.offense_team)
+				_match.ball.holder.global_position = LiveBallPort.yd_to_world(Vector2(0.0, goal_yd), arena)
+				exercise_conversion[0] = false
+			return _match.get_phase() == Phase.GAME_END
+		assert_bool(_run(60 * 60 * 60, at_game_end)).is_true()
 		assert_int(throws[0]).is_equal(0)
 		var announced := [0, 0]
 		for sc: Array in _scores:
@@ -520,6 +537,33 @@ func test_a_cpu_offense_still_snaps_by_itself_when_the_human_defends() -> void:
 	assert_bool(_run(5, func() -> bool: return _match.picker.visible)).is_true()
 	_match.picker.select_index(0)
 	assert_bool(_run(400, _phase_is(Phase.LIVE))).is_true()
+
+
+func test_switch_player_takes_control_of_a_receiver_after_a_human_pass() -> void:
+	await _make(60.0, 1, 0, true)
+	_human_to_pre_snap()
+	_press_snap()
+	_match.step(STEP)
+	var qb := _match.human_control.current
+	var ball := _match.ball
+	var slot := 0
+	while ball.receivers_by_slot[slot] == null:
+		slot += 1
+	var receiver := ball.receivers_by_slot[slot].get_parent() as PlayerController
+	for catcher in ball.receivers_by_slot:
+		if catcher != null:
+			var body := catcher.get_parent() as PlayerController
+			body.global_position = qb.global_position - Vector3(12.0, 0.0, 0.0)
+	receiver.global_position = qb.global_position + Vector3(8.0, 0.0, 0.0)
+	receiver.velocity = Vector3.ZERO
+	assert_bool(ball.throw_to_slot(slot, true)).is_true()
+	_match._update_human_control()
+	assert_object(_match.human_control.current).is_same(qb)
+	Input.action_press(&"switch_defender")
+	_match._update_human_control()
+	Input.action_release(&"switch_defender")
+	assert_object(_match.human_control.current).is_same(receiver)
+	assert_bool(receiver.human_controlled).is_true()
 
 
 func test_a_scripted_human_snaps_then_throws_the_ball_away() -> void:

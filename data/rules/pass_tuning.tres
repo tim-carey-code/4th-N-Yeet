@@ -17,3 +17,5 @@ default_throw_power = 60
 throw_away_inset_m = 1.0
 wall_throw_scatter_m = 1.2
 wall_throw_style_bonus = 15.0
+stick_lead_max_m = 2.0
+stick_lead_wall_inset_m = 1.0

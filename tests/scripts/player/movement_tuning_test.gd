@@ -39,3 +39,12 @@ func test_turbo_multiplier_below_one_is_invalid() -> void:
 	var tuning := (load(TUNING_PATH) as MovementTuning).duplicate() as MovementTuning
 	tuning.turbo_multiplier = 0.9
 	assert_bool(tuning.validate().has("turbo multiplier must be at least 1")).is_true()
+
+
+func test_invalid_cut_and_reversal_values_are_reported() -> void:
+	var tuning := (load(TUNING_PATH) as MovementTuning).duplicate() as MovementTuning
+	tuning.cut_turn_rate_deg_s = 0.0
+	tuning.cut_speed_retention = 1.1
+	tuning.reversal_angle_deg = 90.0
+	tuning.reversal_brake_multiplier = 0.5
+	assert_int(tuning.validate().size()).is_equal(4)
