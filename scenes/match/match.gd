@@ -131,6 +131,8 @@ var juice: MatchJuice
 ## Turf ring where the pass in the air will land (#198).
 var landing_ring: PassLandingRing
 var flight_fx: BallFlightFx
+## Floating 3D callout popups above big plays (#339).
+var world_popups: WorldPopupFeed
 var picker: PlayPicker
 ## The human's pre-snap audible strip, hint and callout (#165).
 var audible_strip: AudibleStrip
@@ -764,6 +766,10 @@ func _build() -> void:
 		flight_fx.name = "BallFlightFx"
 		add_child(flight_fx)
 		flight_fx.bind_ball(ball)
+		world_popups = WorldPopupFeed.new()
+		world_popups.name = "WorldPopupFeed"
+		add_child(world_popups)
+		world_popups.bind(tackle, ball, sack_detector)
 		if human_team >= 0:
 			var layer := CanvasLayer.new()
 			layer.name = "PlayPickerLayer"
