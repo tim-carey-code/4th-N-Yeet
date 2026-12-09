@@ -25,6 +25,10 @@ var _whistles := 0
 
 
 func before_test() -> void:
+	# Bodies are stepped by hand, and CharacterBody3D.move_and_slide moves them by
+	# the real frame time when it is called outside a physics frame. Resume inside
+	# one, so every step is exactly STEP and the play is the same on every machine.
+	await get_tree().physics_frame
 	_log.clear()
 	_players.clear()
 	_whistles = 0
@@ -74,11 +78,10 @@ func _player(team: int, at_yd: Vector2, catching := 50) -> PlayerController:
 	p.add_child(c)
 	add_child(p)
 	p.set_physics_process(false)
-	# Every body is stepped by hand and nothing here relies on physics collisions.
-	# move_and_slide's depenetration against a teammate (the slot receiver stands
-	# under a metre from WR1) only sees transforms synced on real physics ticks,
-	# so with collisions on the receivers' paths, and so which of them is nearest
-	# the landing spot, depended on how many ticks ran before the test.
+	# Nothing here relies on physics collisions: every body is stepped by hand,
+	# and move_and_slide's depenetration against teammates (the slot receiver
+	# stands under a metre from WR1) only sees transforms synced on real physics
+	# ticks, so the runs are repeatable with collisions off.
 	p.collision_layer = 0
 	p.collision_mask = 0
 	p.global_position = LiveBallPort.yd_to_world(at_yd, _arena)
@@ -378,7 +381,6 @@ func test_a_humans_pass_that_lands_is_caught_by_the_receiver_who_becomes_the_car
 	_ball.tuning.catch_base = 1.0
 	var wr1 := _human_throws_to_wr1(100)
 	_run(400, func() -> bool: return not _events("caught").is_empty())
-	print("DBG5 ball=", _ball.global_position, " wr1=", _players[&"WR1"].global_position, " sl=", _players[&"SL"].global_position, " catcher_is_wr1=", _events("caught")[0][1] == wr1)
 	assert_int(_events("caught").size()).is_equal(1)
 	assert_object(_events("caught")[0][1]).is_same(wr1)
 	assert_int(_ball.state).is_equal(Ball.State.HELD)
