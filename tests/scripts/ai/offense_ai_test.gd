@@ -882,3 +882,64 @@ func test_tuning_validate_catches_bad_throw_away_values() -> void:
 	bad = _tuning()
 	bad.qb_min_pocket_time_s = -0.1
 	assert_array(Array(bad.validate())).is_not_empty()
+
+
+## Catch in stride (#232): a receiver sent to the landing spot arrives as the
+## ball does, still moving, instead of parking and braking on the spot.
+func test_a_receiver_runs_through_the_catch_point_at_speed() -> void:
+	var t := _tuning()
+	var rec := ReceiverAI.new()
+	rec.role = &"WR1"
+	rec.speed_yd_s = t.default_player_speed_yd_s
+	rec.position_yd = Vector2(0.0, 25.0)
+	var landing := Vector2(0.0, 25.0 + rec.speed_yd_s * 1.2)
+	var left := 1.2
+	var last_speed := 0.0
+	var ctx := _ctx()
+	ctx.ball_in_flight = true
+	ctx.ball_landing_yd = landing
+	ctx.ball_target_role = &"WR1"
+	while left > 0.0:
+		ctx.ball_time_left_s = left
+		rec.step_receiver(STEP, ctx, t)
+		last_speed = rec.velocity_yd.length()
+		left -= STEP
+	assert_float(rec.position_yd.distance_to(landing)).is_less(0.5)
+	# Full stride into the catch, not a stop.
+	assert_float(last_speed).is_greater(rec.speed_yd_s * 0.8)
+
+
+func test_an_early_receiver_eases_down_and_never_runs_past_the_spot() -> void:
+	var t := _tuning()
+	var rec := ReceiverAI.new()
+	rec.role = &"WR1"
+	rec.speed_yd_s = t.default_player_speed_yd_s
+	rec.position_yd = Vector2(0.0, 25.0)
+	var landing := Vector2(0.0, 28.0)
+	var ctx := _ctx()
+	ctx.ball_in_flight = true
+	ctx.ball_landing_yd = landing
+	ctx.ball_target_role = &"WR1"
+	var left := 2.0
+	while left > 0.0:
+		ctx.ball_time_left_s = left
+		rec.step_receiver(STEP, ctx, t)
+		assert_float(rec.position_yd.y).is_less_equal(landing.y + 0.001)
+		left -= STEP
+	assert_float(rec.position_yd.distance_to(landing)).is_less(0.5)
+
+
+func test_without_a_flight_time_the_receiver_still_parks_on_the_spot() -> void:
+	var t := _tuning()
+	var rec := ReceiverAI.new()
+	rec.role = &"WR1"
+	rec.speed_yd_s = t.default_player_speed_yd_s
+	rec.position_yd = Vector2(0.0, 25.0)
+	var ctx := _ctx()
+	ctx.ball_in_flight = true
+	ctx.ball_landing_yd = Vector2(0.0, 30.0)
+	ctx.ball_target_role = &"WR1"
+	for i in 120:
+		rec.step_receiver(STEP, ctx, t)
+	assert_float(rec.position_yd.distance_to(ctx.ball_landing_yd)).is_less(0.6)
+	assert_vector(rec.velocity_yd).is_equal(Vector2.ZERO)

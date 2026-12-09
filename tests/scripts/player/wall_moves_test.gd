@@ -187,3 +187,38 @@ func test_slow_into_fence_just_stops() -> void:
 func test_moving_away_from_fence_is_unchanged() -> void:
 	var v := Vector3(-3, 0, 1)
 	assert_vector(_wall.fence_bounce(v, NORMAL)).is_equal(v)
+
+
+func test_air_wall_jump_checks() -> void:
+	_wall.start_jump(Vector3.ZERO)
+	assert_int(_wall.check_air_wall_jump(CONCRETE, true)).is_equal(WallMoves.Check.OK)
+	assert_int(_wall.check_air_wall_jump(ArenaData.WallSurface.PADDED, true)).is_equal(WallMoves.Check.OK)
+	assert_int(_wall.check_air_wall_jump(ArenaData.WallSurface.CHAINLINK, true)).is_equal(WallMoves.Check.CHAINLINK)
+	assert_int(_wall.check_air_wall_jump(CONCRETE, false)).is_equal(WallMoves.Check.CORNER)
+	assert_int(_wall.check_air_wall_jump(Field.NOT_A_WALL, true)).is_equal(WallMoves.Check.NOT_A_WALL)
+
+
+func test_air_wall_jump_needs_the_air() -> void:
+	assert_int(_wall.check_air_wall_jump(CONCRETE, true)).is_equal(WallMoves.Check.BUSY)
+
+
+func test_air_wall_jump_kicks_off_like_a_wall_jump() -> void:
+	_wall.start_jump(Vector3.ZERO)
+	var v := _wall.air_wall_jump(_run_at(20.0, _top_speed), NORMAL)
+	assert_int(_wall.state).is_equal(WallMoves.State.AIRBORNE)
+	assert_float(v.x).is_less(0.0)
+	assert_float(v.z).is_greater(0.0)
+	assert_float(v.y).is_equal_approx(_wall.jump_up_speed(_tuning.wall_jump_extra_height_m), 0.001)
+
+
+func test_assisted_wall_run_ignores_the_approach_angle() -> void:
+	var head_on := _run_at(85.0, _top_speed)
+	assert_int(_check(head_on)).is_equal(WallMoves.Check.TOO_STEEP)
+	assert_int(_wall.check_wall_run(head_on, NORMAL, CONCRETE, true, true, _top_speed, true)).is_equal(WallMoves.Check.OK)
+
+
+func test_assist_tuning_is_sane() -> void:
+	assert_float(_tuning.wall_assist_reach_m).is_greater_equal(_tuning.wall_reach_m)
+	assert_float(_tuning.wall_assist_steps_s).is_less(_tuning.wall_run_duration_s)
+	_tuning.wall_assist_steps_s = _tuning.wall_run_duration_s
+	assert_array(Array(_tuning.validate())).is_not_empty()

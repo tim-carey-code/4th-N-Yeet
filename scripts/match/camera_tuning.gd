@@ -22,6 +22,22 @@ extends Resource
 ## Distance ahead of the flying/loose ball the camera aims, in meters.
 @export var flight_look_ahead_m: float = 0.0
 
+@export_group("Camera options (#273)")
+## Multiplier on the follow and flight back/height distances for the Close preset.
+@export var close_scale: float = 1.0
+## Multiplier for the Wide preset. Standard is always 1.
+@export var wide_scale: float = 1.0
+## Field follow mode: the highest the look-at point may rise above the turf in flight, in meters.
+@export var field_look_max_y_m: float = 0.0
+## Field follow mode: extra distance behind the ball in flight, in meters.
+@export var field_flight_pullback_m: float = 0.0
+## Field follow mode: extra elevation in flight, in meters.
+@export var field_flight_lift_m: float = 0.0
+## Wide Action follow mode: extra distance behind the framed point in flight, in meters.
+@export var wide_action_pullback_m: float = 0.0
+## Wide Action follow mode: extra elevation in flight, in meters.
+@export var wide_action_lift_m: float = 0.0
+
 @export_group("Play call shot")
 ## Distance behind the line of scrimmage on the play-call screen, in meters.
 @export var play_call_back_m: float = 0.0
@@ -64,6 +80,16 @@ func validate() -> PackedStringArray:
 	for key: String in ["look_ahead_m", "look_height_m", "flight_look_ahead_m", "wall_margin_m"]:
 		if float(get(key)) < 0.0:
 			errors.append("%s cannot be negative" % key)
+	if close_scale <= 0.0 or close_scale >= 1.0:
+		errors.append("close_scale must be above 0 and below 1")
+	if wide_scale <= 1.0:
+		errors.append("wide_scale must be above 1")
+	for key: String in ["field_look_max_y_m", "field_flight_pullback_m", "field_flight_lift_m",
+			"wide_action_pullback_m", "wide_action_lift_m"]:
+		if float(get(key)) < 0.0:
+			errors.append("%s cannot be negative" % key)
+	if field_look_max_y_m < look_height_m:
+		errors.append("field_look_max_y_m cannot be below look_height_m")
 	if fov_deg < 20.0 or fov_deg > 120.0:
 		errors.append("fov_deg must be between 20 and 120")
 	return errors

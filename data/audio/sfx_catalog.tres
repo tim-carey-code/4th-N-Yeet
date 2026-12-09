@@ -28,6 +28,9 @@
 [ext_resource type="AudioStream" path="res://assets/audio/sfx/hurdle.wav" id="s23"]
 [ext_resource type="AudioStream" path="res://assets/audio/sfx/wall_jump.wav" id="s24"]
 [ext_resource type="AudioStream" path="res://assets/audio/sfx/fence_bounce.wav" id="s25"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/crowd_cheer.wav" id="s26"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/crowd_gasp.wav" id="s27"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/crowd_boo.wav" id="s28"]
 
 [sub_resource type="Resource" id="cue0"]
 script = ExtResource("2_cue")
@@ -263,7 +266,34 @@ volume_db = -10.0
 pitch_jitter = 0.06
 loop = false
 
+[sub_resource type="Resource" id="cue26"]
+script = ExtResource("2_cue")
+id = &"crowd_cheer"
+stream = ExtResource("s26")
+bus = &"Crowd"
+volume_db = -8.0
+pitch_jitter = 0.05
+loop = false
+
+[sub_resource type="Resource" id="cue27"]
+script = ExtResource("2_cue")
+id = &"crowd_gasp"
+stream = ExtResource("s27")
+bus = &"Crowd"
+volume_db = -8.0
+pitch_jitter = 0.05
+loop = false
+
+[sub_resource type="Resource" id="cue28"]
+script = ExtResource("2_cue")
+id = &"crowd_boo"
+stream = ExtResource("s28")
+bus = &"Crowd"
+volume_db = -9.0
+pitch_jitter = 0.04
+loop = false
+
 [resource]
 script = ExtResource("1_cat")
-cues = Array[ExtResource("2_cue")]([SubResource("cue0"), SubResource("cue1"), SubResource("cue2"), SubResource("cue3"), SubResource("cue4"), SubResource("cue5"), SubResource("cue6"), SubResource("cue7"), SubResource("cue8"), SubResource("cue9"), SubResource("cue10"), SubResource("cue11"), SubResource("cue12"), SubResource("cue13"), SubResource("cue14"), SubResource("cue15"), SubResource("cue16"), SubResource("cue17"), SubResource("cue18"), SubResource("cue19"), SubResource("cue20"), SubResource("cue21"), SubResource("cue22"), SubResource("cue23"), SubResource("cue24"), SubResource("cue25")])
+cues = Array[ExtResource("2_cue")]([SubResource("cue0"), SubResource("cue1"), SubResource("cue2"), SubResource("cue3"), SubResource("cue4"), SubResource("cue5"), SubResource("cue6"), SubResource("cue7"), SubResource("cue8"), SubResource("cue9"), SubResource("cue10"), SubResource("cue11"), SubResource("cue12"), SubResource("cue13"), SubResource("cue14"), SubResource("cue15"), SubResource("cue16"), SubResource("cue17"), SubResource("cue18"), SubResource("cue19"), SubResource("cue20"), SubResource("cue21"), SubResource("cue22"), SubResource("cue23"), SubResource("cue24"), SubResource("cue25"), SubResource("cue26"), SubResource("cue27"), SubResource("cue28")])
 max_voices = 8

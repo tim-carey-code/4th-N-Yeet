@@ -8,6 +8,10 @@
 # to the real ground speed so planted feet do not slide. While airborne the
 # time scale is 0 and the pose is held; a diving or downed player drops to idle.
 # There are no jump or tackled clips yet (follow-up work), these are stand-ins.
+#
+# Wall jump sequence (#259): with no clip yet, the model is posed in code. During
+# a wall run it leans out from the wall with its feet on it and bobs with each
+# quick wall step; on the wall jump it stretches up and settles (the spring).
 class_name PlayerVisual
 extends Node3D
 
@@ -28,6 +32,10 @@ var animation_tree: AnimationTree
 ## The values last sent to the tree, for tests and the demo readout.
 var blend_position := 0.0
 var time_scale := 1.0
+## Seconds since the last wall jump spring started; INF before the first.
+var spring_age_s := INF
+
+var _rest := Transform3D.IDENTITY
 
 
 func _ready() -> void:
@@ -35,6 +43,9 @@ func _ready() -> void:
 		push_error("PlayerVisual: invalid tuning: %s" % e)
 	if controller == null:
 		controller = get_parent() as PlayerController
+	_rest = transform
+	if controller != null:
+		controller.wall_jumped.connect(func() -> void: spring_age_s = 0.0)
 	animation_player = find_child("AnimationPlayer", true, false) as AnimationPlayer
 	if animation_player == null:
 		push_error("PlayerVisual: model has no AnimationPlayer")
@@ -48,11 +59,43 @@ func _ready() -> void:
 	apply(0.0, false, false)
 
 
-func _physics_process(_delta: float) -> void:
+func _physics_process(delta: float) -> void:
 	if controller == null:
 		return
+	spring_age_s += delta
+	_apply_wall_pose()
 	var down := controller.carrier_moves.state == CarrierMoves.State.DIVE
 	apply(controller.get_speed(), controller.is_airborne() or controller.is_wall_catching(), down)
+
+
+## The wall run and spring pose on top of the model's rest transform.
+func _apply_wall_pose() -> void:
+	var pose := Transform3D.IDENTITY
+	if controller.is_wall_running():
+		var away := controller.global_basis.inverse() * controller.wall_moves.wall_normal
+		pose = wall_run_pose(away, controller.wall_moves.wall_run_time(), tuning)
+	elif spring_age_s < tuning.spring_s:
+		pose = spring_pose(spring_age_s, tuning)
+	transform = pose * _rest
+
+
+## Pose while wall running: the body leans out from the wall (away_local is the
+## wall's normal in the body's own axes, pointing away from the wall) with the
+## feet planted on it, and bobs once per step.
+static func wall_run_pose(away_local: Vector3, run_time_s: float, t: PlayerVisualTuning) -> Transform3D:
+	var lean_to := Vector3(away_local.x, 0.0, away_local.z)
+	var basis := Basis.IDENTITY
+	if lean_to.length_squared() > 0.000001:
+		var axis := Vector3.UP.cross(lean_to.normalized())
+		basis = Basis(axis, deg_to_rad(t.wall_lean_deg))
+	var bob := absf(sin(run_time_s * t.wall_step_hz * PI)) * t.wall_step_bob_m
+	return Transform3D(basis, Vector3.UP * bob)
+
+
+## Pose just after the spring off the wall: stretched up, settling back to 1.
+static func spring_pose(age_s: float, t: PlayerVisualTuning) -> Transform3D:
+	var left := clampf(1.0 - age_s / t.spring_s, 0.0, 1.0)
+	return Transform3D(Basis.IDENTITY.scaled(Vector3(1.0, 1.0 + t.spring_stretch * left, 1.0)), Vector3.ZERO)
 
 
 ## Sends one frame of state to the animation tree. Public so tests can drive it.

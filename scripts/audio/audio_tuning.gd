@@ -23,3 +23,18 @@ extends Resource
 ## Least seconds between two plays of the same move or wall cue from MatchSfx
 ## (juke, spin, dive, hurdle, wall jump, fence bounce, move-beat tackle).
 @export_range(0.0, 5.0) var move_cue_cooldown_sec: float = 0.12
+
+## Crowd reactions (MatchCrowd, issue #249). First guesses for the Audio Designer.
+## Least seconds between two plays of the same reaction (cheer, gasp, boo).
+@export_range(0.0, 60.0) var crowd_reaction_cooldown_sec: float = 4.0
+## Seconds after any reaction in which a reaction of equal or lower priority is
+## dropped, so one moment (a touchdown that is also a first down) is one sound.
+@export_range(0.0, 10.0) var crowd_reaction_gap_sec: float = 1.5
+## How far the crowd bed rises on a score, and on another big play, in dB (0 or
+## more). The swell is added to the bed only, so the announcer duck still applies.
+@export_range(0.0, 12.0) var crowd_swell_score_db: float = 4.0
+@export_range(0.0, 12.0) var crowd_swell_big_play_db: float = 2.5
+## Seconds to rise, to stay at the top, and to settle back.
+@export_range(0.0, 5.0) var crowd_swell_attack_sec: float = 0.25
+@export_range(0.0, 10.0) var crowd_swell_hold_sec: float = 1.0
+@export_range(0.0, 10.0) var crowd_swell_release_sec: float = 2.0

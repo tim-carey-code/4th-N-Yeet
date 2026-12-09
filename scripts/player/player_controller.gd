@@ -17,7 +17,9 @@
 #
 # Wall moves (issue #29, docs/gdd/05): sprint at a wall at under 45 degrees and
 # press Jump for a short wall run; press Jump again during it to wall jump.
-# Chain-link fences bounce the player instead. The math is in WallMoves; this
+# Turbo + Jump (#259) near a wall (wall_assist_reach_m, any angle) takes a couple
+# of quick wall steps and springs off by itself. Jump in the air (a standing
+# jump) near a wall kicks off it too. Chain-link fences bounce the player instead. The math is in WallMoves; this
 # node finds walls with raycasts on the wall layers and reads the surface with
 # Field.surface_of() / Field.allows_wall_moves(). Jump away from a wall does
 # nothing yet (no standing jump or hurdle).
@@ -100,6 +102,7 @@ const DEFAULT_RATING_MAPPING := preload("res://data/players/rating_mapping.tres"
 const DEFAULT_WALL_TUNING := preload("res://data/players/wall_move_tuning.tres")
 const DEFAULT_DEFENSE_TUNING := preload("res://data/players/defense_move_tuning.tres")
 const DEFAULT_CARRIER_TUNING := preload("res://data/players/carrier_move_tuning.tres")
+const DEFAULT_CATCH_STRIDE_TUNING := preload("res://data/players/catch_stride_tuning.tres")
 ## carrier_move_refused reason: this body does not hold the ball.
 const NOT_CARRYING := -1
 ## A wall seen during a wall run counts as the same wall when its normal is at
@@ -118,6 +121,7 @@ const FACING_MIN_MPS := 0.5
 @export var rating_mapping: RatingMapping = DEFAULT_RATING_MAPPING
 @export var wall_tuning: WallMoveTuning = DEFAULT_WALL_TUNING
 @export var carrier_tuning: CarrierMoveTuning = DEFAULT_CARRIER_TUNING
+@export var catch_stride_tuning: CatchStrideTuning = DEFAULT_CATCH_STRIDE_TUNING
 @export var defense_tuning: DefenseMoveTuning = DEFAULT_DEFENSE_TUNING
 ## True: read the input actions. False: follow move_command/turbo_command (AI).
 @export var human_controlled := true
@@ -128,6 +132,11 @@ const FACING_MIN_MPS := 0.5
 
 ## AI or script steering: wanted run direction on the field plane, length 0 to 1.
 var move_command := Vector3.ZERO
+var _carry_dir := Vector3.ZERO
+var _carry_share := 0.0
+var _carry_left_s := 0.0
+var _carry_total_s := 1.0
+var _recover_left_s := 0.0
 ## AI or script turbo button.
 var turbo_command := false
 ## AI or script Jump button (held). Like the real button, a press acts once.
@@ -182,6 +191,11 @@ var _live := false
 ## receiver button press while the QB hangs in the air is a wall throw. A wall
 ## run that lost its wall and a standing jump do not count.
 var _wall_jump_airborne := false
+## Turbo + Jump started the wall run (#259): it springs off after
+## wall_assist_steps_s without a second press.
+var _assisted_wall_run := false
+## Speed toward the wall that closes the gap during an assisted wall run's steps.
+var _wall_pull_mps := 0.0
 ## Seconds since the last wall jump (issue #277's i-frames); INF before the first.
 var _since_wall_jump_s := INF
 var _body_radius := 0.0
@@ -248,7 +262,7 @@ func _physics_process(delta: float) -> void:
 func physics_step(delta: float) -> void:
 	_since_wall_jump_s += delta
 	var before := movement.turbo
-	var dir := read_move_input() if human_controlled else move_command
+	var dir := _with_catch_momentum(read_move_input() if human_controlled else move_command, delta)
 	var held := read_turbo_input() if human_controlled else turbo_command
 	var jump_held := read_jump_input() if human_controlled else jump_command
 	var jump_pressed := jump_held and not _jump_was_held
@@ -263,7 +277,10 @@ func physics_step(delta: float) -> void:
 			_wall_run_step(jump_pressed, delta)
 			_tick_carrier_moves(delta)
 		WallMoves.State.AIRBORNE, WallMoves.State.WALL_CATCH:
-			velocity = wall_moves.air_step(velocity, delta)
+			var kicked := jump_pressed and wall_moves.state == WallMoves.State.AIRBORNE \
+					and _try_air_wall_jump(held)
+			if not kicked:
+				velocity = wall_moves.air_step(velocity, delta)
 			_tick_carrier_moves(delta)
 		_:
 			var flat := _carrier_step(movement.step(dir, held, delta), delta, held)
@@ -279,7 +296,7 @@ func physics_step(delta: float) -> void:
 				leapt = try_wall_catch()
 			if swat_pressed and not leapt:
 				try_swat()
-			elif jump_pressed and not leapt and not _try_wall_run(delta):
+			elif jump_pressed and not leapt and not _try_wall_run(delta, held):
 				_try_standing_jump()
 	var pushed := velocity
 	move_and_slide()
@@ -309,6 +326,44 @@ func physics_step(delta: float) -> void:
 	rotation.y += carrier_moves.spin_angle()
 	if movement.turbo != before:
 		turbo_changed.emit(movement.turbo)
+
+
+## Just caught the ball (#232). In stride, the run carries on: with the stick
+## near neutral he keeps running the way he was for carry_time_s, fading out,
+## and a push on the stick takes over smoothly. A hard catch cuts his speed and
+## holds him to hard_catch_speed_share of top speed for hard_catch_recover_s.
+func on_catch(in_stride: bool) -> void:
+	var t := catch_stride_tuning
+	var flat := Vector3(velocity.x, 0.0, velocity.z)
+	if in_stride:
+		_carry_dir = flat.normalized()
+		_carry_share = t.in_stride_carry_share * clampf(flat.length() / tuning.top_speed_mps, 0.0, 1.0)
+		_carry_left_s = t.carry_time_s
+		_carry_total_s = t.carry_time_s
+		_recover_left_s = 0.0
+		return
+	_carry_left_s = 0.0
+	_recover_left_s = t.hard_catch_recover_s
+	if wall_moves.state == WallMoves.State.NONE:
+		movement.sync_velocity(flat * t.hard_catch_speed_share)
+		velocity = Vector3(movement.velocity.x, velocity.y, movement.velocity.z)
+
+
+## True while the catch carry or the hard-catch recovery still shapes his run.
+func has_catch_momentum() -> bool:
+	return _carry_left_s > 0.0 or _recover_left_s > 0.0
+
+
+func _with_catch_momentum(dir: Vector3, delta: float) -> Vector3:
+	if _carry_left_s > 0.0:
+		_carry_left_s = maxf(_carry_left_s - delta, 0.0)
+		var fade := _carry_left_s / _carry_total_s
+		var hold := _carry_dir * _carry_share * fade * (1.0 - minf(dir.length(), 1.0))
+		dir = (dir + hold).limit_length(1.0)
+	if _recover_left_s > 0.0:
+		_recover_left_s = maxf(_recover_left_s - delta, 0.0)
+		dir = dir.limit_length(catch_stride_tuning.hard_catch_speed_share)
+	return dir
 
 
 ## The wanted run direction from the move actions, on the field plane.
@@ -501,6 +556,8 @@ func _on_match_phase_changed(phase: int, _previous: int, _is_try: bool) -> void:
 	_live = phase == MatchStateMachine.Phase.LIVE
 	if not _live:
 		carrier_moves.reset()
+		_carry_left_s = 0.0
+		_recover_left_s = 0.0
 	if phase == MatchStateMachine.Phase.PLAY_CALL:
 		refill_turbo()
 
@@ -625,8 +682,9 @@ func _try_standing_jump() -> bool:
 
 
 ## Starts a wall run if Jump found a wall it works on. Returns true if it did.
-func _try_wall_run(delta: float) -> bool:
-	var hit := _find_wall_near(velocity, _body_radius + wall_tuning.wall_reach_m)
+func _try_wall_run(delta: float, turbo_held: bool = false) -> bool:
+	var reach := wall_tuning.wall_assist_reach_m if turbo_held else wall_tuning.wall_reach_m
+	var hit := _find_wall_near(velocity, _body_radius + reach)
 	if hit.is_empty():
 		last_wall_check = WallMoves.Check.NOT_A_WALL
 		wall_run_refused.emit(last_wall_check)
@@ -634,24 +692,58 @@ func _try_wall_run(delta: float) -> bool:
 	var normal := _flat_normal(hit["normal"])
 	var collider: Object = hit["collider"]
 	last_wall_check = wall_moves.check_wall_run(velocity, normal, Field.surface_of(collider),
-			Field.allows_wall_moves(collider), is_on_floor(), tuning.top_speed_mps)
+			Field.allows_wall_moves(collider), is_on_floor(), tuning.top_speed_mps, turbo_held)
 	if last_wall_check != WallMoves.Check.OK:
 		wall_run_refused.emit(last_wall_check)
 		return false
+	_assisted_wall_run = turbo_held
+	var gap := maxf((hit["position"] as Vector3 - global_position).dot(-normal) - _body_radius, 0.0)
+	_wall_pull_mps = gap / wall_tuning.wall_assist_steps_s if turbo_held else 0.0
 	wall_moves.start_wall_run(velocity, normal)
-	velocity = wall_moves.wall_run_step(delta)
+	velocity = _wall_run_velocity(delta)
 	wall_run_started.emit(normal)
 	return true
 
 
+## Jump in the air near a wall (#259): kicks off it like a wall jump. A human
+## who can still throw keeps Jump for the pass buttons, and one wall jump per
+## flight: a kick-off cannot be chained into another.
+func _try_air_wall_jump(turbo_held: bool) -> bool:
+	if _wall_jump_airborne:
+		return false
+	if human_controlled and ball != null and is_instance_valid(ball) and ball.accepts_pass_input():
+		return false
+	var reach := wall_tuning.wall_assist_reach_m if turbo_held else wall_tuning.wall_reach_m
+	var hit := _find_wall_near(velocity, _body_radius + reach)
+	if hit.is_empty():
+		last_wall_check = WallMoves.Check.NOT_A_WALL
+		return false
+	var normal := _flat_normal(hit["normal"])
+	var collider: Object = hit["collider"]
+	last_wall_check = wall_moves.check_air_wall_jump(Field.surface_of(collider),
+			Field.allows_wall_moves(collider))
+	if last_wall_check != WallMoves.Check.OK:
+		return false
+	velocity = wall_moves.air_wall_jump(velocity, normal)
+	_start_wall_jump_flight()
+	return true
+
+
+func _start_wall_jump_flight() -> void:
+	_wall_jump_airborne = true
+	_assisted_wall_run = false
+	_since_wall_jump_s = 0.0
+	wall_jumped.emit()
+
+
 func _wall_run_step(jump_pressed: bool, delta: float) -> void:
-	if jump_pressed:
+	var sprung := _assisted_wall_run and wall_moves.wall_run_time() >= wall_tuning.wall_assist_steps_s
+	if jump_pressed or sprung:
 		velocity = wall_moves.wall_jump()
-		_wall_jump_airborne = true
-		_since_wall_jump_s = 0.0
-		wall_jumped.emit()
+		_start_wall_jump_flight()
 		return
-	var hit := _cast_wall(-wall_moves.wall_normal, _body_radius + wall_tuning.wall_reach_m + WALL_RAY_MARGIN_M)
+	var reach := wall_tuning.wall_assist_reach_m if _assisted_wall_run else wall_tuning.wall_reach_m
+	var hit := _cast_wall(-wall_moves.wall_normal, _body_radius + reach + WALL_RAY_MARGIN_M)
 	var same_wall := not hit.is_empty() \
 			and _flat_normal(hit["normal"]).dot(wall_moves.wall_normal) >= SAME_WALL_DOT \
 			and Field.allows_wall_moves(hit["collider"])
@@ -660,9 +752,17 @@ func _wall_run_step(jump_pressed: bool, delta: float) -> void:
 		velocity = wall_moves.air_step(velocity, delta)
 		wall_run_ended.emit()
 		return
-	velocity = wall_moves.wall_run_step(delta)
+	velocity = _wall_run_velocity(delta)
 	if wall_moves.state == WallMoves.State.NONE:
 		wall_run_ended.emit()
+
+
+## The wall run's step, plus the pull onto the wall while an assisted run is
+## still taking its quick steps.
+func _wall_run_velocity(delta: float) -> Vector3:
+	var pulling := _assisted_wall_run and wall_moves.wall_run_time() < wall_tuning.wall_assist_steps_s
+	var v := wall_moves.wall_run_step(delta)
+	return v - wall_moves.wall_normal * _wall_pull_mps if pulling else v
 
 
 ## The nearest wall within length of the chest: ahead along the run and to

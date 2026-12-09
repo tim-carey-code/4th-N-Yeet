@@ -65,6 +65,13 @@ FR_DRAFT_ROOKIE,Rookie Draft · pick {pick} of {total}
 FR_DRAFT_ON_CLOCK,You're on the clock. Roster {size}/{cap}.
 FR_DRAFT_NEED_CUT,"Your roster is full ({cap}). Cut a player on the Roster tab, then pick."
 FR_DRAFT_PROSPECT,{name} · {arch} · Age {age} · Ratings {lo}-{hi} · Potential {grade}
+FR_DRAFT_SORT_BY,Sort by
+FR_DRAFT_SORT_OVERALL,Overall
+FR_DRAFT_SORT_AGE,Age
+FR_DRAFT_SORT_ARCHETYPE,Archetype
+FR_DRAFT_SORT_NAME,Name
+FR_DRAFT_SORT_ASC,Ascending
+FR_DRAFT_SORT_DESC,Descending
 FR_GRADE_UNKNOWN,?
 FR_SCOUT,SCOUT ({cost})
 FR_PICK,PICK

@@ -103,3 +103,20 @@ func test_jog_pose_differs_from_idle_pose() -> void:
 	visual.animation_tree.advance(0.5)
 	var jog_pose := skeleton.get_bone_pose(foot)
 	assert_bool(idle_pose.origin.is_equal_approx(jog_pose.origin) and idle_pose.basis.is_equal_approx(jog_pose.basis)).is_false()
+
+
+func test_wall_run_pose_leans_out_from_the_wall() -> void:
+	# The wall is on the body's -X side, so its normal points to +X.
+	var pose := PlayerVisual.wall_run_pose(Vector3.RIGHT, 0.0, _tuning)
+	var head := pose.basis * Vector3.UP
+	assert_float(head.x).is_greater(0.3)
+	assert_float(rad_to_deg(Vector3.UP.angle_to(head))).is_equal_approx(_tuning.wall_lean_deg, 0.01)
+
+
+func test_wall_steps_bob_and_the_spring_settles() -> void:
+	var peak := PlayerVisual.wall_run_pose(Vector3.RIGHT, 0.5 / _tuning.wall_step_hz, _tuning)
+	assert_float(peak.origin.y).is_equal_approx(_tuning.wall_step_bob_m, 0.0001)
+	var start := PlayerVisual.spring_pose(0.0, _tuning)
+	assert_float(start.basis.y.y).is_equal_approx(1.0 + _tuning.spring_stretch, 0.0001)
+	var done := PlayerVisual.spring_pose(_tuning.spring_s, _tuning)
+	assert_float(done.basis.y.y).is_equal_approx(1.0, 0.0001)

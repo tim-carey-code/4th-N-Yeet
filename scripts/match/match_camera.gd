@@ -9,6 +9,15 @@ extends Camera3D
 const DEFAULT_TUNING := preload("res://data/match/camera_tuning.tres")
 const DEFAULT_ARENA := preload("res://data/arenas/capsule_7v7.tres")
 
+## How the camera frames a pass in the air (#273). Persisted as camera/follow_mode.
+enum FollowMode { FIELD, WIDE_ACTION, BALL_LOCK }
+## How far back and up the camera sits. Persisted as camera/distance.
+enum Distance { CLOSE, STANDARD, WIDE }
+
+const SETTINGS_SECTION := &"camera"
+const FOLLOW_MODE_NAMES: Array[StringName] = [&"field", &"wide_action", &"ball_lock"]
+const DISTANCE_NAMES: Array[StringName] = [&"close", &"standard", &"wide"]
+
 @export var tuning: CameraTuning = DEFAULT_TUNING
 @export var arena: ArenaData = DEFAULT_ARENA
 
@@ -23,6 +32,12 @@ var attack_dir: int = 1
 ## left of center, behind the play picker (GDD 11).
 var play_call_shot: bool = false
 
+var follow_mode: FollowMode = FollowMode.FIELD
+var distance: Distance = Distance.STANDARD
+## The settings store. Null means the GameSettings autoload; tests pass their own.
+## Set it before the camera enters the tree.
+var settings: Node = null
+
 var _look_target: Vector3 = Vector3.ZERO
 var _initialized: bool = false
 
@@ -34,11 +49,35 @@ func _ready() -> void:
 	for err: String in tuning.validate():
 		push_error("MatchCamera: invalid camera tuning: %s" % err)
 	fov = tuning.fov_deg
+	_load_options()
+	Events.setting_changed.connect(_on_setting_changed)
 	snap_to_target()
 
 
 func _physics_process(delta: float) -> void:
 	step_camera(delta)
+
+
+## Sets how a pass in the air is framed. Takes effect on the next step.
+func set_follow_mode(mode: FollowMode) -> void:
+	follow_mode = mode
+
+
+## Sets the camera distance preset. Takes effect on the next step.
+func set_distance(preset: Distance) -> void:
+	distance = preset
+
+
+## Multiplier the distance preset puts on the back and height values.
+func distance_scale() -> float:
+	if tuning == null:
+		return 1.0
+	match distance:
+		Distance.CLOSE:
+			return tuning.close_scale
+		Distance.WIDE:
+			return tuning.wide_scale
+	return 1.0
 
 
 ## Wires the camera to the match's Ball, ArenaData, attack direction, and optional focus node.
@@ -138,9 +177,23 @@ func desired_position() -> Vector3:
 	var dir := float(_effective_attack_dir())
 	if play_call_shot:
 		return clamp_to_arena(Vector3(focus.x - dir * tuning.play_call_shift_m, tuning.play_call_height_m, focus.z - dir * tuning.play_call_back_m))
-	var back := tuning.flight_back_m if is_tracking_flight() else tuning.follow_back_m
-	var height := tuning.flight_height_m if is_tracking_flight() else tuning.follow_height_m
-	var raw := Vector3(focus.x, maxf(height, tuning.min_height_m), focus.z - dir * back)
+	var flying := is_tracking_flight()
+	var back := tuning.flight_back_m if flying else tuning.follow_back_m
+	var height := tuning.flight_height_m if flying else tuning.follow_height_m
+	var extra_back := 0.0
+	var extra_lift := 0.0
+	if flying:
+		match follow_mode:
+			FollowMode.FIELD:
+				extra_back = tuning.field_flight_pullback_m
+				extra_lift = tuning.field_flight_lift_m
+			FollowMode.WIDE_ACTION:
+				focus = _wide_action_focus(focus)
+				extra_back = tuning.wide_action_pullback_m
+				extra_lift = tuning.wide_action_lift_m
+	var k := distance_scale()
+	var raw := Vector3(focus.x, maxf((height + extra_lift) * k, tuning.min_height_m),
+			focus.z - dir * (back + extra_back) * k)
 	return clamp_to_arena(raw)
 
 
@@ -153,7 +206,17 @@ func desired_look_target() -> Vector3:
 	if play_call_shot:
 		return Vector3(focus.x - dir * tuning.play_call_shift_m, 0.0, focus.z)
 	var ahead := tuning.flight_look_ahead_m if is_tracking_flight() else tuning.look_ahead_m
-	var look_y := maxf(focus.y, tuning.look_height_m) if is_tracking_flight() else tuning.look_height_m
+	var flying := is_tracking_flight()
+	var look_y := tuning.look_height_m
+	if flying:
+		match follow_mode:
+			FollowMode.BALL_LOCK:
+				look_y = maxf(focus.y, tuning.look_height_m)
+			FollowMode.WIDE_ACTION:
+				focus = _wide_action_focus(focus)
+				look_y = clampf(focus.y, tuning.look_height_m, tuning.field_look_max_y_m)
+			_:
+				look_y = clampf(focus.y, tuning.look_height_m, tuning.field_look_max_y_m)
 	return Vector3(focus.x, look_y, focus.z + dir * ahead)
 
 
@@ -169,6 +232,34 @@ func clamp_to_arena(pos: Vector3) -> Vector3:
 	out.x = clampf(out.x, -max_x, max_x)
 	out.z = clampf(out.z, -max_z, max_z)
 	return out
+
+
+## Wide Action: the midpoint of the ball and the line of scrimmage, at turf height,
+## so the passer, the receivers and the landing area share the frame.
+func _wide_action_focus(ball_pos: Vector3) -> Vector3:
+	if focus_node != null and is_instance_valid(focus_node) and focus_node.is_inside_tree():
+		var anchor := focus_node.global_position
+		return Vector3((ball_pos.x + anchor.x) * 0.5, 0.0, (ball_pos.z + anchor.z) * 0.5)
+	return Vector3(ball_pos.x, 0.0, ball_pos.z)
+
+
+func _settings() -> Node:
+	return settings if settings != null else GameSettings
+
+
+func _load_options() -> void:
+	var s := _settings()
+	var mode := FOLLOW_MODE_NAMES.find(StringName(s.get_value(SETTINGS_SECTION, &"follow_mode")))
+	var dist := DISTANCE_NAMES.find(StringName(s.get_value(SETTINGS_SECTION, &"distance")))
+	if mode >= 0:
+		follow_mode = mode as FollowMode
+	if dist >= 0:
+		distance = dist as Distance
+
+
+func _on_setting_changed(section: StringName, _key: StringName, _value: Variant) -> void:
+	if section == SETTINGS_SECTION:
+		_load_options()
 
 
 func _effective_attack_dir() -> int:

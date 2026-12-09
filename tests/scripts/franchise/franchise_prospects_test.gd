@@ -174,16 +174,38 @@ func test_scout_points_narrow_the_ranges_until_the_floor() -> void:
 	assert_str(JSON.stringify(p.ranges(t), "", true)).is_equal(JSON.stringify(last, "", true))
 
 
-func test_the_potential_grade_stays_hidden_until_revealed() -> void:
+func test_the_first_scout_shows_a_grade_range_and_survives_a_save_round_trip() -> void:
 	var t := _tuning()
 	var p := _pool(3)[0]
-	assert_bool(p.is_revealed(t)).is_false()
-	assert_str(p.revealed_grade(t)).is_empty()
-	p.scouted_points = t.scout_points_to_reveal - 1
-	assert_str(p.revealed_grade(t)).is_empty()
-	p.scouted_points = t.scout_points_to_reveal
-	assert_bool(p.is_revealed(t)).is_true()
-	assert_str(p.revealed_grade(t)).is_equal(FranchiseProspects.grade(p.potential, t))
+	assert_str(p.estimated_grade_range(t)).is_empty()
+	p.scouted_points = 1
+	for example in [[74, "D-C"], [76, "C-B"], [85, "B-A"]]:
+		p.potential = example[0]
+		assert_str(p.estimated_grade_range(t)).is_equal(example[1])
+		var saved: Dictionary = JSON.parse_string(JSON.stringify(p.to_dict()))
+		var loaded := FranchiseProspects.Prospect.from_dict(saved)
+		assert_str(loaded.estimated_grade_range(t)).is_equal(example[1])
+
+
+func test_each_scout_narrows_the_grade_band_and_keeps_the_true_grade_inside_it() -> void:
+	var t := _tuning()
+	var p := _pool(3)[0]
+	var grades := "DCBA"
+	for potential in range(t.rating_floor, t.rating_cap + 1):
+		p.potential = potential
+		var true_grade := grades.find(FranchiseProspects.grade(potential, t))
+		var previous_low := 0
+		var previous_high := grades.length() - 1
+		for scouts in range(1, 6):
+			p.scouted_points = scouts
+			var band := p.estimated_grade_range(t).split("-")
+			var low := grades.find(band[0])
+			var high := grades.find(band[-1])
+			assert_int(true_grade).is_between(low, high)
+			assert_int(low).is_greater_equal(previous_low)
+			assert_int(high).is_less_equal(previous_high)
+			previous_low = low
+			previous_high = high
 
 
 func test_potential_grades_run_a_to_d() -> void:

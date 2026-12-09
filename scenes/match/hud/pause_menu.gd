@@ -22,8 +22,15 @@ signal restart_requested
 signal quit_requested
 
 const DEFAULT_TUNING := preload("res://data/ui/end_of_game_tuning.tres")
+## Camera setting key -> its options in order (#273).
+const CAMERA_OPTIONS := {
+	&"distance": MatchCamera.DISTANCE_NAMES,
+	&"follow_mode": MatchCamera.FOLLOW_MODE_NAMES,
+}
 
 @export var tuning: EndOfGameTuning = DEFAULT_TUNING
+## The settings store. Null means the GameSettings autoload; tests pass their own.
+var settings: Node = null
 
 var _backdrop: ColorRect
 var _panel: PanelContainer
@@ -32,6 +39,9 @@ var _title_label: Label
 var _resume_btn: Button
 var _timeout_btn: Button
 var _settings_btn: Button
+var _cam_distance_btn: Button
+var _cam_follow_btn: Button
+var _cam_row: HBoxContainer
 var _photo_btn: Button
 var _controls_btn: Button
 var _controls_back_btn: Button
@@ -89,6 +99,7 @@ func open(timeout_available: bool) -> void:
 	_timeout_available = timeout_available
 	_timeout_btn.visible = timeout_available
 	_set_controls_view(false)
+	_refresh_camera_texts()
 	_wire_focus()
 	apply_sizes(get_viewport_rect().size.y)
 	visible = true
@@ -149,6 +160,42 @@ func show_again(from_photo_mode: bool = false) -> void:
 	(_photo_btn if from_photo_mode else _settings_btn).grab_focus()
 
 
+func get_camera_distance_button() -> Button:
+	return _cam_distance_btn
+
+
+func get_camera_follow_button() -> Button:
+	return _cam_follow_btn
+
+
+## Moves a camera setting to its next (or previous) option and saves it; the
+## live MatchCamera follows through Events.setting_changed (#273).
+func cycle_camera_option(key: StringName, step: int = 1) -> void:
+	var store := _settings()
+	var names := CAMERA_OPTIONS[key] as Array
+	var at := names.find(StringName(store.get_value(MatchCamera.SETTINGS_SECTION, key)))
+	var next := (maxi(at, 0) + step + names.size()) % names.size()
+	store.set_value(MatchCamera.SETTINGS_SECTION, key, names[next])
+	_refresh_camera_texts()
+
+
+func _settings() -> Node:
+	return settings if settings != null else GameSettings
+
+
+func _refresh_camera_texts() -> void:
+	if _cam_distance_btn == null:
+		return
+	var store := _settings()
+	_cam_distance_btn.text = _camera_row_text(&"HUD_CAMERA_DISTANCE", &"distance", store)
+	_cam_follow_btn.text = _camera_row_text(&"HUD_CAMERA_FOLLOW", &"follow_mode", store)
+
+
+func _camera_row_text(title: StringName, key: StringName, store: Node) -> String:
+	var value := StringName(store.get_value(MatchCamera.SETTINGS_SECTION, key))
+	return "%s: %s" % [_t(title), _t(StringName("HUD_CAMERA_%s" % String(value).to_upper()))]
+
+
 func get_controls_button() -> Button:
 	return _controls_btn
 
@@ -174,9 +221,10 @@ func _set_controls_view(showing: bool) -> void:
 	_controls_showing = showing
 	_controls_panel.visible = showing
 	_controls_back_btn.visible = showing
-	for b: Button in [_resume_btn, _settings_btn, _controls_btn, _photo_btn, _restart_btn, _quit_btn]:
+	for b: Button in [_resume_btn, _settings_btn, _cam_distance_btn, _cam_follow_btn, _controls_btn, _photo_btn, _restart_btn, _quit_btn]:
 		b.visible = not showing
 	_timeout_btn.visible = _timeout_available and not showing
+	_cam_row.visible = not showing
 	# The box score would overlap the controls cheat sheet (#298).
 	if _stats_panel != null:
 		_stats_panel.visible = _stats_model.stats != null and not showing
@@ -197,7 +245,7 @@ func get_quit_button() -> Button:
 ## The buttons that are showing, top to bottom.
 func get_buttons() -> Array[Button]:
 	var out: Array[Button] = []
-	for b: Button in [_resume_btn, _timeout_btn, _settings_btn, _controls_btn, _photo_btn, _restart_btn, _quit_btn, _controls_back_btn]:
+	for b: Button in [_resume_btn, _timeout_btn, _settings_btn, _cam_distance_btn, _cam_follow_btn, _controls_btn, _photo_btn, _restart_btn, _quit_btn, _controls_back_btn]:
 		if b.visible:
 			out.append(b)
 	return out
@@ -215,7 +263,7 @@ func apply_sizes(screen_height: float) -> void:
 	var corner := roundi(tuning.panel_corner_px * k)
 	var btn_min := Vector2(tuning.button_min_size_px.x * k * 1.6, tuning.button_min_size_px.y * k)
 	_controls_panel.apply_font(maxi(tuning.min_font_px, roundi(tuning.stats_font_size * k)))
-	for btn: Button in [_resume_btn, _timeout_btn, _settings_btn, _controls_btn, _controls_back_btn, _photo_btn, _restart_btn, _quit_btn]:
+	for btn: Button in [_resume_btn, _timeout_btn, _settings_btn, _cam_distance_btn, _cam_follow_btn, _controls_btn, _controls_back_btn, _photo_btn, _restart_btn, _quit_btn]:
 		btn.custom_minimum_size = btn_min
 		btn.add_theme_font_size_override(&"font_size", btn_px)
 		for style_name: StringName in [&"normal", &"hover", &"focus", &"pressed"]:
@@ -317,6 +365,16 @@ func _build() -> void:
 	_resume_btn = _add_button(&"Resume", resume_requested)
 	_timeout_btn = _add_button(&"Timeout", timeout_requested)
 	_settings_btn = _add_button(&"Settings", settings_requested)
+	_cam_distance_btn = _add_button(&"CameraDistance", controls_view_changed, cycle_camera_option.bind(&"distance", 1))
+	_cam_follow_btn = _add_button(&"CameraFollow", controls_view_changed, cycle_camera_option.bind(&"follow_mode", 1))
+	# Both options share one row so the menu still fits 1280x800.
+	_cam_row = HBoxContainer.new()
+	_cam_row.name = &"CameraRow"
+	_vbox.add_child(_cam_row)
+	for btn: Button in [_cam_distance_btn, _cam_follow_btn]:
+		btn.get_parent().remove_child(btn)
+		btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		_cam_row.add_child(btn)
 	_controls_btn = _add_button(&"Controls", controls_view_changed, show_controls.bind(true))
 	_photo_btn = _add_button(&"PhotoMode", photo_mode_requested)
 	_restart_btn = _add_button(&"Restart", restart_requested)
@@ -342,6 +400,9 @@ func _wire_focus() -> void:
 		list[i].set_focus_neighbor(SIDE_BOTTOM, list[i].get_path_to(next))
 		list[i].set_focus_neighbor(SIDE_LEFT, list[i].get_path_to(list[i]))
 		list[i].set_focus_neighbor(SIDE_RIGHT, list[i].get_path_to(list[i]))
+	if _cam_distance_btn.visible:
+		_cam_distance_btn.set_focus_neighbor(SIDE_RIGHT, _cam_distance_btn.get_path_to(_cam_follow_btn))
+		_cam_follow_btn.set_focus_neighbor(SIDE_LEFT, _cam_follow_btn.get_path_to(_cam_distance_btn))
 
 
 func _refresh_texts() -> void:
@@ -354,6 +415,7 @@ func _refresh_texts() -> void:
 	_photo_btn.text = _t(&"HUD_PHOTO_MODE")
 	_restart_btn.text = _t(&"HUD_RESTART")
 	_quit_btn.text = _t(&"HUD_QUIT_TO_MENU")
+	_refresh_camera_texts()
 	_refresh_stats()
 
 

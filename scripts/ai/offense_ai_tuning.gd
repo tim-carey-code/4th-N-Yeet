@@ -47,6 +47,10 @@ extends Resource
 ## Where a blocker meets a rusher, as a share of the engage distance toward
 ## the protected player.
 @export var blocker_seal_factor: float = 0.0
+## Radius (yards) a receiver who pivoted to downfield blocking (#256) scans for a
+## defender threatening the carrier. Wider than blocker_zone_radius_yd: he starts
+## far from the pack. A guess for the game-designer.
+@export var downfield_block_zone_radius_yd: float = 0.0
 ## Potential-field pull weight toward the opponent's end zone.
 @export var carrier_goal_pull: float = 0.0
 ## Potential-field repulsion strength pushing a carrier away from defenders.
@@ -118,7 +122,8 @@ func validate() -> PackedStringArray:
 	if qb_lob_min_distance_yd < 0.0:
 		errors.append("QB lob distance must be 0 or more")
 	for key: String in ["qb_scramble_probe_factor", "blocker_anchor_weight", "blocker_self_weight",
-			"blocker_guard_depth_yd", "blocker_seal_factor", "receiver_ball_arrival_factor", "carrier_repulsion_softening",
+			"blocker_guard_depth_yd", "blocker_seal_factor", "downfield_block_zone_radius_yd",
+			"receiver_ball_arrival_factor", "carrier_repulsion_softening",
 			"handoff_approach_factor"]:
 		if float(get(key)) <= 0.0:
 			errors.append("%s must be positive" % key)

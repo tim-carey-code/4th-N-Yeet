@@ -52,6 +52,14 @@ extends Resource
 ## straight up, 1 = full speed). Speed into the wall is always lost.
 ## Guess (GDD has no value), game-designer to tune.
 @export var wall_catch_carry: float = 0.0
+## Turbo + Jump near a wall (#259): how far from the wall the assisted wall jump
+## still starts, in meters. Wider than wall_reach_m, but not so wide that the
+## player springs at a wall from across the pitch. Also the reach of a mid-air
+## Jump kick-off while Turbo is held.
+@export var wall_assist_reach_m: float = 0.0
+## Turbo + Jump (#259): seconds of quick wall steps before the player springs
+## off on their own. Must be shorter than wall_run_duration_s.
+@export var wall_assist_steps_s: float = 0.0
 
 
 ## Problems with these values, one line each. Empty means valid.
@@ -85,4 +93,8 @@ func validate() -> PackedStringArray:
 		errors.append("wall catch range must be positive")
 	if wall_catch_carry < 0.0 or wall_catch_carry > 1.0:
 		errors.append("wall catch carry must be between 0 and 1")
+	if wall_assist_reach_m < wall_reach_m:
+		errors.append("wall assist reach must be at least the wall reach")
+	if wall_assist_steps_s <= 0.0 or wall_assist_steps_s >= wall_run_duration_s:
+		errors.append("wall assist steps must be over 0 and shorter than the wall run")
 	return errors

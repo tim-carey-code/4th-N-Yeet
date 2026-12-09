@@ -1,9 +1,8 @@
 # Prospects for the Franchise drafts (issue #194, docs/gdd/09): young players
 # generated from a seed for the preseason Street Draft and the offseason Rookie
 # Draft, plus the scouting math. A prospect shows a rating RANGE until scout
-# points narrow it, and his hidden potential grade (A to D) stays hidden until
-# enough points reveal it. Node-free, JSON-safe and deterministic: the same
-# seed always generates the same pool.
+# points narrow it. The first scout also shows a potential grade estimate.
+# Node-free, JSON-safe and deterministic: the same seed generates the same pool.
 #
 # Draft boards: the AI teams rank prospects by FranchiseProspects.Prospect's
 # true quality (potential-weighted); the user only ever sees ranges.
@@ -46,7 +45,7 @@ const ARCHETYPE_RATINGS: Dictionary = {
 
 
 # One draft prospect. His true ratings and potential are always stored; what
-# the player may SEE is narrowed by scouting (see ranges() and revealed_grade()).
+# the player may see is narrowed by scouting (see ranges() and estimated_grade_range()).
 class Prospect:
 	extends RefCounted
 
@@ -109,14 +108,28 @@ class Prospect:
 		return maxi(width, tuning.scout_range_width_min)
 
 
-	## True when the potential grade is revealed.
-	func is_revealed(tuning: FranchiseTuning) -> bool:
-		return scouted_points >= tuning.scout_points_to_reveal
+	## Only the letter band is shown. Its bounds tighten around the same
+	## potential on every scout, independently of RNG and save/load.
+	func estimated_grade_range(tuning: FranchiseTuning) -> String:
+		if scouted_points < 1:
+			return ""
+		var width := _potential_window_width(tuning)
+		var downside := floori((width - 1) * tuning.scout_potential_downside_share)
+		var bounds := _window(potential, width, tuning, downside)
+		var low := FranchiseProspects.grade(bounds[0], tuning)
+		var high := FranchiseProspects.grade(bounds[1], tuning)
+		return low if low == high else "%s-%s" % [low, high]
 
 
-	## "" until is_revealed(), then the potential grade (see grade()).
-	func revealed_grade(tuning: FranchiseTuning) -> String:
-		return FranchiseProspects.grade(potential, tuning) if is_revealed(tuning) else ""
+	func can_scout(tuning: FranchiseTuning) -> bool:
+		return scouted_points < 1 or range_width(tuning) > tuning.scout_range_width_min \
+				or _potential_window_width(tuning) > tuning.scout_potential_window_min
+
+
+	func _potential_window_width(tuning: FranchiseTuning) -> int:
+		var steps := maxi(scouted_points - 1, 0)
+		return maxi(tuning.scout_potential_window_start - steps * tuning.scout_potential_narrow_per_step,
+				tuning.scout_potential_window_min)
 
 
 	func display_name() -> String:
@@ -166,10 +179,10 @@ class Prospect:
 	## An inclusive window of `width` ratings containing value, kept inside the
 	## rating floor..cap by shifting when it would run past an end. Deterministic
 	## (no rng), so the shown range only ever narrows around a fixed truth.
-	static func _window(value: int, width: int, tuning: FranchiseTuning) -> Array:
+	static func _window(value: int, width: int, tuning: FranchiseTuning, downside := -1) -> Array:
 		width = mini(width, tuning.rating_cap - tuning.rating_floor + 1)
-		var half := width / 2
-		var low: int = clampi(value - half, tuning.rating_floor,
+		var below := width / 2 if downside < 0 else mini(downside, width - 1)
+		var low: int = clampi(value - below, tuning.rating_floor,
 			tuning.rating_cap - width + 1)
 		return [low, low + width - 1]
 

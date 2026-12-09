@@ -22,11 +22,14 @@ extends Control
 
 enum View { SLOTS, NEW_RUN, HUB }
 enum Tab { SCHEDULE, STANDINGS, PLAYOFFS, DRAFT, ROSTER, FREE_AGENTS, TROPHY }
+enum DraftSort { OVERALL, AGE, ARCHETYPE, NAME }
 
 const DEFAULT_TUNING := preload("res://data/ui/end_of_game_tuning.tres")
 const MATCH_SCENE := preload("res://scenes/match/match.tscn")
 const MAIN_MENU_PATH := "res://scenes/menus/main_menu.tscn"
 const FRANCHISE_PATH := "res://scenes/menus/franchise_menu.tscn"
+const DRAFT_SORT_LABELS: Array[StringName] = [&"FR_DRAFT_SORT_OVERALL", &"FR_DRAFT_SORT_AGE",
+	&"FR_DRAFT_SORT_ARCHETYPE", &"FR_DRAFT_SORT_NAME"]
 
 ## Set before this scene loads to open that slot's hub (a match coming back).
 static var resume_slot := -1
@@ -46,6 +49,8 @@ var view: View = View.SLOTS
 var tab: Tab = Tab.SCHEDULE
 ## Player shown on the Roster tab.
 var selected_player := 0
+var _draft_sort := DraftSort.OVERALL
+var _draft_sort_ascending := false
 
 var _new_slot := 0
 var _new_team := 0
@@ -499,23 +504,57 @@ func _build_draft() -> void:
 	var full := s.roster.size() >= s.tuning.roster_cap
 	_text_line(_t(&"FR_DRAFT_NEED_CUT").format({"cap": s.tuning.roster_cap}) if full
 		else _t(&"FR_DRAFT_ON_CLOCK").format({"size": s.roster.size(), "cap": s.tuning.roster_cap}))
-	for p in draft.unpicked():
+	var sorting := _row(_content, "DraftSort")
+	var criterion := OptionRow.new()
+	criterion.name = "DraftSortCriterion"
+	sorting.add_child(criterion)
+	criterion.set_texts(_t(&"FR_DRAFT_SORT_BY"), _t(DRAFT_SORT_LABELS[_draft_sort]))
+	criterion.stepped.connect(func(direction: int, _wrap: bool) -> void:
+		_draft_sort = posmod(int(_draft_sort) + direction, DraftSort.size()) as DraftSort
+		refresh())
+	var direction_key := &"FR_DRAFT_SORT_ASC" if _draft_sort_ascending else &"FR_DRAFT_SORT_DESC"
+	_button(sorting, "DraftSortDirection", _t(direction_key), func() -> void:
+		_draft_sort_ascending = not _draft_sort_ascending
+		refresh())
+	for entry in _draft_board(draft.unpicked()):
+		var p: FranchiseProspects.Prospect = entry["prospect"]
 		var row := _row(_content, "Prospect%d" % p.id)
 		var info := _label(&"Info")
-		var lo_hi := _range_summary(p)
-		var grade := p.revealed_grade(s.tuning)
+		var lo_hi: Array[int] = entry["range"]
+		var grade := p.estimated_grade_range(s.tuning)
 		info.text = _t(&"FR_DRAFT_PROSPECT").format({"name": p.display_name(),
-			"arch": _t(&"FR_ARCH_%d" % p.archetype), "age": p.age, "lo": lo_hi[0], "hi": lo_hi[1],
+			"arch": entry["archetype"], "age": p.age, "lo": lo_hi[0], "hi": lo_hi[1],
 			"grade": grade if grade != "" else _t(&"FR_GRADE_UNKNOWN")})
 		info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		row.add_child(info)
 		var scout := _button(row, "Scout%d" % p.id, _t(&"FR_SCOUT").format({"cost": s.tuning.scout_cost_per_step}),
 			func() -> void: _after_change(session.draft_scout(p.id)))
-		scout.disabled = s.progress.scout_points < s.tuning.scout_cost_per_step or p.is_revealed(s.tuning) \
-			and p.range_width(s.tuning) <= s.tuning.scout_range_width_min
+		scout.disabled = s.progress.scout_points < s.tuning.scout_cost_per_step or not p.can_scout(s.tuning)
 		var pick := _button(row, "Pick%d" % p.id, _t(&"FR_PICK"),
 			func() -> void: _after_change(session.draft_pick(p.id)))
 		pick.disabled = full
+
+
+## Order by information already shown on the board. Overall uses twice the
+## midpoint of the displayed rating range so half points compare exactly.
+func _draft_board(prospects: Array[FranchiseProspects.Prospect]) -> Array[Dictionary]:
+	var board: Array[Dictionary] = []
+	for p in prospects:
+		var rating_range := _range_summary(p)
+		var archetype := _t(&"FR_ARCH_%d" % p.archetype)
+		var player_name := p.display_name().to_lower()
+		var key: Variant = rating_range[0] + rating_range[1]
+		match _draft_sort:
+			DraftSort.AGE: key = p.age
+			DraftSort.ARCHETYPE: key = archetype.to_lower()
+			DraftSort.NAME: key = player_name
+		board.append({"prospect": p, "range": rating_range, "archetype": archetype,
+			"sort_key": key, "name": player_name, "id": p.id})
+	board.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		if a["sort_key"] != b["sort_key"]:
+			return a["sort_key"] < b["sort_key"] if _draft_sort_ascending else a["sort_key"] > b["sort_key"]
+		return a["name"] < b["name"] if a["name"] != b["name"] else a["id"] < b["id"])
+	return board
 
 
 ## Roster detail sections, matching the PlayerData export groups (issue #301).

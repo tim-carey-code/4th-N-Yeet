@@ -126,6 +126,7 @@ var hud: Hud
 var juice: MatchJuice
 ## Turf ring where the pass in the air will land (#198).
 var landing_ring: PassLandingRing
+var flight_fx: BallFlightFx
 var picker: PlayPicker
 ## The human's pre-snap audible strip, hint and callout (#165).
 var audible_strip: AudibleStrip
@@ -175,6 +176,8 @@ var human_flipped := false
 var human_audibled := false
 
 var _rng := RandomNumberGenerator.new()
+## The catcher of a wall catch that `caught` is about to report (#232).
+var _wall_catcher: BallCatcher = null
 var _phase: int = Phase.NONE
 var _is_try := false
 var _phase_time := 0.0
@@ -189,6 +192,8 @@ var _down_spot := Vector3.ZERO
 var _has_down_spot := false
 var _connected_bus: EventsBus = null
 var _los_marker: Marker3D
+## The called play's route arrows, shown to the human's offense before the snap (#276).
+var _route_preview: RoutePreview
 var _human_calling := false
 var _snap_was_down := false
 var _snap_edge := false
@@ -299,6 +304,15 @@ func start() -> bool:
 func _physics_process(delta: float) -> void:
 	if auto_run:
 		_tick(delta)
+
+
+## Route arrows (#276): only the human's own offense sees them, only before the
+## snap. Never shows the CPU's routes to a human on defense.
+func _sync_route_preview() -> void:
+	if _route_preview == null:
+		return
+	var show := human_team >= 0 and human_team == offense_team and _phase == Phase.PRE_SNAP
+	_route_preview.sync(offense_play, los_field_yd, attack_dir_of(offense_team), setup.arena, show)
 
 
 ## One fixed step of the whole match, for tests (auto_run = false): AI, bodies,
@@ -547,6 +561,9 @@ func _build() -> void:
 		rules.apply_settings(get_node_or_null(^"/root/GameSettings"))
 	# A caught forward pass counts toward a pass try.
 	ball.caught.connect(func(_catcher: BallCatcher) -> void: rules.report_forward_pass_completed())
+	# Catch in stride (#232): the wall catch signal comes just before `caught`.
+	ball.wall_caught.connect(func(c: BallCatcher) -> void: _wall_catcher = c)
+	ball.caught.connect(_on_pass_caught)
 
 	tackle = Tackle.new()
 	tackle.name = "Tackle"
@@ -613,6 +630,14 @@ func _build() -> void:
 		announcer.bind_ball(ball)
 		announcer.bind_tackle(tackle)
 		announcer.bind_sacks(sack_detector)
+		var crowd := MatchCrowd.new()
+		crowd.name = "MatchCrowd"
+		crowd.events = events
+		crowd.human_team = human_team
+		add_child(crowd)
+		crowd.bind_ball(ball)
+		crowd.bind_tackle(tackle)
+		crowd.bind_sacks(sack_detector)
 
 	var kits := setup.uniforms()
 	rosters.clear()
@@ -695,6 +720,9 @@ func _build() -> void:
 		hud = HUD_SCENE.instantiate() as Hud
 		hud.setup(events, clock, ball, camera, setup.arena, rules)
 		add_child(hud)
+		_route_preview = RoutePreview.new()
+		_route_preview.name = "RoutePreview"
+		add_child(_route_preview)
 		if auto_run:
 			var banner_layer := CanvasLayer.new()
 			banner_layer.name = "BigPlayBannerLayer"
@@ -717,6 +745,10 @@ func _build() -> void:
 			landing_ring.team_colors.append(PassLandingRing.ring_color(kit))
 		add_child(landing_ring)
 		landing_ring.bind_ball(ball)
+		flight_fx = BallFlightFx.new()
+		flight_fx.name = "BallFlightFx"
+		add_child(flight_fx)
+		flight_fx.bind_ball(ball)
 		if human_team >= 0:
 			var layer := CanvasLayer.new()
 			layer.name = "PlayPickerLayer"
@@ -840,6 +872,7 @@ func _tick(delta: float) -> void:
 		_human_pre_snap_input(pre_snap_edges[0], pre_snap_edges[1])
 	_clamp_to_los()
 	_update_human_control()
+	_sync_route_preview()
 	match _phase:
 		Phase.PLAY_CALL:
 			if _calls_pending:
@@ -977,6 +1010,21 @@ func _sync_forward_pass_rule() -> void:
 	var run_try := _is_try and rules.get_try_kind() == MatchRules.TryKind.RUN
 	ball.forward_passes_disabled = run_try \
 			or (offense_play != null and offense_play.category == Play.Category.RUN)
+
+
+## A pass was caught (#232): a clean catch on the move keeps the receiver's
+## momentum, a contested, cross-body or wall-leap catch slows him.
+func _on_pass_caught(catcher: BallCatcher) -> void:
+	var was_wall := catcher == _wall_catcher
+	_wall_catcher = null
+	var body := catcher.get_parent() as PlayerController
+	if body == null:
+		return
+	var t := body.catch_stride_tuning
+	var others := get_tree().get_nodes_in_group(BallCatcher.GROUP)
+	var contested := CatchStride.is_contested(catcher, others, t)
+	body.on_catch(CatchStride.is_in_stride(Vector3(body.velocity.x, 0.0, body.velocity.z),
+		ball.arrival_velocity(), contested, was_wall, t))
 
 
 ## Gives both active drivers the plays now called and the bodies lined up.

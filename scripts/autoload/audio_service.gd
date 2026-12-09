@@ -61,6 +61,14 @@ var _playing := false
 ## The duck on each ducked bus, in dB: bus name -> { "current": float,
 ## "target": float } (0 = no duck).
 var _ducks: Dictionary = {}
+## The crowd swell (a short rise of the crowd bed's own level, issue #249):
+## its top in dB (0 = none), seconds since it started, and its shape.
+var _swell_peak := 0.0
+var _swell_t := 0.0
+var _swell_attack := 0.0
+var _swell_hold := 0.0
+var _swell_release := 0.0
+var _swell_db := 0.0
 
 
 func _ready() -> void:
@@ -91,6 +99,14 @@ func _process(delta: float) -> void:
 			duck["current"] = move_toward(duck["current"], duck["target"], rate * delta)
 		_apply_bus(bus_name)
 		if not is_equal_approx(duck["current"], duck["target"]):
+			settled = false
+	if _swell_peak > 0.0:
+		_swell_t += delta
+		_set_swell_db(_swell_level(_swell_t))
+		if _swell_t >= _swell_attack + _swell_hold + _swell_release:
+			_swell_peak = 0.0
+			_set_swell_db(0.0)
+		else:
 			settled = false
 	if settled:
 		set_process(false)
@@ -170,6 +186,55 @@ func get_crowd_duck_db() -> float:
 	return _duck_db(&"Crowd")
 
 
+## Raises the crowd bed by `db` (clamped to 0 or more) over `attack` seconds,
+## holds it for `hold`, then settles back over `release`. It changes the bed
+## loop's own level, not the Crowd bus, so reaction stingers are not boosted and
+## the announcer duck (on the bus) still applies on top. A swell that starts
+## during another one rises from where the first is and keeps the higher top.
+func swell_crowd(db: float, attack: float, hold: float, release: float) -> void:
+	db = maxf(db, 0.0)
+	if db <= 0.0:
+		return
+	var from := _swell_db
+	_swell_peak = maxf(db, from)
+	_swell_attack = maxf(attack, 0.0)
+	_swell_hold = maxf(hold, 0.0)
+	_swell_release = maxf(release, 0.0)
+	_swell_t = _swell_attack * from / _swell_peak if _swell_attack > 0.0 else 0.0
+	_set_swell_db(_swell_level(_swell_t))
+	if is_inside_tree():
+		set_process(true)
+
+
+## The swell on the crowd bed right now in dB (0 when none).
+func get_crowd_swell_db() -> float:
+	return _swell_db
+
+
+func _swell_level(t: float) -> float:
+	if t < _swell_attack:
+		return _swell_peak * t / _swell_attack
+	if t < _swell_attack + _swell_hold:
+		return _swell_peak
+	if _swell_release <= 0.0:
+		return 0.0
+	return _swell_peak * clampf(1.0 - (t - _swell_attack - _swell_hold) / _swell_release, 0.0, 1.0)
+
+
+func _set_swell_db(db: float) -> void:
+	_swell_db = db
+	for cue_id: StringName in _loops:
+		_apply_loop_level(cue_id)
+
+
+## A Crowd-bus loop plays at its catalog level plus the swell.
+func _apply_loop_level(cue_id: StringName) -> void:
+	var player: AudioStreamPlayer = _loops[cue_id]
+	var cue := _catalog.find_cue(cue_id)
+	if player != null and cue != null and cue.bus == &"Crowd":
+		player.volume_db = cue.volume_db + _swell_db
+
+
 func _duck_db(bus_name: StringName) -> float:
 	var duck: Dictionary = _ducks.get(bus_name, {})
 	return duck.get("current", 0.0)
@@ -211,8 +276,9 @@ func start_loop(cue_id: StringName) -> bool:
 	var player := AudioStreamPlayer.new()
 	add_child(player)
 	_setup_voice(player, cue, stream)
-	player.play()
 	_loops[cue_id] = player
+	_apply_loop_level(cue_id)
+	player.play()
 	return true
 
 

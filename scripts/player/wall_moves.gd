@@ -83,7 +83,7 @@ static func approach_angle_deg(velocity: Vector3, normal: Vector3) -> float:
 ## Field.NOT_A_WALL; moves_allowed is false in a corner zone;
 ## top_speed_mps is the player's top speed without turbo.
 func check_wall_run(velocity: Vector3, normal: Vector3, surface: int, moves_allowed: bool,
-		on_ground: bool, top_speed_mps: float) -> Check:
+		on_ground: bool, top_speed_mps: float, assisted: bool = false) -> Check:
 	if state != State.NONE:
 		return Check.BUSY
 	if not on_ground:
@@ -98,7 +98,8 @@ func check_wall_run(velocity: Vector3, normal: Vector3, surface: int, moves_allo
 	if flat.length() < top_speed_mps * tuning.min_speed_share or flat.length_squared() < 0.000001:
 		return Check.TOO_SLOW
 	var angle := approach_angle_deg(flat, normal)
-	if angle >= tuning.max_approach_angle_deg:
+	# Turbo + Jump (#259) takes any angle toward the wall, even head-on.
+	if angle >= tuning.max_approach_angle_deg and not assisted:
 		return Check.TOO_STEEP
 	if angle < -tuning.max_departure_angle_deg:
 		return Check.MOVING_AWAY
@@ -162,6 +163,29 @@ func wall_jump() -> Vector3:
 func start_jump(run_velocity: Vector3) -> Vector3:
 	state = State.AIRBORNE
 	return Vector3(run_velocity.x, 0.0, run_velocity.z) + Vector3.UP * jump_up_speed(0.0)
+
+
+## Can a mid-air Jump kick off this wall (#259)? Needs the air (a standing jump
+## or a lost wall run), a runnable wall and the same surface and corner rules as
+## a wall run. No speed or angle limit: the player is already in the air.
+func check_air_wall_jump(surface: int, moves_allowed: bool) -> Check:
+	if state != State.AIRBORNE:
+		return Check.BUSY
+	if surface == Field.NOT_A_WALL:
+		return Check.NOT_A_WALL
+	if surface == ArenaData.WallSurface.CHAINLINK:
+		return Check.CHAINLINK
+	if not moves_allowed:
+		return Check.CORNER
+	return Check.OK
+
+
+## Kicks off a wall from the air (#259): the same kick and height as a wall jump
+## off a wall run, from the air velocity. Call only after check_air_wall_jump()
+## says OK.
+func air_wall_jump(velocity: Vector3, normal: Vector3) -> Vector3:
+	start_wall_run(velocity, normal)
+	return wall_jump()
 
 
 ## Upward launch speed for a jump that rises standing_jump_height_m + extra_m.
