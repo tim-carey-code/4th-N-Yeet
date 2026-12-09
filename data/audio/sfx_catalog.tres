@@ -11,17 +11,23 @@
 [ext_resource type="AudioStream" path="res://assets/audio/sfx/wall_hit.wav" id="s6"]
 [ext_resource type="AudioStream" path="res://assets/audio/sfx/score_sting.wav" id="s7"]
 [ext_resource type="AudioStream" path="res://assets/audio/sfx/crowd_bed.wav" id="s8"]
-[ext_resource type="AudioStream" path="res://assets/audio/sfx/fumble.wav" id="s9"]
-[ext_resource type="AudioStream" path="res://assets/audio/sfx/incomplete.wav" id="s10"]
-[ext_resource type="AudioStream" path="res://assets/audio/sfx/lateral.wav" id="s11"]
-[ext_resource type="AudioStream" path="res://assets/audio/sfx/block_hit.wav" id="s12"]
-[ext_resource type="AudioStream" path="res://assets/audio/sfx/move_beat.wav" id="s13"]
-[ext_resource type="AudioStream" path="res://assets/audio/sfx/juke.wav" id="s14"]
-[ext_resource type="AudioStream" path="res://assets/audio/sfx/spin.wav" id="s15"]
-[ext_resource type="AudioStream" path="res://assets/audio/sfx/dive.wav" id="s16"]
-[ext_resource type="AudioStream" path="res://assets/audio/sfx/hurdle.wav" id="s17"]
-[ext_resource type="AudioStream" path="res://assets/audio/sfx/wall_jump.wav" id="s18"]
-[ext_resource type="AudioStream" path="res://assets/audio/sfx/fence_bounce.wav" id="s19"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/ui_focus.wav" id="s9"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/ui_confirm.wav" id="s10"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/ui_cancel.wav" id="s11"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/audible_chime.wav" id="s12"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/play_clock_tick.wav" id="s13"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/yeet_cash_in.wav" id="s14"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/fumble.wav" id="s15"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/incomplete.wav" id="s16"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/lateral.wav" id="s17"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/block_hit.wav" id="s18"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/move_beat.wav" id="s19"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/juke.wav" id="s20"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/spin.wav" id="s21"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/dive.wav" id="s22"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/hurdle.wav" id="s23"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/wall_jump.wav" id="s24"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/fence_bounce.wav" id="s25"]
 
 [sub_resource type="Resource" id="cue0"]
 script = ExtResource("2_cue")
@@ -106,98 +112,152 @@ loop = true
 
 [sub_resource type="Resource" id="cue9"]
 script = ExtResource("2_cue")
-id = &"fumble"
+id = &"ui_focus"
 stream = ExtResource("s9")
+bus = &"UI"
+volume_db = -12.0
+pitch_jitter = 0.0
+loop = false
+
+[sub_resource type="Resource" id="cue10"]
+script = ExtResource("2_cue")
+id = &"ui_confirm"
+stream = ExtResource("s10")
+bus = &"UI"
+volume_db = -8.0
+pitch_jitter = 0.0
+loop = false
+
+[sub_resource type="Resource" id="cue11"]
+script = ExtResource("2_cue")
+id = &"ui_cancel"
+stream = ExtResource("s11")
+bus = &"UI"
+volume_db = -8.0
+pitch_jitter = 0.0
+loop = false
+
+[sub_resource type="Resource" id="cue12"]
+script = ExtResource("2_cue")
+id = &"audible_chime"
+stream = ExtResource("s12")
+bus = &"UI"
+volume_db = -6.0
+pitch_jitter = 0.0
+loop = false
+
+[sub_resource type="Resource" id="cue13"]
+script = ExtResource("2_cue")
+id = &"play_clock_tick"
+stream = ExtResource("s13")
+bus = &"UI"
+volume_db = -10.0
+pitch_jitter = 0.0
+loop = false
+
+[sub_resource type="Resource" id="cue14"]
+script = ExtResource("2_cue")
+id = &"yeet_cash_in"
+stream = ExtResource("s14")
+bus = &"UI"
+volume_db = -5.0
+pitch_jitter = 0.0
+loop = false
+
+[sub_resource type="Resource" id="cue15"]
+script = ExtResource("2_cue")
+id = &"fumble"
+stream = ExtResource("s15")
 bus = &"SFX"
 volume_db = -8.0
 pitch_jitter = 0.06
 loop = false
 
-[sub_resource type="Resource" id="cue10"]
-script = ExtResource("2_cue")
-id = &"incomplete"
-stream = ExtResource("s10")
-bus = &"SFX"
-volume_db = -10.0
-pitch_jitter = 0.06
-loop = false
-
-[sub_resource type="Resource" id="cue11"]
-script = ExtResource("2_cue")
-id = &"lateral"
-stream = ExtResource("s11")
-bus = &"SFX"
-volume_db = -10.0
-pitch_jitter = 0.06
-loop = false
-
-[sub_resource type="Resource" id="cue12"]
-script = ExtResource("2_cue")
-id = &"block_hit"
-stream = ExtResource("s12")
-bus = &"SFX"
-volume_db = -9.0
-pitch_jitter = 0.08
-loop = false
-
-[sub_resource type="Resource" id="cue13"]
-script = ExtResource("2_cue")
-id = &"move_beat"
-stream = ExtResource("s13")
-bus = &"SFX"
-volume_db = -10.0
-pitch_jitter = 0.05
-loop = false
-
-[sub_resource type="Resource" id="cue14"]
-script = ExtResource("2_cue")
-id = &"juke"
-stream = ExtResource("s14")
-bus = &"SFX"
-volume_db = -11.0
-pitch_jitter = 0.08
-loop = false
-
-[sub_resource type="Resource" id="cue15"]
-script = ExtResource("2_cue")
-id = &"spin"
-stream = ExtResource("s15")
-bus = &"SFX"
-volume_db = -11.0
-pitch_jitter = 0.05
-loop = false
-
 [sub_resource type="Resource" id="cue16"]
 script = ExtResource("2_cue")
-id = &"dive"
+id = &"incomplete"
 stream = ExtResource("s16")
 bus = &"SFX"
-volume_db = -9.0
-pitch_jitter = 0.05
+volume_db = -10.0
+pitch_jitter = 0.06
 loop = false
 
 [sub_resource type="Resource" id="cue17"]
 script = ExtResource("2_cue")
-id = &"hurdle"
+id = &"lateral"
 stream = ExtResource("s17")
+bus = &"SFX"
+volume_db = -10.0
+pitch_jitter = 0.06
+loop = false
+
+[sub_resource type="Resource" id="cue18"]
+script = ExtResource("2_cue")
+id = &"block_hit"
+stream = ExtResource("s18")
+bus = &"SFX"
+volume_db = -9.0
+pitch_jitter = 0.08
+loop = false
+
+[sub_resource type="Resource" id="cue19"]
+script = ExtResource("2_cue")
+id = &"move_beat"
+stream = ExtResource("s19")
+bus = &"SFX"
+volume_db = -10.0
+pitch_jitter = 0.05
+loop = false
+
+[sub_resource type="Resource" id="cue20"]
+script = ExtResource("2_cue")
+id = &"juke"
+stream = ExtResource("s20")
+bus = &"SFX"
+volume_db = -11.0
+pitch_jitter = 0.08
+loop = false
+
+[sub_resource type="Resource" id="cue21"]
+script = ExtResource("2_cue")
+id = &"spin"
+stream = ExtResource("s21")
 bus = &"SFX"
 volume_db = -11.0
 pitch_jitter = 0.05
 loop = false
 
-[sub_resource type="Resource" id="cue18"]
+[sub_resource type="Resource" id="cue22"]
+script = ExtResource("2_cue")
+id = &"dive"
+stream = ExtResource("s22")
+bus = &"SFX"
+volume_db = -9.0
+pitch_jitter = 0.05
+loop = false
+
+[sub_resource type="Resource" id="cue23"]
+script = ExtResource("2_cue")
+id = &"hurdle"
+stream = ExtResource("s23")
+bus = &"SFX"
+volume_db = -11.0
+pitch_jitter = 0.05
+loop = false
+
+[sub_resource type="Resource" id="cue24"]
 script = ExtResource("2_cue")
 id = &"wall_jump"
-stream = ExtResource("s18")
+stream = ExtResource("s24")
 bus = &"SFX"
 volume_db = -9.0
 pitch_jitter = 0.06
 loop = false
 
-[sub_resource type="Resource" id="cue19"]
+[sub_resource type="Resource" id="cue25"]
 script = ExtResource("2_cue")
 id = &"fence_bounce"
-stream = ExtResource("s19")
+stream = ExtResource("s25")
 bus = &"SFX"
 volume_db = -10.0
 pitch_jitter = 0.06
@@ -205,5 +265,5 @@ loop = false
 
 [resource]
 script = ExtResource("1_cat")
-cues = Array[ExtResource("2_cue")]([SubResource("cue0"), SubResource("cue1"), SubResource("cue2"), SubResource("cue3"), SubResource("cue4"), SubResource("cue5"), SubResource("cue6"), SubResource("cue7"), SubResource("cue8"), SubResource("cue9"), SubResource("cue10"), SubResource("cue11"), SubResource("cue12"), SubResource("cue13"), SubResource("cue14"), SubResource("cue15"), SubResource("cue16"), SubResource("cue17"), SubResource("cue18"), SubResource("cue19")])
+cues = Array[ExtResource("2_cue")]([SubResource("cue0"), SubResource("cue1"), SubResource("cue2"), SubResource("cue3"), SubResource("cue4"), SubResource("cue5"), SubResource("cue6"), SubResource("cue7"), SubResource("cue8"), SubResource("cue9"), SubResource("cue10"), SubResource("cue11"), SubResource("cue12"), SubResource("cue13"), SubResource("cue14"), SubResource("cue15"), SubResource("cue16"), SubResource("cue17"), SubResource("cue18"), SubResource("cue19"), SubResource("cue20"), SubResource("cue21"), SubResource("cue22"), SubResource("cue23"), SubResource("cue24"), SubResource("cue25")])
 max_voices = 8

@@ -589,6 +589,7 @@ func _build() -> void:
 		var sfx := MatchSfx.new()
 		sfx.name = "MatchSfx"
 		sfx.events = events
+		sfx.clock = clock
 		add_child(sfx)
 		sfx.bind_ball(ball)
 		sfx.bind_tackle(tackle)
@@ -1062,7 +1063,7 @@ func _human_pre_snap_input(flip_edge: bool, audible_edge: bool) -> void:
 		return
 	if is_audible_open():
 		if audible_edge:
-			audible_strip.close()
+			audible_strip.cancel()
 		return
 	if flip_edge:
 		flip_human_play()

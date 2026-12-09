@@ -51,7 +51,7 @@ func tick(delta: float) -> void:
 
 func _unhandled_input(event: InputEvent) -> void:
 	if _open and event.is_action_pressed(&"ui_cancel"):
-		close()
+		cancel()
 		get_viewport().set_input_as_handled()
 
 
@@ -68,6 +68,13 @@ func open(plays: Array[Play]) -> bool:
 	_hint.visible = false
 	_buttons[0].grab_focus()
 	return true
+
+
+## The player closed the strip without choosing an audible.
+func cancel() -> void:
+	if _open:
+		UiSfx.play(&"ui_cancel")
+	close()
 
 
 ## Hides the strip. Emits dismissed if it was open.
@@ -125,6 +132,7 @@ func get_hint() -> String:
 func show_callout(text: String) -> void:
 	if _callout == null:
 		return
+	UiSfx.play(&"audible_chime")
 	_callout.text = text
 	_callout.visible = true
 	_callout_left = callout_s
@@ -204,6 +212,7 @@ func _rebuild() -> void:
 
 func _make_button(i: int, play: Play) -> Button:
 	var b := Button.new()
+	UiSfx.bind_focus(b)
 	b.name = "Audible%d" % i
 	b.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
 	b.focus_mode = Control.FOCUS_ALL

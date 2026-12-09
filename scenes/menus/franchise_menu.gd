@@ -654,6 +654,7 @@ func _button(parent: Node, button_name: String, text: String, on_pressed: Callab
 	btn.text = text
 	btn.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
 	btn.focus_mode = Control.FOCUS_ALL
+	UiSfx.bind(btn, &"ui_cancel" if button_name == "Back" else &"ui_confirm")
 	btn.pressed.connect(on_pressed)
 	parent.add_child(btn)
 	return btn

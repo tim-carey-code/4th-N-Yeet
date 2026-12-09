@@ -58,9 +58,12 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event.is_echo():
 		return
 	if InputMap.has_action(&"pause") and event.is_action_pressed(&"pause"):
+		if visible:
+			UiSfx.play(&"ui_cancel")
 		toggle_requested.emit()
 		get_viewport().set_input_as_handled()
 	elif visible and event.is_action_pressed(&"ui_cancel"):
+		UiSfx.play(&"ui_cancel")
 		resume_requested.emit()
 		get_viewport().set_input_as_handled()
 
@@ -245,6 +248,7 @@ func _add_button(btn_name: StringName, sig: Signal) -> Button:
 	btn.add_theme_stylebox_override(&"focus", focused)
 	btn.add_theme_stylebox_override(&"pressed", focused)
 	btn.add_theme_color_override(&"font_color", tuning.text_color)
+	UiSfx.bind(btn, &"ui_cancel" if sig == resume_requested else &"ui_confirm")
 	btn.pressed.connect(func() -> void: sig.emit())
 	_vbox.add_child(btn)
 	return btn

@@ -16,6 +16,7 @@ func _ready() -> void:
 	auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
 	focus_mode = Control.FOCUS_ALL
 	alignment = HORIZONTAL_ALIGNMENT_CENTER
+	UiSfx.bind(self)
 	pressed.connect(func() -> void: stepped.emit(1, true))
 	_refresh()
 

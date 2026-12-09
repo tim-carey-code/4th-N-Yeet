@@ -12,15 +12,20 @@ extends Node
 
 const EventsBus := preload("res://scripts/autoload/events.gd")
 const Phase := MatchStateMachine.Phase
+const HUD_TUNING := preload("res://data/ui/hud_tuning.tres")
 
 ## The bus to listen on. Null means the Events autoload; tests pass their own.
 var events: EventsBus = null
 ## What plays the cues. Null means the AudioService autoload.
 var audio: Object = null
+## The match clock is read only.
+var clock: MatchClock = null
 ## Cooldowns for the cues that can fire in bursts (#247).
 var tuning: AudioTuning = preload("res://data/audio/audio_tuning.tres")
 ## Seconds now, for the cooldowns. Tests swap it for a fake clock.
-var clock: Callable = func() -> float: return Time.get_ticks_msec() / 1000.0
+var cooldown_clock: Callable = func() -> float: return Time.get_ticks_msec() / 1000.0
+var _phase: int = Phase.NONE
+var _last_play_clock_second := -1
 
 var _next_ok_s := {}
 
@@ -29,6 +34,7 @@ func _ready() -> void:
 	var bus := _bus()
 	bus.match_phase_changed.connect(_on_phase_changed)
 	bus.match_scored.connect(_on_scored)
+	bus.yeet_meter_activated.connect(_on_yeet_activated)
 
 
 func _exit_tree() -> void:
@@ -37,7 +43,20 @@ func _exit_tree() -> void:
 		bus.match_phase_changed.disconnect(_on_phase_changed)
 	if bus.match_scored.is_connected(_on_scored):
 		bus.match_scored.disconnect(_on_scored)
+	if bus.yeet_meter_activated.is_connected(_on_yeet_activated):
+		bus.yeet_meter_activated.disconnect(_on_yeet_activated)
 	_audio().stop_loop(&"crowd_bed")
+
+
+func _process(_delta: float) -> void:
+	if clock == null or (_phase != Phase.PLAY_CALL and _phase != Phase.PRE_SNAP):
+		return
+	var second := ceili(clock.get_play_clock_sec())
+	if second == _last_play_clock_second:
+		return
+	_last_play_clock_second = second
+	if second > 0 and second <= HUD_TUNING.play_clock_warning_sec:
+		_cue(&"play_clock_tick")
 
 
 func bind_ball(ball: Ball) -> void:
@@ -81,8 +100,10 @@ func bind_player(body: PlayerController) -> void:
 
 
 func _on_phase_changed(phase: int, previous: int, _is_try: bool) -> void:
+	_phase = phase
 	match phase:
 		Phase.PLAY_CALL:
+			_last_play_clock_second = -1
 			_audio().start_loop(&"crowd_bed")
 		Phase.LIVE:
 			if previous == Phase.PRE_SNAP:
@@ -91,6 +112,10 @@ func _on_phase_changed(phase: int, previous: int, _is_try: bool) -> void:
 			_cue(&"whistle")
 		Phase.GAME_END:
 			_audio().stop_loop(&"crowd_bed")
+
+
+func _on_yeet_activated(_team: int) -> void:
+	_cue(&"yeet_cash_in")
 
 
 func _on_scored(_team: int, _kind: int, _points: int, _score_0: int, _score_1: int) -> void:
@@ -107,7 +132,7 @@ func _cue(cue_id: StringName) -> void:
 
 ## Plays the cue unless the same cue played less than cooldown_s ago.
 func _cue_limited(cue_id: StringName, cooldown_s: float) -> void:
-	var now: float = clock.call()
+	var now: float = cooldown_clock.call()
 	if now < float(_next_ok_s.get(cue_id, -INF)):
 		return
 	_next_ok_s[cue_id] = now + cooldown_s
