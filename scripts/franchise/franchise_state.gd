@@ -140,6 +140,7 @@ func record_result(id: int, home_pts: int, away_pts: int, stats: Dictionary = {}
 		var outcome := signi(user_pts - opp_pts)
 		var xp := FranchiseProgression.game_xp(outcome, g["kind"], stats, tuning)
 		FranchiseProgression.add_xp(progress, xp, tuning)
+		progress.unspent_points += FranchiseProgression.game_attribute_points(outcome, tuning)
 		progress.scout_points += FranchiseProgression.game_scout_points(outcome, g["kind"], stats, tuning)
 		if g["kind"] == FranchiseSchedule.SEMIFINAL or g["kind"] == FranchiseSchedule.CHAMPIONSHIP:
 			_maybe_open_recruit_offer(g)

@@ -25,6 +25,20 @@ func test_the_tuning_validates() -> void:
 	assert_array(Array(_tuning().validate())).is_empty()
 
 
+func test_attribute_point_rewards_use_nonnegative_tuning() -> void:
+	var tuning := _tuning().duplicate() as FranchiseTuning
+	tuning.points_per_loss = 0
+	tuning.points_per_win = 5
+	tuning.points_per_tie = 3
+	assert_array(Array(tuning.validate())).is_empty()
+	assert_int(FranchiseProgression.game_attribute_points(-1, tuning)).is_equal(0)
+	assert_int(FranchiseProgression.game_attribute_points(1, tuning)).is_equal(5)
+	assert_int(FranchiseProgression.game_attribute_points(0, tuning)).is_equal(3)
+	for key: String in ["points_per_loss", "points_per_win", "points_per_tie"]:
+		tuning.set(key, -1)
+		assert_array(Array(tuning.validate())).contains(["%s must be 0 or more" % key])
+
+
 func test_game_xp_follows_the_gdd_table() -> void:
 	var t := _tuning()
 	# Win, 3 TDs, 450 style points (4 XP), 2 challenges.

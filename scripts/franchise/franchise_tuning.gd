@@ -33,6 +33,10 @@ extends Resource
 @export var level_step_xp: int = 0
 ## Attribute points per level.
 @export var points_per_level: int = 0
+## Attribute points earned by the user's team for a completed game.
+@export var points_per_loss: int = 0
+@export var points_per_win: int = 0
+@export var points_per_tie: int = 0
 ## Up to this rating a +1 costs cheap_cost points; above it, expensive_cost.
 @export var cheap_rating_max: int = 0
 @export var cheap_cost: int = 0
@@ -147,6 +151,7 @@ func validate() -> PackedStringArray:
 		errors.append("playoff_teams must be 4 (semifinal + championship) and fit the league")
 	for key: String in ["xp_win", "xp_loss", "xp_tie", "xp_per_touchdown", "xp_per_challenge",
 			"challenges_per_game", "xp_playoff_win", "xp_championship", "level_step_xp",
+			"points_per_loss", "points_per_win", "points_per_tie",
 			"young_growth_ratings", "young_growth_amount", "decline_ratings", "decline_amount"]:
 		if int(get(key)) < 0:
 			errors.append("%s must be 0 or more" % key)
