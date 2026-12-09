@@ -111,6 +111,8 @@ func test_refused_outside_live_play_or_past_the_line_or_for_the_cpu() -> void:
 	_qb.global_position = Vector3(0, 0, 3.0)
 	assert_bool(_ball.throw_away()).is_false()
 	_qb.global_position = Vector3(0, 0, -5.0)
+	assert_bool(_ball.accepts_throw_away_input()).is_false()
+	_live()
 	_ball.human_team = 1
 	assert_bool(_ball.accepts_throw_away_input()).is_false()
 	_ball.human_team = 0

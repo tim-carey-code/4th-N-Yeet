@@ -9,20 +9,37 @@ extends BallPort
 
 var flight_remaining_s: float = 0.0
 var _thrown_this_step := false
+var _ball_crossed_los := false
 
 
 func reset(start_carrier: StringName) -> void:
 	super.reset(start_carrier)
 	flight_remaining_s = 0.0
 	_thrown_this_step = false
+	_ball_crossed_los = false
+
+
+func has_crossed_los() -> bool:
+	if not _ball_crossed_los and coord.brains.has(carrier_role):
+		var carrier_y := coord.brains[carrier_role].position_yd.y
+		_ball_crossed_los = (carrier_y - coord.los_yd) * coord.attack_dir > 0.0
+	return _ball_crossed_los
+
+
+func hand_to(role: StringName) -> void:
+	# Sample the outgoing carrier before changing who holds the ball.
+	has_crossed_los()
+	super.hand_to(role)
+	has_crossed_los()
 
 
 func throw_to(role: StringName, is_lob: bool, ctx: OffenseContext) -> bool:
 	var qb := coord.qb
-	# Same rules as Ball.throw_to_slot(): behind the line, and the pass physics
-	# must reach.
+	# Same line-of-scrimmage rule as Ball.throw_to_slot(); the pass must reach.
+	if has_crossed_los() or not ctx.is_behind_line(qb.position_yd):
+		return false
 	var solution := ctx.solve_throw(qb.position_yd, role, is_lob)
-	if not ctx.is_behind_line(qb.position_yd) or not solution.valid:
+	if not solution.valid:
 		return false
 	carrier_role = &""
 	in_flight = true
@@ -36,6 +53,7 @@ func throw_to(role: StringName, is_lob: bool, ctx: OffenseContext) -> bool:
 
 
 func step(delta: float, defender_positions: Array[Vector2]) -> void:
+	has_crossed_los()
 	var counting := in_flight and not _thrown_this_step
 	_thrown_this_step = false
 	# The pass arrives after everyone has moved this step: whoever is there now

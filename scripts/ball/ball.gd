@@ -10,7 +10,7 @@
 # - Pump fake (#113): the pump_fake modifier (LB) held while a receiver button is
 #   pressed calls pump_fake(slot): `pump_faked` fires, the ball stays in hand and
 #   the QB can throw or fake again. The AI defense listens (AIDefenseDriver).
-# - One forward pass per play, and only from behind the line of scrimmage.
+# - One forward pass per play, until the ball crosses the line of scrimmage.
 # - A catch or an interception keeps the play live; possession and downs are the
 #   rules' job (#22), which listen to the signals below. An incomplete pass
 #   makes the ball dead and asks for the whistle (Events.match_play_ended).
@@ -123,6 +123,7 @@ var holder: Node3D = null
 var _live := false
 var _throwing_away := false
 var _forward_pass_thrown := false
+var _ball_crossed_los := false
 var _from := Vector3.ZERO
 var _velocity := Vector3.ZERO
 var _gravity := 0.0
@@ -162,6 +163,7 @@ func _exit_tree() -> void:
 
 ## Puts the ball in someone's hands (the QB at the snap, a catcher after a catch).
 func give_to(new_holder: Node3D) -> void:
+	_track_holder_crossing()
 	_press_slot = -1
 	_pump_fake_left_s = 0.0
 	_lateral_target = null
@@ -210,6 +212,7 @@ func lateral() -> bool:
 	var solution := PassSolver.solve(from, to, lateral_tuning.pitch_speed_mps, gravity, false)
 	if not solution.valid:
 		return false
+	_record_los_crossing(from)
 	_start_flight(from, solution.velocity, gravity, solution.flight_time)
 	_lateral_target = target
 	state = State.LATERAL
@@ -222,6 +225,8 @@ func lateral() -> bool:
 func fumble(velocity := Vector3.ZERO) -> void:
 	if not _live or lateral_tuning == null:
 		return
+	_track_holder_crossing()
+	_record_los_crossing(global_position)
 	_press_slot = -1
 	_lateral_target = null
 	holder = null
@@ -236,7 +241,23 @@ func can_throw() -> bool:
 		and holding_team() == team \
 		and tuning != null and pass_tuning != null \
 		and holder != null and is_instance_valid(holder) and holder.is_inside_tree() \
-		and is_behind_line(holder.global_position)
+		and not has_crossed_los()
+
+
+## Also sample the holder here, since input or AI can ask between ball steps.
+func has_crossed_los() -> bool:
+	_track_holder_crossing()
+	return _ball_crossed_los
+
+
+func _track_holder_crossing() -> void:
+	if _live and state == State.HELD and is_instance_valid(holder) and holder.is_inside_tree():
+		_record_los_crossing(holder.global_position)
+
+
+func _record_los_crossing(position_m: Vector3) -> void:
+	if _live and not _ball_crossed_los and not is_behind_line(position_m):
+		_ball_crossed_los = true
 
 
 ## True if a point is behind (or on) the line of scrimmage for the offense.
@@ -423,6 +444,7 @@ func advance(delta: float) -> void:
 		State.LOOSE:
 			if _loose_body != null:
 				global_transform = _loose_body.global_transform
+			_record_los_crossing(global_position)
 			_try_recover()
 
 
@@ -621,6 +643,7 @@ func _on_phase_changed(phase: int, _previous: int, _is_try: bool) -> void:
 		_pump_fake_left_s = 0.0
 	if phase == MatchStateMachine.Phase.PRE_SNAP:
 		_forward_pass_thrown = false
+		_ball_crossed_los = false
 		_press_slot = -1
 		_last_holding_team = -1
 	if not _live and state in [State.IN_FLIGHT, State.LATERAL, State.LOOSE]:
@@ -634,6 +657,7 @@ func _on_phase_changed(phase: int, _previous: int, _is_try: bool) -> void:
 func _follow_holder() -> void:
 	if holder != null and is_instance_valid(holder) and holder.is_inside_tree() and is_inside_tree():
 		global_position = holder.global_position + Vector3.UP * tuning.catch_height_m
+		_record_los_crossing(global_position)
 
 
 func _start_flight(from: Vector3, velocity: Vector3, gravity: float, flight_time: float) -> void:

@@ -220,7 +220,7 @@ func test_a_refused_throw_keeps_the_qb_reading() -> void:
 func test_a_throw_away_whistles_after_everyone_has_stopped() -> void:
 	_offense(SLANT_FLAT, 50)
 	_snap()
-	_run(30)
+	assert_bool(_ball.can_throw()).is_true()
 	var coord := _driver.coordinator
 	coord._handle_qb_decision(coord.qb, QBAI.Decision.THROW_AWAY, coord._build_context([]))
 	# No whistle in the middle of the AI's step: it comes from the driver.
@@ -231,6 +231,24 @@ func test_a_throw_away_whistles_after_everyone_has_stopped() -> void:
 	assert_int(coord.status).is_equal(OffenseCoordinator.PlayStatus.THROW_AWAY)
 	for role: StringName in _players:
 		assert_vector(_players[role].move_command).is_equal(Vector3.ZERO)
+
+
+func test_a_live_ai_cannot_throw_away_after_retreating_behind_the_line() -> void:
+	_offense(SLANT_FLAT, 50)
+	_snap()
+	var coord := _driver.coordinator
+	var qb := _players[&"QB"]
+	qb.global_position = LiveBallPort.yd_to_world(Vector2(0, LOS + 2.0), _arena)
+	_ball.advance(STEP)
+	qb.global_position = LiveBallPort.yd_to_world(Vector2(0, LOS - 2.0), _arena)
+	var ctx := coord._build_context([])
+	assert_bool(ctx.passes_disabled).is_true()
+	coord.qb.last_decision = QBAI.Decision.THROW_AWAY
+	coord._handle_qb_decision(coord.qb, QBAI.Decision.THROW_AWAY, ctx)
+	_driver.port.flush_whistle()
+	assert_int(_whistles).is_equal(0)
+	assert_int(coord.status).is_equal(OffenseCoordinator.PlayStatus.IN_PROGRESS)
+	assert_int(coord.qb.last_decision).is_equal(QBAI.Decision.NONE)
 
 
 ## Every offense body not on top of the returner runs at him (issue #229).

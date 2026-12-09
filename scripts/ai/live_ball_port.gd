@@ -123,12 +123,17 @@ func _ball_landing(receiver: BallCatcher, is_lob: bool) -> Vector3:
 	return solution.target if solution.valid else receiver.global_position
 
 
-## The Ball has no throw-away: the QB grounds it, which is an incomplete pass,
-## so the play is whistled dead. The whistle waits for flush_whistle() (after
-## the coordinator's step), so no brain moves after the match has stopped.
-func throw_away() -> void:
+func has_crossed_los() -> bool:
+	return ball.has_crossed_los()
+
+
+## The AI grounds the pass. Delay the whistle until the coordinator's step ends.
+func throw_away() -> bool:
+	if not ball.can_throw():
+		return false
 	_whistle_pending = true
 	refresh()
+	return true
 
 
 ## Blows a whistle a throw-away asked for. AIOffenseDriver calls it after each step.
