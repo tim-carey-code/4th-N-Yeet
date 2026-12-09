@@ -358,3 +358,15 @@ func test_pausing_a_match_shows_its_live_box_score() -> void:
 	m.pause_game()
 	assert_bool(m.pause_menu.is_stats_shown()).is_true()
 	assert_str(_grid_texts(m.pause_menu)[7]).is_equal("9")
+
+
+func test_box_score_hides_while_the_controls_sheet_is_open() -> void:
+	var menu := _menu()
+	await get_tree().process_frame
+	menu.show_stats(MatchStats.new(), 0, 0)
+	menu.open(false)
+	assert_bool(menu.is_stats_shown()).is_true()
+	menu._set_controls_view(true)
+	assert_bool(menu.is_stats_shown()).is_false()
+	menu._set_controls_view(false)
+	assert_bool(menu.is_stats_shown()).is_true()

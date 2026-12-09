@@ -177,6 +177,9 @@ func _set_controls_view(showing: bool) -> void:
 	for b: Button in [_resume_btn, _settings_btn, _controls_btn, _photo_btn, _restart_btn, _quit_btn]:
 		b.visible = not showing
 	_timeout_btn.visible = _timeout_available and not showing
+	# The box score would overlap the controls cheat sheet (#298).
+	if _stats_panel != null:
+		_stats_panel.visible = _stats_model.stats != null and not showing
 
 
 func get_photo_button() -> Button:
@@ -361,7 +364,7 @@ func _refresh_stats() -> void:
 		_stats_grid.remove_child(cell)
 		cell.free()
 	_stats_title.text = _t(&"HUD_BOX_SCORE")
-	_stats_panel.visible = _stats_model.stats != null
+	_stats_panel.visible = _stats_model.stats != null and not _controls_showing
 	if _stats_model.stats == null:
 		return
 	_add_cell("", HORIZONTAL_ALIGNMENT_LEFT, tuning.accent_color)
