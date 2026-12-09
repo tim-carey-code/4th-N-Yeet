@@ -102,6 +102,8 @@ func test_tracks_ball_in_flight_with_wider_framing() -> void:
 	ball.attack_dir = 1
 	ball.global_position = Vector3(4.0, 4.5, 10.0)
 	ball.state = Ball.State.IN_FLIGHT
+	cam.set_follow_mode(MatchCamera.FollowMode.BALL_LOCK)
+	cam.set_distance(MatchCamera.Distance.STANDARD)
 	cam.setup(ball, cam.arena, 1)
 
 	assert_bool(cam.is_tracking_flight()).is_true()
@@ -165,3 +167,86 @@ func test_play_call_tuning_is_validated() -> void:
 	bad.play_call_height_m = 0.0
 	bad.play_call_shift_m = -1.0
 	assert_int(bad.validate().size()).is_equal(2)
+
+
+func _flying_ball(cam: MatchCamera, pos: Vector3) -> Ball:
+	var ball := BALL_SCENE.instantiate() as Ball
+	ball.set_physics_process(false)
+	ball.set_process(false)
+	_add(ball)
+	ball.attack_dir = 1
+	ball.global_position = pos
+	ball.state = Ball.State.IN_FLIGHT
+	cam.setup(ball, cam.arena, 1)
+	return ball
+
+
+func test_field_mode_keeps_the_look_target_near_the_turf_on_a_high_pass() -> void:
+	var cam := _make_camera()
+	cam.set_follow_mode(MatchCamera.FollowMode.FIELD)
+	_flying_ball(cam, Vector3(0.0, 15.0, 10.0))
+	assert_float(cam.desired_look_target().y).is_less_equal(cam.tuning.field_look_max_y_m)
+	cam.snap_to_target()
+	# The camera looks down the field, not up at the ball.
+	assert_float(cam.global_transform.basis.z.y).is_greater_equal(-0.01)
+
+
+func test_ball_lock_still_follows_the_ball_up() -> void:
+	var cam := _make_camera()
+	cam.set_follow_mode(MatchCamera.FollowMode.BALL_LOCK)
+	_flying_ball(cam, Vector3(0.0, 15.0, 10.0))
+	assert_float(cam.desired_look_target().y).is_equal_approx(15.0, 0.01)
+
+
+func test_wide_action_frames_between_the_ball_and_the_line_of_scrimmage() -> void:
+	var cam := _make_camera()
+	var los := _add(Node3D.new()) as Node3D
+	los.global_position = Vector3(0.0, 0.0, -10.0)
+	cam.set_follow_mode(MatchCamera.FollowMode.WIDE_ACTION)
+	var ball := _flying_ball(cam, Vector3(6.0, 15.0, 20.0))
+	cam.setup(ball, cam.arena, 1, los)
+	var look := cam.desired_look_target()
+	assert_float(look.x).is_equal_approx(3.0, 0.01)
+	assert_float(look.y).is_less_equal(cam.tuning.field_look_max_y_m)
+	assert_float(look.z).is_equal_approx(5.0 + cam.tuning.flight_look_ahead_m, 0.01)
+
+
+func test_distance_presets_pull_back_monotonically_and_stay_in_the_arena() -> void:
+	for mode: int in [MatchCamera.FollowMode.FIELD, MatchCamera.FollowMode.WIDE_ACTION, MatchCamera.FollowMode.BALL_LOCK]:
+		for flying: bool in [false, true]:
+			var backs: Array[float] = []
+			var heights: Array[float] = []
+			for preset: int in [MatchCamera.Distance.CLOSE, MatchCamera.Distance.STANDARD, MatchCamera.Distance.WIDE]:
+				var cam := _make_camera()
+				cam.set_follow_mode(mode as MatchCamera.FollowMode)
+				cam.set_distance(preset as MatchCamera.Distance)
+				var focus := _add(Node3D.new()) as Node3D
+				if flying:
+					_flying_ball(cam, Vector3(0.0, 4.0, 0.0))
+				else:
+					cam.setup(null, cam.arena, 1, focus)
+				var pos := cam.desired_position()
+				backs.append(-pos.z)
+				heights.append(pos.y)
+				assert_vector(cam.clamp_to_arena(pos)).is_equal(pos)
+			assert_float(backs[0]).is_less(backs[1])
+			assert_float(backs[1]).is_less(backs[2])
+			assert_float(heights[0]).is_less(heights[1])
+			assert_float(heights[1]).is_less(heights[2])
+
+
+func test_wide_preset_near_a_wall_is_still_clamped() -> void:
+	var cam := _make_camera()
+	cam.set_distance(MatchCamera.Distance.WIDE)
+	var focus := _add(Node3D.new()) as Node3D
+	focus.global_position = Vector3(0.0, 0.0, -cam.arena.total_length_m() / 2.0 + 2.0)
+	cam.setup(null, cam.arena, 1, focus)
+	var pos := cam.desired_position()
+	assert_float(pos.z).is_greater_equal(-cam.arena.total_length_m() / 2.0 + cam.tuning.wall_margin_m - 0.001)
+
+
+func test_tuning_rejects_bad_distance_scales() -> void:
+	var t := (load(TUNING_PATH) as CameraTuning).duplicate() as CameraTuning
+	t.close_scale = 1.2
+	t.wide_scale = 0.9
+	assert_int(t.validate().size()).is_equal(2)
