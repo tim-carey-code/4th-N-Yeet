@@ -12,6 +12,11 @@ const SETTINGS_FILE := "user://test_sfx_settings.cfg"
 ## The issue's budget: total under 5 MB, each cue under 2 s except beds.
 const MAX_TOTAL_BYTES := 5 * 1024 * 1024
 const MAX_CUE_SECONDS := 2.0
+## Issue #227: placeholder WAVs stay soft, so even max_voices overlapping
+## cues (plus the catalog's cue levels) cannot slam the SFX bus into clipping.
+## 0.5 is -6 dBFS; the softest useful cue would still be far above the floor.
+const MAX_WAV_PEAK := 0.5
+const MIN_WAV_PEAK := 0.05
 const SFX_DIR := "res://assets/audio/sfx/"
 const REQUIRED := [&"whistle", &"snap", &"throw", &"catch", &"tackle", &"big_hit",
 		&"wall_hit", &"crowd_bed", &"score_sting"]
@@ -61,6 +66,47 @@ func test_files_fit_the_budget() -> void:
 			assert_float(wav.get_length()).is_less(MAX_CUE_SECONDS)
 		total += FileAccess.get_file_as_bytes(cue.stream.resource_path).size()
 	assert_int(total).is_less(MAX_TOTAL_BYTES)
+
+
+func test_wav_peaks_stay_soft() -> void:
+	# Issue #227: every generated cue peaks well under full scale (they sat at
+	# about -2 dBFS before). The import compresses streams to QOA, so the raw
+	# 16-bit PCM is read from the .wav source files, like the budget test does.
+	for cue in _catalog.cues:
+		var info := _wav_info(cue.stream.resource_path)
+		assert_dict(info).is_not_empty()
+		assert_bool(info["pcm"]).is_true()
+		assert_int(info["bits"]).is_equal(16)
+		assert_int(info["channels"]).is_equal(1)
+		assert_float(info["peak"]).is_greater(MIN_WAV_PEAK)
+		assert_float(info["peak"]).is_less_equal(MAX_WAV_PEAK)
+
+
+## Parses one generated WAV (RIFF/PCM): sample width, channel count and peak.
+## An empty Dictionary means the file is missing or not a RIFF/WAVE file.
+func _wav_info(path: String) -> Dictionary:
+	var f := FileAccess.open(path, FileAccess.READ)
+	if f == null:
+		return {}
+	f.seek(8)
+	if f.get_32() != 0x45564157:  # "WAVE"
+		return {}
+	var info := {"pcm": false, "bits": 0, "channels": 0, "peak": 0.0}
+	while f.get_position() + 8 <= f.get_length():
+		var id := f.get_buffer(4).get_string_from_ascii()
+		var size := f.get_32()
+		if id == "fmt ":
+			var fmt := f.get_buffer(size)
+			info["pcm"] = fmt.decode_u16(0) == 1
+			info["channels"] = fmt.decode_u16(2)
+			info["bits"] = fmt.decode_u16(14)
+		elif id == "data":
+			var samples := f.get_buffer(size)
+			for i in range(0, samples.size() - 1, 2):
+				info["peak"] = maxf(info["peak"], absf(float(samples.decode_s16(i))) / 32768.0)
+		else:
+			f.seek(f.get_position() + size + (size & 1))
+	return info
 
 
 func test_every_wav_on_disk_is_in_the_catalog_and_listed_in_the_readme() -> void:
