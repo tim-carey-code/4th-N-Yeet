@@ -445,6 +445,22 @@ func test_no_throw_from_past_the_line() -> void:
 	assert_bool(qb.is_receiver_open(&"WR1", ctx, t)).is_true()
 
 
+func test_harness_remembers_the_carrier_crossed_the_line() -> void:
+	var coord := _pass_play_coord([], 1)
+	coord.snap()
+	coord.qb.position_yd.y = coord.los_yd + 2.0
+	coord.port.step(STEP, [])
+	coord.qb.position_yd.y = coord.los_yd - 2.0
+	var ctx := coord._build_context([])
+	assert_bool(ctx.passes_disabled).is_true()
+	assert_bool(coord.port.throw_to(&"WR1", true, ctx)).is_false()
+	assert_bool(coord.port.throw_away()).is_false()
+	coord.port.reset(coord.qb.role)
+	assert_bool(coord._build_context([]).passes_disabled).is_false()
+	assert_bool(coord.port.throw_to(&"WR1", true, coord._build_context([]))).is_true()
+	coord.port.coord = null
+
+
 func test_out_of_range_receiver_is_not_open() -> void:
 	var ctx := _ctx()
 	var t := _tuning()

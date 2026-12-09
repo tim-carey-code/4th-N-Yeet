@@ -252,7 +252,9 @@ func _handle_qb_decision(q: QBAI, dec: QBAI.Decision, ctx: OffenseContext) -> vo
 			port.hand_to(q.role)
 			status = PlayStatus.QB_SCRAMBLING
 		QBAI.Decision.THROW_AWAY:
-			port.throw_away()
+			if not port.throw_away():
+				q.cancel_throw()
+				return
 			status = PlayStatus.THROW_AWAY
 	_pull_port()
 
@@ -310,7 +312,7 @@ func _build_context(defender_positions: Array[Vector2]) -> OffenseContext:
 	ctx.qb_role = qb.role if qb != null else &""
 	ctx.defender_positions = defender_positions
 	ctx.rng = rng
-	ctx.passes_disabled = passes_disabled
+	ctx.passes_disabled = passes_disabled or port.has_crossed_los()
 	ctx.must_complete = must_complete
 	ctx.offense_positions.clear()
 	ctx.offense_velocities.clear()

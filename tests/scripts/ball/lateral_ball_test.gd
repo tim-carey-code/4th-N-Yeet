@@ -133,6 +133,35 @@ func test_lateral_does_not_use_up_the_forward_pass() -> void:
 	assert_bool(_ball.throw_to_slot(0, true)).is_true()
 
 
+func test_lateral_back_across_the_line_does_not_restore_the_forward_pass() -> void:
+	var qb := _c(OFFENSE, Vector3(0, 0, -3))
+	var rb := _c(OFFENSE, Vector3(4, 0, -3))
+	var wr := _c(OFFENSE, Vector3(-6, 0, 12))
+	_ball.receivers_by_slot = [wr]
+	_live(qb)
+	qb.position.z = 1.0
+	# The pitch may be issued before the ball's next physics step.
+	assert_bool(_ball.lateral()).is_true()
+	_fly()
+	assert_object(_ball.holder).is_same(rb)
+	assert_bool(_ball.can_throw()).is_false()
+	assert_bool(_ball.throw_to_slot(0, true)).is_false()
+
+
+func test_loose_ball_crossing_the_line_blocks_a_pass_after_recovery() -> void:
+	_loose_at(Vector3(0, 0.1, -3))
+	var loose: RigidBody3D = _ball.get_node("Loose")
+	loose.global_position = Vector3(0, 0.1, 2)
+	_ball.advance(STEP)
+	assert_int(_ball.state).is_equal(Ball.State.LOOSE)
+	var mate := _c(OFFENSE, Vector3(0, 0, -2))
+	loose.global_position = Vector3(0, 0.1, -2)
+	_ball.advance(STEP)
+	assert_object(_ball.holder).is_same(mate)
+	assert_bool(_ball.can_throw()).is_false()
+	assert_bool(_ball.throw_away()).is_false()
+
+
 func test_refused_with_nobody_to_take_it_or_outside_live_play() -> void:
 	var carrier := _c(OFFENSE, Vector3(0, 0, 10))
 	_c(OFFENSE, Vector3(0, 0, 15))

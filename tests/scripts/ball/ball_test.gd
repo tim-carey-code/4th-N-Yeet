@@ -171,9 +171,28 @@ func test_no_pass_from_past_the_line() -> void:
 	assert_bool(_ball.can_throw()).is_false()
 	assert_bool(_ball.throw_to_slot(0, true)).is_false()
 	assert_int(_ball.state).is_equal(Ball.State.HELD)
-	# Exactly on the line still counts as behind it.
-	_qb.global_position = Vector3(0, 0, 0)
-	assert_bool(_ball.throw_to_slot(0, true)).is_true()
+
+
+func test_crossing_the_line_disables_passing_until_the_next_play() -> void:
+	var wr := _catcher(OFFENSE, Vector3(4, 0, 15))
+	_ball.receivers_by_slot = [wr]
+	for direction: int in [1, -1]:
+		_ball.attack_dir = direction
+		_ball.line_of_scrimmage_z = 2.0
+		wr.position.z = 2.0 + direction * 12.0
+		_qb.position.z = 2.0
+		_snap()
+		# Exactly on the line is legal before crossing.
+		assert_bool(_ball.can_throw()).is_true()
+		_qb.position.z += 0.5 * direction
+		_ball.advance(STEP)
+		_qb.position.z -= 2.0 * direction
+		assert_bool(_ball.can_throw()).is_false()
+		assert_bool(_ball.accepts_pass_input()).is_false()
+		assert_bool(_ball.throw_to_slot(0, true)).is_false()
+		assert_bool(_ball.throw_away()).is_false()
+		_snap()
+		assert_bool(_ball.throw_to_slot(0, true)).is_true()
 
 
 func test_no_forward_pass_when_passes_are_disabled_for_a_run_try() -> void:

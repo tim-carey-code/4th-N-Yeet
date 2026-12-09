@@ -60,10 +60,9 @@ func wants_lob(rec_role: StringName, ctx: OffenseContext, tuning: OffenseAITunin
 	return position_yd.distance_to(ctx.offense_positions[rec_role]) >= tuning.qb_lob_min_distance_yd
 
 
-## The throw the QB committed to couldn't be made after all: treat this read as
-## missed and keep reading.
+## The committed pass couldn't be made after all. Let the QB choose again.
 func cancel_throw() -> void:
-	if last_decision != Decision.THROW:
+	if last_decision != Decision.THROW and last_decision != Decision.THROW_AWAY:
 		return
 	last_decision = Decision.NONE
 	target_role = &""
