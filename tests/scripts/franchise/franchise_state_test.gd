@@ -178,6 +178,43 @@ func test_results_outside_the_phase_or_twice_are_refused() -> void:
 	assert_bool(s.record_result(9999, 1, 0)).is_false()
 
 
+func test_user_games_award_attribute_points_alongside_xp() -> void:
+	var s := _new()
+	_run_draft(s)
+	var preseason := s.pending_games()[0]
+	assert_bool(s.record_result(preseason["id"], 0, 7)).is_true()
+	assert_int(s.progress.unspent_points).is_equal(1)
+	assert_int(s.progress.level).is_equal(1)
+	assert_bool(s.advance()).is_true()
+
+	var pending := s.pending_games()
+	var ai_game: Dictionary = pending.filter(func(g: Dictionary) -> bool:
+		return g["home"] != s.user_team and g["away"] != s.user_team)[0]
+	assert_bool(s.record_result(ai_game["id"], 7, 0)).is_true()
+	assert_int(s.progress.unspent_points).is_equal(1)
+
+	var user_games := pending.filter(func(g: Dictionary) -> bool:
+		return g["home"] == s.user_team or g["away"] == s.user_team)
+	var away_game: Dictionary = user_games.filter(func(g: Dictionary) -> bool:
+		return g["away"] == s.user_team)[0]
+	assert_bool(s.record_result(away_game["id"], 0, 7)).is_true()
+	assert_int(s.progress.unspent_points).is_equal(3)
+	assert_bool(s.record_result(away_game["id"], 0, 7)).is_false()
+	assert_int(s.progress.unspent_points).is_equal(3)
+	var tie_game: Dictionary = s.pending_games().filter(func(g: Dictionary) -> bool:
+		return g["home"] == s.user_team or g["away"] == s.user_team)[0]
+	assert_bool(s.record_result(tie_game["id"], 7, 7)).is_true()
+	assert_int(s.progress.unspent_points).is_equal(5)
+	assert_int(s.progress.level).is_equal(1)
+
+	# 180 XP so far. The next loss earns 1 point plus the level-up point.
+	var home_game: Dictionary = s.pending_games().filter(func(g: Dictionary) -> bool:
+		return g["home"] == s.user_team)[0]
+	assert_bool(s.record_result(home_game["id"], 0, 7)).is_true()
+	assert_int(s.progress.unspent_points).is_equal(7)
+	assert_int(s.progress.level).is_equal(2)
+
+
 func test_the_same_seed_plays_the_same_franchise() -> void:
 	var a := _new("pro", 4)
 	var b := _new("pro", 4)
