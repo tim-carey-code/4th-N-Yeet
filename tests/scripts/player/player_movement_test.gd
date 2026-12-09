@@ -100,11 +100,57 @@ func test_refill_between_plays_fills_bar() -> void:
 	assert_float(_move.turbo).is_equal(1.0)
 
 
-func test_cut_turns_sideways_speed_off_quickly() -> void:
-	_run(DOWNFIELD, false, 2.0)
-	_run(Vector3(1, 0, 0), false, _tuning.time_to_stop_s + DT)
-	assert_float(absf(_move.velocity.z)).is_less(0.01)
-	assert_float(_move.velocity.x).is_greater(0.0)
+func test_running_cuts_finish_quickly_with_more_speed_than_a_standing_start() -> void:
+	for degrees: float in [45.0, 90.0]:
+		var direction := DOWNFIELD.rotated(Vector3.UP, deg_to_rad(degrees))
+		var steps := ceili(degrees / (_tuning.cut_turn_rate_deg_s * DT))
+		var from_rest := PlayerMovement.new(_tuning)
+		_move.sync_velocity(DOWNFIELD * _tuning.top_speed_mps)
+		for i in steps:
+			_move.step(direction, false, DT)
+			from_rest.step(direction, false, DT)
+		assert_float(_move.velocity.normalized().dot(direction)).is_greater(0.999)
+		assert_float(_move.get_speed()).is_greater(_tuning.top_speed_mps * 0.75)
+		assert_float(_move.get_speed()).is_greater(from_rest.get_speed() * 3.0)
+
+
+func test_a_gentle_weave_keeps_nearly_full_speed() -> void:
+	_move.sync_velocity(DOWNFIELD * _tuning.top_speed_mps)
+	var direction := DOWNFIELD.rotated(Vector3.UP, deg_to_rad(-15.0))
+	_run(direction, false, 2 * DT)
+	assert_float(_move.velocity.normalized().dot(direction)).is_greater(0.999)
+	assert_float(_move.get_speed()).is_greater(_tuning.top_speed_mps * 0.95)
+
+
+func test_high_agility_turns_sooner_and_retains_more_speed() -> void:
+	var mapping := preload("res://data/players/rating_mapping.tres")
+	var player := PlayerData.new()
+	player.agility = PlayerData.RATING_MIN
+	var low := PlayerMovement.new(mapping.movement_tuning_for(_tuning, player))
+	player.agility = PlayerData.RATING_MAX
+	var high := PlayerMovement.new(mapping.movement_tuning_for(_tuning, player))
+	low.sync_velocity(DOWNFIELD * low.tuning.top_speed_mps)
+	high.sync_velocity(low.velocity)
+	for i in 5:
+		low.step(Vector3.RIGHT, false, DT)
+		high.step(Vector3.RIGHT, false, DT)
+	assert_float(high.velocity.normalized().x).is_greater(low.velocity.normalized().x)
+	for i in 6:
+		low.step(Vector3.RIGHT, false, DT)
+		high.step(Vector3.RIGHT, false, DT)
+	assert_float(low.velocity.normalized().x).is_greater(0.999)
+	assert_float(high.get_speed()).is_greater(low.get_speed() + 0.5)
+
+
+func test_reversal_brakes_and_pivots_without_sideways_drift() -> void:
+	_move.sync_velocity(DOWNFIELD * _tuning.top_speed_mps)
+	var skid_m := 0.0
+	for i in 12:
+		_move.step(-DOWNFIELD, false, DT)
+		skid_m += maxf(0.0, _move.velocity.z) * DT
+		assert_float(absf(_move.velocity.x)).is_less(0.001)
+	assert_float(skid_m).is_less(1.0)
+	assert_float(_move.velocity.z).is_less(0.0)
 
 
 func test_ignores_vertical_direction() -> void:

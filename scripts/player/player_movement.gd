@@ -36,22 +36,10 @@ func step(direction: Vector3, turbo_held: bool, delta: float) -> Vector3:
 	var target_speed := tuning.top_speed_mps * speed_scale * amount
 	if _turbo_active:
 		target_speed *= tuning.turbo_multiplier
-	var accel := tuning.acceleration() * delta
-	var decel := tuning.deceleration() * delta
 	if amount <= 0.0:
-		velocity = velocity.move_toward(Vector3.ZERO, decel)
+		velocity = velocity.move_toward(Vector3.ZERO, tuning.deceleration() * delta)
 	else:
-		# Speed along the wanted direction rises at the acceleration rate (or
-		# brakes at the stop rate when running the other way); sideways speed
-		# bleeds off at the stop rate so cuts feel sharp.
-		var dir := direction / amount
-		var along := velocity.dot(dir)
-		var sideways := (velocity - dir * along).move_toward(Vector3.ZERO, decel)
-		if along < target_speed:
-			along = minf(along + (decel if along < 0.0 else accel), target_speed)
-		else:
-			along = maxf(along - decel, target_speed)
-		velocity = dir * along + sideways
+		velocity = _steer(direction / amount, target_speed, delta)
 	if hold_scale < 1.0:
 		var cap := tuning.top_speed_mps * speed_scale * hold_scale
 		if _turbo_active:
@@ -59,6 +47,32 @@ func step(direction: Vector3, turbo_held: bool, delta: float) -> Vector3:
 		velocity = velocity.limit_length(cap)
 	_update_turbo(delta)
 	return velocity
+
+
+func _steer(direction: Vector3, target_speed: float, delta: float) -> Vector3:
+	var speed := velocity.length()
+	var acceleration := tuning.acceleration()
+	if is_zero_approx(speed):
+		return direction * minf(acceleration * delta, target_speed)
+
+	var heading := velocity / speed
+	var angle := heading.signed_angle_to(direction, Vector3.UP)
+	if absf(angle) >= deg_to_rad(tuning.reversal_angle_deg):
+		# Brake straight before pivoting, then use any time left in this step to
+		# accelerate in the new direction.
+		var braking := tuning.deceleration() * tuning.reversal_brake_multiplier
+		var stop_time := speed / braking
+		if delta < stop_time:
+			return heading * (speed - braking * delta)
+		return direction * minf(acceleration * (delta - stop_time), target_speed)
+
+	var turn_limit := deg_to_rad(tuning.cut_turn_rate_deg_s) * delta
+	var turn := clampf(angle, -turn_limit, turn_limit)
+	# Scale the loss to the angle actually turned. A shallow weave spends much
+	# less speed than a square cut, regardless of the number of physics steps.
+	var retained := speed * pow(tuning.cut_speed_retention, absf(turn) / (PI * 0.5))
+	var rate := acceleration if retained < target_speed else tuning.deceleration()
+	return heading.rotated(Vector3.UP, turn) * move_toward(retained, target_speed, rate * delta)
 
 
 ## Speed on the field plane, in m/s.
