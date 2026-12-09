@@ -61,7 +61,7 @@ func _notification(what: int) -> void:
 
 func _unhandled_input(event: InputEvent) -> void:
 	if is_visible_in_tree() and not event.is_echo() and event.is_action_pressed(&"ui_cancel"):
-		back_requested.emit()
+		_back()
 		get_viewport().set_input_as_handled()
 
 
@@ -248,14 +248,21 @@ func _build() -> void:
 	_start_btn = Button.new()
 	_start_btn.name = &"Start"
 	_style_button(_start_btn)
+	UiSfx.bind(_start_btn)
 	_start_btn.pressed.connect(confirm)
 	_vbox.add_child(_start_btn)
 	_back_btn = Button.new()
 	_back_btn.name = &"Back"
 	_style_button(_back_btn)
-	_back_btn.pressed.connect(func() -> void: back_requested.emit())
+	UiSfx.bind_focus(_back_btn)
+	_back_btn.pressed.connect(_back)
 	_vbox.add_child(_back_btn)
 	refresh()
+
+
+func _back() -> void:
+	UiSfx.play(&"ui_cancel")
+	back_requested.emit()
 
 
 func _style_button(btn: Button) -> void:

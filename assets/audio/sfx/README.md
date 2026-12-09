@@ -18,15 +18,28 @@ Cues are listed in `data/audio/sfx_catalog.tres` (`SfxCatalog`) and played by `A
 
 "CC0 (own work)" means the project dedicates these generated sounds to the public domain; Tim and Nick can relabel them if they prefer another licence.
 
+## UI cues
+
+The six UI WAVs are deterministic synthesized placeholders from `python3 tools/audio/gen_ui_sfx.py`. They use the same mono 16-bit, 22.05 kHz format and CC0 source as the match cues. Together they add about 46 KB.
+
+| Cue | File | Plays when | Bus |
+| --- | --- | --- | --- |
+| `ui_focus` | `ui_focus.wav` | Focus enters a menu or play-picker button | UI |
+| `ui_confirm` | `ui_confirm.wav` | The player presses a menu button or picks a play | UI |
+| `ui_cancel` | `ui_cancel.wav` | The player backs out of a menu or the audible strip | UI |
+| `audible_chime` | `audible_chime.wav` | The player changes the pre-snap call or flips a play | UI |
+| `play_clock_tick` | `play_clock_tick.wav` | The play clock reaches each displayed second from 5 to 1 | UI |
+| `yeet_cash_in` | `yeet_cash_in.wav` | `Events.yeet_meter_activated` fires | UI |
+
 ## Volume and ducking
 
-Master, SFX and Crowd sliders (Options) already drive their buses through `AudioService`. Since the first announcer lines exist (#167), the Music **and Crowd** buses duck under a line while it plays (`duck_db` / `crowd_duck_db` in `data/audio/audio_tuning.tres`); the duck adds on top of the sliders. SFX and UI are not ducked.
+The Options UI volume slider drives the UI bus through `AudioService`. Master, SFX and Crowd levels use the same settings store. Since the first announcer lines exist (#167), the Music **and Crowd** buses duck under a line while it plays (`duck_db` / `crowd_duck_db` in `data/audio/audio_tuning.tres`); the duck adds on top of the sliders. SFX and UI are not ducked.
 
 After the 2026-12-08 playtest (#227) the mix was softened: the generated WAVs peak at about -12 dBFS to -8 dBFS (they sat at -2 dBFS), the cue levels in `sfx_catalog.tres` were pulled back (`big_hit` 0 dB -> -3 dB, the -3 dB cues -> -4 dB, whistle and score_sting -> -6 dB), and `default_bus_layout.tres` puts an `AudioEffectHardLimiter` (ceiling -1 dB) on Master so the eight-voice cap can never clip the output. The six buses the layout defines are the same ones `AudioService.ensure_buses()` would create, so the autoload stays untouched.
 
 ## Not wired yet (no event exists, no gameplay edits allowed here)
 
-Fumble, incomplete pass, juke/spin/dive, wall run/jump, fence bounce, stiff arm or hurdle (#119), turbo, UI clicks, play-clock tick, crowd swell and reaction stingers. The Ball and PlayerController already have local signals for several of these; adding them is a small follow-up in `MatchSfx`.
+Fumble, incomplete pass, juke/spin/dive, wall run/jump, fence bounce, stiff arm or hurdle (#119), turbo, crowd swell and reaction stingers. The Ball and PlayerController already have local signals for several of these; adding them is a small follow-up in `MatchSfx`.
 
 ## Guesses for the Audio Designer / Game Designer
 

@@ -1,5 +1,5 @@
-# The settings screen (issue #140, docs/gdd/12): a panel with one tab for now,
-# Gameplay. Each row edits one GameSettings value and is built from the setting's
+# The settings screen (issue #140, docs/gdd/12) contains gameplay settings
+# and the live UI volume control. Gameplay rows are built from the setting's
 # limits in data/settings/default_settings.tres, so a new setting needs a
 # translation key and a line in GAMEPLAY_ROWS, not new UI code. Changes are
 # saved by GameSettings (0.5 s debounce). Match rules read these options when a
@@ -17,6 +17,9 @@ signal closed
 
 const DEFAULT_TUNING := preload("res://data/ui/end_of_game_tuning.tres")
 const SECTION := &"gameplay"
+const AUDIO_SECTION := &"audio"
+const UI_VOLUME := &"ui_volume"
+const VOLUME_STEP := 0.05
 ## The Gameplay tab, top to bottom. `shown_if` shows a row only when
 ## another setting has that value.
 const GAMEPLAY_ROWS: Array[Dictionary] = [
@@ -40,6 +43,8 @@ var _title_label: Label
 var _tab_label: Label
 var _note_label: Label
 var _back_btn: Button
+var _ui_volume: HSlider
+var _ui_volume_label: Label
 var _rows: Dictionary = {}  # setting key -> OptionRow
 
 
@@ -81,6 +86,7 @@ func open() -> void:
 func close() -> void:
 	if not visible:
 		return
+	UiSfx.play(&"ui_cancel")
 	visible = false
 	closed.emit()
 
@@ -109,6 +115,7 @@ func get_focusables() -> Array[Control]:
 		var row: OptionRow = _rows[row_def["key"]]
 		if row.visible:
 			out.append(row)
+	out.append(_ui_volume)
 	out.append(_back_btn)
 	return out
 
@@ -121,6 +128,10 @@ func refresh() -> void:
 	_tab_label.text = _t(&"HUD_OPT_TAB_GAMEPLAY")
 	_note_label.text = _t(&"HUD_OPT_NEXT_GAME_NOTE")
 	_back_btn.text = _t(&"HUD_OPT_BACK")
+	_ui_volume_label.text = _t(&"HUD_OPT_UI_VOLUME")
+	_ui_volume.accessibility_name = _ui_volume_label.text
+	if settings != null:
+		_ui_volume.set_value_no_signal(float(settings.get_value(AUDIO_SECTION, UI_VOLUME)))
 	for row_def: Dictionary in GAMEPLAY_ROWS:
 		var key: StringName = row_def["key"]
 		var row: OptionRow = _rows[key]
@@ -162,7 +173,9 @@ func apply_sizes(screen_height: float) -> void:
 	_title_label.add_theme_font_size_override(&"font_size", title_px)
 	_tab_label.add_theme_font_size_override(&"font_size", small_px)
 	_note_label.add_theme_font_size_override(&"font_size", small_px)
-	_vbox.add_theme_constant_override(&"separation", roundi(tuning.content_gap_px * k))
+	_ui_volume_label.add_theme_font_size_override(&"font_size", small_px)
+	_ui_volume.add_theme_font_size_override(&"font_size", small_px)
+	_vbox.add_theme_constant_override(&"separation", roundi(tuning.content_gap_px * k * 0.65))
 	var corner := roundi(tuning.panel_corner_px * k)
 	var btn_min := Vector2(tuning.button_min_size_px.x * k * 3.4, tuning.button_min_size_px.y * k)
 	var buttons: Array[Button] = [_back_btn]
@@ -276,12 +289,32 @@ func _build() -> void:
 		_vbox.add_child(row)
 		_rows[key] = row
 	_note_label = _label(&"Note", tuning.text_color)
+	var volume_row := HBoxContainer.new()
+	_vbox.add_child(volume_row)
+	_ui_volume_label = Label.new()
+	_ui_volume_label.add_theme_color_override(&"font_color", tuning.text_color)
+	volume_row.add_child(_ui_volume_label)
+	_ui_volume = HSlider.new()
+	_ui_volume.name = &"UiVolume"
+	_ui_volume.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_ui_volume.max_value = 1.0
+	_ui_volume.step = VOLUME_STEP
+	_ui_volume.focus_mode = Control.FOCUS_ALL
+	_ui_volume.focus_entered.connect(UiSfx.play.bind(&"ui_focus"))
+	_ui_volume.value_changed.connect(_on_ui_volume_changed)
+	volume_row.add_child(_ui_volume)
 	_back_btn = Button.new()
 	_back_btn.name = &"Back"
 	_style_button(_back_btn)
+	UiSfx.bind_focus(_back_btn)
 	_back_btn.pressed.connect(close)
 	_vbox.add_child(_back_btn)
 	refresh()
+
+
+func _on_ui_volume_changed(value: float) -> void:
+	if settings != null and settings.set_value(AUDIO_SECTION, UI_VOLUME, value):
+		UiSfx.play(&"ui_confirm")
 
 
 func _label(label_name: StringName, color: Color) -> Label:

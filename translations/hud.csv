@@ -64,6 +64,7 @@ HUD_OPT_VALUE_FIRST_TO,First to X
 HUD_OPT_ON,On
 HUD_OPT_OFF,Off
 HUD_OPT_NEXT_GAME_NOTE,Changes apply from the next game.
+HUD_OPT_UI_VOLUME,UI volume
 HUD_OPT_BACK,BACK
 HUD_OPT_AUTO_SWITCH,Auto-switch defender
 HUD_OPT_VALUE_ROOKIE,Rookie
