@@ -272,7 +272,7 @@ static func is_lob_press(duration_s: float, t: BallTuning) -> bool:
 
 ## Throws the forward pass to the receiver in this roster slot. Returns false,
 ## and changes nothing, if the throw isn't allowed or can't reach them.
-func throw_to_slot(slot: int, is_lob: bool) -> bool:
+func throw_to_slot(slot: int, is_lob: bool, allow_underthrow := true) -> bool:
 	if not can_throw() or slot < 0 or slot >= receivers_by_slot.size():
 		return false
 	var receiver := receivers_by_slot[slot]
@@ -281,7 +281,8 @@ func throw_to_slot(slot: int, is_lob: bool) -> bool:
 		return false
 	var from := holder.global_position + Vector3.UP * tuning.release_height_m
 	var aim := receiver.global_position + Vector3.UP * tuning.catch_height_m
-	var solution := PassSolver.throw_to(from, aim, receiver.get_velocity(), pass_tuning, is_lob)
+	var solution := PassSolver.throw_to(from, aim, receiver.get_velocity(), pass_tuning, is_lob,
+			pass_tuning.max_range_m(holder_throw_power()), allow_underthrow)
 	if not solution.valid:
 		return false
 	# Every throw from here counts as the play's forward pass, even a backward
@@ -309,7 +310,8 @@ func throw_wall_to_slot(slot: int) -> bool:
 		return false
 	var from := holder.global_position + Vector3.UP * tuning.release_height_m
 	var aim := receiver.global_position + Vector3.UP * tuning.catch_height_m + _wall_throw_scatter()
-	var solution := PassSolver.throw_to(from, aim, receiver.get_velocity(), pass_tuning, true)
+	var solution := PassSolver.throw_to(from, aim, receiver.get_velocity(), pass_tuning, true,
+			pass_tuning.max_range_m(holder_throw_power()), true)
 	if not solution.valid:
 		return false
 	# Same rule as throw_to_slot: the play's forward pass is used up.
@@ -321,6 +323,16 @@ func throw_wall_to_slot(slot: int) -> bool:
 	thrown.emit(receiver, true)
 	wall_thrown.emit(receiver, pass_tuning.wall_throw_style_bonus)
 	return true
+
+
+## The current thrower's roster rating. A bare holder uses the tuning fallback.
+func holder_throw_power() -> int:
+	if not is_instance_valid(holder):
+		return -1
+	var body := holder as PlayerController
+	if holder is BallCatcher:
+		body = holder.get_parent() as PlayerController
+	return body.player_data.throw_power if body != null and body.player_data != null else -1
 
 
 ## True while the holder hangs in the air straight after a wall jump (#172), so
@@ -381,7 +393,8 @@ func throw_away() -> bool:
 		return false
 	var from := holder.global_position + Vector3.UP * tuning.release_height_m
 	var landing := throw_away_landing(holder.global_position)
-	var solution := PassSolver.throw_to(from, landing, Vector3.ZERO, pass_tuning, true)
+	var solution := PassSolver.throw_to(from, landing, Vector3.ZERO, pass_tuning, true,
+			pass_tuning.max_range_m(holder_throw_power()), true)
 	_forward_pass_thrown = true
 	if not solution.valid:
 		# Out of reach of any arc: ground it at his feet.
