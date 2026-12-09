@@ -79,7 +79,7 @@ FR_ROSTER_PLAYER,#{jersey} {name} · Age {age} · Avg {avg}
 FR_BENCH,Bench
 FR_FINAL_SEASON,FINAL SEASON
 FR_RETIRED,Retired last offseason: {names}
-FR_PLAYER_DETAIL,{name} · Potential {potential} · Points spent {spent}
+FR_PLAYER_DETAIL,{name} · Avg {avg} · Potential {potential} · Spent {spent} · Unspent team points {unspent}
 FR_RATING_LINE,{rating} {value}
 FR_RAISE,+1 ({cost})
 FR_RESPEC,RESPEC (costs {levels} level)
@@ -109,3 +109,12 @@ FR_RATING_COVERAGE,Coverage
 FR_RATING_PASS_RUSH,Pass Rush
 FR_RATING_AWARENESS,Awareness
 FR_RATING_STYLE,Style
+FR_GROUP_ATHLETIC,ATHLETIC
+FR_GROUP_BALL_SKILLS,BALL SKILLS
+FR_GROUP_MOVES,MOVES
+FR_GROUP_LINE_DEFENSE,LINE & DEFENSE
+FR_GROUP_MENTAL_FLAIR,MENTAL & FLAIR
+FR_CONFIRM,CONFIRM
+FR_CANCEL,CANCEL
+FR_CONFIRM_CUT_PLAYER,Confirm cut {name}?
+FR_CONFIRM_RESPEC_PLAYER,Confirm respec {name} for {levels} level?

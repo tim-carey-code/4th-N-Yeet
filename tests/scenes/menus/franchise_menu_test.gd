@@ -172,6 +172,7 @@ func test_roster_tab_raises_a_rating_and_respecs() -> void:
 	assert_int(s.roster[0].get_rating(&"speed")).is_equal(before + 1)
 	assert_int(s.progress.unspent_points).is_equal(1)
 	_press("Respec")
+	_press("ConfirmYes")
 	assert_int(s.roster[0].get_rating(&"speed")).is_equal(before)
 	assert_int(s.progress.unspent_points).is_equal(2)
 	assert_int(s.progress.level).is_equal(2)
@@ -179,6 +180,68 @@ func test_roster_tab_raises_a_rating_and_respecs() -> void:
 	var loaded := FranchiseSession.new(_service)
 	loaded.load_run(0)
 	assert_int(loaded.state.progress.level).is_equal(2)
+
+
+func test_roster_groups_cover_every_rating_with_summary() -> void:
+	await _open()
+	_start_run()
+	var s := _menu.session.state
+	s.progress.unspent_points = 5
+	_menu.show_tab(FranchiseMenu.Tab.ROSTER)
+	var seen: Array[StringName] = []
+	for group in FranchiseMenu.RATING_GROUPS:
+		assert_object(_menu.find_child("Group_%s" % group["id"], true, false)).is_not_null()
+		for r in group["ratings"]:
+			seen.append(r)
+			assert_object(_menu.find_child("Raise_%s" % r, true, false)).is_not_null()
+	assert_array(seen).contains_exactly_in_any_order(PlayerData.RATING_NAMES)
+	var texts := _texts()
+	assert_str(texts).contains("ATHLETIC")
+	assert_str(texts).contains("LINE & DEFENSE")
+	assert_str(texts).contains("Unspent team points 5")
+	assert_str(texts).contains("Avg %d" % FranchiseSession.player_average(s.roster[0]))
+
+
+
+func test_cut_waits_for_confirm_and_cancels_cleanly() -> void:
+	await _open()
+	_start_run()
+	_finish_draft()
+	var s := _menu.session.state
+	_menu.show_tab(FranchiseMenu.Tab.ROSTER)
+	var size_before := s.roster.size()
+	var name_before := s.roster[s.roster.size() - 1].display_name()
+	var last := size_before - 1
+	_press("Cut%d" % last)
+	assert_int(s.roster.size()).is_equal(size_before)
+	assert_str(_texts()).contains("Confirm cut %s?" % name_before)
+	_press("ConfirmCancel")
+	assert_int(s.roster.size()).is_equal(size_before)
+	assert_object(_menu.find_child("ConfirmRow", true, false)).is_null()
+	_press("Cut%d" % last)
+	_press("ConfirmYes")
+	assert_int(s.roster.size()).is_equal(size_before - 1)
+	assert_object(_menu.find_child("ConfirmRow", true, false)).is_null()
+
+
+func test_respec_waits_for_confirm_and_cancels_cleanly() -> void:
+	await _open()
+	_start_run()
+	var s := _menu.session.state
+	s.progress.unspent_points = 2
+	s.progress.level = 3
+	_menu.show_tab(FranchiseMenu.Tab.ROSTER)
+	_press("Raise_speed")
+	var raised := s.roster[0].get_rating(&"speed")
+	_press("Respec")
+	assert_int(s.progress.level).is_equal(3)
+	assert_str(_texts()).contains("for 1 level?")
+	_press("ConfirmCancel")
+	assert_int(s.progress.level).is_equal(3)
+	assert_int(s.roster[0].get_rating(&"speed")).is_equal(raised)
+	_press("Respec")
+	_press("ConfirmYes")
+	assert_int(s.progress.level).is_equal(2)
 
 
 func test_tabs_build_without_errors() -> void:
