@@ -131,6 +131,7 @@ func test_the_ball_throws_the_wall_throw_off_a_real_wall_jump() -> void:
 	# Start well behind the line: the run's +Z part must not cross it.
 	await _setup(0.8, -8.0, _toward_left(20.0))
 	_ball = BALL_SCENE.instantiate() as Ball
+	InstantThrows.apply(_ball)
 	_ball.events = _bus
 	_ball.team = 0
 	_ball.human_team = 0

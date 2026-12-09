@@ -18,6 +18,11 @@
 # Wall jump sequence (#259): with no clip yet, the model is posed in code. During
 # a wall run it leans out from the wall with its feet on it and bobs with each
 # quick wall step; on the wall jump it stretches up and settles (the spring).
+#
+# Throw pose (#263): when the ball starts a throw's windup for this body the model
+# leans back and turns the shoulders away from the throwing hand (the dominant
+# hand, #262), snaps forward as the ball is released and settles. A cancelled
+# throw (a sack) drops the pose. Procedural for now, like the wall sequence.
 class_name PlayerVisual
 extends Node3D
 
@@ -58,6 +63,14 @@ var _has_yaw := false
 var spring_age_s := INF
 
 var _rest := Transform3D.IDENTITY
+## The throw being drawn (#263): the windup's length and age while winding up, and
+## seconds since the release; INF when not.
+var _windup_s := 0.0
+var _windup_age_s := INF
+var _release_age_s := INF
+var _watched_ball: Ball
+## The throw pose last computed, composed in _write_transform().
+var _throw_pose := Transform3D.IDENTITY
 ## The wall run or spring pose last computed (identity when neither), composed
 ## with the run motion in _write_transform().
 var _wall_pose := Transform3D.IDENTITY
@@ -89,6 +102,8 @@ func _physics_process(delta: float) -> void:
 	if controller == null:
 		return
 	spring_age_s += delta
+	_watch_ball()
+	_step_throw(delta)
 	_apply_wall_pose()
 	var down := controller.carrier_moves.state == CarrierMoves.State.DIVE
 	var airborne := controller.is_airborne() or controller.is_wall_catching()
@@ -97,6 +112,94 @@ func _physics_process(delta: float) -> void:
 	# The wall run has its own lean, so the run motion eases out during it.
 	step_motion(delta, controller.get_speed(), _yaw_rate(delta),
 			airborne or controller.is_wall_running(), down)
+
+
+## Follows the controller's ball for its throw signals (the ball is handed to the
+## body after this node is ready, so look each frame).
+func _watch_ball() -> void:
+	var ball := controller.ball
+	if ball == _watched_ball:
+		return
+	if is_instance_valid(_watched_ball):
+		_watched_ball.throw_started.disconnect(_on_throw_started)
+		_watched_ball.throw_released.disconnect(_on_throw_released)
+		_watched_ball.throw_cancelled.disconnect(_on_throw_cancelled)
+	_watched_ball = ball if is_instance_valid(ball) else null
+	if _watched_ball != null:
+		_watched_ball.throw_started.connect(_on_throw_started)
+		_watched_ball.throw_released.connect(_on_throw_released)
+		_watched_ball.throw_cancelled.connect(_on_throw_cancelled)
+
+
+func _is_me(thrower: Node3D) -> bool:
+	return thrower != null and (thrower == controller or thrower.get_parent() == controller)
+
+
+func _on_throw_started(thrower: Node3D, windup_s: float) -> void:
+	if _is_me(thrower):
+		_windup_s = windup_s
+		_windup_age_s = 0.0
+		_release_age_s = INF
+
+
+func _on_throw_released(thrower: Node3D) -> void:
+	if _is_me(thrower):
+		_windup_age_s = INF
+		_release_age_s = 0.0
+
+
+func _on_throw_cancelled(thrower: Node3D) -> void:
+	if _is_me(thrower):
+		_windup_age_s = INF
+		_release_age_s = INF
+
+
+## True while this body winds up a throw (the throw animation's first half).
+func is_winding_up() -> bool:
+	return _windup_age_s < INF
+
+
+## True from the release until the follow-through has settled.
+func is_following_through() -> bool:
+	return _release_age_s < tuning.throw_follow_s
+
+
+func _step_throw(delta: float) -> void:
+	if _windup_age_s < INF:
+		_windup_age_s += delta
+	if _release_age_s < INF:
+		_release_age_s += delta
+	var share := clampf(_windup_age_s / _windup_s, 0.0, 1.0) if is_winding_up() and _windup_s > 0.0 else 0.0
+	var left := controller.player_data != null and controller.player_data.dominant_hand == PlayerData.Hand.LEFT
+	_throw_pose = throw_pose(share, _release_age_s, left, tuning)
+
+
+## The throw pose about the hips: windup_share 0 to 1 through the windup, then
+## seconds since the release (INF if none yet). Leans back and turns away from
+## the throwing hand in the windup, snaps forward at the release and settles.
+## Identity when idle. A left-handed thrower is the mirror image.
+static func throw_pose(windup_share: float, since_release_s: float, left_handed: bool,
+		t: PlayerVisualTuning) -> Transform3D:
+	var lean := 0.0
+	var twist := 0.0
+	if since_release_s < t.throw_follow_s:
+		var k := 1.0 - since_release_s / t.throw_follow_s
+		lean = deg_to_rad(t.throw_follow_deg) * k
+		# The chest swings through toward the target, half the windup's turn.
+		twist = -deg_to_rad(t.throw_twist_deg) * k * 0.5
+	elif windup_share > 0.0:
+		var eased := windup_share * windup_share * (3.0 - 2.0 * windup_share)
+		lean = -deg_to_rad(t.throw_lean_back_deg) * eased
+		twist = deg_to_rad(t.throw_twist_deg) * eased
+	else:
+		return Transform3D.IDENTITY
+	# Facing +Z, a positive turn about Y swings the chest toward the body's left:
+	# a right-hander cocks the arm back by turning the other way.
+	if not left_handed:
+		twist = -twist
+	var basis := Basis.from_euler(Vector3(lean, twist, 0.0))
+	var pivot := Vector3(0.0, t.pivot_height_m, 0.0)
+	return Transform3D(basis, pivot - basis * pivot)
 
 
 ## Works out the wall run and spring pose. step_motion() then writes it, composed
@@ -236,7 +339,7 @@ func _write_transform() -> void:
 	var rotation_basis := Basis.from_euler(Vector3(lean_rad, sway_rad, bank_rad))
 	var pivot := Vector3(0.0, tuning.pivot_height_m, 0.0)
 	var motion := Transform3D(rotation_basis, pivot - rotation_basis * pivot + Vector3(0.0, bob_m, 0.0))
-	transform = _wall_pose * motion * _rest
+	transform = _wall_pose * _throw_pose * motion * _rest
 
 
 func _build_tree() -> AnimationNodeBlendTree:

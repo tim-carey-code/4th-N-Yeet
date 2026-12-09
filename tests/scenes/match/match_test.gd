@@ -663,6 +663,14 @@ func test_a_cpu_offense_still_snaps_by_itself_when_the_human_defends() -> void:
 	assert_bool(_run(400, _phase_is(Phase.LIVE))).is_true()
 
 
+## Steps the match through a throw's windup (#263) so the ball is in the air.
+func _finish_windup(ball: Ball) -> void:
+	for i in 60:
+		if not ball.is_winding_up():
+			return
+		_match.step(STEP)
+
+
 func test_switch_player_takes_control_of_a_receiver_after_a_human_pass() -> void:
 	await _make(60.0, 1, 0, true)
 	_human_to_pre_snap()
@@ -681,6 +689,7 @@ func test_switch_player_takes_control_of_a_receiver_after_a_human_pass() -> void
 	receiver.global_position = qb.global_position + Vector3(8.0, 0.0, 0.0)
 	receiver.velocity = Vector3.ZERO
 	assert_bool(ball.throw_to_slot(slot, true)).is_true()
+	_finish_windup(ball)
 	_match._update_human_control()
 	assert_object(_match.human_control.current).is_same(qb)
 	Input.action_press(&"switch_defender")
@@ -702,7 +711,8 @@ func test_a_scripted_human_snaps_then_throws_the_ball_away() -> void:
 	press.action = &"throw_away"
 	press.pressed = true
 	_match.ball._unhandled_input(press)
-	_match.step(STEP)
+	assert_bool(_match.ball.is_winding_up()).is_true()
+	_finish_windup(_match.ball)
 	assert_int(_match.ball.state).is_equal(Ball.State.IN_FLIGHT)
 	assert_bool(_run(300, _phase_is(Phase.PLAY_CALL))).is_true()
 	# Dead where it landed, no turnover, the down counted, spotted at the line.
@@ -885,6 +895,7 @@ func test_a_human_pass_leaves_the_receiver_to_the_ai_until_the_ball_arrives() ->
 			target = catcher.get_parent() as PlayerController
 			break
 	assert_object(target).override_failure_message("no receiver could be thrown to").is_not_null()
+	_finish_windup(ball)
 	assert_int(ball.state).is_equal(Ball.State.IN_FLIGHT)
 	var landing := ball.position_in(ball.flight_time_left())
 	var last_gap := INF
@@ -1102,6 +1113,7 @@ func test_a_receiver_catches_a_human_pass_on_the_move() -> void:
 			target = catcher.get_parent() as PlayerController
 			break
 	assert_object(target).override_failure_message("no receiver could be thrown to").is_not_null()
+	_finish_windup(ball)
 	var speed_at_arrival := 0.0
 	for i in 400:
 		_match.step(STEP)

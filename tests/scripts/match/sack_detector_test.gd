@@ -103,6 +103,30 @@ func test_qb_down_behind_the_line_is_a_sack_and_is_credited() -> void:
 	assert_int(stats.get_line(off, qb_slot).get(MatchStats.RUSH_ATT, 0)).is_equal(0)
 
 
+func test_a_sack_during_the_throw_windup_cancels_the_throw_and_is_credited() -> void:
+	var qb := await _to_snap()
+	var ball := _match.ball
+	var thrown_log := []
+	ball.thrown.connect(func(_r: BallCatcher, _lob: bool) -> void: thrown_log.append(1))
+	var cancelled := [0]
+	ball.throw_cancelled.connect(func(_t: Node3D) -> void: cancelled[0] += 1)
+	_place(qb, -4.0)
+	var slot := 0
+	while slot < ball.receivers_by_slot.size() and not ball.throw_to_slot(slot, true):
+		slot += 1
+	assert_bool(ball.is_winding_up()).override_failure_message("no throw could start").is_true()
+	_match.step(STEP)
+	_tackle(qb, _defender(1), Tackle.Outcome.BIG_HIT)
+	_bus.match_play_ended.emit()
+	assert_int(cancelled[0]).is_equal(1)
+	assert_bool(ball.is_winding_up()).is_false()
+	assert_int(_calls.size()).is_equal(1)
+	assert_bool(_match.sack_detector.was_sacked()).is_true()
+	for i in 20:
+		_match.step(STEP)
+	assert_int(thrown_log.size()).is_equal(0)
+
+
 func test_a_wall_pin_behind_the_line_is_a_sack() -> void:
 	var qb := await _to_snap()
 	_place(qb, -2.0)

@@ -15,6 +15,7 @@ func before_test() -> void:
 		b.global_position = Vector3(i * 10.0, 0, 0)
 		_bodies.append(b)
 	_ball = (load("res://scenes/match/ball.tscn") as PackedScene).instantiate()
+	InstantThrows.apply(_ball)
 	add_child(_ball)
 	_ball.set_physics_process(false)
 	_ball.set_process(false)
