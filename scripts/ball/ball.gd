@@ -273,9 +273,12 @@ static func is_lob_press(duration_s: float, t: BallTuning) -> bool:
 	return duration_s < t.hold_threshold_s
 
 
-## Throws the forward pass to the receiver in this roster slot. Returns false,
-## and changes nothing, if the throw isn't allowed or can't reach them.
-func throw_to_slot(slot: int, is_lob: bool) -> bool:
+## Throws the forward pass to the receiver in this roster slot. `lead_dir` is
+## the QB's stick as a flat world direction (length 0 to 1, #275): it moves the
+## landing point by up to pass_tuning.stick_lead_max_m, kept inside the walls.
+## Zero (AI, neutral stick) is the plain throw. Returns false, and changes
+## nothing, if the throw isn't allowed or can't reach them.
+func throw_to_slot(slot: int, is_lob: bool, lead_dir := Vector3.ZERO) -> bool:
 	if not can_throw() or slot < 0 or slot >= receivers_by_slot.size():
 		return false
 	var receiver := receivers_by_slot[slot]
@@ -287,6 +290,7 @@ func throw_to_slot(slot: int, is_lob: bool) -> bool:
 	var solution := PassSolver.throw_to(from, aim, receiver.get_velocity(), pass_tuning, is_lob)
 	if not solution.valid:
 		return false
+	solution = _led(solution, from, aim, receiver.get_velocity(), is_lob, lead_dir)
 	# Every throw from here counts as the play's forward pass, even a backward
 	# one. Laterals (#31) get their own path that doesn't use it up.
 	_forward_pass_thrown = true
@@ -324,6 +328,49 @@ func throw_wall_to_slot(slot: int) -> bool:
 	thrown.emit(receiver, true)
 	wall_thrown.emit(receiver, pass_tuning.wall_throw_style_bonus)
 	return true
+
+
+## Lead passing (#275): re-solves `plain` so it lands `lead_dir` (flat, length 0
+## to 1) times pass_tuning.stick_lead_max_m from where the plain throw lands,
+## clamped inside the walls. Returns `plain` itself when there is no lead, or
+## when the led throw can't be made.
+func _led(plain: PassSolution, from: Vector3, aim: Vector3, receiver_vel: Vector3,
+		is_lob: bool, lead_dir: Vector3) -> PassSolution:
+	var flat := Vector3(lead_dir.x, 0.0, lead_dir.z)
+	if flat.length_squared() < 0.0001 or pass_tuning.stick_lead_max_m <= 0.0:
+		return plain
+	if flat.length() > 1.0:
+		flat = flat.normalized()
+	var base := plain.target
+	var led := lead_landing_clamp(base + flat * pass_tuning.stick_lead_max_m)
+	var shift := Vector3(led.x - base.x, 0.0, led.z - base.z)
+	var solution := PassSolver.throw_to(from, aim + shift, receiver_vel, pass_tuning, is_lob)
+	return solution if solution.valid else plain
+
+
+## Keeps a led landing (#275) inside the walls, pass_tuning.stick_lead_wall_inset_m
+## from them. Unchanged when there is no arena.
+func lead_landing_clamp(point: Vector3) -> Vector3:
+	if arena == null:
+		return point
+	var max_x := maxf(arena.total_width_m() / 2.0 - pass_tuning.stick_lead_wall_inset_m, 0.0)
+	var max_z := maxf(arena.total_length_m() / 2.0 - pass_tuning.stick_lead_wall_inset_m, 0.0)
+	return Vector3(clampf(point.x, -max_x, max_x), point.y, clampf(point.z, -max_z, max_z))
+
+
+## The human QB's stick as a flat world direction (#275), length 0 to 1. Zero for
+## a holder with no stick: AI, or a bare BallCatcher. Asks the holder, or its
+## parent when the holder is a body component.
+func human_lead_dir() -> Vector3:
+	if holder == null or not is_instance_valid(holder):
+		return Vector3.ZERO
+	var body: Object = holder if holder.has_method(&"read_move_input") else holder.get_parent()
+	if body == null or not is_instance_valid(body) or not body.has_method(&"read_move_input") \
+			or not bool(body.get(&"human_controlled")):
+		return Vector3.ZERO
+	var dir: Vector3 = body.call(&"read_move_input")
+	dir.y = 0.0
+	return dir.limit_length(1.0)
 
 
 ## True while the holder hangs in the air straight after a wall jump (#172), so
@@ -467,7 +514,7 @@ func _process(_delta: float) -> void:
 	if _held_seconds() >= tuning.hold_threshold_s:
 		var slot := _press_slot
 		_press_slot = -1
-		throw_to_slot(slot, false)
+		throw_to_slot(slot, false, human_lead_dir())
 
 
 ## True while the local human can throw with the pass buttons.
@@ -544,7 +591,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			return
 		if event.is_action_released(action) and _press_slot == slot:
 			_press_slot = -1
-			if throw_to_slot(slot, is_lob_press(_held_seconds(), tuning)):
+			if throw_to_slot(slot, is_lob_press(_held_seconds(), tuning), human_lead_dir()):
 				get_viewport().set_input_as_handled()
 			return
 
