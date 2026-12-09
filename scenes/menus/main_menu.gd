@@ -107,6 +107,10 @@ func launch(config: Dictionary) -> Match:
 	var game := MATCH_SCENE.instantiate() as Match
 	game.setup = config["setup"]
 	game.human_team = config["human_team"]
+	if config.has("rosters"):
+		var rosters: Array[TeamRoster] = []
+		rosters.assign(config["rosters"])
+		game.team_rosters = rosters
 	if launch_handler.is_valid():
 		launch_handler.call(game)
 		return game

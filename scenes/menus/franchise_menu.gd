@@ -53,6 +53,10 @@ var _new_difficulty := 0
 ## Slot whose Delete / New was pressed once and waits for the confirm press.
 var _armed_delete := -1
 var _armed_new := -1
+## Roster action waiting on Confirm / Cancel: "" (none), "cut" or "respec".
+var _pending_action := ""
+var _pending_index := -1
+var _pending_opener := ""
 var _message := ""
 
 var _theme: Theme
@@ -161,6 +165,7 @@ func start_new_run() -> bool:
 
 func show_tab(p_tab: Tab) -> void:
 	tab = p_tab
+	_pending_action = ""
 	refresh()
 
 
@@ -522,6 +527,7 @@ func _build_roster() -> void:
 		_button(offer, "Decline", _t(&"FR_RECRUIT_DECLINE"), func() -> void:
 			session.decline_recruit()
 			_after_change(true))
+	_build_confirm_row(s)
 	for i in s.roster.size():
 		var p := s.roster[i]
 		var row := _row(_content, "Player%d" % i)
@@ -538,7 +544,7 @@ func _build_roster() -> void:
 		btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		if i == selected_player:
 			btn.add_theme_color_override(&"font_color", tuning.accent_color)
-		var cut := _button(row, "Cut%d" % i, _t(&"FR_CUT"), func() -> void: _after_change(session.cut_player(i)))
+		var cut := _button(row, "Cut%d" % i, _t(&"FR_CUT"), _ask_confirm.bind("cut", i, "Cut%d" % i))
 		cut.disabled = s.roster.size() <= s.starters_count()
 	if s.roster.is_empty():
 		return
@@ -561,7 +567,7 @@ func _build_roster() -> void:
 		raise.disabled = s.progress.unspent_points < cost \
 			or sel.get_rating(r) + 1 > FranchiseProgression.rating_ceiling(sel, s.tuning)
 	var respec := _button(_content, "Respec", _t(&"FR_RESPEC").format({"levels": s.tuning.respec_level_cost}),
-		func() -> void: _after_change(session.respec(selected_player)))
+		_ask_confirm.bind("respec", selected_player, "Respec"))
 	respec.disabled = sel.spent_points <= 0 or s.progress.level - s.tuning.respec_level_cost < 1
 
 
@@ -599,6 +605,49 @@ func _best_ratings_text(p: FranchisePlayer) -> String:
 		parts.append(_t(&"FR_RATING_LINE").format({"rating": _t(&"FR_RATING_%s" % String(r).to_upper()),
 			"value": p.get_rating(r)}))
 	return ", ".join(parts)
+
+
+# --- Cut / Respec confirmation ---
+
+## Opens the Confirm / Cancel row for a roster action. Nothing executes yet.
+func _ask_confirm(action: String, index: int, opener: String) -> void:
+	_pending_action = action
+	_pending_index = index
+	_pending_opener = opener
+	refresh()
+	var cancel := find_child("ConfirmCancel", true, false) as Button
+	if cancel != null and is_inside_tree():
+		cancel.grab_focus()  # Cancel is the safe default.
+
+
+func _confirm_pending() -> void:
+	var action := _pending_action
+	var index := _pending_index
+	_pending_action = ""
+	if action == "cut":
+		_after_change(session.cut_player(index))
+	elif action == "respec":
+		_after_change(session.respec(index))
+
+
+func _cancel_pending() -> void:
+	_pending_action = ""
+	refresh()
+	var opener := find_child(_pending_opener, true, false) as Button
+	if opener != null and is_inside_tree() and not opener.disabled:
+		opener.grab_focus()
+
+
+func _build_confirm_row(s: FranchiseState) -> void:
+	if _pending_action == "" or _pending_index < 0 or _pending_index >= s.roster.size():
+		_pending_action = ""
+		return
+	var who := s.roster[_pending_index].display_name()
+	var key := &"FR_CONFIRM_CUT_PLAYER" if _pending_action == "cut" else &"FR_CONFIRM_RESPEC_PLAYER"
+	_text_line(_t(key).format({"name": who, "levels": s.tuning.respec_level_cost}))
+	var row := _row(_content, "ConfirmRow")
+	_button(row, "ConfirmYes", _t(&"FR_CONFIRM"), _confirm_pending)
+	_button(row, "ConfirmCancel", _t(&"FR_CANCEL"), _cancel_pending)
 
 
 # --- Helpers ---
