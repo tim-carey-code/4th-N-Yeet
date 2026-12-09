@@ -40,7 +40,8 @@ const ARCHETYPE_RATINGS: Dictionary = {
 	PlayerData.Archetype.SCRAMBLER: [&"agility", &"carrying", &"speed", &"style"],
 	PlayerData.Archetype.BALLHAWK: [&"coverage", &"catching", &"jumping", &"wall_game"],
 	PlayerData.Archetype.ENFORCER: [&"tackling", &"pass_rush", &"hit_power", &"strength"],
-	PlayerData.Archetype.WALL_RUNNER: [&"wall_game", &"jumping", &"agility", &"style"],
+	PlayerData.Archetype.ANCHOR: [&"blocking", &"strength", &"pass_rush", &"awareness"],
+	PlayerData.Archetype.HYBRID: [&"awareness", &"blocking", &"carrying", &"tackling"],
 }
 
 

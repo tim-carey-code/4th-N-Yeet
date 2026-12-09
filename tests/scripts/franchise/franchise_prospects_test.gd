@@ -67,6 +67,47 @@ func test_a_pool_is_well_formed() -> void:
 	assert_int(names.size()).is_equal(pool.size())
 
 
+func test_every_archetype_has_a_rating_profile() -> void:
+	var profiles := FranchiseProspects.ARCHETYPE_RATINGS
+	assert_array(profiles.keys()).contains_exactly_in_any_order(PlayerData.Archetype.values())
+	for ratings: Array in profiles.values():
+		assert_array(ratings).is_not_empty()
+		for rating: StringName in ratings:
+			assert_bool(PlayerData.RATING_NAMES.has(rating)).is_true()
+
+
+func test_draft_rolls_anchor_and_hybrid_with_their_expected_boosts() -> void:
+	var tuning := _tuning().duplicate() as FranchiseTuning
+	tuning.prospect_rating_max = tuning.prospect_rating_min
+	var expected := {
+		PlayerData.Archetype.ANCHOR: [&"blocking", &"strength", &"pass_rush", &"awareness"],
+		PlayerData.Archetype.HYBRID: [&"awareness", &"blocking", &"carrying", &"tackling"],
+	}
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 7
+	var rolled := {}
+	for p in FranchiseProspects.generate_pool(90, rng, tuning):
+		if not expected.has(p.archetype) or rolled.has(p.archetype):
+			continue
+		rolled[p.archetype] = true
+		for rating in PlayerData.RATING_NAMES:
+			var boost := tuning.prospect_archetype_boost if rating in expected[p.archetype] else 0
+			assert_int(p.ratings[String(rating)]).is_equal(tuning.prospect_rating_min + boost)
+		var drafted := FranchisePlayer.from_prospect(p)
+		assert_int(FranchisePlayer.from_dict(drafted.to_dict()).archetype).is_equal(p.archetype)
+	assert_array(rolled.keys()).contains_exactly_in_any_order(expected.keys())
+
+
+func test_legacy_archetype_id_loads_as_anchor_with_saved_ratings() -> void:
+	var saved := {"archetype": 7, "ratings": {"wall_game": 92}}
+	var prospect := FranchiseProspects.Prospect.from_dict(saved)
+	var player := FranchisePlayer.from_dict(saved)
+	assert_int(prospect.archetype).is_equal(PlayerData.Archetype.ANCHOR)
+	assert_int(player.archetype).is_equal(PlayerData.Archetype.ANCHOR)
+	assert_int(prospect.ratings["wall_game"]).is_equal(92)
+	assert_int(player.get_rating(&"wall_game")).is_equal(92)
+
+
 func test_rating_ranges_show_a_window_around_the_truth() -> void:
 	var t := _tuning()
 	var p := _pool(3)[0]
