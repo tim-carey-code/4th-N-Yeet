@@ -98,6 +98,48 @@ func test_every_team_can_start_a_run() -> void:
 
 # --- Slots and autosave ---
 
+func test_depth_swaps_are_independent_and_autosave_bench_promotions() -> void:
+	var s := _session()
+	_finish_draft(s)
+	var offense := s.depth_formation(Formation.Side.OFFENSE)
+	var defense := s.depth_formation(Formation.Side.DEFENSE)
+	var before := s.depth_roster()
+	var bench := offense.slot_count()
+	_saves.clear()
+	assert_bool(s.swap_depth(Formation.Side.OFFENSE, 1, bench)).is_true()
+	assert_bool(s.swap_depth(Formation.Side.DEFENSE, 0, 1)).is_true()
+	assert_array(_saves).is_equal([0, 0])
+
+	var reloaded := FranchiseSession.new(_service)
+	assert_bool(reloaded.load_run(0)).is_true()
+	var roster := reloaded.depth_roster()
+	var off_order := roster.depth_order(offense)
+	var def_order := roster.depth_order(defense)
+	assert_int(off_order[1]).is_equal(bench)
+	assert_int(off_order[bench]).is_equal(1)
+	assert_int(def_order[0]).is_equal(1)
+	assert_int(def_order[1]).is_equal(0)
+	for i in before.players.size():
+		assert_bool(off_order.has(i)).is_true()
+		assert_bool(def_order.has(i)).is_true()
+
+	var promoted_jersey := roster.players[bench].jersey
+	assert_bool(reloaded.cut_player(bench)).is_true()
+	assert_bool(reloaded.state.offense_depth.values().has(promoted_jersey)).is_false()
+
+
+func test_depth_chart_defaults_to_roster_slots_in_saves_without_assignments() -> void:
+	var s := _session()
+	var old_save := s.state.to_dict()
+	old_save.erase("offense_depth")
+	old_save.erase("defense_depth")
+	s.state = FranchiseState.from_dict(old_save, s.tuning)
+	var formation := s.depth_formation(Formation.Side.OFFENSE)
+	var order := s.depth_roster().depth_order(formation)
+	for i in formation.slot_count():
+		assert_int(order[i]).is_equal(i)
+
+
 func test_new_run_saves_and_the_slot_summary_shows_it() -> void:
 	var s := _session(1)
 	assert_array(_saves).contains([1])

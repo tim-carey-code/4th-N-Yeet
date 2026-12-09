@@ -37,6 +37,8 @@ var champion: String = ""
 var history: Array[Dictionary] = []
 var progress := FranchiseProgression.TeamProgress.new()
 var roster: Array[FranchisePlayer] = []
+var offense_depth: Dictionary = {}
+var defense_depth: Dictionary = {}
 ## Names of the players who retired at the last offseason.
 var last_retired: Array[String] = []
 ## The preseason Street Draft of season 1 (issue #194). Stays after it is done
@@ -186,6 +188,7 @@ func advance() -> bool:
 			var offseason_rng := _rng("offseason")
 			for p in FranchiseOffseason.run(roster, offseason_rng, tuning):
 				last_retired.append(p.display_name())
+				_remove_from_depth(p.jersey)
 			FranchiseOffseason.run(free_agents, _rng("free_agent_offseason"), tuning)
 			_trim_free_agents()
 			_top_up_free_agents(tuning.free_agent_floor)
@@ -283,6 +286,7 @@ func cut_player(index: int) -> FranchisePlayer:
 		return null
 	var p := roster[index]
 	roster.remove_at(index)
+	_remove_from_depth(p.jersey)
 	free_agents.append(p)
 	_trim_free_agents()
 	return p
@@ -307,6 +311,7 @@ func sign_free_agent(index: int) -> bool:
 func recruit_swap(bench_index: int) -> bool:
 	if recruit_player == null or bench_index < starters_count() or bench_index >= roster.size():
 		return false
+	_remove_from_depth(roster[bench_index].jersey)
 	roster.remove_at(bench_index)
 	recruit_player.jersey = _free_jersey(recruit_player.jersey)
 	roster.append(recruit_player)
@@ -341,6 +346,8 @@ func to_dict() -> Dictionary:
 		"history": history.duplicate(true),
 		"progress": progress.to_dict(),
 		"roster": players,
+		"offense_depth": offense_depth.duplicate(),
+		"defense_depth": defense_depth.duplicate(),
 		"last_retired": Array(last_retired),
 		"free_agents": free_agents.map(func(p: FranchisePlayer) -> Dictionary: return p.to_dict()),
 		"street_draft": street_draft.to_dict() if street_draft != null else {},
@@ -388,6 +395,8 @@ static func from_dict(d: Dictionary, p_tuning: FranchiseTuning) -> FranchiseStat
 	s.progress = FranchiseProgression.TeamProgress.from_dict(d.get("progress", {}))
 	for p in d.get("roster", []):
 		s.roster.append(FranchisePlayer.from_dict(p))
+	s.offense_depth = _read_depth(d.get("offense_depth"))
+	s.defense_depth = _read_depth(d.get("defense_depth"))
 	for n in d.get("last_retired", []):
 		s.last_retired.append(str(n))
 	# Older saves have no pool: an empty one, topped up at the next offseason.
@@ -507,6 +516,23 @@ func _free_jersey(jersey: int) -> int:
 	while taken.has(jersey):
 		jersey = (jersey + 1) % (PlayerData.JERSEY_MAX + 1)
 	return jersey
+
+
+func _remove_from_depth(jersey: int) -> void:
+	for chart in [offense_depth, defense_depth]:
+		for role in chart.keys():
+			if chart[role] == jersey:
+				chart.erase(role)
+
+
+static func _read_depth(value: Variant) -> Dictionary:
+	var chart := {}
+	if value is Dictionary:
+		for role in value:
+			var jersey: Variant = value[role]
+			if jersey is int or jersey is float:
+				chart[str(role)] = int(jersey)
+	return chart
 
 
 func _draft_is_open(session: FranchiseDraft.Session) -> bool:

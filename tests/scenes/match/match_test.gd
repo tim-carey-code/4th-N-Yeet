@@ -91,6 +91,35 @@ func test_bad_setup_is_reported() -> void:
 	assert_bool(errors.size() >= 2).is_true()
 
 
+func test_depth_chart_assigns_the_rostered_players_on_both_sides_of_the_ball() -> void:
+	var roster := (load("res://data/teams/roster_wreckers.tres") as TeamRoster).duplicate() as TeamRoster
+	await _make(20.0, 1, 0, false, [roster])
+	var offense := _match.setup.offense_playbook[0]
+	var defense := _match.setup.defense_playbook[0]
+	var bench := offense.formation.slot_count()
+	var qb := offense.formation.slots.find(offense.formation.slot_for(&"QB"))
+	assert_bool(roster.swap_depth(offense.formation, qb, bench)).is_true()
+	assert_bool(roster.swap_depth(defense.formation, 0, 1)).is_true()
+
+	var attack := _match._line_up(0, offense, 1)
+	var passer: PlayerController = attack[&"QB"]
+	var promoted := roster.players[bench]
+	assert_int(passer.jersey_number()).is_equal(promoted.jersey)
+	assert_int(passer.player_data.throw_accuracy).is_equal(promoted.throw_accuracy)
+	assert_int(passer.player_data.weight_lb).is_equal(promoted.weight_lb)
+	assert_float(passer.tuning.top_speed_mps).is_equal_approx(
+			passer.rating_mapping.movement_tuning_for(passer._base_tuning, promoted).top_speed_mps, 0.001)
+	assert_vector(_match.stats_feed._slot_of(passer)).is_equal(Vector2i(0, bench))
+
+	var defenders := _match._line_up(0, defense, -1)
+	var defender: PlayerController = defenders[defense.formation.slots[0].role]
+	assert_int(defender.jersey_number()).is_equal(roster.players[1].jersey)
+	assert_int(defender.player_data.tackling).is_equal(roster.players[1].tackling)
+	_match._apply_ratings(0, 2)
+	assert_int(defender.jersey_number()).is_equal(roster.players[1].jersey)
+	assert_int(defender.player_data.tackling).is_equal(mini(roster.players[1].tackling + 2, PlayerData.RATING_MAX))
+
+
 func test_a_full_cpu_game_plays_to_game_end() -> void:
 	await _make(20.0)
 	var done := []
