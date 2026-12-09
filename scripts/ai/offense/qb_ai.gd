@@ -11,6 +11,9 @@ enum Decision { NONE, HANDOFF, THROW, SCRAMBLE, THROW_AWAY }
 var drop_waypoints_yd: PackedVector2Array = PackedVector2Array()
 var read_order: Array[StringName] = []
 var handoff_role: StringName = &""
+## Run play: the spot the QB walks to while the carrier comes to meet him (#230).
+var mesh_point_yd: Vector2 = Vector2.ZERO
+var has_mesh := false
 ## A human plays this QB on a pass play (#28): the brain makes no decisions and
 ## never moves him. On a run play the AI still makes the handoff.
 var human := false
@@ -95,11 +98,15 @@ func step_qb(delta: float, ctx: OffenseContext, tuning: OffenseAITuning) -> Deci
 			target_role = handoff_role
 			velocity_yd = Vector2.ZERO
 			return last_decision
-		steer_toward(carrier_pos, delta, tuning.handoff_distance_yd * tuning.handoff_approach_factor)
+		var meet := mesh_point_yd if has_mesh else carrier_pos
+		steer_toward(meet, delta, tuning.handoff_distance_yd * tuning.handoff_approach_factor)
 		return Decision.NONE
 
-	# Run try: no forward pass is allowed, so a pass play can only be run by the QB.
+	# No forward pass is allowed (a run play or a run try): the QB runs his
+	# designed path, if he has one, then takes off with the ball.
 	if ctx.passes_disabled:
+		if _step_drop(delta, tuning):
+			return Decision.NONE
 		return _commit_scramble()
 
 	# Pass/trick play: check urgent pressure first. One look at the current and
@@ -111,11 +118,7 @@ func step_qb(delta: float, ctx: OffenseContext, tuning: OffenseAITuning) -> Deci
 		return _commit_escape_pressure(ctx, tuning)
 
 	# Run dropback waypoints before reading (or step through drop).
-	if not drop_complete and drop_waypoint_index < drop_waypoints_yd.size():
-		if steer_toward(drop_waypoints_yd[drop_waypoint_index], delta, tuning.waypoint_arrival_yd):
-			drop_waypoint_index += 1
-			if drop_waypoint_index >= drop_waypoints_yd.size():
-				drop_complete = true
+	if _step_drop(delta, tuning):
 		return Decision.NONE
 
 	# No read_order on this play: scramble into open space.
@@ -145,6 +148,17 @@ func step_qb(delta: float, ctx: OffenseContext, tuning: OffenseAITuning) -> Deci
 	# Exhausted all reads with nobody open and no pressure: take off running.
 	# Throw-aways are for a QB under pressure with nowhere to go.
 	return _commit_scramble()
+
+
+## One step along the dropback waypoints. True while there is still drop to run.
+func _step_drop(delta: float, tuning: OffenseAITuning) -> bool:
+	if drop_complete or drop_waypoint_index >= drop_waypoints_yd.size():
+		return false
+	if steer_toward(drop_waypoints_yd[drop_waypoint_index], delta, tuning.waypoint_arrival_yd):
+		drop_waypoint_index += 1
+		if drop_waypoint_index >= drop_waypoints_yd.size():
+			drop_complete = true
+	return true
 
 
 ## The first open receiver from the current read on. Doesn't touch reads_checked,

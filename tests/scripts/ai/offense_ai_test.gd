@@ -696,3 +696,70 @@ func test_a_blocker_who_catches_the_ball_runs_downfield_not_toward_himself() -> 
 		assert_float((tight_end.position_yd.y - start_y) * dir).override_failure_message(
 			"blocker with the ball (attack dir %d) did not run downfield" % dir).is_greater(3.0)
 		assert_vector(tight_end.target_rusher_yd).is_equal(Vector2.INF)
+
+
+## Run plays (#230): the QB and the back walk to one shared mesh point and the
+## handoff happens there.
+func test_run_play_qb_and_back_meet_at_the_mesh_point_and_hand_off() -> void:
+	var arena: ArenaData = load(ARENA_7V7)
+	var t := _tuning()
+	var play: Play = load(OFFENSE_PLAYS_DIR.path_join("inside_zone.tres"))
+	var coord := OffenseCoordinator.new()
+	assert_bool(coord.setup(play, arena, t, 20.0, 1, 0.0, 7)).is_true()
+	assert_bool(coord.handoff_pending()).is_false()
+	var qb_start := coord.brains[&"QB"].position_yd
+	var hb_start := coord.brains[&"HB"].position_yd
+	var expected := qb_start.lerp(hb_start, t.handoff_mesh_share)
+	assert_vector(coord.mesh_point_yd).is_equal_approx(expected, Vector2(0.001, 0.001))
+	coord.snap()
+	assert_bool(coord.handoff_pending()).is_true()
+	var gap_at_start := qb_start.distance_to(hb_start)
+	var met := false
+	for i in 120:
+		coord.step(STEP, [])
+		if coord.status == OffenseCoordinator.PlayStatus.HANDOFF_RUNNING:
+			met = true
+			break
+		# Both walk toward the mesh point, never away from each other.
+		assert_float(coord.brains[&"QB"].position_yd.distance_to(coord.brains[&"HB"].position_yd)) \
+				.is_less_equal(gap_at_start + 0.01)
+	assert_bool(met).is_true()
+	assert_bool(coord.handoff_pending()).is_false()
+	assert_str(String(coord.ball_carrier_role)).is_equal("HB")
+	# He met the QB near the mesh point instead of the QB walking all the way to him.
+	assert_float(coord.brains[&"QB"].position_yd.distance_to(expected)).is_less_equal(t.handoff_distance_yd + 0.5)
+
+
+func test_pass_play_has_no_mesh_point_or_pending_handoff() -> void:
+	var arena: ArenaData = load(ARENA_7V7)
+	var t := _tuning()
+	var play: Play = load(OFFENSE_PLAYS_DIR.path_join("curl_flat.tres"))
+	var coord := OffenseCoordinator.new()
+	assert_bool(coord.setup(play, arena, t, 20.0, 1, 0.0, 7)).is_true()
+	coord.snap()
+	assert_bool(coord.handoff_pending()).is_false()
+	assert_bool(coord.qb.has_mesh).is_false()
+
+
+## A QB-run play with no handoff keeps its designed path when passes are off,
+## instead of scrambling at the snap (#230).
+func test_qb_run_play_follows_its_designed_path_before_scrambling() -> void:
+	var t := _tuning()
+	var ctx := _ctx()
+	ctx.passes_disabled = true
+	var qb := QBAI.new()
+	qb.role = &"QB"
+	qb.position_yd = Vector2(0.0, 17.0)
+	qb.speed_yd_s = t.default_player_speed_yd_s
+	qb.drop_waypoints_yd = PackedVector2Array([Vector2(0.0, 14.0)])
+	assert_int(qb.step_qb(STEP, ctx, t)).is_equal(QBAI.Decision.NONE)
+	for i in 120:
+		qb.step_qb(STEP, ctx, t)
+	assert_bool(qb.drop_complete).is_true()
+	assert_int(qb.last_decision).is_equal(QBAI.Decision.SCRAMBLE)
+
+
+func test_tuning_validate_catches_a_bad_mesh_share() -> void:
+	var bad := _tuning()
+	bad.handoff_mesh_share = 1.5
+	assert_array(Array(bad.validate())).is_not_empty()

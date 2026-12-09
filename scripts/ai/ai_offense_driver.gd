@@ -163,6 +163,12 @@ func prepare() -> bool:
 	return true
 
 
+## True on a run play until the QB has handed the ball off (#230): the match
+## keeps the stick off the QB so he and the back can meet on their own.
+func handoff_pending() -> bool:
+	return active and coordinator != null and coordinator.handoff_pending()
+
+
 ## One frame of live play: sync, think, steer, decide laterals.
 func step(delta: float) -> void:
 	if not active:

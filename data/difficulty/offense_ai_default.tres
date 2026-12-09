@@ -30,6 +30,7 @@ carrier_wall_margin_yd = 2.5
 carrier_wall_repulsion = 3.0
 handoff_distance_yd = 2.0
 handoff_approach_factor = 0.5
+handoff_mesh_share = 0.5
 carrier_move_chance = 0.25
 carrier_move_smart = false
 carrier_move_trigger_yd = 3.0
