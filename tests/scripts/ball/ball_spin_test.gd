@@ -108,9 +108,48 @@ func test_thrown_ball_spins_about_the_long_axis() -> void:
 func test_ball_does_not_spin_while_held() -> void:
 	_snap()
 	var mesh := _mesh()
+	_ball.advance(STEP)
+	var carry_basis := mesh.basis
 	for i in 30:
 		_ball.advance(STEP)
-	assert_bool(mesh.basis.is_equal_approx(Basis.IDENTITY)).is_true()
+	assert_bool(mesh.basis.is_equal_approx(carry_basis)).is_true()
+
+
+func test_a_holder_without_a_rig_carries_the_mesh_on_the_dominant_side() -> void:
+	var player := _node(PlayerController.new(), Vector3(3, 0, -8)) as PlayerController
+	player.rotation.y = PI / 3.0
+	player.player_data = PlayerData.new()
+	var mesh := _mesh()
+	var visual_center := player.global_position + Vector3.UP * _ball.tuning.catch_height_m
+	_ball.give_to(player)
+	var right := player.global_basis.inverse() * (mesh.global_position - visual_center)
+	assert_float(right.x).is_less(0.0)
+	player.player_data.dominant_hand = PlayerData.Hand.LEFT
+	_ball.give_to(player)
+	var left := player.global_basis.inverse() * (mesh.global_position - visual_center)
+	assert_vector(left).is_equal_approx(Vector3(-right.x, right.y, right.z), Vector3.ONE * 0.0001)
+	assert_vector(_ball.global_position).is_equal_approx(visual_center, Vector3.ONE * 0.0001)
+	_bus.match_phase_changed.emit(MatchStateMachine.Phase.LIVE, MatchStateMachine.Phase.PRE_SNAP, false)
+	_ball.fumble()
+	assert_bool(mesh.transform.is_equal_approx(Transform3D.IDENTITY)).is_true()
+	assert_vector(_ball.global_position).is_equal_approx(visual_center, Vector3.ONE * 0.0001)
+
+
+func test_the_shipped_rig_supplies_both_animated_hand_positions() -> void:
+	var scene := load("res://scenes/match/player_capsule.tscn") as PackedScene
+	var player := _node(scene.instantiate() as PlayerController, Vector3(3, 0, -8)) as PlayerController
+	player.player_data = PlayerData.new()
+	var c := BallCatcher.new()
+	player.add_child(c)
+	var skeleton := player.get_node(^"Visual").find_children("*", "Skeleton3D", true, false)[0] as Skeleton3D
+	for hand: PlayerData.Hand in [PlayerData.Hand.RIGHT, PlayerData.Hand.LEFT]:
+		player.player_data.dominant_hand = hand
+		_ball.give_to(c)
+		var bone := skeleton.find_bone("LeftHand" if hand == PlayerData.Hand.LEFT else "RightHand")
+		assert_int(bone).is_greater_equal(0)
+		var palm := skeleton.global_transform * skeleton.get_bone_global_pose(bone)
+		var expected := palm * (Vector3.UP * _ball.tuning.carry_grip_m)
+		assert_vector(_mesh().global_position).is_equal_approx(expected, Vector3.ONE * 0.0001)
 
 
 func test_lateral_pitch_does_not_spin() -> void:

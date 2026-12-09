@@ -607,6 +607,7 @@ func _build_roster() -> void:
 	var sel := s.roster[selected_player]
 	_text_line(_t(&"FR_PLAYER_DETAIL").format({"name": sel.display_name(), "avg": FranchiseSession.player_average(sel),
 		"potential": sel.potential, "spent": sel.spent_points, "unspent": s.progress.unspent_points}))
+	_text_line(_t(&"FR_HAND_LEFT" if sel.dominant_hand == PlayerData.Hand.LEFT else &"FR_HAND_RIGHT"))
 	for group in RATING_GROUPS:
 		var header := _label(&"GroupHeader")
 		header.name = "Group_%s" % group["id"]
