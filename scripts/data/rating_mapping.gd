@@ -1,7 +1,7 @@
 # Turns ratings into gameplay tuning values (issue #168, GDD 04 and 08). A
 # rating of 40 maps to the "worst" end, 99 to the "best" end, linearly. With no
-# PlayerData every function returns the caller's existing default, so matches
-# without a roster behave as before. Data file: data/players/rating_mapping.tres.
+# PlayerData the movement tuning remains the caller's base resource.
+# Data file: data/players/rating_mapping.tres.
 class_name RatingMapping
 extends Resource
 
@@ -11,6 +11,11 @@ extends Resource
 ## Seconds to top speed at Acceleration 40 and 99 (GDD 04: 1.8 to 0.8).
 @export var time_to_top_speed_s_slowest: float = 0.0
 @export var time_to_top_speed_s_fastest: float = 0.0
+## Running cut turn rate and speed retention at Agility 40 and 99.
+@export var cut_turn_rate_deg_s_min: float = 540.0
+@export var cut_turn_rate_deg_s_max: float = 1080.0
+@export var cut_speed_retention_min: float = 0.65
+@export var cut_speed_retention_max: float = 0.92
 ## Weight that counts as "average" and how much heavier players accelerate
 ## slower: share of time added per +100 lb (GDD 08: heavy = slower to accelerate).
 @export var average_weight_lb: float = 0.0
@@ -36,7 +41,7 @@ func time_to_top_speed_s(player: PlayerData, fallback: float) -> float:
 	return maxf(t * (1.0 + weight_accel_penalty_per_100lb * extra_lb / 100.0), 0.1)
 
 
-## A copy of `base` with this player's speed and acceleration. `base` itself is
+## A copy of `base` with this player's speed, acceleration and cutting. `base` is
 ## never changed (it is a shared resource). Null player returns `base`.
 func movement_tuning_for(base: MovementTuning, player: PlayerData) -> MovementTuning:
 	if player == null or base == null:
@@ -44,6 +49,9 @@ func movement_tuning_for(base: MovementTuning, player: PlayerData) -> MovementTu
 	var t := base.duplicate() as MovementTuning
 	t.top_speed_mps = top_speed_mps(player, base.top_speed_mps)
 	t.time_to_top_speed_s = time_to_top_speed_s(player, base.time_to_top_speed_s)
+	var agility := rating_share(player.agility)
+	t.cut_turn_rate_deg_s = lerpf(cut_turn_rate_deg_s_min, cut_turn_rate_deg_s_max, agility)
+	t.cut_speed_retention = lerpf(cut_speed_retention_min, cut_speed_retention_max, agility)
 	return t
 
 
@@ -75,6 +83,13 @@ func validate() -> PackedStringArray:
 		errors.append("top speed range must be positive and min <= max")
 	if time_to_top_speed_s_fastest <= 0.0 or time_to_top_speed_s_slowest < time_to_top_speed_s_fastest:
 		errors.append("time to top speed range must be positive and fastest <= slowest")
+	if not is_finite(cut_turn_rate_deg_s_min) or not is_finite(cut_turn_rate_deg_s_max) \
+			or cut_turn_rate_deg_s_min <= 0.0 or cut_turn_rate_deg_s_max < cut_turn_rate_deg_s_min:
+		errors.append("cut turn rate range must be finite, positive, and min <= max")
+	if not is_finite(cut_speed_retention_min) or not is_finite(cut_speed_retention_max) \
+			or cut_speed_retention_min <= 0.0 or cut_speed_retention_max > 1.0 \
+			or cut_speed_retention_max < cut_speed_retention_min:
+		errors.append("cut speed retention range must satisfy 0 < min <= max <= 1")
 	if average_weight_lb <= 0.0:
 		errors.append("average weight must be positive")
 	if weight_accel_penalty_per_100lb < 0.0:

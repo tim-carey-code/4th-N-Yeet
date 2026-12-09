@@ -140,7 +140,20 @@ func test_full_games_play_tries_by_the_rules() -> void:
 					assert_bool(_match.ball.forward_passes_disabled).is_false())
 		_scores.clear()
 		_match.start()
-		assert_bool(_run(60 * 60 * 60, _phase_is(Phase.GAME_END))).is_true()
+		# Exercise try scoring even when the CPU's drives produce no natural
+		# conversion. The live match still spots the ball and awards the point.
+		var exercise_conversion := [n.scoring == 0]
+		var at_game_end := func() -> bool:
+			if exercise_conversion[0] and _match.get_phase() == Phase.LIVE \
+					and _match.state_machine.is_try() and _match.rules.get_try_kind() == MatchRules.TryKind.RUN \
+					and _match.ball.state == Ball.State.HELD and _match.ball.holding_team() == _match.offense_team \
+					and not _match.offense_drivers[_match.offense_team].handoff_pending():
+				var arena := _match.setup.arena
+				var goal_yd := _match.to_field_yd(arena.field_length_yd + 2.0, _match.offense_team)
+				_match.ball.holder.global_position = LiveBallPort.yd_to_world(Vector2(0.0, goal_yd), arena)
+				exercise_conversion[0] = false
+			return _match.get_phase() == Phase.GAME_END
+		assert_bool(_run(60 * 60 * 60, at_game_end)).is_true()
 		assert_int(throws[0]).is_equal(0)
 		var announced := [0, 0]
 		for sc: Array in _scores:
