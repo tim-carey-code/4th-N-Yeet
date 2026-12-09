@@ -16,6 +16,8 @@ signal resume_requested
 signal timeout_requested
 signal settings_requested
 signal photo_mode_requested
+## The Controls cheat sheet opened or closed (#297); Match needs no handler.
+signal controls_view_changed(showing: bool)
 signal restart_requested
 signal quit_requested
 
@@ -31,6 +33,10 @@ var _resume_btn: Button
 var _timeout_btn: Button
 var _settings_btn: Button
 var _photo_btn: Button
+var _controls_btn: Button
+var _controls_back_btn: Button
+var _controls_panel: PauseControlsPanel
+var _controls_showing := false
 var _restart_btn: Button
 var _quit_btn: Button
 var _timeout_available := false
@@ -70,7 +76,10 @@ func _unhandled_input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 	elif visible and event.is_action_pressed(&"ui_cancel"):
 		UiSfx.play(&"ui_cancel")
-		resume_requested.emit()
+		if _controls_showing:
+			show_controls(false)
+		else:
+			resume_requested.emit()
 		get_viewport().set_input_as_handled()
 
 
@@ -79,6 +88,7 @@ func _unhandled_input(event: InputEvent) -> void:
 func open(timeout_available: bool) -> void:
 	_timeout_available = timeout_available
 	_timeout_btn.visible = timeout_available
+	_set_controls_view(false)
 	_wire_focus()
 	apply_sizes(get_viewport_rect().size.y)
 	visible = true
@@ -139,6 +149,36 @@ func show_again(from_photo_mode: bool = false) -> void:
 	(_photo_btn if from_photo_mode else _settings_btn).grab_focus()
 
 
+func get_controls_button() -> Button:
+	return _controls_btn
+
+
+func get_controls_panel() -> PauseControlsPanel:
+	return _controls_panel
+
+
+func is_controls_showing() -> bool:
+	return _controls_showing
+
+
+## Swaps the button list for the Controls cheat sheet (#297), or back.
+func show_controls(showing: bool) -> void:
+	_set_controls_view(showing)
+	_wire_focus()
+	apply_sizes(get_viewport_rect().size.y)
+	(_controls_back_btn if showing else _controls_btn).grab_focus()
+	controls_view_changed.emit(showing)
+
+
+func _set_controls_view(showing: bool) -> void:
+	_controls_showing = showing
+	_controls_panel.visible = showing
+	_controls_back_btn.visible = showing
+	for b: Button in [_resume_btn, _settings_btn, _controls_btn, _photo_btn, _restart_btn, _quit_btn]:
+		b.visible = not showing
+	_timeout_btn.visible = _timeout_available and not showing
+
+
 func get_photo_button() -> Button:
 	return _photo_btn
 
@@ -154,7 +194,7 @@ func get_quit_button() -> Button:
 ## The buttons that are showing, top to bottom.
 func get_buttons() -> Array[Button]:
 	var out: Array[Button] = []
-	for b: Button in [_resume_btn, _timeout_btn, _settings_btn, _photo_btn, _restart_btn, _quit_btn]:
+	for b: Button in [_resume_btn, _timeout_btn, _settings_btn, _controls_btn, _photo_btn, _restart_btn, _quit_btn, _controls_back_btn]:
 		if b.visible:
 			out.append(b)
 	return out
@@ -171,7 +211,8 @@ func apply_sizes(screen_height: float) -> void:
 	_vbox.add_theme_constant_override(&"separation", roundi(tuning.content_gap_px * k))
 	var corner := roundi(tuning.panel_corner_px * k)
 	var btn_min := Vector2(tuning.button_min_size_px.x * k * 1.6, tuning.button_min_size_px.y * k)
-	for btn: Button in [_resume_btn, _timeout_btn, _settings_btn, _photo_btn, _restart_btn, _quit_btn]:
+	_controls_panel.apply_font(maxi(tuning.min_font_px, roundi(tuning.stats_font_size * k)))
+	for btn: Button in [_resume_btn, _timeout_btn, _settings_btn, _controls_btn, _controls_back_btn, _photo_btn, _restart_btn, _quit_btn]:
 		btn.custom_minimum_size = btn_min
 		btn.add_theme_font_size_override(&"font_size", btn_px)
 		for style_name: StringName in [&"normal", &"hover", &"focus", &"pressed"]:
@@ -273,9 +314,16 @@ func _build() -> void:
 	_resume_btn = _add_button(&"Resume", resume_requested)
 	_timeout_btn = _add_button(&"Timeout", timeout_requested)
 	_settings_btn = _add_button(&"Settings", settings_requested)
+	_controls_btn = _add_button(&"Controls", controls_view_changed, show_controls.bind(true))
 	_photo_btn = _add_button(&"PhotoMode", photo_mode_requested)
 	_restart_btn = _add_button(&"Restart", restart_requested)
 	_quit_btn = _add_button(&"Quit", quit_requested)
+	_controls_panel = PauseControlsPanel.new()
+	_controls_panel.name = &"ControlsPanel"
+	_controls_panel.visible = false
+	_vbox.add_child(_controls_panel)
+	_controls_back_btn = _add_button(&"ControlsBack", controls_view_changed, show_controls.bind(false), &"ui_cancel")
+	_controls_back_btn.visible = false
 	_timeout_btn.visible = false
 	_wire_focus()
 	_refresh_texts()
@@ -298,6 +346,8 @@ func _refresh_texts() -> void:
 	_resume_btn.text = _t(&"HUD_RESUME")
 	_timeout_btn.text = _t(&"HUD_TIMEOUT")
 	_settings_btn.text = _t(&"HUD_SETTINGS")
+	_controls_btn.text = _t(&"HUD_CONTROLS")
+	_controls_back_btn.text = _t(&"HUD_CONTROLS_BACK")
 	_photo_btn.text = _t(&"HUD_PHOTO_MODE")
 	_restart_btn.text = _t(&"HUD_RESTART")
 	_quit_btn.text = _t(&"HUD_QUIT_TO_MENU")
@@ -334,7 +384,8 @@ func _add_cell(text: String, align: HorizontalAlignment, color: Color) -> void:
 	_stats_grid.add_child(lbl)
 
 
-func _add_button(btn_name: StringName, sig: Signal) -> Button:
+## handler replaces the default of emitting sig; sfx overrides the click sound.
+func _add_button(btn_name: StringName, sig: Signal, handler := Callable(), sfx := &"") -> Button:
 	var btn := Button.new()
 	btn.name = String(btn_name)
 	btn.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
@@ -350,8 +401,13 @@ func _add_button(btn_name: StringName, sig: Signal) -> Button:
 	btn.add_theme_stylebox_override(&"focus", focused)
 	btn.add_theme_stylebox_override(&"pressed", focused)
 	btn.add_theme_color_override(&"font_color", tuning.text_color)
-	UiSfx.bind(btn, &"ui_cancel" if sig == resume_requested else &"ui_confirm")
-	btn.pressed.connect(func() -> void: sig.emit())
+	if sfx.is_empty():
+		sfx = &"ui_cancel" if sig == resume_requested else &"ui_confirm"
+	UiSfx.bind(btn, sfx)
+	if handler.is_valid():
+		btn.pressed.connect(handler)
+	else:
+		btn.pressed.connect(func() -> void: sig.emit())
 	_vbox.add_child(btn)
 	return btn
 
