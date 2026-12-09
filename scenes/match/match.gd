@@ -908,12 +908,13 @@ func _finish_calls(human_play: Play, try_choice: int) -> void:
 		if not human_offense or choice < 0:
 			choice = off_coach.pick_try_type(_situation(offense_team, rules.get_spot_yd()), _rng)
 		rules.choose_try(MatchRules.TryKind.PASS if choice == CoachAI.TryChoice.PASS else MatchRules.TryKind.RUN)
-	ball.forward_passes_disabled = _is_try and rules.get_try_kind() == MatchRules.TryKind.RUN
+	var run_try := _is_try and rules.get_try_kind() == MatchRules.TryKind.RUN
 	var los_team_yd := rules.get_spot_yd()
 	offense_situation = _situation(offense_team, los_team_yd)
-	offense_situation.run_try = ball.forward_passes_disabled
+	offense_situation.run_try = run_try
 	offense_play = human_play if human_offense \
 			else off_coach.pick_play(setup.offense_playbook, offense_situation, _rng)
+	_sync_forward_pass_rule()
 	defense_play = human_play if human_defense \
 			else def_coach.pick_play(setup.defense_playbook, _situation(offense_team, los_team_yd, true), _rng)
 	def_coach.record_opponent_call(offense_play)
@@ -930,6 +931,15 @@ func _finish_calls(human_play: Play, try_choice: int) -> void:
 	camera.set_play_call_shot(false)
 	camera.setup(ball, setup.arena, dir, _los_marker)
 	state_machine.lock_play_calls()
+
+
+## Forward passing is off on a run try and on every run play (#230): the ball
+## cannot be thrown, and the receiver icons stay hidden. Call it whenever
+## offense_play changes (the call, an audible, a flip).
+func _sync_forward_pass_rule() -> void:
+	var run_try := _is_try and rules.get_try_kind() == MatchRules.TryKind.RUN
+	ball.forward_passes_disabled = run_try \
+			or (offense_play != null and offense_play.category == Play.Category.RUN)
 
 
 ## Gives both active drivers the plays now called and the bodies lined up.
@@ -1057,6 +1067,7 @@ func _swap_human_play(play: Play) -> void:
 	var dir := attack_dir_of(offense_team)
 	if human_team == offense_team:
 		offense_play = play
+		_sync_forward_pass_rule()
 		_off_bodies = _line_up(offense_team, offense_play, dir)
 	else:
 		defense_play = play
@@ -1153,6 +1164,9 @@ func _update_human_control() -> void:
 		return
 	var switch := InputMap.has_action(&"switch_defender") and Input.is_action_just_pressed(&"switch_defender")
 	human_control.auto_switch = _auto_switch_option()
+	# On a run play the QB and RB meet and trade the ball by themselves (#230).
+	human_control.handoff_pending = human_team == offense_team \
+			and offense_drivers[offense_team].handoff_pending()
 	var chosen := human_control.choose(ball, roster, switch)
 	human_control.apply(chosen, roster)
 	_human_tackles(chosen)

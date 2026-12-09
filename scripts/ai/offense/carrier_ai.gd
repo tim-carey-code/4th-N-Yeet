@@ -8,6 +8,9 @@ extends PlayerBrain
 var waypoints_yd: PackedVector2Array = PackedVector2Array()
 var current_waypoint: int = 0
 var design_path_complete: bool = false
+## Run play: he comes up to this spot to meet the QB before the handoff (#230).
+var mesh_point_yd: Vector2 = Vector2.ZERO
+var has_mesh := false
 
 
 ## Computes the unit steering direction from the carrier potential field.
@@ -56,6 +59,13 @@ func step_carrier(delta: float, ctx: OffenseContext, tuning: OffenseAITuning) ->
 	if attack_thrown_ball(delta, ctx, tuning):
 		return
 	var is_carrying := ctx.ball_carrier_role == role
+	# Before the handoff he walks to the mesh point and waits for the ball there.
+	if has_mesh:
+		if is_carrying:
+			has_mesh = false
+		elif ctx.ball_carrier_role == ctx.qb_role and ctx.qb_role != &"":
+			steer_toward(mesh_point_yd, delta, tuning.handoff_distance_yd * tuning.handoff_approach_factor)
+			return
 	if not design_path_complete and current_waypoint < waypoints_yd.size():
 		var target := waypoints_yd[current_waypoint]
 		if is_carrying:

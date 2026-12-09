@@ -2,6 +2,9 @@
 # The match calls choose() and apply() every physics frame of a live play; the answer is the
 # one body with human_controlled set, every other body of the team is the AI's.
 # - The carrier, whenever the human's team holds the ball (the QB at the snap).
+#   Except on a run play before the handoff (handoff_pending, #230): the QB
+#   and the back meet and trade the ball on their own, nobody has the stick,
+#   and the human gets the back the moment he holds the ball.
 # - The human team's own pass in the air: control stays on the QB who threw,
 #   so every receiver keeps running his AI route to the landing spot (issue
 #   #193). switch_defender takes the teammate nearest the landing spot by hand.
@@ -24,6 +27,9 @@ var switch_margin_m := 0.0
 ## Option gameplay/auto_switch: on defense, control follows the ball by itself.
 ## Off: it moves only when the human presses switch_defender.
 var auto_switch := true
+## A run play whose handoff has not happened yet: the AI walks the QB and the
+## back to their mesh point, so the human has no one to play until the handoff.
+var handoff_pending := false
 ## The body the human plays now, or null.
 var current: PlayerController = null
 
@@ -48,6 +54,9 @@ func choose(ball: Ball, roster: Array, manual_switch := false) -> PlayerControll
 	_ball = ball
 	var holder := _holder_in(ball, bodies)
 	if holder != null:
+		if handoff_pending:
+			current = null
+			return null
 		current = holder
 		return current
 	var at := ball.global_position
@@ -95,6 +104,7 @@ func _on_defense(ball: Ball) -> bool:
 ## Forgets the last body (a new play starts fresh).
 func reset() -> void:
 	current = null
+	handoff_pending = false
 
 
 ## Sets human_controlled on exactly the chosen body (null: nobody).

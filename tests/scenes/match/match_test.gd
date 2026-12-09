@@ -813,3 +813,66 @@ func test_no_control_ring_in_a_cpu_only_match() -> void:
 	_match.start()
 	_run(200, _phase_is(Phase.LIVE))
 	assert_array(_visible_rings()).is_empty()
+
+
+## Run plays cannot be thrown (#230); pass plays can.
+func test_forward_passes_are_off_on_run_plays_and_on_for_pass_plays() -> void:
+	await _make(60.0, 1, 0, true)
+	var run_play: Play = null
+	var pass_play: Play = null
+	for p: Play in _match.setup.offense_playbook:
+		if p.category == Play.Category.RUN and run_play == null:
+			run_play = p
+		elif p.category in Play.PASS_CATEGORIES and pass_play == null:
+			pass_play = p
+	assert_object(run_play).is_not_null()
+	assert_object(pass_play).is_not_null()
+	_match.start()
+	assert_bool(_run(5, func() -> bool: return _match.picker.visible)).is_true()
+	_match.picker.select_index(_match.picker.get_shown_plays().find(run_play))
+	assert_bool(_match.ball.forward_passes_disabled).is_true()
+	assert_bool(_run(300, _phase_is(Phase.PRE_SNAP))).is_true()
+	# An audible to a pass play turns passing back on.
+	_match._swap_human_play(pass_play)
+	assert_bool(_match.ball.forward_passes_disabled).is_false()
+	_match._swap_human_play(run_play)
+	assert_bool(_match.ball.forward_passes_disabled).is_true()
+
+
+## A human run play (#230): the QB and the back meet on their own, the human
+## gets the back the moment he holds the ball.
+func test_a_human_run_play_hands_off_by_itself_and_gives_the_stick_to_the_back() -> void:
+	await _make(60.0, 1, 0, true)
+	var run_play: Play = null
+	for p: Play in _match.setup.offense_playbook:
+		if p.category == Play.Category.RUN and p.display_name == "Inside Zone":
+			run_play = p
+	if run_play == null:
+		for p: Play in _match.setup.offense_playbook:
+			if p.category == Play.Category.RUN:
+				run_play = p
+				break
+	assert_object(run_play).is_not_null()
+	_match.start()
+	assert_bool(_run(5, func() -> bool: return _match.picker.visible)).is_true()
+	_match.picker.select_index(_match.picker.get_shown_plays().find(run_play))
+	_press_snap()
+	assert_int(_match.get_phase()).is_equal(Phase.LIVE)
+	var od: AIOffenseDriver = _match.offense_drivers[0]
+	if od.coordinator.carry_role == &"":
+		return # a QB-run play: no handoff to test
+	assert_bool(od.handoff_pending()).is_true()
+	var seen_pending_without_human := false
+	for i in 240:
+		_match.step(STEP)
+		if od.handoff_pending() and _humans(0).is_empty():
+			seen_pending_without_human = true
+		if not od.handoff_pending():
+			break
+	assert_bool(seen_pending_without_human).is_true()
+	assert_bool(od.handoff_pending()).is_false()
+	_match.step(STEP)
+	var humans := _humans(0)
+	assert_int(humans.size()).is_equal(1)
+	assert_object(_match.ball.holder).is_not_null()
+	assert_bool(_match.ball.holder == humans[0] or _match.ball.holder.get_parent() == humans[0]).is_true()
