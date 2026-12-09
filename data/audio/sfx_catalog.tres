@@ -17,6 +17,9 @@
 [ext_resource type="AudioStream" path="res://assets/audio/sfx/audible_chime.wav" id="s12"]
 [ext_resource type="AudioStream" path="res://assets/audio/sfx/play_clock_tick.wav" id="s13"]
 [ext_resource type="AudioStream" path="res://assets/audio/sfx/yeet_cash_in.wav" id="s14"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/crowd_cheer.wav" id="s15"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/crowd_gasp.wav" id="s16"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/crowd_boo.wav" id="s17"]
 
 [sub_resource type="Resource" id="cue0"]
 script = ExtResource("2_cue")
@@ -153,7 +156,34 @@ volume_db = -5.0
 pitch_jitter = 0.0
 loop = false
 
+[sub_resource type="Resource" id="cue15"]
+script = ExtResource("2_cue")
+id = &"crowd_cheer"
+stream = ExtResource("s15")
+bus = &"Crowd"
+volume_db = -8.0
+pitch_jitter = 0.05
+loop = false
+
+[sub_resource type="Resource" id="cue16"]
+script = ExtResource("2_cue")
+id = &"crowd_gasp"
+stream = ExtResource("s16")
+bus = &"Crowd"
+volume_db = -8.0
+pitch_jitter = 0.05
+loop = false
+
+[sub_resource type="Resource" id="cue17"]
+script = ExtResource("2_cue")
+id = &"crowd_boo"
+stream = ExtResource("s17")
+bus = &"Crowd"
+volume_db = -9.0
+pitch_jitter = 0.04
+loop = false
+
 [resource]
 script = ExtResource("1_cat")
-cues = Array[ExtResource("2_cue")]([SubResource("cue0"), SubResource("cue1"), SubResource("cue2"), SubResource("cue3"), SubResource("cue4"), SubResource("cue5"), SubResource("cue6"), SubResource("cue7"), SubResource("cue8"), SubResource("cue9"), SubResource("cue10"), SubResource("cue11"), SubResource("cue12"), SubResource("cue13"), SubResource("cue14")])
+cues = Array[ExtResource("2_cue")]([SubResource("cue0"), SubResource("cue1"), SubResource("cue2"), SubResource("cue3"), SubResource("cue4"), SubResource("cue5"), SubResource("cue6"), SubResource("cue7"), SubResource("cue8"), SubResource("cue9"), SubResource("cue10"), SubResource("cue11"), SubResource("cue12"), SubResource("cue13"), SubResource("cue14"), SubResource("cue15"), SubResource("cue16"), SubResource("cue17")])
 max_voices = 8
