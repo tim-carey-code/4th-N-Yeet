@@ -613,6 +613,14 @@ func _build() -> void:
 		announcer.bind_ball(ball)
 		announcer.bind_tackle(tackle)
 		announcer.bind_sacks(sack_detector)
+		var crowd := MatchCrowd.new()
+		crowd.name = "MatchCrowd"
+		crowd.events = events
+		crowd.human_team = human_team
+		add_child(crowd)
+		crowd.bind_ball(ball)
+		crowd.bind_tackle(tackle)
+		crowd.bind_sacks(sack_detector)
 
 	var kits := setup.uniforms()
 	rosters.clear()
