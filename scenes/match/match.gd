@@ -942,6 +942,7 @@ func _setup_drivers() -> void:
 	od.setup(offense_play, setup.arena, team_ai[offense_team].offense, ball, _off_bodies, offense_team,
 			los_field_yd, dir, 0.0, seed_now)
 	od.defense_tuning = team_ai[defense_team].defense
+	od.tackle = tackle
 	dd.setup(defense_play, setup.arena, team_ai[defense_team].defense, ball, _def_bodies, _off_bodies,
 			offense_play, defense_team, los_field_yd, dir, tackle, 0.0, seed_now + 1, od)
 

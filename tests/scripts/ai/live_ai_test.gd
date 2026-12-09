@@ -233,7 +233,19 @@ func test_a_throw_away_whistles_after_everyone_has_stopped() -> void:
 		assert_vector(_players[role].move_command).is_equal(Vector3.ZERO)
 
 
-func test_after_an_interception_the_offense_stops_its_routes() -> void:
+## Every offense body not on top of the returner runs at him (issue #229).
+func _assert_chasing(returner: PlayerController) -> void:
+	for role: StringName in _players:
+		var body: PlayerController = _players[role]
+		if body.human_controlled:
+			continue
+		var to := returner.global_position - body.global_position
+		to.y = 0.0
+		if to.length() > 1.0:
+			assert_float(to.normalized().dot(body.move_command)).is_greater(0.5)
+
+
+func test_after_an_interception_the_offense_chases_the_returner() -> void:
 	_ball.tuning.catch_base = 0.0
 	_ball.tuning.catch_rating_weight = 0.0
 	_ball.tuning.interception_base = 1.0
@@ -246,8 +258,8 @@ func test_after_an_interception_the_offense_stops_its_routes() -> void:
 		return not _events("intercepted").is_empty())
 	assert_int(_msm.get_phase()).is_equal(MatchStateMachine.Phase.LIVE)
 	_run(30)
-	for role: StringName in _players:
-		assert_vector(_players[role].move_command).is_equal(Vector3.ZERO)
+	# The routes are over: nobody runs them, the old offense pursues (#229).
+	_assert_chasing(defender)
 
 
 func test_only_the_active_driver_takes_the_ball() -> void:
@@ -364,7 +376,7 @@ func test_a_humans_pass_that_lands_incomplete_ends_the_play_and_stops_the_offens
 	assert_bool(_players[&"QB"].human_controlled).is_true()
 
 
-func test_a_humans_pass_picked_off_by_a_defender_stops_the_offense() -> void:
+func test_a_humans_pass_picked_off_by_a_defender_sends_the_offense_after_him() -> void:
 	_ball.tuning.catch_base = 0.0
 	_ball.tuning.catch_rating_weight = 0.0
 	_ball.tuning.interception_base = 1.0
@@ -378,8 +390,7 @@ func test_a_humans_pass_picked_off_by_a_defender_stops_the_offense() -> void:
 	assert_object(_events("intercepted")[0][1]).is_same(CarrierDecision._catcher_of(defender))
 	assert_int(_driver.coordinator.status).is_equal(OffenseCoordinator.PlayStatus.INTERCEPTED)
 	_driver.step(STEP)
-	for role: StringName in _players:
-		assert_vector(_players[role].move_command).is_equal(Vector3.ZERO)
+	_assert_chasing(defender)
 
 
 # --- Laterals: scripts/ai decides, Ball executes ---

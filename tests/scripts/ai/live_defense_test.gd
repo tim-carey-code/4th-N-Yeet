@@ -313,11 +313,13 @@ func test_after_a_takeaway_the_ai_carrier_heads_for_the_other_goal() -> void:
 	var picker := _defense.values()[0] as PlayerController
 	_ball.give_to(picker)
 	_defense_driver.step(STEP)
-	# The defense attacks -Z (the offense attacked +Z); the rest stop.
+	# The defense attacks -Z (the offense attacked +Z); the rest block (#229).
 	assert_vector(picker.move_command).is_equal_approx(Vector3(0, 0, -1), Vector3(0.001, 0.001, 0.001))
+	var moving := 0
 	for body: PlayerController in _defense.values():
-		if body != picker:
-			assert_vector(body.move_command).is_equal(Vector3.ZERO)
+		if body != picker and body.move_command != Vector3.ZERO:
+			moving += 1
+	assert_int(moving).is_greater(0)
 
 
 func test_view_from_the_headless_offense_matches_its_brains() -> void:
@@ -335,3 +337,96 @@ func test_view_from_the_headless_offense_matches_its_brains() -> void:
 	from_play.set_roles_from_play(load(SLANT_FLAT))
 	assert_array(from_play.eligible_roles).contains_exactly(view.eligible_roles)
 	assert_str(from_play.qb_role).is_equal(String(view.qb_role))
+
+
+# --- Fumbles and turnovers keep the field alive (issue #229) ---
+
+## Step both drivers once, as the match scene's physics frame does.
+func _step_drivers() -> void:
+	_offense_driver.step(STEP)
+	_defense_driver.step(STEP)
+
+
+## Direction from a body to a world point, flat.
+func _toward(body: PlayerController, point: Vector3) -> Vector3:
+	var d := point - body.global_position
+	d.y = 0.0
+	return d.normalized()
+
+
+## A body not already on top of the carrier is running (a body on top of him has arrived).
+func _assert_closing_in(body: PlayerController, carrier: PlayerController) -> void:
+	if body.global_position.distance_to(carrier.global_position) > 1.0:
+		assert_vector(body.move_command).is_not_equal(Vector3.ZERO)
+
+
+func test_a_fumble_sends_both_teams_after_the_ball() -> void:
+	_line_up(INSIDE_ZONE, COVER_3)
+	_snap()
+	_run(20)
+	var spot := LiveBallPort.yd_to_world(Vector2(3.0, LOS + 6.0), _arena)
+	_ball.fumble(Vector3.ZERO)
+	assert_int(_ball.state).is_equal(Ball.State.LOOSE)
+	_ball.global_position = spot
+	_step_drivers()
+	for body: PlayerController in _offense.values() + _defense.values():
+		assert_float(_toward(body, spot).dot(body.move_command)).is_greater(0.99)
+
+
+func test_after_an_interception_the_old_offense_pursues_the_returner() -> void:
+	_line_up(SLANT_FLAT, COVER_3)
+	_snap()
+	_run(20)
+	var picker := _defense.values()[0] as PlayerController
+	_ball.give_to(picker)
+	_step_drivers()
+	for body: PlayerController in _offense.values():
+		_assert_closing_in(body, picker)
+	# Someone behind the returner chases him, not the other way round.
+	var chaser := _offense.values()[0] as PlayerController
+	assert_float(_toward(chaser, picker.global_position).dot(chaser.move_command)).is_greater(0.0)
+
+
+func test_after_a_fumble_recovery_the_old_offense_keeps_chasing_and_the_new_offense_blocks() -> void:
+	_line_up(INSIDE_ZONE, COVER_3)
+	_snap()
+	_run(20)
+	_ball.fumble(Vector3.ZERO)
+	var picker := _defense.values()[0] as PlayerController
+	_ball.give_to(picker)
+	_step_drivers()
+	assert_vector(picker.move_command).is_equal_approx(Vector3(0, 0, -1), Vector3(0.001, 0.001, 0.001))
+	for body: PlayerController in _offense.values():
+		_assert_closing_in(body, picker)
+	var blockers := 0
+	for body: PlayerController in _defense.values():
+		if body != picker and body.move_command != Vector3.ZERO:
+			blockers += 1
+	assert_int(blockers).is_greater(0)
+
+
+func test_a_human_body_is_left_alone_in_a_scramble() -> void:
+	_line_up(INSIDE_ZONE, COVER_3)
+	_snap()
+	_run(20)
+	var human := _defense.values()[1] as PlayerController
+	human.human_controlled = true
+	human.move_command = Vector3.ZERO
+	_ball.fumble(Vector3.ZERO)
+	_step_drivers()
+	assert_vector(human.move_command).is_equal(Vector3.ZERO)
+
+
+func test_the_old_offense_tackles_the_returner_when_close() -> void:
+	_line_up(SLANT_FLAT, COVER_3)
+	_snap()
+	_run(20)
+	var picker := _defense.values()[0] as PlayerController
+	_ball.give_to(picker)
+	var chaser := _offense.values()[0] as PlayerController
+	chaser.global_position = picker.global_position + Vector3(0.0, 0.0, -0.5)
+	_offense_driver.tackle = _tackle
+	_offense_driver.defense_tuning = load("res://data/difficulty/defense_ai_default.tres")
+	_step_drivers()
+	assert_int(_downs.size()).is_equal(1)
+	assert_object(_downs[0][0]).is_same(picker)

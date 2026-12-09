@@ -17,8 +17,9 @@
 #   difficulty level's move usage (#179).
 #   Exactly one driver decides: the active one, or, while the human's team has
 #   the ball (no driver is active), the AI team's deactivated driver.
-#   After an interception, a turnover or a throw-away the offense stops running
-#   its play (the defense side of a takeaway return is a follow-up).
+#   After a throw-away the offense stops running its play. While the ball is
+#   loose or the other team holds it (fumble, lateral pickup, interception) the
+#   play's script is over and TurnoverScramble runs the bodies instead (#229).
 # - Anything else (WHISTLE, quarter ends): the play is over and everyone stops.
 # Touchdowns and downs are the rules' job (#22); tackles are Tackle's (#21).
 class_name AIOffenseDriver
@@ -53,7 +54,12 @@ var carrier_decision := CarrierDecision.new()
 var carrier_move_ai := CarrierMoveAI.new()
 ## Tackle ranges for Smart carriers (the defense they face). Null: they expect a wrap.
 var defense_tuning: DefenseAITuning = null
+## The live tackle resolver, for tackles after this team loses the ball (#229).
+var tackle: Tackle = null
 
+var _scramble := TurnoverScramble.new()
+## True from the snap until the play is whistled.
+var _live := false
 var _connected_bus: EventsBus = null
 
 
@@ -84,6 +90,7 @@ func setup(p_play: Play, p_arena: ArenaData, p_tuning: OffenseAITuning, p_ball: 
 ## first possession), so its defenders still decide laterals after a takeaway.
 func deactivate(p_ball: Ball = null, p_team: int = -1) -> void:
 	active = false
+	_live = false
 	if p_ball != null:
 		ball = p_ball
 	if p_team >= 0:
@@ -174,6 +181,11 @@ func step(delta: float) -> void:
 	# A throw-away's whistle, after every brain has moved.
 	if port != null:
 		port.flush_whistle()
+	if _live and TurnoverScramble.is_active(ball) and is_inside_tree():
+		# The coordinator above still tracked what the ball did (its status);
+		# the bodies now follow the scramble instead of the play's script.
+		_run_scramble(delta)
+		return
 	if coordinator == null or coordinator.status in OffenseCoordinator.TERMINAL:
 		_stop_bodies()
 	else:
@@ -185,6 +197,20 @@ func step(delta: float) -> void:
 			var amount := brain.velocity_yd.length() / brain.speed_yd_s if brain.speed_yd_s > 0.0 else 0.0
 			var dir := brain.velocity_yd.normalized() * minf(amount, 1.0)
 			body.move_command = LiveBallPort.yd_dir_to_world(dir)
+	carrier_decision.step(delta, ball)
+	_step_carrier_moves(delta)
+
+
+## A fumble or a takeaway (#229): the play's script is over, so the bodies chase
+## the ball, pursue the new carrier or block for him. The decision rules for the
+## carrier (laterals, moves) still apply.
+func _run_scramble(delta: float) -> void:
+	var mine: Array[PlayerController] = []
+	for role: StringName in players:
+		if is_instance_valid(players[role]):
+			mine.append(players[role])
+	_scramble.step(delta, ball, mine, team, TurnoverScramble.bodies_in_tree(get_tree(), team, true),
+			defense_tuning, tackle)
 	carrier_decision.step(delta, ball)
 	_step_carrier_moves(delta)
 
@@ -223,9 +249,11 @@ func _on_phase_changed(phase: int, _previous: int, _is_try: bool) -> void:
 		MatchStateMachine.Phase.PRE_SNAP:
 			prepare()
 		MatchStateMachine.Phase.LIVE:
+			_live = true
 			if coordinator != null:
 				coordinator.snap()
 		_:
+			_live = false
 			if coordinator != null:
 				coordinator.end_play()
 			_stop_bodies()
