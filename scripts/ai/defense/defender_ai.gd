@@ -52,9 +52,20 @@ func step_defender(delta: float, ctx: DefenseContext, tuning: DefenseAITuning) -
 ## Where a pursuer aims: the carrier's intercept point, from what the defender
 ## saw reaction_delay_s ago.
 func pursuit_target(ctx: DefenseContext, tuning: DefenseAITuning) -> Vector2:
-	var seen := ctx.delayed(ctx.carrier_role, tuning.reaction_delay_s)
-	return Pursuit.intercept_point(position_yd, speed_yd_s, seen[0], seen[1],
-		tuning.pursuit_angle_quality, tuning.pursuit_lookahead_max_s)
+	return lead_target(ctx.carrier_role, ctx, tuning)
+
+
+## Where to run to cut off an offensive player (#228). The defender sees him as
+## he was reaction_delay_s ago, so that sighting is moved forward along his
+## velocity to where he is by now. Aiming from the old spot made defenders
+## chase his tail. From there the intercept point leads him by
+## pursuit_angle_quality, and the aim stays inside the walls.
+func lead_target(target_role: StringName, ctx: DefenseContext, tuning: DefenseAITuning) -> Vector2:
+	var seen := ctx.delayed(target_role, tuning.reaction_delay_s)
+	var seen_vel: Vector2 = seen[1]
+	var now_yd := ctx.clamp_to_field(seen[0] + seen_vel * tuning.reaction_delay_s)
+	return ctx.clamp_to_field(Pursuit.intercept_point(position_yd, speed_yd_s, now_yd, seen_vel,
+		tuning.pursuit_angle_quality, tuning.pursuit_lookahead_max_s))
 
 
 func _goes_for_ball(ctx: DefenseContext, tuning: DefenseAITuning) -> bool:
