@@ -38,9 +38,36 @@ extends Resource
 @export var neutral_light: UniformColors
 
 
-## Kits for [home, visitor], per the matchup rule.
+## Kit the player picked for each side (issue #296). Null: the matchup rule picks.
+@export var home_kit: UniformColors
+@export var visitor_kit: UniformColors
+## Two kits whose main colours are closer than this (RGB distance, 0 to 1.73)
+## clash. Guess for the game designer.
+@export var kit_clash_distance: float = 0.25
+
+
+## Kits for [home, visitor], per the matchup rule. A picked kit is kept unless it
+## clashes with the other side: then the visitor, and failing that the home
+## side, goes back to the matchup rule's kit.
 func uniforms() -> Array[UniformColors]:
-	return UniformMatchup.resolve(home_team, visitor_team, all_teams, neutral_light)
+	var auto := UniformMatchup.resolve(home_team, visitor_team, all_teams, neutral_light)
+	var home: UniformColors = home_kit if home_kit != null else auto[0]
+	var visitor: UniformColors = visitor_kit if visitor_kit != null else auto[1]
+	if kits_clash(home, visitor, kit_clash_distance):
+		visitor = auto[1]
+		if kits_clash(home, visitor, kit_clash_distance):
+			home = auto[0]
+	return [home, visitor] as Array[UniformColors]
+
+
+## True when two kits are the same set or have near-identical main colours.
+static func kits_clash(a: UniformColors, b: UniformColors, distance: float) -> bool:
+	if a == null or b == null:
+		return false
+	if a == b:
+		return true
+	var d := Vector3(a.primary.r - b.primary.r, a.primary.g - b.primary.g, a.primary.b - b.primary.b)
+	return d.length() < distance
 
 @export_group("Human control (guess, GDD silent)")
 ## A defender stays under the human's control until another teammate is this
