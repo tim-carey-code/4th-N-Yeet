@@ -75,7 +75,8 @@ func _resolve_arrival(defender_positions: Array[Vector2]) -> void:
 			defender = i
 	var result := CatchResolver.roll(
 		coord.brains[receiver_role].catching if receiver_role != &"" else -1.0,
-		coord.tuning.default_defender_catching if defender >= 0 else -1.0, coord.ball_tuning, coord.rng)
+		coord.tuning.default_defender_catching if defender >= 0 else -1.0, coord.ball_tuning, coord.rng,
+		best_r / radius_yd if receiver_role != &"" else 0.0, best_d / radius_yd if defender >= 0 else 0.0)
 	match result:
 		CatchResolver.Result.CATCH:
 			carrier_role = receiver_role

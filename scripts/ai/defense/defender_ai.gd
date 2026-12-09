@@ -69,7 +69,20 @@ func lead_target(target_role: StringName, ctx: DefenseContext, tuning: DefenseAI
 
 
 func _goes_for_ball(ctx: DefenseContext, tuning: DefenseAITuning) -> bool:
-	return position_yd.distance_to(ctx.ball_landing_yd) <= tuning.ball_attack_radius_yd
+	return _near_landing(ctx, tuning.ball_attack_radius_yd)
+
+
+## True if the pass will land within radius_yd of this defender.
+func _near_landing(ctx: DefenseContext, radius_yd: float) -> bool:
+	return position_yd.distance_to(ctx.ball_landing_yd) <= radius_yd
+
+
+## The longer break (#264): a coverage defender far from the landing spot only
+## breaks once he has read the throw (reaction_delay_s), within the coverage
+## break radius. Near the ball he still breaks at once (ball_attack_radius_yd).
+func _breaks_on_far_ball(ctx: DefenseContext, tuning: DefenseAITuning) -> bool:
+	return ctx.ball_read(tuning.reaction_delay_s) \
+		and _near_landing(ctx, tuning.coverage_ball_break_radius_yd)
 
 
 ## The assignment itself; subclasses override.
