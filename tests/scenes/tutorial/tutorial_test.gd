@@ -104,6 +104,16 @@ func test_start_opens_drill_1_waiting_for_the_snap() -> void:
 	assert_bool(_tutorial.ball.can_throw()).is_false()
 
 
+func test_tutorial_players_wear_distinct_numbers_within_each_team() -> void:
+	_tutorial.start()
+	var numbers: Array[int] = []
+	for body: PlayerController in _tutorial._bodies():
+		var jersey := body.find_child("Gear_Jersey", true, false) as MeshInstance3D
+		var material := jersey.material_override as ShaderMaterial
+		numbers.append(material.get_shader_parameter("jersey_number"))
+	assert_array(numbers).contains_exactly_in_any_order([1, 2, 3, 4])
+
+
 # --- Full progression through all four drills ---
 
 

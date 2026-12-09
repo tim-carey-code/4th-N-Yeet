@@ -105,6 +105,28 @@ func test_lob_and_bullet_are_caught() -> void:
 		_log.clear()
 
 
+func test_a_hundred_yard_aim_lands_at_the_holders_throw_power_limit() -> void:
+	var qb := _node(preload("res://scenes/match/player_capsule.tscn").instantiate(),
+			Vector3(0, 0, -5)) as PlayerController
+	qb.set_physics_process(false)
+	var data := PlayerData.new()
+	qb.set_player_data(data)
+	_qb = qb
+	var wr := _catcher(OFFENSE, qb.position + Vector3.BACK * 100.0 * ArenaData.YARDS_TO_METERS)
+	_ball.receivers_by_slot = [wr]
+	var expected_ranges: Array[float] = []
+	for rating: int in [95, 55]:
+		data.throw_power = rating
+		_snap()
+		assert_bool(_ball.throw_to_slot(0, true)).is_true()
+		var landing := _ball.position_in(_ball.flight_time_left())
+		var range_m := landing.z - qb.position.z
+		assert_float(range_m).is_equal_approx(_ball.pass_tuning.max_range_m(rating), 0.02)
+		expected_ranges.append(range_m)
+	assert_float(expected_ranges[0]).is_between(48.0, 52.0)
+	assert_float(expected_ranges[0] - expected_ranges[1]).is_greater(12.0)
+
+
 func test_lob_flies_higher_than_bullet() -> void:
 	var wr := _catcher(OFFENSE, Vector3(0, 0, 20))
 	_ball.receivers_by_slot = [wr]
@@ -171,9 +193,28 @@ func test_no_pass_from_past_the_line() -> void:
 	assert_bool(_ball.can_throw()).is_false()
 	assert_bool(_ball.throw_to_slot(0, true)).is_false()
 	assert_int(_ball.state).is_equal(Ball.State.HELD)
-	# Exactly on the line still counts as behind it.
-	_qb.global_position = Vector3(0, 0, 0)
-	assert_bool(_ball.throw_to_slot(0, true)).is_true()
+
+
+func test_crossing_the_line_disables_passing_until_the_next_play() -> void:
+	var wr := _catcher(OFFENSE, Vector3(4, 0, 15))
+	_ball.receivers_by_slot = [wr]
+	for direction: int in [1, -1]:
+		_ball.attack_dir = direction
+		_ball.line_of_scrimmage_z = 2.0
+		wr.position.z = 2.0 + direction * 12.0
+		_qb.position.z = 2.0
+		_snap()
+		# Exactly on the line is legal before crossing.
+		assert_bool(_ball.can_throw()).is_true()
+		_qb.position.z += 0.5 * direction
+		_ball.advance(STEP)
+		_qb.position.z -= 2.0 * direction
+		assert_bool(_ball.can_throw()).is_false()
+		assert_bool(_ball.accepts_pass_input()).is_false()
+		assert_bool(_ball.throw_to_slot(0, true)).is_false()
+		assert_bool(_ball.throw_away()).is_false()
+		_snap()
+		assert_bool(_ball.throw_to_slot(0, true)).is_true()
 
 
 func test_no_forward_pass_when_passes_are_disabled_for_a_run_try() -> void:

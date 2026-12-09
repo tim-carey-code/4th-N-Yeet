@@ -8,6 +8,10 @@ top_speed_mps_min = 6.5
 top_speed_mps_max = 9.0
 time_to_top_speed_s_slowest = 1.8
 time_to_top_speed_s_fastest = 0.8
+cut_turn_rate_deg_s_min = 540.0
+cut_turn_rate_deg_s_max = 1080.0
+cut_speed_retention_min = 0.65
+cut_speed_retention_max = 0.92
 ; GUESS: average weight and the heavy-player acceleration penalty (GDD 08 only
 ; says heavy players accelerate slower).
 average_weight_lb = 220.0

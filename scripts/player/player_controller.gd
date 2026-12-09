@@ -40,12 +40,11 @@
 # can still throw; neither does a standing jump. An AI player sets
 # stiff_arm_command.
 #
-# Wall catch (issue #32, docs/gdd/05): with a pass of its own team in the air
-# (incoming_ball) and a wall-move wall within wall_catch_range_m, the player
+# Wall catch (issue #32, docs/gdd/05): with a pass in the air (incoming_ball)
+# and a runnable wall within wall_catch_range_m, the player
 # plants and leaps, and its BallCatcher child reaches wall_catch_reach_bonus_m
-# higher until it lands. A human triggers it with Jump (Jump does this instead
-# of a wall run while such a pass is in the air); an AI player auto-plants when
-# WallMoves.should_wall_catch() says the ball will pass over its head, or when
+# higher until it lands. A human triggers it with Jump on an own-team pass.
+# A CPU receiver or defender auto-plants when a pass comes within reach, or when
 # a script sets wall_catch_command. In a live match IncomingPassWiring
 # (scripts/ai, #83) sets incoming_ball when a pass is thrown and clears it.
 #
@@ -169,6 +168,8 @@ var carrier_moves_need_ball := true
 var events: EventsBus = null
 
 var movement: PlayerMovement
+## Display number for bodies that have no roster data (Exhibition and drills).
+var jersey_slot_number := -1
 ## The tuning before this body's ratings were applied (set_player_data()).
 var _base_tuning: MovementTuning = null
 var wall_moves: WallMoves
@@ -198,6 +199,7 @@ var _chest_height := 0.0
 ## starting from the movement tuning the body was built with.
 func set_player_data(data: PlayerData) -> void:
 	player_data = data
+	Gear.set_jersey_number(self, jersey_number())
 	if not is_node_ready():
 		return
 	var base := _base_tuning if _base_tuning != null else tuning
@@ -206,6 +208,10 @@ func set_player_data(data: PlayerData) -> void:
 		movement.tuning = tuning
 	if data != null and rating_mapping != null:
 		rating_mapping.apply_to_catcher(get_catcher(), data)
+
+
+func jersey_number() -> int:
+	return player_data.jersey if player_data != null else jersey_slot_number
 
 
 func _ready() -> void:
@@ -370,7 +376,7 @@ func read_swat_input() -> bool:
 	return InputMap.has_action(action) and Input.is_action_pressed(action)
 
 
-## Swat or pick (issue #120): a defender leaps toward where an enemy pass comes
+## Swat or pick: a defender leaps toward where an opponent's pass or pitch comes
 ## down. Needs `ball` in the air, thrown by the other team, to land within
 ## swat_range_m. The hands reach swat_reach_bonus_m higher while airborne; the
 ## catch resolver then decides tip, interception or nothing. Returns true if
@@ -379,7 +385,7 @@ func try_swat() -> bool:
 	var c := get_catcher()
 	if c == null or defense_tuning == null or ball == null or not is_instance_valid(ball) \
 			or not is_on_floor() or wall_moves.state != WallMoves.State.NONE \
-			or ball.state != Ball.State.IN_FLIGHT or ball.team == c.team:
+			or not ball.is_in_flight() or ball.holding_team() == c.team:
 		return false
 	var at := ball.position_in(ball.flight_time_left())
 	var to_ball := Vector3(at.x - global_position.x, 0.0, at.z - global_position.z)
@@ -456,15 +462,16 @@ func pass_incoming() -> bool:
 			and incoming_ball.state == Ball.State.IN_FLIGHT and incoming_ball.team == c.team
 
 
-## AI: will the pass in the air go over this player's head, within wall catch
-## reach, during a leap that starts now? Does not look for the wall.
+## Can this CPU receiver or defender reach the pass during a leap?
+## try_wall_catch() checks whether the player has a runnable wall nearby.
 func ai_wants_wall_catch() -> bool:
-	if wall_moves.state != WallMoves.State.NONE or not pass_incoming() or not is_on_floor() \
+	if wall_moves.state != WallMoves.State.NONE or not is_on_floor() \
+			or not is_instance_valid(incoming_ball) or incoming_ball.state != Ball.State.IN_FLIGHT \
 			or incoming_ball.tuning == null:
 		return false
 	var c := get_catcher()
-	return wall_moves.should_wall_catch(c.global_position, c.reach_m,
-			incoming_ball.tuning.catch_radius_m, incoming_ball.position_in,
+	return c != null and wall_moves.should_wall_catch(c.global_position, c.reach_m,
+			incoming_ball.tuning, incoming_ball.position_in,
 			incoming_ball.flight_time_left())
 
 

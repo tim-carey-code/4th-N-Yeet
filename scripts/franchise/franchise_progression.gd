@@ -4,9 +4,10 @@
 # XP per game: win / loss (or tie), each touchdown, style points, completed game
 # challenges (up to the number offered), and on top of a win a playoff-win bonus
 # and a championship bonus. Every level costs more XP than the last (200, 250,
-# 300...) and gives attribute points. A point buys +1 on any rating of any player
-# up to cheap_rating_max; above that a +1 costs expensive_cost points. No rating
-# goes past the player's potential or rating_cap. Unspent points carry over.
+# 300...) and gives attribute points. Game outcomes also award attribute points.
+# A point buys +1 on any player's rating up to cheap_rating_max; above that a
+# +1 costs expensive_cost points. No rating goes past the player's potential or
+# rating_cap. Unspent points carry over.
 #
 # Scout points (issue #194, docs/gdd/09) are a second currency earned from wins
 # and challenges; they narrow prospect rating ranges in the drafts. A respec
@@ -51,6 +52,15 @@ static func game_xp(outcome: int, kind: String, stats: Dictionary, tuning: Franc
 		if kind == FranchiseSchedule.CHAMPIONSHIP:
 			xp += tuning.xp_championship
 	return xp
+
+
+## Attribute points for one game. Outcome: 1 win, 0 tie, -1 loss.
+static func game_attribute_points(outcome: int, tuning: FranchiseTuning) -> int:
+	if outcome > 0:
+		return tuning.points_per_win
+	if outcome < 0:
+		return tuning.points_per_loss
+	return tuning.points_per_tie
 
 
 ## Adds XP, levelling up as often as it covers. Returns the levels gained.

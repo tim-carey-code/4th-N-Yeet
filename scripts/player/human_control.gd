@@ -2,12 +2,15 @@
 # The match calls choose() and apply() every physics frame of a live play; the answer is the
 # one body with human_controlled set, every other body of the team is the AI's.
 # - The carrier, whenever the human's team holds the ball (the QB at the snap).
-# - The human team's own pass in the air: control stays on the QB who threw,
-#   so every receiver keeps running his AI route to the landing spot (issue
-#   #193). switch_defender takes the teammate nearest the landing spot by hand.
+#   Except on a run play before the handoff (handoff_pending, #230): the QB
+#   and the back meet and trade the ball on their own, nobody has the stick,
+#   and the human gets the back the moment he holds the ball.
+# - The human team's pass or pitch in the air: the thrower keeps control until
+#   switch_defender takes an eligible receiver near the landing spot (#290).
 # - The other team's pass in the air: the defender nearest where it comes down,
 #   the best man to pick it off.
-# - A loose ball or a lateral in the air: the teammate nearest the ball.
+# - A manual switch on defense during either flight uses the landing spot.
+# - A loose ball or an opponent's pitch on auto: the teammate nearest the ball.
 # - Otherwise (the other team has the ball): the teammate nearest the ball,
 #   and he is kept until someone else is closer by switch_margin_m, so control
 #   does not flicker between two defenders. The switch_defender action jumps
@@ -24,6 +27,9 @@ var switch_margin_m := 0.0
 ## Option gameplay/auto_switch: on defense, control follows the ball by itself.
 ## Off: it moves only when the human presses switch_defender.
 var auto_switch := true
+## A run play whose handoff has not happened yet: the AI walks the QB and the
+## back to their mesh point, so the human has no one to play until the handoff.
+var handoff_pending := false
 ## The body the human plays now, or null.
 var current: PlayerController = null
 
@@ -48,26 +54,49 @@ func choose(ball: Ball, roster: Array, manual_switch := false) -> PlayerControll
 	_ball = ball
 	var holder := _holder_in(ball, bodies)
 	if holder != null:
+		if handoff_pending:
+			current = null
+			return null
 		current = holder
 		return current
-	var at := ball.global_position
-	if ball.state == Ball.State.IN_FLIGHT:
-		at = ball.position_in(ball.flight_time_left())
-	var nearest := _nearest(bodies, at, null)
-	if ball.state == Ball.State.IN_FLIGHT and ball.team == team and current != null and bodies.has(current):
-		if manual_switch:
-			current = nearest
+	if ball.is_in_flight() and (manual_switch or ball.holding_team() == team):
+		if manual_switch or not bodies.has(current):
+			current = _flight_choice(ball, bodies)
 		return current
 	if not auto_switch and not manual_switch and _on_defense(ball) \
 			and current != null and bodies.has(current):
 		return current
+	var at := ball.position_in(ball.flight_time_left()) if ball.state == Ball.State.IN_FLIGHT \
+			else ball.global_position
+	var nearest := _nearest(bodies, at, null)
 	if manual_switch:
-		current = _nearest(bodies, ball.global_position, current)
+		current = _nearest(bodies, at, current)
 	elif current == null or not bodies.has(current) or ball.state in [Ball.State.IN_FLIGHT, Ball.State.LATERAL, Ball.State.LOOSE]:
 		current = nearest
 	elif _flat_distance(nearest, at) + switch_margin_m < _flat_distance(current, at):
 		current = nearest
 	return current
+
+
+func _flight_choice(ball: Ball, bodies: Array[PlayerController]) -> PlayerController:
+	var landing := ball.position_in(ball.flight_time_left())
+	if ball.holding_team() != team:
+		return _nearest(bodies, landing, null)
+	var target := ball.flight_target()
+	var eligible: Array[PlayerController] = []
+	var preferred: PlayerController = null
+	for body in bodies:
+		var catcher := body.get_catcher()
+		if catcher == null:
+			continue
+		if catcher == target:
+			preferred = body
+		if (ball.state == Ball.State.LATERAL and catcher == target) \
+				or (ball.state == Ball.State.IN_FLIGHT and ball.receivers_by_slot.has(catcher)):
+			eligible.append(body)
+	if not eligible.is_empty():
+		return _nearest(eligible, landing, null, preferred)
+	return current if bodies.has(current) else null
 
 
 ## Pre-snap: the next defender in the roster after the current one (the first
@@ -95,6 +124,7 @@ func _on_defense(ball: Ball) -> bool:
 ## Forgets the last body (a new play starts fresh).
 func reset() -> void:
 	current = null
+	handoff_pending = false
 
 
 ## Sets human_controlled on exactly the chosen body (null: nobody).
@@ -116,14 +146,15 @@ func _holder_in(ball: Ball, bodies: Array[PlayerController]) -> PlayerController
 	return null
 
 
-func _nearest(bodies: Array[PlayerController], at: Vector3, excluding: PlayerController) -> PlayerController:
+func _nearest(bodies: Array[PlayerController], at: Vector3, excluding: PlayerController,
+		preferred: PlayerController = null) -> PlayerController:
 	var best: PlayerController = null
 	var best_d := INF
 	for b in bodies:
 		if b == excluding:
 			continue
 		var d := _flat_distance(b, at)
-		if d < best_d:
+		if d < best_d or (b == preferred and is_equal_approx(d, best_d)):
 			best = b
 			best_d = d
 	return best if best != null else excluding

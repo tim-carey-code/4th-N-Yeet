@@ -32,6 +32,16 @@ const CATEGORY_KEYS := {
 	Play.Category.SPECIAL: &"HUD_CAT_SPECIAL",
 }
 
+## Category filter tabs (issue #299). ALL shows the whole playbook; the rest narrow it.
+enum Filter { ALL, RUN, PASS, WALL }
+
+const FILTER_KEYS := {
+	Filter.ALL: &"HUD_TAB_ALL",
+	Filter.RUN: &"HUD_TAB_RUN",
+	Filter.PASS: &"HUD_TAB_PASS",
+	Filter.WALL: &"HUD_TAB_WALL",
+}
+
 @export var tuning: PlayPickerTuning = DEFAULT_TUNING
 @export var coach_tuning: CoachAITuning = DEFAULT_COACH_TUNING
 
@@ -41,6 +51,12 @@ var playbook: Array[Play] = []
 ## What the buttons show: the playbook, or on a try only the plays the chosen try
 ## can use (run try: no pass plays; pass try: pass plays only).
 var _shown: Array[Play] = []
+## Plays the try allows, before the tab filter (what Coach Pick falls back on).
+var _eligible: Array[Play] = []
+## The active category tab. Reset to ALL each time the picker opens.
+var filter: Filter = Filter.ALL
+var _tab_row: HBoxContainer
+var _tab_buttons: Array[Button] = []
 ## Not refreshed on PLAY_CALL: the match scene must set this, or call open() with a
 ## fresh CoachSituation, before each play call.
 var situation: CoachSituation = CoachSituation.new()
@@ -112,6 +128,11 @@ func _unhandled_input(event: InputEvent) -> void:
 	if InputMap.has_action(&"flip_play") and event.is_action_pressed(&"flip_play"):
 		toggle_flip()
 		get_viewport().set_input_as_handled()
+	elif _tab_row != null and _tab_row.visible and event is InputEventJoypadButton \
+			and event.pressed and event.button_index == JOY_BUTTON_LEFT_SHOULDER:
+		# Left bumper steps through the tabs (right bumper is already Flip).
+		set_filter(((int(filter) + 1) % Filter.size()) as Filter)
+		get_viewport().set_input_as_handled()
 
 
 ## Configures the event bus, playbook, and optional initial situation.
@@ -134,6 +155,7 @@ func open(p_playbook: Array[Play], p_situation: CoachSituation = null, p_is_try:
 		situation = p_situation
 	is_try = p_is_try
 	is_flipped = false
+	filter = Filter.ALL
 	if is_try:
 		try_choice = CoachAI.TryChoice.RUN
 	if _panel != null:
@@ -181,7 +203,7 @@ func select_coach_pick() -> Play:
 		if _panel != null:
 			_rebuild_grid()
 			_refresh_texts()
-	var picked := CoachAI.coach_pick(_shown, sit, rng, coach_tuning)
+	var picked := CoachAI.coach_pick(_shown if not _shown.is_empty() else _eligible, sit, rng, coach_tuning)
 	if picked == null:
 		# Leave the picker as the human had it, not on a try the coach switched.
 		if is_try and try_choice != previous_try:
@@ -195,6 +217,7 @@ func select_coach_pick() -> Play:
 
 ## Toggles play mirroring (GDD 06).
 func toggle_flip() -> void:
+	UiSfx.play(&"audible_chime")
 	is_flipped = not is_flipped
 	if _panel != null:
 		_refresh_texts()
@@ -233,6 +256,36 @@ func set_try_choice(choice: CoachAI.TryChoice) -> void:
 		_rebuild_grid()
 		_refresh_texts()
 		apply_sizes(get_viewport_rect().size.y)
+
+
+## Switches the category tab and rebuilds the play list. Focus returns to the first play.
+func set_filter(new_filter: Filter) -> void:
+	if new_filter == filter:
+		return
+	filter = new_filter
+	if _panel != null:
+		_rebuild_grid()
+		_refresh_texts()
+		apply_sizes(get_viewport_rect().size.y)
+		if not _play_buttons.is_empty():
+			_focus_play(0)
+
+
+## True when the play belongs under this tab. Run is the RUN category, Pass is
+## SHORT / DEEP (Play.PASS_CATEGORIES), Wall is Play.wall_play.
+static func play_matches_filter(play: Play, f: Filter) -> bool:
+	match f:
+		Filter.RUN:
+			return play.category == Play.Category.RUN
+		Filter.PASS:
+			return play.category in Play.PASS_CATEGORIES
+		Filter.WALL:
+			return play.wall_play
+	return true
+
+
+func get_tab_buttons() -> Array[Button]:
+	return _tab_buttons.duplicate()
 
 
 ## The plays on offer now, in button order.
@@ -278,6 +331,9 @@ func apply_sizes(screen_height: float) -> void:
 	for action_btn: Button in [_coach_btn, _flip_btn, _try_run_btn, _try_pass_btn]:
 		action_btn.add_theme_font_size_override(&"font_size", btn_px)
 		action_btn.custom_minimum_size = Vector2(card_min.x * tuning.action_button_scale.x, card_min.y * tuning.action_button_scale.y)
+	for tab: Button in _tab_buttons:
+		tab.add_theme_font_size_override(&"font_size", btn_px)
+		tab.custom_minimum_size = Vector2(card_min.x * tuning.tab_button_scale.x, card_min.y * tuning.tab_button_scale.y)
 	_grid.columns = maxi(1, tuning.columns)
 	_grid.add_theme_constant_override(&"h_separation", roundi(tuning.grid_gap_px.x * k))
 	_grid.add_theme_constant_override(&"v_separation", roundi(tuning.grid_gap_px.y * k))
@@ -340,17 +396,31 @@ func _build() -> void:
 	_title.add_theme_color_override(&"font_color", tuning.text_color)
 	vbox.add_child(_title)
 
+	_tab_row = HBoxContainer.new()
+	_tab_row.name = &"TabRow"
+	_tab_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	vbox.add_child(_tab_row)
+	for f: int in Filter.size():
+		var tab := _make_button(StringName("Tab%d" % f), tuning.button_color)
+		UiSfx.bind(tab)
+		tab.toggle_mode = true
+		tab.pressed.connect(func() -> void: set_filter(f as Filter))
+		_tab_row.add_child(tab)
+		_tab_buttons.append(tab)
+
 	_try_row = HBoxContainer.new()
 	_try_row.name = &"TryRow"
 	_try_row.alignment = BoxContainer.ALIGNMENT_CENTER
 	vbox.add_child(_try_row)
 
 	_try_run_btn = _make_button(&"TryRun", tuning.button_color)
+	UiSfx.bind(_try_run_btn)
 	_try_run_btn.toggle_mode = true
 	_try_run_btn.pressed.connect(func() -> void: set_try_choice(CoachAI.TryChoice.RUN))
 	_try_row.add_child(_try_run_btn)
 
 	_try_pass_btn = _make_button(&"TryPass", tuning.button_color)
+	UiSfx.bind(_try_pass_btn)
 	_try_pass_btn.toggle_mode = true
 	_try_pass_btn.pressed.connect(func() -> void: set_try_choice(CoachAI.TryChoice.PASS))
 	_try_row.add_child(_try_pass_btn)
@@ -376,10 +446,12 @@ func _build() -> void:
 	vbox.add_child(actions)
 
 	_coach_btn = _make_button(&"CoachPick", tuning.coach_button_color)
+	UiSfx.bind(_coach_btn)
 	_coach_btn.pressed.connect(select_coach_pick)
 	actions.add_child(_coach_btn)
 
 	_flip_btn = _make_button(&"Flip", tuning.button_color)
+	UiSfx.bind_focus(_flip_btn)
 	_flip_btn.pressed.connect(toggle_flip)
 	actions.add_child(_flip_btn)
 
@@ -404,9 +476,13 @@ func _rebuild_grid() -> void:
 		for play: Play in playbook:
 			if play != null:
 				_shown.append(play)
+	_eligible = _shown.duplicate()
+	if _tabs_available() and filter != Filter.ALL:
+		_shown = _shown.filter(func(p: Play) -> bool: return play_matches_filter(p, filter))
 	for i in _shown.size():
 		var btn := _make_button(StringName("Play%d" % i), tuning.button_color)
 		var idx := i
+		UiSfx.bind(btn)
 		btn.pressed.connect(func() -> void: select_index(idx))
 		btn.focus_entered.connect(func() -> void: _focus_play(idx))
 		btn.mouse_entered.connect(func() -> void: _focus_play(idx))
@@ -418,6 +494,12 @@ func _rebuild_grid() -> void:
 	_wire_focus()
 
 
+## Tabs only help on a normal offensive call: a try has its own Run / Pass row and
+## defensive plays are not run / pass plays.
+func _tabs_available() -> bool:
+	return not is_try and not playbook.is_empty() and playbook[0] != null and playbook[0].is_offense()
+
+
 ## Explicit focus neighbors: try row (when shown), then the play grid, then the
 ## Coach Pick / Flip row; left/right and up/down move within and between them.
 func _wire_focus() -> void:
@@ -426,6 +508,8 @@ func _wire_focus() -> void:
 	var top: Array[Button] = []
 	if is_try:
 		top.append_array([_try_run_btn, _try_pass_btn])
+	elif _tabs_available():
+		top.append_array(_tab_buttons)
 	var bottom: Array[Button] = [_coach_btn, _flip_btn]
 	for i in n:
 		var b := _play_buttons[i]
@@ -442,7 +526,7 @@ func _wire_focus() -> void:
 			var b: Button = row[j]
 			_link(b, SIDE_LEFT, row[maxi(0, j - 1)])
 			_link(b, SIDE_RIGHT, row[mini(row.size() - 1, j + 1)])
-	if is_try:
+	if not top.is_empty():
 		for b: Button in top:
 			_link(b, SIDE_TOP, b)
 			_link(b, SIDE_BOTTOM, first if first != null else _coach_btn)
@@ -471,6 +555,10 @@ func _refresh_texts() -> void:
 		_title.text = _t(&"HUD_PICK_PLAY_DEFENSE")
 
 	_try_row.visible = is_try
+	_tab_row.visible = _tabs_available()
+	for f in _tab_buttons.size():
+		_tab_buttons[f].text = _t(FILTER_KEYS[f])
+		_tab_buttons[f].set_pressed_no_signal(f == int(filter))
 	_try_run_btn.text = _t(&"HUD_TRY_RUN")
 	_try_pass_btn.text = _t(&"HUD_TRY_PASS")
 	_try_run_btn.set_pressed_no_signal(try_choice == CoachAI.TryChoice.RUN)

@@ -6,6 +6,7 @@ extends GdUnitTestSuite
 
 const PLAYER_SCENE := preload("res://scenes/match/player_capsule.tscn")
 const BALL_SCENE := preload("res://scenes/match/ball.tscn")
+const BALL_TUNING := preload("res://data/rules/ball_tuning.tres")
 const EventsScript := preload("res://scripts/autoload/events.gd")
 const CAPSULE_7V7 := "res://data/arenas/capsule_7v7.tres"
 const OFFENSE := 0
@@ -86,12 +87,14 @@ func _throw_over_player(height_m: float, pass_after_s: float, past_m := 6.0) -> 
 	_ball.rng.seed = 1
 	_ball.tuning = _ball.tuning.duplicate()
 	_ball.tuning.catch_base = 1.0
+	_ball.tuning.interception_base = 1.0
 	_ball.team = OFFENSE
 	add_child(_ball)
 	_ball.set_physics_process(false)
 	_ball.set_process(false)
 	_ball.caught.connect(func(c: BallCatcher) -> void: _log.append(["caught", c]))
 	_ball.wall_caught.connect(func(c: BallCatcher) -> void: _log.append(["wall_caught", c]))
+	_ball.intercepted.connect(func(c: BallCatcher) -> void: _log.append(["intercepted", c]))
 	_ball.incomplete.connect(func() -> void: _log.append(["incomplete"]))
 	var p := _player.global_position
 	var speed := 15.0
@@ -233,6 +236,31 @@ func test_ai_receiver_at_the_wall_auto_wall_catches_an_overthrown_ball() -> void
 	assert_object(_ball.holder).is_same(_catcher)
 
 
+func test_ai_receiver_leaps_on_concrete_for_a_pass_at_normal_catch_height() -> void:
+	await _setup(0.8, 0.0, Vector3.ZERO, ArenaData.WallSurface.CONCRETE)
+	_throw_over_player(BALL_TUNING.catch_height_m, 0.3, 0.0)
+	_player.physics_step(_dt)
+	assert_bool(_player.is_wall_catching()).is_true()
+	_play_out()
+	assert_array(_log).contains_exactly([["caught", _catcher]])
+
+
+func test_ai_receiver_does_not_leap_at_normal_catch_height_by_a_fence() -> void:
+	await _setup(0.8, 0.0, Vector3.ZERO, ArenaData.WallSurface.CHAINLINK)
+	_throw_over_player(BALL_TUNING.catch_height_m, 0.3, 0.0)
+	_player.physics_step(_dt)
+	assert_bool(_player.is_wall_catching()).is_false()
+	assert_int(_player.last_wall_check).is_equal(WallMoves.Check.CHAINLINK)
+
+
+func test_ai_receiver_does_not_leap_at_normal_catch_height_away_from_a_wall() -> void:
+	await _setup(_half_width_for_setup(), 0.0, Vector3.ZERO)
+	_throw_over_player(BALL_TUNING.catch_height_m, 0.3, 0.0)
+	_player.physics_step(_dt)
+	assert_bool(_player.is_wall_catching()).is_false()
+	assert_int(_player.last_wall_check).is_equal(WallMoves.Check.NOT_A_WALL)
+
+
 func test_pass_just_over_standing_reach_is_wall_caught_at_leap_apex() -> void:
 	await _setup(0.8, 0.0, Vector3.ZERO, ArenaData.WallSurface.CONCRETE)
 	# 2.9 m: over the 2.6 m standing reach, under where the body's rise would
@@ -270,12 +298,25 @@ func test_ai_receiver_away_from_walls_does_not_leap() -> void:
 	assert_array(_log).contains_exactly([["incomplete"]])
 
 
-func test_ai_receiver_does_not_leap_for_the_other_teams_pass() -> void:
+func test_ai_defender_wall_catches_and_intercepts_an_overhead_pass_in_flight() -> void:
 	await _setup(0.8, 0.0, Vector3.ZERO, ArenaData.WallSurface.CONCRETE)
-	_throw_over_player(_over_head(), 0.3)
 	_catcher.team = OFFENSE + 1
+	_throw_over_player(_over_head(), 0.3)
 	_player.physics_step(_dt)
-	assert_bool(_player.is_wall_catching()).is_false()
+	assert_bool(_player.is_wall_catching()).is_true()
+	_play_out()
+	assert_array(_log).contains_exactly([["intercepted", _catcher]])
+	assert_float(_ball._t).is_less(_ball._flight_time)
+
+
+func test_an_ordinary_defensive_leap_does_not_end_a_pass_early() -> void:
+	await _setup(_half_width_for_setup(), 0.0, Vector3.ZERO)
+	_catcher.team = OFFENSE + 1
+	_throw_over_player(_over_head(), 0.3)
+	_catcher.begin_leap(_player.wall_tuning.wall_catch_reach_bonus_m)
+	_ball.advance(0.3)
+	assert_int(_ball.state).is_equal(Ball.State.IN_FLIGHT)
+	assert_array(_log).is_empty()
 
 
 func test_jump_with_a_pass_in_the_air_wall_catches_instead_of_wall_running() -> void:

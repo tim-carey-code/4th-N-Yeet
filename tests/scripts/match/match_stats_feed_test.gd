@@ -125,6 +125,20 @@ func test_signals_credit_the_right_players() -> void:
 	_match.tackle.tackle_resolved.emit(receiver_body, defender_body, Tackle.Outcome.WRAP)
 	_match.tackle.carrier_down.emit(receiver_body, Tackle.Outcome.WRAP)
 	assert_int(feed.stats.get_line(def, 2)[MatchStats.TACKLE]).is_equal(1)
+	assert_int(feed.stats.get_line(def, 2).get(MatchStats.BIG_HIT, 0)).is_equal(0)
+
+
+func test_a_big_hit_tackle_is_counted_for_the_live_box_score() -> void:
+	await _make(3)
+	_match.start()
+	assert_bool(_run(60 * 60, func() -> bool: return _match.get_phase() == Phase.LIVE)).is_true()
+	var off := _match.offense_team
+	var def := 1 - off
+	var carrier: PlayerController = (_match.rosters[off] as Array)[1]
+	var defender: PlayerController = (_match.rosters[def] as Array)[2]
+	_match.tackle.tackle_resolved.emit(carrier, defender, Tackle.Outcome.BIG_HIT)
+	_match.tackle.carrier_down.emit(carrier, Tackle.Outcome.BIG_HIT)
+	assert_int(_match.stats_feed.stats.team_total(def, MatchStats.BIG_HIT)).is_equal(1)
 
 
 func test_a_tackled_passer_behind_the_line_is_a_sack() -> void:
@@ -132,7 +146,7 @@ func test_a_tackled_passer_behind_the_line_is_a_sack() -> void:
 	_match.start()
 	assert_bool(_run(60 * 60, func() -> bool: return _match.get_phase() == Phase.LIVE)).is_true()
 	var feed := _match.stats_feed
-	feed.play_is_pass = func() -> bool: return true
+	_match.sack_detector.play_is_pass = func() -> bool: return true
 	var off := _match.offense_team
 	var qb_body := _match.ball.holder as PlayerController
 	var defender_body: PlayerController = (_match.rosters[1 - off] as Array)[1]

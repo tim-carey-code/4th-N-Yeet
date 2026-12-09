@@ -170,6 +170,7 @@ func _play_one(game_index: int) -> void:
 	var dir := 1 if offense == 0 else -1
 	var play_seed := _rng.randi()
 	var h := AIPlayHarness.new()
+	h.offense.must_complete = is_try or down >= config.rules.downs_per_series
 	var ok := h.setup(off_play, def_play, arena, config.offense_tuning, config.defense_tuning,
 		spot if dir == 1 else length - spot, dir, play_seed)
 	if ok:

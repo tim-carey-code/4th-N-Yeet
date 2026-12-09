@@ -17,6 +17,7 @@ var done := false
 ## Nodes this drill created and signals it connected: stop() frees and
 ## disconnects them all.
 var _owned: Array[Node] = []
+var _next_jersey_by_team: Dictionary[int, int] = {}
 var _connections: Array = []
 
 
@@ -57,6 +58,7 @@ func stop() -> void:
 			node.get_parent().remove_child(node)
 			node.free()
 	_owned.clear()
+	_next_jersey_by_team.clear()
 
 
 ## Marks the drill complete (the last task's handler calls this).
@@ -75,7 +77,9 @@ func _connect(sig: Signal, callable: Callable) -> void:
 
 
 func _spawn_body(team: int, pos: Vector3, human := false) -> PlayerController:
-	var body: PlayerController = tutorial.spawn_body(team, pos, human)
+	var number: int = _next_jersey_by_team.get(team, 1)
+	_next_jersey_by_team[team] = number + 1
+	var body: PlayerController = tutorial.spawn_body(team, pos, human, number)
 	_own(body)
 	return body
 

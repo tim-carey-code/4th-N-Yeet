@@ -11,6 +11,9 @@ enum Decision { NONE, HANDOFF, THROW, SCRAMBLE, THROW_AWAY }
 var drop_waypoints_yd: PackedVector2Array = PackedVector2Array()
 var read_order: Array[StringName] = []
 var handoff_role: StringName = &""
+## Run play: the spot the QB walks to while the carrier comes to meet him (#230).
+var mesh_point_yd: Vector2 = Vector2.ZERO
+var has_mesh := false
 ## A human plays this QB on a pass play (#28): the brain makes no decisions and
 ## never moves him. On a run play the AI still makes the handoff.
 var human := false
@@ -57,10 +60,9 @@ func wants_lob(rec_role: StringName, ctx: OffenseContext, tuning: OffenseAITunin
 	return position_yd.distance_to(ctx.offense_positions[rec_role]) >= tuning.qb_lob_min_distance_yd
 
 
-## The throw the QB committed to couldn't be made after all: treat this read as
-## missed and keep reading.
+## The committed pass couldn't be made after all. Let the QB choose again.
 func cancel_throw() -> void:
-	if last_decision != Decision.THROW:
+	if last_decision != Decision.THROW and last_decision != Decision.THROW_AWAY:
 		return
 	last_decision = Decision.NONE
 	target_role = &""
@@ -95,11 +97,15 @@ func step_qb(delta: float, ctx: OffenseContext, tuning: OffenseAITuning) -> Deci
 			target_role = handoff_role
 			velocity_yd = Vector2.ZERO
 			return last_decision
-		steer_toward(carrier_pos, delta, tuning.handoff_distance_yd * tuning.handoff_approach_factor)
+		var meet := mesh_point_yd if has_mesh else carrier_pos
+		steer_toward(meet, delta, tuning.handoff_distance_yd * tuning.handoff_approach_factor)
 		return Decision.NONE
 
-	# Run try: no forward pass is allowed, so a pass play can only be run by the QB.
+	# No forward pass is allowed (a run play or a run try): the QB runs his
+	# designed path, if he has one, then takes off with the ball.
 	if ctx.passes_disabled:
+		if _step_drop(delta, tuning):
+			return Decision.NONE
 		return _commit_scramble()
 
 	# Pass/trick play: check urgent pressure first. One look at the current and
@@ -108,14 +114,13 @@ func step_qb(delta: float, ctx: OffenseContext, tuning: OffenseAITuning) -> Deci
 		var hot_target := _find_open_remaining_read(ctx, tuning)
 		if hot_target != &"" and _passes_read_check(ctx, tuning):
 			return _commit_throw(hot_target, ctx, tuning)
-		return _commit_escape_pressure(ctx, tuning)
+		var escape := _commit_escape_pressure(ctx, tuning)
+		if escape != Decision.NONE:
+			return escape
+		# Too early to give up on the play (#234): keep dropping and reading.
 
 	# Run dropback waypoints before reading (or step through drop).
-	if not drop_complete and drop_waypoint_index < drop_waypoints_yd.size():
-		if steer_toward(drop_waypoints_yd[drop_waypoint_index], delta, tuning.waypoint_arrival_yd):
-			drop_waypoint_index += 1
-			if drop_waypoint_index >= drop_waypoints_yd.size():
-				drop_complete = true
+	if _step_drop(delta, tuning):
 		return Decision.NONE
 
 	# No read_order on this play: scramble into open space.
@@ -145,6 +150,17 @@ func step_qb(delta: float, ctx: OffenseContext, tuning: OffenseAITuning) -> Deci
 	# Exhausted all reads with nobody open and no pressure: take off running.
 	# Throw-aways are for a QB under pressure with nowhere to go.
 	return _commit_scramble()
+
+
+## One step along the dropback waypoints. True while there is still drop to run.
+func _step_drop(delta: float, tuning: OffenseAITuning) -> bool:
+	if drop_complete or drop_waypoint_index >= drop_waypoints_yd.size():
+		return false
+	if steer_toward(drop_waypoints_yd[drop_waypoint_index], delta, tuning.waypoint_arrival_yd):
+		drop_waypoint_index += 1
+		if drop_waypoint_index >= drop_waypoints_yd.size():
+			drop_complete = true
+	return true
 
 
 ## The first open receiver from the current read on. Doesn't touch reads_checked,
@@ -180,12 +196,54 @@ func _commit_scramble() -> Decision:
 	return last_decision
 
 
+## What the QB does when a rusher is on him and nobody is open (#234). A throw
+## away is the last resort:
+## 1. a clear lane: scramble;
+## 2. a receiver with at least qb_checkdown_separation_yd on him: throw to him;
+## 3. on a try or the last down (must_complete), where an incompletion is a
+##    turnover or a failed try: force the throw to the best reachable receiver,
+##    else scramble, never a throw away;
+## 4. a QB aware enough, trapped, and past qb_min_pocket_time_s: throw it away;
+## 5. before that, NONE: he holds so the routes can develop;
+## 6. a QB not aware enough: scramble.
 func _commit_escape_pressure(ctx: OffenseContext, tuning: OffenseAITuning) -> Decision:
 	if has_scramble_lane(ctx, tuning):
 		return _commit_scramble()
-	if awareness >= tuning.qb_throw_away_awareness_min:
-		last_decision = Decision.THROW_AWAY
-		target_role = &""
-		velocity_yd = Vector2.ZERO
-		return last_decision
-	return _commit_scramble()
+	var checkdown := _best_reachable_read(ctx, tuning, tuning.qb_checkdown_separation_yd, current_read_index)
+	if checkdown != &"" and _passes_read_check(ctx, tuning):
+		return _commit_throw(checkdown, ctx, tuning)
+	if ctx.must_complete:
+		var forced := _best_reachable_read(ctx, tuning, -INF, 0)
+		if forced != &"":
+			return _commit_throw(forced, ctx, tuning)
+		return _commit_scramble()
+	if awareness < tuning.qb_throw_away_awareness_min:
+		return _commit_scramble()
+	if ctx.elapsed_s < tuning.qb_min_pocket_time_s:
+		return Decision.NONE
+	last_decision = Decision.THROW_AWAY
+	target_role = &""
+	velocity_yd = Vector2.ZERO
+	return last_decision
+
+
+## The read-order receiver (from read index from_index on) the QB can reach with
+## the most room around him, who has at least min_separation_yd on him. A
+## checkdown only looks at the reads he has not passed yet, like the hot read;
+## a forced throw on the last down looks at all of them. &"" when there is none.
+func _best_reachable_read(ctx: OffenseContext, tuning: OffenseAITuning, min_separation_yd: float,
+		from_index: int) -> StringName:
+	var best: StringName = &""
+	var best_gap := -INF
+	for i in range(from_index, read_order.size()):
+		var rec_role := read_order[i]
+		if not ctx.offense_positions.has(rec_role) or not ctx.is_behind_line(position_yd):
+			continue
+		var gap := ctx.nearest_defender_distance(ctx.offense_positions[rec_role])
+		if gap < min_separation_yd or gap <= best_gap:
+			continue
+		if not ctx.solve_throw(position_yd, rec_role, wants_lob(rec_role, ctx, tuning)).valid:
+			continue
+		best = rec_role
+		best_gap = gap
+	return best

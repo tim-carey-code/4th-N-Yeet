@@ -154,6 +154,17 @@ func test_ai_receiver_at_a_wall_wall_catches_an_overthrown_pass() -> void:
 		assert_object(p.incoming_ball).is_null()
 
 
+func test_ai_receiver_at_a_wall_leaps_for_a_normal_pass() -> void:
+	await _line_up()
+	var leaps := [0]
+	_receiver.wall_catch_started.connect(func(_n: Vector3) -> void: leaps[0] += 1)
+	_snap()
+	assert_bool(_ball.throw_to_slot(0, false)).is_true()
+	_play_out()
+	assert_int(leaps[0]).is_equal(1)
+	assert_object(_ball.holder).is_same(_receiver.get_catcher())
+
+
 func test_without_the_wiring_the_same_pass_is_not_wall_caught() -> void:
 	_wiring.get_parent().remove_child(_wiring)
 	_wiring.free()

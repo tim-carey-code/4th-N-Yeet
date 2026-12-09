@@ -30,6 +30,8 @@ var run_started_s: float = 0.0
 var ball_in_flight: bool = false
 var ball_landing_yd: Vector2 = Vector2.ZERO
 var ball_target_role: StringName = &""
+## When the pass in the air was thrown, in the same seconds as time_s (#264).
+var ball_thrown_s: float = 0.0
 var rng: RandomNumberGenerator = null
 
 ## Where each offensive player was, for reaction delays.
@@ -49,6 +51,12 @@ func delayed(role: StringName, delay_s: float) -> Array:
 ## True if the run started at least delay_s ago.
 func run_known(delay_s: float) -> bool:
 	return is_run and carrier_role != &"" and time_s - run_started_s >= delay_s - 1e-6
+
+
+## True if a pass is in the air and was thrown at least delay_s ago (#264): the
+## defense has read it by now.
+func ball_read(delay_s: float) -> bool:
+	return ball_in_flight and time_s - ball_thrown_s >= delay_s - 1e-6
 
 
 ## How deep a point is past the line of scrimmage, toward the defense's goal.

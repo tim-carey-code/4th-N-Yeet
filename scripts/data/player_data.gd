@@ -3,7 +3,11 @@
 class_name PlayerData
 extends Resource
 
-enum Archetype { SPEEDSTER, POSSESSION, BRUISER, FIELD_GENERAL, SCRAMBLER, BALLHAWK, ENFORCER, WALL_RUNNER }
+## Roster resources and Franchise saves store these IDs.
+enum Archetype {
+	SPEEDSTER, POSSESSION, BRUISER, FIELD_GENERAL, SCRAMBLER, BALLHAWK, ENFORCER,
+	ANCHOR = 7, HYBRID = 8,
+}
 enum Hand { RIGHT, LEFT }
 
 const RATING_MIN := 40

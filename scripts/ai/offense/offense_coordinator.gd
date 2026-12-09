@@ -50,10 +50,17 @@ var rng := RandomNumberGenerator.new()
 var status: PlayStatus = PlayStatus.PRE_SNAP
 var brains: Dictionary[StringName, PlayerBrain] = {}
 var qb: QBAI = null
+var qb_throw_power := -1
+## The role that takes the handoff on a run play, or &"" on a pass play.
+var carry_role: StringName = &""
+## Where the QB and the carrier meet for the handoff (field yards, #230).
+var mesh_point_yd: Vector2 = Vector2.ZERO
 ## Set before setup(): a human plays the QB on pass plays (#28).
 var human_qb := false
 ## Set before setup(): a run try, so the QB never throws (it scrambles instead).
 var passes_disabled := false
+## Set before setup(): a try or the last down, so the QB never throws it away (#234).
+var must_complete := false
 ## The football (HarnessBall unless set_port() gave another).
 var port: BallPort = null
 ## Read-only copies of the port's state, refreshed every step (for the brains,
@@ -89,12 +96,13 @@ func setup(p_play: Play, p_arena: ArenaData, p_tuning: OffenseAITuning,
 	brains.clear()
 	distance_moved_yd.clear()
 	qb = null
+	qb_throw_power = -1
+	carry_role = &""
 	elapsed_s = 0.0
 	intercepted_by_index = -1
 	status = PlayStatus.PRE_SNAP
 
 	# Find carrier role if this play has a CARRY assignment (run play).
-	var carry_role := &""
 	for a: PlayAssignment in play.assignments:
 		if a.kind == PlayAssignment.Kind.CARRY:
 			carry_role = a.role
@@ -130,13 +138,36 @@ func setup(p_play: Play, p_arena: ArenaData, p_tuning: OffenseAITuning,
 		brain.position_yd = start_pos
 		# Ratings: per-role override (player data, #8) or the tuning defaults.
 		var r: Dictionary = ratings.get(slot.role, {})
+		if brain is QBAI:
+			qb_throw_power = int(r.get("throw_power", -1))
 		brain.speed_yd_s = float(r.get("speed_yd_s", tuning.default_player_speed_yd_s))
 		brain.awareness = float(r.get("awareness", tuning.default_awareness))
 		brain.catching = float(r.get("catching", tuning.default_catching))
 		brains[slot.role] = brain
 		distance_moved_yd[slot.role] = 0.0
+	_plan_handoff_mesh()
 	set_port(port if port != null else HarnessBall.new())
 	return true
+
+
+## Run play: the QB and the carrier walk to one shared point between where they
+## start, so the handoff happens in a beat after the snap (#230).
+func _plan_handoff_mesh() -> void:
+	if qb == null or carry_role == &"" or not brains.has(carry_role):
+		return
+	mesh_point_yd = qb.position_yd.lerp(brains[carry_role].position_yd, tuning.handoff_mesh_share)
+	qb.mesh_point_yd = mesh_point_yd
+	qb.has_mesh = true
+	var carrier := brains[carry_role] as CarrierAI
+	if carrier != null:
+		carrier.mesh_point_yd = mesh_point_yd
+		carrier.has_mesh = true
+
+
+## True on a run play from the snap until the QB has handed the ball off.
+func handoff_pending() -> bool:
+	return carry_role != &"" and qb != null and status == PlayStatus.IN_PROGRESS \
+			and ball_carrier_role == qb.role
 
 
 ## Uses this football from now on, with the ball in the QB's hands.
@@ -226,7 +257,9 @@ func _handle_qb_decision(q: QBAI, dec: QBAI.Decision, ctx: OffenseContext) -> vo
 			port.hand_to(q.role)
 			status = PlayStatus.QB_SCRAMBLING
 		QBAI.Decision.THROW_AWAY:
-			port.throw_away()
+			if not port.throw_away():
+				q.cancel_throw()
+				return
 			status = PlayStatus.THROW_AWAY
 	_pull_port()
 
@@ -283,9 +316,12 @@ func _build_context(defender_positions: Array[Vector2]) -> OffenseContext:
 	ctx.ball_target_role = ball_target_role
 	ctx.ball_carrier_role = ball_carrier_role
 	ctx.qb_position_yd = qb.position_yd if qb != null else Vector2(ball_x_yd, los_yd)
+	ctx.qb_role = qb.role if qb != null else &""
+	ctx.qb_throw_power = port.throw_power()
 	ctx.defender_positions = defender_positions
 	ctx.rng = rng
-	ctx.passes_disabled = passes_disabled
+	ctx.passes_disabled = passes_disabled or port.has_crossed_los()
+	ctx.must_complete = must_complete
 	ctx.offense_positions.clear()
 	ctx.offense_velocities.clear()
 	for role: StringName in brains:

@@ -18,6 +18,11 @@ extends Resource
 @export var lead_iterations: int = 0
 ## A lead whose arrival time still moves by more than this, in seconds, is rejected.
 @export var lead_tolerance_s: float = 0.0
+## Horizontal pass range at the lowest and highest throw-power ratings.
+@export var min_throw_range_m: float = 28.0
+@export var max_throw_range_m: float = 51.0
+## Used when the thrower has no PlayerData.
+@export var default_throw_power: int = 60
 
 ## A throw-away (#112) comes down this far, in meters, in front of the nearest
 ## wall. A guess for the game-designer.
@@ -31,6 +36,14 @@ extends Resource
 ## `wall_thrown` signal for the Yeet Meter (docs/gdd/05: "style points go up a
 ## lot"). A guess for the game-designer.
 @export var wall_throw_style_bonus: float = 15.0
+## Lead passing (#275): how far, in meters, the QB's stick at the throw moves the
+## landing point from the receiver's predicted spot, at full stick. 0 turns it
+## off. A guess for the game-designer.
+@export var stick_lead_max_m: float = 2.0
+## Lead passing (#275): a led landing stays this far, in meters, inside the
+## walls so a lead pass never aims out of the stadium. A guess for the
+## game-designer.
+@export var stick_lead_wall_inset_m: float = 1.0
 
 
 ## Gravity acting on the ball, in m/s^2.
@@ -39,11 +52,29 @@ func ball_gravity() -> float:
 	return base * gravity_scale
 
 
+## A negative rating means the thrower has no roster data.
+func max_range_m(throw_power: int = -1) -> float:
+	var rating := default_throw_power if throw_power < 0 else throw_power
+	var fraction := inverse_lerp(PlayerData.RATING_MIN, PlayerData.RATING_MAX, rating)
+	return lerpf(min_throw_range_m, max_throw_range_m, clampf(fraction, 0.0, 1.0))
+
+
 ## Sanity checks on the values above; an empty array is a valid tuning.
 func validate() -> PackedStringArray:
 	var errors := PackedStringArray()
+	if not is_finite(min_throw_range_m) or min_throw_range_m <= 0.0:
+		errors.append("min_throw_range_m must be finite and positive")
+	if not is_finite(max_throw_range_m) or max_throw_range_m <= 0.0 \
+			or max_throw_range_m < min_throw_range_m:
+		errors.append("max_throw_range_m must be finite, positive, and at least min_throw_range_m")
+	if default_throw_power < PlayerData.RATING_MIN or default_throw_power > PlayerData.RATING_MAX:
+		errors.append("default_throw_power must be within the player rating range")
 	if wall_throw_scatter_m < 0.0:
 		errors.append("wall_throw_scatter_m cannot be negative")
 	if wall_throw_style_bonus < 0.0:
 		errors.append("wall_throw_style_bonus cannot be negative")
+	if stick_lead_max_m < 0.0:
+		errors.append("stick_lead_max_m cannot be negative")
+	if stick_lead_wall_inset_m < 0.0:
+		errors.append("stick_lead_wall_inset_m cannot be negative")
 	return errors

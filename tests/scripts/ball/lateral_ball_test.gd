@@ -105,6 +105,72 @@ func test_pitch_never_moves_forward() -> void:
 	assert_float(max_z).is_less_equal(10.0 + 0.001)
 
 
+func test_short_pitch_floats_to_the_tuned_height_and_hang_time() -> void:
+	var carrier := _c(OFFENSE, Vector3(0, 0, 0))
+	var mate := _c(OFFENSE, Vector3(3, 0, 0))
+	_ball.lateral_tuning.pitch_scatter_m = 0.0
+	_live(carrier)
+	assert_bool(_ball.lateral()).is_true()
+	var hang_time := _ball.flight_time_left()
+	var expected_time := 2.0 * sqrt(2.0 * _ball.lateral_tuning.pitch_min_rise_m / _ball.pass_tuning.ball_gravity())
+	assert_float(hang_time).is_equal_approx(expected_time, 0.001)
+	assert_float(hang_time).is_greater(3.0 / _ball.lateral_tuning.pitch_speed_mps)
+	assert_float(_ball.position_in(hang_time * 0.5).y).is_equal_approx(
+			_ball.tuning.catch_height_m + _ball.lateral_tuning.pitch_min_rise_m, 0.001)
+	assert_float(_ball.position_in(hang_time).x).is_equal_approx(mate.position.x, 0.001)
+
+
+func test_off_target_pitch_becomes_a_live_loose_ball() -> void:
+	var carrier := _c(OFFENSE, Vector3.ZERO)
+	var mate := _c(OFFENSE, Vector3(0, 0, -10))
+	_ball.tuning.catch_radius_m = 0.05
+	_live(carrier)
+	assert_bool(_ball.lateral()).is_true()
+	var landing := _ball.position_in(_ball.flight_time_left())
+	var flat_miss := Vector2(landing.x - mate.position.x, landing.z - mate.position.z).length()
+	assert_float(flat_miss).is_greater(_ball.tuning.catch_radius_m)
+	_fly()
+	assert_int(_ball.state).is_equal(Ball.State.LOOSE)
+	assert_array(_log.back()).is_equal(["fumbled"])
+	assert_int(_whistles).is_equal(0)
+
+
+func test_a_nearby_defender_increases_scatter_on_the_actual_pitch() -> void:
+	var carrier := _c(OFFENSE, Vector3.ZERO)
+	var mate := _c(OFFENSE, Vector3(0, 0, -10))
+	var aim := mate.position + Vector3.UP * _ball.tuning.catch_height_m
+	_live(carrier)
+	_ball.rng.seed = 9
+	assert_bool(_ball.lateral()).is_true()
+	var free_error := _ball.position_in(_ball.flight_time_left()).distance_to(aim)
+	_c(DEFENSE, Vector3.RIGHT)
+	_live(carrier)
+	_ball.rng.seed = 9
+	assert_bool(_ball.lateral()).is_true()
+	var pressured_error := _ball.position_in(_ball.flight_time_left()).distance_to(aim)
+	assert_float(free_error).is_greater(0.0)
+	assert_float(pressured_error).is_equal_approx(free_error * _ball.lateral_tuning.pitch_pressure_multiplier, 0.001)
+
+
+func test_an_overhead_defensive_swat_knocks_the_pitch_loose() -> void:
+	var carrier := _c(OFFENSE, Vector3.ZERO)
+	var mate := _c(OFFENSE, Vector3(6, 0, 0))
+	var defender := _c(DEFENSE, Vector3(3, 0, 0))
+	_ball.lateral_tuning.pitch_scatter_m = 0.0
+	_live(carrier)
+	assert_bool(_ball.lateral()).is_true()
+	_fly()
+	assert_object(_ball.holder).is_same(mate)
+	_live(carrier)
+	assert_bool(_ball.lateral()).is_true()
+	defender.begin_leap(0.4)
+	_fly()
+	assert_int(_ball.state).is_equal(Ball.State.LOOSE)
+	assert_float(_ball.global_position.y).is_greater(defender.standing_top_y())
+	assert_array(_log.back()).is_equal(["fumbled"])
+	assert_int(_whistles).is_equal(0)
+
+
 func test_lateral_past_the_line_and_after_the_forward_pass() -> void:
 	var qb := _c(OFFENSE, Vector3(0, 0, -5))
 	var wr := _c(OFFENSE, Vector3(0, 0, 12))
@@ -131,6 +197,35 @@ func test_lateral_does_not_use_up_the_forward_pass() -> void:
 	_fly()
 	assert_object(_ball.holder).is_same(rb)
 	assert_bool(_ball.throw_to_slot(0, true)).is_true()
+
+
+func test_lateral_back_across_the_line_does_not_restore_the_forward_pass() -> void:
+	var qb := _c(OFFENSE, Vector3(0, 0, -3))
+	var rb := _c(OFFENSE, Vector3(4, 0, -3))
+	var wr := _c(OFFENSE, Vector3(-6, 0, 12))
+	_ball.receivers_by_slot = [wr]
+	_live(qb)
+	qb.position.z = 1.0
+	# The pitch may be issued before the ball's next physics step.
+	assert_bool(_ball.lateral()).is_true()
+	_fly()
+	assert_object(_ball.holder).is_same(rb)
+	assert_bool(_ball.can_throw()).is_false()
+	assert_bool(_ball.throw_to_slot(0, true)).is_false()
+
+
+func test_loose_ball_crossing_the_line_blocks_a_pass_after_recovery() -> void:
+	_loose_at(Vector3(0, 0.1, -3))
+	var loose: RigidBody3D = _ball.get_node("Loose")
+	loose.global_position = Vector3(0, 0.1, 2)
+	_ball.advance(STEP)
+	assert_int(_ball.state).is_equal(Ball.State.LOOSE)
+	var mate := _c(OFFENSE, Vector3(0, 0, -2))
+	loose.global_position = Vector3(0, 0.1, -2)
+	_ball.advance(STEP)
+	assert_object(_ball.holder).is_same(mate)
+	assert_bool(_ball.can_throw()).is_false()
+	assert_bool(_ball.throw_away()).is_false()
 
 
 func test_refused_with_nobody_to_take_it_or_outside_live_play() -> void:

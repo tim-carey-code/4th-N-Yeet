@@ -95,3 +95,23 @@ func test_two_teams_get_their_own_gear_colours() -> void:
 	var helmet_b := b.find_child("Gear_Helmet", true, false) as MeshInstance3D
 	assert_object((helmet_a.material_override as ShaderMaterial).get_shader_parameter("primary_color")) \
 		.is_not_equal((helmet_b.material_override as ShaderMaterial).get_shader_parameter("primary_color"))
+
+
+func test_numbered_jerseys_share_the_skinned_mesh_and_keep_its_lods() -> void:
+	var source: Node = auto_free(Gear.SCENE.instantiate())
+	var original := source.find_child("Gear_Jersey", true, false) as MeshInstance3D
+	var a: MeshInstance3D = Gear.dress(_capsule(), COLORS, 0)["Gear_Jersey"]
+	var b: MeshInstance3D = Gear.dress(_capsule(), BANDITS, 99)["Gear_Jersey"]
+	assert_object(a.mesh).is_same(b.mesh)
+	assert_object(a.material_override).is_not_same(b.material_override)
+	assert_int(a.mesh.get_surface_count()).is_equal(original.mesh.get_surface_count())
+	for surface in a.mesh.get_surface_count():
+		var arrays := a.mesh.surface_get_arrays(surface)
+		var base := original.mesh.surface_get_arrays(surface)
+		assert_object(arrays[Mesh.ARRAY_INDEX]).is_equal(base[Mesh.ARRAY_INDEX])
+		assert_object(arrays[Mesh.ARRAY_BONES]).is_equal(base[Mesh.ARRAY_BONES])
+		assert_int(arrays[Mesh.ARRAY_CUSTOM0].size()).is_equal(base[Mesh.ARRAY_VERTEX].size() * 3)
+		var lods: Array = RenderingServer.mesh_get_surface(a.mesh.get_rid(), surface).get("lods", [])
+		var source_lods: Array = RenderingServer.mesh_get_surface(
+				original.mesh.get_rid(), surface).get("lods", [])
+		assert_array(lods).is_equal(source_lods)

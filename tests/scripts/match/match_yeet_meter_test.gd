@@ -116,7 +116,7 @@ func test_wall_catches_and_interceptions_fill_the_catchers_team() -> void:
 	assert_float(_node.meter.get_value(0)).is_equal_approx(_node.tuning.fill_interception, 0.0001)
 
 
-func test_a_sack_hook_fills_the_sackers_team() -> void:
+func test_add_sack_fills_the_sackers_team() -> void:
 	_node.add_sack(1)
 	assert_float(_node.meter.get_value(1)).is_equal_approx(_node.tuning.fill_sack, 0.0001)
 
@@ -323,3 +323,13 @@ func test_a_tackle_that_would_not_down_the_carrier_keeps_the_unstoppable_charge(
 		_tackle.attempt_tackle(_rosters[0][0], TackleParticipant.create(95.0, 8.0),
 				_rosters[1][0], TackleParticipant.create(95.0, 8.0))
 	assert_bool(_node.meter.consume_unstoppable(0)).is_true()
+
+
+func test_a_called_sack_fills_the_sackers_team() -> void:
+	var sacks := SackDetector.new()
+	add_child(sacks)
+	_freeable.append(sacks)
+	_node.bind_sacks(sacks)
+	sacks.sacked.emit(_body(0), _body(1), 3.0)
+	assert_float(_node.meter.get_value(1)).is_equal_approx(_node.tuning.fill_sack, 0.0001)
+	assert_float(_node.meter.get_value(0)).is_equal(0.0)

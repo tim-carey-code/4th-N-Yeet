@@ -14,22 +14,30 @@ func test_yards_convert_to_meters() -> void:
 func test_capsule_7v7_has_gdd_values() -> void:
 	var arena: ArenaData = load(CAPSULE_7V7)
 	assert_object(arena).is_not_null()
-	assert_float(arena.field_length_yd).is_equal(80.0)
-	assert_float(arena.field_width_yd).is_equal(40.0)
-	assert_float(arena.end_zone_depth_yd).is_equal(10.0)
+	# Tightened in #278 so the sideline walls come into play.
+	assert_float(arena.field_length_yd).is_equal(50.0)
+	assert_float(arena.field_width_yd).is_equal(32.0)
+	assert_float(arena.end_zone_depth_yd).is_equal(8.0)
 	assert_float(arena.apron_yd).is_equal(1.0)
 	assert_float(arena.wall_height_m).is_equal(3.0)
 	assert_float(arena.corner_no_wall_moves_m).is_equal(2.0)
-	assert_array(Array(arena.first_down_lines_yd)).contains_exactly([20.0, 40.0, 60.0])
+	assert_bool(arena.uses_fixed_lines()).is_false()
+	assert_float(arena.first_down_distance_yd).is_equal(15.0)
 
 
 func test_capsule_7v7_sizes_in_meters() -> void:
 	var arena: ArenaData = load(CAPSULE_7V7)
-	# GDD 04: 80 yd x 40 yd is 73.2 m x 36.6 m.
-	assert_float(arena.field_length_m()).is_equal_approx(73.152, 0.001)
-	assert_float(arena.field_width_m()).is_equal_approx(36.576, 0.001)
-	assert_float(arena.total_length_m()).is_equal_approx(91.44, 0.001)
-	assert_float(arena.total_width_m()).is_equal_approx(38.405, 0.001)
+	# GDD 04: 50 yd x 32 yd is 45.7 m x 29.3 m, 66 yd (60.4 m) with the end zones.
+	assert_float(arena.field_length_m()).is_equal_approx(45.72, 0.001)
+	assert_float(arena.field_width_m()).is_equal_approx(29.261, 0.001)
+	assert_float(arena.total_length_m()).is_equal_approx(60.350, 0.001)
+	assert_float(arena.total_width_m()).is_equal_approx(31.090, 0.001)
+
+
+func test_fixed_first_down_lines_convert_to_meters() -> void:
+	var arena: ArenaData = (load(CAPSULE_7V7) as ArenaData).duplicate()
+	arena.first_down_distance_yd = 0.0
+	arena.first_down_lines_yd = PackedFloat32Array([20.0, 40.0, 60.0])
 	var lines := arena.first_down_lines_m()
 	assert_int(lines.size()).is_equal(3)
 	# Own 20 is 18.288 m from the goal line.
@@ -95,8 +103,10 @@ func test_validate_catches_corners_covering_a_wall() -> void:
 
 
 func test_first_down_systems_from_decision_0011() -> void:
+	# The capsule moved from fixed lines to 15 yd to gain in #278.
 	var capsule: ArenaData = load(CAPSULE_7V7)
-	assert_bool(capsule.uses_fixed_lines()).is_true()
+	assert_bool(capsule.uses_fixed_lines()).is_false()
+	assert_float(capsule.first_down_distance_yd).is_equal(15.0)
 	assert_float(capsule.yard_marker_spacing_yd).is_equal(10.0)
 	var big: ArenaData = load(STANDARD_11V11)
 	assert_bool(big.uses_fixed_lines()).is_false()
@@ -106,10 +116,13 @@ func test_first_down_systems_from_decision_0011() -> void:
 
 func test_validate_needs_exactly_one_first_down_system() -> void:
 	var arena: ArenaData = (load(CAPSULE_7V7) as ArenaData).duplicate()
-	arena.first_down_distance_yd = 10.0
-	assert_array(Array(arena.validate())).is_not_empty()
-	arena.first_down_lines_yd = PackedFloat32Array()
 	assert_array(Array(arena.validate())).is_empty()
+	arena.first_down_lines_yd = PackedFloat32Array([20.0])
+	assert_array(Array(arena.validate())).is_not_empty()
+	arena.first_down_distance_yd = 0.0
+	assert_array(Array(arena.validate())).is_empty()
+	arena.first_down_lines_yd = PackedFloat32Array()
+	assert_array(Array(arena.validate())).is_not_empty()
 	arena.first_down_distance_yd = 0.0
 	assert_array(Array(arena.validate())).is_not_empty()
 

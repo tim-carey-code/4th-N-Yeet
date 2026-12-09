@@ -48,10 +48,23 @@ func throw_to(_role: StringName, _is_lob: bool, _ctx: OffenseContext) -> bool:
 	return false
 
 
-## The QB throws it away: the pass falls incomplete.
-func throw_away() -> void:
+## True once the ball has crossed the line of scrimmage this play.
+func has_crossed_los() -> bool:
+	return false
+
+
+## Throw power for the offensive read, or the tuning default when missing.
+func throw_power() -> int:
+	return coord.qb_throw_power
+
+
+## The QB throws it away: the pass falls incomplete. False if prohibited.
+func throw_away() -> bool:
+	if has_crossed_los():
+		return false
 	carrier_role = &""
 	in_flight = false
+	return true
 
 
 ## Called once per step after every player has moved.

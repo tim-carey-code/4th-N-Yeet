@@ -4,7 +4,7 @@
 # Built in code from a MatchSetup (data/match/capsule_match.tres) so team size,
 # rules and playbooks all come from data: the Field, the Ball, the
 # MatchStateMachine with its MatchClock, MatchRules, the live Tackle node,
-# IncomingPassWiring (#83), one AIOffenseDriver and one AIDefenseDriver per team
+# IncomingPassWiring (#83), Blocking (#231), one AIOffenseDriver and one AIDefenseDriver per team
 # (#72, #91), the HUD (#27), a placeholder camera and players_on_field capsule
 # players per team, each with a BallCatcher.
 #
@@ -111,11 +111,15 @@ var state_machine: MatchStateMachine
 var clock: MatchClock
 var rules: MatchRules
 var tackle: Tackle
+## Block engagement between the offense's blockers and the defense (#231).
+var blocking: Blocking
 ## The Yeet Meter (#164).
 var yeet_meter: MatchYeetMeter
 var pass_wiring: IncomingPassWiring
 ## Box score and Player of the Game stats (#170); listens only.
 var stats_feed: MatchStatsFeed
+## Calls QB sacks for the stats, announcer, banner and Yeet Meter (#226).
+var sack_detector: SackDetector
 var camera: MatchCamera
 var hud: Hud
 ## Big-play hit-stop, shake, slow-mo and banner (#171). Only on engine frames.
@@ -143,6 +147,8 @@ var coaches: Array[CoachAI] = []
 var team_ai: Array[DifficultyRamp.Tunings] = []
 ## Each team's bodies, in formation slot order.
 var rosters: Array = []
+## The sound effects listener, when the match has a HUD (#131).
+var _match_sfx: MatchSfx = null
 ## Who the bodies are, by team (issue #179). Set before the scene is added.
 ## Starters, in slot order, give each body its ratings. Empty: bodies keep
 ## their default ratings, so the difficulty rating bonus and the comeback
@@ -184,6 +190,7 @@ var _los_marker: Marker3D
 var _human_calling := false
 var _snap_was_down := false
 var _snap_edge := false
+var _switch_was_down := false
 var _flip_was_down := false
 var _audible_was_down := false
 ## The bodies each driver was given for the play now called, by role.
@@ -301,6 +308,7 @@ func step(delta: float) -> void:
 		d.step(delta)
 	for d in defense_drivers:
 		d.step(delta)
+	blocking.step_match(delta)
 	for roster: Array in rosters:
 		for body: PlayerController in roster:
 			body.physics_step(delta)
@@ -332,6 +340,8 @@ func pause_game() -> bool:
 	_focus_before_pause = get_viewport().gui_get_focus_owner()
 	_set_tree_paused(true)
 	var can_timeout := human_team >= 0 and clock.can_call_timeout(human_team)
+	pause_menu.show_stats(stats_feed.stats if stats_feed != null else null,
+			rules.get_score(0), rules.get_score(1))
 	pause_menu.open(can_timeout)
 	return true
 
@@ -349,6 +359,7 @@ func resume_game() -> void:
 	# The menu's confirm button is often the snap button: a press that began in
 	# the menu, still held on resume, must not snap the ball (#112).
 	_read_snap_edge()
+	_read_switch_edge()
 	_read_pre_snap_edges()
 	if _focus_before_pause != null and is_instance_valid(_focus_before_pause) \
 			and _focus_before_pause.is_visible_in_tree():
@@ -548,6 +559,23 @@ func _build() -> void:
 		ball.fumble(velocity))
 	add_child(tackle)
 
+	# Blockers hold defenders up (issue #231).
+	blocking = Blocking.new()
+	blocking.name = "Blocking"
+	blocking.events = events
+	add_child(blocking)
+	blocking.set_physics_process(auto_run)
+	tackle.blocking = blocking
+
+	# One place decides what is a sack (#226); everything below listens to it.
+	sack_detector = SackDetector.new()
+	sack_detector.name = "SackDetector"
+	sack_detector.events = events
+	sack_detector.play_is_pass = func() -> bool:
+		return offense_play != null and offense_play.category != Play.Category.RUN
+	add_child(sack_detector)
+	sack_detector.bind(ball, tackle, setup.arena)
+
 	pass_wiring = IncomingPassWiring.new()
 	pass_wiring.name = "IncomingPassWiring"
 	pass_wiring.events = events
@@ -562,6 +590,7 @@ func _build() -> void:
 	add_child(yeet_meter)
 	yeet_meter.bind_ball(ball)
 	yeet_meter.bind_tackle(tackle)
+	yeet_meter.bind_sacks(sack_detector)
 
 	# Sound effects (#131) and announcer callouts (#167): listen only, never
 	# change play. Tests leave them out.
@@ -569,15 +598,19 @@ func _build() -> void:
 		var sfx := MatchSfx.new()
 		sfx.name = "MatchSfx"
 		sfx.events = events
+		sfx.clock = clock
 		add_child(sfx)
 		sfx.bind_ball(ball)
 		sfx.bind_tackle(tackle)
+		sfx.bind_blocking(blocking)
+		_match_sfx = sfx
 		var announcer := MatchAnnouncer.new()
 		announcer.name = "MatchAnnouncer"
 		announcer.events = events
 		add_child(announcer)
 		announcer.bind_ball(ball)
 		announcer.bind_tackle(tackle)
+		announcer.bind_sacks(sack_detector)
 
 	var kits := setup.uniforms()
 	rosters.clear()
@@ -587,6 +620,7 @@ func _build() -> void:
 		for i in setup.team_config.players_on_field:
 			var body := PLAYER_SCENE.instantiate() as PlayerController
 			body.name = "Team%dPlayer%d" % [team, i + 1]
+			body.jersey_slot_number = i + 1
 			body.events = events
 			body.human_controlled = false
 			var catcher := BallCatcher.new()
@@ -615,13 +649,17 @@ func _build() -> void:
 				if team != human_team else 0)
 
 	yeet_meter.bind_rosters(rosters)
+	blocking.bind(ball, rosters, offense_drivers)
+	if _match_sfx != null:
+		# The players exist only now: their moves get sounds too (#247).
+		for roster: Array in rosters:
+			for body: PlayerController in roster:
+				_match_sfx.bind_player(body)
 	stats_feed = MatchStatsFeed.new()
 	stats_feed.name = "StatsFeed"
 	stats_feed.events = events
-	stats_feed.play_is_pass = func() -> bool:
-		return offense_play != null and offense_play.category != Play.Category.RUN
 	add_child(stats_feed)
-	stats_feed.bind(ball, tackle, rosters, setup.arena)
+	stats_feed.bind(ball, tackle, rosters, setup.arena, sack_detector)
 
 	# The debug overlay (#197) reads these refs only and draws nothing until
 	# F3, so matches without a playtester pressing it run as before.
@@ -670,6 +708,7 @@ func _build() -> void:
 			add_child(juice)
 			juice.bind_ball(ball)
 			juice.bind_tackle(tackle)
+			juice.bind_sacks(sack_detector)
 		landing_ring = PassLandingRing.new()
 		landing_ring.name = "PassLandingRing"
 		for kit: UniformColors in kits:
@@ -742,7 +781,7 @@ func _build() -> void:
 ## body colours, helmet, jersey and cleats.
 func _paint(body: PlayerController, colors: UniformColors) -> void:
 	if colors != null:
-		Gear.dress(body, colors)
+		Gear.dress(body, colors, body.jersey_number())
 
 
 # --- Match flow ---
@@ -787,6 +826,7 @@ func _on_phase_changed(phase: int, _previous: int, is_try: bool) -> void:
 
 func _tick(delta: float) -> void:
 	stats_feed.poll()
+	sack_detector.poll()
 	_phase_time += delta
 	human_tackle.advance(delta)
 	_snap_edge = _read_snap_edge()
@@ -832,6 +872,7 @@ func _tick(delta: float) -> void:
 ## call comes from the Play Picker (when there is one): this waits for it.
 func _call_plays() -> void:
 	offense_team = rules.get_offense()
+	_update_first_down_marker()
 	var human_calls := human_team >= 0 and picker != null
 	if not human_calls:
 		_finish_calls(null, -1)
@@ -901,12 +942,13 @@ func _finish_calls(human_play: Play, try_choice: int) -> void:
 		if not human_offense or choice < 0:
 			choice = off_coach.pick_try_type(_situation(offense_team, rules.get_spot_yd()), _rng)
 		rules.choose_try(MatchRules.TryKind.PASS if choice == CoachAI.TryChoice.PASS else MatchRules.TryKind.RUN)
-	ball.forward_passes_disabled = _is_try and rules.get_try_kind() == MatchRules.TryKind.RUN
+	var run_try := _is_try and rules.get_try_kind() == MatchRules.TryKind.RUN
 	var los_team_yd := rules.get_spot_yd()
 	offense_situation = _situation(offense_team, los_team_yd)
-	offense_situation.run_try = ball.forward_passes_disabled
+	offense_situation.run_try = run_try
 	offense_play = human_play if human_offense \
 			else off_coach.pick_play(setup.offense_playbook, offense_situation, _rng)
+	_sync_forward_pass_rule()
 	defense_play = human_play if human_defense \
 			else def_coach.pick_play(setup.defense_playbook, _situation(offense_team, los_team_yd, true), _rng)
 	def_coach.record_opponent_call(offense_play)
@@ -923,6 +965,15 @@ func _finish_calls(human_play: Play, try_choice: int) -> void:
 	camera.set_play_call_shot(false)
 	camera.setup(ball, setup.arena, dir, _los_marker)
 	state_machine.lock_play_calls()
+
+
+## Forward passing is off on a run try and on every run play (#230): the ball
+## cannot be thrown, and the receiver icons stay hidden. Call it whenever
+## offense_play changes (the call, an audible, a flip).
+func _sync_forward_pass_rule() -> void:
+	var run_try := _is_try and rules.get_try_kind() == MatchRules.TryKind.RUN
+	ball.forward_passes_disabled = run_try \
+			or (offense_play != null and offense_play.category == Play.Category.RUN)
 
 
 ## A pass was caught (#232): a clean catch on the move keeps the receiver's
@@ -949,7 +1000,9 @@ func _setup_drivers() -> void:
 	var seed_now := seed_value * 1000 + plays_run
 	od.setup(offense_play, setup.arena, team_ai[offense_team].offense, ball, _off_bodies, offense_team,
 			los_field_yd, dir, 0.0, seed_now)
+	od.must_complete = _is_try or rules.get_down() >= setup.rules.downs_per_series
 	od.defense_tuning = team_ai[defense_team].defense
+	od.tackle = tackle
 	dd.setup(defense_play, setup.arena, team_ai[defense_team].defense, ball, _def_bodies, _off_bodies,
 			offense_play, defense_team, los_field_yd, dir, tackle, 0.0, seed_now + 1, od)
 
@@ -1035,7 +1088,7 @@ func _human_pre_snap_input(flip_edge: bool, audible_edge: bool) -> void:
 		return
 	if is_audible_open():
 		if audible_edge:
-			audible_strip.close()
+			audible_strip.cancel()
 		return
 	if flip_edge:
 		flip_human_play()
@@ -1064,6 +1117,7 @@ func _swap_human_play(play: Play) -> void:
 	var dir := attack_dir_of(offense_team)
 	if human_team == offense_team:
 		offense_play = play
+		_sync_forward_pass_rule()
 		_off_bodies = _line_up(offense_team, offense_play, dir)
 	else:
 		defense_play = play
@@ -1137,20 +1191,28 @@ func _read_snap_edge() -> bool:
 	return edge
 
 
+func _read_switch_edge() -> bool:
+	var action := InputService.action_name(human_slot, &"switch_defender")
+	var down := human_team >= 0 and InputMap.has_action(action) and Input.is_action_pressed(action)
+	var edge := down and not _switch_was_down
+	_switch_was_down = down
+	return edge
+
+
 ## Human control: exactly one body of the human's team takes the stick while the
 ## play is live; nobody does in between (so a picker or menu can't walk him off).
 func _update_human_control() -> void:
 	if human_control == null:
 		return
 	var roster: Array = rosters[human_team]
+	var switch := _read_switch_edge()
 	if _phase == Phase.PRE_SNAP and human_team != offense_team:
 		# Pre-snap on defense: switch_defender cycles through the defenders.
 		# Nobody moves while the audible strip has the stick.
 		if is_audible_open():
 			human_control.apply(null, roster)
 			return
-		var cycle := InputMap.has_action(&"switch_defender") and Input.is_action_just_pressed(&"switch_defender")
-		if cycle or human_control.current == null:
+		if switch or human_control.current == null:
 			human_control.cycle(roster)
 		human_control.apply(human_control.current, roster)
 		return
@@ -1158,8 +1220,10 @@ func _update_human_control() -> void:
 		human_control.reset()
 		human_control.apply(null, roster)
 		return
-	var switch := InputMap.has_action(&"switch_defender") and Input.is_action_just_pressed(&"switch_defender")
 	human_control.auto_switch = _auto_switch_option()
+	# On a run play the QB and RB meet and trade the ball by themselves (#230).
+	human_control.handoff_pending = human_team == offense_team \
+			and offense_drivers[offense_team].handoff_pending()
 	var chosen := human_control.choose(ball, roster, switch)
 	human_control.apply(chosen, roster)
 	_human_tackles(chosen)
@@ -1238,6 +1302,18 @@ func _carrier_scored() -> bool:
 	var y := LiveBallPort.world_to_yd(ball.holder.global_position, setup.arena).y
 	var team := ball.holding_team()
 	return to_team_yd(y, team) >= setup.arena.field_length_yd
+
+
+## Moves the one yellow first-down line to the line to gain, or hides it when
+## the offense is at goal to go (or on a try).
+func _update_first_down_marker() -> void:
+	if field == null:
+		return
+	var gain := rules.get_line_to_gain_yd()
+	if _is_try or gain >= setup.arena.field_length_yd - 0.001:
+		field.set_active_first_down_yd(-1.0)
+	else:
+		field.set_active_first_down_yd(to_field_yd(gain, offense_team))
 
 
 ## Spots the ball for MatchRules, in yards from the offense's own goal line.

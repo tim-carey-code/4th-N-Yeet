@@ -191,8 +191,10 @@ func test_qb_under_pressure_throws_away_when_boxed_in_and_aware() -> void:
 	qb.read_order = [&"WR1"]
 
 	# WR1 blanketed; defender directly in front blocks the scramble lane too.
+	# Trapped with no one to throw to, past the pocket time: a last-resort throw away.
 	ctx.offense_positions = {&"WR1": Vector2(-12.0, 28.0)}
 	ctx.defender_positions = [Vector2(0.0, 16.5), Vector2(-12.0, 28.2)]
+	ctx.elapsed_s = t.qb_min_pocket_time_s + 0.1
 
 	assert_int(qb.step_qb(STEP, ctx, t)).is_equal(QBAI.Decision.THROW_AWAY)
 
@@ -443,6 +445,33 @@ func test_no_throw_from_past_the_line() -> void:
 	assert_bool(qb.is_receiver_open(&"WR1", ctx, t)).is_true()
 
 
+func test_harness_remembers_the_carrier_crossed_the_line() -> void:
+	var coord := _pass_play_coord([], 1)
+	coord.snap()
+	coord.qb.position_yd.y = coord.los_yd + 2.0
+	coord.port.step(STEP, [])
+	coord.qb.position_yd.y = coord.los_yd - 2.0
+	var ctx := coord._build_context([])
+	assert_bool(ctx.passes_disabled).is_true()
+	assert_bool(coord.port.throw_to(&"WR1", true, ctx)).is_false()
+	assert_bool(coord.port.throw_away()).is_false()
+	coord.port.reset(coord.qb.role)
+	assert_bool(coord._build_context([]).passes_disabled).is_false()
+	assert_bool(coord.port.throw_to(&"WR1", true, coord._build_context([]))).is_true()
+	coord.port.coord = null
+
+
+func test_harness_checks_the_quarterbacks_throw_power_before_committing() -> void:
+	for rating: int in [55, 95]:
+		var coord := _pass_play_coord([], 1, {&"QB": {"throw_power": rating}})
+		coord.snap()
+		coord.brains[&"WR1"].position_yd = coord.qb.position_yd + Vector2(0, 48.0)
+		var ctx := coord._build_context([])
+		assert_bool(coord.qb.is_receiver_open(&"WR1", ctx, coord.tuning)).is_equal(rating == 95)
+		assert_bool(coord.port.throw_to(&"WR1", true, ctx)).is_equal(rating == 95)
+		coord.port.coord = null
+
+
 func test_out_of_range_receiver_is_not_open() -> void:
 	var ctx := _ctx()
 	var t := _tuning()
@@ -582,7 +611,9 @@ func test_catch_resolver_roll_matches_resolve() -> void:
 		d.position = case[1]
 		for i in 100:
 			var live: int = CatchResolver.resolve(Vector3(0, 1.5, 0), 0, [r, d], bt, a)["result"]
-			assert_int(live).is_equal(CatchResolver.roll(case[2], case[3], bt, b))
+			var r_frac := minf(r.position.length() / bt.catch_radius_m, 1.0)
+			var d_frac := minf(d.position.length() / bt.catch_radius_m, 1.0)
+			assert_int(live).is_equal(CatchResolver.roll(case[2], case[3], bt, b, r_frac, d_frac))
 	r.free()
 	d.free()
 
@@ -696,6 +727,161 @@ func test_a_blocker_who_catches_the_ball_runs_downfield_not_toward_himself() -> 
 		assert_float((tight_end.position_yd.y - start_y) * dir).override_failure_message(
 			"blocker with the ball (attack dir %d) did not run downfield" % dir).is_greater(3.0)
 		assert_vector(tight_end.target_rusher_yd).is_equal(Vector2.INF)
+
+
+## Run plays (#230): the QB and the back walk to one shared mesh point and the
+## handoff happens there.
+func test_run_play_qb_and_back_meet_at_the_mesh_point_and_hand_off() -> void:
+	var arena: ArenaData = load(ARENA_7V7)
+	var t := _tuning()
+	var play: Play = load(OFFENSE_PLAYS_DIR.path_join("inside_zone.tres"))
+	var coord := OffenseCoordinator.new()
+	assert_bool(coord.setup(play, arena, t, 20.0, 1, 0.0, 7)).is_true()
+	assert_bool(coord.handoff_pending()).is_false()
+	var qb_start := coord.brains[&"QB"].position_yd
+	var hb_start := coord.brains[&"HB"].position_yd
+	var expected := qb_start.lerp(hb_start, t.handoff_mesh_share)
+	assert_vector(coord.mesh_point_yd).is_equal_approx(expected, Vector2(0.001, 0.001))
+	coord.snap()
+	assert_bool(coord.handoff_pending()).is_true()
+	var gap_at_start := qb_start.distance_to(hb_start)
+	var met := false
+	for i in 120:
+		coord.step(STEP, [])
+		if coord.status == OffenseCoordinator.PlayStatus.HANDOFF_RUNNING:
+			met = true
+			break
+		# Both walk toward the mesh point, never away from each other.
+		assert_float(coord.brains[&"QB"].position_yd.distance_to(coord.brains[&"HB"].position_yd)) \
+				.is_less_equal(gap_at_start + 0.01)
+	assert_bool(met).is_true()
+	assert_bool(coord.handoff_pending()).is_false()
+	assert_str(String(coord.ball_carrier_role)).is_equal("HB")
+	# He met the QB near the mesh point instead of the QB walking all the way to him.
+	assert_float(coord.brains[&"QB"].position_yd.distance_to(expected)).is_less_equal(t.handoff_distance_yd + 0.5)
+
+
+func test_pass_play_has_no_mesh_point_or_pending_handoff() -> void:
+	var arena: ArenaData = load(ARENA_7V7)
+	var t := _tuning()
+	var play: Play = load(OFFENSE_PLAYS_DIR.path_join("curl_flat.tres"))
+	var coord := OffenseCoordinator.new()
+	assert_bool(coord.setup(play, arena, t, 20.0, 1, 0.0, 7)).is_true()
+	coord.snap()
+	assert_bool(coord.handoff_pending()).is_false()
+	assert_bool(coord.qb.has_mesh).is_false()
+
+
+## A QB-run play with no handoff keeps its designed path when passes are off,
+## instead of scrambling at the snap (#230).
+func test_qb_run_play_follows_its_designed_path_before_scrambling() -> void:
+	var t := _tuning()
+	var ctx := _ctx()
+	ctx.passes_disabled = true
+	var qb := QBAI.new()
+	qb.role = &"QB"
+	qb.position_yd = Vector2(0.0, 17.0)
+	qb.speed_yd_s = t.default_player_speed_yd_s
+	qb.drop_waypoints_yd = PackedVector2Array([Vector2(0.0, 14.0)])
+	assert_int(qb.step_qb(STEP, ctx, t)).is_equal(QBAI.Decision.NONE)
+	for i in 120:
+		qb.step_qb(STEP, ctx, t)
+	assert_bool(qb.drop_complete).is_true()
+	assert_int(qb.last_decision).is_equal(QBAI.Decision.SCRAMBLE)
+
+
+func test_tuning_validate_catches_a_bad_mesh_share() -> void:
+	var bad := _tuning()
+	bad.handoff_mesh_share = 1.5
+	assert_array(Array(bad.validate())).is_not_empty()
+
+
+## Throw-aways are a last resort (#234).
+
+## A QB boxed in by a rusher in front, WR1 blanketed 12 yards out, no help.
+func _boxed_in_qb(t: OffenseAITuning, ctx: OffenseContext, wr_gap_yd := 0.2) -> QBAI:
+	var qb := QBAI.new()
+	qb.role = &"QB"
+	qb.position_yd = Vector2(0.0, 15.0)
+	qb.speed_yd_s = t.default_player_speed_yd_s
+	qb.drop_complete = true
+	qb.awareness = t.qb_throw_away_awareness_min + 10.0
+	qb.read_order = [&"WR1"]
+	ctx.offense_positions = {&"WR1": Vector2(-12.0, 28.0)}
+	ctx.defender_positions = [Vector2(0.0, 16.5), Vector2(-12.0, 28.0 + wr_gap_yd)]
+	ctx.elapsed_s = t.qb_min_pocket_time_s + 0.5
+	return qb
+
+
+func test_qb_never_throws_away_on_the_last_down_but_forces_a_throw() -> void:
+	var t := _tuning()
+	var ctx := _ctx()
+	ctx.must_complete = true
+	var qb := _boxed_in_qb(t, ctx)
+	var dec := qb.step_qb(STEP, ctx, t)
+	assert_int(dec).is_not_equal(QBAI.Decision.THROW_AWAY)
+	assert_int(dec).is_equal(QBAI.Decision.THROW)
+	assert_str(String(qb.target_role)).is_equal("WR1")
+
+
+func test_qb_on_the_last_down_scrambles_when_there_is_no_one_to_throw_to() -> void:
+	var t := _tuning()
+	var ctx := _ctx()
+	ctx.must_complete = true
+	var qb := _boxed_in_qb(t, ctx)
+	qb.read_order = []
+	assert_int(qb.step_qb(STEP, ctx, t)).is_equal(QBAI.Decision.SCRAMBLE)
+
+
+func test_qb_under_pressure_checks_down_to_a_contested_receiver_instead_of_throwing_away() -> void:
+	var t := _tuning()
+	t.qb_read_accuracy = 1.0
+	var ctx := _ctx()
+	# 2 yards on him: not open (3.0), but over the checkdown separation.
+	var qb := _boxed_in_qb(t, ctx, 2.0)
+	assert_float(2.0).is_greater_equal(t.qb_checkdown_separation_yd)
+	assert_float(2.0).is_less(t.qb_open_separation_yd)
+	assert_int(qb.step_qb(STEP, ctx, t)).is_equal(QBAI.Decision.THROW)
+	assert_str(String(qb.target_role)).is_equal("WR1")
+
+
+func test_qb_holds_off_throwing_away_until_the_pocket_time_has_passed() -> void:
+	var t := _tuning()
+	var ctx := _ctx()
+	var qb := _boxed_in_qb(t, ctx)
+	ctx.elapsed_s = t.qb_min_pocket_time_s - 0.3
+	assert_int(qb.step_qb(STEP, ctx, t)).is_equal(QBAI.Decision.NONE)
+	assert_int(qb.last_decision).is_equal(QBAI.Decision.NONE)
+	ctx.elapsed_s = t.qb_min_pocket_time_s + 0.1
+	assert_int(qb.step_qb(STEP, ctx, t)).is_equal(QBAI.Decision.THROW_AWAY)
+
+
+func test_a_defender_at_the_old_pressure_radius_no_longer_pressures_the_qb() -> void:
+	var t := _tuning()
+	var ctx := _ctx()
+	var qb := _boxed_in_qb(t, ctx)
+	ctx.defender_positions = [Vector2(0.0, 15.0 + 3.4)]
+	assert_bool(qb.is_under_pressure(ctx, t)).is_false()
+	ctx.defender_positions = [Vector2(0.0, 15.0 + t.qb_pressure_radius_yd - 0.1)]
+	assert_bool(qb.is_under_pressure(ctx, t)).is_true()
+
+
+func test_must_complete_reaches_the_brains_through_the_coordinator() -> void:
+	var arena: ArenaData = load(ARENA_7V7)
+	var t := _tuning()
+	var coord := OffenseCoordinator.new()
+	coord.must_complete = true
+	assert_bool(coord.setup(load(OFFENSE_PLAYS_DIR.path_join("curl_flat.tres")), arena, t, 20.0, 1, 0.0, 7)).is_true()
+	assert_bool(coord._build_context([]).must_complete).is_true()
+
+
+func test_tuning_validate_catches_bad_throw_away_values() -> void:
+	var bad := _tuning()
+	bad.qb_checkdown_separation_yd = bad.qb_open_separation_yd + 1.0
+	assert_array(Array(bad.validate())).is_not_empty()
+	bad = _tuning()
+	bad.qb_min_pocket_time_s = -0.1
+	assert_array(Array(bad.validate())).is_not_empty()
 
 
 ## Catch in stride (#232): a receiver sent to the landing spot arrives as the

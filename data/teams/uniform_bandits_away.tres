@@ -8,3 +8,5 @@ label = "Bandits away"
 primary = Color(0.949, 0.8863, 0.7686, 1)
 secondary = Color(0.0588, 0.6392, 0.6941, 1)
 trim = Color(1, 0.3098, 0.4745, 1)
+jersey_number_font = 1
+number_color = Color(0.0784, 0.1294, 0.2392, 1)

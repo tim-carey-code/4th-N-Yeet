@@ -39,6 +39,7 @@ var tackle_resolver: Callable = Callable()
 var _ctx := DefenseContext.new()
 var _last_carrier: StringName = &""
 var _last_is_run := false
+var _last_in_flight := false
 var _view := OffenseView.new()
 
 
@@ -65,6 +66,7 @@ func setup(p_play: Play, p_arena: ArenaData, p_tuning: DefenseAITuning,
 	tackle_outcome = Tackle.Outcome.NONE
 	_last_carrier = &""
 	_last_is_run = false
+	_last_in_flight = false
 	_ctx = DefenseContext.new()
 	status = Status.PRE_SNAP
 	# The defense's formation space points back toward its own goal.
@@ -285,6 +287,9 @@ func _build_context(delta: float, offense: OffenseView) -> DefenseContext:
 	ctx.ball_in_flight = offense.ball_in_flight
 	ctx.ball_landing_yd = offense.ball_landing_yd
 	ctx.ball_target_role = offense.ball_target_role
+	if ctx.ball_in_flight and not _last_in_flight:
+		ctx.ball_thrown_s = elapsed_s
+	_last_in_flight = ctx.ball_in_flight
 	# A run: anyone but a QB still in the pocket has the ball.
 	var is_run := ctx.carrier_role != &"" and (ctx.carrier_role != ctx.qb_role \
 		or offense.qb_scrambling)

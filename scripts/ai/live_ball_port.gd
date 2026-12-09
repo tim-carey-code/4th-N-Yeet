@@ -102,33 +102,25 @@ func throw_to(role: StringName, is_lob: bool, _ctx: OffenseContext) -> bool:
 	if not catchers.has(role) or not ball.can_throw():
 		return false
 	var slot := ball.receivers_by_slot.find(catchers[role])
-	if slot < 0:
+	# The thrown signal refreshes the receiver and the real flight's landing.
+	return slot >= 0 and ball.throw_to_slot(slot, is_lob, false)
+
+
+func throw_power() -> int:
+	return ball.holder_throw_power()
+
+
+func has_crossed_los() -> bool:
+	return ball.has_crossed_los()
+
+
+## The AI grounds the pass. Delay the whistle until the coordinator's step ends.
+func throw_away() -> bool:
+	if not ball.can_throw():
 		return false
-	# Where the receivers break to: exactly the solve Ball.throw_to_slot() makes
-	# (same release and catch heights, the body's real velocity), so they run to
-	# where the real ball comes down.
-	var landing := _ball_landing(catchers[role], is_lob)
-	if not ball.throw_to_slot(slot, is_lob):
-		return false
-	target_role = role
-	landing_yd = world_to_yd(landing, arena)
-	refresh()
-	return true
-
-
-func _ball_landing(receiver: BallCatcher, is_lob: bool) -> Vector3:
-	var from := ball.holder.global_position + Vector3.UP * ball.tuning.release_height_m
-	var aim := receiver.global_position + Vector3.UP * ball.tuning.catch_height_m
-	var solution := PassSolver.throw_to(from, aim, receiver.get_velocity(), ball.pass_tuning, is_lob)
-	return solution.target if solution.valid else receiver.global_position
-
-
-## The Ball has no throw-away: the QB grounds it, which is an incomplete pass,
-## so the play is whistled dead. The whistle waits for flush_whistle() (after
-## the coordinator's step), so no brain moves after the match has stopped.
-func throw_away() -> void:
 	_whistle_pending = true
 	refresh()
+	return true
 
 
 ## Blows a whistle a throw-away asked for. AIOffenseDriver calls it after each step.

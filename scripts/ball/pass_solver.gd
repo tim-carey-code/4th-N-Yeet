@@ -81,34 +81,40 @@ static func solve_lob(from: Vector3, to: Vector3, ground_speed: float, gravity: 
 ## the ball arrives. See _lead() for how the lead is refined and checked.
 static func solve_lead(from: Vector3, receiver_pos: Vector3, receiver_vel: Vector3,
 		speed: float, gravity: float, high_arc: bool, iterations: int,
-		tolerance_s: float) -> PassSolution:
+		tolerance_s: float, target_range_m: float = INF) -> PassSolution:
 	var solver := func(target: Vector3) -> PassSolution:
 		return solve(from, target, speed, gravity, high_arc)
-	return _lead(solver, from, receiver_pos, receiver_vel, speed, iterations, tolerance_s)
+	return _lead(solver, from, receiver_pos, receiver_vel, speed, iterations, tolerance_s, target_range_m)
 
 
 ## Like solve_lob(), but aims where a moving receiver will be when the ball arrives.
 static func solve_lob_lead(from: Vector3, receiver_pos: Vector3, receiver_vel: Vector3,
 		ground_speed: float, gravity: float, min_apex_m: float, iterations: int,
-		tolerance_s: float) -> PassSolution:
+		tolerance_s: float, target_range_m: float = INF) -> PassSolution:
 	var solver := func(target: Vector3) -> PassSolution:
 		return solve_lob(from, target, ground_speed, gravity, min_apex_m)
-	return _lead(solver, from, receiver_pos, receiver_vel, ground_speed, iterations, tolerance_s)
+	return _lead(solver, from, receiver_pos, receiver_vel, ground_speed, iterations, tolerance_s, target_range_m)
 
 
-## A lob (tap) or bullet (hold) to a receiver, using the tuning data.
+## A lob or bullet to a receiver. A human pass can land at the range limit;
+## AI reads can instead require the lead target to be reachable.
 static func throw_to(from: Vector3, receiver_pos: Vector3, receiver_vel: Vector3,
-		tuning: PassTuning, is_lob: bool) -> PassSolution:
+		tuning: PassTuning, is_lob: bool, max_range_m: float = INF,
+		allow_underthrow := false) -> PassSolution:
 	var g := tuning.ball_gravity()
+	var target_limit := max_range_m if allow_underthrow else INF
 	var s: PassSolution
 	if is_lob:
 		s = solve_lob_lead(from, receiver_pos, receiver_vel, tuning.lob_speed, g,
-			tuning.lob_min_apex_m, tuning.lead_iterations, tuning.lead_tolerance_s)
+				tuning.lob_min_apex_m, tuning.lead_iterations, tuning.lead_tolerance_s, target_limit)
 	else:
 		s = solve_lead(from, receiver_pos, receiver_vel, tuning.bullet_speed, g,
-			false, tuning.lead_iterations, tuning.lead_tolerance_s)
-	if s.valid and tuning.max_flight_time > 0.0 and s.flight_time > tuning.max_flight_time:
-		s.valid = false
+				false, tuning.lead_iterations, tuning.lead_tolerance_s, target_limit)
+	if s.valid:
+		var offset := Vector2(s.target.x - from.x, s.target.z - from.z)
+		var out_of_range := not allow_underthrow and offset.length() > max_range_m
+		var hangs_too_long := tuning.max_flight_time > 0.0 and s.flight_time > tuning.max_flight_time
+		s.valid = not out_of_range and not hangs_too_long
 	return s
 
 
@@ -124,11 +130,11 @@ static func position_at(from: Vector3, velocity: Vector3, gravity: float, t: flo
 ## only thrown once that gap is within `tolerance_s`; otherwise it's rejected
 ## rather than thrown at a guess.
 static func _lead(solver: Callable, from: Vector3, receiver_pos: Vector3, receiver_vel: Vector3,
-		speed: float, iterations: int, tolerance_s: float) -> PassSolution:
+		speed: float, iterations: int, tolerance_s: float, target_range_m: float) -> PassSolution:
 	if speed <= 0.0:
 		return PassSolution.invalid(receiver_pos)
 	var t0 := Vector2(receiver_pos.x - from.x, receiver_pos.z - from.z).length() / speed
-	var s0: PassSolution = solver.call(receiver_pos + receiver_vel * t0)
+	var s0: PassSolution = solver.call(_limit_target(from, receiver_pos + receiver_vel * t0, target_range_m))
 	if not s0.valid:
 		return s0
 	var gap0 := s0.flight_time - t0
@@ -136,7 +142,7 @@ static func _lead(solver: Callable, from: Vector3, receiver_pos: Vector3, receiv
 		return s0
 	var t1 := s0.flight_time
 	for i in maxi(iterations, 1):
-		var s1: PassSolution = solver.call(receiver_pos + receiver_vel * t1)
+		var s1: PassSolution = solver.call(_limit_target(from, receiver_pos + receiver_vel * t1, target_range_m))
 		if not s1.valid:
 			return s1
 		var gap1 := s1.flight_time - t1
@@ -150,3 +156,11 @@ static func _lead(solver: Callable, from: Vector3, receiver_pos: Vector3, receiv
 		gap0 = gap1
 		t1 = t2
 	return PassSolution.invalid(receiver_pos + receiver_vel * t1)
+
+
+## Keep the predicted lead point inside the horizontal range, with its height intact.
+static func _limit_target(from: Vector3, target: Vector3, range_m: float) -> Vector3:
+	if is_inf(range_m):
+		return target
+	var offset := Vector2(target.x - from.x, target.z - from.z).limit_length(range_m)
+	return Vector3(from.x + offset.x, target.y, from.z + offset.y)

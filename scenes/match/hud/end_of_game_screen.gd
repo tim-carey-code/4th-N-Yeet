@@ -245,10 +245,12 @@ func _build() -> void:
 	_vbox.add_child(_actions)
 
 	_rematch_btn = _make_button(&"Rematch")
+	UiSfx.bind(_rematch_btn)
 	_rematch_btn.pressed.connect(trigger_rematch)
 	_actions.add_child(_rematch_btn)
 
 	_quit_btn = _make_button(&"Quit")
+	UiSfx.bind(_quit_btn, &"ui_cancel")
 	_quit_btn.pressed.connect(trigger_quit)
 	_actions.add_child(_quit_btn)
 

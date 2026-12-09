@@ -103,9 +103,9 @@ func test_rules_signals_update_the_board() -> void:
 	assert_str(_text(&"away_score")).is_equal("0")
 	_bus.match_scored.emit(1, 0, 3, 7, 3)
 	assert_str(_text(&"away_score")).is_equal("3")
-	_bus.match_downs_changed.emit(1, 2, 45.0, 50.0)
+	_bus.match_downs_changed.emit(1, 2, 30.0, 35.0)
 	assert_str(_text(&"down_distance")).is_equal("2nd & 5")
-	_bus.match_downs_changed.emit(0, 1, 75.0, 80.0)
+	_bus.match_downs_changed.emit(0, 1, 40.0, 50.0)
 	assert_str(_text(&"down_distance")).is_equal("1st & Goal")
 
 

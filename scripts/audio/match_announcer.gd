@@ -16,10 +16,8 @@ extends Node
 ## queue is full a priority-1 line pushes through by clearing the waiting
 ## lines (the one playing is never cut); a priority-0 line is dropped.
 ##
-## No sack callout yet: the game has no sack mechanic, so there is no signal
-## to listen to. Deferred by Tim (PR #177) and tracked in issue #180; one is a
-## one-line follow-up here once pass rush exists
-## (assets/audio/announcer/README.md).
+## Sacks (#180) come from the match's SackDetector (#226) through
+## bind_sacks(). A sack that was also a big hit gets the sack line only.
 
 const EventsBus := preload("res://scripts/autoload/events.gd")
 const TUNING_PATH := "res://data/audio/audio_tuning.tres"
@@ -39,6 +37,7 @@ var _tuning: AudioTuning
 var _catalog: AnnouncerCatalog
 var _ball: Ball = null
 var _tackle: Tackle = null
+var _sacks: SackDetector = null
 ## The last down and distance call, to hear a first down (a drive's first play
 ## is not a conversion) and a fourth down. Offense -1 means "no call yet".
 var _last_offense := -1
@@ -73,6 +72,8 @@ func _exit_tree() -> void:
 			_tackle.forced_fumble.disconnect(_on_forced_fumble)
 		if _tackle.carrier_down.is_connected(_on_carrier_down):
 			_tackle.carrier_down.disconnect(_on_carrier_down)
+	if _sacks != null and is_instance_valid(_sacks) and _sacks.sacked.is_connected(_on_sacked):
+		_sacks.sacked.disconnect(_on_sacked)
 	# Waiting callouts would otherwise leak into whatever runs after the match;
 	# the line that is playing finishes, it is at most a couple of seconds.
 	_audio().clear_announcer_queue()
@@ -88,6 +89,11 @@ func bind_tackle(tackle: Tackle) -> void:
 	_tackle = tackle
 	tackle.forced_fumble.connect(_on_forced_fumble)
 	tackle.carrier_down.connect(_on_carrier_down)
+
+
+func bind_sacks(sacks: SackDetector) -> void:
+	_sacks = sacks
+	sacks.sacked.connect(_on_sacked)
 
 
 func _on_scored(_team: int, kind: int, _points: int, _score_0: int, _score_1: int) -> void:
@@ -119,9 +125,17 @@ func _on_forced_fumble(_carrier: Node3D, _tackler: Node3D, _velocity: Vector3) -
 	_callout(&"forced_fumble")
 
 
-func _on_carrier_down(_carrier: Node3D, outcome: int) -> void:
-	if outcome == Tackle.Outcome.BIG_HIT:
+func _on_carrier_down(carrier: Node3D, outcome: int) -> void:
+	if outcome == Tackle.Outcome.BIG_HIT and not _is_sack(carrier):
 		_callout(&"big_hit")
+
+
+func _on_sacked(_passer: Node3D, _tackler: Node3D, _loss_yd: float) -> void:
+	_callout(&"sack")
+
+
+func _is_sack(carrier: Node3D) -> bool:
+	return _sacks != null and is_instance_valid(_sacks) and _sacks.is_sack(carrier)
 
 
 ## Checks the cooldown and queue room, then queues. Returns true when queued.

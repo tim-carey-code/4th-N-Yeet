@@ -26,6 +26,18 @@ func _build(arena_path: String) -> ArenaData:
 	return arena
 
 
+## The capsule with fixed first-down lines on an 80 yd field: the system decision
+## 0011 gave the capsule before #278, still supported by ArenaData.
+func _build_fixed_line_arena() -> ArenaData:
+	var arena: ArenaData = (load(CAPSULE_7V7) as ArenaData).duplicate()
+	arena.field_length_yd = 80.0
+	arena.first_down_distance_yd = 0.0
+	arena.first_down_lines_yd = PackedFloat32Array([20.0, 40.0, 60.0])
+	_field.arena = arena
+	assert_bool(_field.build()).is_true()
+	return arena
+
+
 func _box(body: Node) -> Vector3:
 	return ((body.get_child(0) as CollisionShape3D).shape as BoxShape3D).size
 
@@ -51,9 +63,9 @@ func test_ground_matches_arena_size() -> void:
 	var size := _box(_field.get_node("Built/Ground"))
 	assert_float(size.x).is_equal_approx(arena.total_width_m(), MM)
 	assert_float(size.z).is_equal_approx(arena.total_length_m(), MM)
-	# GDD 04: 80 + 2 x 10 yd long, 40 + 2 x 1 yd wide.
-	assert_float(size.z).is_equal_approx(91.44, MM)
-	assert_float(size.x).is_equal_approx(38.405, MM)
+	# GDD 04: 50 + 2 x 8 yd long, 32 + 2 x 1 yd wide.
+	assert_float(size.z).is_equal_approx(60.350, MM)
+	assert_float(size.x).is_equal_approx(31.090, MM)
 
 
 func test_walls_enclose_the_play_area_at_data_height() -> void:
@@ -95,20 +107,40 @@ func test_swapping_in_11v11_resizes_the_field() -> void:
 	assert_int(_segments().size()).is_equal(12)
 
 
-func test_first_down_lines_painted_for_both_directions() -> void:
-	var arena := _build(CAPSULE_7V7)
-	# Decision 0011: own 20, midfield 40, opp 20 for each team: 20, 40, 60 yd.
+func test_one_first_down_marker_hidden_until_set() -> void:
+	var arena := _build_fixed_line_arena()
 	assert_array(Array(_field.painted_first_down_yards())).is_equal([20.0, 40.0, 60.0])
-	var found: Array[float] = []
-	for node in _field.get_node("Built/Lines").get_children():
-		if node.is_in_group(&"first_down_lines"):
-			var yards: float = node.get_meta(&"yards_from_home_goal")
-			found.append(yards)
-			assert_float((node as Node3D).position.z).is_equal_approx(
-				-arena.field_length_m() / 2.0 + ArenaData.yd_to_m(yards), MM)
-			assert_float((node as Node3D).position.y).is_greater(0.0)
-	found.sort()
-	assert_array(found).is_equal([20.0, 40.0, 60.0])
+	assert_int(_lines_in_group(_field, &"first_down_lines").size()).is_equal(1)
+	assert_bool(_field.first_down_marker.visible).is_false()
+	_field.set_active_first_down_yd(40.0)
+	assert_bool(_field.first_down_marker.visible).is_true()
+	assert_float(_field.first_down_marker.position.z).is_equal_approx(
+		-arena.field_length_m() / 2.0 + ArenaData.yd_to_m(40.0), MM)
+	assert_float(_field.first_down_marker.position.y).is_greater(0.0)
+	_field.set_active_first_down_yd(60.0)
+	assert_float(_field.first_down_marker.position.z).is_equal_approx(
+		-arena.field_length_m() / 2.0 + ArenaData.yd_to_m(60.0), MM)
+	assert_int(_lines_in_group(_field, &"first_down_lines").size()).is_equal(1)
+
+
+func test_capsule_paints_no_fixed_lines_and_keeps_one_marker() -> void:
+	# #278: 15 yd to gain from the line of scrimmage, so nothing fixed to paint.
+	_build(CAPSULE_7V7)
+	assert_array(Array(_field.painted_first_down_yards())).is_empty()
+	assert_int(_lines_in_group(_field, &"first_down_lines").size()).is_equal(1)
+	assert_bool(_field.first_down_marker.visible).is_false()
+	_field.set_active_first_down_yd(25.0)
+	assert_bool(_field.first_down_marker.visible).is_true()
+
+
+func test_first_down_marker_hides_at_goal_to_go() -> void:
+	var arena := _build(CAPSULE_7V7)
+	_field.set_active_first_down_yd(40.0)
+	_field.set_active_first_down_yd(arena.field_length_yd)
+	assert_bool(_field.first_down_marker.visible).is_false()
+	_field.set_active_first_down_yd(40.0)
+	_field.set_active_first_down_yd(-1.0)
+	assert_bool(_field.first_down_marker.visible).is_false()
 
 
 func test_11v11_has_no_fixed_lines_only_yard_lines() -> void:
@@ -116,13 +148,13 @@ func test_11v11_has_no_fixed_lines_only_yard_lines() -> void:
 	# Decision 0011: 10 to go from the line of scrimmage, so nothing fixed to paint.
 	assert_bool(arena.uses_fixed_lines()).is_false()
 	assert_array(Array(_field.painted_first_down_yards())).is_empty()
-	assert_int(_lines_in_group(_field, &"first_down_lines").size()).is_equal(0)
+	assert_int(_lines_in_group(_field, &"first_down_lines").size()).is_equal(1)
 	assert_array(Array(_field.yard_marker_yards())).is_equal([10.0, 20.0, 30.0, 40.0, 50.0, 60.0, 70.0, 80.0, 90.0])
 
 
-func test_capsule_yard_lines_skip_first_down_lines() -> void:
+func test_capsule_white_yard_lines_stay_under_first_down_lines() -> void:
 	var arena := _build(CAPSULE_7V7)
-	assert_array(Array(_field.yard_marker_yards())).is_equal([10.0, 30.0, 50.0, 70.0])
+	assert_array(Array(_field.yard_marker_yards())).is_equal([10.0, 20.0, 30.0, 40.0])
 	var markers := _lines_in_group(_field, &"yard_markers")
 	assert_int(markers.size()).is_equal(4)
 	for node: Node3D in markers:

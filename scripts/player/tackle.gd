@@ -35,6 +35,9 @@ const EventsBus := preload("res://scripts/autoload/events.gd")
 ## The bus to listen and emit on. Null means the Events autoload; tests pass
 ## their own. Set it before entering the tree.
 var events: EventsBus = null
+## Block engagement (issue #231): a held defender's tackle does nothing unless
+## the carrier runs right past him. Null means no blocks are checked.
+var blocking: Blocking = null
 ## Seeded RNG for repeatable contests in tests and headless AI sims.
 var rng := RandomNumberGenerator.new()
 ## Separate RNG for fumble and strip rolls, so adding them did not shift the
@@ -151,6 +154,8 @@ func attempt_tackle(carrier_node: Node3D, carrier: TackleParticipant,
 		tackler_node: Node3D, tackler: TackleParticipant,
 		attempt: Attempt = Attempt.WRAP) -> Outcome:
 	if not _live or _down_this_play or tuning == null:
+		return Outcome.NONE
+	if blocking != null and blocking.blocks_tackle(tackler_node, carrier_node):
 		return Outcome.NONE
 	var outcome := Outcome.BROKEN_TACKLE
 	var carrier_team := _team_of(carrier_node)

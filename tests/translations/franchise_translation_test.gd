@@ -35,3 +35,9 @@ func test_built_keys_exist() -> void:
 		keys.append("FR_RATING_%s" % String(r).to_upper())
 	for key in keys:
 		assert_str(String(table.get_message(StringName(key)))).override_failure_message(key).is_not_empty()
+
+
+func test_new_archetype_names_match_their_enum_ids() -> void:
+	var table: Translation = load(TABLE)
+	assert_str(String(table.get_message(&"FR_ARCH_%d" % PlayerData.Archetype.ANCHOR))).is_equal("Anchor")
+	assert_str(String(table.get_message(&"FR_ARCH_%d" % PlayerData.Archetype.HYBRID))).is_equal("Hybrid")

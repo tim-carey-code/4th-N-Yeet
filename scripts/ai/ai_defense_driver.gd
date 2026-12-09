@@ -11,9 +11,9 @@
 #   which blows the whistle on a down (Events.match_play_ended).
 # - Anything else (WHISTLE, quarter ends): everyone stops.
 # Human-controlled defenders are left alone: never steered, never auto-tackled.
-# After a takeaway (one of these defenders holds the ball) the AI carrier runs
-# straight for the goal it now attacks and the rest stop; a real return (blocking,
-# steering round tacklers) is a follow-up, as is an AI wall pin.
+# While the ball is loose or the other team holds it (fumble, takeaway, lateral
+# pickup) TurnoverScramble runs the bodies: chase the ball, pursue and tackle the
+# new carrier, or run the return with blockers (#229). An AI wall pin is a follow-up.
 class_name AIDefenseDriver
 extends Node
 
@@ -52,6 +52,7 @@ var _watched_ball: Ball = null
 var _target_role: StringName = &""
 ## True from the snap until the play is whistled.
 var _live := false
+var _scramble := TurnoverScramble.new()
 
 
 ## Sets the next defensive play and makes this driver active. Call before PRE_SNAP.
@@ -136,9 +137,8 @@ func step(delta: float) -> void:
 	if coordinator.status != DefenseCoordinator.Status.LIVE:
 		_stop_bodies()
 		return
-	var returner := _own_carrier()
-	if returner != null:
-		_run_back(returner)
+	if TurnoverScramble.is_active(ball):
+		_run_scramble(delta)
 		return
 	_sync_brains()
 	coordinator.step_view(delta, _fill_view())
@@ -174,10 +174,11 @@ func _fill_view() -> OffenseView:
 		return view
 	if ball.state == Ball.State.HELD:
 		view.carrier_role = _offense_role_of(ball.holder)
-	elif ball.state == Ball.State.IN_FLIGHT:
+	elif ball.is_in_flight() and ball.holding_team() != team:
 		view.ball_in_flight = true
 		view.ball_landing_yd = LiveBallPort.world_to_yd(ball.position_in(ball.flight_time_left()), arena)
-		view.ball_target_role = _target_role
+		if ball.state == Ball.State.IN_FLIGHT:
+			view.ball_target_role = _target_role
 	if view.carrier_role != &"" and view.carrier_role == view.qb_role:
 		var oc := offense_driver.coordinator if offense_driver != null and offense_driver.active else null
 		if oc != null:
@@ -222,22 +223,14 @@ func _offense_role_of(holder: Node) -> StringName:
 	return &""
 
 
-## The AI defender of this team holding the ball (a takeaway), or null.
-func _own_carrier() -> PlayerController:
-	if ball == null or not is_instance_valid(ball) or ball.state != Ball.State.HELD:
-		return null
+## A fumble or a takeaway (#229): see TurnoverScramble.
+func _run_scramble(delta: float) -> void:
+	var mine: Array[PlayerController] = []
 	for role: StringName in players:
-		var body := players[role]
-		if is_instance_valid(body) and (ball.holder == body or ball.holder.get_parent() == body):
-			return body
-	return null
-
-
-## Takeaway: the carrier (if the AI's) heads for the goal it now attacks; the rest stop.
-func _run_back(returner: PlayerController) -> void:
-	_stop_bodies()
-	if not returner.human_controlled:
-		returner.move_command = LiveBallPort.yd_dir_to_world(Vector2(0.0, -offense_attack_dir))
+		if is_instance_valid(players[role]):
+			mine.append(players[role])
+	_scramble.step(delta, ball, mine, team, TurnoverScramble.bodies_in_tree(get_tree(), team, true),
+			tuning, tackle)
 
 
 func _watch(p_ball: Ball) -> void:

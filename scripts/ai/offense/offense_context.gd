@@ -12,6 +12,9 @@ var half_width_yd: float = 20.0
 var elapsed_s: float = 0.0
 ## True on a run try: forward passes are off, so the QB never throws or throws away.
 var passes_disabled: bool = false
+## True on a try or the last down (#234): an incompletion fails the play, so the
+## QB never throws the ball away.
+var must_complete: bool = false
 
 var ball_in_flight: bool = false
 var ball_landing_yd: Vector2 = Vector2.ZERO
@@ -20,6 +23,10 @@ var ball_time_left_s: float = 0.0
 var ball_target_role: StringName = &""
 var ball_carrier_role: StringName = &""
 var qb_position_yd: Vector2 = Vector2.ZERO
+## The QB's role, or &"" when the play has none.
+var qb_role: StringName = &""
+## Negative uses the pass tuning's default rating.
+var qb_throw_power := -1
 
 ## Current field positions of offensive teammates, keyed by role.
 var offense_positions: Dictionary[StringName, Vector2] = {}
@@ -49,7 +56,8 @@ func solve_throw(qb_yd: Vector2, rec_role: StringName, is_lob: bool) -> PassSolu
 	var rec := offense_positions[rec_role]
 	var aim := Vector3(rec.x * m, ball_tuning.catch_height_m, rec.y * m)
 	var vel: Vector2 = offense_velocities.get(rec_role, Vector2.ZERO) * m
-	return PassSolver.throw_to(from, aim, Vector3(vel.x, 0.0, vel.y), pass_tuning, is_lob)
+	return PassSolver.throw_to(from, aim, Vector3(vel.x, 0.0, vel.y), pass_tuning, is_lob,
+			pass_tuning.max_range_m(qb_throw_power))
 
 
 ## Nearest defender distance (yards) to point_yd, or INF if no defenders exist.
