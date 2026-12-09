@@ -164,6 +164,9 @@ var stiff_arm_command := false
 ## The ball, so the body knows when it is the carrier. Set by the match (the
 ## human body is set by HumanControl.apply()). Null: no carrier moves.
 var ball: Ball = null
+## Shared by the human roster in a match. Standalone bodies and AI use their
+## usual immediate inputs.
+var gameplay_input: GameplayInputBuffer = null
 ## False lets the moves work without a ball (demos, tests).
 var carrier_moves_need_ball := true
 ## The bus to listen on. Null means the Events autoload; tests pass their own.
@@ -264,22 +267,28 @@ func physics_step(delta: float) -> void:
 	var before := movement.turbo
 	var dir := _with_catch_momentum(read_move_input() if human_controlled else move_command, delta)
 	var held := read_turbo_input() if human_controlled else turbo_command
+	var buffered := human_controlled and _live and gameplay_input != null
 	var jump_held := read_jump_input() if human_controlled else jump_command
-	var jump_pressed := jump_held and not _jump_was_held
+	var jump_pressed := gameplay_input.pressed(&"jump") if buffered else jump_held and not _jump_was_held
 	_jump_was_held = jump_held
 	var swat_held := read_swat_input() if human_controlled else swat_command
-	var swat_pressed := swat_held and not _swat_was_held
+	var swat_pressed := gameplay_input.action == &"swat" if buffered else swat_held and not _swat_was_held
 	_swat_was_held = swat_held
 	var catch_pressed := wall_catch_command and not _wall_catch_was_held
 	_wall_catch_was_held = wall_catch_command
 	match wall_moves.state:
 		WallMoves.State.WALL_RUN:
 			_wall_run_step(jump_pressed, delta)
+			if buffered and jump_pressed and gameplay_input.action == &"jump":
+				gameplay_input.clear()
 			_tick_carrier_moves(delta)
 		WallMoves.State.AIRBORNE, WallMoves.State.WALL_CATCH:
 			var kicked := jump_pressed and wall_moves.state == WallMoves.State.AIRBORNE \
 					and _try_air_wall_jump(held)
-			if not kicked:
+			if kicked:
+				if buffered and gameplay_input.action == &"jump":
+					gameplay_input.clear()
+			else:
 				velocity = wall_moves.air_step(velocity, delta)
 			_tick_carrier_moves(delta)
 		_:
@@ -295,8 +304,16 @@ func physics_step(delta: float) -> void:
 					or (not human_controlled and ai_wants_wall_catch()):
 				leapt = try_wall_catch()
 			if swat_pressed and not leapt:
-				try_swat()
-			elif jump_pressed and not leapt and not _try_wall_run(delta, held):
+				if try_swat() and buffered:
+					gameplay_input.clear()
+			elif leapt or (jump_pressed and _try_wall_run(delta, held)):
+				if buffered and jump_pressed and gameplay_input.action == &"jump":
+					gameplay_input.clear()
+			elif buffered:
+				if gameplay_input.action == &"jump" and carrier_moves.check_hurdle() == CarrierMoves.Check.OK \
+						and _try_standing_jump():
+					gameplay_input.clear()
+			elif jump_pressed:
 				_try_standing_jump()
 	var pushed := velocity
 	move_and_slide()
@@ -575,6 +592,8 @@ func is_carrier() -> bool:
 ## Presses for this step (human buttons or AI commands), then starts a move.
 ## Takes the plain run velocity and returns the velocity to move at.
 func _carrier_step(run: Vector3, delta: float, turbo_held: bool = false) -> Vector3:
+	if human_controlled and _live and gameplay_input != null:
+		return _buffered_carrier_step(run, delta)
 	var juke := read_juke_input() if human_controlled else juke_command
 	var spin := read_action_held(&"spin") if human_controlled else spin_command
 	var dive := read_action_held(&"dive") if human_controlled else dive_command
@@ -592,45 +611,85 @@ func _carrier_step(run: Vector3, delta: float, turbo_held: bool = false) -> Vect
 		spin_pressed = false
 		dive_pressed = false
 		arm_pressed = false
-	var speed := run.length()
-	if juke_pressed or spin_pressed or dive_pressed or arm_pressed:
+	var action: StringName = &""
+	if dive_pressed:
+		action = &"dive"
+	elif arm_pressed:
+		action = &"stiff_arm"
+	elif spin_pressed:
+		action = &"spin"
+	elif juke_pressed:
+		action = &"juke_left" if juke < 0 else &"juke_right"
+	if action != &"":
 		if not is_carrier():
 			carrier_move_refused.emit(NOT_CARRYING)
-		elif dive_pressed:
-			var check := carrier_moves.check_dive(speed)
-			if check == CarrierMoves.Check.OK:
-				carrier_moves.start_dive(run)
-				dove.emit()
-			else:
-				carrier_move_refused.emit(check)
-		elif arm_pressed:
-			var check := carrier_moves.check_stiff_arm(speed)
-			if check == CarrierMoves.Check.OK and turbo_held and movement.turbo > 0.0:
-				carrier_moves.start_truck()
-				trucked.emit()
-			elif check == CarrierMoves.Check.OK:
-				run = carrier_moves.start_stiff_arm(run)
-				movement.velocity = run
-				stiff_armed.emit()
-			else:
-				carrier_move_refused.emit(check)
-		elif spin_pressed:
-			var check := carrier_moves.check_spin(speed)
-			if check == CarrierMoves.Check.OK:
-				run = carrier_moves.start_spin(run)
-				movement.velocity = run
-				spun.emit()
-			else:
-				carrier_move_refused.emit(check)
 		else:
-			var check := carrier_moves.check_juke(speed)
+			var check := _check_carrier_move(action, run.length())
 			if check == CarrierMoves.Check.OK:
-				run = carrier_moves.start_juke(juke, run)
-				movement.velocity = run
-				juked.emit(juke)
+				run = _start_carrier_move(action, run, turbo_held)
 			else:
 				carrier_move_refused.emit(check)
 	return carrier_moves.step(run, delta)
+
+
+func _buffered_carrier_step(run: Vector3, delta: float) -> Vector3:
+	var action := gameplay_input.action
+	if action not in [&"dive", &"stiff_arm", &"spin", &"juke_left", &"juke_right"] or not is_carrier():
+		return carrier_moves.step(run, delta)
+	if action not in [&"juke_left", &"juke_right"] and is_instance_valid(ball) and ball.accepts_pass_input():
+		return carrier_moves.step(run, delta)
+	var check := _check_carrier_move(action, run.length())
+	if check == CarrierMoves.Check.OK:
+		return carrier_moves.step(_consume_carrier_input(action, run), delta)
+	var diving := carrier_moves.state == CarrierMoves.State.DIVE
+	var next_velocity := carrier_moves.step(run, delta)
+	# A dive ends the play when it lands. Otherwise start on the very step
+	# the open move window arrives, without advancing the timers a second time.
+	if not diving and _check_carrier_move(action, run.length()) == CarrierMoves.Check.OK:
+		return carrier_moves.step(_consume_carrier_input(action, run), 0.0)
+	if gameplay_input.pressed(action):
+		carrier_move_refused.emit(check)
+	return next_velocity
+
+
+func _consume_carrier_input(action: StringName, run: Vector3) -> Vector3:
+	var turbo := gameplay_input.turbo
+	gameplay_input.clear()
+	return _start_carrier_move(action, run, turbo)
+
+
+func _check_carrier_move(action: StringName, speed: float) -> CarrierMoves.Check:
+	match action:
+		&"dive": return carrier_moves.check_dive(speed)
+		&"stiff_arm": return carrier_moves.check_stiff_arm(speed)
+		&"spin": return carrier_moves.check_spin(speed)
+	return carrier_moves.check_juke(speed)
+
+
+func _start_carrier_move(action: StringName, run: Vector3, turbo_held: bool) -> Vector3:
+	match action:
+		&"dive":
+			carrier_moves.start_dive(run)
+			dove.emit()
+			return run
+		&"stiff_arm":
+			if turbo_held and movement.turbo > 0.0:
+				carrier_moves.start_truck()
+				trucked.emit()
+				return run
+			run = carrier_moves.start_stiff_arm(run)
+			movement.velocity = run
+			stiff_armed.emit()
+		&"spin":
+			run = carrier_moves.start_spin(run)
+			movement.velocity = run
+			spun.emit()
+		_:
+			var side := -1 if action == &"juke_left" else 1
+			run = carrier_moves.start_juke(side, run)
+			movement.velocity = run
+			juked.emit(side)
+	return run
 
 
 func read_juke_input() -> int:

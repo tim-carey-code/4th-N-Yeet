@@ -5,6 +5,7 @@
 [resource]
 script = ExtResource("1_carrier")
 min_speed_mps = 2.0
+input_buffer_s = 0.12
 juke_distance_m = 1.6
 juke_duration_s = 0.25
 juke_speed_cost = 0.15

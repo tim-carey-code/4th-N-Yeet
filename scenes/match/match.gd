@@ -66,6 +66,10 @@ const OPTIONS_SCENE := preload("res://scenes/menus/options_menu.tscn")
 const CAMERA_SCENE := preload("res://scenes/match/match_camera.tscn")
 const TEAM_COUNT := 2
 const Phase := MatchStateMachine.Phase
+const DEFENSIVE_ACTIONS: Array[StringName] = [&"strip", &"dive_tackle", &"tackle", &"swat"]
+const CARRIER_BUTTONS: Array[StringName] = [&"dive", &"stiff_arm", &"spin", &"juke_left", &"juke_right", &"jump"]
+const GAMEPLAY_BUTTONS: Array[StringName] = [&"snap", &"turbo", &"strip", &"dive_tackle", &"tackle", &"swat",
+	&"dive", &"stiff_arm", &"spin", &"juke_left", &"juke_right", &"jump"]
 
 @export var setup: MatchSetup = DEFAULT_SETUP
 ## Start the game as soon as the scene is ready.
@@ -195,8 +199,7 @@ var _los_marker: Marker3D
 ## The called play's route arrows, shown to the human's offense before the snap (#276).
 var _route_preview: RoutePreview
 var _human_calling := false
-var _snap_was_down := false
-var _snap_edge := false
+var _gameplay_input := GameplayInputBuffer.new()
 var _switch_was_down := false
 var _flip_was_down := false
 var _audible_was_down := false
@@ -303,6 +306,7 @@ func start() -> bool:
 
 func _physics_process(delta: float) -> void:
 	if auto_run:
+		_sample_gameplay_input(delta)
 		_tick(delta)
 
 
@@ -320,6 +324,7 @@ func _sync_route_preview() -> void:
 func step(delta: float) -> void:
 	if _game_paused:
 		return
+	_sample_gameplay_input(delta)
 	for d in offense_drivers:
 		d.step(delta)
 	for d in defense_drivers:
@@ -374,7 +379,8 @@ func resume_game() -> void:
 	_set_tree_paused(false)
 	# The menu's confirm button is often the snap button: a press that began in
 	# the menu, still held on resume, must not snap the ball (#112).
-	_read_snap_edge()
+	_gameplay_input.clear()
+	_gameplay_input.sample(human_slot, GAMEPLAY_BUTTONS)
 	_read_switch_edge()
 	_read_pre_snap_edges()
 	if _focus_before_pause != null and is_instance_valid(_focus_before_pause) \
@@ -650,6 +656,8 @@ func _build() -> void:
 			body.jersey_slot_number = i + 1
 			body.events = events
 			body.human_controlled = false
+			if team == human_team:
+				body.gameplay_input = _gameplay_input
 			var catcher := BallCatcher.new()
 			catcher.team = team
 			body.add_child(catcher)
@@ -822,6 +830,9 @@ func _paint(body: PlayerController, colors: UniformColors) -> void:
 
 func _on_phase_changed(phase: int, _previous: int, is_try: bool) -> void:
 	_phase = phase
+	_gameplay_input.clear()
+	if human_team >= 0:
+		_gameplay_input.sample(human_slot, GAMEPLAY_BUTTONS)
 	_is_try = is_try
 	_phase_time = 0.0
 	if audible_strip != null:
@@ -864,7 +875,6 @@ func _tick(delta: float) -> void:
 	sack_detector.poll()
 	_phase_time += delta
 	human_tackle.advance(delta)
-	_snap_edge = _read_snap_edge()
 	var pre_snap_edges := _read_pre_snap_edges()
 	if audible_strip != null:
 		audible_strip.tick(delta if not auto_run else 0.0)
@@ -879,13 +889,15 @@ func _tick(delta: float) -> void:
 				_calls_pending = false
 				_call_plays()
 		Phase.PRE_SNAP:
+			if is_audible_open():
+				_gameplay_input.clear()
 			if _phase_time < setup.pre_snap_s:
 				pass
 			elif human_team >= 0 and human_team == offense_team:
 				# A human offense snaps with the snap button; if the play clock
 				# runs out, MatchClock snaps it (no penalty). Not while the
 				# audible strip is up: its confirm is often the snap button.
-				if _snap_edge and not is_audible_open():
+				if _gameplay_input.action == &"snap":
 					state_machine.snap_ball()
 			else:
 				state_machine.snap_ball()
@@ -1112,8 +1124,8 @@ func audible_to(play: Play) -> bool:
 func _on_audible_chosen(play: Play) -> void:
 	# The strip's confirm is often the snap button: a press that picked the
 	# audible must not snap the ball too.
-	var action := InputService.action_name(human_slot, &"snap")
-	_snap_was_down = InputMap.has_action(action) and Input.is_action_pressed(action)
+	_gameplay_input.clear()
+	_gameplay_input.sample(human_slot, GAMEPLAY_BUTTONS)
 	audible_to(play)
 
 
@@ -1216,15 +1228,37 @@ func _prompt(action: StringName, fallback: String) -> String:
 	return fallback
 
 
-## True on the step the human's snap button goes down (their slot's action). It
-## watches the button every step, so a press that started in PLAY_CALL (the
-## picker's confirm button is often the same one) is not a snap.
-func _read_snap_edge() -> bool:
-	var action := InputService.action_name(human_slot, &"snap")
-	var down := human_team >= 0 and InputMap.has_action(action) and Input.is_action_pressed(action)
-	var edge := down and not _snap_was_down
-	_snap_was_down = down
-	return edge
+## Sample the slot even when a handoff leaves no body under human control.
+## Shared controller buttons keep their meaning in the current play context.
+func _sample_gameplay_input(delta: float) -> void:
+	if human_team < 0:
+		return
+	_gameplay_input.advance(delta)
+	_gameplay_input.sample(human_slot, GAMEPLAY_BUTTONS)
+	var window := PlayerController.DEFAULT_CARRIER_TUNING.input_buffer_s
+	if _phase == Phase.PRE_SNAP and human_team == offense_team and not is_audible_open():
+		if _gameplay_input.pressed(&"snap"):
+			_gameplay_input.remember(&"snap", window)
+	elif _phase == Phase.LIVE:
+		# A forward pass belongs to the throwing team even without a holder.
+		# Pitches can follow a takeaway, so keep their last holder's team.
+		var input_team := ball.team if ball.state == Ball.State.IN_FLIGHT else ball.holding_team()
+		if input_team < 0:
+			input_team = offense_team
+		var on_offense := input_team == human_team
+		var actions := CARRIER_BUTTONS if on_offense else DEFENSIVE_ACTIONS
+		if _gameplay_input.action != &"" and not _gameplay_input.action in actions:
+			_gameplay_input.clear()
+		for action in actions:
+			if not _gameplay_input.pressed(action):
+				continue
+			if action in [&"juke_left", &"juke_right"]:
+				if _gameplay_input.held(&"juke_left") and _gameplay_input.held(&"juke_right"):
+					continue
+			elif on_offense and ball.accepts_pass_input():
+				continue
+			_gameplay_input.remember(action, window, _gameplay_input.held(&"turbo"))
+			break
 
 
 func _read_switch_edge() -> bool:
@@ -1279,18 +1313,17 @@ func _human_tackles(chosen: PlayerController) -> void:
 		return
 	if ball.holding_team() == human_team:
 		return
-	var tackle_pressed := InputMap.has_action(&"tackle") and Input.is_action_just_pressed(&"tackle")
-	var dive_pressed := InputMap.has_action(&"dive_tackle") and Input.is_action_just_pressed(&"dive_tackle")
-	var strip_pressed := InputMap.has_action(&"strip") and Input.is_action_just_pressed(&"strip")
-	if not tackle_pressed and not dive_pressed and not strip_pressed:
+	var action := _gameplay_input.action
+	if action not in [&"tackle", &"dive_tackle", &"strip"]:
 		return
 	var carrier := ball.holder as PlayerController
 	if carrier == null:
 		carrier = ball.holder.get_parent() as PlayerController
-	if strip_pressed:
-		human_tackle.strip(chosen, carrier, tackle, setup.defense_ai)
-		return
-	human_tackle.attempt(chosen, carrier, tackle, setup.defense_ai, dive_pressed, chosen.read_turbo_input())
+	var outcome := human_tackle.strip(chosen, carrier, tackle, setup.defense_ai) if action == &"strip" \
+			else human_tackle.attempt(chosen, carrier, tackle, setup.defense_ai,
+					action == &"dive_tackle", _gameplay_input.turbo)
+	if outcome != Tackle.Outcome.NONE:
+		_gameplay_input.clear()
 
 
 ## Puts a team's bodies on the play's formation spots and returns them by role.

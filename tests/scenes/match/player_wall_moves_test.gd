@@ -85,6 +85,22 @@ func _release_jump() -> void:
 	_player.physics_step(_dt)
 
 
+func _press_buffered_jump(turbo: bool) -> GameplayInputBuffer:
+	_player.human_controlled = true
+	var input := GameplayInputBuffer.new()
+	_player.gameplay_input = input
+	_bus.match_phase_changed.emit(MatchStateMachine.Phase.LIVE, MatchStateMachine.Phase.PRE_SNAP, false)
+	Input.action_press(&"jump")
+	if turbo:
+		Input.action_press(&"turbo")
+	input.sample(0, [&"jump", &"turbo"])
+	input.remember(&"jump", _player.carrier_tuning.input_buffer_s, turbo)
+	_player.physics_step(_dt)
+	Input.action_release(&"jump")
+	Input.action_release(&"turbo")
+	return input
+
+
 func test_wall_run_starts_on_concrete_under_45_degrees() -> void:
 	await _setup(0.8, 0.0, _toward_left(30.0), ArenaData.WallSurface.CONCRETE)
 	var started: Array[Vector3] = []
@@ -306,6 +322,13 @@ func test_air_kick_off_happens_once_per_flight() -> void:
 	assert_int(jumped[0]).is_equal(1)
 
 
+func test_buffered_human_jump_kicks_off_and_consumes_the_press() -> void:
+	await _jump_then_near_wall(ArenaData.WallSurface.CONCRETE)
+	var input := _press_buffered_jump(false)
+	assert_bool(_player.is_wall_jump_airborne()).is_true()
+	assert_str(String(input.action)).is_empty()
+
+
 func test_jump_in_the_air_does_nothing_far_from_a_wall() -> void:
 	await _setup(10.0, 0.0, _toward_left(20.0), ArenaData.WallSurface.CONCRETE)
 	_player.carrier_moves_need_ball = false
@@ -361,6 +384,14 @@ func test_turbo_jump_works_running_straight_at_the_wall() -> void:
 	_press_jump()
 	assert_int(_player.last_wall_check).is_equal(WallMoves.Check.OK)
 	assert_bool(_player.is_wall_running()).is_true()
+
+
+func test_buffered_human_turbo_jump_can_use_the_assisted_reach() -> void:
+	await _setup(1.5, 0.0, _toward_left(20.0), ArenaData.WallSurface.CONCRETE)
+	assert_float(_gap_to_left_wall()).is_greater(BODY_RADIUS + _player.wall_tuning.wall_reach_m)
+	var input := _press_buffered_jump(true)
+	assert_bool(_player.is_wall_running()).is_true()
+	assert_str(String(input.action)).is_empty()
 
 
 func test_plain_jump_does_not_reach_as_far_as_turbo_jump() -> void:
