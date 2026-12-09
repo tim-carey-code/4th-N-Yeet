@@ -20,6 +20,9 @@ signal carrier_down(carrier: Node3D, outcome: int)
 ## truck); `move` is CarrierMoves.State. For the shove, the SFX and the HUD.
 signal move_beat_tackle(carrier: Node3D, tackler: Node3D, move: int)
 
+## A wall jump's i-frames made the tackler whiff (issue #277, the wall juke).
+signal wall_iframes_beat_tackle(carrier: Node3D, tackler: Node3D)
+
 ## A tackle or a strip knocked the ball loose; the match turns it into a fumble.
 ## velocity is the loose ball's launch velocity.
 signal forced_fumble(carrier: Node3D, tackler: Node3D, velocity: Vector3)
@@ -157,6 +160,10 @@ func attempt_tackle(carrier_node: Node3D, carrier: TackleParticipant,
 		return Outcome.NONE
 	if blocking != null and blocking.blocks_tackle(tackler_node, carrier_node):
 		return Outcome.NONE
+	if _in_wall_iframes(carrier_node):
+		tackle_resolved.emit(carrier_node, tackler_node, Outcome.BROKEN_TACKLE)
+		wall_iframes_beat_tackle.emit(carrier_node, tackler_node)
+		return Outcome.BROKEN_TACKLE
 	var outcome := Outcome.BROKEN_TACKLE
 	var carrier_team := _team_of(carrier_node)
 	# The cash-in boost goes on a copy: callers reuse one TackleParticipant for
@@ -173,7 +180,7 @@ func attempt_tackle(carrier_node: Node3D, carrier: TackleParticipant,
 		if is_down_outcome(outcome) and yeet != null and yeet.consume_unstoppable(carrier_team):
 			outcome = Outcome.BROKEN_TACKLE
 	if is_down_outcome(outcome) and outcome != Outcome.WALL_PIN \
-			and fumble_rng.randf() < fumble_chance(outcome, attempt, tuning):
+			and fumble_rng.randf() < fumble_chance(outcome, attempt, tuning, _turbo_of(carrier_node)):
 		outcome = Outcome.FUMBLE
 		tackle_resolved.emit(carrier_node, tackler_node, outcome)
 		_emit_forced_fumble(carrier_node, tackler_node)
@@ -181,12 +188,19 @@ func attempt_tackle(carrier_node: Node3D, carrier: TackleParticipant,
 	tackle_resolved.emit(carrier_node, tackler_node, outcome)
 	if is_down_outcome(outcome):
 		_mark_down(carrier_node, outcome)
+		if outcome == Outcome.BIG_HIT:
+			_knock_back(carrier_node, tackler_node)
 	return outcome
 
 
 ## Chance that a tackle with this down outcome knocks the ball loose instead.
-static func fumble_chance(outcome: Outcome, attempt: Attempt, t: TackleTuning) -> float:
+## `carrier_turbo` is the carrier's Turbo bar, 0 to 1: a big hit on a carrier
+## out of Turbo (issue #277) adds t.low_turbo_fumble_bonus.
+static func fumble_chance(outcome: Outcome, attempt: Attempt, t: TackleTuning,
+		carrier_turbo := 1.0) -> float:
 	var chance := t.big_hit_fumble_chance if outcome == Outcome.BIG_HIT else t.wrap_fumble_chance
+	if outcome == Outcome.BIG_HIT and carrier_turbo <= t.low_turbo_threshold:
+		chance += t.low_turbo_fumble_bonus
 	if attempt == Attempt.BIG_HIT:
 		chance += t.big_hit_attempt_fumble_bonus
 	return clampf(chance, 0.0, 1.0)
@@ -291,6 +305,43 @@ func _evaded_by_move(carrier_node: Node3D, tackler_node: Node3D, attempt: Attemp
 	if beaten:
 		move_beat_tackle.emit(carrier_node, tackler_node, move)
 	return beaten
+
+
+## True while the carrier is inside the i-frames of a wall jump (issue #277).
+## Carriers that never wall jump (no seconds_since_wall_jump) are never immune.
+func _in_wall_iframes(carrier_node: Variant) -> bool:
+	if tuning.wall_jump_iframe_s <= 0.0 or typeof(carrier_node) != TYPE_OBJECT \
+			or not is_instance_valid(carrier_node) \
+			or not (carrier_node as Object).has_method(&"seconds_since_wall_jump"):
+		return false
+	return float((carrier_node as Object).call(&"seconds_since_wall_jump")) < tuning.wall_jump_iframe_s
+
+
+## The carrier's Turbo bar, 0 to 1; full for anything without one.
+static func _turbo_of(carrier_node: Variant) -> float:
+	if typeof(carrier_node) != TYPE_OBJECT or not is_instance_valid(carrier_node) \
+			or not (carrier_node as Object).has_method(&"get_turbo"):
+		return 1.0
+	return float((carrier_node as Object).call(&"get_turbo"))
+
+
+## A big hit sends the carrier flying along the hit (issue #277): away from the
+## tackler on the flat, with a small upward pop.
+func _knock_back(carrier_node: Node3D, tackler_node: Node3D) -> void:
+	if not carrier_node.has_method(&"apply_knockback") or tuning.big_hit_knockback_mps <= 0.0:
+		return
+	var away := Vector3.ZERO
+	if tackler_node != null and is_instance_valid(tackler_node):
+		away = carrier_node.global_position - tackler_node.global_position
+	away.y = 0.0
+	if away.length_squared() < 0.0001:
+		var body := carrier_node as CharacterBody3D
+		away = -Vector3(body.velocity.x, 0.0, body.velocity.z) if body != null else Vector3.ZERO
+	if away.length_squared() < 0.0001:
+		away = Vector3.BACK
+	var v := away.normalized() * tuning.big_hit_knockback_mps
+	v.y = tuning.big_hit_knockback_pop_mps
+	carrier_node.call(&"apply_knockback", v)
 
 
 static func _moves_of(carrier_node: Variant) -> CarrierMoves:

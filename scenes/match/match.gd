@@ -181,6 +181,10 @@ var _spot_pending := false
 var _incomplete := false
 ## A forward pass was still in the air when the play was whistled.
 var _whistled_in_flight := false
+## Where the carrier went down (#277): a big hit throws him back, but the ball is
+## spotted where he was hit. Valid while _has_down_spot.
+var _down_spot := Vector3.ZERO
+var _has_down_spot := false
 var _connected_bus: EventsBus = null
 var _los_marker: Marker3D
 var _human_calling := false
@@ -550,6 +554,9 @@ func _build() -> void:
 	# A tackle or a strip that knocks the ball loose (issue #120).
 	tackle.forced_fumble.connect(func(_carrier: Node3D, _tackler: Node3D, velocity: Vector3) -> void:
 		ball.fumble(velocity))
+	tackle.carrier_down.connect(func(carrier: Node3D, _outcome: int) -> void:
+		_down_spot = carrier.global_position
+		_has_down_spot = true)
 	add_child(tackle)
 
 	# Blockers hold defenders up (issue #231).
@@ -794,6 +801,7 @@ func _on_phase_changed(phase: int, _previous: int, is_try: bool) -> void:
 			plays_run += 1
 			_incomplete = false
 			_whistled_in_flight = false
+			_has_down_spot = false
 		Phase.WHISTLE:
 			_spot_pending = true
 		Phase.GAME_END:
@@ -1299,6 +1307,8 @@ func _spot() -> void:
 	if not _incomplete and not thrown_away and not _whistled_in_flight:
 		var at: Vector3 = ball.holder.global_position if ball.holder != null and is_instance_valid(ball.holder) \
 				else ball.global_position
+		if _has_down_spot:
+			at = _down_spot
 		spot = to_team_yd(LiveBallPort.world_to_yd(at, setup.arena).y, offense_team)
 		defense_has_ball = ball.holder != null and ball.holding_team() != offense_team
 	_bus().match_ball_spotted.emit(spot, defense_has_ball)

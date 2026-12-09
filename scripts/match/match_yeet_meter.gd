@@ -99,6 +99,7 @@ func bind_tackle(tackle: Tackle) -> void:
 	tackle.carrier_down.connect(_on_carrier_down)
 	tackle.forced_fumble.connect(_on_forced_fumble)
 	tackle.move_beat_tackle.connect(_on_move_beat_tackle)
+	tackle.wall_iframes_beat_tackle.connect(_on_wall_iframes_beat_tackle)
 
 
 ## Lets go of the ball and tackle (they may outlive this node).
@@ -111,6 +112,7 @@ func _unbind() -> void:
 		_tackle.carrier_down.disconnect(_on_carrier_down)
 		_tackle.forced_fumble.disconnect(_on_forced_fumble)
 		_tackle.move_beat_tackle.disconnect(_on_move_beat_tackle)
+		_tackle.wall_iframes_beat_tackle.disconnect(_on_wall_iframes_beat_tackle)
 		_tackle.yeet = null
 		_tackle.team_of = Callable()
 	_tackle = null
@@ -148,6 +150,13 @@ func _on_move_beat_tackle(carrier: Node3D, _tackler: Node3D, move: int) -> void:
 	var event := _event_for_move(move)
 	if event >= 0:
 		meter.add_event(team_of(carrier), event)
+
+
+## A wall jump's i-frames made a tackler whiff (#277): the carrier's team.
+func _on_wall_iframes_beat_tackle(carrier: Node3D, _tackler: Node3D) -> void:
+	var team := team_of(carrier)
+	if team >= 0:
+		meter.add_event(team, YeetMeter.Event.WALL_JUKE, true)
 
 
 ## A pass rusher took the QB down (#226).

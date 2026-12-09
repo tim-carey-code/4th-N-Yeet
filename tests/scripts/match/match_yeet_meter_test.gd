@@ -105,6 +105,13 @@ func test_a_move_that_beats_a_tackler_fills_the_carriers_team() -> void:
 			_node.tuning.fill_move_beat_tackle + _node.tuning.fill_hurdle_or_truck, 0.0001)
 
 
+func test_a_wall_juke_fills_the_carriers_team_with_style() -> void:
+	_tackle.wall_iframes_beat_tackle.emit(_rosters[0][0], _rosters[1][0])
+	assert_float(_node.meter.get_value(0)).is_equal_approx(
+			_node.tuning.fill_wall_juke * _node.tuning.style_fill_multiplier, 0.0001)
+	assert_float(_node.meter.get_value(1)).is_equal(0.0)
+
+
 func test_wall_catches_and_interceptions_fill_the_catchers_team() -> void:
 	var ball := Ball.new()
 	add_child(ball)
