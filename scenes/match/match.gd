@@ -646,6 +646,13 @@ func _build() -> void:
 	add_child(camera)
 	camera.current = true
 	camera.set_physics_process(auto_run)
+	if auto_run:
+		# Bodies move in their own _physics_process, after this node's: clamp the
+		# line of scrimmage again once they have, so nobody is drawn across it.
+		var late := LatePhysicsHook.new()
+		late.name = "LateLosClamp"
+		late.callback = _clamp_to_los
+		add_child(late)
 	# Stick up is away from the camera, whichever way the offense is facing.
 	for roster: Array in rosters:
 		for body: PlayerController in roster:
@@ -795,7 +802,7 @@ func _tick(delta: float) -> void:
 		audible_strip.tick(delta if not auto_run else 0.0)
 	if _phase == Phase.PRE_SNAP:
 		_human_pre_snap_input(pre_snap_edges[0], pre_snap_edges[1])
-		_clamp_defense_to_los()
+	_clamp_to_los()
 	_update_human_control()
 	match _phase:
 		Phase.PLAY_CALL:
@@ -1058,24 +1065,37 @@ func _swap_human_play(play: Play) -> void:
 	defense_drivers[1 - offense_team].prepare()
 
 
-## Keeps every defender at least pre_snap_tuning.los_gap_yd on his side of the
-## line of scrimmage until the snap, so a shifting human defender can't walk
-## onto the QB. Only the downfield position changes; his speed toward the line
-## is dropped.
-func _clamp_defense_to_los() -> void:
+## Before the snap (PLAY_CALL and PRE_SNAP), keeps every defender at least
+## pre_snap_tuning.los_gap_yd on his side of the line of scrimmage and every
+## offensive player at most offense_los_gap_yd short of it, so nobody can cross
+## the line (a human defender onto the QB, a human receiver past the ball).
+## Only the downfield position changes; speed toward the line is dropped.
+func _clamp_to_los() -> void:
+	if _phase != Phase.PRE_SNAP and _phase != Phase.PLAY_CALL:
+		return
 	var dir := attack_dir_of(offense_team)
 	for body: PlayerController in rosters[1 - offense_team]:
-		var at := LiveBallPort.world_to_yd(body.global_position, setup.arena)
-		var kept := PreSnapAudibles.clamp_to_defense_side(at, los_field_yd, dir, pre_snap_tuning.los_gap_yd)
-		if kept == at:
-			continue
-		var world := LiveBallPort.yd_to_world(kept, setup.arena)
-		body.global_position = Vector3(world.x, body.global_position.y, world.z)
-		# World +Z is downfield for a +1 offense: drop speed toward the offense.
-		if body.velocity.z * dir < 0.0:
-			body.velocity.z = 0.0
-		if body.movement.velocity.z * dir < 0.0:
-			body.movement.velocity.z = 0.0
+		_clamp_body(body, dir, true)
+	for body: PlayerController in rosters[offense_team]:
+		_clamp_body(body, dir, false)
+
+
+func _clamp_body(body: PlayerController, dir: int, is_defense: bool) -> void:
+	var at := LiveBallPort.world_to_yd(body.global_position, setup.arena)
+	var kept := PreSnapAudibles.clamp_to_defense_side(at, los_field_yd, dir, pre_snap_tuning.los_gap_yd) \
+			if is_defense \
+			else PreSnapAudibles.clamp_to_offense_side(at, los_field_yd, dir, pre_snap_tuning.offense_los_gap_yd)
+	if kept == at:
+		return
+	var world := LiveBallPort.yd_to_world(kept, setup.arena)
+	body.global_position = Vector3(world.x, body.global_position.y, world.z)
+	# World +Z is downfield for a +1 offense. Drop the speed that pushes across
+	# the line: toward the offense for a defender, toward the defense otherwise.
+	var across := -dir if is_defense else dir
+	if body.velocity.z * across > 0.0:
+		body.velocity.z = 0.0
+	if body.movement.velocity.z * across > 0.0:
+		body.movement.velocity.z = 0.0
 
 
 func _callout(key: StringName, play: Play) -> void:

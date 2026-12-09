@@ -66,6 +66,19 @@ func test_ensure_buses_twice_adds_nothing() -> void:
 	assert_int(AudioServer.bus_count).is_equal(count)
 
 
+func test_master_bus_has_a_safety_limiter() -> void:
+	# Issue #227: overlapping voices (max_voices = 8) must not clip Master.
+	# The limiter lives in default_bus_layout.tres, which the engine loads at
+	# startup, so it is on the global Master bus in every run including CI.
+	var idx := AudioServer.get_bus_index(&"Master")
+	assert_int(idx).is_greater_equal(0)
+	var limited := false
+	for i in AudioServer.get_bus_effect_count(idx):
+		if AudioServer.get_bus_effect(idx, i) is AudioEffectHardLimiter:
+			limited = true
+	assert_bool(limited).is_true()
+
+
 func test_every_bus_has_a_setting() -> void:
 	for bus_name: StringName in AudioServiceScript.BUS_SETTINGS:
 		assert_bool(_settings.has_setting(&"audio", AudioServiceScript.BUS_SETTINGS[bus_name])).is_true()

@@ -389,3 +389,63 @@ func test_the_clamp_lets_go_at_the_snap() -> void:
 	body.global_position = LiveBallPort.yd_to_world(past, _match.setup.arena) + Vector3(0.0, body.global_position.y, 0.0)
 	_match.step(STEP)
 	assert_float(_defense_side_yd(body)).is_less(0.0)
+
+
+# --- Both lines clamped (issue #235) ---
+
+func _offense_side_yd(body: Node3D) -> float:
+	# Yards short of the line of scrimmage on the offense's side (positive = behind it).
+	var y := LiveBallPort.world_to_yd(body.global_position, _match.setup.arena).y
+	return (_match.los_field_yd - y) * Match.attack_dir_of(_match.offense_team)
+
+
+func _place(body: PlayerController, past_los_yd: float) -> void:
+	# past_los_yd: yards past the line toward the defense's side.
+	var at := LiveBallPort.world_to_yd(body.global_position, _match.setup.arena)
+	var spot := Vector2(at.x, _match.los_field_yd + past_los_yd * Match.attack_dir_of(_match.offense_team))
+	body.global_position = LiveBallPort.yd_to_world(spot, _match.setup.arena) + Vector3(0.0, body.global_position.y, 0.0)
+
+
+func test_an_offensive_player_cannot_cross_the_line_before_the_snap() -> void:
+	await _make(0)
+	_to_pre_snap(2)
+	var dir := Match.attack_dir_of(_match.offense_team)
+	var body: PlayerController = _match.rosters[_match.offense_team][0]
+	_place(body, 4.0)
+	body.velocity = Vector3(0.0, 0.0, 6.0 * dir)
+	_match.step(STEP)
+	assert_float(_offense_side_yd(body)).is_greater_equal(-0.01)
+	assert_float(body.velocity.z * dir).is_less_equal(0.0)
+	for o: PlayerController in _match.rosters[_match.offense_team]:
+		assert_float(_offense_side_yd(o)).is_greater_equal(-0.01)
+
+
+func test_both_lines_are_clamped_in_both_attack_directions() -> void:
+	await _make(1)
+	_to_pre_snap(1)
+	var gap := _match.pre_snap_tuning.los_gap_yd
+	for team in [0, 1]:
+		# Force who is on offense, so both attack directions run.
+		_match.offense_team = team
+		var dir := Match.attack_dir_of(team)
+		var off: PlayerController = _match.rosters[team][0]
+		var def: PlayerController = _match.rosters[1 - team][0]
+		_place(off, 5.0)
+		_place(def, -5.0)
+		off.velocity = Vector3(0.0, 0.0, 8.0 * dir)
+		def.velocity = Vector3(0.0, 0.0, -8.0 * dir)
+		_match.step(STEP)
+		assert_float(_offense_side_yd(off)).is_greater_equal(-0.01)
+		assert_float(_defense_side_yd(def)).is_greater_equal(gap - 0.01)
+		assert_float(off.velocity.z * dir).is_less_equal(0.0)
+		assert_float(def.velocity.z * dir).is_greater_equal(0.0)
+
+
+func test_the_clamp_also_holds_during_the_play_call() -> void:
+	await _make(1)
+	_match.start()
+	assert_bool(_run(5, func() -> bool: return _match.get_phase() == Phase.PLAY_CALL)).is_true()
+	var off: PlayerController = _match.rosters[_match.offense_team][0]
+	_place(off, 4.0)
+	_match.step(STEP)
+	assert_float(_offense_side_yd(off)).is_greater_equal(-0.01)

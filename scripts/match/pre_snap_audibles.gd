@@ -57,6 +57,17 @@ static func clamp_to_defense_side(pos_yd: Vector2, los_yd: float, offense_dir: i
 	return pos_yd
 
 
+## An offensive player's spot (field yards) kept at least gap_yd on the
+## offense's side of the line of scrimmage at los_yd (gap 0 = no further than
+## the line itself). offense_dir: the way the offense attacks (+1 toward the
+## away goal line). Only the downfield coordinate changes (issue #235).
+static func clamp_to_offense_side(pos_yd: Vector2, los_yd: float, offense_dir: int, gap_yd: float) -> Vector2:
+	var limit := los_yd - offense_dir * gap_yd
+	if (pos_yd.y - limit) * offense_dir > 0.0:
+		return Vector2(pos_yd.x, limit)
+	return pos_yd
+
+
 static func _find(plays: Array[Play], play: Play) -> Play:
 	for p: Play in plays:
 		if same_play(p, play):

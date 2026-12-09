@@ -92,3 +92,14 @@ func test_clamp_keeps_a_defender_on_the_defense_side_for_both_directions() -> vo
 	# Offense attacks -1 from the 30: the defense side is below 29.
 	assert_vector(PreSnapAudibles.clamp_to_defense_side(Vector2(-2.0, 30.5), 30.0, -1, 1.0)).is_equal(Vector2(-2.0, 29.0))
 	assert_vector(PreSnapAudibles.clamp_to_defense_side(Vector2(-2.0, 20.0), 30.0, -1, 1.0)).is_equal(Vector2(-2.0, 20.0))
+
+
+func test_offense_clamp_keeps_a_player_on_the_offense_side_for_both_directions() -> void:
+	# Team 0 attacks +1: the offense stays at or below the line (y <= 30).
+	assert_vector(PreSnapAudibles.clamp_to_offense_side(Vector2(3.0, 32.0), 30.0, 1, 0.0)).is_equal(Vector2(3.0, 30.0))
+	assert_vector(PreSnapAudibles.clamp_to_offense_side(Vector2(3.0, 25.0), 30.0, 1, 0.0)).is_equal(Vector2(3.0, 25.0))
+	# Team 1 attacks -1: mirrored.
+	assert_vector(PreSnapAudibles.clamp_to_offense_side(Vector2(-2.0, 28.0), 30.0, -1, 0.0)).is_equal(Vector2(-2.0, 30.0))
+	assert_vector(PreSnapAudibles.clamp_to_offense_side(Vector2(-2.0, 33.0), 30.0, -1, 0.0)).is_equal(Vector2(-2.0, 33.0))
+	# A gap keeps him back from the line.
+	assert_vector(PreSnapAudibles.clamp_to_offense_side(Vector2(0.0, 30.0), 30.0, 1, 0.5)).is_equal(Vector2(0.0, 29.5))
