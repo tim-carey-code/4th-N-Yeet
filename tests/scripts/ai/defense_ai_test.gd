@@ -659,7 +659,7 @@ func test_touchdowns_report_yards_and_own_end_zone_tackles_are_safeties() -> voi
 	for s in 20:
 		var h := _harness("res://data/plays/offense/wall_fade.tres", "res://data/plays/defense/cover_3.tres", null, s + 1)
 		if h.run() == AIPlayHarness.Result.TOUCHDOWN:
-			assert_float(h.yards_gained).is_equal_approx(80.0 - 25.0, 0.001)
+			assert_float(h.yards_gained).is_equal_approx((load(ARENA_7V7) as ArenaData).field_length_yd - 25.0, 0.001)
 			td_seen = true
 	assert_bool(td_seen).is_true()
 	# A carrier pinned in his own end zone (line at the 2, run straight into a blitz).
