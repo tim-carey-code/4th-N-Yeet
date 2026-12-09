@@ -30,6 +30,8 @@ const REFERENCE_HEIGHT_PX := 720.0
 @export_range(0.1, 0.8) var grid_max_height_frac: float = 0.3
 ## Size of Coach Pick, Flip and Try buttons relative to a play card.
 @export var action_button_scale: Vector2 = Vector2(0.85, 0.7)
+## Size of the All / Run / Pass / Wall tab buttons relative to a play card (issue #299).
+@export var tab_button_scale: Vector2 = Vector2(0.4, 0.55)
 
 @export_group("Text and colors")
 ## Smallest font the picker will ever use, in pixels (Steam Deck rule: 9 px).
@@ -70,6 +72,8 @@ func validate() -> PackedStringArray:
 		errors.append("grid_max_height_frac must be between 0.1 and 0.8")
 	if action_button_scale.x <= 0.0 or action_button_scale.y <= 0.0:
 		errors.append("action_button_scale must be positive")
+	if tab_button_scale.x <= 0.0 or tab_button_scale.y <= 0.0:
+		errors.append("tab_button_scale must be positive")
 	if min_font_px < 9:
 		errors.append("min_font_px cannot go below 9")
 	return errors
