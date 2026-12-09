@@ -539,6 +539,33 @@ func test_a_cpu_offense_still_snaps_by_itself_when_the_human_defends() -> void:
 	assert_bool(_run(400, _phase_is(Phase.LIVE))).is_true()
 
 
+func test_switch_player_takes_control_of_a_receiver_after_a_human_pass() -> void:
+	await _make(60.0, 1, 0, true)
+	_human_to_pre_snap()
+	_press_snap()
+	_match.step(STEP)
+	var qb := _match.human_control.current
+	var ball := _match.ball
+	var slot := 0
+	while ball.receivers_by_slot[slot] == null:
+		slot += 1
+	var receiver := ball.receivers_by_slot[slot].get_parent() as PlayerController
+	for catcher in ball.receivers_by_slot:
+		if catcher != null:
+			var body := catcher.get_parent() as PlayerController
+			body.global_position = qb.global_position - Vector3(12.0, 0.0, 0.0)
+	receiver.global_position = qb.global_position + Vector3(8.0, 0.0, 0.0)
+	receiver.velocity = Vector3.ZERO
+	assert_bool(ball.throw_to_slot(slot, true)).is_true()
+	_match._update_human_control()
+	assert_object(_match.human_control.current).is_same(qb)
+	Input.action_press(&"switch_defender")
+	_match._update_human_control()
+	Input.action_release(&"switch_defender")
+	assert_object(_match.human_control.current).is_same(receiver)
+	assert_bool(receiver.human_controlled).is_true()
+
+
 func test_a_scripted_human_snaps_then_throws_the_ball_away() -> void:
 	await _make(60.0, 1, 0, true)
 	_human_to_pre_snap()

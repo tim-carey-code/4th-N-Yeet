@@ -141,7 +141,7 @@ var _lateral_pending := false
 ## Game seconds left of the QB's fake motion (the animation state, #113).
 var _pump_fake_left_s := 0.0
 var _connected_bus: EventsBus = null
-var _lateral_target: BallCatcher = null
+var _flight_target: BallCatcher = null
 ## The team of the last player to hold the ball, for while nobody holds it
 ## (pitched or loose). -1 means nobody has held it since the snap.
 var _last_holding_team := -1
@@ -166,7 +166,7 @@ func give_to(new_holder: Node3D) -> void:
 	_track_holder_crossing()
 	_press_slot = -1
 	_pump_fake_left_s = 0.0
-	_lateral_target = null
+	_flight_target = null
 	_set_loose(false)
 	_reset_visual_spin()
 	holder = new_holder
@@ -217,8 +217,7 @@ func lateral() -> bool:
 	if not solution.valid:
 		return false
 	_record_los_crossing(from)
-	_start_flight(from, solution.velocity, gravity, solution.flight_time)
-	_lateral_target = target
+	_start_flight(from, solution.velocity, gravity, solution.flight_time, target)
 	state = State.LATERAL
 	lateraled.emit(carrier, target)
 	return true
@@ -232,7 +231,7 @@ func fumble(velocity := Vector3.ZERO) -> void:
 	_track_holder_crossing()
 	_record_los_crossing(global_position)
 	_press_slot = -1
-	_lateral_target = null
+	_flight_target = null
 	holder = null
 	state = State.LOOSE
 	_set_loose(true, velocity)
@@ -291,7 +290,7 @@ func throw_to_slot(slot: int, is_lob: bool) -> bool:
 	# Every throw from here counts as the play's forward pass, even a backward
 	# one. Laterals (#31) get their own path that doesn't use it up.
 	_forward_pass_thrown = true
-	_start_flight(from, solution.velocity, pass_tuning.ball_gravity(), solution.flight_time)
+	_start_flight(from, solution.velocity, pass_tuning.ball_gravity(), solution.flight_time, receiver)
 	state = State.IN_FLIGHT
 	thrown.emit(receiver, is_lob)
 	return true
@@ -318,7 +317,7 @@ func throw_wall_to_slot(slot: int) -> bool:
 		return false
 	# Same rule as throw_to_slot: the play's forward pass is used up.
 	_forward_pass_thrown = true
-	_start_flight(from, solution.velocity, pass_tuning.ball_gravity(), solution.flight_time)
+	_start_flight(from, solution.velocity, pass_tuning.ball_gravity(), solution.flight_time, receiver)
 	state = State.IN_FLIGHT
 	# `thrown` first so the AI, incoming-pass wiring and SFX see a normal pass,
 	# then the wall-throw extra (same dual-signal pattern as caught/wall_caught).
@@ -575,6 +574,11 @@ func is_in_flight() -> bool:
 	return state == State.IN_FLIGHT or state == State.LATERAL
 
 
+## Intended receiver of the current pass or pitch, when it has one.
+func flight_target() -> BallCatcher:
+	return _flight_target if is_in_flight() and is_instance_valid(_flight_target) else null
+
+
 ## Position seconds from now on the arc, clamped to the landing.
 func position_in(seconds: float) -> Vector3:
 	if not is_in_flight():
@@ -607,8 +611,8 @@ func _settle(outcome: Dictionary) -> void:
 
 
 func _arrive_lateral() -> void:
-	var target := _lateral_target
-	_lateral_target = null
+	var target := flight_target()
+	_flight_target = null
 	if target != null and is_instance_valid(target) and target.is_inside_tree():
 		var flat := Vector2(global_position.x - target.global_position.x,
 			global_position.z - target.global_position.z)
@@ -670,7 +674,7 @@ func _on_phase_changed(phase: int, _previous: int, _is_try: bool) -> void:
 		_last_holding_team = -1
 	if not _live and state in [State.IN_FLIGHT, State.LATERAL, State.LOOSE]:
 		# The play ended some other way while the ball was in the air or loose.
-		_lateral_target = null
+		_flight_target = null
 		_set_loose(false)
 		_reset_visual_spin()
 		state = State.DEAD
@@ -682,11 +686,13 @@ func _follow_holder() -> void:
 		_record_los_crossing(global_position)
 
 
-func _start_flight(from: Vector3, velocity: Vector3, gravity: float, flight_time: float) -> void:
+func _start_flight(from: Vector3, velocity: Vector3, gravity: float, flight_time: float,
+		target: BallCatcher = null) -> void:
 	_from = from
 	_velocity = velocity
 	_gravity = gravity
 	_flight_time = flight_time
+	_flight_target = target
 	_t = 0.0
 	holder = null
 	global_position = from

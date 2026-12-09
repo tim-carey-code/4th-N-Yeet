@@ -186,6 +186,7 @@ var _los_marker: Marker3D
 var _human_calling := false
 var _snap_was_down := false
 var _snap_edge := false
+var _switch_was_down := false
 var _flip_was_down := false
 var _audible_was_down := false
 ## The bodies each driver was given for the play now called, by role.
@@ -352,6 +353,7 @@ func resume_game() -> void:
 	# The menu's confirm button is often the snap button: a press that began in
 	# the menu, still held on resume, must not snap the ball (#112).
 	_read_snap_edge()
+	_read_switch_edge()
 	_read_pre_snap_edges()
 	if _focus_before_pause != null and is_instance_valid(_focus_before_pause) \
 			and _focus_before_pause.is_visible_in_tree():
@@ -1158,20 +1160,28 @@ func _read_snap_edge() -> bool:
 	return edge
 
 
+func _read_switch_edge() -> bool:
+	var action := InputService.action_name(human_slot, &"switch_defender")
+	var down := human_team >= 0 and InputMap.has_action(action) and Input.is_action_pressed(action)
+	var edge := down and not _switch_was_down
+	_switch_was_down = down
+	return edge
+
+
 ## Human control: exactly one body of the human's team takes the stick while the
 ## play is live; nobody does in between (so a picker or menu can't walk him off).
 func _update_human_control() -> void:
 	if human_control == null:
 		return
 	var roster: Array = rosters[human_team]
+	var switch := _read_switch_edge()
 	if _phase == Phase.PRE_SNAP and human_team != offense_team:
 		# Pre-snap on defense: switch_defender cycles through the defenders.
 		# Nobody moves while the audible strip has the stick.
 		if is_audible_open():
 			human_control.apply(null, roster)
 			return
-		var cycle := InputMap.has_action(&"switch_defender") and Input.is_action_just_pressed(&"switch_defender")
-		if cycle or human_control.current == null:
+		if switch or human_control.current == null:
 			human_control.cycle(roster)
 		human_control.apply(human_control.current, roster)
 		return
@@ -1179,7 +1189,6 @@ func _update_human_control() -> void:
 		human_control.reset()
 		human_control.apply(null, roster)
 		return
-	var switch := InputMap.has_action(&"switch_defender") and Input.is_action_just_pressed(&"switch_defender")
 	human_control.auto_switch = _auto_switch_option()
 	# On a run play the QB and RB meet and trade the ball by themselves (#230).
 	human_control.handoff_pending = human_team == offense_team \
