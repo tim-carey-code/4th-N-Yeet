@@ -35,14 +35,14 @@ script = ExtResource("1_cnixv")
 role = &"CB1"
 kind = 5
 waypoints_yd = PackedVector2Array()
-zone_landmark_yd = Vector2(-18, 16)
+zone_landmark_yd = Vector2(-16.5, 16)
 
 [sub_resource type="Resource" id="Resource_qe7d3"]
 script = ExtResource("1_cnixv")
 role = &"CB2"
 kind = 5
 waypoints_yd = PackedVector2Array()
-zone_landmark_yd = Vector2(18, 16)
+zone_landmark_yd = Vector2(16.5, 16)
 
 [sub_resource type="Resource" id="Resource_p61b2"]
 script = ExtResource("1_cnixv")

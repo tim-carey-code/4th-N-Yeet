@@ -10,6 +10,10 @@ const Outcome := MatchStateMachine.Outcome
 const Kind := MatchScore.Kind
 const CAPSULE := "res://data/arenas/capsule_7v7.tres"
 const STANDARD := "res://data/arenas/standard_11v11.tres"
+## Fixed-line arena for the 20/40/60 first-down system (decision 0011). The capsule
+## used it on an 80 yd field before #278 and ArenaData still supports it, so most
+## of these rules tests keep running on it. An empty path in _start() means this.
+const FIXED_LINES := ""
 
 var _bus: Node
 var _machine: MatchStateMachine
@@ -40,7 +44,7 @@ func after_test() -> void:
 
 ## A match on the default rules and the given arena, started. With
 ## quarter_length above 0 a clock with quarters that long is added.
-func _start(arena_path: String = CAPSULE, quarter_length: float = 0.0, first_offense: int = 0) -> void:
+func _start(arena_path: String = FIXED_LINES, quarter_length: float = 0.0, first_offense: int = 0) -> void:
 	_outcomes.clear()
 	_downs.clear()
 	_scores.clear()
@@ -63,7 +67,7 @@ func _start(arena_path: String = CAPSULE, quarter_length: float = 0.0, first_off
 	_rules = MatchRules.new()
 	_rules.events = _bus
 	_rules.rules = _config
-	_rules.arena = load(arena_path) as ArenaData
+	_rules.arena = _fixed_line_arena() if arena_path == FIXED_LINES else load(arena_path) as ArenaData
 	_rules.first_offense = first_offense
 	add_child(_rules)
 	_machine = MatchStateMachine.new()
@@ -71,6 +75,17 @@ func _start(arena_path: String = CAPSULE, quarter_length: float = 0.0, first_off
 	_machine.clock = _clock
 	add_child(_machine)
 	_machine.start_match()
+
+
+## The pre-#278 capsule: 80 yd field, fixed first-down lines at 20, 40 and 60.
+func _fixed_line_arena() -> ArenaData:
+	var arena := (load(CAPSULE) as ArenaData).duplicate() as ArenaData
+	arena.field_length_yd = 80.0
+	arena.end_zone_depth_yd = 10.0
+	arena.field_width_yd = 40.0
+	arena.first_down_distance_yd = 0.0
+	arena.first_down_lines_yd = PackedFloat32Array([20.0, 40.0, 60.0])
+	return arena
 
 
 ## Snaps, whistles and spots one play. Returns what spot_ball returned.
@@ -98,7 +113,7 @@ func test_drive_starts_at_own_10_with_the_first_line_to_gain() -> void:
 
 
 func test_first_offense_comes_from_the_caller() -> void:
-	_start(CAPSULE, 0.0, 1)
+	_start(FIXED_LINES, 0.0, 1)
 	_assert_ball(1, 1, 10.0, 20.0)
 
 
@@ -107,7 +122,9 @@ func test_defaults_load_from_data() -> void:
 	_rules = MatchRules.new()
 	_rules.events = _bus
 	add_child(_rules)
-	assert_float(_rules.arena.field_length_yd).is_equal(80.0)
+	# The shipped capsule: 50 yd field, 15 yd to gain (#278).
+	assert_float(_rules.arena.field_length_yd).is_equal(50.0)
+	assert_float(_rules.arena.first_down_distance_yd).is_equal(15.0)
 	assert_int(_rules.rules.downs_per_series).is_equal(4)
 
 
@@ -262,6 +279,23 @@ func test_11v11_line_to_gain_is_10_past_the_line_of_scrimmage() -> void:
 	assert_int(_rules.get_score(0)).is_equal(6)
 
 
+func test_capsule_line_to_gain_is_15_past_the_line_of_scrimmage() -> void:
+	_start(CAPSULE)
+	# Drives start at the own 10, so the first line is the 25.
+	_assert_ball(0, 1, 10.0, 25.0)
+	_play(14.0)
+	_assert_ball(0, 2, 14.0, 25.0)
+	_play(27.4)
+	_assert_ball(0, 1, 27.0, 42.0)
+	_play(41.6)
+	_assert_ball(0, 2, 41.6, 42.0)
+	_play(48.0)
+	# Within 15 yd of the goal line, goal to go: the target is the goal line.
+	_assert_ball(0, 1, 48.0, 50.0)
+	_play(50.0)
+	assert_int(_rules.get_score(0)).is_equal(6)
+
+
 func test_11v11_line_of_scrimmage_rounds_and_stays_off_the_goal_lines() -> void:
 	_start(STANDARD)
 	_play(99.7)
@@ -310,7 +344,7 @@ func test_spot_from_a_whistle_listener_waits_for_the_announcement() -> void:
 
 
 func test_quarter_end_keeps_the_ball_and_second_half_goes_to_the_other_team() -> void:
-	_start(CAPSULE, 10.0)
+	_start(FIXED_LINES, 10.0)
 	_play(15.0, false, 10.0)
 	assert_int(_machine.get_phase()).is_equal(Phase.QUARTER_END)
 	_machine.continue_match()
@@ -324,7 +358,7 @@ func test_quarter_end_keeps_the_ball_and_second_half_goes_to_the_other_team() ->
 
 
 func test_touchdown_on_the_last_play_of_the_half_gets_its_try() -> void:
-	_start(CAPSULE, 10.0)
+	_start(FIXED_LINES, 10.0)
 	_play(15.0, false, 10.0)
 	_machine.continue_match()
 	_play(80.0, false, 10.0)

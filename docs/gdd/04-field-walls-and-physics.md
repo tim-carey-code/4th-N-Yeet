@@ -1,14 +1,14 @@
 # Field, walls and physics
 
-The field is 80 yards between goal lines plus two 10-yard end zones, 40 yards wide, fully enclosed by walls. That is shorter and narrower than a regulation pro field (100 x 53.3 yards), which suits 7 players and keeps big plays frequent. All sizes live in an arena data file so 11v11 can use a wider field later.
+The field is 50 yards between goal lines plus two 8-yard end zones, 32 yards wide, fully enclosed by walls. That is much shorter and narrower than a regulation pro field (100 x 53.3 yards). It suits 7 players, keeps big plays frequent, and puts the sideline walls in play on routine plays (#278). All sizes live in an arena data file so 11v11 can use a wider field later.
 
 **Field layout**
 
 | Element | Size | Notes |
 | --- | --- | --- |
-| Playing field | 80 yd x 40 yd (73.2 m x 36.6 m) | 1 Godot unit = 1 meter. Store yards in data, convert in code. |
-| End zones | 10 yd deep each | Back walls double as wall-catch surfaces. |
-| First-down lines | Own 20, midfield, opponent 20 (11v11: none fixed, 10 yards from the line of scrimmage) | Painted bold yellow on the turf, visible from the camera. See decision 0011. |
+| Playing field | 50 yd x 32 yd (45.7 m x 29.3 m) | 1 Godot unit = 1 meter. Store yards in data, convert in code. |
+| End zones | 8 yd deep each (66 yd end to end) | Back walls double as wall-catch surfaces. |
+| First-down line | One moving marker: 15 yards past the line of scrimmage (11v11: 10 yards). Arenas can still list fixed lines instead | Bold yellow on the turf, visible from the camera. See decision 0011. |
 | Yard lines | Every 10 yards | Thin white lines. |
 | Apron | 1 yd between painted sideline and wall | Still in play. |
 | Walls | 3 m (about 10 ft) tall | Height tuned so wall runs look big but stay readable. |

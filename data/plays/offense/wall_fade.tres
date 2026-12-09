@@ -31,7 +31,7 @@ waypoints_yd = PackedVector2Array(1, -4)
 [sub_resource type="Resource" id="Resource_b7tib"]
 script = ExtResource("1_u3qsq")
 role = &"WR2"
-waypoints_yd = PackedVector2Array(-4, 8, -5, 22)
+waypoints_yd = PackedVector2Array(-1.5, 8, -1.5, 22)
 
 [sub_resource type="Resource" id="Resource_rkmey"]
 script = ExtResource("1_u3qsq")
