@@ -45,8 +45,8 @@ func test_opens_with_first_row_focused_and_data_defaults() -> void:
 
 func test_focus_walks_rows_then_start_and_back_and_wraps() -> void:
 	var list := _menu.get_focusables()
-	# Timed game: home, visitor, side, difficulty, game length, quarter, mercy, Start, Back.
-	assert_int(list.size()).is_equal(9)
+	# Timed game: home, visitor, two kits, side, difficulty, game length, quarter, mercy, Start, Back.
+	assert_int(list.size()).is_equal(11)
 	var first := list[0]
 	var last := list[list.size() - 1]
 	assert_object(last).is_same(_menu.get_back_button())
@@ -187,3 +187,64 @@ func test_main_menu_has_a_tutorial_button_that_starts_the_drills() -> void:
 	tutorial.free()
 	remove_child(main)
 	main.free()
+
+
+func test_kit_rows_step_auto_home_away_and_pass_into_the_match_setup() -> void:
+	assert_str(_menu.get_row(&"home_kit").text).contains("Auto")
+	assert_object(_menu.model.build_match_setup().home_kit).is_null()
+	_menu.step(&"home_kit", 1, false)
+	assert_str(_menu.get_row(&"home_kit").text).contains("Home set")
+	_menu.step(&"visitor_kit", 1, false)
+	_menu.step(&"visitor_kit", 1, false)
+	assert_str(_menu.get_row(&"visitor_kit").text).contains("Away set")
+	var setup: MatchSetup = _menu.model.launch_config()["setup"]
+	assert_object(setup.home_kit).is_same(setup.home_team.home)
+	assert_object(setup.visitor_kit).is_same(setup.visitor_team.away)
+	_menu.step(&"visitor_kit", 1, false)
+	assert_str(_menu.get_row(&"visitor_kit").text).contains("Auto")
+
+
+func test_picked_away_kit_is_worn_by_the_home_team() -> void:
+	_menu.step(&"home_kit", -1, false)     # Auto -> Away set (light)
+	_menu.step(&"visitor_kit", 1, false)   # Home set (dark)
+	var kits := _menu.model.kits()
+	assert_object(kits[0]).is_same(_menu.match_setup.home_team.away)
+	assert_object(kits[1]).is_same(_menu.model.visitor_team().home)
+
+
+func test_two_light_kits_clash_and_the_home_side_keeps_its_automatic_set() -> void:
+	_menu.step(&"home_kit", -1, false)     # Away set vs the visitor's automatic away set
+	var kits := _menu.model.kits()
+	assert_object(kits[0]).is_same(_menu.match_setup.home_team.home)
+	assert_object(kits[1]).is_same(_menu.model.visitor_team().away)
+
+
+func test_clashing_picks_fall_back_to_the_matchup_rule() -> void:
+	# Both teams in the same kit: the visitor goes back to its automatic light set.
+	_menu.step(&"home_kit", 1, false)      # Wreckers home set (dark)
+	_menu.step(&"visitor_kit", 1, false)   # Bandits home set
+	_menu.step(&"home", 1, false)          # home becomes Bandits: both Bandits home sets
+	var kits := _menu.model.kits()
+	assert_object(kits[0]).is_same(_menu.model.home_team().home)
+	assert_object(kits[1]).is_not_same(kits[0])
+	assert_bool(MatchSetup.kits_clash(kits[0], kits[1], _menu.match_setup.kit_clash_distance)).is_false()
+
+
+func test_preview_shows_both_teams_numbers_and_colours() -> void:
+	var summary_home := _menu.model.rating_summary(true)
+	var summary_visitor := _menu.model.rating_summary(false)
+	assert_object(summary_home).is_not_null()
+	assert_int(summary_home.overall).is_between(40, 99)
+	var line := _menu.get_node("Panel/Columns/Preview/overall") as HBoxContainer
+	assert_str((line.get_child(0) as Label).text).is_equal(str(summary_home.overall))
+	assert_str((line.get_child(line.get_child_count() - 1) as Label).text).is_equal(str(summary_visitor.overall))
+	# Switching the visitor to a generated-roster team still gives numbers.
+	_menu.step(&"visitor", 1, false)
+	assert_object(_menu.model.rating_summary(false)).is_not_null()
+
+
+func test_start_hands_both_rosters_to_the_match() -> void:
+	var config := _menu.model.launch_config()
+	var rosters: Array = config["rosters"]
+	assert_int(rosters.size()).is_equal(2)
+	assert_str((rosters[0] as TeamRoster).team_name).is_equal("Wreckers")

@@ -31,6 +31,27 @@ static func pick_target(carrier: BallCatcher, catchers: Array, holding_dir: int,
 	return best
 
 
+## Scatter the landing on the field plane without aiming forward of release.
+static func pitch_target(from: Vector3, aim: Vector3, holding_dir: int, pressured: bool,
+		tuning: LateralTuning, rng: RandomNumberGenerator) -> Vector3:
+	# Clamp both the level tolerance and the scatter to the legal side of the
+	# release point. Projection can only reduce the scatter from the legal aim.
+	if (aim.z - from.z) * holding_dir > 0.0:
+		aim.z = from.z
+	var distance_share := minf(_flat(aim - from).length() / tuning.max_range_m, 1.0)
+	var radius := tuning.pitch_scatter_m * distance_share
+	if pressured:
+		radius *= tuning.pitch_pressure_multiplier
+	if radius <= 0.0:
+		return aim
+	var angle := rng.randf() * TAU
+	var offset := radius * sqrt(rng.randf())
+	var target := aim + Vector3(cos(angle) * offset, 0.0, sin(angle) * offset)
+	if (target.z - from.z) * holding_dir > 0.0:
+		target.z = from.z
+	return target
+
+
 ## Chance (0 to 1) that this catcher holds on to a lateral.
 static func catch_chance(catcher: BallCatcher, tuning: LateralTuning) -> float:
 	return clampf(tuning.catch_base + tuning.catch_rating_weight * catcher.catching / 100.0, 0.0, 1.0)

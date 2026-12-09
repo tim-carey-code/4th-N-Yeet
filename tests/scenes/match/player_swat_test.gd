@@ -82,6 +82,24 @@ func test_swat_needs_a_pass_in_the_air_from_the_other_team() -> void:
 	assert_bool(_player.try_swat()).is_true()
 
 
+func test_swat_uses_the_pitching_team_after_a_takeaway() -> void:
+	await _settle()
+	var carrier := auto_free(BallCatcher.new()) as BallCatcher
+	var target := auto_free(BallCatcher.new()) as BallCatcher
+	add_child(carrier)
+	add_child(target)
+	carrier.team = OFFENSE
+	target.team = OFFENSE
+	carrier.position = Vector3(-5, 0, 0)
+	target.position = Vector3(1, 0, 0)
+	_ball.team = DEFENSE
+	_bus.match_phase_changed.emit(MatchStateMachine.Phase.LIVE, MatchStateMachine.Phase.PRE_SNAP, false)
+	_ball.give_to(carrier)
+	assert_bool(_ball.lateral()).is_true()
+	assert_bool(_player.try_swat()).is_true()
+	assert_bool(_catcher.is_leaping()).is_true()
+
+
 func test_swat_only_reaches_a_pass_that_comes_down_close() -> void:
 	await _settle()
 	_pass_arriving_at(_player.defense_tuning.swat_range_m + 2.0, 2.0)

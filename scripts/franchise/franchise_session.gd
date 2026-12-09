@@ -278,6 +278,10 @@ func cut_player(index: int) -> bool:
 	return _saved(state.cut_player(index) != null)
 
 
+func sign_free_agent(index: int) -> bool:
+	return _saved(state.sign_free_agent(index))
+
+
 func raise_rating(player_index: int, rating: StringName) -> bool:
 	if player_index < 0 or player_index >= state.roster.size():
 		return false

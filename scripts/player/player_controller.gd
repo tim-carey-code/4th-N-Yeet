@@ -332,7 +332,7 @@ func read_swat_input() -> bool:
 	return InputMap.has_action(action) and Input.is_action_pressed(action)
 
 
-## Swat or pick (issue #120): a defender leaps toward where an enemy pass comes
+## Swat or pick: a defender leaps toward where an opponent's pass or pitch comes
 ## down. Needs `ball` in the air, thrown by the other team, to land within
 ## swat_range_m. The hands reach swat_reach_bonus_m higher while airborne; the
 ## catch resolver then decides tip, interception or nothing. Returns true if
@@ -341,7 +341,7 @@ func try_swat() -> bool:
 	var c := get_catcher()
 	if c == null or defense_tuning == null or ball == null or not is_instance_valid(ball) \
 			or not is_on_floor() or wall_moves.state != WallMoves.State.NONE \
-			or ball.state != Ball.State.IN_FLIGHT or ball.team == c.team:
+			or not ball.is_in_flight() or ball.holding_team() == c.team:
 		return false
 	var at := ball.position_in(ball.flight_time_left())
 	var to_ball := Vector3(at.x - global_position.x, 0.0, at.z - global_position.z)

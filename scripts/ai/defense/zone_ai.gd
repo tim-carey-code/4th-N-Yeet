@@ -13,6 +13,20 @@ var reached_landmark: bool = false
 var handed_off: Array[StringName] = []
 
 
+## He breaks on the ball (#264) at once if it is thrown to the receiver he has or
+## lands near him; once he has read the throw if it lands in his zone (deep
+## thirds included) or within the coverage break radius.
+func _goes_for_ball(ctx: DefenseContext, tuning: DefenseAITuning) -> bool:
+	if covering_role != &"" and covering_role == ctx.ball_target_role:
+		return true
+	if super._goes_for_ball(ctx, tuning):
+		return true
+	if ctx.ball_read(tuning.reaction_delay_s) \
+			and ctx.ball_landing_yd.distance_to(landmark_yd) <= tuning.zone_release_yd:
+		return true
+	return _breaks_on_far_ball(ctx, tuning)
+
+
 func _assignment(delta: float, ctx: DefenseContext, tuning: DefenseAITuning) -> void:
 	if not reached_landmark:
 		reached_landmark = _move_to(landmark_yd, delta, ctx, tuning.arrival_yd)

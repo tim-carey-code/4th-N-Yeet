@@ -17,3 +17,9 @@ extends Resource
 ## Least seconds between two callouts of the same announcer line id
 ## (MatchAnnouncer). Different ids never block each other.
 @export_range(0.0, 60.0) var callout_cooldown_sec: float = 8.0
+## Least seconds between two block pops from MatchSfx (#247), so the five or six
+## blocks that start at the snap are one soft pop, not a burst.
+@export_range(0.0, 5.0) var block_hit_cooldown_sec: float = 0.25
+## Least seconds between two plays of the same move or wall cue from MatchSfx
+## (juke, spin, dive, hurdle, wall jump, fence bounce, move-beat tackle).
+@export_range(0.0, 5.0) var move_cue_cooldown_sec: float = 0.12

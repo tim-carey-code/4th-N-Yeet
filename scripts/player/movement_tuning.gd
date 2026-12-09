@@ -14,6 +14,14 @@ extends Resource
 ## Seconds to go from top speed to a stop when the stick is let go.
 ## Guess (GDD has no value), game-designer to tune.
 @export var time_to_stop_s: float = 0.0
+## Maximum heading change per second during a running cut.
+@export var cut_turn_rate_deg_s: float = 720.0
+## Share of speed retained through a 90-degree cut before acceleration.
+@export var cut_speed_retention: float = 0.8
+## Larger turns brake to a stop before accelerating the other way.
+@export var reversal_angle_deg: float = 155.0
+## Reversal braking relative to ordinary stick-release deceleration.
+@export var reversal_brake_multiplier: float = 2.5
 ## Speed multiplier while turbo is held and the bar is not empty (GDD 04: 1.2x).
 @export var turbo_multiplier: float = 1.0
 ## Share of a full turbo bar drained per second of turbo (GDD 05: about 0.25).
@@ -47,6 +55,14 @@ func validate() -> PackedStringArray:
 		errors.append("time to top speed must be positive")
 	if time_to_stop_s <= 0.0:
 		errors.append("time to stop must be positive")
+	if not is_finite(cut_turn_rate_deg_s) or cut_turn_rate_deg_s <= 0.0:
+		errors.append("cut turn rate must be finite and positive")
+	if not is_finite(cut_speed_retention) or cut_speed_retention <= 0.0 or cut_speed_retention > 1.0:
+		errors.append("cut speed retention must be above 0 and at most 1")
+	if not is_finite(reversal_angle_deg) or reversal_angle_deg <= 90.0 or reversal_angle_deg > 180.0:
+		errors.append("reversal angle must be above 90 and at most 180 degrees")
+	if not is_finite(reversal_brake_multiplier) or reversal_brake_multiplier < 1.0:
+		errors.append("reversal brake multiplier must be finite and at least 1")
 	if turbo_multiplier < 1.0:
 		errors.append("turbo multiplier must be at least 1")
 	if turbo_drain_per_s <= 0.0:

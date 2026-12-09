@@ -309,12 +309,112 @@ func test_zone_goes_for_a_ball_thrown_into_his_area() -> void:
 	z.landmark_yd = Vector2(0, 40)
 	z.reached_landmark = true
 	ctx.ball_in_flight = true
+	ctx.time_s = 1.0
 	ctx.ball_landing_yd = Vector2(4, 44)
 	z.step_defender(STEP, ctx, t)
 	assert_int(z.state).is_equal(PlayerBrain.State.REACT_TO_BALL)
-	ctx.ball_landing_yd = Vector2(0, 40 + t.ball_attack_radius_yd + 5.0)
+	ctx.ball_landing_yd = Vector2(0, 40 + t.coverage_ball_break_radius_yd + 5.0)
 	z.step_defender(STEP, ctx, t)
 	assert_int(z.state).is_equal(PlayerBrain.State.ASSIGNMENT)
+
+
+# --- Coverage breaks on the ball (#264) ---
+
+func _in_flight(ctx: DefenseContext, landing: Vector2, target := &"") -> void:
+	ctx.ball_in_flight = true
+	ctx.ball_thrown_s = ctx.time_s
+	ctx.ball_landing_yd = landing
+	ctx.ball_target_role = target
+
+
+func test_coverage_waits_for_the_reaction_delay_before_breaking_on_the_ball() -> void:
+	var t := _tuning()
+	var ctx := _ctx({&"WR1": Vector2(0, 55)})
+	var m := _defender(ManCoverageAI, Vector2(0, 53)) as ManCoverageAI
+	m.target_role = &"WR1"
+	_in_flight(ctx, Vector2(0, 53 + t.ball_attack_radius_yd + 8.0), &"WR2")
+	m.step_defender(STEP, ctx, t)
+	assert_int(m.state).is_equal(PlayerBrain.State.ASSIGNMENT)
+	ctx.time_s += t.reaction_delay_s
+	m.step_defender(STEP, ctx, t)
+	assert_int(m.state).is_equal(PlayerBrain.State.REACT_TO_BALL)
+	assert_float(m.aim_yd.distance_to(ctx.ball_landing_yd)).is_less(0.01)
+
+
+func test_man_defender_breaks_at_once_when_his_receiver_is_the_target() -> void:
+	var t := _tuning()
+	var ctx := _ctx({&"WR1": Vector2(0, 55)})
+	var m := _defender(ManCoverageAI, Vector2(0, 53)) as ManCoverageAI
+	m.target_role = &"WR1"
+	_in_flight(ctx, Vector2(0, 62), &"WR1")
+	m.step_defender(STEP, ctx, t)
+	assert_int(m.state).is_equal(PlayerBrain.State.REACT_TO_BALL)
+
+
+func test_defender_near_the_landing_spot_still_breaks_at_once() -> void:
+	var t := _tuning()
+	var ctx := _ctx({&"WR1": Vector2(0, 55)})
+	var z := _defender(ZoneAI, Vector2(0, 50)) as ZoneAI
+	z.landmark_yd = Vector2(0, 50)
+	z.reached_landmark = true
+	_in_flight(ctx, Vector2(0, 50 + t.ball_attack_radius_yd - 2.0))
+	z.step_defender(STEP, ctx, t)
+	assert_int(z.state).is_equal(PlayerBrain.State.REACT_TO_BALL)
+
+
+func test_man_defender_breaks_on_a_deep_throw_past_the_old_radius() -> void:
+	var t := _tuning()
+	var ctx := _ctx({&"WR1": Vector2(10, 40), &"WR2": Vector2(0, 55)})
+	var m := _defender(ManCoverageAI, Vector2(10, 38)) as ManCoverageAI
+	m.target_role = &"WR1"
+	_in_flight(ctx, Vector2(0, 55), &"WR2")
+	ctx.time_s += 1.0
+	assert_float(m.position_yd.distance_to(ctx.ball_landing_yd)).is_greater(t.ball_attack_radius_yd)
+	m.step_defender(STEP, ctx, t)
+	assert_int(m.state).is_equal(PlayerBrain.State.REACT_TO_BALL)
+
+
+func test_zone_defender_breaks_on_a_deep_throw_into_his_zone() -> void:
+	var t := _tuning()
+	var ctx := _ctx({&"WR1": Vector2(0, 62)})
+	var z := _defender(ZoneAI, Vector2(0, 40)) as ZoneAI
+	z.landmark_yd = Vector2(0, 60)
+	z.reached_landmark = true
+	_in_flight(ctx, Vector2(3, 64))
+	assert_float(z.position_yd.distance_to(ctx.ball_landing_yd)).is_greater(t.ball_attack_radius_yd)
+	z.step_defender(STEP, ctx, t)
+	assert_int(z.state).is_equal(PlayerBrain.State.ASSIGNMENT)
+	ctx.time_s += t.reaction_delay_s
+	z.step_defender(STEP, ctx, t)
+	assert_int(z.state).is_equal(PlayerBrain.State.REACT_TO_BALL)
+
+
+func test_zone_defender_breaks_when_the_ball_goes_to_his_receiver() -> void:
+	var t := _tuning()
+	var ctx := _ctx({&"WR1": Vector2(0, 45)})
+	var z := _defender(ZoneAI, Vector2(0, 40)) as ZoneAI
+	z.landmark_yd = Vector2(0, 40)
+	z.reached_landmark = true
+	z.covering_role = &"WR1"
+	_in_flight(ctx, Vector2(0, 40 + t.coverage_ball_break_radius_yd + 20.0), &"WR1")
+	ctx.time_s += 1.0
+	z.step_defender(STEP, ctx, t)
+	assert_int(z.state).is_equal(PlayerBrain.State.REACT_TO_BALL)
+
+
+func test_blitzer_keeps_the_short_ball_attack_radius() -> void:
+	var t := _tuning()
+	var ctx := _ctx({&"QB": Vector2(0, 20)})
+	var b := _defender(BlitzAI, Vector2(5, 26)) as BlitzAI
+	_in_flight(ctx, Vector2(5, 26 + t.ball_attack_radius_yd + 5.0))
+	ctx.time_s += 1.0
+	assert_bool(b._goes_for_ball(ctx, t)).is_false()
+
+
+func test_validate_rejects_a_coverage_break_radius_under_the_ball_attack_radius() -> void:
+	var t := _tuning()
+	t.coverage_ball_break_radius_yd = t.ball_attack_radius_yd - 1.0
+	assert_int(t.validate().size()).is_equal(1)
 
 
 # --- Blitz ---
@@ -559,7 +659,7 @@ func test_touchdowns_report_yards_and_own_end_zone_tackles_are_safeties() -> voi
 	for s in 20:
 		var h := _harness("res://data/plays/offense/wall_fade.tres", "res://data/plays/defense/cover_3.tres", null, s + 1)
 		if h.run() == AIPlayHarness.Result.TOUCHDOWN:
-			assert_float(h.yards_gained).is_equal_approx(80.0 - 25.0, 0.001)
+			assert_float(h.yards_gained).is_equal_approx((load(ARENA_7V7) as ArenaData).field_length_yd - 25.0, 0.001)
 			td_seen = true
 	assert_bool(td_seen).is_true()
 	# A carrier pinned in his own end zone (line at the 2, run straight into a blitz).

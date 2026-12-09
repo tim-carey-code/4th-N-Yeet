@@ -4,12 +4,12 @@
 
 [resource]
 script = ExtResource("1_arena")
-field_length_yd = 80.0
-field_width_yd = 40.0
-end_zone_depth_yd = 10.0
+field_length_yd = 50.0
+field_width_yd = 32.0
+end_zone_depth_yd = 8.0
 apron_yd = 1.0
-first_down_lines_yd = PackedFloat32Array(20, 40, 60)
-first_down_distance_yd = 0.0
+first_down_lines_yd = PackedFloat32Array()
+first_down_distance_yd = 15.0
 yard_marker_spacing_yd = 10.0
 wall_height_m = 3.0
 corner_no_wall_moves_m = 2.0

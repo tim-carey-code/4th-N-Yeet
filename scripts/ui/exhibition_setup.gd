@@ -25,6 +25,13 @@ var settings: Node = null
 var home_index := 0
 var visitor_index := 1
 var side: Role = Role.HOME
+## Kit choice per side (issue #296). AUTO: the matchup rule (dark home, light visitor).
+enum Kit { AUTO, HOME, AWAY }
+var home_kit_choice: Kit = Kit.AUTO
+var visitor_kit_choice: Kit = Kit.AUTO
+## Team name -> TeamRoster for the rating preview. Null or a missing team: no ratings.
+var roster_provider: Callable = Callable()
+var weights: OverallWeights = null
 
 
 func _init(p_base: MatchSetup, p_settings: Node = null) -> void:
@@ -50,6 +57,13 @@ func step_team(is_home: bool, direction: int) -> void:
 		home_index = posmod(home_index + direction, n)
 	else:
 		visitor_index = posmod(visitor_index + direction, n)
+
+
+func step_kit(is_home: bool, direction: int) -> void:
+	if is_home:
+		home_kit_choice = posmod(int(home_kit_choice) + direction, Kit.size()) as Kit
+	else:
+		visitor_kit_choice = posmod(int(visitor_kit_choice) + direction, Kit.size()) as Kit
 
 
 func step_side(direction: int) -> void:
@@ -79,7 +93,29 @@ func build_match_setup() -> MatchSetup:
 	var out := base.duplicate() as MatchSetup
 	out.home_team = home_team()
 	out.visitor_team = visitor_team()
+	out.home_kit = _picked_kit(out.home_team, home_kit_choice)
+	out.visitor_kit = _picked_kit(out.visitor_team, visitor_kit_choice)
 	return out
+
+
+func _picked_kit(team: TeamUniforms, choice: Kit) -> UniformColors:
+	match choice:
+		Kit.HOME:
+			return team.home
+		Kit.AWAY:
+			return team.away
+	return null
+
+
+## Summary for a team (true: home), or null when no roster is known for it.
+func rating_summary(is_home: bool) -> TeamRatingSummary:
+	if not roster_provider.is_valid() or weights == null:
+		return null
+	var team := home_team() if is_home else visitor_team()
+	var roster: TeamRoster = roster_provider.call(team.team_name)
+	if roster == null:
+		return null
+	return TeamRatingSummary.of(roster, base.team_config.players_on_field, weights)
 
 
 ## Kits [home, visitor] the game will use (dark home, light visitor).
@@ -134,4 +170,17 @@ func launch_config() -> Dictionary:
 		"setup": build_match_setup(),
 		"human_team": human_team(),
 		"difficulty": get_setting(&"difficulty"),
+		"rosters": _launch_rosters(),
 	}
+
+
+## [home roster, visitor roster] for the match, or empty when none are known.
+func _launch_rosters() -> Array[TeamRoster]:
+	var out: Array[TeamRoster] = []
+	if not roster_provider.is_valid():
+		return out
+	out.append(roster_provider.call(home_team().team_name))
+	out.append(roster_provider.call(visitor_team().team_name))
+	if out[0] == null or out[1] == null:
+		out.clear()
+	return out

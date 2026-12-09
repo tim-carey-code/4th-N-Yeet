@@ -32,6 +32,9 @@ var games: Array[Dictionary] = []
 ## Playoff seeds, best first. Empty before the playoffs.
 var seeds: Array[String] = []
 var champion: String = ""
+## One summary per finished season, oldest first (issue #302, see
+## FranchiseHistory). Older saves have none.
+var history: Array[Dictionary] = []
 var progress := FranchiseProgression.TeamProgress.new()
 var roster: Array[FranchisePlayer] = []
 ## Names of the players who retired at the last offseason.
@@ -46,6 +49,10 @@ var rookie_draft: FranchiseDraft.Session = null
 ## season starts (or used / declined).
 var recruit_team: String = ""
 var recruit_player: FranchisePlayer = null
+## The Free Agents pool (issue #266): players the user cut, prospects nobody
+## drafted and a baseline of low-tier depth players. Anyone here can be signed
+## while the roster has room. Aged and retired in the offseason.
+var free_agents: Array[FranchisePlayer] = []
 var d_start: float = 0.0
 var d_end: float = 0.0
 
@@ -94,6 +101,7 @@ static func create(p_tuning: FranchiseTuning, p_team_ids: Array[String], p_user_
 	for i in s.starters_count():
 		s.roster.append(FranchisePlayer.from_player_data(user_roster.players[i], rng, p_tuning))
 	s.progress.scout_points = p_tuning.scout_points_start
+	s._top_up_free_agents(p_tuning.free_agent_start_size)
 	s.d_start = float(p_tuning.season_one_d_start[p_difficulty_id])
 	s.d_end = minf(s.d_start + p_tuning.season_d_span, p_tuning.difficulty_levels.d_max)
 	s._start_season()
@@ -173,9 +181,14 @@ func advance() -> bool:
 		Phase.PLAYOFFS:
 			if champion == "":
 				return false
+			_record_history()
 			last_retired.clear()
-			for p in FranchiseOffseason.run(roster, _rng("offseason"), tuning):
+			var offseason_rng := _rng("offseason")
+			for p in FranchiseOffseason.run(roster, offseason_rng, tuning):
 				last_retired.append(p.display_name())
+			FranchiseOffseason.run(free_agents, _rng("free_agent_offseason"), tuning)
+			_trim_free_agents()
+			_top_up_free_agents(tuning.free_agent_floor)
 			var next := DifficultyRamp.next_season(d_start, d_end, tuning.difficulty_levels)
 			d_start = next[0]
 			d_end = next[1]
@@ -240,6 +253,8 @@ func user_draft_pick(prospect_id: int) -> bool:
 		return false
 	roster.append(_drafted_player(prospect))
 	session.advance_to_user_or_done(tuning)
+	if session.is_done():
+		_release_undrafted(session)
 	return true
 
 
@@ -259,15 +274,30 @@ func scout_prospect(prospect_id: int) -> bool:
 	return true
 
 
-## Cuts a roster player (any index). Returns the player, or null for a bad
-## index or when he is the last one keeping the team fieldable: the roster
-## never drops under the starters count.
+## Cuts a roster player (any index) into the Free Agents pool, where he can be
+## signed again. Returns the player, or null for a bad index or when he is the
+## last one keeping the team fieldable: the roster never drops under the
+## starters count.
 func cut_player(index: int) -> FranchisePlayer:
 	if index < 0 or index >= roster.size() or roster.size() <= starters_count():
 		return null
 	var p := roster[index]
 	roster.remove_at(index)
+	free_agents.append(p)
+	_trim_free_agents()
 	return p
+
+
+## Signs a free agent onto the roster, his jersey bumped until it is free.
+## Returns false, and changes nothing, for a bad index or a full roster.
+func sign_free_agent(index: int) -> bool:
+	if index < 0 or index >= free_agents.size() or roster.size() >= tuning.roster_cap:
+		return false
+	var p := free_agents[index]
+	free_agents.remove_at(index)
+	p.jersey = _free_jersey(p.jersey)
+	roster.append(p)
+	return true
 
 
 ## Swaps the bench player at bench_index for the recruit-after-win offer
@@ -308,9 +338,11 @@ func to_dict() -> Dictionary:
 		"games": game_list,
 		"seeds": Array(seeds),
 		"champion": champion,
+		"history": history.duplicate(true),
 		"progress": progress.to_dict(),
 		"roster": players,
 		"last_retired": Array(last_retired),
+		"free_agents": free_agents.map(func(p: FranchisePlayer) -> Dictionary: return p.to_dict()),
 		"street_draft": street_draft.to_dict() if street_draft != null else {},
 		"rookie_draft": rookie_draft.to_dict() if rookie_draft != null else {},
 		"recruit_team": recruit_team,
@@ -349,11 +381,18 @@ static func from_dict(d: Dictionary, p_tuning: FranchiseTuning) -> FranchiseStat
 	for t in d.get("seeds", []):
 		s.seeds.append(str(t))
 	s.champion = str(d.get("champion", ""))
+	for e in d.get("history", []):
+		var entry: Variant = FranchiseHistory.entry_from_dict(e) if e is Dictionary else null
+		if entry != null:
+			s.history.append(entry)
 	s.progress = FranchiseProgression.TeamProgress.from_dict(d.get("progress", {}))
 	for p in d.get("roster", []):
 		s.roster.append(FranchisePlayer.from_dict(p))
 	for n in d.get("last_retired", []):
 		s.last_retired.append(str(n))
+	# Older saves have no pool: an empty one, topped up at the next offseason.
+	for fa in d.get("free_agents", []):
+		s.free_agents.append(FranchisePlayer.from_dict(fa))
 	var street: Dictionary = d.get("street_draft", {})
 	if not street.is_empty():
 		s.street_draft = FranchiseDraft.Session.from_dict(street)
@@ -423,6 +462,44 @@ func _drafted_player(prospect: FranchiseProspects.Prospect) -> FranchisePlayer:
 	return p
 
 
+## Every prospect a finished draft left on the board becomes a free agent.
+func _release_undrafted(session: FranchiseDraft.Session) -> void:
+	for prospect in session.unpicked():
+		free_agents.append(FranchisePlayer.from_prospect(prospect))
+	_trim_free_agents()
+
+
+## Generates low-tier free agents until the pool holds at least `size`.
+func _top_up_free_agents(size: int) -> void:
+	var missing := size - free_agents.size()
+	if missing <= 0:
+		return
+	var seen := {}
+	for p in roster:
+		seen[p.display_name()] = true
+	for p in free_agents:
+		seen[p.display_name()] = true
+	free_agents.append_array(FranchiseProspects.generate_free_agents(missing, 0,
+		_rng("free_agents"), tuning, seen))
+
+
+## Drops the weakest free agents while the pool is over its cap.
+func _trim_free_agents() -> void:
+	while free_agents.size() > tuning.free_agent_cap:
+		var weakest := 0
+		for i in free_agents.size():
+			if _average(free_agents[i]) < _average(free_agents[weakest]):
+				weakest = i
+		free_agents.remove_at(weakest)
+
+
+func _average(p: FranchisePlayer) -> int:
+	var total := 0
+	for r in PlayerData.RATING_NAMES:
+		total += p.get_rating(r)
+	return total / PlayerData.RATING_NAMES.size()
+
+
 func _free_jersey(jersey: int) -> int:
 	var taken := {}
 	for p in roster:
@@ -434,6 +511,14 @@ func _free_jersey(jersey: int) -> int:
 
 func _draft_is_open(session: FranchiseDraft.Session) -> bool:
 	return session != null and not session.is_done()
+
+
+## Files this season's summary once; a season already in the history stays.
+func _record_history() -> void:
+	for e in history:
+		if int(e["season"]) == season:
+			return
+	history.append(FranchiseHistory.summarize(self))
 
 
 func _maybe_add_championship() -> void:

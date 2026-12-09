@@ -32,6 +32,10 @@ var _whistles := 0
 
 
 func before_test() -> void:
+	# Bodies are stepped by hand, and CharacterBody3D.move_and_slide moves them by
+	# the real frame time when it is called outside a physics frame. Resume inside
+	# one, so every step is exactly STEP and the play is the same on every machine.
+	await get_tree().physics_frame
 	_downs.clear()
 	_resolved.clear()
 	_offense.clear()

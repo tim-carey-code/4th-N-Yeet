@@ -18,6 +18,8 @@ func before_test() -> void:
 	add_child(_ball)
 	_ball.set_physics_process(false)
 	_ball.set_process(false)
+	for i in range(1, _bodies.size()):
+		_ball.receivers_by_slot.append(_bodies[i].get_catcher())
 
 
 func after_test() -> void:
@@ -95,9 +97,9 @@ func test_the_other_teams_pass_in_the_air_goes_to_the_defender_nearest_where_it_
 
 
 ## Starts a pass from x=0 that comes down at landing_x on the ground line.
-func _throw_landing_at(landing_x: float) -> void:
+func _throw_landing_at(landing_x: float, target: BallCatcher = null) -> void:
 	_ball.global_position = Vector3(0, 0, 0)
-	_ball._start_flight(Vector3(0, 1, 0), Vector3((landing_x) / 1.0, 4.9, 0), 9.8, 1.0)
+	_ball._start_flight(Vector3(0, 1, 0), Vector3(landing_x, 4.9, 0), 9.8, 1.0, target)
 	_ball.state = Ball.State.IN_FLIGHT
 
 
@@ -120,10 +122,29 @@ func test_the_switch_button_takes_the_receiver_of_the_humans_own_pass() -> void:
 	var hc := HumanControl.new(0, 3.0)
 	hc.current = _bodies[0]
 	_ball.team = 0
+	_bodies[0].global_position.x = 20.0
 	_throw_landing_at(20.0)
 	assert_object(hc.choose(_ball, _bodies, true)).is_same(_bodies[2])
 	# Once taken, he stays the human's for the rest of the flight.
 	_ball.advance(0.5)
+	assert_object(hc.choose(_ball, _bodies)).is_same(_bodies[2])
+
+
+func test_switch_prefers_the_intended_receiver_when_two_are_equidistant() -> void:
+	var hc := HumanControl.new(0, 3.0)
+	hc.current = _bodies[0]
+	_throw_landing_at(15.0, _bodies[2].get_catcher())
+	assert_object(hc.choose(_ball, _bodies, true)).is_same(_bodies[2])
+
+
+func test_an_own_lateral_keeps_the_passer_until_a_manual_switch() -> void:
+	var hc := HumanControl.new(0, 3.0)
+	hc.current = _bodies[0]
+	_throw_landing_at(20.0, _bodies[2].get_catcher())
+	_ball.state = Ball.State.LATERAL
+	assert_object(hc.choose(_ball, _bodies)).is_same(_bodies[0])
+	assert_object(hc.choose(_ball, _bodies, true)).is_same(_bodies[2])
+	_ball.give_to(_bodies[2].get_catcher())
 	assert_object(hc.choose(_ball, _bodies)).is_same(_bodies[2])
 
 
@@ -134,7 +155,18 @@ func test_with_auto_switch_off_the_other_teams_pass_keeps_the_defender() -> void
 	_ball.team = 1
 	_throw_landing_at(30.0)
 	assert_object(hc.choose(_ball, _bodies)).is_same(_bodies[0])
-	assert_object(hc.choose(_ball, _bodies, true)).is_same(_bodies[1])
+	assert_object(hc.choose(_ball, _bodies, true)).is_same(_bodies[3])
+	# Another press keeps the closest defender when he is already selected.
+	assert_object(hc.choose(_ball, _bodies, true)).is_same(_bodies[3])
+
+
+func test_a_manual_switch_on_defense_also_uses_a_laterals_landing_spot() -> void:
+	var hc := HumanControl.new(0, 3.0)
+	hc.current = _bodies[0]
+	_ball.team = 1
+	_throw_landing_at(20.0)
+	_ball.state = Ball.State.LATERAL
+	assert_object(hc.choose(_ball, _bodies, true)).is_same(_bodies[2])
 
 
 func test_a_pass_toward_a_defender_moves_control_past_the_switch_margin() -> void:
