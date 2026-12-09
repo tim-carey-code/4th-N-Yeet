@@ -1,0 +1,13 @@
+[gd_resource type="Resource" script_class="RoutePreviewTuning" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/ui/route_preview_tuning.gd" id="1_route"]
+
+[resource]
+script = ExtResource("1_route")
+height_m = 0.06
+line_width_m = 0.14
+arrow_length_m = 0.7
+arrow_width_m = 0.6
+primary_color = Color(1, 1, 1, 1)
+secondary_color = Color(0.337, 0.706, 0.914, 1)
+run_color = Color(0.902, 0.624, 0.0, 1)

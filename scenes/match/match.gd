@@ -189,6 +189,8 @@ var _down_spot := Vector3.ZERO
 var _has_down_spot := false
 var _connected_bus: EventsBus = null
 var _los_marker: Marker3D
+## The called play's route arrows, shown to the human's offense before the snap (#276).
+var _route_preview: RoutePreview
 var _human_calling := false
 var _snap_was_down := false
 var _snap_edge := false
@@ -299,6 +301,15 @@ func start() -> bool:
 func _physics_process(delta: float) -> void:
 	if auto_run:
 		_tick(delta)
+
+
+## Route arrows (#276): only the human's own offense sees them, only before the
+## snap. Never shows the CPU's routes to a human on defense.
+func _sync_route_preview() -> void:
+	if _route_preview == null:
+		return
+	var show := human_team >= 0 and human_team == offense_team and _phase == Phase.PRE_SNAP
+	_route_preview.sync(offense_play, los_field_yd, attack_dir_of(offense_team), setup.arena, show)
 
 
 ## One fixed step of the whole match, for tests (auto_run = false): AI, bodies,
@@ -695,6 +706,9 @@ func _build() -> void:
 		hud = HUD_SCENE.instantiate() as Hud
 		hud.setup(events, clock, ball, camera, setup.arena, rules)
 		add_child(hud)
+		_route_preview = RoutePreview.new()
+		_route_preview.name = "RoutePreview"
+		add_child(_route_preview)
 		if auto_run:
 			var banner_layer := CanvasLayer.new()
 			banner_layer.name = "BigPlayBannerLayer"
@@ -840,6 +854,7 @@ func _tick(delta: float) -> void:
 		_human_pre_snap_input(pre_snap_edges[0], pre_snap_edges[1])
 	_clamp_to_los()
 	_update_human_control()
+	_sync_route_preview()
 	match _phase:
 		Phase.PLAY_CALL:
 			if _calls_pending:
