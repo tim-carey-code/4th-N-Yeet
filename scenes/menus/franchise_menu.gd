@@ -516,6 +516,16 @@ func _build_draft() -> void:
 		pick.disabled = full
 
 
+## Roster detail sections, matching the PlayerData export groups (issue #301).
+const RATING_GROUPS: Array[Dictionary] = [
+	{"id": &"athletic", "ratings": [&"speed", &"acceleration", &"agility", &"strength", &"jumping", &"stamina"]},
+	{"id": &"ball_skills", "ratings": [&"catching", &"carrying", &"throw_power", &"throw_accuracy"]},
+	{"id": &"moves", "ratings": [&"elusiveness", &"break_tackle", &"wall_game"]},
+	{"id": &"line_defense", "ratings": [&"blocking", &"tackling", &"hit_power", &"coverage", &"pass_rush"]},
+	{"id": &"mental_flair", "ratings": [&"awareness", &"style"]},
+]
+
+
 func _build_roster() -> void:
 	var s := session.state
 	selected_player = clampi(selected_player, 0, s.roster.size() - 1)
@@ -554,23 +564,29 @@ func _build_roster() -> void:
 	if s.roster.is_empty():
 		return
 	var sel := s.roster[selected_player]
-	_text_line(_t(&"FR_PLAYER_DETAIL").format({"name": sel.display_name(), "potential": sel.potential,
-		"spent": sel.spent_points}))
-	var grid := GridContainer.new()
-	grid.name = "Ratings"
-	grid.columns = 4
-	_content.add_child(grid)
-	for r in PlayerData.RATING_NAMES:
-		var l := _label(&"Rating")
-		l.text = _t(&"FR_RATING_LINE").format({"rating": _t(&"FR_RATING_%s" % String(r).to_upper()),
-			"value": sel.get_rating(r)})
-		l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		grid.add_child(l)
-		var cost := FranchiseProgression.raise_cost(sel.get_rating(r), s.tuning)
-		var raise := _button(grid, "Raise_%s" % r, _t(&"FR_RAISE").format({"cost": cost}),
-			func() -> void: _after_change(session.raise_rating(selected_player, r)))
-		raise.disabled = s.progress.unspent_points < cost \
-			or sel.get_rating(r) + 1 > FranchiseProgression.rating_ceiling(sel, s.tuning)
+	_text_line(_t(&"FR_PLAYER_DETAIL").format({"name": sel.display_name(), "avg": FranchiseSession.player_average(sel),
+		"potential": sel.potential, "spent": sel.spent_points, "unspent": s.progress.unspent_points}))
+	for group in RATING_GROUPS:
+		var header := _label(&"GroupHeader")
+		header.name = "Group_%s" % group["id"]
+		header.text = _t(&"FR_GROUP_%s" % String(group["id"]).to_upper())
+		header.add_theme_color_override(&"font_color", tuning.accent_color)
+		_content.add_child(header)
+		var grid := GridContainer.new()
+		grid.name = "Ratings_%s" % group["id"]
+		grid.columns = 4
+		_content.add_child(grid)
+		for r in group["ratings"]:
+			var l := _label(&"Rating")
+			l.text = _t(&"FR_RATING_LINE").format({"rating": _t(&"FR_RATING_%s" % String(r).to_upper()),
+				"value": sel.get_rating(r)})
+			l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			grid.add_child(l)
+			var cost := FranchiseProgression.raise_cost(sel.get_rating(r), s.tuning)
+			var raise := _button(grid, "Raise_%s" % r, _t(&"FR_RAISE").format({"cost": cost}),
+				func() -> void: _after_change(session.raise_rating(selected_player, r)))
+			raise.disabled = s.progress.unspent_points < cost \
+				or sel.get_rating(r) + 1 > FranchiseProgression.rating_ceiling(sel, s.tuning)
 	var respec := _button(_content, "Respec", _t(&"FR_RESPEC").format({"levels": s.tuning.respec_level_cost}),
 		_ask_confirm.bind("respec", selected_player, "Respec"))
 	respec.disabled = sel.spent_points <= 0 or s.progress.level - s.tuning.respec_level_cost < 1
