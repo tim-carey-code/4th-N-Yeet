@@ -57,7 +57,7 @@ func test_menu_lists_resume_restart_quit_and_hides_timeout_by_default() -> void:
 	menu.open(false)
 	assert_bool(menu.is_open()).is_true()
 	assert_bool(menu.is_timeout_listed()).is_false()
-	assert_int(menu.get_buttons().size()).is_equal(5)
+	assert_int(menu.get_buttons().size()).is_equal(6)
 	assert_str(menu.get_resume_button().text).is_equal("RESUME")
 	assert_str(menu.get_settings_button().text).is_equal("SETTINGS")
 	assert_str(menu.get_photo_button().text).is_equal("PHOTO MODE")
@@ -73,10 +73,10 @@ func test_menu_shows_timeout_when_available_and_focus_wraps() -> void:
 	assert_bool(menu.is_timeout_listed()).is_true()
 	assert_str(menu.get_timeout_button().text).is_equal("TIMEOUT")
 	var list := menu.get_buttons()
-	assert_int(list.size()).is_equal(6)
+	assert_int(list.size()).is_equal(7)
 	# Down walks the list and wraps; up wraps the other way.
 	var first := list[0]
-	var last := list[5]
+	var last := list[6]
 	assert_object(last.get_node(last.get_focus_neighbor(SIDE_BOTTOM))).is_same(first)
 	assert_object(first.get_node(first.get_focus_neighbor(SIDE_TOP))).is_same(last)
 	assert_object(first.get_node(first.get_focus_neighbor(SIDE_BOTTOM))).is_same(list[1])
