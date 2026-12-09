@@ -399,8 +399,12 @@ func test_after_a_fumble_recovery_the_old_offense_keeps_chasing_and_the_new_offe
 	_run(20)
 	_ball.fumble(Vector3.ZERO)
 	var picker := _defense.values()[0] as PlayerController
+	print("DBG1 phase=", _msm.get_phase(), " ball=", _ball.state, " live=", _ball.get("_live"), " off=", _offense_driver.coordinator.status, " def=", _defense_driver.coordinator.status, " odl=", _offense_driver._live, " ddl=", _defense_driver._live, " pcmd=", picker.move_command)
 	_ball.give_to(picker)
+	print("DBG2 ball=", _ball.state, " holding_team=", _ball.holding_team(), " team=", _ball.team, " active=", TurnoverScramble.is_active(_ball), " picker_in_players=", _defense.values().has(picker))
+	print("DBG3 odactive=", _offense_driver.active, " ddactive=", _defense_driver.active, " odinside=", _offense_driver.is_inside_tree(), " ball_inside=", _ball.is_inside_tree(), " holder_inside=", _ball.holder.is_inside_tree())
 	_step_drivers()
+	print("DBG4 pcmd=", picker.move_command, " odstat=", _offense_driver.coordinator.status, " ddstat=", _defense_driver.coordinator.status, " ball=", _ball.state, " odlive=", _offense_driver._live)
 	assert_vector(picker.move_command).is_equal_approx(Vector3(0, 0, -1), Vector3(0.001, 0.001, 0.001))
 	for body: PlayerController in _offense.values():
 		_assert_closing_in(body, picker)
