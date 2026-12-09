@@ -266,6 +266,33 @@ static func touchdowns(stats: MatchStats, team: int) -> int:
 
 # --- Draft, roster and progression (each autosaves) ---
 
+func depth_formation(side: Formation.Side) -> Formation:
+	var plays := base_setup.offense_playbook if side == Formation.Side.OFFENSE else base_setup.defense_playbook
+	return plays[0].formation if not plays.is_empty() else null
+
+
+func depth_roster() -> TeamRoster:
+	return _roster_of(state.user_team)
+
+
+func swap_depth(side: Formation.Side, from_slot: int, to_slot: int) -> bool:
+	var formation := depth_formation(side)
+	if formation == null:
+		return false
+	var roster := depth_roster()
+	if not roster.swap_depth(formation, from_slot, to_slot):
+		return false
+	var previous_offense := state.offense_depth
+	var previous_defense := state.defense_depth
+	state.offense_depth = roster.offense_depth
+	state.defense_depth = roster.defense_depth
+	if save() == OK:
+		return true
+	state.offense_depth = previous_offense
+	state.defense_depth = previous_defense
+	return false
+
+
 func draft_pick(prospect_id: int) -> bool:
 	return _saved(state.user_draft_pick(prospect_id))
 
@@ -346,7 +373,10 @@ func _game_rng(game_id: int) -> RandomNumberGenerator:
 ## league roster.
 func _roster_of(team_id: String) -> TeamRoster:
 	if team_id == state.user_team:
-		return league.roster_from_franchise(state.roster, team_name(team_id))
+		var roster := league.roster_from_franchise(state.roster, team_name(team_id))
+		roster.offense_depth = state.offense_depth.duplicate()
+		roster.defense_depth = state.defense_depth.duplicate()
+		return roster
 	return league.roster_for(team_id, state.seed_value, tuning)
 
 
