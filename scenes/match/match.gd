@@ -67,7 +67,7 @@ const CAMERA_SCENE := preload("res://scenes/match/match_camera.tscn")
 const TEAM_COUNT := 2
 const Phase := MatchStateMachine.Phase
 const DEFENSIVE_ACTIONS: Array[StringName] = [&"strip", &"dive_tackle", &"tackle", &"swat"]
-const CARRIER_BUTTONS: Array[StringName] = [&"dive", &"stiff_arm", &"spin", &"juke_left", &"juke_right", &"jump", &"style"]
+const CARRIER_BUTTONS: Array[StringName] = [&"dive", &"stiff_arm", &"spin", &"juke_left", &"juke_right", &"jump"]
 const GAMEPLAY_BUTTONS: Array[StringName] = [&"snap", &"turbo", &"style", &"strip", &"dive_tackle", &"tackle", &"swat",
 	&"dive", &"stiff_arm", &"spin", &"juke_left", &"juke_right", &"jump"]
 

@@ -199,6 +199,8 @@ var _spin_was_held := false
 var _dive_was_held := false
 var _stiff_arm_was_held := false
 var _taunt_was_held := false
+var _style_hold_s := 0.0
+var _taunt_fired_this_hold := false
 var _live := false
 ## True from a wall jump until landing (#172): the Ball asks for this so a
 ## receiver button press while the QB hangs in the air is a wall throw. A wall
@@ -606,18 +608,20 @@ func is_carrier() -> bool:
 ## Takes the plain run velocity and returns the velocity to move at.
 func _carrier_step(run: Vector3, delta: float, turbo_held: bool = false, style_held: bool = false) -> Vector3:
 	if human_controlled and _live and gameplay_input != null:
-		return _buffered_carrier_step(run, delta)
+		var out := _buffered_carrier_step(run, delta)
+		_step_bare_style_taunt(run.length(), delta, style_held)
+		return out
 	var juke := read_juke_input() if human_controlled else juke_command
 	var spin := read_action_held(&"spin") if human_controlled else spin_command
 	var dive := read_action_held(&"dive") if human_controlled else dive_command
 	var arm := read_action_held(&"stiff_arm") if human_controlled else stiff_arm_command
-	var taunt := read_style_input() if human_controlled else taunt_command
+	var taunt := false if human_controlled else taunt_command
 	var arm_pressed := arm and not _stiff_arm_was_held
 	_stiff_arm_was_held = arm
 	var juke_pressed := juke != 0 and juke != _juke_was_held
 	var spin_pressed := spin and not _spin_was_held
 	var dive_pressed := dive and not _dive_was_held
-	var taunt_pressed := taunt and not _taunt_was_held
+	var taunt_pressed := _live and taunt and not _taunt_was_held
 	_juke_was_held = juke
 	_spin_was_held = spin
 	_dive_was_held = dive
@@ -627,7 +631,6 @@ func _carrier_step(run: Vector3, delta: float, turbo_held: bool = false, style_h
 		spin_pressed = false
 		dive_pressed = false
 		arm_pressed = false
-		taunt_pressed = false
 	var action: StringName = &""
 	if dive_pressed:
 		action = &"dive"
@@ -648,12 +651,32 @@ func _carrier_step(run: Vector3, delta: float, turbo_held: bool = false, style_h
 				run = _start_carrier_move(action, run, turbo_held, style_held)
 			else:
 				carrier_move_refused.emit(check)
+	elif human_controlled:
+		_step_bare_style_taunt(run.length(), delta, style_held)
 	return carrier_moves.step(run, delta)
+
+
+## Holding bare LT/Ctrl past taunt_hold_delay_s without pressing another move
+## starts an open-field taunt (#270), so LT + move never burns taunt cooldown.
+func _step_bare_style_taunt(speed_mps: float, delta: float, style_held: bool) -> void:
+	if not style_held or not _live or not is_carrier() \
+			or (ball != null and is_instance_valid(ball) and ball.accepts_pass_input()):
+		_style_hold_s = 0.0
+		_taunt_fired_this_hold = false
+		return
+	if _taunt_fired_this_hold or carrier_moves.state != CarrierMoves.State.NONE:
+		return
+	_style_hold_s += delta
+	if _style_hold_s >= carrier_tuning.taunt_hold_delay_s:
+		_taunt_fired_this_hold = true
+		if carrier_moves.check_taunt(speed_mps) == CarrierMoves.Check.OK:
+			carrier_moves.start_taunt()
+			taunted.emit()
 
 
 func _buffered_carrier_step(run: Vector3, delta: float) -> Vector3:
 	var action := gameplay_input.action
-	if action not in [&"dive", &"stiff_arm", &"spin", &"juke_left", &"juke_right", &"style"] or not is_carrier():
+	if action not in [&"dive", &"stiff_arm", &"spin", &"juke_left", &"juke_right"] or not is_carrier():
 		return carrier_moves.step(run, delta)
 	if action not in [&"juke_left", &"juke_right"] and is_instance_valid(ball) and ball.accepts_pass_input():
 		return carrier_moves.step(run, delta)
@@ -683,11 +706,13 @@ func _check_carrier_move(action: StringName, speed: float) -> CarrierMoves.Check
 		&"dive": return carrier_moves.check_dive(speed)
 		&"stiff_arm": return carrier_moves.check_stiff_arm(speed)
 		&"spin": return carrier_moves.check_spin(speed)
-		&"style": return carrier_moves.check_taunt()
+		&"style": return carrier_moves.check_taunt(speed)
 	return carrier_moves.check_juke(speed)
 
 
 func _start_carrier_move(action: StringName, run: Vector3, turbo_held: bool, style_held: bool = false) -> Vector3:
+	_style_hold_s = 0.0
+	_taunt_fired_this_hold = true
 	match action:
 		&"dive":
 			carrier_moves.start_dive(run, style_held)

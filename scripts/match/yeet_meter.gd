@@ -30,6 +30,8 @@ var _active_plays: Array[int] = []
 var _active_offense: Array[int] = []
 ## Each team gained this play, so idle decay skips it.
 var _gained: Array[bool] = []
+## Taunt awards already earned by each team this play (#270, caps farming).
+var _taunts_this_play: Array[int] = []
 ## The team with the ball now, -1 until the rules announce it.
 var _offense := -1
 ## Cash-in extras still unspent this activation.
@@ -45,6 +47,7 @@ func _init(p_tuning: YeetMeterTuning = null, team_count := 2) -> void:
 		_active_plays.append(0)
 		_active_offense.append(-1)
 		_gained.append(false)
+		_taunts_this_play.append(0)
 		_unstoppable_left.append(false)
 		_strip_left.append(false)
 
@@ -95,6 +98,10 @@ func fill_for(event: int) -> float:
 func add_event(team: int, event: int, style := false) -> float:
 	if not enabled or not _valid(team):
 		return 0.0
+	if event == Event.TAUNT:
+		if _taunts_this_play[team] >= tuning.max_taunts_per_play:
+			return 0.0
+		_taunts_this_play[team] += 1
 	var amount := fill_for(event) * (tuning.style_fill_multiplier if style else 1.0)
 	return add_points(team, amount)
 
@@ -148,6 +155,7 @@ func end_play() -> void:
 			_values[team] = maxf(_values[team] - tuning.decay_per_idle_play, 0.0)
 			changed.emit(team)
 		_gained[team] = false
+		_taunts_this_play[team] = 0
 
 
 ## Empties every meter and ends every cash-in (a new game).
@@ -159,6 +167,7 @@ func reset() -> void:
 		_unstoppable_left[team] = false
 		_strip_left[team] = false
 		_gained[team] = false
+		_taunts_this_play[team] = 0
 		_active_plays[team] = 0
 		changed.emit(team)
 		if was_active:

@@ -240,7 +240,7 @@ func test_style_move_and_taunt_multiply_fumble_and_strip_odds() -> void:
 	assert_float(taunt_strip).is_equal_approx(minf(base_strip * t.taunt_strip_multiplier, 1.0), 0.0001)
 
 
-func test_tackling_a_carrier_mid_style_move_or_taunt_forces_more_fumbles() -> void:
+func test_tackling_a_carrier_mid_style_move_forces_a_fumble() -> void:
 	_always_big_hit()
 	_tackle.tuning.big_hit_fumble_chance = 0.4
 	# Standard carry: 0.4 fumble chance; mid-style-move: 0.4 * 2.5 = 1.0 (guaranteed fumble).
@@ -250,10 +250,11 @@ func test_tackling_a_carrier_mid_style_move_or_taunt_forces_more_fumbles() -> vo
 	_carrier.carrier_moves.tuning = _carrier.carrier_moves.tuning.duplicate()
 	_carrier.carrier_moves.tuning.spin_evade_chance_wrap = 0.0
 	assert_int(_hit(Tackle.Attempt.WRAP)).is_equal(Tackle.Outcome.FUMBLE)
-	# Mid-taunt: 0.4 * 3.0 -> 1.0 (guaranteed fumble).
-	after_test()
-	before_test()
+
+
+func test_tackling_a_carrier_mid_taunt_forces_a_fumble() -> void:
 	_always_big_hit()
 	_tackle.tuning.big_hit_fumble_chance = 0.4
+	# Mid-taunt: 0.4 * 3.0 -> 1.0 (guaranteed fumble).
 	_carrier.carrier_moves.start_taunt()
 	assert_int(_hit(Tackle.Attempt.WRAP)).is_equal(Tackle.Outcome.FUMBLE)

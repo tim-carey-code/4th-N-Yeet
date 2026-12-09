@@ -39,7 +39,7 @@ Our rules follow the spirit of arcade street football: 7v7, no penalties, no kic
 
 **Mercy rule (option, off by default):** game ends if a team leads by 35 or more after the 3rd quarter.
 
-**Yeet Meter (Style & Gamebreaker Economy; data in `data/rules/yeet_meter_tuning.tres` and `data/rules/tackle_tuning.tres`):** style moves, big hits, wall plays, laterals, and open-field taunts fill a per-team meter from `0` to `100`.
+**Yeet Meter (Style & Gamebreaker Economy; see `docs/decisions/0016-yeet-meter-style-risk-economy.md`, data in `data/rules/yeet_meter_tuning.tres` and `data/rules/tackle_tuning.tres`):** style moves, big hits, wall plays, laterals, and open-field taunts fill a per-team meter from `0` to `100`.
 
 *Style / Yeet Point values (starting tuning):*
 
@@ -54,7 +54,7 @@ Our rules follow the spirit of arcade street football: 7v7, no penalties, no kic
 | Hurdle or truck beat tackle | `18` | `1.5x` (`27`) when performed as a style move (`LT + move`) |
 | Wall juke (i-frames beat tackle) | `15` | Always pays `1.5x` (`22.5`) |
 | Juke, spin, or stiff arm beat tackle | `12` | `1.5x` (`18`) when performed as a style move (`LT + move`) |
-| Open-field taunt completed | `12` | Awarded only if the carrier finishes the full taunt (`0.6 s`) without getting hit or cancelling |
+| Open-field taunt completed | `12` | Requires running speed during `LIVE` play; finishes `0.6 s` without getting hit or cancelling; capped at 1 award per team per play |
 | Completed lateral pitch | `10` | Awarded on `lateral_caught` (dropped laterals pay `0`) |
 
 *Decay rules:*

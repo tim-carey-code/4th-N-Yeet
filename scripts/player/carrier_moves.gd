@@ -119,12 +119,15 @@ func check_hurdle() -> Check:
 	return Check.OK
 
 
-## Open-field taunt (#270): allowed whenever no move is active and off cooldown.
-func check_taunt() -> Check:
+## Open-field taunt (#270): requires running speed (min_speed_mps), no active
+## move, and off cooldown so a carrier cannot stand still and farm meter.
+func check_taunt(speed_mps: float = 0.0) -> Check:
 	if state != State.NONE:
 		return Check.BUSY
 	if _taunt_cooldown > 0.0:
 		return Check.COOLDOWN
+	if speed_mps < tuning.min_speed_mps:
+		return Check.TOO_SLOW
 	return Check.OK
 
 

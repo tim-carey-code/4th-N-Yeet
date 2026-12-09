@@ -34,6 +34,9 @@ extends Resource
 @export var fill_lateral: float = 10.0
 ## Completed open-field taunt (#270). Guess.
 @export var fill_taunt: float = 12.0
+## Maximum taunt Yeet awards a team can earn in a single play (#270). Prevents
+## farming the meter by taunting repeatedly on one play.
+@export var max_taunts_per_play: int = 1
 ## Style moves (hold LT + move) fill faster (GDD 05). Multiplies a move's fill.
 ## Guess.
 @export var style_fill_multiplier: float = 1.5
@@ -71,4 +74,6 @@ func validate() -> PackedStringArray:
 		errors.append("rating bonus cannot be negative")
 	if max_active_plays <= 0:
 		errors.append("max active plays must be positive")
+	if max_taunts_per_play <= 0:
+		errors.append("max taunts per play must be positive")
 	return errors

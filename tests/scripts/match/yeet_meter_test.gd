@@ -214,3 +214,15 @@ func test_negative_lateral_or_taunt_fills_fail_validation() -> void:
 		var bad := _tuning.duplicate() as YeetMeterTuning
 		bad.set(key, -1.0)
 		assert_array(Array(bad.validate())).is_not_empty()
+	var bad_cap := _tuning.duplicate() as YeetMeterTuning
+	bad_cap.max_taunts_per_play = 0
+	assert_array(Array(bad_cap.validate())).is_not_empty()
+
+
+func test_taunts_are_capped_per_play_and_reset_next_play() -> void:
+	assert_float(_meter.add_event(0, Event.TAUNT)).is_equal_approx(_tuning.fill_taunt, 0.0001)
+	# A second taunt on the same play pays 0 (prevents farming).
+	assert_float(_meter.add_event(0, Event.TAUNT)).is_equal(0.0)
+	assert_float(_meter.get_value(0)).is_equal_approx(_tuning.fill_taunt, 0.0001)
+	_meter.end_play()
+	assert_float(_meter.add_event(0, Event.TAUNT)).is_equal_approx(_tuning.fill_taunt, 0.0001)

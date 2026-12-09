@@ -305,7 +305,8 @@ func test_style_move_flag_sets_and_clears_when_move_ends() -> void:
 
 
 func test_taunt_completes_once_and_can_cancel_into_a_styled_move() -> void:
-	assert_int(_moves.check_taunt()).is_equal(CarrierMoves.Check.OK)
+	assert_int(_moves.check_taunt(0.0)).is_equal(CarrierMoves.Check.TOO_SLOW)
+	assert_int(_moves.check_taunt(RUN.length())).is_equal(CarrierMoves.Check.OK)
 	_moves.start_taunt()
 	assert_bool(_moves.is_taunting()).is_true()
 	assert_bool(_moves.is_in_style_move()).is_true()
@@ -323,4 +324,4 @@ func test_taunt_completes_once_and_can_cancel_into_a_styled_move() -> void:
 	assert_bool(_moves.is_taunting()).is_false()
 	assert_bool(_moves.consume_taunt_completed()).is_true()
 	assert_bool(_moves.consume_taunt_completed()).is_false()
-	assert_int(_moves.check_taunt()).is_equal(CarrierMoves.Check.COOLDOWN)
+	assert_int(_moves.check_taunt(RUN.length())).is_equal(CarrierMoves.Check.COOLDOWN)
