@@ -49,6 +49,8 @@ func validate() -> PackedStringArray:
 			errors.append("chances must be between 0 and 1, got %s" % chance)
 	if spiral_spin_rad_per_s < 0.0:
 		errors.append("spiral spin rate cannot be negative")
+	if throw_windup_s < 0.0 or throw_windup_s > 1.0:
+		errors.append("throw windup must be between 0 and 1 second")
 	if carry_grip_m < 0.0 or not carry_offset_m.is_finite() or carry_offset_m.x <= 0.0:
 		errors.append("carry grip and offset must put the ball on the holder's side")
 	if carry_ready_angle_deg < 0.0 or carry_ready_angle_deg > 90.0:
@@ -63,6 +65,11 @@ func validate() -> PackedStringArray:
 ## the flight path, landing point and catch rolls never see it. GUESS: the GDD
 ## has no rate, so a value that reads as a spiral at 60 fps, for the designer.
 @export var spiral_spin_rad_per_s: float = 0.0
+## Throw windup (#263): seconds between starting a throw and the ball leaving the
+## hand. The QB winds up (a readable cue for defenders) and a tackle or sack in
+## that time cancels the throw. 0 releases at once. GUESS: GDD silent, for the
+## game designer (0.12 to 0.18 s reads as snappy).
+@export var throw_windup_s: float = 0.0
 
 @export_group("Held ball visual")
 ## Offset from the hand bone toward the fingers, in meters.

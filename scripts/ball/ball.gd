@@ -83,7 +83,20 @@ signal thrown_away(landing: Vector3)
 ## Meter, SFX and announcer.
 signal wall_thrown(receiver: BallCatcher, style_bonus: float)
 
+## The QB started a throw and is winding up (#263): the ball leaves his hand
+## windup_s seconds from now. For his throw animation and the defense's cue.
+signal throw_started(thrower: Node3D, windup_s: float)
+## The ball left the hand (every throw, including a throw-away and the wall
+## throw), after any windup.
+signal throw_released(thrower: Node3D)
+## The windup ended without a release: a tackle, sack or fumble, the play ending
+## or the QB crossing the line first. The ball is still in his hand.
+signal throw_cancelled(thrower: Node3D)
+
 enum State { DEAD, HELD, IN_FLIGHT, LATERAL, LOOSE }
+
+## What a throw in its windup (#263) will do at the release.
+enum Throw { SLOT, WALL, AWAY }
 
 const EventsBus := preload("res://scripts/autoload/events.gd")
 
@@ -140,6 +153,11 @@ var _pump_held := false
 var _lateral_pending := false
 ## Game seconds left of the QB's fake motion (the animation state, #113).
 var _pump_fake_left_s := 0.0
+## The throw in its windup (#263): what to throw, the plan made when it started
+## (the fallback if the release cannot re-plan) and the seconds left.
+var _windup_req := {}
+var _windup_plan := {}
+var _windup_left_s := 0.0
 var _connected_bus: EventsBus = null
 var _flight_target: BallCatcher = null
 ## The team of the last player to hold the ball, for while nobody holds it
@@ -157,16 +175,19 @@ var _carry_left := false
 func _enter_tree() -> void:
 	_connected_bus = _bus()
 	_connected_bus.match_phase_changed.connect(_on_phase_changed)
+	_connected_bus.match_play_ended.connect(cancel_windup)
 
 
 func _exit_tree() -> void:
 	if _connected_bus != null:
 		_connected_bus.match_phase_changed.disconnect(_on_phase_changed)
+		_connected_bus.match_play_ended.disconnect(cancel_windup)
 		_connected_bus = null
 
 
 ## Puts the ball in someone's hands (the QB at the snap, a catcher after a catch).
 func give_to(new_holder: Node3D) -> void:
+	cancel_windup()
 	_track_holder_crossing()
 	_press_slot = -1
 	_pump_fake_left_s = 0.0
@@ -202,7 +223,7 @@ func holding_dir() -> int:
 ## Any time in a live play, past the line or not, and it doesn't use up the
 ## forward pass. Returns false, and changes nothing, if nobody can take it.
 func lateral() -> bool:
-	if not _live or state != State.HELD or lateral_tuning == null or pass_tuning == null or tuning == null:
+	if not _live or state != State.HELD or is_winding_up() or lateral_tuning == null or pass_tuning == null or tuning == null:
 		return false
 	var carrier := _catcher_of(holder)
 	if carrier == null or not carrier.is_inside_tree():
@@ -233,6 +254,7 @@ func lateral() -> bool:
 func fumble(velocity := Vector3.ZERO) -> void:
 	if not _live or lateral_tuning == null:
 		return
+	cancel_windup()
 	_track_holder_crossing()
 	_record_los_crossing(global_position)
 	_press_slot = -1
@@ -246,6 +268,12 @@ func fumble(velocity := Vector3.ZERO) -> void:
 
 ## True while a forward pass can still be thrown this play.
 func can_throw() -> bool:
+	return not is_winding_up() and _throw_allowed()
+
+
+## can_throw() without the windup rule: the release asks this, since the throw
+## it is releasing is the one winding up.
+func _throw_allowed() -> bool:
 	return _live and state == State.HELD and not _forward_pass_thrown and not forward_passes_disabled \
 		and holding_team() == team \
 		and tuning != null and pass_tuning != null \
@@ -287,26 +315,10 @@ static func is_lob_press(duration_s: float, t: BallTuning) -> bool:
 ## is the plain throw. Returns false, and changes nothing, if the throw isn't
 ## allowed or can't reach them.
 func throw_to_slot(slot: int, is_lob: bool, allow_underthrow := true, lead_dir := Vector3.ZERO) -> bool:
-	if not can_throw() or slot < 0 or slot >= receivers_by_slot.size():
+	if not can_throw():
 		return false
-	var receiver := receivers_by_slot[slot]
-	if receiver == null or not is_instance_valid(receiver) or not receiver.is_inside_tree() \
-			or receiver.team != team:
-		return false
-	var from := holder.global_position + Vector3.UP * tuning.release_height_m
-	var aim := receiver.global_position + Vector3.UP * tuning.catch_height_m
-	var solution := PassSolver.throw_to(from, aim, receiver.get_velocity(), pass_tuning, is_lob,
-			pass_tuning.max_range_m(holder_throw_power()), allow_underthrow)
-	if not solution.valid:
-		return false
-	solution = _led(solution, from, aim, receiver.get_velocity(), is_lob, lead_dir, allow_underthrow)
-	# Every throw from here counts as the play's forward pass, even a backward
-	# one. Laterals (#31) get their own path that doesn't use it up.
-	_forward_pass_thrown = true
-	_start_flight(from, solution.velocity, pass_tuning.ball_gravity(), solution.flight_time, receiver)
-	state = State.IN_FLIGHT
-	thrown.emit(receiver, is_lob)
-	return true
+	return _begin_throw({"kind": Throw.SLOT, "slot": slot, "is_lob": is_lob,
+			"allow_underthrow": allow_underthrow, "lead_dir": lead_dir})
 
 
 ## The wall throw (#172, docs/gdd/05): the forward pass thrown while the QB
@@ -315,29 +327,127 @@ func throw_to_slot(slot: int, is_lob: bool, allow_underthrow := true, lead_dir :
 ## receiver by up to pass_tuning.wall_throw_scatter_m — the accuracy penalty.
 ## Pays pass_tuning.wall_throw_style_bonus style points on `wall_thrown` for
 ## the Yeet Meter. Returns false, and changes nothing, if the throw isn't
-## allowed or can't reach the receiver.
+## allowed or can't reach the receiver. Has the same windup as any throw (#263).
 func throw_wall_to_slot(slot: int) -> bool:
-	if not can_throw() or slot < 0 or slot >= receivers_by_slot.size():
+	if not can_throw():
 		return false
+	return _begin_throw({"kind": Throw.WALL, "slot": slot})
+
+
+## True while a throw is winding up (#263): the ball is still in the hand.
+func is_winding_up() -> bool:
+	return not _windup_req.is_empty()
+
+
+## Seconds until the windup releases the ball; 0 when not winding up.
+func windup_left_s() -> float:
+	return _windup_left_s if is_winding_up() else 0.0
+
+
+## Drops a throw that is winding up (a tackle, sack or fumble got there first):
+## the ball stays in the hand and the forward pass is not used up.
+func cancel_windup() -> void:
+	if _windup_req.is_empty():
+		return
+	var thrower := holder
+	_windup_req = {}
+	_windup_plan = {}
+	_windup_left_s = 0.0
+	throw_cancelled.emit(thrower)
+
+
+## Checks the throw can be made, then releases it now, or starts the windup.
+## Returns false, changing nothing, if it can't be made.
+func _begin_throw(req: Dictionary) -> bool:
+	var plan := _plan_throw(req)
+	if plan.is_empty():
+		return false
+	if tuning.throw_windup_s <= 0.0:
+		_release_throw(req, plan)
+		return true
+	_windup_req = req
+	_windup_plan = plan
+	_windup_left_s = tuning.throw_windup_s
+	throw_started.emit(holder, tuning.throw_windup_s)
+	return true
+
+
+## Ticks the windup and releases at the end. The throw is planned again from
+## where everyone is now; if that no longer works the first plan stands. A QB
+## who has gone over the line meanwhile keeps the ball.
+func _step_windup(delta: float) -> void:
+	_windup_left_s -= delta
+	if _windup_left_s > 0.0:
+		return
+	var req := _windup_req
+	var plan := _windup_plan
+	if not _throw_allowed():
+		cancel_windup()
+		return
+	var fresh := _plan_throw(req)
+	_windup_req = {}
+	_windup_plan = {}
+	_windup_left_s = 0.0
+	_release_throw(req, plan if fresh.is_empty() else fresh)
+
+
+## What a throw would do from here: {from, solution, receiver, landing}, or an
+## empty dictionary when it can't be made. A throw-away always has a plan.
+func _plan_throw(req: Dictionary) -> Dictionary:
+	var from := holder.global_position + Vector3.UP * tuning.release_height_m
+	if req["kind"] == Throw.AWAY:
+		var landing := throw_away_landing(holder.global_position)
+		var away := PassSolver.throw_to(from, landing, Vector3.ZERO, pass_tuning, true,
+				pass_tuning.max_range_m(holder_throw_power()), true)
+		return {"from": from, "solution": away, "receiver": null, "landing": landing}
+	var slot: int = req["slot"]
+	if slot < 0 or slot >= receivers_by_slot.size():
+		return {}
 	var receiver := receivers_by_slot[slot]
 	if receiver == null or not is_instance_valid(receiver) or not receiver.is_inside_tree() \
 			or receiver.team != team:
-		return false
-	var from := holder.global_position + Vector3.UP * tuning.release_height_m
-	var aim := receiver.global_position + Vector3.UP * tuning.catch_height_m + _wall_throw_scatter()
-	var solution := PassSolver.throw_to(from, aim, receiver.get_velocity(), pass_tuning, true,
-			pass_tuning.max_range_m(holder_throw_power()), true)
+		return {}
+	var aim := receiver.global_position + Vector3.UP * tuning.catch_height_m
+	var solution: PassSolution
+	if req["kind"] == Throw.WALL:
+		aim += _wall_throw_scatter()
+		solution = PassSolver.throw_to(from, aim, receiver.get_velocity(), pass_tuning, true,
+				pass_tuning.max_range_m(holder_throw_power()), true)
+	else:
+		var is_lob: bool = req["is_lob"]
+		solution = PassSolver.throw_to(from, aim, receiver.get_velocity(), pass_tuning, is_lob,
+				pass_tuning.max_range_m(holder_throw_power()), req["allow_underthrow"])
+		if solution.valid:
+			solution = _led(solution, from, aim, receiver.get_velocity(), is_lob,
+					req["lead_dir"], req["allow_underthrow"])
 	if not solution.valid:
-		return false
-	# Same rule as throw_to_slot: the play's forward pass is used up.
+		return {}
+	return {"from": from, "solution": solution, "receiver": receiver, "landing": Vector3.ZERO}
+
+
+## The ball leaves the hand on this plan.
+func _release_throw(req: Dictionary, plan: Dictionary) -> void:
+	var thrower := holder
+	var solution: PassSolution = plan["solution"]
+	var from: Vector3 = plan["from"]
+	if req["kind"] == Throw.AWAY:
+		_release_away(from, plan["landing"], solution)
+		throw_released.emit(thrower)
+		return
+	var receiver: BallCatcher = plan["receiver"]
+	# Every throw from here counts as the play's forward pass, even a backward
+	# one. Laterals (#31) get their own path that doesn't use it up.
 	_forward_pass_thrown = true
 	_start_flight(from, solution.velocity, pass_tuning.ball_gravity(), solution.flight_time, receiver)
 	state = State.IN_FLIGHT
 	# `thrown` first so the AI, incoming-pass wiring and SFX see a normal pass,
 	# then the wall-throw extra (same dual-signal pattern as caught/wall_caught).
-	thrown.emit(receiver, true)
-	wall_thrown.emit(receiver, pass_tuning.wall_throw_style_bonus)
-	return true
+	if req["kind"] == Throw.WALL:
+		thrown.emit(receiver, true)
+		wall_thrown.emit(receiver, pass_tuning.wall_throw_style_bonus)
+	else:
+		thrown.emit(receiver, req["is_lob"])
+	throw_released.emit(thrower)
 
 
 ## The current thrower's roster rating. A bare holder uses the tuning fallback.
@@ -450,10 +560,10 @@ func accepts_throw_away_input() -> bool:
 func throw_away() -> bool:
 	if not can_throw():
 		return false
-	var from := holder.global_position + Vector3.UP * tuning.release_height_m
-	var landing := throw_away_landing(holder.global_position)
-	var solution := PassSolver.throw_to(from, landing, Vector3.ZERO, pass_tuning, true,
-			pass_tuning.max_range_m(holder_throw_power()), true)
+	return _begin_throw({"kind": Throw.AWAY})
+
+
+func _release_away(from: Vector3, landing: Vector3, solution: PassSolution) -> void:
 	_forward_pass_thrown = true
 	if not solution.valid:
 		# Out of reach of any arc: ground it at his feet.
@@ -461,11 +571,10 @@ func throw_away() -> bool:
 		holder = null
 		global_position = landing
 		_settle_thrown_away(landing)
-		return true
+		return
 	_throwing_away = true
 	_start_flight(from, solution.velocity, pass_tuning.ball_gravity(), solution.flight_time)
 	state = State.IN_FLIGHT
-	return true
 
 
 ## Where a throw-away from here comes down: on the ground, on the nearest wall
@@ -499,6 +608,8 @@ func advance(delta: float) -> void:
 	if _press_slot >= 0:
 		_press_held_s += delta
 	_pump_fake_left_s = maxf(_pump_fake_left_s - delta, 0.0)
+	if is_winding_up():
+		_step_windup(delta)
 	match state:
 		State.HELD:
 			_follow_holder()
@@ -743,6 +854,8 @@ func _on_phase_changed(phase: int, _previous: int, _is_try: bool) -> void:
 	if not _live:
 		# A throw-away still in the air when the play ends must not carry over.
 		_throwing_away = false
+	if not _live or phase == MatchStateMachine.Phase.PRE_SNAP:
+		cancel_windup()
 	if not _live:
 		_press_slot = -1
 		_pump_held = false

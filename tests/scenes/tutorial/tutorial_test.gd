@@ -133,7 +133,7 @@ func test_drill_1_snap_fake_then_catch_advances_to_drill_2() -> void:
 	# Tap-lob to receiver 1 and let it fly to the catch.
 	_ball_action(&"pass_1", true)
 	_ball_action(&"pass_1", false)
-	assert_int(_tutorial.ball.state).is_equal(Ball.State.IN_FLIGHT)
+	assert_bool(_wait_until(func() -> bool: return _tutorial.ball.state == Ball.State.IN_FLIGHT, 1.0)).is_true()
 	assert_bool(_wait_until(func() -> bool: return _tutorial.drill_index == 1, 8.0)).is_true()
 	assert_int(advanced[0]).is_equal(1)
 	# The drill's bodies are gone; drill 2 has just its carrier.

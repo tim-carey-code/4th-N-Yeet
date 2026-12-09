@@ -48,6 +48,15 @@ extends Resource
 ## How fast lean and bank settle back (Hz): slower, so a cut is a visible swing.
 @export var motion_release_hz: float = 0.0
 
+## Throw pose (#263), drawn on the model with no clip yet. At the top of the
+## windup the QB has leaned back and twisted away from the throwing hand by
+## these degrees; at the release he snaps forward by throw_follow_deg and settles
+## back over throw_follow_s seconds. Mirrored for a left-handed QB.
+@export var throw_lean_back_deg: float = 0.0
+@export var throw_twist_deg: float = 0.0
+@export var throw_follow_deg: float = 0.0
+@export var throw_follow_s: float = 0.0
+
 
 func validate() -> PackedStringArray:
 	var errors := PackedStringArray()
@@ -77,4 +86,9 @@ func validate() -> PackedStringArray:
 		errors.append("wall steps need a positive rate and a bob of 0 or more")
 	if spring_stretch < 0.0 or spring_s <= 0.0:
 		errors.append("spring needs a stretch of 0 or more and a positive time")
+	if throw_lean_back_deg < 0.0 or throw_follow_deg < 0.0 or throw_twist_deg < 0.0 \
+			or throw_lean_back_deg >= 90.0 or throw_follow_deg >= 90.0 or throw_twist_deg >= 90.0:
+		errors.append("throw pose angles must be 0 to under 90")
+	if throw_follow_s <= 0.0:
+		errors.append("throw_follow_s must be above 0")
 	return errors

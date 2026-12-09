@@ -60,3 +60,7 @@ wall_step_hz = 9.0
 wall_step_bob_m = 0.1
 spring_stretch = 0.2
 spring_s = 0.3
+throw_lean_back_deg = 14.0
+throw_twist_deg = 22.0
+throw_follow_deg = 18.0
+throw_follow_s = 0.25

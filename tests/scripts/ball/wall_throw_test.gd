@@ -25,6 +25,7 @@ func before_test() -> void:
 	_caught.clear()
 	_bus = EventsScript.new()
 	_ball = (load("res://scenes/match/ball.tscn") as PackedScene).instantiate()
+	InstantThrows.apply(_ball)
 	_ball.events = _bus
 	_ball.team = 0
 	_ball.human_team = 0
