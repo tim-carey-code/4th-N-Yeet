@@ -600,7 +600,9 @@ func test_catch_resolver_roll_matches_resolve() -> void:
 		d.position = case[1]
 		for i in 100:
 			var live: int = CatchResolver.resolve(Vector3(0, 1.5, 0), 0, [r, d], bt, a)["result"]
-			assert_int(live).is_equal(CatchResolver.roll(case[2], case[3], bt, b))
+			var r_frac := minf(r.position.length() / bt.catch_radius_m, 1.0)
+			var d_frac := minf(d.position.length() / bt.catch_radius_m, 1.0)
+			assert_int(live).is_equal(CatchResolver.roll(case[2], case[3], bt, b, r_frac, d_frac))
 	r.free()
 	d.free()
 
