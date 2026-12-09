@@ -175,15 +175,17 @@ func step(delta: float) -> void:
 		return
 	if coordinator == null or coordinator.status == OffenseCoordinator.PlayStatus.PRE_SNAP:
 		return
-	if _live and TurnoverScramble.is_active(ball) and is_inside_tree():
-		_run_scramble(delta)
-		return
 	if coordinator.status not in OffenseCoordinator.TERMINAL:
 		coordinator.sync_positions(_positions())
 		coordinator.step(delta, _defender_positions())
 	# A throw-away's whistle, after every brain has moved.
 	if port != null:
 		port.flush_whistle()
+	if _live and TurnoverScramble.is_active(ball) and is_inside_tree():
+		# The coordinator above still tracked what the ball did (its status);
+		# the bodies now follow the scramble instead of the play's script.
+		_run_scramble(delta)
+		return
 	if coordinator == null or coordinator.status in OffenseCoordinator.TERMINAL:
 		_stop_bodies()
 	else:
