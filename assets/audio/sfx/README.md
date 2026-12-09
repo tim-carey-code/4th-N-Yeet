@@ -22,6 +22,8 @@ Cues are listed in `data/audio/sfx_catalog.tres` (`SfxCatalog`) and played by `A
 
 Master, SFX and Crowd sliders (Options) already drive their buses through `AudioService`. Since the first announcer lines exist (#167), the Music **and Crowd** buses duck under a line while it plays (`duck_db` / `crowd_duck_db` in `data/audio/audio_tuning.tres`); the duck adds on top of the sliders. SFX and UI are not ducked.
 
+After the 2026-12-08 playtest (#227) the mix was softened: the generated WAVs peak at about -12 dBFS to -8 dBFS (they sat at -2 dBFS), the cue levels in `sfx_catalog.tres` were pulled back (`big_hit` 0 dB -> -3 dB, the -3 dB cues -> -4 dB, whistle and score_sting -> -6 dB), and `default_bus_layout.tres` puts an `AudioEffectHardLimiter` (ceiling -1 dB) on Master so the eight-voice cap can never clip the output. The six buses the layout defines are the same ones `AudioService.ensure_buses()` would create, so the autoload stays untouched.
+
 ## Not wired yet (no event exists, no gameplay edits allowed here)
 
 Fumble, incomplete pass, juke/spin/dive, wall run/jump, fence bounce, stiff arm or hurdle (#119), turbo, UI clicks, play-clock tick, crowd swell and reaction stingers. The Ball and PlayerController already have local signals for several of these; adding them is a small follow-up in `MatchSfx`.

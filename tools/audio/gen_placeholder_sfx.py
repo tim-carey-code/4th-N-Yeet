@@ -9,6 +9,14 @@ licence to track. The output is deterministic (fixed noise seed). Run:
 
 Mono, 16-bit, 22050 Hz WAV. These are stand-ins; the Audio Designer replaces
 them with real foley later by dropping a file over the same name.
+
+Playtest feedback (issue #227) called the first set ear-piercing, so the
+waveforms are softened: harsh high harmonics are rolled off, the square-wave
+components are gone, attacks and releases are smoothed and every one-shot
+ends in a fade_out() so no click is cut into the buffer. Peaks sit around
+-12 dBFS to -8 dBFS instead of near full scale; the mix balance lives in the
+cue levels in data/audio/sfx_catalog.tres and the Master limiter in
+default_bus_layout.tres keeps overlap from clipping.
 """
 import sys
 import wave
@@ -42,7 +50,17 @@ def env(sec, attack, decay):
     return e
 
 
-def norm(x, peak=0.8):
+def fade_out(x, sec):
+    """Linear fade over the last sec seconds, so a buffer never ends mid-wave
+    (an abrupt cut is an audible click). Only for one-shots; never on a loop."""
+    x = x.copy()
+    tail = min(len(x), int(sec * SR))
+    if tail > 0:
+        x[-tail:] *= np.linspace(1.0, 0.0, tail)
+    return x
+
+
+def norm(x, peak):
     return x / (np.max(np.abs(x)) + 1e-9) * peak
 
 
@@ -50,56 +68,58 @@ def whistle():
     n = t(0.75)
     vib = 2850 + 60 * np.sin(2 * np.pi * 5 * n)
     ph = 2 * np.pi * np.cumsum(vib) / SR
-    tone = np.sin(ph) + 0.4 * np.sin(2 * ph)
-    trill = 0.65 + 0.35 * np.sign(np.sin(2 * np.pi * 38 * n))
-    fade = np.minimum(n / 0.02, 1) * np.minimum((n[-1] - n) / 0.08, 1)
-    return norm(tone * trill * fade + 0.05 * bandpass(noise(0.75), 2500, 4000) * fade)
+    # A weak 2nd harmonic only: the strong one sat at 5.7 kHz, the sensitive
+    # part of the ear, and made the whistle sting. Smooth trill (no square).
+    tone = np.sin(ph) + 0.15 * np.sin(2 * ph)
+    trill = 0.7 + 0.3 * np.sin(2 * np.pi * 38 * n)
+    fade = np.minimum(n / 0.03, 1) * np.minimum((n[-1] - n) / 0.12, 1)
+    return norm(tone * trill * fade + 0.04 * bandpass(noise(0.75), 2000, 3500) * fade, 0.25)
 
 
 def snap():
     n = t(0.22)
-    click = bandpass(noise(0.22), 1500, 6000) * env(0.22, 0.001, 0.02)
-    thump = np.sin(2 * np.pi * 110 * n) * env(0.22, 0.002, 0.06)
-    return norm(click * 0.8 + thump)
+    click = bandpass(noise(0.22), 900, 3500) * env(0.22, 0.004, 0.03)
+    thump = np.sin(2 * np.pi * 110 * n) * env(0.22, 0.004, 0.06)
+    return norm(fade_out(click * 0.7 + thump, 0.05), 0.3)
 
 
 def throw():
     d = 0.4
     n = t(d)
-    sw = bandpass(noise(d), 800, 5000)
+    sw = bandpass(noise(d), 600, 3500)
     shape = np.sin(np.pi * n / d) ** 2
-    return norm(sw * shape)
+    return norm(fade_out(sw * shape, 0.05), 0.35)
 
 
 def catch():
     n = t(0.2)
-    slap = bandpass(noise(0.2), 1000, 5000) * env(0.2, 0.001, 0.025)
-    body = np.sin(2 * np.pi * 220 * n) * env(0.2, 0.001, 0.05)
-    return norm(slap + 0.7 * body)
+    slap = bandpass(noise(0.2), 800, 3000) * env(0.2, 0.004, 0.03)
+    body = np.sin(2 * np.pi * 220 * n) * env(0.2, 0.004, 0.05)
+    return norm(fade_out(slap + 0.7 * body, 0.05), 0.3)
 
 
 def tackle():
     n = t(0.4)
-    thud = np.sin(2 * np.pi * 85 * n * (1 - 0.3 * n)) * env(0.4, 0.002, 0.09)
-    grit = bandpass(noise(0.4), 200, 2500) * env(0.4, 0.002, 0.07)
-    return norm(thud + 0.5 * grit)
+    thud = np.sin(2 * np.pi * 85 * n * (1 - 0.3 * n)) * env(0.4, 0.005, 0.09)
+    grit = bandpass(noise(0.4), 150, 1600) * env(0.4, 0.005, 0.07)
+    return norm(fade_out(thud + 0.5 * grit, 0.05), 0.4)
 
 
 def big_hit():
     n = t(0.7)
-    boom = np.sin(2 * np.pi * 55 * n * (1 - 0.25 * n)) * env(0.7, 0.002, 0.2)
-    crack = bandpass(noise(0.7), 600, 6000) * env(0.7, 0.001, 0.05)
-    grit = bandpass(noise(0.7), 100, 1500) * env(0.7, 0.003, 0.15)
-    return norm(boom + 0.7 * crack + 0.5 * grit)
+    boom = np.sin(2 * np.pi * 55 * n * (1 - 0.25 * n)) * env(0.7, 0.004, 0.2)
+    crack = bandpass(noise(0.7), 400, 2500) * env(0.7, 0.004, 0.06)
+    grit = bandpass(noise(0.7), 100, 1200) * env(0.7, 0.005, 0.15)
+    return norm(fade_out(boom + 0.5 * crack + 0.5 * grit, 0.05), 0.4)
 
 
 def wall_hit():
     n = t(0.6)
     clang = sum(a * np.sin(2 * np.pi * f * n) * np.exp(-n / d)
-                for f, a, d in [(310, 1.0, 0.18), (487, 0.7, 0.12), (793, 0.5, 0.09),
-                                (1230, 0.3, 0.06)])
-    thud = np.sin(2 * np.pi * 70 * n) * env(0.6, 0.001, 0.05)
-    return norm(clang * 0.6 + thud)
+                for f, a, d in [(310, 1.0, 0.18), (487, 0.6, 0.12), (793, 0.35, 0.09),
+                                (1230, 0.15, 0.06)])
+    thud = np.sin(2 * np.pi * 70 * n) * env(0.6, 0.004, 0.05)
+    return norm(fade_out(clang * 0.6 + thud, 0.05), 0.3)
 
 
 def score_sting():
@@ -107,20 +127,22 @@ def score_sting():
     out = np.zeros(int(1.4 * SR))
     for f, start in notes:
         n = t(1.4 - start)
-        tone = np.sign(np.sin(2 * np.pi * f * n)) * 0.3 + np.sin(2 * np.pi * f * n)
-        part = tone * env(1.4 - start, 0.005, 0.35 if start < 0.45 else 0.6)
+        # Sine with a soft 2nd harmonic: the old square wave filled the mix
+        # with odd harmonics up to Nyquist and was the harshest sound here.
+        tone = np.sin(2 * np.pi * f * n) + 0.12 * np.sin(4 * np.pi * f * n)
+        part = tone * env(1.4 - start, 0.01, 0.35 if start < 0.45 else 0.6)
         i = int(start * SR)
         out[i:i + len(part)] += part
-    return norm(out)
+    return norm(fade_out(out, 0.15), 0.25)
 
 
 def crowd_bed():
     d = 6.0
     n = t(d)
-    base = bandpass(noise(d), 250, 1800)
+    base = bandpass(noise(d), 200, 1200)
     # Swell periods divide the length, so the loop point is seamless.
     swell = 0.7 + 0.2 * np.sin(2 * np.pi * (1 / 6) * n) + 0.1 * np.sin(2 * np.pi * (3 / 6) * n + 1)
-    return norm(base * swell, 0.5)
+    return norm(base * swell, 0.35)
 
 
 CUES = {
