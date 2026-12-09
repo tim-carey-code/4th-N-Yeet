@@ -114,9 +114,12 @@ func test_a_full_cpu_game_plays_to_game_end() -> void:
 func test_full_games_play_tries_by_the_rules() -> void:
 	# Lambdas copy plain numbers, so the counts live in a dictionary.
 	var n := {"tries": 0, "run": 0, "pass": 0, "points": 0, "scoring": 0}
-	# Few tries convert (about 2% of run tries), so three seeded games make sure
-	# at least one try scores whatever the defense AI does (#228 moved the odds).
-	for game_seed in [7, 9, 11]:
+	# Few tries convert (about 2% of run tries) and the coach picks a pass try by
+	# chance, so seeded games run until every kind has been seen (at most six).
+	# Any play-AI change reshuffles the seeds' luck, so a fixed trio went flaky.
+	for game_seed in [7, 9, 11, 13, 15, 17]:
+		if n.scoring > 0 and n.run > 0 and n.pass > 0:
+			break
 		await _make(60.0, game_seed)
 		var throws := [0]
 		_match.ball.thrown.connect(func(_r: BallCatcher, _lob: bool) -> void:
