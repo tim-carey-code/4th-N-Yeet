@@ -4,9 +4,8 @@
 # incoming_ball set to it; when the pass is settled (caught, incomplete,
 # intercepted) or the match leaves LIVE, it is cleared again.
 #
-# PlayerController.pass_incoming() only counts a pass of the player's own team
-# that is still in flight, so defenders and laterals never trigger a wall
-# catch; setting it for everyone keeps this node free of team bookkeeping.
+# PlayerController.pass_incoming() checks own-team passes for the human Jump
+# action. The CPU wall-catch decision can respond to a pass from either team.
 #
 # The match scene (#28) adds one of these per Ball and sets `ball` (before it
 # enters the tree, or call watch() later). Players are found through the
