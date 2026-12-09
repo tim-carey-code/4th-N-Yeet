@@ -15,10 +15,23 @@ signal back_requested
 
 const DEFAULT_TUNING := preload("res://data/ui/end_of_game_tuning.tres")
 const DEFAULT_MATCH := preload("res://data/match/capsule_match.tres")
+const DEFAULT_LEAGUE := preload("res://data/franchise/league.tres")
+const DEFAULT_FRANCHISE_TUNING := preload("res://data/franchise/franchise_tuning.tres")
+const DEFAULT_WEIGHTS := preload("res://data/players/overall_weights.tres")
+## Preview bars run from the lowest to the highest rating.
+const BAR_MIN := float(PlayerData.RATING_MIN)
+const BAR_MAX := float(PlayerData.RATING_MAX)
+const KIT_KEYS: Array[StringName] = [&"HUD_MENU_EXH_KIT_AUTO", &"HUD_MENU_EXH_KIT_HOME", &"HUD_MENU_EXH_KIT_AWAY"]
+const STAT_KEYS := {
+	&"overall": &"HUD_MENU_EXH_STAT_OVERALL", &"offense": &"HUD_MENU_EXH_STAT_OFFENSE",
+	&"defense": &"HUD_MENU_EXH_STAT_DEFENSE", &"speed": &"HUD_MENU_EXH_STAT_SPEED",
+}
 ## Team, side and setting rows, top to bottom. `setting` rows edit GameSettings.
 const ROWS: Array[Dictionary] = [
 	{"key": &"home", "title": &"HUD_MENU_EXH_HOME"},
 	{"key": &"visitor", "title": &"HUD_MENU_EXH_VISITOR"},
+	{"key": &"home_kit", "title": &"HUD_MENU_EXH_HOME_KIT"},
+	{"key": &"visitor_kit", "title": &"HUD_MENU_EXH_VISITOR_KIT"},
 	{"key": &"side", "title": &"HUD_MENU_EXH_SIDE"},
 	{"key": &"difficulty", "title": &"HUD_OPT_DIFFICULTY", "setting": true},
 	{"key": &"game_length", "title": &"HUD_OPT_GAME_LENGTH", "setting": true},
@@ -30,6 +43,13 @@ const SIDE_KEYS: Array[StringName] = [&"HUD_MENU_EXH_SIDE_HOME", &"HUD_MENU_EXH_
 
 @export var tuning: EndOfGameTuning = DEFAULT_TUNING
 @export var match_setup: MatchSetup = DEFAULT_MATCH
+## Where the rating preview and the match get each team's players: the Franchise
+## league's hand-made rosters, generated ones for the other teams.
+@export var league: FranchiseLeague = DEFAULT_LEAGUE
+@export var franchise_tuning: FranchiseTuning = DEFAULT_FRANCHISE_TUNING
+@export var overall_weights: OverallWeights = DEFAULT_WEIGHTS
+## Seed for the generated rosters (guess: any fixed number keeps them stable).
+@export var roster_seed: int = 1
 ## The settings store. Null means the GameSettings autoload; tests pass their own.
 ## Set it before the menu enters the tree.
 var settings: Node = null
@@ -41,12 +61,19 @@ var _title_label: Label
 var _start_btn: Button
 var _back_btn: Button
 var _rows: Dictionary = {}  # key -> OptionRow
+var _preview: VBoxContainer
+var _preview_names: Array[Label] = []
+var _preview_swatches: Array[Array] = []  # per side: three ColorRects
+var _preview_stats: Dictionary = {}  # stat key -> {"name", "values", "bars"}
+var _roster_cache: Dictionary = {}  # team name -> TeamRoster
 
 
 func _ready() -> void:
 	if settings == null:
 		settings = get_node_or_null(^"/root/GameSettings")
 	model = ExhibitionSetup.new(match_setup, settings)
+	model.roster_provider = _roster_for
+	model.weights = overall_weights
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	_build()
@@ -108,6 +135,10 @@ func step(key: StringName, direction: int, wrap: bool) -> void:
 			model.step_team(true, direction)
 		&"visitor":
 			model.step_team(false, direction)
+		&"home_kit":
+			model.step_kit(true, direction)
+		&"visitor_kit":
+			model.step_kit(false, direction)
 		&"side":
 			model.step_side(direction)
 		_:
@@ -133,6 +164,7 @@ func refresh() -> void:
 		row.visible = not is_setting or (model.get_setting(key) != null and model.setting_applies(key))
 		if row.visible:
 			row.set_texts(_t(row_def["title"]), _value_text(key))
+	_refresh_preview()
 	_wire_focus()
 
 
@@ -165,6 +197,7 @@ func apply_sizes(screen_height: float) -> void:
 		box.content_margin_right = tuning.panel_padding_px.x * k
 		box.content_margin_top = tuning.panel_padding_px.y * 0.6 * k
 		box.content_margin_bottom = tuning.panel_padding_px.y * 0.6 * k
+	_apply_preview_sizes(k, btn_px)
 	_panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER, Control.PRESET_MODE_MINSIZE)
 	_panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	_panel.grow_vertical = Control.GROW_DIRECTION_BOTH
@@ -180,6 +213,10 @@ func _value_text(key: StringName) -> String:
 			return model.home_team().team_name
 		&"visitor":
 			return model.visitor_team().team_name
+		&"home_kit":
+			return _t(KIT_KEYS[model.home_kit_choice])
+		&"visitor_kit":
+			return _t(KIT_KEYS[model.visitor_kit_choice])
 		&"side":
 			return _t(SIDE_KEYS[model.side])
 	var value: Variant = model.get_setting(key)
@@ -226,10 +263,14 @@ func _build() -> void:
 	_panel.add_theme_stylebox_override(&"panel", box)
 	add_child(_panel)
 
+	var columns := HBoxContainer.new()
+	columns.name = &"Columns"
+	_panel.add_child(columns)
 	_vbox = VBoxContainer.new()
 	_vbox.name = &"Layout"
 	_vbox.alignment = BoxContainer.ALIGNMENT_CENTER
-	_panel.add_child(_vbox)
+	columns.add_child(_vbox)
+	_build_preview(columns)
 
 	_title_label = Label.new()
 	_title_label.name = &"Title"
@@ -258,6 +299,131 @@ func _build() -> void:
 	_back_btn.pressed.connect(_back)
 	_vbox.add_child(_back_btn)
 	refresh()
+
+
+## The matchup preview beside the rows: each team's kit colours and four bars.
+func _build_preview(parent: Control) -> void:
+	_preview = VBoxContainer.new()
+	_preview.name = &"Preview"
+	_preview.alignment = BoxContainer.ALIGNMENT_CENTER
+	parent.add_child(_preview)
+	var header := HBoxContainer.new()
+	header.name = &"PreviewHeader"
+	_preview.add_child(header)
+	for side in 2:
+		var box := VBoxContainer.new()
+		box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		header.add_child(box)
+		var label := Label.new()
+		label.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		label.add_theme_color_override(&"font_color", tuning.accent_color)
+		box.add_child(label)
+		_preview_names.append(label)
+		var swatches := HBoxContainer.new()
+		swatches.alignment = BoxContainer.ALIGNMENT_CENTER
+		box.add_child(swatches)
+		var rects: Array = []
+		for i in 3:
+			var rect := ColorRect.new()
+			swatches.add_child(rect)
+			rects.append(rect)
+		_preview_swatches.append(rects)
+	for key: StringName in STAT_KEYS:
+		var line := HBoxContainer.new()
+		line.name = String(key)
+		_preview.add_child(line)
+		var values: Array[Label] = []
+		var bars: Array[ProgressBar] = []
+		for side in 2:
+			var value := Label.new()
+			value.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+			value.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			var bar := ProgressBar.new()
+			bar.min_value = BAR_MIN
+			bar.max_value = BAR_MAX
+			bar.show_percentage = false
+			bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			bar.fill_mode = ProgressBar.FILL_END_TO_BEGIN if side == 0 else ProgressBar.FILL_BEGIN_TO_END
+			bars.append(bar)
+			values.append(value)
+			if side == 0:
+				line.add_child(value)
+				line.add_child(bar)
+				var name_label := Label.new()
+				name_label.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+				name_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+				line.add_child(name_label)
+				_preview_stats[key] = {"name": name_label}
+			else:
+				line.add_child(bar)
+				line.add_child(value)
+		_preview_stats[key]["values"] = values
+		_preview_stats[key]["bars"] = bars
+
+
+func _refresh_preview() -> void:
+	if _preview == null:
+		return
+	var kits := model.kits()
+	for side in 2:
+		var is_home := side == 0
+		var team := model.home_team() if is_home else model.visitor_team()
+		_preview_names[side].text = team.team_name
+		var colors := [kits[side].primary, kits[side].secondary, kits[side].trim]
+		for i in 3:
+			(_preview_swatches[side][i] as ColorRect).color = colors[i]
+		var summary := model.rating_summary(is_home)
+		for entry: Array in (summary.entries() if summary != null else []):
+			var stat: Dictionary = _preview_stats[entry[0]]
+			(stat["values"][side] as Label).text = str(entry[1])
+			var bar: ProgressBar = stat["bars"][side]
+			bar.value = entry[1]
+			var fill := StyleBoxFlat.new()
+			fill.bg_color = kits[side].secondary
+			bar.add_theme_stylebox_override(&"fill", fill)
+		if summary == null:
+			for key: StringName in _preview_stats:
+				(_preview_stats[key]["values"][side] as Label).text = "-"
+				(_preview_stats[key]["bars"][side] as ProgressBar).value = BAR_MIN
+	for key: StringName in _preview_stats:
+		(_preview_stats[key]["name"] as Label).text = _t(STAT_KEYS[key])
+
+
+func _apply_preview_sizes(k: float, font_px: int) -> void:
+	if _preview == null:
+		return
+	var small_px := maxi(tuning.min_font_px, roundi(font_px * 0.85))
+	_preview.add_theme_constant_override(&"separation", roundi(tuning.content_gap_px * 0.5 * k))
+	_preview.custom_minimum_size.x = 300.0 * k
+	(_panel.get_child(0) as HBoxContainer).add_theme_constant_override(&"separation", roundi(tuning.content_gap_px * 2.0 * k))
+	for label in _preview_names:
+		label.add_theme_font_size_override(&"font_size", font_px)
+	for rects: Array in _preview_swatches:
+		for rect: ColorRect in rects:
+			rect.custom_minimum_size = Vector2(26.0, 10.0) * k
+	var bar_height := roundi(14.0 * k)
+	for key: StringName in _preview_stats:
+		var stat: Dictionary = _preview_stats[key]
+		(stat["name"] as Label).add_theme_font_size_override(&"font_size", small_px)
+		(stat["name"] as Label).custom_minimum_size.x = 84.0 * k
+		for side in 2:
+			(stat["values"][side] as Label).add_theme_font_size_override(&"font_size", small_px)
+			(stat["values"][side] as Label).custom_minimum_size.x = 30.0 * k
+			(stat["bars"][side] as ProgressBar).custom_minimum_size = Vector2(60.0 * k, bar_height)
+
+
+## A team's players for the preview and the match, kept once per team.
+func _roster_for(team_name: String) -> TeamRoster:
+	if not _roster_cache.has(team_name):
+		var roster: TeamRoster = null
+		for id in league.ids():
+			if league.display_name(id) == team_name:
+				roster = league.roster_for(id, roster_seed, franchise_tuning)
+				break
+		_roster_cache[team_name] = roster
+	return _roster_cache[team_name]
 
 
 func _back() -> void:
