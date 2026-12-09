@@ -40,12 +40,11 @@
 # can still throw; neither does a standing jump. An AI player sets
 # stiff_arm_command.
 #
-# Wall catch (issue #32, docs/gdd/05): with a pass of its own team in the air
-# (incoming_ball) and a wall-move wall within wall_catch_range_m, the player
+# Wall catch (issue #32, docs/gdd/05): with a pass in the air (incoming_ball)
+# and a runnable wall within wall_catch_range_m, the player
 # plants and leaps, and its BallCatcher child reaches wall_catch_reach_bonus_m
-# higher until it lands. A human triggers it with Jump (Jump does this instead
-# of a wall run while such a pass is in the air); an AI player auto-plants when
-# WallMoves.should_wall_catch() says the ball will pass over its head, or when
+# higher until it lands. A human triggers it with Jump on an own-team pass.
+# A CPU receiver or defender auto-plants when a pass comes within reach, or when
 # a script sets wall_catch_command. In a live match IncomingPassWiring
 # (scripts/ai, #83) sets incoming_ball when a pass is thrown and clears it.
 #
@@ -418,15 +417,16 @@ func pass_incoming() -> bool:
 			and incoming_ball.state == Ball.State.IN_FLIGHT and incoming_ball.team == c.team
 
 
-## AI: will the pass in the air go over this player's head, within wall catch
-## reach, during a leap that starts now? Does not look for the wall.
+## Can this CPU receiver or defender reach the pass during a leap?
+## try_wall_catch() checks whether the player has a runnable wall nearby.
 func ai_wants_wall_catch() -> bool:
-	if wall_moves.state != WallMoves.State.NONE or not pass_incoming() or not is_on_floor() \
+	if wall_moves.state != WallMoves.State.NONE or not is_on_floor() \
+			or not is_instance_valid(incoming_ball) or incoming_ball.state != Ball.State.IN_FLIGHT \
 			or incoming_ball.tuning == null:
 		return false
 	var c := get_catcher()
-	return wall_moves.should_wall_catch(c.global_position, c.reach_m,
-			incoming_ball.tuning.catch_radius_m, incoming_ball.position_in,
+	return c != null and wall_moves.should_wall_catch(c.global_position, c.reach_m,
+			incoming_ball.tuning, incoming_ball.position_in,
 			incoming_ball.flight_time_left())
 
 

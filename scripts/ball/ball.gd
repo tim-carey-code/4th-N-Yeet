@@ -557,14 +557,20 @@ func _arrive() -> void:
 	_settle(CatchResolver.resolve(global_position, team, catchers, tuning, rng))
 
 
-## A leaping receiver can play the pass now, over their head (#32): the contest
-## is resolved here, as if the ball had arrived. True if it was.
+## A leaping receiver or defender can play the pass over their head (#32, #260).
+## Resolve the contest here as if the ball had arrived.
 func _try_wall_catch() -> bool:
 	if _throwing_away:
 		return false
 	var catchers := _catchers()
 	if CatchResolver.wall_catcher(global_position, team, catchers, tuning) == null:
-		return false
+		var wall_defenders := catchers.filter(func(c: BallCatcher) -> bool:
+			if c.team == team or not c.is_leaping():
+				return false
+			var player := c.get_parent() as PlayerController
+			return player != null and player.is_wall_catching())
+		if CatchResolver.nearest_eligible(global_position, wall_defenders, tuning, team, false, true) == null:
+			return false
 	_settle(CatchResolver.resolve(global_position, team, catchers, tuning, rng))
 	return true
 
