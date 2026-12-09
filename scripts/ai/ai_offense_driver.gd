@@ -47,6 +47,8 @@ var ratings: Dictionary = {}
 var active: bool = false
 ## True when this driver's team is the human's: the QB is left to the human.
 var human_team := false
+## A try or the last down: the CPU QB never throws it away (#234). The match sets it.
+var must_complete := false
 var coordinator: OffenseCoordinator = null
 var port: LiveBallPort = null
 var carrier_decision := CarrierDecision.new()
@@ -141,6 +143,7 @@ func prepare() -> bool:
 	var coord := OffenseCoordinator.new()
 	coord.human_qb = human_team
 	coord.passes_disabled = ball.forward_passes_disabled
+	coord.must_complete = must_complete
 	if not coord.setup(play, arena, tuning, los_yd, attack_dir, ball_x_yd, seed_value, ratings):
 		return false
 	coord.sync_positions(_positions())

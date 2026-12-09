@@ -191,8 +191,10 @@ func test_qb_under_pressure_throws_away_when_boxed_in_and_aware() -> void:
 	qb.read_order = [&"WR1"]
 
 	# WR1 blanketed; defender directly in front blocks the scramble lane too.
+	# Trapped with no one to throw to, past the pocket time: a last-resort throw away.
 	ctx.offense_positions = {&"WR1": Vector2(-12.0, 28.0)}
 	ctx.defender_positions = [Vector2(0.0, 16.5), Vector2(-12.0, 28.2)]
+	ctx.elapsed_s = t.qb_min_pocket_time_s + 0.1
 
 	assert_int(qb.step_qb(STEP, ctx, t)).is_equal(QBAI.Decision.THROW_AWAY)
 
@@ -762,4 +764,92 @@ func test_qb_run_play_follows_its_designed_path_before_scrambling() -> void:
 func test_tuning_validate_catches_a_bad_mesh_share() -> void:
 	var bad := _tuning()
 	bad.handoff_mesh_share = 1.5
+	assert_array(Array(bad.validate())).is_not_empty()
+
+
+## Throw-aways are a last resort (#234).
+
+## A QB boxed in by a rusher in front, WR1 blanketed 12 yards out, no help.
+func _boxed_in_qb(t: OffenseAITuning, ctx: OffenseContext, wr_gap_yd := 0.2) -> QBAI:
+	var qb := QBAI.new()
+	qb.role = &"QB"
+	qb.position_yd = Vector2(0.0, 15.0)
+	qb.speed_yd_s = t.default_player_speed_yd_s
+	qb.drop_complete = true
+	qb.awareness = t.qb_throw_away_awareness_min + 10.0
+	qb.read_order = [&"WR1"]
+	ctx.offense_positions = {&"WR1": Vector2(-12.0, 28.0)}
+	ctx.defender_positions = [Vector2(0.0, 16.5), Vector2(-12.0, 28.0 + wr_gap_yd)]
+	ctx.elapsed_s = t.qb_min_pocket_time_s + 0.5
+	return qb
+
+
+func test_qb_never_throws_away_on_the_last_down_but_forces_a_throw() -> void:
+	var t := _tuning()
+	var ctx := _ctx()
+	ctx.must_complete = true
+	var qb := _boxed_in_qb(t, ctx)
+	var dec := qb.step_qb(STEP, ctx, t)
+	assert_int(dec).is_not_equal(QBAI.Decision.THROW_AWAY)
+	assert_int(dec).is_equal(QBAI.Decision.THROW)
+	assert_str(String(qb.target_role)).is_equal("WR1")
+
+
+func test_qb_on_the_last_down_scrambles_when_there_is_no_one_to_throw_to() -> void:
+	var t := _tuning()
+	var ctx := _ctx()
+	ctx.must_complete = true
+	var qb := _boxed_in_qb(t, ctx)
+	qb.read_order = []
+	assert_int(qb.step_qb(STEP, ctx, t)).is_equal(QBAI.Decision.SCRAMBLE)
+
+
+func test_qb_under_pressure_checks_down_to_a_contested_receiver_instead_of_throwing_away() -> void:
+	var t := _tuning()
+	t.qb_read_accuracy = 1.0
+	var ctx := _ctx()
+	# 2 yards on him: not open (3.0), but over the checkdown separation.
+	var qb := _boxed_in_qb(t, ctx, 2.0)
+	assert_float(2.0).is_greater_equal(t.qb_checkdown_separation_yd)
+	assert_float(2.0).is_less(t.qb_open_separation_yd)
+	assert_int(qb.step_qb(STEP, ctx, t)).is_equal(QBAI.Decision.THROW)
+	assert_str(String(qb.target_role)).is_equal("WR1")
+
+
+func test_qb_holds_off_throwing_away_until_the_pocket_time_has_passed() -> void:
+	var t := _tuning()
+	var ctx := _ctx()
+	var qb := _boxed_in_qb(t, ctx)
+	ctx.elapsed_s = t.qb_min_pocket_time_s - 0.3
+	assert_int(qb.step_qb(STEP, ctx, t)).is_equal(QBAI.Decision.NONE)
+	assert_int(qb.last_decision).is_equal(QBAI.Decision.NONE)
+	ctx.elapsed_s = t.qb_min_pocket_time_s + 0.1
+	assert_int(qb.step_qb(STEP, ctx, t)).is_equal(QBAI.Decision.THROW_AWAY)
+
+
+func test_a_defender_at_the_old_pressure_radius_no_longer_pressures_the_qb() -> void:
+	var t := _tuning()
+	var ctx := _ctx()
+	var qb := _boxed_in_qb(t, ctx)
+	ctx.defender_positions = [Vector2(0.0, 15.0 + 3.4)]
+	assert_bool(qb.is_under_pressure(ctx, t)).is_false()
+	ctx.defender_positions = [Vector2(0.0, 15.0 + t.qb_pressure_radius_yd - 0.1)]
+	assert_bool(qb.is_under_pressure(ctx, t)).is_true()
+
+
+func test_must_complete_reaches_the_brains_through_the_coordinator() -> void:
+	var arena: ArenaData = load(ARENA_7V7)
+	var t := _tuning()
+	var coord := OffenseCoordinator.new()
+	coord.must_complete = true
+	assert_bool(coord.setup(load(OFFENSE_PLAYS_DIR.path_join("curl_flat.tres")), arena, t, 20.0, 1, 0.0, 7)).is_true()
+	assert_bool(coord._build_context([]).must_complete).is_true()
+
+
+func test_tuning_validate_catches_bad_throw_away_values() -> void:
+	var bad := _tuning()
+	bad.qb_checkdown_separation_yd = bad.qb_open_separation_yd + 1.0
+	assert_array(Array(bad.validate())).is_not_empty()
+	bad = _tuning()
+	bad.qb_min_pocket_time_s = -0.1
 	assert_array(Array(bad.validate())).is_not_empty()

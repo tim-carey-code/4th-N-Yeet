@@ -115,7 +115,10 @@ func step_qb(delta: float, ctx: OffenseContext, tuning: OffenseAITuning) -> Deci
 		var hot_target := _find_open_remaining_read(ctx, tuning)
 		if hot_target != &"" and _passes_read_check(ctx, tuning):
 			return _commit_throw(hot_target, ctx, tuning)
-		return _commit_escape_pressure(ctx, tuning)
+		var escape := _commit_escape_pressure(ctx, tuning)
+		if escape != Decision.NONE:
+			return escape
+		# Too early to give up on the play (#234): keep dropping and reading.
 
 	# Run dropback waypoints before reading (or step through drop).
 	if _step_drop(delta, tuning):
@@ -194,12 +197,54 @@ func _commit_scramble() -> Decision:
 	return last_decision
 
 
+## What the QB does when a rusher is on him and nobody is open (#234). A throw
+## away is the last resort:
+## 1. a clear lane: scramble;
+## 2. a receiver with at least qb_checkdown_separation_yd on him: throw to him;
+## 3. on a try or the last down (must_complete), where an incompletion is a
+##    turnover or a failed try: force the throw to the best reachable receiver,
+##    else scramble, never a throw away;
+## 4. a QB aware enough, trapped, and past qb_min_pocket_time_s: throw it away;
+## 5. before that, NONE: he holds so the routes can develop;
+## 6. a QB not aware enough: scramble.
 func _commit_escape_pressure(ctx: OffenseContext, tuning: OffenseAITuning) -> Decision:
 	if has_scramble_lane(ctx, tuning):
 		return _commit_scramble()
-	if awareness >= tuning.qb_throw_away_awareness_min:
-		last_decision = Decision.THROW_AWAY
-		target_role = &""
-		velocity_yd = Vector2.ZERO
-		return last_decision
-	return _commit_scramble()
+	var checkdown := _best_reachable_read(ctx, tuning, tuning.qb_checkdown_separation_yd, current_read_index)
+	if checkdown != &"" and _passes_read_check(ctx, tuning):
+		return _commit_throw(checkdown, ctx, tuning)
+	if ctx.must_complete:
+		var forced := _best_reachable_read(ctx, tuning, -INF, 0)
+		if forced != &"":
+			return _commit_throw(forced, ctx, tuning)
+		return _commit_scramble()
+	if awareness < tuning.qb_throw_away_awareness_min:
+		return _commit_scramble()
+	if ctx.elapsed_s < tuning.qb_min_pocket_time_s:
+		return Decision.NONE
+	last_decision = Decision.THROW_AWAY
+	target_role = &""
+	velocity_yd = Vector2.ZERO
+	return last_decision
+
+
+## The read-order receiver (from read index from_index on) the QB can reach with
+## the most room around him, who has at least min_separation_yd on him. A
+## checkdown only looks at the reads he has not passed yet, like the hot read;
+## a forced throw on the last down looks at all of them. &"" when there is none.
+func _best_reachable_read(ctx: OffenseContext, tuning: OffenseAITuning, min_separation_yd: float,
+		from_index: int) -> StringName:
+	var best: StringName = &""
+	var best_gap := -INF
+	for i in range(from_index, read_order.size()):
+		var rec_role := read_order[i]
+		if not ctx.offense_positions.has(rec_role) or not ctx.is_behind_line(position_yd):
+			continue
+		var gap := ctx.nearest_defender_distance(ctx.offense_positions[rec_role])
+		if gap < min_separation_yd or gap <= best_gap:
+			continue
+		if not ctx.solve_throw(position_yd, rec_role, wants_lob(rec_role, ctx, tuning)).valid:
+			continue
+		best = rec_role
+		best_gap = gap
+	return best

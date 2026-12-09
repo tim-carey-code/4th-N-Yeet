@@ -12,6 +12,9 @@ var half_width_yd: float = 20.0
 var elapsed_s: float = 0.0
 ## True on a run try: forward passes are off, so the QB never throws or throws away.
 var passes_disabled: bool = false
+## True on a try or the last down (#234): an incompletion fails the play, so the
+## QB never throws the ball away.
+var must_complete: bool = false
 
 var ball_in_flight: bool = false
 var ball_landing_yd: Vector2 = Vector2.ZERO
