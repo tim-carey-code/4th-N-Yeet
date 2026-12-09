@@ -182,6 +182,27 @@ func test_roster_tab_raises_a_rating_and_respecs() -> void:
 	assert_int(loaded.state.progress.level).is_equal(2)
 
 
+func test_roster_groups_cover_every_rating_with_summary() -> void:
+	await _open()
+	_start_run()
+	var s := _menu.session.state
+	s.progress.unspent_points = 5
+	_menu.show_tab(FranchiseMenu.Tab.ROSTER)
+	var seen: Array[StringName] = []
+	for group in FranchiseMenu.RATING_GROUPS:
+		assert_object(_menu.find_child("Group_%s" % group["id"], true, false)).is_not_null()
+		for r in group["ratings"]:
+			seen.append(r)
+			assert_object(_menu.find_child("Raise_%s" % r, true, false)).is_not_null()
+	assert_array(seen).contains_exactly_in_any_order(PlayerData.RATING_NAMES)
+	var texts := _texts()
+	assert_str(texts).contains("ATHLETIC")
+	assert_str(texts).contains("LINE & DEFENSE")
+	assert_str(texts).contains("Unspent team points 5")
+	assert_str(texts).contains("Avg %d" % FranchiseSession.player_average(s.roster[0]))
+
+
+
 func test_cut_waits_for_confirm_and_cancels_cleanly() -> void:
 	await _open()
 	_start_run()
@@ -322,3 +343,29 @@ func test_text_stays_readable_at_deck_and_720p() -> void:
 		_menu.show_tab(FranchiseMenu.Tab.SCHEDULE)
 		assert_int(_menu.theme.default_font_size).is_greater_equal(_menu.tuning.min_font_px)
 		assert_int(_menu.theme.default_font_size).is_greater_equal(9)
+
+
+func test_playoffs_tab_draws_the_bracket_and_trophy_room_lists_seasons() -> void:
+	await _open()
+	_start_run()
+	var s := _menu.session.state
+	_menu.show_tab(FranchiseMenu.Tab.PLAYOFFS)
+	assert_str(_texts()).contains("The playoffs start after the regular season")
+	s.seeds = ["wreckers", "bandits", "t3", "t4"]
+	s.games.append_array(FranchiseSchedule.semifinals(s.seeds, s.games.size(), 9))
+	s.phase = FranchiseState.Phase.PLAYOFFS
+	assert_bool(s.record_result(s.games.size() - 2, 21, 7)).is_true()
+	_menu.refresh()
+	var bracket := _menu.get_content().get_node("Bracket")
+	assert_object(bracket.get_node_or_null("BracketColumns/SemifinalColumn/Semifinal1")).is_not_null()
+	assert_object(bracket.get_node_or_null("BracketColumns/SemifinalColumn/Semifinal2")).is_not_null()
+	assert_object(bracket.get_node_or_null("BracketColumns/FinalColumn/Final")).is_not_null()
+	assert_str(_texts()).contains("TBD")
+	assert_str(_texts()).contains("21")
+	_menu.show_tab(FranchiseMenu.Tab.TROPHY)
+	assert_str(_texts()).contains("No finished seasons yet")
+	s.history.append({"season": 1, "wins": 6, "losses": 1, "ties": 0, "finish": "champion",
+		"champion": "wreckers", "seed": 1})
+	_menu.refresh()
+	assert_str(_texts()).contains("Titles: 1")
+	assert_str(_texts()).contains("Season 1: 6-1-0")

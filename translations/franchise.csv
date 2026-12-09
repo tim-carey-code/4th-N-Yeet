@@ -80,7 +80,7 @@ FR_ROSTER_PLAYER,#{jersey} {name} · Age {age} · Avg {avg}
 FR_BENCH,Bench
 FR_FINAL_SEASON,FINAL SEASON
 FR_RETIRED,Retired last offseason: {names}
-FR_PLAYER_DETAIL,{name} · Potential {potential} · Points spent {spent}
+FR_PLAYER_DETAIL,{name} · Avg {avg} · Potential {potential} · Spent {spent} · Unspent team points {unspent}
 FR_RATING_LINE,{rating} {value}
 FR_RAISE,+1 ({cost})
 FR_RESPEC,RESPEC (costs {levels} level)
@@ -115,6 +115,21 @@ FR_FA_ROOM,Roster {size}/{cap}. Sign a free agent to fill an open spot.
 FR_FA_FULL,"Roster is full ({cap}). Cut a player on the Roster tab to open a spot."
 FR_FA_PLAYER,{name} · {arch} · Age {age} · Avg {avg} · {best}
 FR_SIGN,SIGN
+FR_TAB_TROPHY,TROPHY ROOM
+FR_BRACKET_TBD,TBD
+FR_BRACKET_CHAMPION,CHAMPION
+FR_TROPHY_NONE,No finished seasons yet. Win the title to fill this room.
+FR_TROPHY_TOTALS,All-time {record} · Titles: {titles} · Seasons: {seasons}
+FR_TROPHY_SEASON,Season {season}: {record} · {finish} · Champion {champion}
+FR_FINISH_CHAMPION,Champions
+FR_FINISH_RUNNER_UP,Lost the final
+FR_FINISH_SEMIFINAL,Lost in the semifinals
+FR_FINISH_MISSED,Missed the playoffs
+FR_GROUP_ATHLETIC,ATHLETIC
+FR_GROUP_BALL_SKILLS,BALL SKILLS
+FR_GROUP_MOVES,MOVES
+FR_GROUP_LINE_DEFENSE,LINE & DEFENSE
+FR_GROUP_MENTAL_FLAIR,MENTAL & FLAIR
 FR_CONFIRM,CONFIRM
 FR_CANCEL,CANCEL
 FR_CONFIRM_CUT_PLAYER,Confirm cut {name}?

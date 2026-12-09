@@ -21,7 +21,7 @@ class_name FranchiseMenu
 extends Control
 
 enum View { SLOTS, NEW_RUN, HUB }
-enum Tab { SCHEDULE, STANDINGS, PLAYOFFS, DRAFT, ROSTER, FREE_AGENTS }
+enum Tab { SCHEDULE, STANDINGS, PLAYOFFS, DRAFT, ROSTER, FREE_AGENTS, TROPHY }
 
 const DEFAULT_TUNING := preload("res://data/ui/end_of_game_tuning.tres")
 const MATCH_SCENE := preload("res://scenes/match/match.tscn")
@@ -376,7 +376,7 @@ func _build_hub() -> void:
 		"next": s.tuning.xp_for_level(p.level), "points": p.unspent_points, "scout": p.scout_points})
 	for t in [[Tab.SCHEDULE, &"FR_TAB_SCHEDULE"], [Tab.STANDINGS, &"FR_TAB_STANDINGS"],
 			[Tab.PLAYOFFS, &"FR_TAB_PLAYOFFS"], [Tab.DRAFT, &"FR_TAB_DRAFT"], [Tab.ROSTER, &"FR_TAB_ROSTER"],
-			[Tab.FREE_AGENTS, &"FR_TAB_FREE_AGENTS"]]:
+			[Tab.FREE_AGENTS, &"FR_TAB_FREE_AGENTS"], [Tab.TROPHY, &"FR_TAB_TROPHY"]]:
 		var btn := _button(_tabs, "Tab%d" % t[0], _t(t[1]), show_tab.bind(t[0]))
 		if t[0] == tab:
 			btn.add_theme_color_override(&"font_color", tuning.accent_color)
@@ -393,6 +393,8 @@ func _build_hub() -> void:
 			_build_roster()
 		Tab.FREE_AGENTS:
 			_build_free_agents()
+		Tab.TROPHY:
+			_build_trophy()
 	_build_hub_actions()
 
 
@@ -468,17 +470,22 @@ func _build_playoffs() -> void:
 	if s.seeds.is_empty():
 		_text_line(_t(&"FR_PLAYOFFS_NONE").format({"n": s.tuning.playoff_teams}))
 		return
-	for i in s.seeds.size():
-		_text_line(_t(&"FR_SEED").format({"n": i + 1, "team": session.team_name(s.seeds[i])}))
-	for g in s.games:
-		if g["kind"] != FranchiseSchedule.SEMIFINAL and g["kind"] != FranchiseSchedule.CHAMPIONSHIP:
-			continue
-		var names := {"home": session.team_name(g["home"]), "away": session.team_name(g["away"]),
-			"hp": g["home_pts"], "ap": g["away_pts"]}
-		var key := &"FR_GAME_PLAYED" if g["played"] else &"FR_GAME_UPCOMING"
-		_text_line("%s: %s" % [_kind_text(g), _t(key).format(names)])
-	if s.champion != "":
-		_text_line(_t(&"FR_CHAMPION").format({"team": session.team_name(s.champion)}))
+	var bracket := _bracket_view()
+	bracket.build_bracket(s, session.team_name)
+
+
+## The Trophy Room tab: all-time record, titles and past seasons (issue #302).
+func _build_trophy() -> void:
+	_bracket_view().build_trophy_room(session.state, session.team_name)
+
+
+func _bracket_view() -> FranchiseBracket:
+	var view := FranchiseBracket.new()
+	view.name = "Bracket"
+	view.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	view.accent_color = tuning.accent_color
+	_content.add_child(view)
+	return view
 
 
 func _build_draft() -> void:
@@ -509,6 +516,16 @@ func _build_draft() -> void:
 		var pick := _button(row, "Pick%d" % p.id, _t(&"FR_PICK"),
 			func() -> void: _after_change(session.draft_pick(p.id)))
 		pick.disabled = full
+
+
+## Roster detail sections, matching the PlayerData export groups (issue #301).
+const RATING_GROUPS: Array[Dictionary] = [
+	{"id": &"athletic", "ratings": [&"speed", &"acceleration", &"agility", &"strength", &"jumping", &"stamina"]},
+	{"id": &"ball_skills", "ratings": [&"catching", &"carrying", &"throw_power", &"throw_accuracy"]},
+	{"id": &"moves", "ratings": [&"elusiveness", &"break_tackle", &"wall_game"]},
+	{"id": &"line_defense", "ratings": [&"blocking", &"tackling", &"hit_power", &"coverage", &"pass_rush"]},
+	{"id": &"mental_flair", "ratings": [&"awareness", &"style"]},
+]
 
 
 func _build_roster() -> void:
@@ -549,23 +566,29 @@ func _build_roster() -> void:
 	if s.roster.is_empty():
 		return
 	var sel := s.roster[selected_player]
-	_text_line(_t(&"FR_PLAYER_DETAIL").format({"name": sel.display_name(), "potential": sel.potential,
-		"spent": sel.spent_points}))
-	var grid := GridContainer.new()
-	grid.name = "Ratings"
-	grid.columns = 4
-	_content.add_child(grid)
-	for r in PlayerData.RATING_NAMES:
-		var l := _label(&"Rating")
-		l.text = _t(&"FR_RATING_LINE").format({"rating": _t(&"FR_RATING_%s" % String(r).to_upper()),
-			"value": sel.get_rating(r)})
-		l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		grid.add_child(l)
-		var cost := FranchiseProgression.raise_cost(sel.get_rating(r), s.tuning)
-		var raise := _button(grid, "Raise_%s" % r, _t(&"FR_RAISE").format({"cost": cost}),
-			func() -> void: _after_change(session.raise_rating(selected_player, r)))
-		raise.disabled = s.progress.unspent_points < cost \
-			or sel.get_rating(r) + 1 > FranchiseProgression.rating_ceiling(sel, s.tuning)
+	_text_line(_t(&"FR_PLAYER_DETAIL").format({"name": sel.display_name(), "avg": FranchiseSession.player_average(sel),
+		"potential": sel.potential, "spent": sel.spent_points, "unspent": s.progress.unspent_points}))
+	for group in RATING_GROUPS:
+		var header := _label(&"GroupHeader")
+		header.name = "Group_%s" % group["id"]
+		header.text = _t(&"FR_GROUP_%s" % String(group["id"]).to_upper())
+		header.add_theme_color_override(&"font_color", tuning.accent_color)
+		_content.add_child(header)
+		var grid := GridContainer.new()
+		grid.name = "Ratings_%s" % group["id"]
+		grid.columns = 4
+		_content.add_child(grid)
+		for r in group["ratings"]:
+			var l := _label(&"Rating")
+			l.text = _t(&"FR_RATING_LINE").format({"rating": _t(&"FR_RATING_%s" % String(r).to_upper()),
+				"value": sel.get_rating(r)})
+			l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			grid.add_child(l)
+			var cost := FranchiseProgression.raise_cost(sel.get_rating(r), s.tuning)
+			var raise := _button(grid, "Raise_%s" % r, _t(&"FR_RAISE").format({"cost": cost}),
+				func() -> void: _after_change(session.raise_rating(selected_player, r)))
+			raise.disabled = s.progress.unspent_points < cost \
+				or sel.get_rating(r) + 1 > FranchiseProgression.rating_ceiling(sel, s.tuning)
 	var respec := _button(_content, "Respec", _t(&"FR_RESPEC").format({"levels": s.tuning.respec_level_cost}),
 		_ask_confirm.bind("respec", selected_player, "Respec"))
 	respec.disabled = sel.spent_points <= 0 or s.progress.level - s.tuning.respec_level_cost < 1
