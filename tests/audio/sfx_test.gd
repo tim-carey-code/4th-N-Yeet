@@ -19,7 +19,10 @@ const MAX_WAV_PEAK := 0.5
 const MIN_WAV_PEAK := 0.05
 const SFX_DIR := "res://assets/audio/sfx/"
 const REQUIRED := [&"whistle", &"snap", &"throw", &"catch", &"tackle", &"big_hit",
-		&"wall_hit", &"crowd_bed", &"score_sting"]
+		&"wall_hit", &"crowd_bed", &"score_sting",
+		# On-field gameplay cues (#247).
+		&"fumble", &"incomplete", &"lateral", &"block_hit", &"move_beat", &"juke", &"spin",
+		&"dive", &"hurdle", &"wall_jump", &"fence_bounce"]
 
 
 class Recorder:
@@ -238,3 +241,140 @@ func test_match_sfx_disconnects_events_on_exit() -> void:
 	assert_bool(bus.match_scored.is_connected(sfx._on_scored)).is_false()
 	sfx.free()
 	bus.free()
+
+
+# --- On-field gameplay cues (#247) ---
+
+func test_every_gameplay_cue_is_soft_short_and_on_the_sfx_bus() -> void:
+	for cue_id: StringName in [&"fumble", &"incomplete", &"lateral", &"block_hit", &"move_beat",
+			&"juke", &"spin", &"dive", &"hurdle", &"wall_jump", &"fence_bounce"]:
+		var cue := _catalog.find_cue(cue_id)
+		assert_object(cue).is_not_null()
+		assert_str(String(cue.bus)).is_equal("SFX")
+		assert_bool(cue.loop).is_false()
+		# Quieter than the big hit: they fire often.
+		assert_float(cue.volume_db).is_less_equal(-8.0)
+		assert_float((cue.stream as AudioStreamWAV).get_length()).is_less(1.0)
+		assert_float(_wav_info(cue.stream.resource_path)["peak"]).is_less_equal(0.3)
+
+
+func _gameplay_parts() -> Dictionary:
+	var parts := _sfx()
+	var sfx: MatchSfx = parts[0]
+	var now := [0.0]
+	sfx.clock = func() -> float: return now[0]
+	return {"sfx": sfx, "bus": parts[1], "rec": parts[2], "now": now}
+
+
+func test_ball_fumble_incomplete_and_lateral_cues() -> void:
+	var p := _gameplay_parts()
+	var sfx: MatchSfx = p["sfx"]
+	var rec: Recorder = p["rec"]
+	var ball := Ball.new()
+	sfx.bind_ball(ball)
+	ball.fumbled.emit()
+	ball.incomplete.emit()
+	ball.lateraled.emit(null, null)
+	# A throw-away: the throw, then the incomplete thud.
+	ball.thrown_away.emit(Vector3.ZERO)
+	ball.incomplete.emit()
+	assert_array(rec.log).is_equal(["fumble", "incomplete", "lateral", "throw", "incomplete"])
+	ball.free()
+	sfx.free()
+	p["bus"].free()
+
+
+func test_a_forced_fumble_makes_one_fumble_sound() -> void:
+	# The match answers Tackle.forced_fumble with ball.fumble(): one `fumbled`.
+	var p := _gameplay_parts()
+	var sfx: MatchSfx = p["sfx"]
+	var rec: Recorder = p["rec"]
+	var ball := Ball.new()
+	var tackle := Tackle.new()
+	sfx.bind_ball(ball)
+	sfx.bind_tackle(tackle)
+	tackle.forced_fumble.connect(func(_c: Node3D, _t: Node3D, _v: Vector3) -> void: ball.fumbled.emit())
+	tackle.forced_fumble.emit(null, null, Vector3.ZERO)
+	assert_array(rec.log).is_equal(["fumble"])
+	ball.free()
+	tackle.free()
+	sfx.free()
+	p["bus"].free()
+
+
+func test_move_beat_tackle_cue_has_a_cooldown() -> void:
+	var p := _gameplay_parts()
+	var sfx: MatchSfx = p["sfx"]
+	var rec: Recorder = p["rec"]
+	var now: Array = p["now"]
+	var tackle := Tackle.new()
+	sfx.bind_tackle(tackle)
+	tackle.move_beat_tackle.emit(null, null, 0)
+	tackle.move_beat_tackle.emit(null, null, 0)
+	assert_array(rec.log).is_equal(["move_beat"])
+	now[0] += sfx.tuning.move_cue_cooldown_sec + 0.01
+	tackle.move_beat_tackle.emit(null, null, 0)
+	assert_array(rec.log).is_equal(["move_beat", "move_beat"])
+	tackle.free()
+	sfx.free()
+	p["bus"].free()
+
+
+func test_five_blocks_at_the_snap_make_one_soft_pop() -> void:
+	var p := _gameplay_parts()
+	var sfx: MatchSfx = p["sfx"]
+	var rec: Recorder = p["rec"]
+	var now: Array = p["now"]
+	var blocking := Blocking.new()
+	sfx.bind_blocking(blocking)
+	for i in 5:
+		blocking.block_engaged.emit(null, null, 1.0)
+	assert_array(rec.log).is_equal(["block_hit"])
+	now[0] += sfx.tuning.block_hit_cooldown_sec + 0.01
+	blocking.block_engaged.emit(null, null, 1.0)
+	assert_array(rec.log).is_equal(["block_hit", "block_hit"])
+	blocking.free()
+	sfx.free()
+	p["bus"].free()
+
+
+func test_player_moves_and_wall_moves_play_their_cues() -> void:
+	var p := _gameplay_parts()
+	var sfx: MatchSfx = p["sfx"]
+	var rec: Recorder = p["rec"]
+	var now: Array = p["now"]
+	var body := PlayerController.new()
+	sfx.bind_player(body)
+	for sig: Array in [["juke", func() -> void: body.juked.emit(1)],
+			["spin", func() -> void: body.spun.emit()],
+			["dive", func() -> void: body.dove.emit()],
+			["hurdle", func() -> void: body.hurdled.emit()],
+			["wall_jump", func() -> void: body.wall_jumped.emit()],
+			["fence_bounce", func() -> void: body.fence_bounced.emit(6.0)]]:
+		(sig[1] as Callable).call()
+		now[0] += 1.0
+	assert_array(rec.log).is_equal(["juke", "spin", "dive", "hurdle", "wall_jump", "fence_bounce"])
+	body.free()
+	sfx.free()
+	p["bus"].free()
+
+
+func test_a_juke_then_a_spin_inside_the_cooldown_each_play_but_repeats_do_not() -> void:
+	var p := _gameplay_parts()
+	var sfx: MatchSfx = p["sfx"]
+	var rec: Recorder = p["rec"]
+	var body := PlayerController.new()
+	sfx.bind_player(body)
+	body.juked.emit(0)
+	body.juked.emit(1)
+	body.spun.emit()
+	assert_array(rec.log).is_equal(["juke", "spin"])
+	body.free()
+	sfx.free()
+	p["bus"].free()
+
+
+func test_audio_tuning_loads_with_the_new_cooldowns() -> void:
+	var t := load("res://data/audio/audio_tuning.tres") as AudioTuning
+	assert_float(t.block_hit_cooldown_sec).is_greater(0.0)
+	assert_float(t.move_cue_cooldown_sec).is_greater(0.0)

@@ -60,6 +60,14 @@ def fade_out(x, sec):
     return x
 
 
+def shifted(x, start):
+    """x delayed by start seconds inside a buffer of the same length."""
+    out = np.zeros(len(x))
+    i = min(int(start * SR), len(x))
+    out[i:] = x[:len(x) - i]
+    return out
+
+
 def norm(x, peak):
     return x / (np.max(np.abs(x)) + 1e-9) * peak
 
@@ -145,10 +153,113 @@ def crowd_bed():
     return norm(base * swell, 0.35)
 
 
+# --- On-field gameplay cues (issue #247) -----------------------------------
+# Soft and short on purpose: these fire often, so they are quieter than the
+# hits above (peaks -18 dBFS to -10 dBFS). They are added to the end of CUES
+# so the noise generator is drawn in the same order for the first nine cues
+# and those files stay byte-identical.
+
+
+def fumble():
+    n = t(0.4)
+    thump = np.sin(2 * np.pi * 120 * n) * env(0.4, 0.004, 0.06)
+    rattle = bandpass(noise(0.4), 250, 1500) * env(0.4, 0.004, 0.05)
+    # Two small bounces as the ball skips loose.
+    skip = np.sin(2 * np.pi * 150 * n) * env(0.4, 0.003, 0.04)
+    bounce = 0.6 * shifted(skip, 0.12) + 0.35 * shifted(skip, 0.24)
+    return norm(fade_out(thump + 0.5 * rattle + bounce, 0.06), 0.25)
+
+
+def incomplete():
+    n = t(0.3)
+    fall = np.sin(2 * np.pi * (190 - 80 * n) * n) * env(0.3, 0.006, 0.07)
+    turf = bandpass(noise(0.3), 200, 1200) * env(0.3, 0.006, 0.05)
+    return norm(fade_out(fall + 0.5 * turf, 0.05), 0.2)
+
+
+def lateral():
+    d = 0.25
+    n = t(d)
+    whip = bandpass(noise(d), 800, 2500) * np.sin(np.pi * n / d) ** 2
+    tone = np.sin(2 * np.pi * 330 * n) * env(d, 0.01, 0.08)
+    return norm(fade_out(whip + 0.15 * tone, 0.05), 0.18)
+
+
+def block_hit():
+    n = t(0.15)
+    pop = bandpass(noise(0.15), 300, 1200) * env(0.15, 0.003, 0.025)
+    body = np.sin(2 * np.pi * 140 * n) * env(0.15, 0.003, 0.03)
+    return norm(fade_out(pop + 0.7 * body, 0.04), 0.15)
+
+
+def move_beat():
+    d = 0.3
+    n = t(d)
+    swish = bandpass(noise(d), 1000, 3500) * np.sin(np.pi * n / d) ** 2
+    tone = np.sin(2 * np.pi * (300 + 220 * n / d) * n) * np.sin(np.pi * n / d) ** 2
+    return norm(fade_out(swish + 0.2 * tone, 0.05), 0.2)
+
+
+def juke():
+    n = t(0.2)
+    # Two quick foot plants, one each way.
+    plant = bandpass(noise(0.2), 1500, 4000) * env(0.2, 0.003, 0.02)
+    out = plant + 0.8 * shifted(plant, 0.09)
+    return norm(fade_out(out, 0.05), 0.15)
+
+
+def spin():
+    d = 0.35
+    n = t(d)
+    swirl = bandpass(noise(d), 500, 2500) * (0.65 + 0.35 * np.sin(2 * np.pi * 9 * n)) \
+        * np.sin(np.pi * n / d) ** 2
+    return norm(fade_out(swirl, 0.06), 0.18)
+
+
+def dive():
+    d = 0.5
+    n = t(d)
+    whoosh = bandpass(noise(d), 400, 2200) * np.sin(np.pi * np.minimum(n / 0.35, 1.0) / 2) ** 2 \
+        * np.exp(-np.maximum(n - 0.35, 0) / 0.04)
+    land = shifted(np.sin(2 * np.pi * 90 * n) * env(d, 0.004, 0.06), 0.35)
+    return norm(fade_out(whoosh * 0.6 + land, 0.06), 0.25)
+
+
+def hurdle():
+    d = 0.3
+    n = t(d)
+    up = bandpass(noise(d), 700, 2800) * np.exp(-n / 0.07) * np.minimum(n / 0.01, 1.0)
+    tick = shifted(bandpass(noise(d), 300, 1200) * env(d, 0.003, 0.02), 0.2)
+    return norm(fade_out(up + 0.6 * tick, 0.05), 0.18)
+
+
+def wall_jump():
+    d = 0.3
+    n = t(d)
+    plant = bandpass(noise(d), 200, 900) * env(d, 0.003, 0.03)
+    thump = np.sin(2 * np.pi * 100 * n) * env(d, 0.004, 0.05)
+    chirp = np.sin(2 * np.pi * (260 + 160 * n / d) * n) * env(d, 0.02, 0.08)
+    return norm(fade_out(plant + thump + 0.3 * chirp, 0.05), 0.22)
+
+
+def fence_bounce():
+    d = 0.5
+    n = t(d)
+    # Chain link: inharmonic partials under 1.2 kHz, rattled by a fast tremolo.
+    rattle = sum(a * np.sin(2 * np.pi * f * n) * np.exp(-n / dec)
+                 for f, a, dec in [(520, 1.0, 0.16), (740, 0.6, 0.12), (1090, 0.3, 0.09)])
+    tremolo = 0.6 + 0.4 * np.sin(2 * np.pi * 25 * n)
+    thud = np.sin(2 * np.pi * 80 * n) * env(d, 0.004, 0.04)
+    return norm(fade_out(rattle * tremolo * 0.5 + thud, 0.06), 0.2)
+
+
 CUES = {
     "whistle": whistle, "snap": snap, "throw": throw, "catch": catch,
     "tackle": tackle, "big_hit": big_hit, "wall_hit": wall_hit,
     "score_sting": score_sting, "crowd_bed": crowd_bed,
+    "fumble": fumble, "incomplete": incomplete, "lateral": lateral,
+    "block_hit": block_hit, "move_beat": move_beat, "juke": juke, "spin": spin,
+    "dive": dive, "hurdle": hurdle, "wall_jump": wall_jump, "fence_bounce": fence_bounce,
 }
 
 
