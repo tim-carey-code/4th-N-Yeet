@@ -398,3 +398,50 @@ func test_camera_rows_cycle_save_and_reach_the_live_camera() -> void:
 	store.set_value(&"camera", &"distance", &"close")
 	assert_int(cam.distance).is_equal(MatchCamera.Distance.CLOSE)
 	DirAccess.remove_absolute(ProjectSettings.globalize_path("user://test_pause_camera_settings.cfg"))
+
+
+# --- Instant Replay (#261) ---
+
+func test_instant_replay_is_listed_only_when_a_play_is_recorded() -> void:
+	var menu := _menu()
+	await get_tree().process_frame
+	menu.open(false)
+	assert_bool(menu.is_replay_listed()).is_false()
+	assert_int(menu.get_buttons().size()).is_equal(8)
+	menu.open(false, true)
+	assert_bool(menu.is_replay_listed()).is_true()
+	assert_int(menu.get_buttons().size()).is_equal(9)
+	assert_str(menu.get_replay_button().text).is_equal("INSTANT REPLAY")
+	# It sits between Photo Mode and Restart.
+	var buttons := menu.get_buttons()
+	assert_int(buttons.find(menu.get_replay_button())).is_equal(buttons.find(menu.get_photo_button()) + 1)
+
+
+func test_instant_replay_button_emits_and_show_again_refocuses_it() -> void:
+	var menu := _menu()
+	await get_tree().process_frame
+	menu.open(false, true)
+	var count := [0]
+	menu.replay_requested.connect(func() -> void: count[0] += 1)
+	menu.get_replay_button().pressed.emit()
+	assert_int(count[0]).is_equal(1)
+	menu.close()
+	menu.show_again(false, true)
+	assert_bool(menu.is_open()).is_true()
+	assert_bool(menu.get_replay_button().has_focus()).is_true()
+
+
+func test_instant_replay_is_hidden_on_the_controls_sheet_and_the_menu_still_fits() -> void:
+	var menu := _menu()
+	await get_tree().process_frame
+	menu.open(true, true)
+	for height in [800.0, 720.0]:
+		menu.apply_sizes(height)
+		var panel := menu.get_panel().get_combined_minimum_size()
+		assert_float(panel.y).is_less(height)
+		for b in menu.get_buttons():
+			assert_int(b.get_theme_font_size(&"font_size")).is_greater_equal(9)
+	menu.show_controls(true)
+	assert_bool(menu.is_replay_listed()).is_false()
+	menu.show_controls(false)
+	assert_bool(menu.is_replay_listed()).is_true()
