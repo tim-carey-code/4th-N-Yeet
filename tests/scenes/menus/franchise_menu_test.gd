@@ -461,6 +461,59 @@ func test_text_stays_readable_at_deck_and_720p() -> void:
 		assert_int(_menu.theme.default_font_size).is_greater_equal(9)
 
 
+func test_depth_chart_fits_at_both_sizes_and_swaps_with_directional_focus() -> void:
+	await _open()
+	_start_run()
+	_finish_draft()
+	_menu.show_tab(FranchiseMenu.Tab.ROSTER)
+	_press("OpenDepthChart")
+	assert_int(_menu.tab).is_equal(FranchiseMenu.Tab.DEPTH)
+	for size in [Vector2i(1280, 800), Vector2i(1280, 720)]:
+		get_tree().root.size = size
+		await get_tree().process_frame
+		var chart := _menu.get_content()
+		var viewport_rect := _menu.get_viewport_rect()
+		assert_bool(viewport_rect.encloses(_menu.get_tabs().get_global_rect())).is_true()
+		var row := chart.get_node("DepthSlot0") as Button
+		var font := row.get_theme_font(&"font")
+		var font_size := row.get_theme_font_size(&"font_size")
+		assert_int(font_size).is_greater_equal(9)
+		assert_float(font.get_string_size(row.text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x) \
+			.is_less(row.size.x - 20.0)
+		assert_bool(viewport_rect.encloses(row.get_global_rect())).is_true()
+		assert_str(_texts()).contains("OVR")
+		assert_str(_texts()).contains("Bench")
+
+	var side := get_viewport().gui_get_focus_owner()
+	assert_str(String(side.name)).is_equal("DepthOffense")
+	_gui_action(&"ui_right")
+	assert_str(String(get_viewport().gui_get_focus_owner().name)).is_equal("DepthDefense")
+	_gui_action(&"ui_accept")
+	_gui_action(&"ui_down")
+	assert_str(String(get_viewport().gui_get_focus_owner().name)).is_equal("DepthSlot0")
+	var roster := _menu.session.depth_roster()
+	var formation := _menu.session.depth_formation(Formation.Side.DEFENSE)
+	var before := roster.depth_order(formation)
+	_gui_action(&"ui_accept")
+	assert_str(_texts()).contains("Selected:")
+	_gui_action(&"ui_down")
+	_gui_action(&"ui_accept")
+	var after := _menu.session.depth_roster().depth_order(formation)
+	assert_int(after[0]).is_equal(before[1])
+	assert_int(after[1]).is_equal(before[0])
+	assert_str(String(get_viewport().gui_get_focus_owner().name)).is_equal("DepthSlot1")
+
+
+func _gui_action(action: StringName) -> void:
+	var event := InputEventAction.new()
+	event.action = action
+	event.pressed = true
+	get_viewport().push_input(event)
+	event = InputEventAction.new()
+	event.action = action
+	get_viewport().push_input(event)
+
+
 func test_playoffs_tab_draws_the_bracket_and_trophy_room_lists_seasons() -> void:
 	await _open()
 	_start_run()

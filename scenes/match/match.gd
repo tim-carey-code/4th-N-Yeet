@@ -159,9 +159,8 @@ var rosters: Array = []
 ## The sound effects listener, when the match has a HUD (#131).
 var _match_sfx: MatchSfx = null
 ## Who the bodies are, by team (issue #179). Set before the scene is added.
-## Starters, in slot order, give each body its ratings. Empty: bodies keep
-## their default ratings, so the difficulty rating bonus and the comeback
-## assist have nothing to change.
+## Starters default to roster order unless a side has depth chart assignments.
+## Empty: bodies keep their default ratings.
 var team_rosters: Array[TeamRoster] = []
 ## Franchise opponent rating bonus (issue #195, docs/gdd/09: +1 overall every
 ## few games), added to the difficulty's bonus on the CPU team.
@@ -246,9 +245,17 @@ func _apply_ratings(team: int, points: int) -> void:
 	if team >= team_rosters.size() or team_rosters[team] == null or team >= rosters.size():
 		return
 	var bodies: Array = rosters[team]
-	var players := team_rosters[team].starters(bodies.size())
-	for i in mini(bodies.size(), players.size()):
-		(bodies[i] as PlayerController).set_player_data(RatingAdjust.shifted(players[i], points))
+	var players := team_rosters[team].players
+	for body: PlayerController in bodies:
+		var index := body.roster_index
+		if index >= 0 and index < players.size():
+			body.set_player_data(RatingAdjust.shifted(players[index], points))
+
+
+func _rating_points_for(team: int) -> int:
+	if team == human_team:
+		return _comeback_nudge
+	return team_ai[team].opponent_rating_bonus + franchise_opponent_bonus
 
 
 ## Comeback assist (#179): before each play the trailing human team gets the
@@ -683,6 +690,7 @@ func _build() -> void:
 			var body := PLAYER_SCENE.instantiate() as PlayerController
 			body.name = "Team%dPlayer%d" % [team, i + 1]
 			body.jersey_slot_number = i + 1
+			body.roster_index = i
 			body.events = events
 			body.human_controlled = false
 			if team == human_team:
@@ -709,8 +717,7 @@ func _build() -> void:
 		team_ai.append(_tunings_for(team))
 		coaches.append(CoachAI.new(team_ai[team].coach))
 		# The CPU team's difficulty rating bonus; never the human's (#179).
-		_apply_ratings(team, team_ai[team].opponent_rating_bonus + franchise_opponent_bonus
-				if team != human_team else 0)
+		_apply_ratings(team, _rating_points_for(team))
 
 	yeet_meter.bind_rosters(rosters)
 	blocking.bind(ball, rosters, offense_drivers)
@@ -1371,6 +1378,16 @@ func _human_tackles(chosen: PlayerController) -> void:
 func _line_up(team: int, play: Play, dir: int) -> Dictionary[StringName, PlayerController]:
 	var out: Dictionary[StringName, PlayerController] = {}
 	var roster: Array = rosters[team]
+	var data := team_rosters[team] if team < team_rosters.size() else null
+	if data != null and (not data.offense_depth.is_empty() or not data.defense_depth.is_empty()):
+		var order := data.depth_order(play.formation)
+		var points := _rating_points_for(team)
+		for i in mini(roster.size(), play.formation.slot_count()):
+			var body: PlayerController = roster[i]
+			var index := order[i]
+			if index != body.roster_index:
+				body.roster_index = index
+				body.set_player_data(RatingAdjust.shifted(data.players[index], points) if index >= 0 else null)
 	var i := 0
 	for slot: FormationSlot in play.formation.slots:
 		if i >= roster.size():

@@ -175,8 +175,11 @@ var events: EventsBus = null
 var movement: PlayerMovement
 ## Display number for bodies that have no roster data (Exhibition and drills).
 var jersey_slot_number := -1
+## Index of the player currently represented by this body in a match roster.
+var roster_index := -1
 ## The tuning before this body's ratings were applied (set_player_data()).
 var _base_tuning: MovementTuning = null
+var _base_catching: int
 var wall_moves: WallMoves
 var carrier_moves: CarrierMoves
 ## What the last Jump press near a wall found (WallMoves.Check), for debugging
@@ -218,8 +221,12 @@ func set_player_data(data: PlayerData) -> void:
 	tuning = rating_mapping.movement_tuning_for(base, data) if data != null and rating_mapping != null else base
 	if movement != null:
 		movement.tuning = tuning
-	if data != null and rating_mapping != null:
-		rating_mapping.apply_to_catcher(get_catcher(), data)
+	var catcher := get_catcher()
+	if catcher != null and rating_mapping != null:
+		if data == null:
+			catcher.catching = _base_catching
+		else:
+			rating_mapping.apply_to_catcher(catcher, data)
 
 
 func jersey_number() -> int:
@@ -228,6 +235,9 @@ func jersey_number() -> int:
 
 func _ready() -> void:
 	_base_tuning = tuning
+	var catcher := get_catcher()
+	if catcher != null:
+		_base_catching = catcher.catching
 	if player_data != null and rating_mapping != null:
 		tuning = rating_mapping.movement_tuning_for(tuning, player_data)
 		rating_mapping.apply_to_catcher(get_catcher(), player_data)

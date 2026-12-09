@@ -351,3 +351,44 @@ func test_the_models_rest_transform_is_kept_under_the_motion() -> void:
 	visual._rest = Transform3D(Basis.IDENTITY, Vector3(0.0, 0.2, 0.0))
 	_run(visual, 1, 0.0)
 	assert_float(visual.transform.origin.y).is_equal_approx(0.2, 0.0001)
+
+
+func test_throw_pose_leans_back_in_the_windup_and_snaps_forward_at_the_release() -> void:
+	var idle := PlayerVisual.throw_pose(0.0, INF, false, _tuning)
+	assert_bool(idle.is_equal_approx(Transform3D.IDENTITY)).is_true()
+	var back := PlayerVisual.throw_pose(1.0, INF, false, _tuning)
+	# +Z is forward: the head goes toward -Z in the windup, +Z at the release.
+	assert_float((back.basis * Vector3.UP).z).is_less(-0.1)
+	var through := PlayerVisual.throw_pose(0.0, 0.0, false, _tuning)
+	assert_float((through.basis * Vector3.UP).z).is_greater(0.1)
+	var settled := PlayerVisual.throw_pose(0.0, _tuning.throw_follow_s, false, _tuning)
+	assert_bool(settled.is_equal_approx(Transform3D.IDENTITY)).is_true()
+
+
+func test_a_left_hander_turns_the_other_way() -> void:
+	var right := PlayerVisual.throw_pose(1.0, INF, false, _tuning)
+	var left := PlayerVisual.throw_pose(1.0, INF, true, _tuning)
+	assert_float((right.basis * Vector3.FORWARD).x * (left.basis * Vector3.FORWARD).x).is_less(0.0)
+	assert_float((right.basis * Vector3.UP).z).is_equal_approx((left.basis * Vector3.UP).z, 0.0001)
+
+
+func test_the_model_winds_up_and_drops_the_pose_on_a_cancel() -> void:
+	var body := _player()
+	var ball := auto_free(Ball.new()) as Ball
+	add_child(ball)
+	body.ball = ball
+	var visual := _visual(body)
+	visual._physics_process(1.0 / 60.0)
+	ball.throw_started.emit(body, 0.15)
+	assert_bool(visual.is_winding_up()).is_true()
+	for i in 6:
+		visual._physics_process(1.0 / 60.0)
+	assert_float((visual._throw_pose.basis * Vector3.UP).z).is_less(-0.01)
+	ball.throw_cancelled.emit(body)
+	visual._physics_process(1.0 / 60.0)
+	assert_bool(visual.is_winding_up()).is_false()
+	assert_bool(visual._throw_pose.is_equal_approx(Transform3D.IDENTITY)).is_true()
+	ball.throw_started.emit(body, 0.15)
+	ball.throw_released.emit(body)
+	assert_bool(visual.is_winding_up()).is_false()
+	assert_bool(visual.is_following_through()).is_true()

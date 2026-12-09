@@ -20,6 +20,7 @@ func before_test() -> void:
 	_bus = EventsScript.new()
 	_bus.match_play_ended.connect(func() -> void: _whistles += 1)
 	_ball = (load("res://scenes/match/ball.tscn") as PackedScene).instantiate()
+	InstantThrows.apply(_ball)
 	_ball.events = _bus
 	_ball.rng.seed = 1
 	_ball.tuning = _ball.tuning.duplicate()

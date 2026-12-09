@@ -42,6 +42,7 @@ func before_test() -> void:
 	_msm.events = _bus
 	add_child(_msm)
 	_ball = BALL_SCENE.instantiate() as Ball
+	InstantThrows.apply(_ball)
 	_ball.events = _bus
 	_ball.rng.seed = 1
 	_ball.tuning = _ball.tuning.duplicate()

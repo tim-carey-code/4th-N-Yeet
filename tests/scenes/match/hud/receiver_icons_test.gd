@@ -17,6 +17,7 @@ var _nodes: Array[Node] = []
 func before_test() -> void:
 	_bus = EventsScript.new()
 	_ball = (load("res://scenes/match/ball.tscn") as PackedScene).instantiate()
+	InstantThrows.apply(_ball)
 	_ball.events = _bus
 	_ball.team = OFFENSE
 	_ball.human_team = OFFENSE
