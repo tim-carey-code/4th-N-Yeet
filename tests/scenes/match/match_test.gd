@@ -36,7 +36,8 @@ func after_test() -> void:
 	_bus.free()
 
 
-func _make(quarter_s := 20.0, seed_value := 1, human_team := -1, with_hud := false) -> Match:
+func _make(quarter_s := 20.0, seed_value := 1, human_team := -1, with_hud := false,
+		team_rosters: Array[TeamRoster] = []) -> Match:
 	_match = MATCH_SCENE.instantiate() as Match
 	_match.events = _bus
 	_match.auto_run = false
@@ -45,6 +46,7 @@ func _make(quarter_s := 20.0, seed_value := 1, human_team := -1, with_hud := fal
 	_match.human_team = human_team
 	_match.quarter_length_override_sec = quarter_s
 	_match.seed_value = seed_value
+	_match.team_rosters = team_rosters
 	add_child(_match)
 	await await_idle_frame()
 	await get_tree().physics_frame
@@ -774,6 +776,33 @@ func test_every_player_wears_the_gear_in_their_teams_colours() -> void:
 			assert_bool(body.find_child("HairMesh", true, false).visible).is_false()
 	# The gear stays inside its per-player budget (5000 triangles) for all 14.
 	assert_int(triangles).is_less_equal(14 * 5000)
+
+
+func test_jersey_numbers_use_the_roster_or_slot_and_follow_player_changes() -> void:
+	var roster := preload("res://data/teams/roster_wreckers.tres") as TeamRoster
+	await _make(20.0, 1, -1, false, [roster])
+	for team in 2:
+		var numbers := {}
+		for slot: int in _match.rosters[team].size():
+			var player: PlayerController = _match.rosters[team][slot]
+			var jersey := player.find_child("Gear_Jersey", true, false) as MeshInstance3D
+			var material := jersey.material_override as ShaderMaterial
+			var expected := roster.players[slot].jersey if team == 0 else slot + 1
+			var number: int = material.get_shader_parameter("jersey_number")
+			assert_int(number).is_equal(expected)
+			numbers[number] = true
+		assert_int(numbers.size()).is_equal(_match.rosters[team].size())
+	var first: PlayerController = _match.rosters[0][0]
+	var replacement := first.player_data.duplicate() as PlayerData
+	var jersey := first.find_child("Gear_Jersey", true, false) as MeshInstance3D
+	var material := jersey.material_override as ShaderMaterial
+	for number: int in [0, 9, 42, 99]:
+		replacement.jersey = number
+		first.set_player_data(replacement)
+		assert_int(material.get_shader_parameter("jersey_number")).is_equal(number)
+	first.set_player_data(null)
+	assert_int(material.get_shader_parameter("jersey_number")).is_equal(1)
+	assert_object(first.find_child("Gear_Jersey", true, false)).is_same(jersey)
 
 
 # --- Issue #209: the control ring ---

@@ -178,8 +178,9 @@ func _close_menu() -> void:
 
 ## A capsule body for a drill: on the field, painted for its team, with its
 ## BallCatcher. physics runs on engine frames in auto_run mode only.
-func spawn_body(team: int, pos: Vector3, human := false) -> PlayerController:
+func spawn_body(team: int, pos: Vector3, human := false, jersey_slot := 1) -> PlayerController:
 	var body := PLAYER_SCENE.instantiate() as PlayerController
+	body.jersey_slot_number = jersey_slot
 	body.events = events
 	body.human_controlled = human
 	body.action_prefix = InputService.slot_prefix(human_slot)
@@ -330,7 +331,7 @@ func _build_menu() -> void:
 ## so tutorial players wore no team colours at all.
 func _paint(body: PlayerController, colors: UniformColors) -> void:
 	if colors != null:
-		Gear.dress(body, colors)
+		Gear.dress(body, colors, body.jersey_number())
 
 
 # --- Stepping ---
