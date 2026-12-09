@@ -21,7 +21,7 @@ class_name FranchiseMenu
 extends Control
 
 enum View { SLOTS, NEW_RUN, HUB }
-enum Tab { SCHEDULE, STANDINGS, PLAYOFFS, DRAFT, ROSTER }
+enum Tab { SCHEDULE, STANDINGS, PLAYOFFS, DRAFT, ROSTER, FREE_AGENTS }
 
 const DEFAULT_TUNING := preload("res://data/ui/end_of_game_tuning.tres")
 const MATCH_SCENE := preload("res://scenes/match/match.tscn")
@@ -370,7 +370,8 @@ func _build_hub() -> void:
 	_progress.text = _t(&"FR_HUB_PROGRESS").format({"level": p.level, "xp": p.xp_into_level,
 		"next": s.tuning.xp_for_level(p.level), "points": p.unspent_points, "scout": p.scout_points})
 	for t in [[Tab.SCHEDULE, &"FR_TAB_SCHEDULE"], [Tab.STANDINGS, &"FR_TAB_STANDINGS"],
-			[Tab.PLAYOFFS, &"FR_TAB_PLAYOFFS"], [Tab.DRAFT, &"FR_TAB_DRAFT"], [Tab.ROSTER, &"FR_TAB_ROSTER"]]:
+			[Tab.PLAYOFFS, &"FR_TAB_PLAYOFFS"], [Tab.DRAFT, &"FR_TAB_DRAFT"], [Tab.ROSTER, &"FR_TAB_ROSTER"],
+			[Tab.FREE_AGENTS, &"FR_TAB_FREE_AGENTS"]]:
 		var btn := _button(_tabs, "Tab%d" % t[0], _t(t[1]), show_tab.bind(t[0]))
 		if t[0] == tab:
 			btn.add_theme_color_override(&"font_color", tuning.accent_color)
@@ -385,6 +386,8 @@ func _build_hub() -> void:
 			_build_draft()
 		Tab.ROSTER:
 			_build_roster()
+		Tab.FREE_AGENTS:
+			_build_free_agents()
 	_build_hub_actions()
 
 
@@ -560,6 +563,42 @@ func _build_roster() -> void:
 	var respec := _button(_content, "Respec", _t(&"FR_RESPEC").format({"levels": s.tuning.respec_level_cost}),
 		func() -> void: _after_change(session.respec(selected_player)))
 	respec.disabled = sel.spent_points <= 0 or s.progress.level - s.tuning.respec_level_cost < 1
+
+
+## The Free Agents pool (issue #266): cut players, undrafted prospects and
+## low-tier depth, each with a Sign button while the roster has room.
+func _build_free_agents() -> void:
+	var s := session.state
+	var full := s.roster.size() >= s.tuning.roster_cap
+	if s.free_agents.is_empty():
+		_text_line(_t(&"FR_FA_NONE"))
+		return
+	_text_line(_t(&"FR_FA_FULL").format({"cap": s.tuning.roster_cap}) if full
+		else _t(&"FR_FA_ROOM").format({"size": s.roster.size(), "cap": s.tuning.roster_cap}))
+	for i in s.free_agents.size():
+		var p := s.free_agents[i]
+		var row := _row(_content, "FreeAgent%d" % i)
+		var info := _label(&"Info")
+		info.text = _t(&"FR_FA_PLAYER").format({"name": p.display_name(),
+			"arch": _t(&"FR_ARCH_%d" % p.archetype), "age": p.age,
+			"avg": FranchiseSession.player_average(p), "best": _best_ratings_text(p)})
+		info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row.add_child(info)
+		var sign_btn := _button(row, "Sign%d" % i, _t(&"FR_SIGN"),
+			func() -> void: _after_change(session.sign_free_agent(i)))
+		sign_btn.disabled = full
+
+
+## "Speed 78, Agility 74, Catching 71": a player's three best ratings.
+func _best_ratings_text(p: FranchisePlayer) -> String:
+	var names: Array = PlayerData.RATING_NAMES.duplicate()
+	names.sort_custom(func(a: StringName, b: StringName) -> bool:
+		return p.get_rating(a) > p.get_rating(b))
+	var parts: Array[String] = []
+	for r in names.slice(0, 3):
+		parts.append(_t(&"FR_RATING_LINE").format({"rating": _t(&"FR_RATING_%s" % String(r).to_upper()),
+			"value": p.get_rating(r)}))
+	return ", ".join(parts)
 
 
 # --- Helpers ---

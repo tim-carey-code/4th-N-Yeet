@@ -27,6 +27,7 @@ FR_TAB_STANDINGS,STANDINGS
 FR_TAB_PLAYOFFS,PLAYOFFS
 FR_TAB_DRAFT,DRAFT
 FR_TAB_ROSTER,ROSTER
+FR_TAB_FREE_AGENTS,FREE AGENTS
 FR_KIND_PRESEASON,Preseason
 FR_KIND_REGULAR,Week {week}
 FR_KIND_SEMIFINAL,Semifinal
@@ -109,3 +110,8 @@ FR_RATING_COVERAGE,Coverage
 FR_RATING_PASS_RUSH,Pass Rush
 FR_RATING_AWARENESS,Awareness
 FR_RATING_STYLE,Style
+FR_FA_NONE,No free agents right now. Players you cut and undrafted prospects show up here.
+FR_FA_ROOM,Roster {size}/{cap}. Sign a free agent to fill an open spot.
+FR_FA_FULL,"Roster is full ({cap}). Cut a player on the Roster tab to open a spot."
+FR_FA_PLAYER,{name} · {arch} · Age {age} · Avg {avg} · {best}
+FR_SIGN,SIGN

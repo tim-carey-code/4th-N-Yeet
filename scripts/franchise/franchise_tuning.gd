@@ -102,6 +102,22 @@ extends Resource
 @export var grade_b_min: int = 0
 @export var grade_c_min: int = 0
 
+@export_group("Free agents (guesses, issue #266)")
+## Low-tier players a new franchise starts the Free Agents pool with.
+@export var free_agent_start_size: int = 0
+## The offseason tops the pool back up to this many when it has fewer.
+@export var free_agent_floor: int = 0
+## The pool never holds more than this; the weakest players leave first.
+@export var free_agent_cap: int = 0
+## Generated free agents are older and weaker than draft prospects: their ages,
+## rating rolls and potential roll in these ranges.
+@export var free_agent_age_min: int = 0
+@export var free_agent_age_max: int = 0
+@export var free_agent_rating_min: int = 0
+@export var free_agent_rating_max: int = 0
+@export var free_agent_potential_min: int = 0
+@export var free_agent_potential_max: int = 0
+
 @export_group("Scouting (GDD 09: scout points narrow ranges)")
 ## Scout points a new franchise starts with (guess).
 @export var scout_points_start: int = 0
@@ -211,6 +227,19 @@ func validate() -> PackedStringArray:
 			errors.append("%s must be 0 or more" % key)
 	if prospect_helmet_chance < 0.0 or prospect_helmet_chance > 1.0:
 		errors.append("prospect_helmet_chance must be between 0 and 1")
+	for key in ["free_agent_start_size", "free_agent_floor", "free_agent_cap", "free_agent_age_min",
+			"free_agent_rating_min", "free_agent_potential_min"]:
+		if int(get(key)) < 0:
+			errors.append("%s must be 0 or more" % key)
+	if free_agent_floor > free_agent_cap or free_agent_start_size > free_agent_cap:
+		errors.append("free_agent_cap must cover free_agent_floor and free_agent_start_size")
+	if free_agent_age_max < free_agent_age_min or free_agent_rating_max < free_agent_rating_min \
+			or free_agent_potential_max < free_agent_potential_min:
+		errors.append("free agent age, rating and potential ranges must run low to high")
+	for key in ["free_agent_rating_min", "free_agent_rating_max", "free_agent_potential_min",
+			"free_agent_potential_max"]:
+		if int(get(key)) < rating_floor or int(get(key)) > rating_cap:
+			errors.append("%s must sit inside rating_floor..rating_cap" % key)
 	if season_d_span < 0.0:
 		errors.append("season_d_span must be 0 or more")
 	for id in season_one_d_start:
