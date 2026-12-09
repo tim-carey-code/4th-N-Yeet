@@ -18,6 +18,8 @@ var in_flight: bool = false
 var landing_yd: Vector2 = Vector2.ZERO
 ## Who the pass in the air is for.
 var target_role: StringName = &""
+## Seconds until the pass in the air lands; 0 when none is.
+var flight_left_s: float = 0.0
 ## Which defender (index into the step's defender_positions) intercepted, or -1.
 var intercepted_by_index: int = -1
 
@@ -30,6 +32,7 @@ func reset(start_carrier: StringName) -> void:
 	in_flight = false
 	landing_yd = Vector2.ZERO
 	target_role = &""
+	flight_left_s = 0.0
 	intercepted_by_index = -1
 	_outcomes.clear()
 

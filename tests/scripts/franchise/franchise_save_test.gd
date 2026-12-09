@@ -135,10 +135,15 @@ func test_a_draft_round_trips_mid_draft_and_carries_on_the_same() -> void:
 	var d := s.active_draft()
 	assert_object(d).is_not_null()
 	assert_bool(s.user_draft_pick(d.pool[0].id)).is_true()
-	assert_bool(s.scout_prospect(d.pool[0].id)).is_true()
+	assert_bool(s.scout_prospect(d.pool[0].id)).is_false()
+	var scouted := d.unpicked()[0]
+	assert_bool(s.scout_prospect(scouted.id)).is_true()
+	var estimate := scouted.estimated_grade_range(s.tuning)
+	assert_str(estimate).is_not_empty()
 	assert_int(FranchiseSave.save_state(_service, 0, s)).is_equal(OK)
 	var back := FranchiseSave.load_state(_service, 0, load(TUNING))
 	assert_str(_json(back)).is_equal(_json(s))
+	assert_str(back.active_draft().find_prospect(scouted.id).estimated_grade_range(back.tuning)).is_equal(estimate)
 	# Both copies finish the draft and land on the same roster.
 	for x in [s, back]:
 		_run_draft(x)

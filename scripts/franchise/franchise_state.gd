@@ -258,16 +258,16 @@ func user_draft_pick(prospect_id: int) -> bool:
 	return true
 
 
-## Spends scout points on a board prospect: his rating windows narrow and, at
-## the reveal threshold, his potential grade shows. Returns false, and changes
-## nothing, when no draft is open, the prospect is not on the board or the
-## points don't cover a step.
+## Spends scout points on an available prospect. The first step shows a grade
+## estimate. Further steps narrow the rating and potential windows.
 func scout_prospect(prospect_id: int) -> bool:
 	var session := active_draft()
-	if session == null:
+	if session == null or session.is_picked(prospect_id):
 		return false
 	var p := session.find_prospect(prospect_id)
 	if p == null or progress.scout_points < tuning.scout_cost_per_step:
+		return false
+	if not p.can_scout(tuning):
 		return false
 	progress.scout_points -= tuning.scout_cost_per_step
 	p.scouted_points += 1

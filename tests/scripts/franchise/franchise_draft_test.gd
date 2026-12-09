@@ -171,25 +171,21 @@ func test_the_roster_cap_blocks_rookie_picks_until_a_cut() -> void:
 	assert_bool(d.is_picked(target)).is_true()
 
 
-func test_scout_points_spend_and_reveal() -> void:
+func test_first_scout_shows_a_grade_range_and_the_floor_stops_spending() -> void:
 	var s := _new()
 	var d := s.active_draft()
 	var t := s.tuning
-	var p := d.pool[0]
-	var steps := 0
-	while s.progress.scout_points >= t.scout_cost_per_step:
+	var p := d.unpicked()[0]
+	p.potential = 76
+	assert_bool(s.scout_prospect(p.id)).is_true()
+	assert_str(p.estimated_grade_range(t)).is_equal("C-B")
+	assert_int(s.progress.scout_points).is_equal(t.scout_points_start - t.scout_cost_per_step)
+	for i in range(1, 4):
 		assert_bool(s.scout_prospect(p.id)).is_true()
-		steps += 1
-	assert_int(s.progress.scout_points).is_equal(0)
-	assert_int(p.scouted_points).is_equal(steps)
-	# Out of points: nothing more to spend, the scout state is untouched.
+	assert_bool(p.can_scout(t)).is_false()
 	assert_bool(s.scout_prospect(p.id)).is_false()
-	assert_int(p.scouted_points).is_equal(steps)
-	if steps >= t.scout_points_to_reveal:
-		assert_str(p.revealed_grade(t)).is_not_empty()
-	else:
-		assert_str(p.revealed_grade(t)).is_empty()
-	# An unknown prospect spends nothing.
+	assert_int(p.scouted_points).is_equal(4)
+	assert_int(s.progress.scout_points).is_equal(t.scout_points_start - 4 * t.scout_cost_per_step)
 	assert_bool(s.scout_prospect(9999)).is_false()
 
 
