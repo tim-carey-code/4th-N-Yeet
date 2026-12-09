@@ -20,6 +20,8 @@ func after_test() -> void:
 		_match.free()
 	_match = null
 	_bus.free()
+	# A big hit's hit-stop may still be slowing time when the match is freed.
+	Engine.time_scale = 1.0
 
 
 func test_blocks_happen_in_a_cpu_match() -> void:

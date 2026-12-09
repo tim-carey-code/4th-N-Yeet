@@ -5,6 +5,8 @@ extends GdUnitTestSuite
 const EventsScript := preload("res://scripts/autoload/events.gd")
 const STEP := 1.0 / 60.0
 const Phase := MatchStateMachine.Phase
+## Centre-to-centre distance of two touching player capsules, near enough.
+const CONTACT_M := 0.7
 
 var _bus: Node
 var _blocking: Blocking
@@ -59,13 +61,19 @@ func _flat_speed(b: PlayerController) -> float:
 	return Vector2(b.velocity.x, b.velocity.z).length()
 
 
-## One frame: blocking first (as in Match.step), then both bodies move.
+## One frame: blocking first (as in Match.step), then both bodies move. These
+## bare bodies have no collision shapes, so while held the defender is kept at
+## the blocker's front (CONTACT_M ahead), as the capsules would keep him.
 func _frame(blocker: PlayerController, defender: PlayerController, anchor := Vector3(0, 0, -20)) -> void:
 	var blockers: Array[PlayerController] = [blocker]
 	var defenders: Array[PlayerController] = [defender]
 	_blocking.step(STEP, blockers, defenders, anchor)
 	blocker.physics_step(STEP)
 	defender.physics_step(STEP)
+	for b: PlayerController in [blocker, defender]:
+		b.global_position.y = 0.0
+	if _blocking.is_held(defender) and defender.global_position.z < blocker.global_position.z + CONTACT_M:
+		defender.global_position.z = blocker.global_position.z + CONTACT_M
 
 
 # --- Tuning ---
@@ -96,7 +104,7 @@ func test_hold_scales_with_ratings_and_is_clamped() -> void:
 func test_a_defender_running_into_a_blocker_is_held_for_the_hold_window() -> void:
 	var t := _blocking.tuning
 	var blocker := _body(0.0)
-	var defender := _body(t.engage_range_m * 0.8)
+	var defender := _body(CONTACT_M + 0.1)
 	defender.move_command = Vector3(0, 0, -1)
 	var hold := t.base_hold_s
 	var cap := defender.tuning.top_speed_mps * t.held_speed_scale + 0.01
@@ -107,20 +115,18 @@ func test_a_defender_running_into_a_blocker_is_held_for_the_hold_window() -> voi
 		assert_float(_flat_speed(defender)).is_less_equal(cap)
 	assert_int(_engaged.size()).is_equal(1)
 	assert_float(_engaged[0][2]).is_equal_approx(hold, 0.0001)
-	# Unblocked, the same run covers far more ground (he also starts from a
-	# stop, so the held share sits a little above held_speed_scale).
+	# Unblocked, the same run gets him well past the held speed.
 	var free_runner := _body(0.0, 30.0)
 	free_runner.move_command = Vector3(0, 0, -1)
 	for i in frames:
 		free_runner.physics_step(STEP)
-	var held_travel := t.engage_range_m * 0.8 - defender.global_position.z
-	assert_float(held_travel).is_less(-free_runner.global_position.z * t.held_speed_scale * 2.0)
+	assert_float(_flat_speed(free_runner)).is_greater(cap * 3.0)
 
 
 func test_after_shedding_the_defender_resumes_full_pursuit_speed() -> void:
 	var t := _blocking.tuning
 	var blocker := _body(0.0)
-	var defender := _body(t.engage_range_m * 0.8)
+	var defender := _body(CONTACT_M + 0.1)
 	defender.move_command = Vector3(0, 0, -1)
 	var frames := int(t.base_hold_s / STEP) + 2
 	for i in frames:
