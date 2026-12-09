@@ -1,13 +1,18 @@
-# Tests for scenes/menus/options_menu.gd and option_row.gd (issue #140).
-# Each test uses its own GameSettings and Events bus, so the real autoloads and
-# the player's saved settings are untouched.
+# Tests for scenes/menus/options_menu.gd, option_row.gd and keybind_row.gd
+# (issues #140 and #236). Each test uses its own GameSettings, InputService and
+# Events bus, and a test-only defaults file with t_* action names, so the real
+# autoloads, the player's saved settings and the real InputMap actions are
+# untouched.
 extends GdUnitTestSuite
 
 const GameSettingsScript := preload("res://scripts/autoload/game_settings.gd")
+const InputServiceScript := preload("res://scripts/autoload/input_service.gd")
 const EventsScript := preload("res://scripts/autoload/events.gd")
 const SETTINGS_FILE := "user://test_options_menu_settings.cfg"
+const INPUT_DEFAULTS_FILE := "user://test_options_menu_input_defaults.tres"
 
 var _settings: Node
+var _input: Node
 var _bus: Node
 var _menu: OptionsMenu
 
@@ -15,34 +20,78 @@ var _menu: OptionsMenu
 func before_test() -> void:
 	TranslationServer.set_locale("en")
 	DirAccess.remove_absolute(SETTINGS_FILE)
+	DirAccess.remove_absolute(INPUT_DEFAULTS_FILE)
+	# The real action list from data/input/default_bindings.tres, renamed t_*,
+	# so the tests see the real scale (30 actions) without touching the real
+	# InputMap actions or the player's saved settings.
+	var real := (load("res://data/input/default_bindings.tres") as InputDefaults).actions
+	var renamed: Dictionary[StringName, Dictionary] = {}
+	for action: StringName in real:
+		renamed[StringName("t_" + String(action))] = (real[action] as Dictionary).duplicate()
+	var actions := InputDefaults.new()
+	actions.actions = renamed
+	ResourceSaver.save(actions, INPUT_DEFAULTS_FILE)
 	_bus = EventsScript.new()
 	_settings = GameSettingsScript.new()
 	_settings.events = _bus
 	_settings.settings_path = SETTINGS_FILE
 	_settings.save_delay = 0.0
 	_settings.load_settings()
+	_input = InputServiceScript.new()
+	_input.events = _bus
+	_input.settings = _settings
+	_input.defaults_path = INPUT_DEFAULTS_FILE
+	_input.initialize()
 	_menu = (load("res://scenes/menus/options_menu.tscn") as PackedScene).instantiate()
 	_menu.settings = _settings
+	_menu.input_service = _input
 	add_child(_menu)
 
 
 func after_test() -> void:
 	remove_child(_menu)
 	_menu.free()
+	_input.unregister_actions()
+	_input.free()
 	_settings.free()
 	_bus.free()
 	DirAccess.remove_absolute(SETTINGS_FILE)
+	DirAccess.remove_absolute(INPUT_DEFAULTS_FILE)
 
 
 func _value(key: StringName) -> Variant:
 	return _settings.get_value(&"gameplay", key)
 
 
-func test_hidden_until_opened_then_first_row_has_focus() -> void:
+func _open_controls_tab() -> void:
+	_menu.open()
+	_menu.get_tab_button(&"controls").pressed.emit()
+
+
+func _key(keycode: Key) -> InputEventKey:
+	var event := InputEventKey.new()
+	event.physical_keycode = keycode
+	event.pressed = true
+	return event
+
+
+func _binding(action: StringName, kind: StringName) -> String:
+	return String(_input.get_bindings(action, kind)[0])
+
+
+func _note_text() -> String:
+	return _menu.get_panel().get_node("Layout/Note").text
+
+
+func _real_action_count() -> int:
+	return (load("res://data/input/default_bindings.tres") as InputDefaults).actions.size()
+
+
+func test_hidden_until_opened_then_first_focusable_has_focus() -> void:
 	assert_bool(_menu.is_open()).is_false()
 	_menu.open()
 	assert_bool(_menu.is_open()).is_true()
-	assert_bool(_menu.get_row(&"quarter_minutes").has_focus()).is_true()
+	assert_bool(_menu.get_tab_button(&"gameplay").has_focus()).is_true()
 
 
 func test_rows_show_the_current_values_in_english() -> void:
@@ -118,8 +167,8 @@ func test_rules_pick_up_the_options() -> void:
 func test_back_and_cancel_close_and_focus_walks_the_visible_rows() -> void:
 	_menu.open()
 	var list := _menu.get_focusables()
-	# Timed: five gameplay rows, UI volume, and Back.
-	assert_int(list.size()).is_equal(7)
+	# Two tabs, five gameplay rows in Timed mode, UI volume, and Back.
+	assert_int(list.size()).is_equal(9)
 	var first := list[0]
 	var last := list.back() as Control
 	assert_object(last).is_same(_menu.get_back_button())
@@ -132,6 +181,141 @@ func test_back_and_cancel_close_and_focus_walks_the_visible_rows() -> void:
 	assert_int(closes[0]).is_equal(1)
 
 
+func test_controls_tab_hides_gameplay_rows_and_lists_every_action() -> void:
+	_menu.open()
+	var volume := _menu.find_child("UiVolume", true, false) as HSlider
+	assert_bool(volume.is_visible_in_tree()).is_true()
+	assert_array(_menu.get_focusables()).contains([volume])
+	_menu.get_tab_button(&"controls").pressed.emit()
+	assert_bool(volume.is_visible_in_tree()).is_false()
+	assert_bool(_menu.get_focusables().has(volume)).is_false()
+	assert_bool(_menu.get_tab_button(&"controls").text.contains("CONTROLS")).is_true()
+	assert_bool(_menu.get_row(&"quarter_minutes").is_visible_in_tree()).is_false()
+	assert_int(_menu.get_actions_list().size()).is_equal(_real_action_count())
+	for action: StringName in _menu.get_actions_list():
+		assert_object(_menu.get_keybind_row(action)).is_not_null()
+	# No translation for the renamed test actions, so the name is the action in
+	# words; the bindings show as "key | pad" (xbox prompts: LS for the left stick).
+	assert_str(_menu.get_keybind_row(&"t_move_left").text).contains("T Move Left").contains("A").contains("LS Left")
+	assert_str(_menu.get_keybind_row(&"t_turbo").text).contains("T Turbo").contains("RT")
+
+
+func test_every_action_in_the_default_bindings_has_a_translation() -> void:
+	var real := (load("res://data/input/default_bindings.tres") as InputDefaults).actions
+	for action: StringName in real:
+		var key := StringName("HUD_CTRL_%s" % String(action).to_upper())
+		assert_str(String(TranslationServer.translate(key))).is_not_equal(String(key))
+
+
+func test_clicking_a_binding_enters_listening_and_shows_the_prompt() -> void:
+	_open_controls_tab()
+	var row := _menu.get_keybind_row(&"t_move_left")
+	row.pressed.emit()
+	assert_bool(_menu.is_listening()).is_true()
+	assert_str(String(_menu.get_listening_action())).is_equal("t_move_left")
+	assert_str(row.text).contains("Press a key")
+	# Only one row waits at a time: another row's click is ignored.
+	_menu.get_keybind_row(&"t_turbo").pressed.emit()
+	assert_bool(_menu.is_listening()).is_true()
+	assert_str(String(_menu.get_listening_action())).is_equal("t_move_left")
+
+
+func test_pressing_a_key_rebinds_updates_the_input_map_and_persists() -> void:
+	_open_controls_tab()
+	var row := _menu.get_keybind_row(&"t_move_left")
+	row.pressed.emit()
+	_menu.handle_listen_event(_key(KEY_P))
+	assert_bool(_menu.is_listening()).is_false()
+	assert_str(_binding(&"t_move_left", &"keyboard")).is_equal("key:P")
+	assert_bool(_key(KEY_P).is_action_pressed(&"t_move_left")).is_true()
+	assert_str(row.text).contains("P  |  ")
+	assert_str(String(_settings.get_value(&"controls", &"bindings"))).contains("t_move_left")
+	_settings.flush()
+	var saved := FileAccess.open(SETTINGS_FILE, FileAccess.READ)
+	var text := saved.get_as_text()
+	saved.close()
+	assert_str(text).contains("t_move_left")
+
+
+func test_a_gamepad_button_binds_to_the_controller_kind() -> void:
+	_open_controls_tab()
+	_menu.get_keybind_row(&"t_pass_1").pressed.emit()
+	var press := InputEventJoypadButton.new()
+	press.button_index = JOY_BUTTON_Y
+	press.pressed = true
+	_menu.handle_listen_event(press)
+	assert_str(_binding(&"t_pass_1", &"controller")).is_equal("joy_button:y")
+	assert_str(_menu.get_keybind_row(&"t_pass_1").text).contains("1  |  Y")
+
+
+func test_escape_cancels_without_changing_the_binding() -> void:
+	_open_controls_tab()
+	var row := _menu.get_keybind_row(&"t_move_left")
+	row.pressed.emit()
+	_menu.handle_listen_event(_key(KEY_ESCAPE))
+	assert_bool(_menu.is_listening()).is_false()
+	assert_str(_binding(&"t_move_left", &"keyboard")).is_equal("key:A")
+	assert_bool(_key(KEY_A).is_action_pressed(&"t_move_left")).is_true()
+	assert_str(row.text).contains("A").contains("LS Left")
+	assert_str(String(_settings.get_value(&"controls", &"bindings"))).is_empty()
+
+
+func test_rebinding_to_a_used_key_warns_but_binds() -> void:
+	_open_controls_tab()
+	_menu.get_keybind_row(&"t_turbo").pressed.emit()
+	_menu.handle_listen_event(_key(KEY_SPACE))  # t_snap and t_jump use Space
+	assert_str(_binding(&"t_turbo", &"keyboard")).is_equal("key:Space")
+	assert_str(_note_text()).contains("Also used by").contains("T Snap").contains("T Jump")
+
+
+func test_reset_to_defaults_restores_every_binding() -> void:
+	_open_controls_tab()
+	_menu.get_keybind_row(&"t_turbo").pressed.emit()
+	_menu.handle_listen_event(_key(KEY_SPACE))
+	_menu.get_reset_button().pressed.emit()
+	assert_str(_binding(&"t_turbo", &"keyboard")).is_equal("key:Shift")
+	assert_str(_binding(&"t_move_left", &"keyboard")).is_equal("key:A")
+	assert_bool(_key(KEY_SHIFT).is_action_pressed(&"t_turbo")).is_true()
+	assert_str(String(_settings.get_value(&"controls", &"bindings"))).is_empty()
+	assert_str(_menu.get_keybind_row(&"t_turbo").text).contains("Shift")
+	assert_bool(_key(KEY_SPACE).is_action_pressed(&"t_snap")).is_true()
+
+
+func test_closing_while_listening_stops_listening() -> void:
+	_open_controls_tab()
+	_menu.get_keybind_row(&"t_move_left").pressed.emit()
+	assert_bool(_menu.is_listening()).is_true()
+	_menu.close()
+	assert_bool(_menu.is_listening()).is_false()
+
+
+func test_controls_tab_focus_walks_rows_reset_and_back() -> void:
+	_open_controls_tab()
+	var list := _menu.get_focusables()
+	# Two tabs, one row per real action, Reset, Back.
+	assert_int(list.size()).is_equal(2 + _real_action_count() + 2)
+	assert_object(list[list.size() - 2]).is_same(_menu.get_reset_button())
+	var last := list[list.size() - 1]
+	assert_object(last).is_same(_menu.get_back_button())
+	assert_object(last.get_node(last.get_focus_neighbor(SIDE_BOTTOM))).is_same(list[0])
+	# Down from the last row reaches Reset, not Back.
+	var row := list[list.size() - 3]
+	assert_object(row.get_node(row.get_focus_neighbor(SIDE_BOTTOM))).is_same(_menu.get_reset_button())
+
+
+func test_the_binding_columns_scroll_when_taller_than_the_screen() -> void:
+	_open_controls_tab()
+	_menu.apply_sizes(720.0)
+	var scroll: ScrollContainer = _menu.get_panel().get_node("Layout/ControlsArea/BindScroll")
+	var columns := scroll.get_child(0) as Control
+	var content: float = columns.get_combined_minimum_size().y
+	# 30 actions do not fit one screen, so the view is smaller than the list.
+	assert_float(scroll.custom_minimum_size.y).is_less(content)
+	# The panel still fits the screen with the scroll in place.
+	var size := _menu.get_panel().get_combined_minimum_size()
+	assert_float(size.y).is_less(720.0)
+
+
 func test_fits_1280x800_and_text_is_at_least_9_px() -> void:
 	_menu.open()
 	_menu.step(&"game_length", 1, false)  # the tallest layout: every row showing
@@ -141,6 +325,20 @@ func test_fits_1280x800_and_text_is_at_least_9_px() -> void:
 	assert_float(size.y).is_less(800.0)
 	for c: Control in _menu.get_focusables():
 		assert_int(c.get_theme_font_size(&"font_size")).is_greater_equal(9)
+
+
+func test_controls_tab_fits_1280x800_and_1280x720() -> void:
+	_open_controls_tab()
+	_menu.apply_sizes(800.0)
+	var size := _menu.get_panel().get_combined_minimum_size()
+	assert_float(size.x).is_less(1280.0)
+	assert_float(size.y).is_less(800.0)
+	for c: Control in _menu.get_focusables():
+		assert_int(c.get_theme_font_size(&"font_size")).is_greater_equal(9)
+	_menu.apply_sizes(720.0)
+	size = _menu.get_panel().get_combined_minimum_size()
+	assert_float(size.x).is_less(1280.0)
+	assert_float(size.y).is_less(720.0)
 
 
 func test_auto_switch_row_toggles_the_setting() -> void:

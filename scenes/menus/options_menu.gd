@@ -1,14 +1,23 @@
-# The settings screen (issue #140, docs/gdd/12) contains gameplay settings
-# and the live UI volume control. Gameplay rows are built from the setting's
-# limits in data/settings/default_settings.tres, so a new setting needs a
-# translation key and a line in GAMEPLAY_ROWS, not new UI code. Changes are
-# saved by GameSettings (0.5 s debounce). Match rules read these options when a
-# game starts, so the screen says changes apply from the next game.
+# The settings screen (issue #140, docs/gdd/12): a panel with two tabs,
+# Gameplay and Controls (issue #236). Gameplay includes a live UI volume slider.
+# Each Gameplay row edits one GameSettings
+# value and is built from the setting's limits in
+# data/settings/default_settings.tres, so a new setting needs a translation
+# key and a line in GAMEPLAY_ROWS, not new UI code. Changes are saved by
+# GameSettings (0.5 s debounce). Match rules read these options when a game
+# starts, so the screen says changes apply from the next game. The Controls
+# tab lists every action InputService registered from
+# data/input/default_bindings.tres: clicking a row listens for the next key or
+# pad button, binds it through InputService (which saves it) and warns when
+# another action already uses it (decision 0013: warn, never block). Reset to
+# Defaults puts every action back.
 #
-# Controller and keyboard only: up and down walk the rows, left and right (or
-# accept) change the value, cancel or Back closes. It keeps running while the
-# tree is paused, so it works from the pause menu. Every word comes from
-# translations/hud.csv; sizes come from data/ui/end_of_game_tuning.tres.
+# Controller and keyboard only: up and down walk the tab buttons, the rows and
+# Back; left and right (or accept) change the value; cancel or Back closes.
+# While a row is listening it eats all input until a bindable key or button,
+# or cancel (Escape / pad B). It keeps running while the tree is paused, so it
+# works from the pause menu. Every word comes from translations/hud.csv;
+# sizes come from data/ui/end_of_game_tuning.tres.
 class_name OptionsMenu
 extends Control
 
@@ -16,7 +25,10 @@ extends Control
 signal closed
 
 const DEFAULT_TUNING := preload("res://data/ui/end_of_game_tuning.tres")
+const InputServiceScript := preload("res://scripts/autoload/input_service.gd")
 const SECTION := &"gameplay"
+const GAMEPLAY_TAB := &"gameplay"
+const CONTROLS_TAB := &"controls"
 const AUDIO_SECTION := &"audio"
 const UI_VOLUME := &"ui_volume"
 const VOLUME_STEP := 0.05
@@ -30,11 +42,27 @@ const GAMEPLAY_ROWS: Array[Dictionary] = [
 	{"key": &"auto_switch", "title": &"HUD_OPT_AUTO_SWITCH"},
 	{"key": &"screen_shake", "title": &"HUD_OPT_SCREEN_SHAKE"},
 ]
+## Stick axes are not in InputService.CONTROLLER_LABELS, so a stick binding is
+## labelled with its stick's prompt text (LS/RS) plus a direction word.
+const STICK_AXES := {
+	&"left_x": &"left_stick", &"left_y": &"left_stick",
+	&"right_x": &"right_stick", &"right_y": &"right_stick",
+}
+## Direction words per stick axis, + first then -.
+const STICK_DIRS := {
+	&"left_x": [&"HUD_CTRL_DIR_RIGHT", &"HUD_CTRL_DIR_LEFT"],
+	&"left_y": [&"HUD_CTRL_DIR_DOWN", &"HUD_CTRL_DIR_UP"],
+	&"right_x": [&"HUD_CTRL_DIR_RIGHT", &"HUD_CTRL_DIR_LEFT"],
+	&"right_y": [&"HUD_CTRL_DIR_DOWN", &"HUD_CTRL_DIR_UP"],
+}
 
 @export var tuning: EndOfGameTuning = DEFAULT_TUNING
 ## The settings store. Null means the GameSettings autoload; tests pass their own.
 ## Set it before the menu enters the tree.
 var settings: Node = null
+## The input system. Null means the InputService autoload; tests pass their own.
+## Set it before the menu enters the tree.
+var input_service: Node = null
 
 var _backdrop: ColorRect
 var _panel: PanelContainer
@@ -46,12 +74,26 @@ var _back_btn: Button
 var _ui_volume: HSlider
 var _ui_volume_label: Label
 var _rows: Dictionary = {}  # setting key -> OptionRow
+var _tab := GAMEPLAY_TAB
+## The action waiting for a key while a binding row listens, or &"" for none.
+var _listening_action := &""
+var _tab_buttons: Dictionary = {}  # tab -> Button
+var _tabs_box: HBoxContainer
+var _gameplay_box: VBoxContainer
+var _controls_area: VBoxContainer
+var _scroll: ScrollContainer
+var _bind_box: HBoxContainer
+var _bind_columns: Array[VBoxContainer] = []
+var _keybind_rows: Dictionary = {}  # action -> KeybindRow
+var _reset_btn: Button
 
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	if settings == null:
 		settings = get_node_or_null(^"/root/GameSettings")
+	if input_service == null:
+		input_service = get_node_or_null(^"/root/InputService")
 	if tuning != null:
 		for problem: String in tuning.validate():
 			push_error("OptionsMenu: invalid tuning: %s" % problem)
@@ -74,6 +116,67 @@ func _unhandled_input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 
 
+## While a binding row is listening, every input is ours: it cannot move the
+## focus, step a row or close the menu. Runs before the GUI and before
+## _unhandled_input, so marking the event handled ends both paths.
+func _input(event: InputEvent) -> void:
+	if not visible or _listening_action == &"":
+		return
+	get_viewport().set_input_as_handled()
+	_listen(event)
+
+
+## Feeds one input event to listening mode (tests call this directly, since
+## headless runs do not produce real input events).
+func handle_listen_event(event: InputEvent) -> void:
+	_listen(event)
+
+
+func _listen(event: InputEvent) -> void:
+	if event.is_echo():
+		return
+	if _wants_cancel(event):
+		_stop_listening()
+		return
+	if (event is InputEventKey or event is InputEventMouseButton) and not event.is_pressed():
+		return
+	var service := _input_service()
+	if not service.rebind_to_event(_listening_action, event):
+		return  # cannot be bound (stick under the threshold, mouse move): keep waiting
+	var binding := InputServiceScript.event_to_binding(event)
+	var kind := InputServiceScript.kind_of_event(event)
+	var conflicts: Array[StringName] = service.find_conflicts(_listening_action, kind, binding)
+	_stop_listening()
+	_warn_conflicts(conflicts)
+
+
+## Cancel means the ui_cancel action (pad B too) or the Escape key itself.
+## The key check is needed because ui_cancel stores a logical keycode, while
+## key events carry a physical one, and the two do not always match.
+func _wants_cancel(event: InputEvent) -> bool:
+	if event.is_action_pressed(&"ui_cancel"):
+		return true
+	if event is InputEventKey and event.is_pressed():
+		var code: Key = event.physical_keycode if event.physical_keycode != KEY_NONE else event.keycode
+		return code == KEY_ESCAPE
+	return false
+
+
+## Stops waiting for a key and puts the rows back to the current bindings.
+func _stop_listening() -> void:
+	_listening_action = &""
+	refresh()
+
+
+func _warn_conflicts(conflicts: Array[StringName]) -> void:
+	if conflicts.is_empty():
+		return
+	var names := PackedStringArray()
+	for action: StringName in conflicts:
+		names.append(_action_title(action))
+	_note_label.text = _t(&"HUD_CTRL_CONFLICT_FMT").format({"actions": ", ".join(names)})
+
+
 ## Shows the screen with the first row focused.
 func open() -> void:
 	refresh()
@@ -82,10 +185,11 @@ func open() -> void:
 	_focus_first()
 
 
-## Hides the screen and tells the owner.
+## Hides the screen and tells the owner. A listening row stops waiting.
 func close() -> void:
 	if not visible:
 		return
+	_listening_action = &""
 	UiSfx.play(&"ui_cancel")
 	visible = false
 	closed.emit()
@@ -103,19 +207,79 @@ func get_back_button() -> Button:
 	return _back_btn
 
 
+## The tab button for GAMEPLAY_TAB or CONTROLS_TAB.
+func get_tab_button(tab: StringName) -> Button:
+	return _tab_buttons.get(tab)
+
+
 ## The row for a setting key, or null.
 func get_row(key: StringName) -> OptionRow:
 	return _rows.get(key)
 
 
-## The rows and Back that are showing, top to bottom.
+## The row that rebinds one action, or null.
+func get_keybind_row(action: StringName) -> KeybindRow:
+	return _keybind_rows.get(action)
+
+
+## The Reset to Defaults button of the Controls tab.
+func get_reset_button() -> Button:
+	return _reset_btn
+
+
+## True while a binding row waits for a key or button.
+func is_listening() -> bool:
+	return _listening_action != &""
+
+
+## The action a binding row is waiting for, or &"" for none.
+func get_listening_action() -> StringName:
+	return _listening_action
+
+
+## Shows the actions list of both tabs, top to bottom.
+func get_actions_list() -> Array[StringName]:
+	return _actions()
+
+
+## Listening for a new binding for one action (row click or accept).
+func start_listening(action: StringName) -> void:
+	var service := _input_service()
+	if service == null or _listening_action != &"" or not service.has_action(action):
+		return
+	_listening_action = action
+	var row: KeybindRow = _keybind_rows[action]
+	row.set_texts(_action_title(action), _t(&"HUD_CTRL_LISTENING"))
+
+
+## Puts every binding back to the defaults (InputService saves that too).
+func _on_reset_pressed() -> void:
+	_input_service().reset_all()
+	refresh()
+
+
+## Shows the other tab and keeps the focus where it is (on the tab buttons).
+func switch_tab(tab: StringName) -> void:
+	if _tab == tab:
+		return
+	_tab = tab
+	refresh()
+
+
+## The tab buttons, the showing rows and Back, top to bottom.
 func get_focusables() -> Array[Control]:
-	var out: Array[Control] = []
-	for row_def: Dictionary in GAMEPLAY_ROWS:
-		var row: OptionRow = _rows[row_def["key"]]
-		if row.visible:
-			out.append(row)
-	out.append(_ui_volume)
+	var out: Array[Control] = [
+		_tab_buttons[GAMEPLAY_TAB], _tab_buttons[CONTROLS_TAB]]
+	if _tab == GAMEPLAY_TAB:
+		for row_def: Dictionary in GAMEPLAY_ROWS:
+			var row: OptionRow = _rows[row_def["key"]]
+			if row.visible:
+				out.append(row)
+		out.append(_ui_volume)
+	elif _reset_btn != null:
+		for action: StringName in _actions():
+			out.append(_keybind_rows[action])
+		out.append(_reset_btn)
 	out.append(_back_btn)
 	return out
 
@@ -125,9 +289,12 @@ func refresh() -> void:
 	if _panel == null:
 		return
 	_title_label.text = _t(&"HUD_OPT_TITLE")
-	_tab_label.text = _t(&"HUD_OPT_TAB_GAMEPLAY")
-	_note_label.text = _t(&"HUD_OPT_NEXT_GAME_NOTE")
+	_tab_label.text = _t(&"HUD_OPT_TAB_GAMEPLAY") if _tab == GAMEPLAY_TAB else _t(&"HUD_OPT_TAB_CONTROLS")
+	_note_label.text = _t(&"HUD_OPT_NEXT_GAME_NOTE") if _tab == GAMEPLAY_TAB else _t(&"HUD_CTRL_HINT")
 	_back_btn.text = _t(&"HUD_OPT_BACK")
+	_style_tabs()
+	_gameplay_box.visible = _tab == GAMEPLAY_TAB
+	_controls_area.visible = _tab == CONTROLS_TAB
 	_ui_volume_label.text = _t(&"HUD_OPT_UI_VOLUME")
 	_ui_volume.accessibility_name = _ui_volume_label.text
 	if settings != null:
@@ -138,6 +305,14 @@ func refresh() -> void:
 		row.visible = _row_applies(row_def)
 		if settings != null and settings.has_setting(SECTION, key):
 			row.set_texts(_t(row_def["title"]), _value_text(key, settings.get_value(SECTION, key)))
+	if _reset_btn != null:
+		_reset_btn.text = _t(&"HUD_CTRL_RESET")
+		for action: StringName in _actions():
+			var row: KeybindRow = _keybind_rows[action]
+			if _listening_action == action:
+				row.set_texts(_action_title(action), _t(&"HUD_CTRL_LISTENING"))
+			else:
+				row.set_texts(_action_title(action), _bindings_text(action))
 	_wire_focus()
 
 
@@ -170,6 +345,9 @@ func apply_sizes(screen_height: float) -> void:
 	var title_px := maxi(tuning.min_font_px, roundi(tuning.headline_font_size * k))
 	var btn_px := maxi(tuning.min_font_px, roundi(tuning.button_font_size * k))
 	var small_px := maxi(tuning.min_font_px, roundi(tuning.title_font_size * k))
+	# Keybind rows are smaller than option rows: ten must fit a column beside
+	# the title, tabs, note and buttons at 1280x720 and 1280x800.
+	var bind_px := maxi(tuning.min_font_px, roundi(tuning.stats_font_size * k))
 	_title_label.add_theme_font_size_override(&"font_size", title_px)
 	_tab_label.add_theme_font_size_override(&"font_size", small_px)
 	_note_label.add_theme_font_size_override(&"font_size", small_px)
@@ -178,16 +356,42 @@ func apply_sizes(screen_height: float) -> void:
 	_vbox.add_theme_constant_override(&"separation", roundi(tuning.content_gap_px * k * 0.65))
 	var corner := roundi(tuning.panel_corner_px * k)
 	var btn_min := Vector2(tuning.button_min_size_px.x * k * 3.4, tuning.button_min_size_px.y * k)
+	var tab_min := Vector2(tuning.button_min_size_px.x * k * 1.8, tuning.button_min_size_px.y * k * 0.64)
+	var bind_min := Vector2(tuning.button_min_size_px.x * k * 1.7, bind_px * 1.6)
+	var reset_min := Vector2(tuning.button_min_size_px.x * k * 1.7, tuning.button_min_size_px.y * k * 0.7)
+	_tabs_box.add_theme_constant_override(&"separation", roundi(tuning.button_gap_px * k))
+	for box: VBoxContainer in _bind_columns:
+		box.add_theme_constant_override(&"separation", roundi(bind_px * 0.5))
 	var buttons: Array[Button] = [_back_btn]
 	for row: OptionRow in _rows.values():
 		buttons.append(row)
 	for btn: Button in buttons:
 		btn.custom_minimum_size = btn_min
 		btn.add_theme_font_size_override(&"font_size", btn_px)
-		for style_name: StringName in [&"normal", &"hover", &"focus", &"pressed"]:
-			var sb := btn.get_theme_stylebox(style_name) as StyleBoxFlat
-			if sb != null:
-				sb.set_corner_radius_all(corner)
+		_round_corners(btn, corner)
+	for tab: StringName in _tab_buttons:
+		var tab_btn: Button = _tab_buttons[tab]
+		tab_btn.custom_minimum_size = tab_min
+		tab_btn.add_theme_font_size_override(&"font_size", small_px)
+		_round_corners(tab_btn, corner)
+	for row: KeybindRow in _keybind_rows.values():
+		row.custom_minimum_size = bind_min
+		row.add_theme_font_size_override(&"font_size", bind_px)
+		_round_corners(row, corner)
+	if _reset_btn != null:
+		_reset_btn.custom_minimum_size = reset_min
+		_reset_btn.add_theme_font_size_override(&"font_size", btn_px)
+		_round_corners(_reset_btn, corner)
+	if _scroll != null:
+		# The binding columns scroll when they are taller than what is left of
+		# the screen around them (title, tab labels, tab buttons, note, reset,
+		# Back, gaps and padding).
+		var sep := roundi(tuning.content_gap_px * k)
+		var pad_y := tuning.panel_padding_px.y * k
+		var chrome := title_px * 1.4 + small_px * 1.4 + tab_min.y + small_px * 1.4 \
+				+ reset_min.y + btn_min.y + sep * 5.0 + pad_y * 2.0
+		var avail := maxf(screen_height - chrome - sep, bind_px * 6.0)
+		_scroll.custom_minimum_size.y = minf(avail, _bind_box.get_combined_minimum_size().y)
 	var box := _panel.get_theme_stylebox(&"panel") as StyleBoxFlat
 	if box != null:
 		box.set_corner_radius_all(corner)
@@ -280,17 +484,30 @@ func _build() -> void:
 
 	_title_label = _label(&"Title", tuning.accent_color)
 	_tab_label = _label(&"Tab", tuning.text_color)
+	_tabs_box = HBoxContainer.new()
+	_tabs_box.name = &"Tabs"
+	_tabs_box.alignment = BoxContainer.ALIGNMENT_CENTER
+	_vbox.add_child(_tabs_box)
+	for tab: StringName in [GAMEPLAY_TAB, CONTROLS_TAB]:
+		var btn := Button.new()
+		btn.name = String(tab).capitalize() + "Tab"
+		_style_button(btn)
+		btn.pressed.connect(func() -> void: switch_tab(tab))
+		_tabs_box.add_child(btn)
+		_tab_buttons[tab] = btn
+	_gameplay_box = VBoxContainer.new()
+	_gameplay_box.name = &"GameplayRows"
+	_vbox.add_child(_gameplay_box)
 	for row_def: Dictionary in GAMEPLAY_ROWS:
 		var key: StringName = row_def["key"]
 		var row := OptionRow.new()
 		row.name = String(key)
 		_style_button(row)
 		row.stepped.connect(func(direction: int, wrap: bool) -> void: step(key, direction, wrap))
-		_vbox.add_child(row)
+		_gameplay_box.add_child(row)
 		_rows[key] = row
-	_note_label = _label(&"Note", tuning.text_color)
 	var volume_row := HBoxContainer.new()
-	_vbox.add_child(volume_row)
+	_gameplay_box.add_child(volume_row)
 	_ui_volume_label = Label.new()
 	_ui_volume_label.add_theme_color_override(&"font_color", tuning.text_color)
 	volume_row.add_child(_ui_volume_label)
@@ -303,6 +520,45 @@ func _build() -> void:
 	_ui_volume.focus_entered.connect(UiSfx.play.bind(&"ui_focus"))
 	_ui_volume.value_changed.connect(_on_ui_volume_changed)
 	volume_row.add_child(_ui_volume)
+
+	_controls_area = VBoxContainer.new()
+	_controls_area.name = &"ControlsArea"
+	_vbox.add_child(_controls_area)
+	if _input_service() != null:
+		# The action list is longer than one screen (30 actions), so the two
+		# columns scroll. Follow focus keeps the walked row visible on a pad.
+		_scroll = ScrollContainer.new()
+		_scroll.name = &"BindScroll"
+		_scroll.follow_focus = true
+		_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+		_controls_area.add_child(_scroll)
+		_bind_box = HBoxContainer.new()
+		_bind_box.name = &"BindColumns"
+		_bind_box.alignment = BoxContainer.ALIGNMENT_CENTER
+		_scroll.add_child(_bind_box)
+		var actions := _actions()
+		var half := ceili(actions.size() / 2.0)
+		for column: int in 2:
+			var list := VBoxContainer.new()
+			list.name = &"BindColumn%d" % (column + 1)
+			list.alignment = BoxContainer.ALIGNMENT_CENTER
+			_bind_box.add_child(list)
+			_bind_columns.append(list)
+		for i in actions.size():
+			var action: StringName = actions[i]
+			var row := KeybindRow.new()
+			row.name = String(action)
+			row.action = action
+			_style_button(row)
+			row.rebind_requested.connect(start_listening)
+			_bind_columns[0 if i < half else 1].add_child(row)
+			_keybind_rows[action] = row
+		_reset_btn = Button.new()
+		_reset_btn.name = &"Reset"
+		_style_button(_reset_btn)
+		_reset_btn.pressed.connect(_on_reset_pressed)
+		_controls_area.add_child(_reset_btn)
+	_note_label = _label(&"Note", tuning.text_color)
 	_back_btn = Button.new()
 	_back_btn.name = &"Back"
 	_style_button(_back_btn)
@@ -315,6 +571,16 @@ func _build() -> void:
 func _on_ui_volume_changed(value: float) -> void:
 	if settings != null and settings.set_value(AUDIO_SECTION, UI_VOLUME, value):
 		UiSfx.play(&"ui_confirm")
+
+
+## The active tab lights up in the accent colour; the other stays dim.
+func _style_tabs() -> void:
+	for tab: StringName in _tab_buttons:
+		var btn: Button = _tab_buttons[tab]
+		var active := tab == _tab
+		var title := _t(&"HUD_OPT_TAB_GAMEPLAY" if tab == GAMEPLAY_TAB else &"HUD_OPT_TAB_CONTROLS")
+		btn.text = "[ %s ]" % title if active else "  %s  " % title
+		btn.add_theme_color_override(&"font_color", tuning.accent_color if active else tuning.text_color)
 
 
 func _label(label_name: StringName, color: Color) -> Label:
@@ -341,6 +607,67 @@ func _style_button(btn: Button) -> void:
 	btn.add_theme_stylebox_override(&"focus", focused)
 	btn.add_theme_stylebox_override(&"pressed", focused)
 	btn.add_theme_color_override(&"font_color", tuning.text_color)
+
+
+func _round_corners(btn: Button, corner: int) -> void:
+	for style_name: StringName in [&"normal", &"hover", &"focus", &"pressed"]:
+		var sb := btn.get_theme_stylebox(style_name) as StyleBoxFlat
+		if sb != null:
+			sb.set_corner_radius_all(corner)
+
+
+func _input_service() -> Node:
+	return input_service
+
+
+## Every gameplay action, in the order data/input/default_bindings.tres lists
+## them (move, turbo, passes, ...), so a new action needs no menu change.
+func _actions() -> Array[StringName]:
+	var service := _input_service()
+	return [] if service == null else service.get_actions()
+
+
+## The row title for one action: its translation, or the action name in words
+## (so an action without a translation yet still reads fine).
+func _action_title(action: StringName) -> String:
+	var key := StringName("HUD_CTRL_%s" % String(action).to_upper())
+	var text := _t(key)
+	if text != String(key):
+		return text
+	var words := String(action).split("_", false)
+	for i in words.size():
+		words[i] = words[i].capitalize()
+	return " ".join(words)
+
+
+## "key | pad" prompt text for one action, from InputService's tables.
+func _bindings_text(action: StringName) -> String:
+	var parts := PackedStringArray()
+	for kind: StringName in [InputServiceScript.KEYBOARD, InputServiceScript.CONTROLLER]:
+		var label := _binding_label(action, kind)
+		if label != "":
+			parts.append(label)
+	return "  |  ".join(parts)
+
+
+## Prompt text for the first binding of one action and device kind.
+func _binding_label(action: StringName, kind: StringName) -> String:
+	var service := _input_service()
+	var bindings: PackedStringArray = service.get_bindings(action, kind)
+	if bindings.is_empty():
+		return ""
+	var binding := bindings[0]
+	if binding.begins_with("mouse:"):
+		return _t(&"HUD_CTRL_MOUSE_FMT").format({"button": binding.get_slice(":", 1)})
+	if binding.begins_with("joy_axis:"):
+		var axis := StringName(binding.get_slice(":", 1).left(-1))
+		if STICK_AXES.has(axis):
+			var dirs: Array = STICK_DIRS[axis]
+			var word: StringName = dirs[0] if binding.ends_with("+") else dirs[1]
+			var stick := InputServiceScript.label_for("joy_button:%s" % STICK_AXES[axis], service.get_controller_style())
+			return "%s %s" % [stick, _t(word)]
+	var style: StringName = InputServiceScript.DEVICE_KEYBOARD if kind == InputServiceScript.KEYBOARD else service.get_controller_style()
+	return InputServiceScript.label_for(binding, style)
 
 
 static func _t(key: StringName) -> String:

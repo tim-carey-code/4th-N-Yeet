@@ -18,7 +18,10 @@ static func play(cue_id: StringName) -> void:
 
 	# The normal one-shot voices pause with the match. Keep an always-active
 	# player for UI cues so a focus change cannot cut off a confirm or cancel.
-	var cue := AudioService.get_sfx_catalog().find_cue(cue_id)
+	var catalog := AudioService.get_sfx_catalog()
+	var cue := catalog.find_cue(cue_id)
+	if cue == null or cue.stream == null:
+		return
 	var player := AudioService.get_node_or_null(^"PausedUiVoice") as AudioStreamPlayer
 	if player == null:
 		player = AudioStreamPlayer.new()
@@ -26,10 +29,12 @@ static func play(cue_id: StringName) -> void:
 		player.bus = cue.bus
 		player.process_mode = Node.PROCESS_MODE_ALWAYS
 		var stream := AudioStreamPolyphonic.new()
-		stream.polyphony = AudioService.get_sfx_catalog().max_voices
+		stream.polyphony = catalog.max_voices
 		player.stream = stream
 		AudioService.add_child(player)
+	if not player.playing:
 		player.play()
 	var playback := player.get_stream_playback() as AudioStreamPlaybackPolyphonic
-	playback.play_stream(cue.stream, 0.0, cue.volume_db, 1.0,
-			AudioServer.PLAYBACK_TYPE_DEFAULT, cue.bus)
+	if playback != null:
+		playback.play_stream(cue.stream, 0.0, cue.volume_db, 1.0,
+				AudioServer.PLAYBACK_TYPE_DEFAULT, cue.bus)
