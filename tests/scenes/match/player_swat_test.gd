@@ -107,6 +107,21 @@ func test_swat_only_reaches_a_pass_that_comes_down_close() -> void:
 	assert_bool(_player.is_airborne()).is_false()
 
 
+func test_a_buffered_swat_fires_when_the_pass_starts() -> void:
+	await _settle()
+	_player.human_controlled = true
+	_player.gameplay_input = GameplayInputBuffer.new()
+	_bus.match_phase_changed.emit(MatchStateMachine.Phase.LIVE, MatchStateMachine.Phase.PRE_SNAP, false)
+	_player.gameplay_input.remember(&"swat", _player.carrier_tuning.input_buffer_s)
+	_player.physics_step(_dt)
+	assert_bool(_player.is_airborne()).is_false()
+	_player.gameplay_input.advance(_dt)
+	_pass_arriving_at(1.0, 2.0)
+	_player.physics_step(_dt)
+	assert_bool(_player.is_airborne()).is_true()
+	assert_str(String(_player.gameplay_input.action)).is_empty()
+
+
 func test_swat_leaps_toward_the_ball_and_raises_the_reach_until_landing() -> void:
 	await _settle()
 	_pass_arriving_at(2.0, 2.0)

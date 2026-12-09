@@ -95,6 +95,42 @@ func test_juke_cooldown_refuses_a_second_press() -> void:
 	assert_array(refused).is_equal([CarrierMoves.Check.COOLDOWN])
 
 
+func test_buffered_spin_starts_on_the_step_its_cooldown_ends() -> void:
+	var run := Vector3(0.0, 0.0, 8.0)
+	var input := _spin_on_cooldown(run, 0.08)
+	var spins := [0]
+	_player.spun.connect(func() -> void: spins[0] += 1)
+	_player._carrier_step(run, 0.04)
+	assert_int(spins[0]).is_equal(0)
+	input.advance(0.04)
+	_player._carrier_step(run, 0.041)
+	assert_int(spins[0]).is_equal(1)
+	assert_str(String(input.action)).is_empty()
+
+
+func test_buffered_spin_expires_before_a_longer_cooldown() -> void:
+	var run := Vector3(0.0, 0.0, 8.0)
+	var input := _spin_on_cooldown(run, 0.20)
+	var spins := [0]
+	_player.spun.connect(func() -> void: spins[0] += 1)
+	for i in 20:
+		input.advance(_dt)
+		_player._carrier_step(run, _dt)
+	assert_int(spins[0]).is_equal(0)
+	assert_str(String(input.action)).is_empty()
+	assert_float(_player.carrier_moves.spin_cooldown_left()).is_equal(0.0)
+
+
+func _spin_on_cooldown(run: Vector3, left_s: float) -> GameplayInputBuffer:
+	_bus.match_phase_changed.emit(MatchStateMachine.Phase.LIVE, MatchStateMachine.Phase.PRE_SNAP, false)
+	var input := GameplayInputBuffer.new()
+	_player.gameplay_input = input
+	_player.carrier_moves.start_spin(run)
+	_player.carrier_moves.step(run, _player.carrier_tuning.spin_cooldown_s - left_s)
+	input.remember(&"spin", _player.carrier_tuning.input_buffer_s)
+	return input
+
+
 func test_spin_starts_turns_and_slows() -> void:
 	_run_up()
 	var before := _player.get_speed()

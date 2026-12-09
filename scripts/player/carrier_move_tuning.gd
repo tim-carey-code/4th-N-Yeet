@@ -13,6 +13,8 @@ extends Resource
 ## Slowest the carrier may be going and still start a juke or spin, in m/s.
 ## You cannot juke standing still. Guess.
 @export var min_speed_mps: float = 0.0
+## Seconds a human's most recent gameplay press can wait for a valid move.
+@export var input_buffer_s := 0.12
 
 ## Juke: sideways distance covered by one side-step, in meters. Guess.
 @export var juke_distance_m: float = 0.0
@@ -124,6 +126,8 @@ func rated_chance(base: float, rating: float = 50.0) -> float:
 ## Problems with these values, one line each. Empty means valid.
 func validate() -> PackedStringArray:
 	var errors := PackedStringArray()
+	if not is_finite(input_buffer_s) or input_buffer_s < 0.0:
+		errors.append("input buffer duration must be finite and nonnegative")
 	if min_speed_mps < 0.0:
 		errors.append("min speed cannot be negative")
 	if juke_distance_m <= 0.0:

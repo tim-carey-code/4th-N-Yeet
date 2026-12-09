@@ -8,6 +8,10 @@ const EventsScript := preload("res://scripts/autoload/events.gd")
 const STEP := 1.0 / 60.0
 const Phase := MatchStateMachine.Phase
 
+class UnownedForwardPass extends Ball:
+	func holding_team() -> int:
+		return -1
+
 var _bus: Node
 var _match: Match
 var _spots: Array = []
@@ -540,6 +544,87 @@ func test_the_snap_button_is_ignored_during_the_line_up_beat() -> void:
 	_match.step(STEP)
 	Input.action_release(&"snap")
 	assert_int(_match.get_phase()).is_equal(Phase.PRE_SNAP)
+	assert_bool(_run(100, _phase_is(Phase.LIVE))).is_false()
+
+
+func test_a_snap_pressed_within_the_buffer_waits_for_the_line_up() -> void:
+	await _make(60.0, 1, 0, true)
+	_human_to_pre_snap()
+	_run(120, func() -> bool: return _match._phase_time >= _match.setup.pre_snap_s - 0.08)
+	Input.action_press(&"snap")
+	_match.step(STEP)
+	Input.action_release(&"snap")
+	assert_int(_match.get_phase()).is_equal(Phase.PRE_SNAP)
+	assert_bool(_run(8, _phase_is(Phase.LIVE))).is_true()
+
+
+func test_a_buffered_move_follows_control_when_a_teammate_catches_the_ball() -> void:
+	await _make(60.0, 1, 0, true)
+	_human_to_pre_snap()
+	_press_snap()
+	_match._update_human_control()
+	var ball := _match.ball
+	var passer := _match.human_control.current
+	var receiver: PlayerController = _match.rosters[0][1] if _match.rosters[0][0] == passer else _match.rosters[0][0]
+	ball._start_flight(ball.global_position, Vector3.BACK, 0.0, 0.1)
+	ball.state = Ball.State.IN_FLIGHT
+	# Sample the same forward-pass context even when the possession query has
+	# no team to report. The catch and control handoff still use the real ball.
+	var unowned := auto_free(UnownedForwardPass.new()) as Ball
+	unowned.state = Ball.State.IN_FLIGHT
+	unowned.team = ball.team
+	_match.ball = unowned
+	Input.action_press(&"spin")
+	_match._sample_gameplay_input(STEP)
+	Input.action_release(&"spin")
+	_match.ball = ball
+	var run := Vector3(0.0, 0.0, 8.0)
+	passer._carrier_step(run, STEP)
+	assert_str(String(_match._gameplay_input.action)).is_equal("spin")
+	ball.give_to(receiver.get_catcher())
+	ball.forward_passes_disabled = true
+	_match._update_human_control()
+	assert_object(_match.human_control.current).is_same(receiver)
+	receiver._carrier_step(run, STEP)
+	assert_int(receiver.carrier_moves.state).is_equal(CarrierMoves.State.SPIN)
+	assert_str(String(_match._gameplay_input.action)).is_empty()
+
+
+func test_the_whistle_clears_pending_input() -> void:
+	await _make(60.0, 1, 0, true)
+	_human_to_pre_snap()
+	_press_snap()
+	Input.action_press(&"juke_left")
+	_match._sample_gameplay_input(STEP)
+	Input.action_release(&"juke_left")
+	assert_str(String(_match._gameplay_input.action)).is_equal("juke_left")
+	assert_bool(_match.state_machine.end_play()).is_true()
+	assert_str(String(_match._gameplay_input.action)).is_empty()
+
+
+func test_an_early_tackle_retries_when_the_defenders_recovery_ends() -> void:
+	await _make(60.0, 1, 1, true)
+	_human_to_pre_snap()
+	assert_bool(_run(300, _phase_is(Phase.LIVE))).is_true()
+	var carrier: PlayerController = _match.rosters[0][0]
+	var defender: PlayerController = _match.rosters[1][0]
+	_match.ball.give_to(carrier)
+	defender.global_position = carrier.global_position + Vector3(0.25, 0.0, 0.0)
+	_match.human_control.current = defender
+	_match.human_tackle.recover_s = 0.08
+	var attempts := [0]
+	_match.tackle.tackle_resolved.connect(func(_carrier: Node3D, _tackler: Node3D, _outcome: int) -> void:
+		attempts[0] += 1)
+	Input.action_press(&"tackle")
+	_match._sample_gameplay_input(STEP)
+	Input.action_release(&"tackle")
+	_match._human_tackles(defender)
+	assert_int(attempts[0]).is_equal(0)
+	_match._sample_gameplay_input(0.08)
+	_match.human_tackle.advance(0.08)
+	_match._human_tackles(defender)
+	assert_int(attempts[0]).is_equal(1)
+	assert_str(String(_match._gameplay_input.action)).is_empty()
 
 
 func test_the_play_clock_snaps_a_human_offense_that_never_presses() -> void:
