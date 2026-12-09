@@ -316,3 +316,20 @@ func test_shipped_defaults_limit_quarter_length_to_2_to_5_minutes() -> void:
 	var shipped := load("res://data/settings/default_settings.tres") as SettingsDefaults
 	assert_int(shipped.values[&"gameplay"][&"quarter_minutes"]).is_equal(3)
 	assert_dict(shipped.limits[&"gameplay"][&"quarter_minutes"]).is_equal({"min": 2, "max": 5})
+
+
+func test_shipped_camera_defaults_and_round_trip() -> void:
+	var shipped := load("res://data/settings/default_settings.tres") as SettingsDefaults
+	assert_str(String(shipped.values[&"camera"][&"distance"])).is_equal("standard")
+	assert_str(String(shipped.values[&"camera"][&"follow_mode"])).is_equal("field")
+	var node: Node = auto_free(GameSettingsScript.new())
+	node.events = _bus
+	node.defaults_path = GameSettingsScript.DEFAULTS_PATH
+	node.settings_path = SETTINGS_FILE
+	node.load_settings()
+	assert_bool(node.set_value(&"camera", &"distance", &"wide")).is_true()
+	assert_bool(node.set_value(&"camera", &"follow_mode", &"sideways")).is_false()
+	assert_int(node.save_settings()).is_equal(OK)
+	node.load_settings()
+	assert_str(String(node.get_value(&"camera", &"distance"))).is_equal("wide")
+	assert_str(String(node.get_value(&"camera", &"follow_mode"))).is_equal("field")
