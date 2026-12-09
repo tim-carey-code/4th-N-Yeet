@@ -103,3 +103,197 @@ func test_jog_pose_differs_from_idle_pose() -> void:
 	visual.animation_tree.advance(0.5)
 	var jog_pose := skeleton.get_bone_pose(foot)
 	assert_bool(idle_pose.origin.is_equal_approx(jog_pose.origin) and idle_pose.basis.is_equal_approx(jog_pose.basis)).is_false()
+
+
+# --- Run motion and run styles (issue #287) ---
+
+const FRAME := 1.0 / 60.0
+
+
+## A visual whose body has this archetype (-1 for no player data), style picked.
+func _styled(archetype: int) -> PlayerVisual:
+	var body := _player()
+	if archetype >= 0:
+		var data := PlayerData.new()
+		data.archetype = archetype
+		body.player_data = data
+	var visual := _visual(body)
+	visual._refresh_style()
+	return visual
+
+
+func _run(visual: PlayerVisual, frames: int, speed: float, yaw_rate := 0.0) -> void:
+	for i in frames:
+		visual.step_motion(FRAME, speed, yaw_rate, false, false)
+
+
+func test_the_style_follows_the_archetype() -> void:
+	for id in [PlayerData.Archetype.BRUISER, PlayerData.Archetype.ENFORCER, PlayerData.Archetype.ANCHOR]:
+		assert_object(PlayerVisual.style_for(id, _tuning)).is_same(_tuning.heavy_style)
+	for id in [PlayerData.Archetype.SPEEDSTER, PlayerData.Archetype.SCRAMBLER, PlayerData.Archetype.BALLHAWK]:
+		assert_object(PlayerVisual.style_for(id, _tuning)).is_same(_tuning.agile_style)
+	for id in [PlayerData.Archetype.POSSESSION, PlayerData.Archetype.FIELD_GENERAL, PlayerData.Archetype.HYBRID, -1]:
+		assert_object(PlayerVisual.style_for(id, _tuning)).is_same(_tuning.balanced_style)
+
+
+func test_a_body_with_no_player_data_runs_balanced() -> void:
+	var visual := _styled(-1)
+	assert_object(visual.run_style).is_same(_tuning.balanced_style)
+	_run(visual, 30, _tuning.sprint_speed_mps)
+	assert_float(visual.lean_rad).is_greater(0.0)
+
+
+func test_sprinting_leans_forward_and_heavy_leans_deeper_than_agile() -> void:
+	var heavy := _styled(PlayerData.Archetype.BRUISER)
+	var agile := _styled(PlayerData.Archetype.SPEEDSTER)
+	_run(heavy, 90, _tuning.sprint_speed_mps)
+	_run(agile, 90, _tuning.sprint_speed_mps)
+	assert_float(agile.lean_rad).is_greater(0.0)
+	assert_float(heavy.lean_rad).is_greater(agile.lean_rad)
+	assert_float(heavy.lean_rad).is_less_equal(deg_to_rad(_tuning.heavy_style.max_lean_deg) + 0.0001)
+
+
+func test_leaning_grows_with_speed_and_with_acceleration() -> void:
+	var slow := _styled(-1)
+	var fast := _styled(-1)
+	_run(slow, 90, _tuning.jog_speed_mps)
+	_run(fast, 90, _tuning.sprint_speed_mps)
+	assert_float(fast.lean_rad).is_greater(slow.lean_rad)
+	# A burst of acceleration leans further than the same speed held steady.
+	var steady := _styled(-1)
+	var burst := _styled(-1)
+	_run(steady, 60, 4.0)
+	_run(burst, 60, 4.0)
+	steady.step_motion(FRAME, 4.0, 0.0, false, false)
+	burst.step_motion(FRAME, 4.5, 0.0, false, false)
+	assert_float(burst.lean_rad).is_greater(steady.lean_rad)
+
+
+func test_a_cut_banks_into_the_turn_and_agile_banks_harder_than_heavy() -> void:
+	var heavy := _styled(PlayerData.Archetype.BRUISER)
+	var agile := _styled(PlayerData.Archetype.SPEEDSTER)
+	_run(heavy, 30, _tuning.sprint_speed_mps)
+	_run(agile, 30, _tuning.sprint_speed_mps)
+	_run(heavy, 6, _tuning.sprint_speed_mps, 6.0)
+	_run(agile, 6, _tuning.sprint_speed_mps, 6.0)
+	# Turning left (positive turn rate) rolls the top of the body to the left,
+	# which is local +X.
+	assert_float(agile.bank_rad).is_less(0.0)
+	assert_float(heavy.bank_rad).is_less(0.0)
+	assert_float(absf(agile.bank_rad)).is_greater(absf(heavy.bank_rad))
+	assert_float(agile.transform.basis.y.x).is_greater(0.0)
+	var right := _styled(-1)
+	_run(right, 30, _tuning.sprint_speed_mps)
+	_run(right, 6, _tuning.sprint_speed_mps, -6.0)
+	assert_float(right.bank_rad).is_greater(0.0)
+	assert_float(right.transform.basis.y.x).is_less(0.0)
+
+
+func test_bank_and_lean_never_pass_the_style_limits() -> void:
+	var visual := _styled(PlayerData.Archetype.SPEEDSTER)
+	_run(visual, 120, _tuning.sprint_speed_mps, 100.0)
+	assert_float(absf(visual.bank_rad)).is_less_equal(deg_to_rad(_tuning.agile_style.max_bank_deg) + 0.0001)
+	assert_float(visual.lean_rad).is_less_equal(deg_to_rad(_tuning.agile_style.max_lean_deg) + 0.0001)
+
+
+func test_a_standing_player_has_no_run_motion() -> void:
+	var visual := _styled(-1)
+	_run(visual, 60, 0.0)
+	assert_float(visual.lean_rad).is_equal_approx(0.0, 0.0001)
+	assert_float(visual.bank_rad).is_equal_approx(0.0, 0.0001)
+	assert_float(visual.bob_m).is_equal_approx(0.0, 0.0001)
+	assert_float(visual.sway_rad).is_equal_approx(0.0, 0.0001)
+
+
+func test_motion_settles_smoothly_back_to_upright_when_stopping() -> void:
+	var visual := _styled(PlayerData.Archetype.BRUISER)
+	_run(visual, 90, _tuning.sprint_speed_mps)
+	var last := visual.lean_rad
+	assert_float(last).is_greater(0.05)
+	for i in 90:
+		visual.step_motion(FRAME, 0.0, 0.0, false, false)
+		assert_float(visual.lean_rad).is_less_equal(last + 0.0001)
+		last = visual.lean_rad
+	assert_float(visual.lean_rad).is_equal_approx(0.0, 0.01)
+	assert_float(visual.bob_m).is_equal_approx(0.0, 0.001)
+
+
+func test_being_airborne_or_diving_drops_the_motion() -> void:
+	for state in [[true, false], [false, true]]:
+		var visual := _styled(-1)
+		_run(visual, 60, _tuning.sprint_speed_mps)
+		for i in 120:
+			visual.step_motion(FRAME, _tuning.sprint_speed_mps, 3.0, state[0], state[1])
+		assert_float(visual.lean_rad).is_equal_approx(0.0, 0.01)
+		assert_float(visual.bank_rad).is_equal_approx(0.0, 0.01)
+
+
+func test_only_the_visual_node_moves_not_the_body() -> void:
+	var body := _player()
+	var visual := _visual(body)
+	var body_before := body.transform
+	var shape := body.get_node("Shape") as CollisionShape3D
+	var shape_before := shape.transform
+	_run(visual, 60, _tuning.sprint_speed_mps, 4.0)
+	assert_bool(visual.transform.is_equal_approx(Transform3D.IDENTITY)).is_false()
+	assert_bool(body.transform.is_equal_approx(body_before)).is_true()
+	assert_bool(shape.transform.is_equal_approx(shape_before)).is_true()
+
+
+func test_the_turn_rate_wraps_around_pi_and_ignores_a_spin() -> void:
+	var body := _player()
+	var visual := _visual(body)
+	body.rotation.y = PI - 0.01
+	visual._yaw_rate(FRAME)
+	body.rotation.y = -PI + 0.01
+	assert_float(visual._yaw_rate(FRAME)).is_equal_approx(0.02 / FRAME, 0.01)
+
+
+func test_cadence_makes_heavy_steps_slower_and_agile_faster_inside_the_limits() -> void:
+	var heavy := _styled(PlayerData.Archetype.BRUISER)
+	var agile := _styled(PlayerData.Archetype.SPEEDSTER)
+	var plain := _styled(-1)
+	for v: PlayerVisual in [heavy, agile, plain]:
+		v.apply(_tuning.jog_speed_mps, false, false)
+	assert_float(heavy.time_scale).is_less(plain.time_scale)
+	assert_float(agile.time_scale).is_greater(plain.time_scale)
+	assert_float(plain.time_scale).is_equal_approx(PlayerVisual.scale_for_speed(_tuning.jog_speed_mps, _tuning), 0.0001)
+	for v: PlayerVisual in [heavy, agile]:
+		assert_float(v.time_scale).is_between(_tuning.min_time_scale, _tuning.max_time_scale)
+	# Standing still the clip plays at its normal rate for everyone.
+	heavy.apply(0.0, false, false)
+	assert_float(heavy.time_scale).is_equal(1.0)
+
+
+func test_a_missing_sprint_clip_keeps_sprint_and_a_real_one_plugs_in() -> void:
+	var t := _tuning.duplicate(true) as PlayerVisualTuning
+	var visual := _styled(PlayerData.Archetype.SPEEDSTER)
+	visual.tuning = t
+	t.agile_style.sprint_clip = &"Sprint_Agile_Missing"
+	visual._refresh_style()
+	assert_str(visual._sprint_clip).is_equal(PlayerVisual.SPRINT)
+	# A clip the model does have is used for the sprint point, no code change.
+	t.agile_style.sprint_clip = PlayerVisual.JOG
+	visual._refresh_style()
+	assert_str(visual._sprint_clip).is_equal(PlayerVisual.JOG)
+	visual.apply(_tuning.sprint_speed_mps, false, false)
+	assert_bool(visual.animation_tree.active).is_true()
+
+
+func test_run_motion_tuning_is_validated() -> void:
+	assert_array(_tuning.validate()).is_empty()
+	var negative := _tuning.duplicate(true) as PlayerVisualTuning
+	negative.heavy_style.bob_m = -0.1
+	assert_array(negative.validate()).is_not_empty()
+	var no_cadence := _tuning.duplicate(true) as PlayerVisualTuning
+	no_cadence.agile_style.cadence_scale = 0.0
+	assert_array(no_cadence.validate()).is_not_empty()
+	var missing := _tuning.duplicate(true) as PlayerVisualTuning
+	missing.balanced_style = null
+	assert_array(missing.validate()).is_not_empty()
+	var both := _tuning.duplicate(true) as PlayerVisualTuning
+	both.agile_archetypes.append(PlayerData.Archetype.BRUISER)
+	assert_array(both.validate()).is_not_empty()
+	var no_rate := _tuning.duplicate(true) as PlayerVisualTuning
+	no_rate.motion_release_hz = 0.0
+	assert_array(no_rate.validate()).is_not_empty()

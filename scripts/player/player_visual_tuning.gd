@@ -19,6 +19,25 @@ extends Resource
 ## by the test; the visual cannot do better than the clamp above.
 @export var foot_slide_tolerance: float = 0.0
 
+@export_group("Run motion (issue #287)")
+## Run styles: balanced is the default (and for a body with no player data);
+## heavy and agile are picked by the archetype lists below. Guesses.
+@export var balanced_style: RunStyleTuning
+@export var heavy_style: RunStyleTuning
+@export var agile_style: RunStyleTuning
+## PlayerData.Archetype values that run heavy (Bruiser, Enforcer, Anchor).
+@export var heavy_archetypes: Array[int] = []
+## PlayerData.Archetype values that run agile (Speedster, Scrambler, Ballhawk).
+@export var agile_archetypes: Array[int] = []
+## Height above the feet, in meters, the body leans and rolls about (the hips).
+@export var pivot_height_m: float = 0.0
+## Steps per second the stride bob follows at a clip rate of 1.
+@export var stride_hz: float = 0.0
+## How fast lean and bank build up (Hz): fast, so a cut shows at once.
+@export var motion_attack_hz: float = 0.0
+## How fast lean and bank settle back (Hz): slower, so a cut is a visible swing.
+@export var motion_release_hz: float = 0.0
+
 
 func validate() -> PackedStringArray:
 	var errors := PackedStringArray()
@@ -28,4 +47,18 @@ func validate() -> PackedStringArray:
 		errors.append("sprint_speed_mps must be above jog_speed_mps")
 	if min_time_scale <= 0.0 or max_time_scale < 1.0 or min_time_scale > 1.0:
 		errors.append("time scale limits need 0 < min <= 1 <= max")
+	for style_name: String in ["balanced_style", "heavy_style", "agile_style"]:
+		var style := get(style_name) as RunStyleTuning
+		if style == null:
+			errors.append("%s is missing" % style_name)
+		else:
+			for e in style.validate():
+				errors.append("%s: %s" % [style_name, e])
+	if pivot_height_m < 0.0:
+		errors.append("pivot_height_m cannot be negative")
+	if stride_hz <= 0.0 or motion_attack_hz <= 0.0 or motion_release_hz <= 0.0:
+		errors.append("stride_hz and the motion rates must be above 0")
+	for id in heavy_archetypes:
+		if agile_archetypes.has(id):
+			errors.append("archetype %d is both heavy and agile" % id)
 	return errors
