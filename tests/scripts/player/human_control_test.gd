@@ -240,3 +240,24 @@ func test_cycle_walks_through_the_defenders_and_wraps() -> void:
 	hc.current = _bodies[3]
 	assert_object(hc.cycle(_bodies)).is_same(_bodies[0])
 	assert_object(hc.cycle([])).is_null()
+
+
+## A run play before the handoff (#230): the QB holds the ball but nobody has
+## the stick, so the QB and the back can meet on their own.
+func test_a_pending_handoff_leaves_the_stick_off_the_qb_until_the_back_has_the_ball() -> void:
+	var hc := HumanControl.new(0, 3.0)
+	hc.handoff_pending = true
+	_ball.give_to(_bodies[0])
+	assert_object(hc.choose(_ball, _bodies)).is_null()
+	assert_object(hc.current).is_null()
+	# The handoff happens: the back holds the ball and the human has him at once.
+	hc.handoff_pending = false
+	_ball.give_to(_bodies[1])
+	assert_object(hc.choose(_ball, _bodies)).is_same(_bodies[1])
+
+
+func test_reset_clears_a_pending_handoff() -> void:
+	var hc := HumanControl.new(0, 3.0)
+	hc.handoff_pending = true
+	hc.reset()
+	assert_bool(hc.handoff_pending).is_false()

@@ -18,6 +18,8 @@ var ball_landing_yd: Vector2 = Vector2.ZERO
 var ball_target_role: StringName = &""
 var ball_carrier_role: StringName = &""
 var qb_position_yd: Vector2 = Vector2.ZERO
+## The QB's role, or &"" when the play has none.
+var qb_role: StringName = &""
 
 ## Current field positions of offensive teammates, keyed by role.
 var offense_positions: Dictionary[StringName, Vector2] = {}

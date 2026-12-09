@@ -60,6 +60,9 @@ extends Resource
 @export var handoff_distance_yd: float = 0.0
 ## The QB slows to a stop this close (share of handoff_distance_yd) to the carrier.
 @export var handoff_approach_factor: float = 0.0
+## Where the QB and the back meet for a handoff (#230): 0 is the QB's spot at the
+## snap, 1 the back's, 0.5 halfway between them.
+@export_range(0.0, 1.0) var handoff_mesh_share: float = 0.5
 
 @export_group("Carrier moves (issue #179)")
 ## Chance (0 to 1) an AI carrier uses a juke, spin or truck at each decision
@@ -135,4 +138,6 @@ func validate() -> PackedStringArray:
 		errors.append("carrier move weights need one above 0")
 	if handoff_distance_yd <= 0.0:
 		errors.append("handoff distance must be positive")
+	if handoff_mesh_share < 0.0 or handoff_mesh_share > 1.0:
+		errors.append("handoff_mesh_share must be between 0 and 1")
 	return errors
