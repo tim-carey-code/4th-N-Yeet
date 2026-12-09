@@ -333,6 +333,104 @@ func test_blitz_runs_his_path_then_closes_on_the_qb() -> void:
 	assert_float(b.position_yd.distance_to(Vector2(0, 20))).is_less(before)
 
 
+## Defenders lead the carrier (#228).
+
+func test_blitzer_rushing_a_rolling_qb_aims_ahead_of_him() -> void:
+	var t := _tuning()
+	var ctx := _ctx({&"QB": Vector2(0, 20)})
+	ctx.offense_velocities[&"QB"] = Vector2(6, 0)
+	var b := _defender(BlitzAI, Vector2(0, 32)) as BlitzAI
+	b.step_defender(STEP, ctx, t)
+	# Not at the QB's spot: out in front of him along his velocity.
+	assert_float(b.aim_yd.x).is_greater(1.0)
+	assert_float(b.aim_yd.y).is_equal_approx(20.0, 0.5)
+	assert_float(b.velocity_yd.x).is_greater(0.0)
+
+
+func test_blitzer_leads_the_qb_from_the_tracked_path_too() -> void:
+	var t := _tuning()
+	var ctx := _ctx({&"QB": Vector2(0, 20)})
+	var b := _defender(BlitzAI, Vector2(0, 32)) as BlitzAI
+	var qb := Vector2(0, 20)
+	for i in 30:
+		ctx.time_s = i * STEP
+		qb += Vector2(-6, 0) * STEP
+		_move(ctx, &"QB", qb)
+	b.step_defender(STEP, ctx, t)
+	assert_float(b.aim_yd.x).is_less(qb.x)
+
+
+func _pursue_steps(quality: float, lead: bool) -> int:
+	var t := _tuning()
+	t.pursuit_angle_quality = quality
+	var ctx := _ctx({&"HB": Vector2(-15, 20)})
+	ctx.carrier_role = &"HB"
+	ctx.is_run = true
+	ctx.run_started_s = 0.0
+	var d := _defender(ZoneAI, Vector2(0, 32))
+	(d as ZoneAI).landmark_yd = Vector2(0, 32)
+	var carrier := Vector2(-15, 20)
+	var vel := Vector2(7, 0)
+	var n := 0
+	while d.position_yd.distance_to(carrier) > 1.0 and n < 600:
+		ctx.time_s = n * STEP
+		_move(ctx, &"HB", carrier)
+		if lead:
+			d.step_defender(STEP, ctx, t)
+		else:
+			# Tail chase: straight at where the carrier is.
+			d.steer_toward(carrier, STEP, 0.0)
+		carrier += vel * STEP
+		n += 1
+	return n
+
+
+func test_pursuers_cut_off_a_laterally_sprinting_carrier_sooner_than_tail_chasing() -> void:
+	var led := _pursue_steps(0.7, true)
+	var chased := _pursue_steps(0.7, false)
+	assert_int(led).is_less(600)
+	assert_int(led).override_failure_message("led %d steps, tail chase %d" % [led, chased]).is_less(chased)
+
+
+func test_pursuit_aim_is_ahead_of_the_carrier_and_better_quality_leads_more() -> void:
+	var aims := []
+	for quality in [0.5, 1.0]:
+		var t := _tuning()
+		t.pursuit_angle_quality = quality
+		var ctx := _ctx({&"HB": Vector2(-10, 20)})
+		ctx.carrier_role = &"HB"
+		ctx.is_run = true
+		var d := _defender(ZoneAI, Vector2(0, 32))
+		(d as ZoneAI).landmark_yd = Vector2(0, 32)
+		var carrier := Vector2(-10, 20)
+		for i in 30:
+			ctx.time_s = i * STEP
+			carrier += Vector2(7, 0) * STEP
+			_move(ctx, &"HB", carrier)
+		d.step_defender(STEP, ctx, t)
+		assert_int(d.state).is_equal(PlayerBrain.State.PURSUE)
+		assert_float(d.aim_yd.x).is_greater(carrier.x)
+		aims.append(d.aim_yd.x)
+	# The tiers stay distinct: Legend leads him further than Rookie.
+	assert_float(aims[1]).is_greater(aims[0])
+
+
+func test_a_led_aim_stays_inside_the_walls() -> void:
+	var t := _tuning()
+	var ctx := _ctx({&"HB": Vector2(19, 20)})
+	ctx.carrier_role = &"HB"
+	ctx.is_run = true
+	var d := _defender(ZoneAI, Vector2(0, 32))
+	(d as ZoneAI).landmark_yd = Vector2(0, 32)
+	var carrier := Vector2(15, 20)
+	for i in 30:
+		ctx.time_s = i * STEP
+		carrier += Vector2(7, 0) * STEP
+		_move(ctx, &"HB", carrier)
+	d.step_defender(STEP, ctx, t)
+	assert_float(absf(d.aim_yd.x)).is_less_equal(ctx.half_width_yd)
+
+
 # --- Tackle choice ---
 
 func test_tackle_choice_comes_from_distance_rating_and_data() -> void:

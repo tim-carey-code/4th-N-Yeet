@@ -34,8 +34,9 @@ static func intercept_time(pursuer_pos: Vector2, speed: float, carrier_pos: Vect
 	return clampf(t, 0.0, max_t)
 
 
-## Where to run: quality 0 is the carrier's current spot, 1 the true intercept
-## point (GDD 07 "pursuit angle quality").
+## Where to run: quality 0 is the spot given for the carrier (DefenderAI moves
+## it up to where he is now first), 1 the true intercept point (GDD 07 "pursuit
+## angle quality").
 static func intercept_point(pursuer_pos: Vector2, speed: float, carrier_pos: Vector2,
 		carrier_vel: Vector2, quality: float, max_t: float) -> Vector2:
 	var t := intercept_time(pursuer_pos, speed, carrier_pos, carrier_vel, max_t)
