@@ -31,6 +31,14 @@ extends Resource
 ## `wall_thrown` signal for the Yeet Meter (docs/gdd/05: "style points go up a
 ## lot"). A guess for the game-designer.
 @export var wall_throw_style_bonus: float = 15.0
+## Lead passing (#275): how far, in meters, the QB's stick at the throw moves the
+## landing point from the receiver's predicted spot, at full stick. 0 turns it
+## off. A guess for the game-designer.
+@export var stick_lead_max_m: float = 2.0
+## Lead passing (#275): a led landing stays this far, in meters, inside the
+## walls so a lead pass never aims out of the stadium. A guess for the
+## game-designer.
+@export var stick_lead_wall_inset_m: float = 1.0
 
 
 ## Gravity acting on the ball, in m/s^2.
@@ -46,4 +54,8 @@ func validate() -> PackedStringArray:
 		errors.append("wall_throw_scatter_m cannot be negative")
 	if wall_throw_style_bonus < 0.0:
 		errors.append("wall_throw_style_bonus cannot be negative")
+	if stick_lead_max_m < 0.0:
+		errors.append("stick_lead_max_m cannot be negative")
+	if stick_lead_wall_inset_m < 0.0:
+		errors.append("stick_lead_wall_inset_m cannot be negative")
 	return errors
