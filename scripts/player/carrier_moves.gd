@@ -26,13 +26,16 @@
 class_name CarrierMoves
 extends RefCounted
 
-enum State { NONE, JUKE, SPIN, DIVE, STIFF_ARM, HURDLE, TRUCK }
+enum State { NONE, JUKE, SPIN, DIVE, STIFF_ARM, HURDLE, TRUCK, TAUNT }
 
 ## Why a move did not start.
 enum Check { OK, BUSY, COOLDOWN, TOO_SLOW }
 
 var tuning: CarrierMoveTuning
 var state := State.NONE
+## True while the active move was triggered with the style modifier (LT + move)
+## or is an open-field taunt (#270). Cleared when the move ends.
+var is_style_move := false
 ## Velocity added to (or, in a dive, replacing) the run velocity by the last
 ## step(), so the controller can hand the plain run speed back to
 ## PlayerMovement.
@@ -46,6 +49,8 @@ var _side := Vector3.ZERO
 var _dive_velocity := Vector3.ZERO
 var _dive_landed := false
 var _arm_cooldown := 0.0
+var _taunt_cooldown := 0.0
+var _taunt_completed := false
 ## Last run direction on the field plane, for telling which side a tackler is on.
 var _heading := Vector3.ZERO
 
@@ -64,7 +69,7 @@ static func right_of(run_direction: Vector3) -> Vector3:
 
 
 func check_juke(speed_mps: float) -> Check:
-	if state != State.NONE:
+	if state != State.NONE and state != State.TAUNT:
 		return Check.BUSY
 	if _juke_cooldown > 0.0:
 		return Check.COOLDOWN
@@ -74,7 +79,7 @@ func check_juke(speed_mps: float) -> Check:
 
 
 func check_spin(speed_mps: float) -> Check:
-	if state != State.NONE:
+	if state != State.NONE and state != State.TAUNT:
 		return Check.BUSY
 	if _spin_cooldown > 0.0:
 		return Check.COOLDOWN
@@ -84,7 +89,7 @@ func check_spin(speed_mps: float) -> Check:
 
 
 func check_dive(speed_mps: float) -> Check:
-	if state != State.NONE:
+	if state != State.NONE and state != State.TAUNT:
 		return Check.BUSY
 	if speed_mps < tuning.dive_min_speed_mps:
 		return Check.TOO_SLOW
@@ -92,7 +97,7 @@ func check_dive(speed_mps: float) -> Check:
 
 
 func check_stiff_arm(speed_mps: float) -> Check:
-	if state != State.NONE:
+	if state != State.NONE and state != State.TAUNT:
 		return Check.BUSY
 	if _arm_cooldown > 0.0:
 		return Check.COOLDOWN
@@ -109,16 +114,26 @@ func check_truck(speed_mps: float) -> Check:
 
 ## A hurdle is the standing jump, so only a busy move stops it.
 func check_hurdle() -> Check:
+	if state != State.NONE and state != State.TAUNT:
+		return Check.BUSY
+	return Check.OK
+
+
+## Open-field taunt (#270): allowed whenever no move is active and off cooldown.
+func check_taunt() -> Check:
 	if state != State.NONE:
 		return Check.BUSY
+	if _taunt_cooldown > 0.0:
+		return Check.COOLDOWN
 	return Check.OK
 
 
 ## Starts a juke to the side (-1 left, +1 right, as the carrier sees it).
 ## Returns the run velocity after the speed cost. Call after check_juke() is OK.
-func start_juke(side: int, run_velocity: Vector3) -> Vector3:
+func start_juke(side: int, run_velocity: Vector3, style := false) -> Vector3:
 	_side = right_of(run_velocity) * float(signi(side))
 	state = State.JUKE
+	is_style_move = style
 	_move_time = 0.0
 	_juke_cooldown = tuning.juke_cooldown_s
 	_freeze_left = tuning.juke_freeze_window_s
@@ -127,26 +142,29 @@ func start_juke(side: int, run_velocity: Vector3) -> Vector3:
 
 ## Starts a spin. Returns the run velocity after the speed cost. Call after
 ## check_spin() is OK.
-func start_spin(run_velocity: Vector3) -> Vector3:
+func start_spin(run_velocity: Vector3, style := false) -> Vector3:
 	state = State.SPIN
+	is_style_move = style
 	_move_time = 0.0
 	_spin_cooldown = tuning.spin_cooldown_s
 	return run_velocity * (1.0 - tuning.spin_speed_cost)
 
 
 ## Starts a dive along the current run. Call after check_dive() is OK.
-func start_dive(run_velocity: Vector3) -> void:
+func start_dive(run_velocity: Vector3, style := false) -> void:
 	var flat := Vector3(run_velocity.x, 0.0, run_velocity.z)
 	var dir := flat.normalized() if flat.length_squared() > 0.000001 else Vector3.ZERO
 	_dive_velocity = flat + dir * tuning.dive_extra_reach_m / tuning.dive_duration_s
 	state = State.DIVE
+	is_style_move = style
 	_move_time = 0.0
 
 
 ## Starts a stiff arm. Returns the run velocity after the speed cost. Call
 ## after check_stiff_arm() is OK.
-func start_stiff_arm(run_velocity: Vector3) -> Vector3:
+func start_stiff_arm(run_velocity: Vector3, style := false) -> Vector3:
 	state = State.STIFF_ARM
+	is_style_move = style
 	_move_time = 0.0
 	_arm_cooldown = tuning.stiff_arm_cooldown_s
 	return run_velocity * (1.0 - tuning.stiff_arm_speed_cost)
@@ -154,17 +172,29 @@ func start_stiff_arm(run_velocity: Vector3) -> Vector3:
 
 ## Starts a truck (no speed cost: the turbo carries it). Call after
 ## check_truck() is OK.
-func start_truck() -> void:
+func start_truck(style := false) -> void:
 	state = State.TRUCK
+	is_style_move = style
 	_move_time = 0.0
 	_arm_cooldown = tuning.truck_cooldown_s
 
 
 ## Starts a hurdle window as the carrier leaves the turf. Call after
 ## check_hurdle() is OK.
-func start_hurdle() -> void:
+func start_hurdle(style := false) -> void:
 	state = State.HURDLE
+	is_style_move = style
 	_move_time = 0.0
+
+
+## Starts an open-field taunt (#270). Exposes the carrier to heavy fumble and
+## strip risk until it finishes or is cancelled into another move; completing
+## the full duration awards Yeet points via consume_taunt_completed().
+func start_taunt() -> void:
+	state = State.TAUNT
+	is_style_move = true
+	_move_time = 0.0
+	_taunt_cooldown = tuning.taunt_cooldown_s
 
 
 ## Advances timers by delta and returns the velocity for this step: the run
@@ -174,6 +204,7 @@ func step(run_velocity: Vector3, delta: float) -> Vector3:
 	_juke_cooldown = maxf(_juke_cooldown - delta, 0.0)
 	_spin_cooldown = maxf(_spin_cooldown - delta, 0.0)
 	_arm_cooldown = maxf(_arm_cooldown - delta, 0.0)
+	_taunt_cooldown = maxf(_taunt_cooldown - delta, 0.0)
 	var flat_run := Vector3(run_velocity.x, 0.0, run_velocity.z)
 	if flat_run.length_squared() > 0.0001:
 		_heading = flat_run.normalized()
@@ -185,20 +216,31 @@ func step(run_velocity: Vector3, delta: float) -> Vector3:
 			_move_time += delta
 			if _move_time >= tuning.juke_duration_s:
 				state = State.NONE
+				is_style_move = false
 		State.SPIN:
 			_move_time += delta
 			if _move_time >= tuning.spin_duration_s:
 				state = State.NONE
+				is_style_move = false
 		State.STIFF_ARM, State.HURDLE, State.TRUCK:
 			_move_time += delta
 			if _move_time >= _contact_duration():
 				state = State.NONE
+				is_style_move = false
 		State.DIVE:
 			out = _dive_velocity
 			_move_time += delta
 			if _move_time >= tuning.dive_duration_s:
 				state = State.NONE
+				is_style_move = false
 				_dive_landed = true
+		State.TAUNT:
+			out = run_velocity * (1.0 - tuning.taunt_speed_cost)
+			_move_time += delta
+			if _move_time >= tuning.taunt_duration_s:
+				state = State.NONE
+				is_style_move = false
+				_taunt_completed = true
 	last_extra = out - run_velocity
 	return out
 
@@ -220,6 +262,27 @@ func consume_dive_landing() -> bool:
 	var landed := _dive_landed
 	_dive_landed = false
 	return landed
+
+
+## True once, on the first call after a taunt completed its full duration (#270).
+func consume_taunt_completed() -> bool:
+	var done := _taunt_completed
+	_taunt_completed = false
+	return done
+
+
+## True while the carrier is actively executing a style-modified move (#270).
+func is_in_style_move() -> bool:
+	return state != State.NONE and is_style_move
+
+
+## True while the carrier is mid-taunt (#270).
+func is_taunting() -> bool:
+	return state == State.TAUNT
+
+
+func taunt_cooldown_left() -> float:
+	return _taunt_cooldown
 
 
 ## 0 to 2 pi through a spin, for turning the body; 0 when not spinning.
@@ -314,6 +377,7 @@ func evades(attempt: int, defender_distance_m: float, random: RandomNumberGenera
 ## Clears everything: a new play starts or the play ended.
 func reset() -> void:
 	state = State.NONE
+	is_style_move = false
 	last_extra = Vector3.ZERO
 	_move_time = 0.0
 	_juke_cooldown = 0.0
@@ -321,4 +385,6 @@ func reset() -> void:
 	_freeze_left = 0.0
 	_dive_landed = false
 	_arm_cooldown = 0.0
+	_taunt_cooldown = 0.0
+	_taunt_completed = false
 	_heading = Vector3.ZERO

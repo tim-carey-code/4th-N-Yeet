@@ -31,6 +31,7 @@ var human_slot := 0
 
 var meter: YeetMeter
 var _rosters: Array = []
+var _bound_players: Array[PlayerController] = []
 var _ball: Ball = null
 var _tackle: Tackle = null
 var _sacks: SackDetector = null
@@ -71,13 +72,22 @@ func _physics_process(_delta: float) -> void:
 
 ## Each team's bodies, indexed by team, so the boost reaches their speed and hands.
 func bind_rosters(rosters: Array) -> void:
+	_unbind_rosters()
 	_rosters = rosters
+	for team_roster: Variant in _rosters:
+		for body: Variant in team_roster:
+			var player := body as PlayerController
+			if player == null:
+				continue
+			player.taunt_completed.connect(_on_taunt_completed.bind(player))
+			_bound_players.append(player)
 
 
 func bind_ball(ball: Ball) -> void:
 	_ball = ball
 	ball.wall_caught.connect(_on_wall_caught)
 	ball.intercepted.connect(_on_intercepted)
+	ball.lateral_caught.connect(_on_lateral_caught)
 
 
 ## Sacks fill the sacker's team's meter (#226).
@@ -102,11 +112,13 @@ func bind_tackle(tackle: Tackle) -> void:
 	tackle.wall_iframes_beat_tackle.connect(_on_wall_iframes_beat_tackle)
 
 
-## Lets go of the ball and tackle (they may outlive this node).
+## Lets go of the ball, rosters and tackle (they may outlive this node).
 func _unbind() -> void:
+	_unbind_rosters()
 	if _ball != null and is_instance_valid(_ball):
 		_ball.wall_caught.disconnect(_on_wall_caught)
 		_ball.intercepted.disconnect(_on_intercepted)
+		_ball.lateral_caught.disconnect(_on_lateral_caught)
 	_ball = null
 	if _tackle != null and is_instance_valid(_tackle):
 		_tackle.carrier_down.disconnect(_on_carrier_down)
@@ -133,6 +145,27 @@ func _on_intercepted(catcher: BallCatcher) -> void:
 	meter.add_event(catcher.team, YeetMeter.Event.INTERCEPTION)
 
 
+func _on_lateral_caught(catcher: BallCatcher) -> void:
+	if catcher == null:
+		return
+	meter.add_event(catcher.team, YeetMeter.Event.LATERAL)
+
+
+func _on_taunt_completed(player: PlayerController) -> void:
+	var team := team_of(player)
+	if team >= 0:
+		meter.add_event(team, YeetMeter.Event.TAUNT)
+
+
+func _unbind_rosters() -> void:
+	for player in _bound_players:
+		if is_instance_valid(player):
+			for conn in player.taunt_completed.get_connections():
+				if conn["callable"].get_object() == self:
+					player.taunt_completed.disconnect(conn["callable"])
+	_bound_players.clear()
+
+
 ## A big hit credits the defense: the other team than the carrier's.
 func _on_carrier_down(carrier: Node3D, outcome: int) -> void:
 	if outcome != Tackle.Outcome.BIG_HIT:
@@ -149,7 +182,9 @@ func _on_forced_fumble(_carrier: Node3D, tackler: Node3D, _velocity: Vector3) ->
 func _on_move_beat_tackle(carrier: Node3D, _tackler: Node3D, move: int) -> void:
 	var event := _event_for_move(move)
 	if event >= 0:
-		meter.add_event(team_of(carrier), event)
+		var moves: CarrierMoves = carrier.get("carrier_moves") as CarrierMoves if is_instance_valid(carrier) else null
+		var styled := moves != null and moves.is_in_style_move()
+		meter.add_event(team_of(carrier), event, styled)
 
 
 ## A wall jump's i-frames made a tackler whiff (#277): the carrier's team.

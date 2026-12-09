@@ -37,3 +37,6 @@ big_hit_knockback_pop_mps = 3.0
 low_turbo_threshold = 0.15
 low_turbo_fumble_bonus = 0.1
 wall_jump_iframe_s = 0.3
+style_move_fumble_multiplier = 2.5
+taunt_fumble_multiplier = 3.0
+taunt_strip_multiplier = 2.0

@@ -217,3 +217,43 @@ func test_the_new_tuning_values_are_validated() -> void:
 		var bad := t.duplicate() as TackleTuning
 		bad.set(key, 1.1)
 		assert_array(bad.validate()).is_not_empty()
+	for key: String in ["style_move_fumble_multiplier", "taunt_fumble_multiplier", "taunt_strip_multiplier"]:
+		var bad := t.duplicate() as TackleTuning
+		bad.set(key, 0.9)
+		assert_array(bad.validate()).is_not_empty()
+
+
+func test_style_move_and_taunt_multiply_fumble_and_strip_odds() -> void:
+	var t := _tackle.tuning
+	var base_wrap := Tackle.fumble_chance(Tackle.Outcome.WRAP, Tackle.Attempt.WRAP, t, 1.0, false, false)
+	var style_wrap := Tackle.fumble_chance(Tackle.Outcome.WRAP, Tackle.Attempt.WRAP, t, 1.0, true, false)
+	var taunt_wrap := Tackle.fumble_chance(Tackle.Outcome.WRAP, Tackle.Attempt.WRAP, t, 1.0, true, true)
+	assert_float(style_wrap).is_equal_approx(minf(base_wrap * t.style_move_fumble_multiplier, 1.0), 0.0001)
+	assert_float(taunt_wrap).is_equal_approx(minf(base_wrap * t.taunt_fumble_multiplier, 1.0), 0.0001)
+	assert_float(taunt_wrap).is_greater(style_wrap)
+	# Clamps at 1.0 even when multiplied past 100%.
+	var high := t.duplicate() as TackleTuning
+	high.big_hit_fumble_chance = 0.6
+	assert_float(Tackle.fumble_chance(Tackle.Outcome.BIG_HIT, Tackle.Attempt.WRAP, high, 1.0, true, false)).is_equal(1.0)
+	var base_strip := Tackle.strip_chance(_carrier_part(), _tackler_part(), t, false)
+	var taunt_strip := Tackle.strip_chance(_carrier_part(), _tackler_part(), t, true)
+	assert_float(taunt_strip).is_equal_approx(minf(base_strip * t.taunt_strip_multiplier, 1.0), 0.0001)
+
+
+func test_tackling_a_carrier_mid_style_move_or_taunt_forces_more_fumbles() -> void:
+	_always_big_hit()
+	_tackle.tuning.big_hit_fumble_chance = 0.4
+	# Standard carry: 0.4 fumble chance; mid-style-move: 0.4 * 2.5 = 1.0 (guaranteed fumble).
+	_tackle.fumble_rng.seed = 1
+	_carrier.carrier_moves.start_spin(Vector3(0, 0, 8), true)
+	# Disable spin evasion so the tackle lands.
+	_carrier.carrier_moves.tuning = _carrier.carrier_moves.tuning.duplicate()
+	_carrier.carrier_moves.tuning.spin_evade_chance_wrap = 0.0
+	assert_int(_hit(Tackle.Attempt.WRAP)).is_equal(Tackle.Outcome.FUMBLE)
+	# Mid-taunt: 0.4 * 3.0 -> 1.0 (guaranteed fumble).
+	after_test()
+	before_test()
+	_always_big_hit()
+	_tackle.tuning.big_hit_fumble_chance = 0.4
+	_carrier.carrier_moves.start_taunt()
+	assert_int(_hit(Tackle.Attempt.WRAP)).is_equal(Tackle.Outcome.FUMBLE)
