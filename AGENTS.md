@@ -23,7 +23,8 @@ Every agent works under the same GitHub account, so an issue's assignee does not
 1. Check the issue is free: no `in-progress` label, no linked or open PR that names it, and no remote branch containing its number (`git ls-remote --heads origin '*<issue#>*'`). If any of these exist, stop: someone has it.
 2. Add the `in-progress` label and post a claim comment: `Claimed by <role> on branch <branch>`.
 3. Push your first commit early and open a **draft** PR with `Closes #<issue#>`. The draft PR is the lock.
-4. If you stop without finishing, remove the label and say so in a comment, so the issue is free again.
+4. Once implementation is finished, local tests pass, and CI is green on the final head, mark the PR ready for review (`gh pr ready`). Only a CEO merges to `main`.
+5. If you stop without finishing, remove the label and say so in a comment, so the issue is free again.
 
 ## Running agents in parallel
 - Each agent that runs at the same time as another gets its own checkout: its own git worktree (`git worktree add ../<branch> -b <branch>`) or its own cloud session. Never let two agents edit the same working tree or the same branch.
