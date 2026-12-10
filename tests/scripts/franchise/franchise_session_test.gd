@@ -308,6 +308,70 @@ func test_a_tied_playoff_match_is_not_recorded() -> void:
 	assert_bool(s.state.game(int(semi["id"]))["played"]).is_false()
 
 
+func test_competitive_records_autosave_and_finalize_when_the_season_ends() -> void:
+	var s := _session()
+	_finish_draft(s)
+	var first := s.next_user_game()
+	var preseason_side := 0 if first["home"] == s.state.user_team else 1
+	var exhibition_stats := MatchStats.new()
+	exhibition_stats.record(preseason_side, 0, MatchStats.PASS_YD, 999)
+	assert_bool(s.record_match(int(first["id"]), 30, 0, exhibition_stats)).is_true()
+	assert_dict(s.state.records.game_records()).is_empty()
+	assert_bool(s.advance()).is_true()
+
+	var game := s.next_user_game()
+	var side := 0 if game["home"] == s.state.user_team else 1
+	var passer := s.state.roster[0]
+	var name := passer.display_name()
+	var jersey := passer.jersey
+	var stats := MatchStats.new()
+	stats.record(side, 0, MatchStats.PASS_YD, 125)
+	stats.record(1 - side, 0, MatchStats.PASS_YD, 999)
+	assert_bool(s.record_match(int(game["id"]), 21 if side == 0 else 7,
+		7 if side == 0 else 21, stats)).is_true()
+	var loaded := FranchiseSession.new(_service)
+	assert_bool(loaded.load_run(0)).is_true()
+	var records := loaded.state.records
+	assert_int(records.game_records()[FranchiseRecords.PASSING_YARDS]["value"]).is_equal(125)
+	assert_int(records.game_records()[FranchiseRecords.WIN_MARGIN]["value"]).is_equal(14)
+	assert_int(records.season_leaders(1)[FranchiseRecords.PASSING_YARDS]["jersey"]).is_equal(jersey)
+	assert_dict(records.season_records()).is_empty()
+
+	for i in loaded.state.games.size() + loaded.tuning.playoff_teams + 3:
+		if loaded.state.phase == FranchiseState.Phase.OFFSEASON:
+			break
+		match loaded.next_action():
+			FranchiseSession.Action.PLAY:
+				assert_bool(loaded.sim_user_game(int(loaded.next_user_game()["id"]))).is_true()
+			FranchiseSession.Action.SIM_OTHERS:
+				assert_int(loaded.sim_others()).is_greater(0)
+			FranchiseSession.Action.ADVANCE:
+				assert_bool(loaded.advance()).is_true()
+			_:
+				fail("Could not finish the season")
+				return
+	assert_int(loaded.state.phase).is_equal(FranchiseState.Phase.OFFSEASON)
+	assert_bool(loaded.load_run(0)).is_true()
+	records = loaded.state.records
+	assert_int(records.career_totals(name, jersey)[FranchiseRecords.PASSING_YARDS]).is_equal(125)
+	assert_int(records.season_records()[FranchiseRecords.PASSING_YARDS]["season"]).is_equal(1)
+	assert_int(records.season_records()[FranchiseRecords.PASSING_YARDS]["value"]).is_equal(125)
+	var best_margin := 0
+	for result in loaded.user_games():
+		if result["kind"] != FranchiseSchedule.PRESEASON:
+			var home_margin := int(result["home_pts"]) - int(result["away_pts"])
+			var user_margin := home_margin if result["home"] == loaded.state.user_team else -home_margin
+			best_margin = maxi(best_margin, user_margin)
+	assert_int(records.season_records()[FranchiseRecords.WIN_MARGIN]["value"]).is_equal(best_margin)
+
+	var old_save := loaded.state.to_dict()
+	old_save.erase("records")
+	var legacy := FranchiseState.from_dict(old_save, loaded.tuning)
+	assert_dict(legacy.records.game_records()).is_empty()
+	assert_dict(legacy.records.season_records()).is_empty()
+	assert_dict(legacy.records.career_records()).is_empty()
+
+
 # --- Quick sim ---
 
 func test_quick_sim_never_ties_when_ties_are_not_allowed_and_favours_the_stronger_team() -> void:
