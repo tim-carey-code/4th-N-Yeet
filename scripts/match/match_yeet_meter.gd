@@ -183,7 +183,7 @@ func _on_move_beat_tackle(carrier: Node3D, _tackler: Node3D, move: int) -> void:
 	var event := _event_for_move(move)
 	if event >= 0:
 		var moves: CarrierMoves = carrier.get("carrier_moves") as CarrierMoves if is_instance_valid(carrier) else null
-		var styled := moves != null and moves.is_in_style_move()
+		var styled := moves != null and moves.is_style_evade()
 		meter.add_event(team_of(carrier), event, styled)
 
 

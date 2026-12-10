@@ -325,3 +325,45 @@ func test_taunt_completes_once_and_can_cancel_into_a_styled_move() -> void:
 	assert_bool(_moves.consume_taunt_completed()).is_true()
 	assert_bool(_moves.consume_taunt_completed()).is_false()
 	assert_int(_moves.check_taunt(RUN.length())).is_equal(CarrierMoves.Check.COOLDOWN)
+
+
+# --- Juke looks and late juke credit (#391) ---
+
+func test_plain_juke_looks_follow_the_weights() -> void:
+	_tuning.juke_side_step_weight = 3.0
+	_tuning.juke_side_hop_weight = 1.0
+	assert_int(_moves.pick_juke_variant(0.0)).is_equal(CarrierMoves.JukeVariant.SIDE_STEP)
+	assert_int(_moves.pick_juke_variant(0.74)).is_equal(CarrierMoves.JukeVariant.SIDE_STEP)
+	assert_int(_moves.pick_juke_variant(0.76)).is_equal(CarrierMoves.JukeVariant.SIDE_HOP)
+	_tuning.juke_side_hop_weight = 0.0
+	assert_int(_moves.pick_juke_variant(1.0)).is_equal(CarrierMoves.JukeVariant.SIDE_STEP)
+
+
+func test_a_style_juke_is_always_the_head_fake_and_moves_like_a_plain_one() -> void:
+	var plain := _moves.start_juke(-1, RUN)
+	assert_int(_moves.juke_variant).is_not_equal(CarrierMoves.JukeVariant.HEAD_FAKE)
+	assert_int(_moves.juke_side).is_equal(-1)
+	_moves.reset()
+	assert_vector(_moves.start_juke(-1, RUN, true)).is_equal(plain)
+	assert_int(_moves.juke_variant).is_equal(CarrierMoves.JukeVariant.HEAD_FAKE)
+
+
+func test_a_whiff_late_in_the_freeze_is_still_the_jukes() -> void:
+	for style: bool in [false, true]:
+		_moves.reset()
+		_moves.start_juke(1, RUN, style)
+		_moves.step(RUN, _tuning.juke_duration_s)
+		assert_int(_moves.state).is_equal(CarrierMoves.State.NONE)
+		assert_bool(_moves.is_freezing()).is_true()
+		assert_int(_moves.evading_move()).is_equal(CarrierMoves.State.JUKE)
+		assert_bool(_moves.is_style_evade()).is_equal(style)
+		# The style move itself is over, so its fumble risk is too.
+		assert_bool(_moves.is_in_style_move()).is_false()
+		_moves.step(RUN, _tuning.juke_freeze_window_s)
+		assert_int(_moves.evading_move()).is_equal(CarrierMoves.State.NONE)
+
+
+func test_juke_look_weights_are_validated() -> void:
+	_tuning.juke_side_step_weight = 0.0
+	_tuning.juke_side_hop_weight = 0.0
+	assert_array(_tuning.validate()).is_not_empty()
