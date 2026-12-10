@@ -236,6 +236,9 @@ func step(delta: float, defender_positions: Array[Vector2] = []) -> PlayStatus:
 func has_stuck_mover(min_move_yd: float = 0.5) -> bool:
 	for a: PlayAssignment in play.assignments:
 		if a.kind in PlayAssignment.WAYPOINT_KINDS:
+			# A QB who handed off a run play has done his job after a short walk to the mesh point (#382).
+			if carry_role != &"" and qb != null and a.role == qb.role and not handoff_pending():
+				continue
 			if float(distance_moved_yd.get(a.role, 0.0)) < min_move_yd:
 				return true
 	return false
