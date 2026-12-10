@@ -42,11 +42,36 @@ extends Resource
 ## him; further away, his tackle attempts do nothing until he sheds.
 @export var engaged_tackle_reach_m: float = 0.0
 
+# Run plays (issue #382). On a run play a block can shove the defender back and
+# a shed defender is easier to pick up again, so runs get real lanes. Every
+# value is a GUESS until the designer signs it off.
+## Metres a winning blocker shoves the defender straight back.
+@export var run_pushback_m: float = 0.0
+## Seconds the shove plays out over (not a teleport).
+@export var run_pushback_s: float = 0.0
+## Chance of a shove when blocker and defender ratings are equal.
+@export var run_pushback_base_chance: float = 0.0
+## Extra chance per rating point the blocker is better (less when worse).
+@export var run_pushback_chance_per_point: float = 0.0
+## The shove chance never goes below or above these.
+@export var run_pushback_min_chance: float = 0.0
+@export var run_pushback_max_chance: float = 1.0
+## Seconds after a shed before the SAME blocker can block that defender again.
+@export var run_reblock_cooldown_s: float = 0.0
+## Seconds after a shed before ANY OTHER blocker can pick the defender up (run plays).
+@export var run_shed_cooldown_s: float = 0.0
+
 
 ## Seconds this blocker holds this defender, from their ratings.
 func hold_seconds(blocker_rating: float, defender_rating: float) -> float:
 	return clampf(base_hold_s + (blocker_rating - defender_rating) * hold_s_per_rating_point,
 			min_hold_s, max_hold_s)
+
+
+## Chance that a block shoves the defender back on a run play, from the ratings.
+func pushback_chance(blocker_rating: float, defender_rating: float) -> float:
+	return clampf(run_pushback_base_chance + (blocker_rating - defender_rating) * run_pushback_chance_per_point,
+			run_pushback_min_chance, run_pushback_max_chance)
 
 
 ## Problems with these values, one line each. Empty means valid.
@@ -70,4 +95,13 @@ func validate() -> PackedStringArray:
 	for c: float in [shed_cooldown_s, blocker_recover_s, engaged_tackle_reach_m]:
 		if c < 0.0:
 			errors.append("cooldowns and tackle reach cannot be negative")
+	for c: float in [run_pushback_m, run_pushback_s, run_reblock_cooldown_s, run_shed_cooldown_s,
+			run_pushback_chance_per_point]:
+		if c < 0.0:
+			errors.append("run pushback and cooldown values cannot be negative")
+	if run_pushback_min_chance < 0.0 or run_pushback_max_chance > 1.0 \
+			or run_pushback_max_chance < run_pushback_min_chance:
+		errors.append("run pushback chances must sit in 0..1 with max >= min")
+	if run_pushback_base_chance < 0.0 or run_pushback_base_chance > 1.0:
+		errors.append("run pushback base chance must be between 0 and 1")
 	return errors

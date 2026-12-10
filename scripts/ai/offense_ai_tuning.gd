@@ -74,8 +74,11 @@ extends Resource
 ## Where the QB and the back meet for a handoff (#230): 0 is the QB's spot at the
 ## snap, 1 the back's, 0.5 halfway between them.
 @export_range(0.0, 1.0) var handoff_mesh_share: float = 0.5
-## Seconds after the snap before the QB pitches a designed toss sweep (#384).
+## GUESS (game-designer to confirm): seconds after the snap before the QB pitches a designed toss sweep (#384).
 @export var toss_release_delay_s: float = 0.15
+## Run plays (#382): the back walks to the mesh point at this multiple of his
+## normal speed so the handoff lands before the rush arrives. 1 = no change.
+@export var handoff_carrier_speed_scale: float = 1.0
 
 @export_group("Carrier moves (issue #179)")
 ## Chance (0 to 1) an AI carrier uses a juke, spin or truck at each decision
@@ -160,4 +163,6 @@ func validate() -> PackedStringArray:
 		errors.append("handoff_mesh_share must be between 0 and 1")
 	if toss_release_delay_s < 0.0:
 		errors.append("toss_release_delay_s cannot be negative")
+	if handoff_carrier_speed_scale < 1.0 or handoff_carrier_speed_scale > 3.0:
+		errors.append("handoff_carrier_speed_scale must be between 1 and 3")
 	return errors

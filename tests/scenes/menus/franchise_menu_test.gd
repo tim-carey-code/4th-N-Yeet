@@ -295,6 +295,126 @@ func test_draft_portrait_follows_selection_and_stays_visible_next_to_the_board()
 	assert_bool(panel.visible).is_false()
 
 
+func test_draft_combine_follows_focus_without_revealing_hidden_potential() -> void:
+	await _open()
+	_start_run()
+	var draft := _menu.session.state.active_draft()
+	var burner := _sort_prospect(100, "Ace", 21, PlayerData.Archetype.SPEEDSTER, 99)
+	burner.ratings["acceleration"] = 99
+	var unbadged := _sort_prospect(101, "Bam", 22, PlayerData.Archetype.BRUISER, 70)
+	draft.pool = [unbadged, burner]
+	_menu.refresh()
+
+	var results := _menu.find_child("CombineResults", true, false) as Label
+	var badge := _menu.find_child("CombineBadge", true, false) as Label
+	(_menu.find_child("Preview100", true, false) as Button).grab_focus()
+	var seed_val := _menu.session.state.seed_value
+	var expected := DraftCombine.evaluate(burner, seed_val)
+	assert_str(results.text).is_equal("\n".join([
+		"40-yard dash · %.2f s" % expected["forty_s"],
+		"Vertical jump · %.1f in" % expected["vertical_in"],
+		"20-yard shuttle · %.2f s" % expected["shuttle_s"],
+		"Bench press · %d reps" % expected["bench_reps"],
+	]))
+	assert_str(badge.text).is_equal("Burner")
+	assert_bool(badge.is_visible_in_tree()).is_true()
+	var panel := _menu.find_child("DraftPreview", true, false) as PanelContainer
+	for dimensions in [Vector2i(1280, 800), Vector2i(1280, 720)]:
+		get_tree().root.size = dimensions
+		await get_tree().process_frame
+		await get_tree().process_frame
+		assert_bool(_menu.get_viewport_rect().encloses(panel.get_global_rect())).is_true()
+		for label: Label in [results, badge]:
+			var font_size := label.get_theme_font_size(&"font_size")
+			assert_int(font_size).is_greater_equal(9)
+			var font := label.get_theme_font(&"font")
+			for line in label.text.split("\n"):
+				assert_float(font.get_string_size(line, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x) \
+					.is_less_equal(label.size.x)
+	var visible_before := _texts()
+	var order_before := _draft_row_ids()
+	burner.potential = 60
+	_menu.refresh()
+	assert_str(_texts()).is_equal(visible_before)
+	assert_array(_draft_row_ids()).contains_exactly(order_before)
+	await get_tree().process_frame
+	await get_tree().process_frame
+
+	_gui_action(&"ui_down")
+	assert_str(String(get_viewport().gui_get_focus_owner().name)).is_equal("Preview101")
+	assert_str(results.text).contains("40-yard dash · %.2f s" % DraftCombine.evaluate(unbadged, seed_val)["forty_s"])
+	assert_str(badge.text).is_equal("")
+	assert_bool(badge.is_visible_in_tree()).is_false()
+	_gui_action(&"ui_up")
+	assert_str(badge.text).is_equal("Burner")
+	assert_bool(badge.is_visible_in_tree()).is_true()
+
+
+func _format_combine(combine: Dictionary) -> String:
+	return "\n".join([
+		"40-yard dash · %.2f s" % combine["forty_s"],
+		"Vertical jump · %.1f in" % combine["vertical_in"],
+		"20-yard shuttle · %.2f s" % combine["shuttle_s"],
+		"Bench press · %d reps" % combine["bench_reps"],
+	])
+
+
+func test_draft_combine_uses_saved_state_seed_and_survives_reload() -> void:
+	await _open()
+	_menu.new_run_seed = 4242
+	_start_run()
+	assert_int(_menu.session.state.seed_value).is_equal(4242)
+	var prospect: FranchiseProspects.Prospect = null
+	for candidate in _menu.session.state.active_draft().unpicked():
+		if _format_combine(DraftCombine.evaluate(candidate, 4242)) != _format_combine(DraftCombine.evaluate(candidate, 1)):
+			prospect = candidate
+			break
+	assert_object(prospect).override_failure_message("need a prospect whose seed 4242 combine differs from default seed 1").is_not_null()
+	var prospect_id := prospect.id
+	var expected_saved := _format_combine(DraftCombine.evaluate(prospect, 4242))
+	var default_seed_text := _format_combine(DraftCombine.evaluate(prospect, 1))
+	assert_str(expected_saved).is_not_equal(default_seed_text)
+
+	(_menu.find_child("Preview%d" % prospect_id, true, false) as Button).grab_focus()
+	var results := _menu.find_child("CombineResults", true, false) as Label
+	var badge := _menu.find_child("CombineBadge", true, false) as Label
+	var results_before := results.text
+	var badge_text_before := badge.text
+	var badge_visible_before := badge.is_visible_in_tree()
+	assert_str(results_before).is_equal(expected_saved)
+	assert_str(results_before).is_not_equal(default_seed_text)
+
+	# Full save/load round-trip through SaveService + FranchiseState deserialization + fresh menu rebuild.
+	assert_int(_menu.session.save()).is_equal(OK)
+	_menu.free()
+	FranchiseMenu.resume_slot = 0
+	await _open()
+	assert_int(_menu.view).is_equal(FranchiseMenu.View.HUB)
+	assert_int(_menu.session.state.seed_value).is_equal(4242)
+	_menu.show_tab(FranchiseMenu.Tab.DRAFT)
+	assert_int(_menu.tab).is_equal(FranchiseMenu.Tab.DRAFT)
+
+	(_menu.find_child("Preview%d" % prospect_id, true, false) as Button).grab_focus()
+	var reloaded_results := _menu.find_child("CombineResults", true, false) as Label
+	var reloaded_badge := _menu.find_child("CombineBadge", true, false) as Label
+	assert_str(reloaded_results.text).is_equal(results_before)
+	assert_str(reloaded_badge.text).is_equal(badge_text_before)
+	assert_bool(reloaded_badge.is_visible_in_tree()).is_equal(badge_visible_before)
+
+	# Mutating hidden potential on the reloaded prospect never alters displayed combine output.
+	var reloaded_prospect: FranchiseProspects.Prospect = null
+	for candidate in _menu.session.state.active_draft().unpicked():
+		if candidate.id == prospect_id:
+			reloaded_prospect = candidate
+			break
+	assert_object(reloaded_prospect).is_not_null()
+	reloaded_prospect.potential = 99 if reloaded_prospect.potential != 99 else 60
+	_menu.refresh()
+	assert_str(reloaded_results.text).is_equal(results_before)
+	assert_str(reloaded_badge.text).is_equal(badge_text_before)
+	assert_bool(reloaded_badge.is_visible_in_tree()).is_equal(badge_visible_before)
+
+
 func test_portrait_draws_helmet_and_every_hair_style_at_extreme_builds() -> void:
 	var portrait := auto_free(PlayerPortrait.new()) as PlayerPortrait
 	portrait.size = PlayerPortrait.CANVAS
@@ -570,13 +690,103 @@ func test_depth_chart_fits_at_both_sizes_and_swaps_with_directional_focus() -> v
 	var formation := _menu.session.depth_formation(Formation.Side.DEFENSE)
 	var before := roster.depth_order(formation)
 	_gui_action(&"ui_accept")
-	assert_str(_texts()).contains("Selected:")
+	assert_str(_texts()).contains("> ")
 	_gui_action(&"ui_down")
 	_gui_action(&"ui_accept")
 	var after := _menu.session.depth_roster().depth_order(formation)
 	assert_int(after[0]).is_equal(before[1])
 	assert_int(after[1]).is_equal(before[0])
 	assert_str(String(get_viewport().gui_get_focus_owner().name)).is_equal("DepthSlot1")
+
+
+func test_roster_tab_shows_a_full_width_stat_table_in_the_issues_columns() -> void:
+	await _open()
+	_start_run()
+	_menu.show_tab(FranchiseMenu.Tab.ROSTER)
+	var head := _menu.find_child("StatHeader", true, false)
+	assert_object(head).is_not_null()
+	var headers: Array[String] = []
+	for cell in head.find_child("Cells", true, false).get_children():
+		headers.append((cell as Label).text)
+	assert_array(headers).is_equal(["NAME", "POS", "AGE", "TYPE", "SPD", "AGI", "ACC", "STR", "STM", "JMP",
+			"CTH", "THP", "THA", "CAR", "ELU", "BRK", "WG", "BLK", "TKL"])
+	var s := _menu.session.state
+	var first := _menu.find_child("Select0", true, false) as Button
+	var cells := first.get_node("Cells")
+	assert_int(cells.get_child_count()).is_equal(19)
+	assert_str((cells.get_node("name") as Label).text).is_equal("#%d %s" % [s.roster[0].jersey, s.roster[0].display_name().strip_edges()])
+	assert_str((cells.get_node("spd") as Label).text).is_equal(str(s.roster[0].get_rating(&"speed")))
+	assert_str((cells.get_node("tkl") as Label).text).is_equal(str(s.roster[0].get_rating(&"tackling")))
+	# One row per player, each still a focusable select button, plus Cut.
+	for i in s.roster.size():
+		assert_object(_menu.find_child("Select%d" % i, true, false)).is_not_null()
+		assert_object(_menu.find_child("Cut%d" % i, true, false)).is_not_null()
+
+
+func test_roster_stat_table_shows_an_archetype_icon_with_its_name() -> void:
+	await _open()
+	_start_run()
+	_menu.show_tab(FranchiseMenu.Tab.ROSTER)
+	var s := _menu.session.state
+	var icon := _menu.find_child("Select0", true, false).get_node("Cells/type") as ArchetypeIcon
+	assert_int(icon.archetype).is_equal(s.roster[0].archetype)
+	assert_str(icon.tooltip_text).is_equal(String(TranslationServer.translate(StringName("FR_ARCH_%d" % s.roster[0].archetype))))
+	# The row keeps the old summary as its tooltip, and a benched or final-season
+	# player is still flagged in the detail line for a pad user.
+	assert_str((_menu.find_child("Select0", true, false) as Button).tooltip_text).contains("Avg")
+
+
+func test_roster_and_depth_tables_fit_the_screen_with_no_clipped_numbers() -> void:
+	await _open()
+	_start_run()
+	_finish_draft()
+	for size in [Vector2i(1280, 800), Vector2i(1280, 720)]:
+		get_tree().root.size = size
+		await get_tree().process_frame
+		for tab in [FranchiseMenu.Tab.ROSTER, FranchiseMenu.Tab.DEPTH]:
+			_menu.show_tab(tab)
+			await get_tree().process_frame
+			await get_tree().process_frame
+			var viewport_rect := _menu.get_viewport_rect()
+			var row := _menu.find_child("Select0" if tab == FranchiseMenu.Tab.ROSTER else "DepthSlot0", true, false) as Button
+			assert_bool(viewport_rect.encloses(row.get_global_rect())).is_true()
+			var head := _menu.find_child("StatHeader", true, false)
+			for holder: Node in [head, row]:
+				for cell in holder.find_child("Cells", true, false).get_children():
+					if not cell is Label:
+						continue
+					var label := cell as Label
+					var font_size := label.get_theme_font_size(&"font_size")
+					assert_int(font_size).is_greater_equal(9)
+					if cell.name == &"name":
+						continue
+					var wide := label.get_theme_font(&"font").get_string_size(label.text,
+							HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
+					assert_float(wide).override_failure_message("%s %s clipped at %s" % [cell.name, label.text, size]) \
+							.is_less_equal(label.size.x + 1.0)
+			# Header cells line up with the row's cells.
+			var head_cells := head.find_child("Cells", true, false)
+			var row_cells := row.get_node("Cells")
+			for i in row_cells.get_child_count():
+				var h := head_cells.get_child(i) as Control
+				var r := row_cells.get_child(i) as Control
+				assert_float(absf(h.global_position.x - r.global_position.x)).is_less(2.0)
+
+
+func test_depth_table_adds_role_and_overall_and_marks_the_pick() -> void:
+	await _open()
+	_start_run()
+	_finish_draft()
+	_menu.show_tab(FranchiseMenu.Tab.ROSTER)
+	_press("OpenDepthChart")
+	var head_cells := _menu.find_child("StatHeader", true, false).find_child("Cells", true, false)
+	assert_str((head_cells.get_child(0) as Label).text).is_equal("ROLE")
+	assert_str((head_cells.get_child(head_cells.get_child_count() - 1) as Label).text).is_equal("OVR")
+	var row := _menu.get_content().get_node("DepthSlot0") as Button
+	assert_int(int((row.get_node("Cells/ovr") as Label).text)).is_greater(0)
+	assert_str((row.get_node("Cells/role") as Label).text).not_contains("> ")
+	_press("DepthSlot0")
+	assert_str((_menu.get_content().get_node("DepthSlot0/Cells/role") as Label).text).starts_with("> ")
 
 
 func _gui_action(action: StringName) -> void:

@@ -43,7 +43,8 @@ func test_data_file_is_valid() -> void:
 func test_data_file_matches_gdd_values() -> void:
 	var tuning := load(TUNING_PATH) as WallMoveTuning
 	assert_float(tuning.max_approach_angle_deg).is_equal_approx(45.0, 0.001)
-	assert_float(tuning.wall_jump_extra_height_m).is_equal_approx(1.2, 0.001)
+	assert_float(tuning.wall_jump_extra_height_m).is_equal_approx(0.45, 0.001)
+	assert_float(tuning.wall_jump_speed_scale).is_equal_approx(0.5, 0.001)
 
 
 func test_empty_tuning_is_invalid() -> void:
@@ -152,7 +153,7 @@ func test_wall_jump_kicks_off_at_the_angle() -> void:
 	_wall.start_wall_run(_run_at(20.0, _top_speed), NORMAL)
 	var v := _wall.wall_jump()
 	var flat := Vector3(v.x, 0, v.z)
-	assert_float(flat.length()).is_equal_approx(_top_speed, 0.001)
+	assert_float(flat.length()).is_equal_approx(_top_speed * _tuning.wall_jump_speed_scale, 0.001)
 	# Away from the wall, keeping the run's direction along it.
 	assert_float(-WallMoves.approach_angle_deg(flat, NORMAL)).is_equal_approx(_tuning.wall_jump_angle_deg, 0.01)
 	assert_float(flat.z).is_greater(0.0)

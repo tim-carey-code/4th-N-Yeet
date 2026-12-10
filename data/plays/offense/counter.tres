@@ -1,0 +1,54 @@
+[gd_resource type="Resource" script_class="Play" format=3]
+
+[ext_resource type="Script" uid="uid://bf3stax0fud10" path="res://scripts/match/play_assignment.gd" id="1_pa"]
+[ext_resource type="Resource" path="res://data/formations/offense_pistol.tres" id="2_fm"]
+[ext_resource type="Script" uid="uid://b41v7eurf0kju" path="res://scripts/match/play.gd" id="3_pl"]
+
+[sub_resource type="Resource" id="Resource_cn1"]
+script = ExtResource("1_pa")
+role = &"C"
+kind = 1
+waypoints_yd = PackedVector2Array()
+
+[sub_resource type="Resource" id="Resource_cn2"]
+script = ExtResource("1_pa")
+role = &"G"
+kind = 1
+waypoints_yd = PackedVector2Array()
+
+[sub_resource type="Resource" id="Resource_cn3"]
+script = ExtResource("1_pa")
+role = &"SL"
+kind = 1
+waypoints_yd = PackedVector2Array()
+
+[sub_resource type="Resource" id="Resource_cn4"]
+script = ExtResource("1_pa")
+role = &"WR1"
+kind = 1
+waypoints_yd = PackedVector2Array()
+
+[sub_resource type="Resource" id="Resource_cn5"]
+script = ExtResource("1_pa")
+role = &"WR2"
+kind = 1
+waypoints_yd = PackedVector2Array()
+
+[sub_resource type="Resource" id="Resource_cn6"]
+script = ExtResource("1_pa")
+role = &"QB"
+kind = 3
+waypoints_yd = PackedVector2Array(0, -0.5)
+
+[sub_resource type="Resource" id="Resource_cn7"]
+script = ExtResource("1_pa")
+role = &"HB"
+kind = 2
+waypoints_yd = PackedVector2Array(-1.5, 0.5, 2, 2.5, 4, 9)
+
+[resource]
+script = ExtResource("3_pl")
+display_name = "Counter"
+category = 0
+formation = ExtResource("2_fm")
+assignments = Array[ExtResource("1_pa")]([SubResource("Resource_cn1"), SubResource("Resource_cn2"), SubResource("Resource_cn3"), SubResource("Resource_cn4"), SubResource("Resource_cn5"), SubResource("Resource_cn6"), SubResource("Resource_cn7")])

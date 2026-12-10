@@ -194,3 +194,69 @@ func test_windup_validation() -> void:
 	assert_array(Array(t.validate())).is_not_empty()
 	t.throw_windup_s = 2.0
 	assert_array(Array(t.validate())).is_not_empty()
+
+
+# --- throw_aimed: where the pass goes and the Style modifier (#388) ---
+
+func _human_qb_body() -> Node3D:
+	var script := GDScript.new()
+	script.source_code = "extends Node3D\nvar human_controlled := true\nfunc read_move_input() -> Vector3:\n\treturn Vector3.ZERO\n"
+	script.reload()
+	var body := Node3D.new()
+	body.set_script(script)
+	add_child(body)
+	return body
+
+
+func test_a_throw_aims_the_motion_at_the_receiver_after_it_starts() -> void:
+	var aimed: Array = []
+	_ball.throw_aimed.connect(func(t: Node3D, aim: Vector3, style: bool) -> void: aimed.append([t, aim, style]))
+	assert_bool(_ball.throw_to_slot(0, true)).is_true()
+	assert_array(_kinds()).contains_exactly(["started"])
+	assert_int(aimed.size()).is_equal(1)
+	assert_object(aimed[0][0]).is_same(_qb)
+	var aim: Vector3 = aimed[0][1]
+	assert_float(aim.length()).is_equal_approx(1.0, 0.0001)
+	assert_float(aim.y).is_equal(0.0)
+	# The receiver is at (4, 15) from the QB at (0, -5): mostly downfield, a little across.
+	assert_float(aim.z).is_greater(0.9)
+	assert_float(aim.x).is_greater(0.0)
+	assert_bool(aimed[0][2]).is_false()
+
+
+func test_a_cpu_throw_never_counts_as_a_style_throw() -> void:
+	var styles: Array[bool] = []
+	_ball.throw_aimed.connect(func(_t: Node3D, _a: Vector3, style: bool) -> void: styles.append(style))
+	var action := InputService.action_name(0, &"style")
+	assert_bool(InputMap.has_action(action)).is_true()
+	Input.action_press(action)
+	assert_bool(_ball.throw_to_slot(0, true)).is_true()
+	Input.action_release(action)
+	assert_array(styles).contains_exactly([false])
+
+
+func test_a_human_holding_style_throws_a_style_throw_and_a_plain_press_does_not() -> void:
+	var body := _human_qb_body()
+	body.global_position = Vector3(0, 0, -5)
+	_ball.give_to(body)
+	var styles: Array[bool] = []
+	_ball.throw_aimed.connect(func(_t: Node3D, _a: Vector3, style: bool) -> void: styles.append(style))
+	assert_bool(_ball.throw_to_slot(0, true)).is_true()
+	_ball.cancel_windup()
+	var action := InputService.action_name(0, &"style")
+	Input.action_press(action)
+	assert_bool(_ball.throw_to_slot(0, true)).is_true()
+	Input.action_release(action)
+	body.get_parent().remove_child(body)
+	body.free()
+	assert_array(styles).contains_exactly([false, true])
+
+
+func test_a_throw_away_is_aimed_at_the_sideline() -> void:
+	var aimed: Array = []
+	_ball.throw_aimed.connect(func(_t: Node3D, aim: Vector3, _s: bool) -> void: aimed.append(aim))
+	_qb.global_position = Vector3(8.0, 0, -5)
+	assert_bool(_ball.throw_away()).is_true()
+	assert_int(aimed.size()).is_equal(1)
+	assert_float((aimed[0] as Vector3).x).is_greater(0.9)
+
