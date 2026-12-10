@@ -1,0 +1,168 @@
+[gd_resource type="Resource" script_class="CarrierMotionTuning" load_steps=13 format=3]
+
+[ext_resource type="Script" path="res://scripts/player/carrier_motion_tuning.gd" id="1_motion"]
+[ext_resource type="Script" path="res://scripts/player/carrier_pose.gd" id="2_pose"]
+
+[sub_resource type="Resource" id="Pose_juke_step"]
+script = ExtResource("2_pose")
+body_deg = Vector3(6, 0, -20)
+shift_m = Vector3(0, -0.06, 0)
+chest_deg = Vector3(10, 6, -6)
+head_deg = Vector3(0, 8, 14)
+free_arm = Vector3(0.879, -0.465, 0.103)
+free_forearm = Vector3(0.501, 0.15, 0.852)
+right_thigh = Vector3(-0.358, -0.921, 0.153)
+right_shin = Vector3(-0.3, -0.949, -0.1)
+left_thigh = Vector3(0.451, -0.551, 0.702)
+left_shin = Vector3(0.151, -0.903, -0.402)
+ball_arm = Vector3(0.204, -0.967, -0.153)
+ball_forearm = Vector3(-0.447, 0.298, 0.844)
+
+[sub_resource type="Resource" id="Pose_juke_hop"]
+script = ExtResource("2_pose")
+body_deg = Vector3(-4, 0, -8)
+chest_deg = Vector3(16, 0, 0)
+head_deg = Vector3(-8, 0, 6)
+free_arm = Vector3(0.982, 0.155, 0.103)
+free_forearm = Vector3(0.505, 0.808, 0.303)
+left_thigh = Vector3(0.515, -0.464, 0.721)
+left_shin = Vector3(0.101, -0.858, -0.504)
+right_thigh = Vector3(-0.515, -0.464, 0.721)
+right_shin = Vector3(-0.101, -0.858, -0.504)
+ball_arm = Vector3(0.204, -0.967, -0.153)
+ball_forearm = Vector3(-0.447, 0.298, 0.844)
+
+[sub_resource type="Resource" id="Pose_head_fake"]
+script = ExtResource("2_pose")
+body_deg = Vector3(4, 0, 12)
+shift_m = Vector3(-0.4, -0.12, 0)
+chest_deg = Vector3(14, -24, 20)
+head_deg = Vector3(6, -34, 10)
+free_arm = Vector3(0.508, -0.609, 0.609)
+free_forearm = Vector3(-0.404, 0.101, 0.909)
+left_thigh = Vector3(0.505, -0.808, 0.303)
+left_shin = Vector3(0.3, -0.949, -0.1)
+right_thigh = Vector3(-0.355, -0.71, 0.608)
+right_shin = Vector3(-0.203, -0.913, -0.355)
+ball_arm = Vector3(0.204, -0.967, -0.153)
+ball_forearm = Vector3(-0.447, 0.298, 0.844)
+
+[sub_resource type="Resource" id="Pose_head_fake_cut"]
+script = ExtResource("2_pose")
+body_deg = Vector3(8, 0, -26)
+shift_m = Vector3(0, -0.1, 0)
+chest_deg = Vector3(12, 16, -10)
+head_deg = Vector3(0, 18, 16)
+free_arm = Vector3(0.928, -0.309, -0.206)
+free_forearm = Vector3(0.742, 0.212, 0.636)
+right_thigh = Vector3(-0.412, -0.906, 0.103)
+right_shin = Vector3(-0.352, -0.924, -0.151)
+left_thigh = Vector3(0.496, -0.447, 0.744)
+left_shin = Vector3(0.203, -0.913, -0.355)
+ball_arm = Vector3(0.204, -0.967, -0.153)
+ball_forearm = Vector3(-0.447, 0.298, 0.844)
+
+[sub_resource type="Resource" id="Pose_spin_tuck"]
+script = ExtResource("2_pose")
+body_deg = Vector3(8, 0, -6)
+shift_m = Vector3(0, -0.1, 0)
+chest_deg = Vector3(24, 0, 0)
+head_deg = Vector3(-10, 35, 0)
+free_arm = Vector3(0.155, -0.724, 0.672)
+free_forearm = Vector3(-0.952, 0.05, 0.301)
+left_thigh = Vector3(0.155, -0.724, 0.672)
+left_shin = Vector3(0, -0.756, -0.655)
+right_thigh = Vector3(-0.081, -0.976, 0.201)
+right_shin = Vector3(-0.04, -0.979, -0.202)
+ball_arm = Vector3(0.204, -0.967, -0.153)
+ball_forearm = Vector3(-0.447, 0.298, 0.844)
+
+[sub_resource type="Resource" id="Pose_hurdle"]
+script = ExtResource("2_pose")
+body_deg = Vector3(4, 0, 0)
+chest_deg = Vector3(12, 0, 0)
+head_deg = Vector3(-8, 0, 0)
+free_arm = Vector3(0.964, 0, -0.268)
+free_forearm = Vector3(0.732, 0.575, 0.366)
+left_thigh = Vector3(0.1, 0.35, 0.931)
+left_shin = Vector3(0, -0.932, 0.362)
+right_thigh = Vector3(-0.12, -0.702, -0.702)
+right_shin = Vector3(-0.05, -0.202, -0.978)
+ball_arm = Vector3(0.204, -0.967, -0.153)
+ball_forearm = Vector3(-0.447, 0.298, 0.844)
+
+[sub_resource type="Resource" id="Pose_style_hurdle"]
+script = ExtResource("2_pose")
+body_deg = Vector3(-10, 0, 0)
+chest_deg = Vector3(22, 0, 0)
+head_deg = Vector3(0, 38, 0)
+free_arm = Vector3(0.913, 0.355, 0.203)
+free_forearm = Vector3(0.597, 0.796, 0.1)
+left_thigh = Vector3(0.446, 0.198, 0.873)
+left_shin = Vector3(0.255, -0.917, 0.306)
+right_thigh = Vector3(-0.446, 0.198, 0.873)
+right_shin = Vector3(-0.255, -0.917, 0.306)
+ball_arm = Vector3(0.204, -0.967, -0.153)
+ball_forearm = Vector3(-0.447, 0.298, 0.844)
+
+[sub_resource type="Resource" id="Pose_stiff_arm"]
+script = ExtResource("2_pose")
+body_deg = Vector3(6, 0, -6)
+chest_deg = Vector3(8, -22, 0)
+head_deg = Vector3(0, 26, 0)
+free_arm = Vector3(0.552, 0.05, 0.833)
+free_forearm = Vector3(0.55, 0.1, 0.829)
+ball_arm = Vector3(0.204, -0.967, -0.153)
+ball_forearm = Vector3(-0.447, 0.298, 0.844)
+
+[sub_resource type="Resource" id="Pose_grab"]
+script = ExtResource("2_pose")
+body_deg = Vector3(4, 0, 8)
+shift_m = Vector3(0, -0.06, 0)
+chest_deg = Vector3(8, -38, 6)
+head_deg = Vector3(0, 40, 0)
+free_arm = Vector3(0.608, -0.355, 0.71)
+free_forearm = Vector3(-0.356, 0.356, 0.864)
+ball_arm = Vector3(0.204, -0.967, -0.153)
+ball_forearm = Vector3(-0.447, 0.298, 0.844)
+
+[sub_resource type="Resource" id="Pose_toss"]
+script = ExtResource("2_pose")
+body_deg = Vector3(6, 0, -10)
+chest_deg = Vector3(4, 42, -8)
+head_deg = Vector3(0, 10, 0)
+free_arm = Vector3(0.958, 0.202, -0.202)
+free_forearm = Vector3(0.909, 0.404, 0.101)
+ball_arm = Vector3(0.204, -0.967, -0.153)
+ball_forearm = Vector3(-0.447, 0.298, 0.844)
+
+[resource]
+script = ExtResource("1_motion")
+blend_in_s = 0.07
+blend_out_s = 0.14
+juke_step = SubResource("Pose_juke_step")
+juke_step_s = 0.28
+juke_hop = SubResource("Pose_juke_hop")
+juke_hop_s = 0.32
+juke_hop_lift_m = 0.28
+head_fake = SubResource("Pose_head_fake")
+head_fake_cut = SubResource("Pose_head_fake_cut")
+head_fake_s = 0.42
+head_fake_share = 0.4
+spin_tuck = SubResource("Pose_spin_tuck")
+hurdle = SubResource("Pose_hurdle")
+hurdle_lift_m = 0.15
+style_hurdle = SubResource("Pose_style_hurdle")
+style_hurdle_lift_m = 0.25
+style_hurdle_back_share = 0.4
+style_hurdle_return_share = 0.65
+stiff_arm = SubResource("Pose_stiff_arm")
+stiff_arm_s = 0.4
+stiff_arm_contact_s = 0.2
+reach_min_forward = 0.35
+reach_up = 0.08
+grab = SubResource("Pose_grab")
+toss = SubResource("Pose_toss")
+style_stiff_arm_s = 0.5
+grab_share = 0.3
+toss_share = 0.55

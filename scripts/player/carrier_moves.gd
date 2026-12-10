@@ -17,7 +17,8 @@
 #   the whistle).
 # - Stiff arm: a short window where a tackler beside the carrier (within the
 #   arm's reach and far enough to the side) loses a tackle attempt, mostly
-#   wraps (GDD 05: "beats wraps from the side").
+#   wraps (GDD 05: "beats wraps from the side"). The style version also tosses the
+#   beaten tackler aside (#391, Tackle._toss()).
 # - Hurdle: the carrier's standing jump. While in the air, a close defender's
 #   dive tackle (and often a low wrap) whiffs; a standing big hit still lands.
 # - Truck: turbo + stiff arm. Within reach, in any direction, the carrier runs
@@ -27,6 +28,10 @@ class_name CarrierMoves
 extends RefCounted
 
 enum State { NONE, JUKE, SPIN, DIVE, STIFF_ARM, HURDLE, TRUCK, TAUNT }
+
+## How a juke looks (#391). All three move and evade alike; a style juke is always
+## the head fake, a plain one rolls between the other two.
+enum JukeVariant { SIDE_STEP, SIDE_HOP, HEAD_FAKE }
 
 ## Why a move did not start.
 enum Check { OK, BUSY, COOLDOWN, TOO_SLOW }
@@ -41,10 +46,17 @@ var is_style_move := false
 ## PlayerMovement.
 var last_extra := Vector3.ZERO
 
+## The last juke's side (-1 left, +1 right) and look (#391), for the animation.
+var juke_side := 1
+var juke_variant := JukeVariant.SIDE_STEP
+## Rolls the juke's look only. Its own RNG, so seeded tackle contests do not shift.
+var variant_rng := RandomNumberGenerator.new()
+
 var _move_time := 0.0
 var _juke_cooldown := 0.0
 var _spin_cooldown := 0.0
 var _freeze_left := 0.0
+var _freeze_is_style := false
 var _side := Vector3.ZERO
 var _dive_velocity := Vector3.ZERO
 var _dive_landed := false
@@ -140,7 +152,16 @@ func start_juke(side: int, run_velocity: Vector3, style := false) -> Vector3:
 	_move_time = 0.0
 	_juke_cooldown = tuning.juke_cooldown_s
 	_freeze_left = tuning.juke_freeze_window_s
+	_freeze_is_style = style
+	juke_side = signi(side)
+	juke_variant = JukeVariant.HEAD_FAKE if style else pick_juke_variant(variant_rng.randf())
 	return run_velocity * (1.0 - tuning.juke_speed_cost)
+
+
+## The plain juke look for a roll of 0 to 1, by the tuning weights (#391).
+func pick_juke_variant(roll: float) -> JukeVariant:
+	var total := tuning.juke_side_step_weight + tuning.juke_side_hop_weight
+	return JukeVariant.SIDE_STEP if roll * total < tuning.juke_side_step_weight else JukeVariant.SIDE_HOP
 
 
 ## Starts a spin. Returns the run velocity after the speed cost. Call after
@@ -288,16 +309,32 @@ func taunt_cooldown_left() -> float:
 	return _taunt_cooldown
 
 
-## 0 to 2 pi through a spin, for turning the body; 0 when not spinning.
+## 0 to 2 pi through a spin, for turning the body; 0 when not spinning. Eased, so
+## the turn whips around in the middle (#391).
 func spin_angle() -> float:
 	if state != State.SPIN:
 		return 0.0
-	return TAU * clampf(_move_time / tuning.spin_duration_s, 0.0, 1.0)
+	return TAU * smoothstep(0.0, 1.0, _move_time / tuning.spin_duration_s)
 
 
 ## True while a juke has the defenders frozen (its tackle window is open).
 func is_freezing() -> bool:
 	return _freeze_left > 0.0
+
+
+## The move a whiff right now is credited to. A juke's freeze window outlasts its
+## side-step, so a late whiff is still the juke's (#391).
+func evading_move() -> State:
+	return State.JUKE if _is_late_juke() else state
+
+
+## True if a whiff right now is credited to a style move (#391).
+func is_style_evade() -> bool:
+	return _freeze_is_style if _is_late_juke() else is_in_style_move()
+
+
+func _is_late_juke() -> bool:
+	return is_freezing() and (state == State.NONE or state == State.TAUNT)
 
 
 ## Cooldown left, in seconds, for HUD hints.
@@ -386,6 +423,7 @@ func reset() -> void:
 	_juke_cooldown = 0.0
 	_spin_cooldown = 0.0
 	_freeze_left = 0.0
+	_freeze_is_style = false
 	_dive_landed = false
 	_arm_cooldown = 0.0
 	_taunt_cooldown = 0.0

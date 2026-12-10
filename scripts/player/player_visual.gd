@@ -27,6 +27,9 @@
 # Action poses (#288): dive layout (horizontal lunge near the turf while
 # CarrierMoves.State.DIVE is active), tackle / big-hit / dive-tackle lunges,
 # strip-ball swipe, and brief carrier hit-react recoil on Tackle signals.
+#
+# Juke, spin, hurdle and stiff arm (#391) are CarrierMotion's: it poses the bones
+# over the clips and hands this node the whole-body part.
 class_name PlayerVisual
 extends Node3D
 
@@ -95,6 +98,8 @@ var _was_diving := false
 var _spring_wall_normal := Vector3.ZERO
 ## Action pose last computed, composed in _write_transform().
 var _action_pose := Transform3D.IDENTITY
+## Poses the ball carrier moves (#391); null without a controller.
+var carrier_motion: CarrierMotion
 
 
 func _ready() -> void:
@@ -106,6 +111,7 @@ func _ready() -> void:
 	_rest = transform
 	if controller != null:
 		controller.wall_jumped.connect(_on_wall_jumped)
+		carrier_motion = CarrierMotion.new(controller)
 	animation_player = find_child("AnimationPlayer", true, false) as AnimationPlayer
 	if animation_player == null:
 		push_error("PlayerVisual: model has no AnimationPlayer")
@@ -116,6 +122,9 @@ func _ready() -> void:
 	animation_tree.anim_player = animation_tree.get_path_to(animation_player)
 	animation_tree.tree_root = _build_tree()
 	animation_tree.active = true
+	if carrier_motion != null:
+		var skeleton := find_child("Skeleton3D", true, false) as Skeleton3D
+		animation_tree.mixer_applied.connect(func() -> void: carrier_motion.pose_bones(skeleton))
 	apply(0.0, false, false)
 
 
@@ -129,6 +138,7 @@ func _exit_tree() -> void:
 		_watched_tackle.tackle_attempted.disconnect(_on_tackle_attempted)
 		_watched_tackle.strip_attempted.disconnect(_on_strip_attempted)
 		_watched_tackle.tackle_resolved.disconnect(_on_tackle_resolved)
+		_watched_tackle.tackler_tossed.disconnect(_on_tackler_tossed)
 	_watched_tackle = null
 
 
@@ -142,6 +152,7 @@ func _physics_process(delta: float) -> void:
 	_apply_wall_pose()
 	var down := controller.carrier_moves.state == CarrierMoves.State.DIVE
 	_step_action(delta, down)
+	carrier_motion.step(delta)
 	var airborne := controller.is_airborne() or controller.is_wall_catching()
 	_refresh_style()
 	apply(controller.get_speed(), airborne, down)
@@ -176,11 +187,13 @@ func _watch_tackle() -> void:
 		_watched_tackle.tackle_attempted.disconnect(_on_tackle_attempted)
 		_watched_tackle.strip_attempted.disconnect(_on_strip_attempted)
 		_watched_tackle.tackle_resolved.disconnect(_on_tackle_resolved)
+		_watched_tackle.tackler_tossed.disconnect(_on_tackler_tossed)
 	_watched_tackle = tackle if is_instance_valid(tackle) else null
 	if _watched_tackle != null:
 		_watched_tackle.tackle_attempted.connect(_on_tackle_attempted)
 		_watched_tackle.strip_attempted.connect(_on_strip_attempted)
 		_watched_tackle.tackle_resolved.connect(_on_tackle_resolved)
+		_watched_tackle.tackler_tossed.connect(_on_tackler_tossed)
 
 
 func _on_tackle_attempted(_carrier: Node3D, tackler: Node3D, attempt: int) -> void:
@@ -207,6 +220,12 @@ func _on_tackle_resolved(carrier: Node3D, _tackler: Node3D, outcome: int) -> voi
 		play_action(Action.BIG_HIT_REACT)
 	elif outcome in [Tackle.Outcome.STUMBLE, Tackle.Outcome.WRAP, Tackle.Outcome.FUMBLE]:
 		play_action(Action.HIT_REACT)
+
+
+## A style stiff arm threw this defender aside (#391).
+func _on_tackler_tossed(_carrier: Node3D, tackler: Node3D) -> void:
+	if _is_me(tackler):
+		play_action(Action.BIG_HIT_REACT)
 
 
 ## Triggers a one-shot action motion (#288). Public so tests can drive it.
@@ -587,7 +606,9 @@ func _write_transform() -> void:
 	var rotation_basis := Basis.from_euler(Vector3(lean_rad, sway_rad, bank_rad))
 	var pivot := Vector3(0.0, tuning.pivot_height_m, 0.0)
 	var motion := Transform3D(rotation_basis, pivot - rotation_basis * pivot + Vector3(0.0, bob_m, 0.0))
-	transform = _wall_pose * _throw_pose * _action_pose * motion * _rest
+	var carrier_pose := carrier_motion.body_transform(tuning.pivot_height_m) if carrier_motion != null \
+			else Transform3D.IDENTITY
+	transform = _wall_pose * _throw_pose * _action_pose * carrier_pose * motion * _rest
 
 
 func _build_tree() -> AnimationNodeBlendTree:
