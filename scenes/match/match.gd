@@ -697,6 +697,7 @@ func _build() -> void:
 	yeet_meter.human_slot = human_slot
 	add_child(yeet_meter)
 	yeet_meter.bind_ball(ball)
+	blocking.yeet = yeet_meter.meter
 	yeet_meter.bind_tackle(tackle)
 	yeet_meter.bind_sacks(sack_detector)
 	sack_detector.sacked.connect(_on_momentum_sacked)

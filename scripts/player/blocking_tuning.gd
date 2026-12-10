@@ -62,6 +62,22 @@ extends Resource
 @export var run_shed_cooldown_s: float = 0.0
 
 
+# Pass-rush sheds (issue #393). When a defender beats a block he does it with a
+# Swim, a Rip or a Power move; Power puts the blocker on the ground for a while.
+# Every value is a GUESS until the designer signs it off.
+## Chance a shed is a Power move (and knocks the blocker down).
+@export var shed_power_chance: float = 0.0
+## Added to that chance while the defender's team has its Yeet Meter active.
+@export var shed_power_yeet_bonus: float = 0.0
+## Relative odds of a Swim and of a Rip when the shed is not Power.
+@export var shed_swim_weight: float = 1.0
+@export var shed_rip_weight: float = 1.0
+## Seconds a Power move keeps the blocker on the ground.
+@export var power_down_s: float = 0.0
+## Top speed share a knocked-down blocker keeps (0 = he cannot move).
+@export var downed_speed_scale: float = 0.0
+
+
 ## Seconds this blocker holds this defender, from their ratings.
 func hold_seconds(blocker_rating: float, defender_rating: float) -> float:
 	return clampf(base_hold_s + (blocker_rating - defender_rating) * hold_s_per_rating_point,
@@ -104,4 +120,12 @@ func validate() -> PackedStringArray:
 		errors.append("run pushback chances must sit in 0..1 with max >= min")
 	if run_pushback_base_chance < 0.0 or run_pushback_base_chance > 1.0:
 		errors.append("run pushback base chance must be between 0 and 1")
+	if shed_power_chance < 0.0 or shed_power_chance > 1.0 or shed_power_yeet_bonus < 0.0:
+		errors.append("shed power chance must be between 0 and 1 and its Yeet bonus cannot be negative")
+	if shed_swim_weight < 0.0 or shed_rip_weight < 0.0 or shed_swim_weight + shed_rip_weight <= 0.0:
+		errors.append("shed swim and rip weights cannot be negative and need one above 0")
+	if power_down_s < 0.0:
+		errors.append("power down time cannot be negative")
+	if downed_speed_scale < 0.0 or downed_speed_scale > 1.0:
+		errors.append("downed speed scale must be between 0 and 1")
 	return errors

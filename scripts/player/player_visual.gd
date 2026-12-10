@@ -118,6 +118,20 @@ var _action_pose := Transform3D.IDENTITY
 ## Poses the ball carrier moves (#391); null without a controller or clips.
 var carrier_motion: CarrierMotion
 
+## Line play (#393): lockup, shed and knockdown poses, composed in _write_transform().
+var _line_pose := Transform3D.IDENTITY
+## Eased 0 to 1 while a block holds this body, and which side of it he is on.
+var _lockup_blend := 0.0
+var _lockup_is_blocker := false
+## The shed move this defender is playing (Blocking.ShedMove) or -1, its age and side.
+var _shed_move := -1
+var _shed_age_s := 0.0
+var _shed_side := 1.0
+## Seconds on the ground after a Power move (-1 when not down) and since he got up (-1).
+var _down_age_s := -1.0
+var _getup_age_s := -1.0
+var _watched_blocking: Blocking = null
+
 
 func _ready() -> void:
 	for e in tuning.validate():
@@ -167,6 +181,9 @@ func _exit_tree() -> void:
 		_watched_tackle.tackle_resolved.disconnect(_on_tackle_resolved)
 		_watched_tackle.tackler_tossed.disconnect(_on_tackler_tossed)
 	_watched_tackle = null
+	if is_instance_valid(_watched_blocking):
+		_watched_blocking.shed_move.disconnect(_on_shed_move)
+	_watched_blocking = null
 
 
 func _physics_process(delta: float) -> void:
@@ -175,6 +192,8 @@ func _physics_process(delta: float) -> void:
 	spring_age_s += delta
 	_watch_ball()
 	_watch_tackle()
+	_watch_blocking()
+	_step_line(delta)
 	_step_throw(delta)
 	_apply_wall_pose()
 	var down := controller.carrier_moves.state == CarrierMoves.State.DIVE
@@ -187,7 +206,7 @@ func _physics_process(delta: float) -> void:
 	apply(controller.get_speed(), airborne, down)
 	# The wall run and action poses have their own lean, so run motion eases out.
 	step_motion(delta, controller.get_speed(), _yaw_rate(delta),
-			airborne or controller.is_wall_running(), down or is_in_action() or is_in_flair())
+			airborne or controller.is_wall_running(), down or is_in_action() or is_in_line_play() or is_in_flair())
 
 
 ## Follows the controller's ball for its throw signals (the ball is handed to the
@@ -455,6 +474,141 @@ func _on_celebrated(kind: int) -> void:
 	_celebrate_kind = kind if kind >= 0 else _pick(flair.celebration_order)
 	_celebrate_age_s = 0.0
 	_taunt_age_s = -1.0
+
+
+## Blocking is reached through the Tackle node, like the debug visualizer does.
+func _watch_blocking() -> void:
+	var blocking: Blocking = controller.tackle.blocking if controller.tackle != null else null
+	if blocking == _watched_blocking:
+		return
+	if is_instance_valid(_watched_blocking):
+		_watched_blocking.shed_move.disconnect(_on_shed_move)
+	_watched_blocking = blocking if is_instance_valid(blocking) else null
+	if _watched_blocking != null:
+		_watched_blocking.shed_move.connect(_on_shed_move)
+
+
+## A defender beat his block (#393): he plays the move; a Power move also drops the blocker.
+func _on_shed_move(blocker: PlayerController, defender: PlayerController, move: int, _knockdown: bool) -> void:
+	if _is_me(defender):
+		# Which side of the defender (his own right is +) the blocker's shoulder is
+		# on, so Swim and Rip go past it whichever way he faces.
+		var to_defender := defender.global_position - blocker.global_position
+		play_shed_move(move, signf(defender.global_basis.x.dot(to_defender)))
+
+
+## Starts a shed move (Blocking.ShedMove) on this body. Public so tests can drive it.
+func play_shed_move(move: int, side := 1.0) -> void:
+	_shed_move = move
+	_shed_age_s = 0.0
+	_shed_side = 1.0 if side >= 0.0 else -1.0
+
+
+## True while a lockup, shed move or knockdown pose is showing.
+func is_in_line_play() -> bool:
+	return _lockup_blend > 0.01 or _shed_move >= 0 or _down_age_s >= 0.0 or _getup_age_s >= 0.0
+
+
+## Eases the lockup in and out from what Blocking says now (so a play ending
+## releases it), runs the shed move, and keeps a Power knockdown down until he is up.
+func _step_line(delta: float) -> void:
+	var blocking := _watched_blocking
+	var is_blocker := blocking != null and blocking.is_blocking(controller)
+	var is_held := blocking != null and blocking.is_held(controller)
+	if is_blocker or is_held:
+		_lockup_is_blocker = is_blocker
+	var rate := delta / maxf(tuning.lockup_ease_s, 0.001)
+	_lockup_blend = move_toward(_lockup_blend, 1.0 if (is_blocker or is_held) else 0.0, rate)
+	var downed := blocking != null and blocking.is_downed(controller)
+	if downed:
+		_down_age_s = 0.0 if _down_age_s < 0.0 else _down_age_s + delta
+		_getup_age_s = -1.0
+	elif _down_age_s >= 0.0:
+		# Back on his feet: ease up from the ground.
+		_down_age_s = -1.0
+		_getup_age_s = 0.0
+	elif _getup_age_s >= 0.0:
+		_getup_age_s += delta
+		if _getup_age_s >= tuning.knockdown_getup_s:
+			_getup_age_s = -1.0
+	var pose := lockup_pose(_lockup_blend, _lockup_is_blocker, tuning)
+	if _shed_move >= 0:
+		_shed_age_s += delta
+		if _shed_age_s >= shed_duration(_shed_move, tuning):
+			_shed_move = -1
+		else:
+			pose = pose * shed_pose(_shed_move, _shed_age_s, _shed_side, tuning)
+	if _down_age_s >= 0.0 or _getup_age_s >= 0.0:
+		pose = pose * knockdown_pose(_down_age_s, _getup_age_s, tuning)
+	_line_pose = pose
+
+
+## Seconds a shed move lasts.
+static func shed_duration(move: int, t: PlayerVisualTuning) -> float:
+	match move:
+		Blocking.ShedMove.SWIM:
+			return t.swim_s
+		Blocking.ShedMove.RIP:
+			return t.rip_s
+		Blocking.ShedMove.POWER:
+			return t.power_s
+	return 0.0
+
+
+## A body that pitches forward and shifts about the hips: the shared shape of the
+## line poses. Forward is +Z; positive pitch leans forward.
+static func _line_transform(t: PlayerVisualTuning, pitch_deg: float, yaw_deg: float, roll_deg: float,
+		offset: Vector3) -> Transform3D:
+	var basis := Basis.from_euler(Vector3(deg_to_rad(pitch_deg), deg_to_rad(yaw_deg), deg_to_rad(roll_deg)))
+	var pivot := Vector3(0.0, t.pivot_height_m, 0.0)
+	return Transform3D(basis, pivot - basis * pivot + offset)
+
+
+## Lockup (#393): the blocker pitches forward and punches; the defender drives at pad
+## level, lower. blend is 0 (free) to 1 (locked up).
+static func lockup_pose(blend: float, is_blocker: bool, t: PlayerVisualTuning) -> Transform3D:
+	if blend <= 0.0:
+		return Transform3D.IDENTITY
+	if is_blocker:
+		return _line_transform(t, t.lockup_blocker_pitch_deg * blend, 0.0, 0.0,
+				Vector3(0.0, 0.0, t.lockup_punch_m * blend))
+	return _line_transform(t, t.lockup_defender_pitch_deg * blend, 0.0, 0.0,
+			Vector3(0.0, -t.lockup_defender_drop_m * blend, 0.0))
+
+
+## A shed move (#393) at age_s: Swim twists over the blocker's shoulder, Rip dips low and
+## lunges past, Power lunges straight through. side is +1 or -1 (which way he goes).
+static func shed_pose(move: int, age_s: float, side: float, t: PlayerVisualTuning) -> Transform3D:
+	var k := _action_envelope(age_s, shed_duration(move, t))
+	if k <= 0.0:
+		return Transform3D.IDENTITY
+	match move:
+		Blocking.ShedMove.SWIM:
+			return _line_transform(t, 0.0, t.swim_yaw_deg * side * k, t.swim_roll_deg * side * k,
+					Vector3(t.swim_shift_m * side * k, 0.0, 0.1 * k))
+		Blocking.ShedMove.RIP:
+			return _line_transform(t, t.rip_pitch_deg * k, -8.0 * side * k, 0.0,
+					Vector3(t.rip_shift_m * side * k, -t.rip_drop_m * k, 0.1 * k))
+		Blocking.ShedMove.POWER:
+			return _line_transform(t, t.power_pitch_deg * k, 0.0, 0.0,
+					Vector3(0.0, 0.0, t.power_lunge_m * k))
+	return Transform3D.IDENTITY
+
+
+## A blocker knocked down by a Power move (#393): falls backward over knockdown_fall_s and
+## stays down while down_age_s is 0 or more; once getup_age_s is 0 or more he eases
+## back up over knockdown_getup_s. Pass -1 for an age that is not running.
+static func knockdown_pose(down_age_s: float, getup_age_s: float, t: PlayerVisualTuning) -> Transform3D:
+	var blend := 0.0
+	if getup_age_s >= 0.0:
+		blend = 1.0 - smoothstep(0.0, t.knockdown_getup_s, getup_age_s)
+	elif down_age_s >= 0.0:
+		blend = smoothstep(0.0, t.knockdown_fall_s, down_age_s)
+	if blend <= 0.0:
+		return Transform3D.IDENTITY
+	return _line_transform(t, -t.knockdown_pitch_deg * blend, 0.0, 0.0,
+			Vector3(0.0, -t.knockdown_drop_m * blend, -t.knockdown_back_m * blend))
+
 
 
 func _is_me(thrower: Node3D) -> bool:
@@ -737,7 +891,7 @@ func _write_transform() -> void:
 	var motion := Transform3D(rotation_basis, pivot - rotation_basis * pivot + Vector3(0.0, bob_m, 0.0))
 	var carrier_pose := carrier_motion.body_transform(tuning.pivot_height_m) if carrier_motion != null \
 			else Transform3D.IDENTITY
-	transform = _wall_pose * _throw_pose * _action_pose * _flair_pose * carrier_pose * motion * _rest
+	transform = _wall_pose * _throw_pose * _action_pose * _line_pose * _flair_pose * carrier_pose * motion * _rest
 
 
 func _build_tree() -> AnimationNodeBlendTree:

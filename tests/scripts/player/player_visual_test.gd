@@ -734,3 +734,157 @@ func test_the_visual_can_leave_the_tree_twice_without_errors() -> void:
 	body.remove_child(v)
 	assert_bool(body.taunted.is_connected(v._on_taunted)).is_false()
 	body.add_child(v)
+
+
+# --- Line play (issue #393) ---
+
+func test_line_play_tuning_is_valid_and_catches_bad_values() -> void:
+	assert_array(_tuning.validate()).is_empty()
+	var bad := _tuning.duplicate() as PlayerVisualTuning
+	bad.swim_s = 0.0
+	bad.knockdown_pitch_deg = 95.0
+	bad.power_lunge_m = -1.0
+	assert_int(bad.validate().size()).is_greater_equal(3)
+
+
+func test_lockup_pitches_the_blocker_forward_and_drops_the_defender() -> void:
+	assert_bool(PlayerVisual.lockup_pose(0.0, true, _tuning).is_equal_approx(Transform3D.IDENTITY)).is_true()
+	var blocker := PlayerVisual.lockup_pose(1.0, true, _tuning)
+	var defender := PlayerVisual.lockup_pose(1.0, false, _tuning)
+	var hips := Vector3(0.0, _tuning.pivot_height_m, 0.0)
+	# The poses turn about the hips: the head goes forward, the hips only shift.
+	assert_float((blocker.basis * Vector3.UP).z).is_greater(0.1)
+	assert_float((blocker * Vector3(0.0, 1.7, 0.0)).z).is_greater(0.2)
+	assert_float((blocker * hips).z).is_equal_approx(_tuning.lockup_punch_m, 0.001)
+	# The defender drives lower and harder than the blocker.
+	assert_float((defender.basis * Vector3.UP).z).is_greater((blocker.basis * Vector3.UP).z)
+	assert_float((defender * hips).y).is_equal_approx(hips.y - _tuning.lockup_defender_drop_m, 0.001)
+	# Half way in is half way there.
+	assert_float((PlayerVisual.lockup_pose(0.5, false, _tuning) * hips).y).is_greater((defender * hips).y)
+
+
+func test_each_shed_move_has_its_own_shape_and_ends_at_rest() -> void:
+	for move: int in [Blocking.ShedMove.SWIM, Blocking.ShedMove.RIP, Blocking.ShedMove.POWER]:
+		var dur := PlayerVisual.shed_duration(move, _tuning)
+		assert_float(dur).is_greater(0.0)
+		assert_bool(PlayerVisual.shed_pose(move, dur, 1.0, _tuning).is_equal_approx(Transform3D.IDENTITY)).is_true()
+		assert_bool(PlayerVisual.shed_pose(move, dur * 0.25, 1.0, _tuning).is_equal_approx(Transform3D.IDENTITY)).is_false()
+	var swim_r := PlayerVisual.shed_pose(Blocking.ShedMove.SWIM, _tuning.swim_s * 0.25, 1.0, _tuning)
+	var swim_l := PlayerVisual.shed_pose(Blocking.ShedMove.SWIM, _tuning.swim_s * 0.25, -1.0, _tuning)
+	assert_float(swim_r.origin.x).is_greater(0.0)
+	assert_float(swim_l.origin.x).is_less(0.0)
+	var hips := Vector3(0.0, _tuning.pivot_height_m, 0.0)
+	var rip := PlayerVisual.shed_pose(Blocking.ShedMove.RIP, _tuning.rip_s * 0.25, 1.0, _tuning)
+	assert_float((rip * hips).y).is_less(hips.y - 0.1)
+	var power := PlayerVisual.shed_pose(Blocking.ShedMove.POWER, _tuning.power_s * 0.25, 1.0, _tuning)
+	assert_float((power * hips).z).is_equal_approx(_tuning.power_lunge_m, 0.001)
+	assert_float(absf((power * hips).x)).is_less(0.001)
+
+
+func test_knockdown_falls_backward_holds_then_gets_up() -> void:
+	assert_bool(PlayerVisual.knockdown_pose(-1.0, -1.0, _tuning).is_equal_approx(Transform3D.IDENTITY)).is_true()
+	var down := PlayerVisual.knockdown_pose(_tuning.knockdown_fall_s, -1.0, _tuning)
+	var hips := Vector3(0.0, _tuning.pivot_height_m, 0.0)
+	assert_float((down.basis * Vector3.UP).z).is_less(-0.9)
+	assert_float((down * hips).y).is_equal_approx(hips.y - _tuning.knockdown_drop_m, 0.001)
+	# Holding down longer does not move him further.
+	var held := PlayerVisual.knockdown_pose(5.0, -1.0, _tuning)
+	assert_bool(held.is_equal_approx(down)).is_true()
+	# Getting up eases back to standing.
+	var rising := PlayerVisual.knockdown_pose(-1.0, _tuning.knockdown_getup_s * 0.5, _tuning)
+	assert_float((rising.basis * Vector3.UP).z).is_greater((down.basis * Vector3.UP).z)
+	assert_bool(PlayerVisual.knockdown_pose(-1.0, _tuning.knockdown_getup_s, _tuning).is_equal_approx(
+			Transform3D.IDENTITY)).is_true()
+
+
+## A blocker and a defender on one Tackle/Blocking pair, visuals ticked once so they connect.
+func _line_pair() -> Dictionary:
+	var blocker := _player()
+	var defender := _player()
+	var tackle := auto_free(Tackle.new()) as Tackle
+	var blocking := auto_free(Blocking.new()) as Blocking
+	add_child(tackle)
+	add_child(blocking)
+	tackle.blocking = blocking
+	blocker.tackle = tackle
+	defender.tackle = tackle
+	blocker.global_position = Vector3.ZERO
+	defender.global_position = Vector3(0.0, 0.0, 0.8)
+	var pair := {"blocker": blocker, "defender": defender, "blocking": blocking,
+			"bv": _visual(blocker), "dv": _visual(defender)}
+	(pair["bv"] as PlayerVisual)._physics_process(FRAME)
+	(pair["dv"] as PlayerVisual)._physics_process(FRAME)
+	return pair
+
+
+func test_a_held_block_locks_both_bodies_up_and_a_play_ending_releases_them() -> void:
+	var pair := _line_pair()
+	var blocking: Blocking = pair["blocking"]
+	var bv: PlayerVisual = pair["bv"]
+	var dv: PlayerVisual = pair["dv"]
+	var blockers: Array[PlayerController] = [pair["blocker"]]
+	var defenders: Array[PlayerController] = [pair["defender"]]
+	blocking.step(FRAME, blockers, defenders, Vector3(0, 0, -20))
+	assert_bool(blocking.is_held(pair["defender"])).is_true()
+	for i in 20:
+		bv._physics_process(FRAME)
+		dv._physics_process(FRAME)
+	assert_bool(bv.is_in_line_play()).is_true()
+	assert_bool(dv.is_in_line_play()).is_true()
+	# The defender sits lower than the blocker in the lockup.
+	var hips := Vector3(0.0, _tuning.pivot_height_m, 0.0)
+	assert_float((dv._line_pose * hips).y).is_less((bv._line_pose * hips).y)
+	blocking.release_all()
+	for i in 20:
+		bv._physics_process(FRAME)
+		dv._physics_process(FRAME)
+	assert_bool(bv.is_in_line_play()).is_false()
+	assert_bool(dv.is_in_line_play()).is_false()
+
+
+func test_a_shed_signal_plays_the_move_on_the_defender_only() -> void:
+	var pair := _line_pair()
+	var blocking: Blocking = pair["blocking"]
+	var bv: PlayerVisual = pair["bv"]
+	var dv: PlayerVisual = pair["dv"]
+	blocking.shed_move.emit(pair["blocker"], pair["defender"], Blocking.ShedMove.SWIM, false)
+	assert_bool(dv.is_in_line_play()).is_true()
+	assert_bool(bv.is_in_line_play()).is_false()
+	for i in int(_tuning.swim_s / FRAME) + 3:
+		dv._physics_process(FRAME)
+	assert_bool(dv.is_in_line_play()).is_false()
+
+
+func test_a_power_knockdown_lays_the_blocker_out_until_he_is_up() -> void:
+	var pair := _line_pair()
+	var blocking: Blocking = pair["blocking"]
+	var bv: PlayerVisual = pair["bv"]
+	blocking.tuning = blocking.tuning.duplicate()
+	blocking.tuning.shed_power_chance = 1.0
+	blocking.tuning.power_down_s = 0.5
+	blocking._roll_shed_move(pair["blocker"], pair["defender"])
+	assert_bool(blocking.is_downed(pair["blocker"])).is_true()
+	for i in 30:
+		bv._physics_process(FRAME)
+	assert_float((bv._line_pose.basis * Vector3.UP).z).is_less(-0.9)
+	blocking._tick_downed(1.0)
+	assert_bool(blocking.is_downed(pair["blocker"])).is_false()
+	for i in int(_tuning.knockdown_getup_s / FRAME) + 5:
+		bv._physics_process(FRAME)
+	assert_bool(bv.is_in_line_play()).is_false()
+
+
+## Review of #409: the shed side is the defender's own side, so it flips with his facing.
+func test_the_shed_side_follows_the_defenders_facing_not_world_x() -> void:
+	var pair := _line_pair()
+	var dv: PlayerVisual = pair["dv"]
+	var defender: PlayerController = pair["defender"]
+	var blocker: PlayerController = pair["blocker"]
+	defender.global_position = Vector3(0.5, 0.0, 0.8)
+	defender.global_rotation = Vector3.ZERO
+	dv._on_shed_move(blocker, defender, Blocking.ShedMove.SWIM, false)
+	var facing_forward: float = dv._shed_side
+	defender.global_rotation = Vector3(0.0, PI, 0.0)
+	dv._on_shed_move(blocker, defender, Blocking.ShedMove.SWIM, false)
+	assert_float(dv._shed_side).is_equal(-facing_forward)
+
