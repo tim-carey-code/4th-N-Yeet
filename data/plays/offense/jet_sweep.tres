@@ -1,0 +1,55 @@
+[gd_resource type="Resource" script_class="Play" format=3]
+
+[ext_resource type="Script" uid="uid://bf3stax0fud10" path="res://scripts/match/play_assignment.gd" id="1_js_pa"]
+[ext_resource type="Resource" path="res://data/formations/offense_bunch.tres" id="2_js_fm"]
+[ext_resource type="Script" uid="uid://b41v7eurf0kju" path="res://scripts/match/play.gd" id="3_js_pl"]
+
+[sub_resource type="Resource" id="Resource_js_c"]
+script = ExtResource("1_js_pa")
+role = &"C"
+kind = 1
+waypoints_yd = PackedVector2Array()
+
+[sub_resource type="Resource" id="Resource_js_g"]
+script = ExtResource("1_js_pa")
+role = &"G"
+kind = 1
+waypoints_yd = PackedVector2Array()
+
+[sub_resource type="Resource" id="Resource_js_qb"]
+script = ExtResource("1_js_pa")
+role = &"QB"
+kind = 3
+waypoints_yd = PackedVector2Array(0, -0.5, -2, 0.5)
+
+[sub_resource type="Resource" id="Resource_js_hb"]
+script = ExtResource("1_js_pa")
+role = &"HB"
+kind = 1
+waypoints_yd = PackedVector2Array()
+
+[sub_resource type="Resource" id="Resource_js_wr1"]
+script = ExtResource("1_js_pa")
+role = &"WR1"
+kind = 1
+waypoints_yd = PackedVector2Array()
+
+[sub_resource type="Resource" id="Resource_js_sl"]
+script = ExtResource("1_js_pa")
+role = &"SL"
+kind = 2
+waypoints_yd = PackedVector2Array(6, 0.5, 14, 2, 18, 8)
+
+[sub_resource type="Resource" id="Resource_js_wr2"]
+script = ExtResource("1_js_pa")
+role = &"WR2"
+kind = 1
+waypoints_yd = PackedVector2Array()
+
+[resource]
+script = ExtResource("3_js_pl")
+display_name = "Jet Sweep"
+category = 3
+is_toss_play = true
+formation = ExtResource("2_js_fm")
+assignments = Array[ExtResource("1_js_pa")]([SubResource("Resource_js_c"), SubResource("Resource_js_g"), SubResource("Resource_js_qb"), SubResource("Resource_js_hb"), SubResource("Resource_js_wr1"), SubResource("Resource_js_sl"), SubResource("Resource_js_wr2")])

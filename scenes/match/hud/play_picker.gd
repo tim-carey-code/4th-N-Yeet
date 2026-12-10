@@ -32,15 +32,27 @@ const CATEGORY_KEYS := {
 	Play.Category.SPECIAL: &"HUD_CAT_SPECIAL",
 }
 
-## Category filter tabs (issue #299). ALL shows the whole playbook; the rest narrow it.
-enum Filter { ALL, RUN, PASS, WALL }
+## How the offensive play-picker tabs group plays (issue #422).
+enum BrowseMode { PLAY_TYPE, FORMATION }
+
+## Category filter tabs (issues #299, #422). ALL shows the whole playbook; the rest narrow it.
+enum Filter { ALL, RUN, SHORT, DEEP, TRICK, WALL }
 
 const FILTER_KEYS := {
 	Filter.ALL: &"HUD_TAB_ALL",
 	Filter.RUN: &"HUD_TAB_RUN",
-	Filter.PASS: &"HUD_TAB_PASS",
+	Filter.SHORT: &"HUD_TAB_SHORT",
+	Filter.DEEP: &"HUD_TAB_DEEP",
+	Filter.TRICK: &"HUD_TAB_TRICK",
 	Filter.WALL: &"HUD_TAB_WALL",
 }
+
+const MODE_KEYS := {
+	BrowseMode.PLAY_TYPE: &"HUD_MODE_PLAY_TYPE",
+	BrowseMode.FORMATION: &"HUD_MODE_FORMATION",
+}
+
+const TAB_COLUMNS := 3
 
 @export var tuning: PlayPickerTuning = DEFAULT_TUNING
 @export var coach_tuning: CoachAITuning = DEFAULT_COACH_TUNING
@@ -53,9 +65,15 @@ var playbook: Array[Play] = []
 var _shown: Array[Play] = []
 ## Plays the try allows, before the tab filter (what Coach Pick falls back on).
 var _eligible: Array[Play] = []
+## How offensive plays are grouped in the tab bar (Play Type vs Formation).
+var browse_mode: BrowseMode = BrowseMode.PLAY_TYPE
 ## The active category tab. Reset to ALL each time the picker opens.
 var filter: Filter = Filter.ALL
-var _tab_row: HBoxContainer
+## Selected formation display_name in FORMATION mode, or "" for All formations.
+var formation_filter: String = ""
+var _formation_names: Array[String] = []
+var _mode_btn: Button
+var _tab_row: GridContainer
 var _tab_buttons: Array[Button] = []
 ## Not refreshed on PLAY_CALL: the match scene must set this, or call open() with a
 ## fresh CoachSituation, before each play call.
@@ -131,7 +149,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif _tab_row != null and _tab_row.visible and event is InputEventJoypadButton \
 			and event.pressed and event.button_index == JOY_BUTTON_LEFT_SHOULDER:
 		# Left bumper steps through the tabs (right bumper is already Flip).
-		set_filter(((int(filter) + 1) % Filter.size()) as Filter)
+		_step_tab()
 		get_viewport().set_input_as_handled()
 
 
@@ -155,7 +173,9 @@ func open(p_playbook: Array[Play], p_situation: CoachSituation = null, p_is_try:
 		situation = p_situation
 	is_try = p_is_try
 	is_flipped = false
+	browse_mode = BrowseMode.PLAY_TYPE
 	filter = Filter.ALL
+	formation_filter = ""
 	if is_try:
 		try_choice = CoachAI.TryChoice.RUN
 	if _panel != null:
@@ -258,10 +278,33 @@ func set_try_choice(choice: CoachAI.TryChoice) -> void:
 		apply_sizes(get_viewport_rect().size.y)
 
 
+## Switches between Play Type and Formation browsing and resets the active tab to All.
+func set_browse_mode(new_mode: BrowseMode) -> void:
+	if new_mode == browse_mode:
+		return
+	browse_mode = new_mode
+	if browse_mode == BrowseMode.PLAY_TYPE:
+		filter = Filter.ALL
+	else:
+		formation_filter = ""
+	if _panel != null:
+		_rebuild_grid()
+		_refresh_texts()
+		apply_sizes(get_viewport_rect().size.y)
+		if not _play_buttons.is_empty():
+			_focus_play(0)
+
+
+## Toggles between Play Type and Formation browse modes.
+func toggle_browse_mode() -> void:
+	set_browse_mode(BrowseMode.FORMATION if browse_mode == BrowseMode.PLAY_TYPE else BrowseMode.PLAY_TYPE)
+
+
 ## Switches the category tab and rebuilds the play list. Focus returns to the first play.
 func set_filter(new_filter: Filter) -> void:
-	if new_filter == filter:
+	if browse_mode == BrowseMode.PLAY_TYPE and new_filter == filter:
 		return
+	browse_mode = BrowseMode.PLAY_TYPE
 	filter = new_filter
 	if _panel != null:
 		_rebuild_grid()
@@ -271,21 +314,66 @@ func set_filter(new_filter: Filter) -> void:
 			_focus_play(0)
 
 
-## True when the play belongs under this tab. Run is the RUN category, Pass is
-## SHORT / DEEP (Play.PASS_CATEGORIES), Wall is Play.wall_play.
+## Switches to Formation mode (if needed) and filters to the named formation ("" = All).
+func set_formation_filter(formation_name: String) -> void:
+	if browse_mode == BrowseMode.FORMATION and formation_filter == formation_name:
+		return
+	browse_mode = BrowseMode.FORMATION
+	formation_filter = formation_name
+	if _panel != null:
+		_rebuild_grid()
+		_refresh_texts()
+		apply_sizes(get_viewport_rect().size.y)
+		if not _play_buttons.is_empty():
+			_focus_play(0)
+
+
+func _step_tab() -> void:
+	if browse_mode == BrowseMode.PLAY_TYPE:
+		set_filter(((int(filter) + 1) % Filter.size()) as Filter)
+	elif not _tab_buttons.is_empty():
+		var current := 0
+		if not formation_filter.is_empty():
+			var idx := _formation_names.find(formation_filter)
+			if idx >= 0:
+				current = idx + 1
+		var next := (current + 1) % _tab_buttons.size()
+		set_formation_filter("" if next == 0 else _formation_names[next - 1])
+
+
+## True when the play belongs under this Play Type tab.
 static func play_matches_filter(play: Play, f: Filter) -> bool:
 	match f:
 		Filter.RUN:
 			return play.category == Play.Category.RUN
-		Filter.PASS:
-			return play.category in Play.PASS_CATEGORIES
+		Filter.SHORT:
+			return play.category == Play.Category.SHORT
+		Filter.DEEP:
+			return play.category == Play.Category.DEEP
+		Filter.TRICK:
+			return play.category == Play.Category.TRICK
 		Filter.WALL:
 			return play.wall_play
 	return true
 
 
+## True when the play's formation matches the selected formation name ("" matches all).
+static func play_matches_formation(play: Play, formation_name: String) -> bool:
+	if formation_name.is_empty():
+		return true
+	return play.formation != null and play.formation.display_name == formation_name
+
+
 func get_tab_buttons() -> Array[Button]:
 	return _tab_buttons.duplicate()
+
+
+func get_mode_button() -> Button:
+	return _mode_btn
+
+
+func get_formation_names() -> Array[String]:
+	return _formation_names.duplicate()
 
 
 ## The plays on offer now, in button order.
@@ -331,9 +419,16 @@ func apply_sizes(screen_height: float) -> void:
 	for action_btn: Button in [_coach_btn, _flip_btn, _try_run_btn, _try_pass_btn]:
 		action_btn.add_theme_font_size_override(&"font_size", btn_px)
 		action_btn.custom_minimum_size = Vector2(card_min.x * tuning.action_button_scale.x, card_min.y * tuning.action_button_scale.y)
+	var tab_px := maxi(tuning.min_font_px, roundi(btn_px * 0.78))
+	var tab_min := Vector2(card_min.x * tuning.tab_button_scale.x, card_min.y * tuning.tab_button_scale.y)
+	if _mode_btn != null:
+		_mode_btn.add_theme_font_size_override(&"font_size", tab_px)
+		_mode_btn.custom_minimum_size = tab_min
 	for tab: Button in _tab_buttons:
-		tab.add_theme_font_size_override(&"font_size", btn_px)
-		tab.custom_minimum_size = Vector2(card_min.x * tuning.tab_button_scale.x, card_min.y * tuning.tab_button_scale.y)
+		tab.add_theme_font_size_override(&"font_size", tab_px)
+		tab.custom_minimum_size = tab_min
+	_tab_row.add_theme_constant_override(&"h_separation", roundi(tuning.grid_gap_px.x * 0.6 * k))
+	_tab_row.add_theme_constant_override(&"v_separation", roundi(tuning.grid_gap_px.y * 0.4 * k))
 	_grid.columns = maxi(1, tuning.columns)
 	_grid.add_theme_constant_override(&"h_separation", roundi(tuning.grid_gap_px.x * k))
 	_grid.add_theme_constant_override(&"v_separation", roundi(tuning.grid_gap_px.y * k))
@@ -389,24 +484,29 @@ func _build() -> void:
 	vbox.alignment = BoxContainer.ALIGNMENT_CENTER
 	_panel.add_child(vbox)
 
+	var header := HBoxContainer.new()
+	header.name = &"Header"
+	header.alignment = BoxContainer.ALIGNMENT_CENTER
+	vbox.add_child(header)
+
 	_title = Label.new()
 	_title.name = &"Title"
 	_title.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
 	_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_title.add_theme_color_override(&"font_color", tuning.text_color)
-	vbox.add_child(_title)
+	header.add_child(_title)
 
-	_tab_row = HBoxContainer.new()
+	_mode_btn = _make_button(&"BrowseMode", tuning.button_color)
+	UiSfx.bind(_mode_btn)
+	_mode_btn.pressed.connect(toggle_browse_mode)
+	header.add_child(_mode_btn)
+
+	_tab_row = GridContainer.new()
 	_tab_row.name = &"TabRow"
-	_tab_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	_tab_row.columns = TAB_COLUMNS
+	_tab_row.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	vbox.add_child(_tab_row)
-	for f: int in Filter.size():
-		var tab := _make_button(StringName("Tab%d" % f), tuning.button_color)
-		UiSfx.bind(tab)
-		tab.toggle_mode = true
-		tab.pressed.connect(func() -> void: set_filter(f as Filter))
-		_tab_row.add_child(tab)
-		_tab_buttons.append(tab)
 
 	_try_row = HBoxContainer.new()
 	_try_row.name = &"TryRow"
@@ -477,8 +577,12 @@ func _rebuild_grid() -> void:
 			if play != null:
 				_shown.append(play)
 	_eligible = _shown.duplicate()
-	if _tabs_available() and filter != Filter.ALL:
-		_shown = _shown.filter(func(p: Play) -> bool: return play_matches_filter(p, filter))
+	_rebuild_tabs()
+	if _tabs_available():
+		if browse_mode == BrowseMode.PLAY_TYPE and filter != Filter.ALL:
+			_shown = _shown.filter(func(p: Play) -> bool: return play_matches_filter(p, filter))
+		elif browse_mode == BrowseMode.FORMATION and not formation_filter.is_empty():
+			_shown = _shown.filter(func(p: Play) -> bool: return play_matches_formation(p, formation_filter))
 	for i in _shown.size():
 		var btn := _make_button(StringName("Play%d" % i), tuning.button_color)
 		var idx := i
@@ -494,45 +598,114 @@ func _rebuild_grid() -> void:
 	_wire_focus()
 
 
+func _rebuild_tabs() -> void:
+	for tab: Button in _tab_buttons:
+		if is_instance_valid(tab):
+			_tab_row.remove_child(tab)
+			tab.free()
+	_tab_buttons.clear()
+	_formation_names.clear()
+	var seen_forms := {}
+	for play: Play in _eligible:
+		if play != null and play.formation != null and not play.formation.display_name.is_empty():
+			if not seen_forms.has(play.formation.display_name):
+				seen_forms[play.formation.display_name] = true
+				_formation_names.append(play.formation.display_name)
+	_formation_names.sort()
+	if not formation_filter.is_empty() and not seen_forms.has(formation_filter):
+		formation_filter = ""
+
+	if browse_mode == BrowseMode.PLAY_TYPE:
+		for f: int in Filter.size():
+			var tab := _make_button(StringName("Tab%d" % f), tuning.button_color)
+			UiSfx.bind(tab)
+			tab.toggle_mode = true
+			tab.pressed.connect(func() -> void: set_filter(f as Filter))
+			_tab_row.add_child(tab)
+			_tab_buttons.append(tab)
+	else:
+		var all_tab := _make_button(&"Tab0", tuning.button_color)
+		UiSfx.bind(all_tab)
+		all_tab.toggle_mode = true
+		all_tab.pressed.connect(func() -> void: set_formation_filter(""))
+		_tab_row.add_child(all_tab)
+		_tab_buttons.append(all_tab)
+		for i in _formation_names.size():
+			var form_name := _formation_names[i]
+			var tab := _make_button(StringName("Tab%d" % (i + 1)), tuning.button_color)
+			UiSfx.bind(tab)
+			tab.toggle_mode = true
+			tab.pressed.connect(func() -> void: set_formation_filter(form_name))
+			_tab_row.add_child(tab)
+			_tab_buttons.append(tab)
+
+
 ## Tabs only help on a normal offensive call: a try has its own Run / Pass row and
 ## defensive plays are not run / pass plays.
 func _tabs_available() -> bool:
 	return not is_try and not playbook.is_empty() and playbook[0] != null and playbook[0].is_offense()
 
 
-## Explicit focus neighbors: try row (when shown), then the play grid, then the
-## Coach Pick / Flip row; left/right and up/down move within and between them.
+## Explicit focus neighbors: mode toggle + tab grid (or try row when shown),
+## then the play grid, then the Coach Pick / Flip row.
 func _wire_focus() -> void:
 	var cols := maxi(1, tuning.columns)
 	var n := _play_buttons.size()
-	var top: Array[Button] = []
+	var tabs_on := _tabs_available()
+	var top_above_plays: Array[Button] = []
 	if is_try:
-		top.append_array([_try_run_btn, _try_pass_btn])
-	elif _tabs_available():
-		top.append_array(_tab_buttons)
+		top_above_plays.append_array([_try_run_btn, _try_pass_btn])
+	elif tabs_on and not _tab_buttons.is_empty():
+		var tcols := maxi(1, TAB_COLUMNS)
+		var tn := _tab_buttons.size()
+		var last_row_start := ((tn - 1) / tcols) * tcols
+		for t in range(last_row_start, tn):
+			top_above_plays.append(_tab_buttons[t])
+
 	var bottom: Array[Button] = [_coach_btn, _flip_btn]
 	for i in n:
 		var b := _play_buttons[i]
 		_link(b, SIDE_LEFT, _play_buttons[i - 1] if i % cols > 0 else b)
 		_link(b, SIDE_RIGHT, _play_buttons[i + 1] if i % cols < cols - 1 and i + 1 < n else b)
-		var above: Button = _play_buttons[i - cols] if i >= cols else _nearest(top, i % cols, b)
+		var above: Button = _play_buttons[i - cols] if i >= cols else _nearest(top_above_plays, i % cols, b)
 		var below: Button = _play_buttons[i + cols] if i + cols < n else _nearest(bottom, i % cols, b)
 		_link(b, SIDE_TOP, above)
 		_link(b, SIDE_BOTTOM, below)
+
 	var first: Button = _play_buttons[0] if n > 0 else null
 	var last_row: Button = _play_buttons[maxi(0, n - 1)] if n > 0 else null
-	for row: Array in [top, bottom]:
-		for j in row.size():
-			var b: Button = row[j]
-			_link(b, SIDE_LEFT, row[maxi(0, j - 1)])
-			_link(b, SIDE_RIGHT, row[mini(row.size() - 1, j + 1)])
-	if not top.is_empty():
-		for b: Button in top:
+	if is_try:
+		for j in top_above_plays.size():
+			var b: Button = top_above_plays[j]
+			_link(b, SIDE_LEFT, top_above_plays[maxi(0, j - 1)])
+			_link(b, SIDE_RIGHT, top_above_plays[mini(top_above_plays.size() - 1, j + 1)])
 			_link(b, SIDE_TOP, b)
 			_link(b, SIDE_BOTTOM, first if first != null else _coach_btn)
-	for b: Button in bottom:
+	elif tabs_on:
+		var tcols := maxi(1, TAB_COLUMNS)
+		var tn := _tab_buttons.size()
+		var plays_top_row: Array[Button] = []
+		for p_i in mini(cols, n):
+			plays_top_row.append(_play_buttons[p_i])
+		_link(_mode_btn, SIDE_LEFT, _mode_btn)
+		_link(_mode_btn, SIDE_RIGHT, _mode_btn)
+		_link(_mode_btn, SIDE_TOP, _mode_btn)
+		_link(_mode_btn, SIDE_BOTTOM, _tab_buttons[0] if tn > 0 else (first if first != null else _coach_btn))
+		for t in tn:
+			var tb := _tab_buttons[t]
+			_link(tb, SIDE_LEFT, _tab_buttons[t - 1] if t % tcols > 0 else tb)
+			_link(tb, SIDE_RIGHT, _tab_buttons[t + 1] if t % tcols < tcols - 1 and t + 1 < tn else tb)
+			_link(tb, SIDE_TOP, _tab_buttons[t - tcols] if t >= tcols else _mode_btn)
+			var below_tab: Button = _tab_buttons[t + tcols] if t + tcols < tn else _nearest(plays_top_row, t % tcols, _coach_btn)
+			_link(tb, SIDE_BOTTOM, below_tab)
+
+	for j in bottom.size():
+		var b: Button = bottom[j]
+		_link(b, SIDE_LEFT, bottom[maxi(0, j - 1)])
+		_link(b, SIDE_RIGHT, bottom[mini(bottom.size() - 1, j + 1)])
 		_link(b, SIDE_BOTTOM, b)
-		_link(b, SIDE_TOP, (last_row if last_row != null else (top[0] if not top.is_empty() else b)))
+		var top_target: Button = last_row if last_row != null else (top_above_plays[0] if not top_above_plays.is_empty() else b)
+		_link(b, SIDE_TOP, top_target)
 
 
 func _nearest(row: Array[Button], col: int, fallback: Button) -> Button:
@@ -555,10 +728,24 @@ func _refresh_texts() -> void:
 		_title.text = _t(&"HUD_PICK_PLAY_DEFENSE")
 
 	_try_row.visible = is_try
-	_tab_row.visible = _tabs_available()
-	for f in _tab_buttons.size():
-		_tab_buttons[f].text = _t(FILTER_KEYS[f])
-		_tab_buttons[f].set_pressed_no_signal(f == int(filter))
+	var tabs_on := _tabs_available()
+	_tab_row.visible = tabs_on
+	if _mode_btn != null:
+		_mode_btn.visible = tabs_on
+		_mode_btn.text = _t(MODE_KEYS[browse_mode])
+	if browse_mode == BrowseMode.PLAY_TYPE:
+		for f in _tab_buttons.size():
+			_tab_buttons[f].text = _t(FILTER_KEYS[f])
+			_tab_buttons[f].set_pressed_no_signal(f == int(filter))
+	else:
+		if not _tab_buttons.is_empty():
+			_tab_buttons[0].text = _t(&"HUD_TAB_ALL")
+			_tab_buttons[0].set_pressed_no_signal(formation_filter.is_empty())
+		for i in _formation_names.size():
+			var tab_i := i + 1
+			if tab_i < _tab_buttons.size():
+				_tab_buttons[tab_i].text = _formation_names[i].to_upper()
+				_tab_buttons[tab_i].set_pressed_no_signal(_formation_names[i] == formation_filter)
 	_try_run_btn.text = _t(&"HUD_TRY_RUN")
 	_try_pass_btn.text = _t(&"HUD_TRY_PASS")
 	_try_run_btn.set_pressed_no_signal(try_choice == CoachAI.TryChoice.RUN)
