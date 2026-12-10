@@ -21,6 +21,10 @@ enum Kind { CLEAR, RAIN, WINDY, NIGHT_FOG }
 @export_range(0.0, 0.1) var fog_density: float = 0.0
 ## Ambient light energy scale (1.0 = daylight, <1.0 = overcast/night).
 @export var light_energy_scale: float = 1.0
+## Multiplier on pass_wind_drift_factor for flat bullet passes vs lobs.
+@export_range(0.0, 1.0) var bullet_drift_scale: float = 0.45
+## Minimum cut turn rate (deg/s) after traction scaling.
+@export var min_cut_turn_rate_deg_s: float = 90.0
 
 
 func validate() -> PackedStringArray:
@@ -41,4 +45,8 @@ func validate() -> PackedStringArray:
 		errors.append("fog_density must be between 0 and 0.1")
 	if light_energy_scale <= 0.0 or light_energy_scale > 2.0:
 		errors.append("light_energy_scale must be between 0 and 2")
+	if bullet_drift_scale < 0.0 or bullet_drift_scale > 1.0:
+		errors.append("bullet_drift_scale must be between 0 and 1")
+	if min_cut_turn_rate_deg_s <= 0.0:
+		errors.append("min_cut_turn_rate_deg_s must be positive")
 	return errors

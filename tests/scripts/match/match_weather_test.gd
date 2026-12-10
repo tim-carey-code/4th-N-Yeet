@@ -52,6 +52,6 @@ func test_night_fog_applies_environment_fog_and_clear_disables_it() -> void:
 	fog.apply_environment(env)
 	assert_bool(env.fog_enabled).is_true()
 	assert_float(env.fog_density).is_greater(0.0)
-	var clear := MatchWeather.new(MatchWeather.preset_for(WeatherPreset.Kind.CLEAR))
-	clear.apply_environment(env)
+	fog.restore_environment()
 	assert_bool(env.fog_enabled).is_false()
+	assert_float(env.ambient_light_energy).is_equal_approx(1.0, 0.001)
