@@ -87,6 +87,12 @@ var _action: Action = Action.NONE
 var _action_age_s := INF
 ## Smooth 0..1 blend for a carrier dive (CarrierMoves.State.DIVE).
 var _dive_blend := 0.0
+## Turf slide after a dive (#389): seconds since the dive ended, INF when none.
+var _slide_age_s := INF
+var _was_diving := false
+## The wall just kicked off, in world space (#392), so the kick-off pose can tip
+## and shift the body away from it while the body turns.
+var _spring_wall_normal := Vector3.ZERO
 ## Action pose last computed, composed in _write_transform().
 var _action_pose := Transform3D.IDENTITY
 
@@ -99,7 +105,7 @@ func _ready() -> void:
 	_refresh_style()
 	_rest = transform
 	if controller != null:
-		controller.wall_jumped.connect(func() -> void: spring_age_s = 0.0)
+		controller.wall_jumped.connect(_on_wall_jumped)
 	animation_player = find_child("AnimationPlayer", true, false) as AnimationPlayer
 	if animation_player == null:
 		push_error("PlayerVisual: model has no AnimationPlayer")
@@ -211,7 +217,7 @@ func play_action(action: Action) -> void:
 
 ## The action currently driving the pose (DIVE takes priority while diving).
 func current_action() -> Action:
-	if _dive_blend > 0.01:
+	if _dive_blend > 0.01 or _slide_age_s < tuning.dive_slide_s:
 		return Action.DIVE
 	return _action
 
@@ -224,6 +230,14 @@ func _step_action(delta: float, diving: bool) -> void:
 	_dive_blend = _ease(_dive_blend, 1.0 if diving else 0.0, delta)
 	if not diving and _dive_blend < 0.005:
 		_dive_blend = 0.0
+	# The turf slide (#389) starts the moment the dive ends and holds the layout.
+	if diving:
+		_slide_age_s = INF
+	elif _was_diving:
+		_slide_age_s = 0.0
+	elif _slide_age_s < INF:
+		_slide_age_s += delta
+	_was_diving = diving
 	if _action != Action.NONE:
 		_action_age_s += delta
 		if _action_age_s >= _action_duration(_action):
@@ -231,8 +245,9 @@ func _step_action(delta: float, diving: bool) -> void:
 			_action_age_s = INF
 	var left := controller != null and controller.player_data != null \
 			and controller.player_data.dominant_hand == PlayerData.Hand.LEFT
-	if _dive_blend > 0.0:
-		_action_pose = dive_pose(_dive_blend, tuning)
+	var layout := maxf(_dive_blend, slide_blend(_slide_age_s, tuning))
+	if layout > 0.0:
+		_action_pose = dive_pose(layout, tuning)
 	else:
 		match _action:
 			Action.TACKLE:
@@ -285,6 +300,15 @@ static func dive_pose(blend: float, t: PlayerVisualTuning) -> Transform3D:
 	var pivot := Vector3(0.0, t.pivot_height_m, 0.0)
 	var shift := Vector3(0.0, -t.dive_drop_m * k, t.dive_reach_m * k)
 	return Transform3D(basis, pivot - basis * pivot + shift)
+
+
+## How much of the dive layout is still held while the body skids to a stop after
+## a dive (#389): 1 at the landing, easing to 0 over dive_slide_s.
+static func slide_blend(age_s: float, t: PlayerVisualTuning) -> float:
+	if t.dive_slide_s <= 0.0 or age_s < 0.0 or age_s >= t.dive_slide_s:
+		return 0.0
+	var u := 1.0 - age_s / t.dive_slide_s
+	return u * u * (3.0 - 2.0 * u)
 
 
 ## Tackle, big-hit or dive-tackle lunge (#288).
@@ -414,26 +438,46 @@ func _apply_wall_pose() -> void:
 		var away := controller.global_basis.inverse() * controller.wall_moves.wall_normal
 		_wall_pose = wall_run_pose(away, controller.wall_moves.wall_run_time(), tuning)
 	elif spring_age_s < tuning.spring_s:
-		_wall_pose = spring_pose(spring_age_s, tuning)
+		var away := controller.global_basis.inverse() * _spring_wall_normal
+		_wall_pose = spring_pose(spring_age_s, tuning, away)
+
+
+func _on_wall_jumped() -> void:
+	spring_age_s = 0.0
+	if controller != null:
+		_spring_wall_normal = controller.wall_moves.wall_normal
 
 
 ## Pose while wall running: the body leans out from the wall (away_local is the
 ## wall's normal in the body's own axes, pointing away from the wall) with the
-## feet planted on it, and bobs once per step.
+## feet planted on it, bobs once per quick step and rolls side to side as the
+## knees drive up the wall (#392).
 static func wall_run_pose(away_local: Vector3, run_time_s: float, t: PlayerVisualTuning) -> Transform3D:
 	var lean_to := Vector3(away_local.x, 0.0, away_local.z)
 	var basis := Basis.IDENTITY
 	if lean_to.length_squared() > 0.000001:
 		var axis := Vector3.UP.cross(lean_to.normalized())
 		basis = Basis(axis, deg_to_rad(t.wall_lean_deg))
-	var bob := absf(sin(run_time_s * t.wall_step_hz * PI)) * t.wall_step_bob_m
-	return Transform3D(basis, Vector3.UP * bob)
+	var phase := run_time_s * t.wall_step_hz * PI
+	basis = basis * Basis(Vector3.BACK, deg_to_rad(t.wall_knee_roll_deg) * sin(phase))
+	return Transform3D(basis, Vector3.UP * (absf(sin(phase)) * t.wall_step_bob_m))
 
 
 ## Pose just after the spring off the wall: stretched up, settling back to 1.
-static func spring_pose(age_s: float, t: PlayerVisualTuning) -> Transform3D:
+## With away_local (the wall's normal in the body's axes, #392) it is a one-foot
+## kick-off: the body tips and shifts away from the wall as the foot pushes off,
+## and settles over spring_s.
+static func spring_pose(age_s: float, t: PlayerVisualTuning, away_local := Vector3.ZERO) -> Transform3D:
 	var left := clampf(1.0 - age_s / t.spring_s, 0.0, 1.0)
-	return Transform3D(Basis.IDENTITY.scaled(Vector3(1.0, 1.0 + t.spring_stretch * left, 1.0)), Vector3.ZERO)
+	var basis := Basis.IDENTITY.scaled(Vector3(1.0, 1.0 + t.spring_stretch * left, 1.0))
+	var shift := Vector3.ZERO
+	var away := Vector3(away_local.x, 0.0, away_local.z)
+	if away.length_squared() > 0.000001:
+		away = away.normalized()
+		var kick := left * left
+		basis = Basis(Vector3.UP.cross(away), deg_to_rad(t.spring_kick_deg) * kick) * basis
+		shift = away * t.spring_kick_m * kick
+	return Transform3D(basis, shift)
 
 
 ## Sends one frame of state to the animation tree. Public so tests can drive it.
