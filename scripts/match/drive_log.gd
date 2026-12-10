@@ -5,7 +5,7 @@
 class_name DriveLog
 extends RefCounted
 
-enum Result { IN_PROGRESS, TOUCHDOWN, TURNOVER_ON_DOWNS, INTERCEPTION, FUMBLE, SAFETY, END_OF_HALF, GAME_END }
+enum Result { IN_PROGRESS, TOUCHDOWN, TURNOVER_ON_DOWNS, INTERCEPTION, FUMBLE, SAFETY, END_OF_HALF, GAME_END, INTERRUPTED }
 
 var drives: Array[Dictionary] = []
 var _active: Dictionary = {}
@@ -26,7 +26,7 @@ func drive_count() -> int:
 
 func start_drive(team: int, start_yd: float, quarter: int, clock_s: float) -> void:
 	if not _active.is_empty():
-		finish_drive(Result.END_OF_HALF, clock_s)
+		finish_drive(Result.INTERRUPTED, clock_s)
 	_active = {
 		"drive_number": drives.size() + 1,
 		"team": team,
@@ -90,26 +90,28 @@ func total_plays() -> int:
 	return n
 
 
-## Short human-readable recap string for one drive (e.g. "4 plays, 40 yd, TD").
+## Short human-readable recap string for one drive via HUD translations.
 static func summarize_drive(drive: Dictionary) -> String:
 	if drive.is_empty():
 		return ""
 	var count := (drive.get("plays", []) as Array).size()
 	var yds := roundi(float(drive.get("net_yards", 0.0)))
-	var res := _result_label(int(drive.get("result", Result.IN_PROGRESS)))
-	return "%d %s, %d yd, %s" % [count, "play" if count == 1 else "plays", yds, res]
+	var res := String(TranslationServer.translate(result_key(int(drive.get("result", Result.IN_PROGRESS)))))
+	var fmt_key := &"HUD_DRIVE_SUMMARY_ONE" if count == 1 else &"HUD_DRIVE_SUMMARY"
+	return String(TranslationServer.translate(fmt_key)).format({"count": count, "yards": yds, "result": res})
 
 
-static func _result_label(result: int) -> String:
+static func result_key(result: int) -> StringName:
 	match result:
-		Result.TOUCHDOWN: return "TD"
-		Result.TURNOVER_ON_DOWNS: return "DOWNS"
-		Result.INTERCEPTION: return "INT"
-		Result.FUMBLE: return "FUMBLE"
-		Result.SAFETY: return "SAFETY"
-		Result.END_OF_HALF: return "HALF"
-		Result.GAME_END: return "END"
-	return "LIVE"
+		Result.TOUCHDOWN: return &"HUD_DRIVE_RES_TD"
+		Result.TURNOVER_ON_DOWNS: return &"HUD_DRIVE_RES_DOWNS"
+		Result.INTERCEPTION: return &"HUD_DRIVE_RES_INT"
+		Result.FUMBLE: return &"HUD_DRIVE_RES_FUMBLE"
+		Result.SAFETY: return &"HUD_DRIVE_RES_SAFETY"
+		Result.END_OF_HALF: return &"HUD_DRIVE_RES_HALF"
+		Result.GAME_END: return &"HUD_DRIVE_RES_END"
+		Result.INTERRUPTED: return &"HUD_DRIVE_RES_INTERRUPTED"
+	return &"HUD_DRIVE_RES_LIVE"
 
 
 func to_dict() -> Dictionary:
@@ -120,13 +122,13 @@ func to_dict() -> Dictionary:
 
 
 static func from_dict(d: Dictionary) -> DriveLog:
-	var log := DriveLog.new()
+	var out := DriveLog.new()
 	var saved_drives: Variant = d.get("drives", [])
 	if saved_drives is Array:
 		for item in saved_drives:
 			if item is Dictionary:
-				log.drives.append((item as Dictionary).duplicate(true))
+				out.drives.append((item as Dictionary).duplicate(true))
 	var saved_active: Variant = d.get("active", {})
 	if saved_active is Dictionary and not (saved_active as Dictionary).is_empty():
-		log._active = (saved_active as Dictionary).duplicate(true)
-	return log
+		out._active = (saved_active as Dictionary).duplicate(true)
+	return out

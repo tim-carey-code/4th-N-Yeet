@@ -5,6 +5,7 @@ var _log: DriveLog
 
 
 func before_test() -> void:
+	TranslationServer.set_locale("en")
 	_log = DriveLog.new()
 
 
@@ -16,7 +17,7 @@ func test_records_plays_totals_yards_and_finishes_drive() -> void:
 	assert_int(_log.drives.size()).is_equal(1)
 	assert_int(_log.total_plays()).is_equal(2)
 	assert_float(float(done["net_yards"])).is_equal_approx(40.0, 0.001)
-	assert_str(DriveLog.summarize_drive(done)).is_equal("2 plays, 40 yd, TD")
+	assert_bool(DriveLog.summarize_drive(done) == "2 plays, 40 yd, TD").is_true()
 
 
 func test_starting_new_drive_auto_closes_previous_and_filters_by_team() -> void:
@@ -28,7 +29,7 @@ func test_starting_new_drive_auto_closes_previous_and_filters_by_team() -> void:
 	assert_int(_log.drives.size()).is_equal(2)
 	assert_int(_log.drives_for_team(0).size()).is_equal(1)
 	assert_int(_log.drives_for_team(1).size()).is_equal(1)
-	assert_int(int(_log.drives[0]["result"])).is_equal(DriveLog.Result.END_OF_HALF)
+	assert_int(int(_log.drives[0]["result"])).is_equal(DriveLog.Result.INTERRUPTED)
 
 
 func test_json_round_trip_preserves_drives_and_plays() -> void:
@@ -41,5 +42,5 @@ func test_json_round_trip_preserves_drives_and_plays() -> void:
 	var restored := DriveLog.from_dict(JSON.parse_string(raw))
 	assert_int(restored.drives.size()).is_equal(1)
 	assert_int(restored.total_plays()).is_equal(2)
-	assert_str(DriveLog.summarize_drive(restored.drives[0])).is_equal("1 play, 40 yd, TD")
+	assert_bool(DriveLog.summarize_drive(restored.drives[0]) == "1 play, 40 yd, TD").is_true()
 	assert_bool(restored.active_drive().is_empty()).is_false()
