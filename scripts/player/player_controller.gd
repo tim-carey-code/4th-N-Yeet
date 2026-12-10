@@ -89,6 +89,10 @@ signal trucked
 signal jumped
 ## A jump while carrying the ball started a hurdle.
 signal hurdled
+## An open-field taunt started (#270).
+signal taunted
+## An open-field taunt finished its full duration without being cancelled (#270).
+signal taunt_completed
 ## A carrier move button was pressed but the move did not start; reason is a
 ## CarrierMoves.Check, or NOT_CARRYING (-1).
 signal carrier_move_refused(reason: int)
@@ -161,6 +165,11 @@ var _swat_was_held := false
 ## AI or script stiff arm button (held; a press acts once). With turbo_command
 ## it is a truck.
 var stiff_arm_command := false
+## AI or script style modifier (held, LT / Ctrl): upgrades carrier moves to
+## style moves (#270).
+var style_command := false
+## AI or script taunt button (held; a press acts once, #270).
+var taunt_command := false
 ## The ball, so the body knows when it is the carrier. Set by the match (the
 ## human body is set by HumanControl.apply()). Null: no carrier moves.
 var ball: Ball = null
@@ -192,6 +201,9 @@ var _juke_was_held := 0
 var _spin_was_held := false
 var _dive_was_held := false
 var _stiff_arm_was_held := false
+var _taunt_was_held := false
+var _style_hold_s := 0.0
+var _taunt_fired_this_hold := false
 var _live := false
 ## True from a wall jump until landing (#172): the Ball asks for this so a
 ## receiver button press while the QB hangs in the air is a wall throw. A wall
@@ -302,7 +314,8 @@ func physics_step(delta: float) -> void:
 				velocity = wall_moves.air_step(velocity, delta)
 			_tick_carrier_moves(delta)
 		_:
-			var flat := _carrier_step(movement.step(dir, held, delta), delta, held)
+			var style_held := read_style_input() if human_controlled else style_command
+			var flat := _carrier_step(movement.step(dir, held, delta), delta, held, style_held)
 			var fall := velocity.y
 			if is_on_floor():
 				fall = 0.0
@@ -321,10 +334,10 @@ func physics_step(delta: float) -> void:
 					gameplay_input.clear()
 			elif buffered:
 				if gameplay_input.action == &"jump" and carrier_moves.check_hurdle() == CarrierMoves.Check.OK \
-						and _try_standing_jump():
+						and _try_standing_jump(gameplay_input.style):
 					gameplay_input.clear()
 			elif jump_pressed:
-				_try_standing_jump()
+				_try_standing_jump(style_held)
 	var pushed := velocity
 	move_and_slide()
 	_bounce_off_fences(pushed)
@@ -347,6 +360,8 @@ func physics_step(delta: float) -> void:
 		dive_landed.emit()
 		if _live:
 			_bus().match_play_ended.emit()
+	if carrier_moves.consume_taunt_completed():
+		taunt_completed.emit()
 	var flat_now := Vector3(velocity.x, 0.0, velocity.z)
 	if flat_now.length() >= FACING_MIN_MPS:
 		rotation.y = atan2(flat_now.x, flat_now.z)
@@ -601,21 +616,26 @@ func is_carrier() -> bool:
 
 ## Presses for this step (human buttons or AI commands), then starts a move.
 ## Takes the plain run velocity and returns the velocity to move at.
-func _carrier_step(run: Vector3, delta: float, turbo_held: bool = false) -> Vector3:
+func _carrier_step(run: Vector3, delta: float, turbo_held: bool = false, style_held: bool = false) -> Vector3:
 	if human_controlled and _live and gameplay_input != null:
-		return _buffered_carrier_step(run, delta)
+		var out := _buffered_carrier_step(run, delta)
+		_step_bare_style_taunt(run.length(), delta, style_held)
+		return out
 	var juke := read_juke_input() if human_controlled else juke_command
 	var spin := read_action_held(&"spin") if human_controlled else spin_command
 	var dive := read_action_held(&"dive") if human_controlled else dive_command
 	var arm := read_action_held(&"stiff_arm") if human_controlled else stiff_arm_command
+	var taunt := false if human_controlled else taunt_command
 	var arm_pressed := arm and not _stiff_arm_was_held
 	_stiff_arm_was_held = arm
 	var juke_pressed := juke != 0 and juke != _juke_was_held
 	var spin_pressed := spin and not _spin_was_held
 	var dive_pressed := dive and not _dive_was_held
+	var taunt_pressed := _live and taunt and not _taunt_was_held
 	_juke_was_held = juke
 	_spin_was_held = spin
 	_dive_was_held = dive
+	_taunt_was_held = taunt
 	if human_controlled and ball != null and is_instance_valid(ball) and ball.accepts_pass_input():
 		# The pass buttons share spin and dive: only the juke stick is free.
 		spin_pressed = false
@@ -630,16 +650,38 @@ func _carrier_step(run: Vector3, delta: float, turbo_held: bool = false) -> Vect
 		action = &"spin"
 	elif juke_pressed:
 		action = &"juke_left" if juke < 0 else &"juke_right"
+	elif taunt_pressed:
+		action = &"style"
 	if action != &"":
 		if not is_carrier():
 			carrier_move_refused.emit(NOT_CARRYING)
 		else:
 			var check := _check_carrier_move(action, run.length())
 			if check == CarrierMoves.Check.OK:
-				run = _start_carrier_move(action, run, turbo_held)
+				run = _start_carrier_move(action, run, turbo_held, style_held)
 			else:
 				carrier_move_refused.emit(check)
+	elif human_controlled:
+		_step_bare_style_taunt(run.length(), delta, style_held)
 	return carrier_moves.step(run, delta)
+
+
+## Holding bare LT/Ctrl past taunt_hold_delay_s without pressing another move
+## starts an open-field taunt (#270), so LT + move never burns taunt cooldown.
+func _step_bare_style_taunt(speed_mps: float, delta: float, style_held: bool) -> void:
+	if not style_held or not _live or not is_carrier() \
+			or (ball != null and is_instance_valid(ball) and ball.accepts_pass_input()):
+		_style_hold_s = 0.0
+		_taunt_fired_this_hold = false
+		return
+	if _taunt_fired_this_hold or carrier_moves.state != CarrierMoves.State.NONE:
+		return
+	_style_hold_s += delta
+	if _style_hold_s >= carrier_tuning.taunt_hold_delay_s:
+		_taunt_fired_this_hold = true
+		if carrier_moves.check_taunt(speed_mps) == CarrierMoves.Check.OK:
+			carrier_moves.start_taunt()
+			taunted.emit()
 
 
 func _buffered_carrier_step(run: Vector3, delta: float) -> Vector3:
@@ -664,8 +706,9 @@ func _buffered_carrier_step(run: Vector3, delta: float) -> Vector3:
 
 func _consume_carrier_input(action: StringName, run: Vector3) -> Vector3:
 	var turbo := gameplay_input.turbo
+	var style := gameplay_input.style
 	gameplay_input.clear()
-	return _start_carrier_move(action, run, turbo)
+	return _start_carrier_move(action, run, turbo, style)
 
 
 func _check_carrier_move(action: StringName, speed: float) -> CarrierMoves.Check:
@@ -673,33 +716,44 @@ func _check_carrier_move(action: StringName, speed: float) -> CarrierMoves.Check
 		&"dive": return carrier_moves.check_dive(speed)
 		&"stiff_arm": return carrier_moves.check_stiff_arm(speed)
 		&"spin": return carrier_moves.check_spin(speed)
+		&"style": return carrier_moves.check_taunt(speed)
 	return carrier_moves.check_juke(speed)
 
 
-func _start_carrier_move(action: StringName, run: Vector3, turbo_held: bool) -> Vector3:
+func _start_carrier_move(action: StringName, run: Vector3, turbo_held: bool, style_held: bool = false) -> Vector3:
+	_style_hold_s = 0.0
+	_taunt_fired_this_hold = true
 	match action:
 		&"dive":
-			carrier_moves.start_dive(run)
+			carrier_moves.start_dive(run, style_held)
 			dove.emit()
 			return run
 		&"stiff_arm":
 			if turbo_held and movement.turbo > 0.0:
-				carrier_moves.start_truck()
+				carrier_moves.start_truck(style_held)
 				trucked.emit()
 				return run
-			run = carrier_moves.start_stiff_arm(run)
+			run = carrier_moves.start_stiff_arm(run, style_held)
 			movement.velocity = run
 			stiff_armed.emit()
 		&"spin":
-			run = carrier_moves.start_spin(run)
+			run = carrier_moves.start_spin(run, style_held)
 			movement.velocity = run
 			spun.emit()
+		&"style":
+			carrier_moves.start_taunt()
+			taunted.emit()
+			return run
 		_:
 			var side := -1 if action == &"juke_left" else 1
-			run = carrier_moves.start_juke(side, run)
+			run = carrier_moves.start_juke(side, run, style_held)
 			movement.velocity = run
 			juked.emit(side)
 	return run
+
+
+func read_style_input() -> bool:
+	return read_action_held(&"style")
 
 
 func read_juke_input() -> int:
@@ -733,7 +787,7 @@ func _tick_carrier_moves(delta: float) -> void:
 ## hurdle for the carrier. The human's pass buttons share Jump (A / 1), so a
 ## human who can still throw does not jump, and a human who is not the carrier
 ## does not jump either (Jump is switch_defender on defense).
-func _try_standing_jump() -> bool:
+func _try_standing_jump(style_held: bool = false) -> bool:
 	if not is_on_floor() or wall_moves.state != WallMoves.State.NONE:
 		return false
 	if human_controlled and ball != null and is_instance_valid(ball) and ball.accepts_pass_input():
@@ -745,7 +799,7 @@ func _try_standing_jump() -> bool:
 	velocity = wall_moves.start_jump(velocity)
 	jumped.emit()
 	if is_carrier() and carrier_moves.check_hurdle() == CarrierMoves.Check.OK:
-		carrier_moves.start_hurdle()
+		carrier_moves.start_hurdle(style_held)
 		hurdled.emit()
 	return true
 

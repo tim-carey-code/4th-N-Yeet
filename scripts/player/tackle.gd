@@ -180,7 +180,8 @@ func attempt_tackle(carrier_node: Node3D, carrier: TackleParticipant,
 		if is_down_outcome(outcome) and yeet != null and yeet.consume_unstoppable(carrier_team):
 			outcome = Outcome.BROKEN_TACKLE
 	if is_down_outcome(outcome) and outcome != Outcome.WALL_PIN \
-			and fumble_rng.randf() < fumble_chance(outcome, attempt, tuning, _turbo_of(carrier_node)):
+			and fumble_rng.randf() < fumble_chance(outcome, attempt, tuning, _turbo_of(carrier_node),
+					_is_in_style_move(carrier_node), _is_taunting(carrier_node)):
 		outcome = Outcome.FUMBLE
 		tackle_resolved.emit(carrier_node, tackler_node, outcome)
 		_emit_forced_fumble(carrier_node, tackler_node)
@@ -195,21 +196,30 @@ func attempt_tackle(carrier_node: Node3D, carrier: TackleParticipant,
 
 ## Chance that a tackle with this down outcome knocks the ball loose instead.
 ## `carrier_turbo` is the carrier's Turbo bar, 0 to 1: a big hit on a carrier
-## out of Turbo (issue #277) adds t.low_turbo_fumble_bonus.
+## out of Turbo (issue #277) adds t.low_turbo_fumble_bonus. Mid-style-move and
+## mid-taunt carriers take higher fumble risk (issue #270).
 static func fumble_chance(outcome: Outcome, attempt: Attempt, t: TackleTuning,
-		carrier_turbo := 1.0) -> float:
+		carrier_turbo := 1.0, in_style_move := false, taunting := false) -> float:
 	var chance := t.big_hit_fumble_chance if outcome == Outcome.BIG_HIT else t.wrap_fumble_chance
 	if outcome == Outcome.BIG_HIT and carrier_turbo <= t.low_turbo_threshold:
 		chance += t.low_turbo_fumble_bonus
 	if attempt == Attempt.BIG_HIT:
 		chance += t.big_hit_attempt_fumble_bonus
+	if taunting:
+		chance *= t.taunt_fumble_multiplier
+	elif in_style_move:
+		chance *= t.style_move_fumble_multiplier
 	return clampf(chance, 0.0, 1.0)
 
 
-## Chance a strip knocks the ball loose, from the tackler's advantage.
+## Chance a strip knocks the ball loose, from the tackler's advantage. A taunting
+## carrier is easier to strip (issue #270, GDD 03).
 static func strip_chance(carrier: TackleParticipant, tackler: TackleParticipant,
-		t: TackleTuning) -> float:
-	return clampf(t.strip_base_chance + tackler_advantage(carrier, tackler, t) * t.strip_advantage_shift, 0.0, 1.0)
+		t: TackleTuning, taunting := false) -> float:
+	var chance := t.strip_base_chance + tackler_advantage(carrier, tackler, t) * t.strip_advantage_shift
+	if taunting:
+		chance *= t.taunt_strip_multiplier
+	return clampf(chance, 0.0, 1.0)
 
 
 ## A strip (issue #120): a swipe at the ball. On success the ball comes loose
@@ -221,7 +231,7 @@ func attempt_strip(carrier_node: Node3D, carrier: TackleParticipant,
 		return Outcome.NONE
 	var outcome := Outcome.BROKEN_TACKLE
 	var guaranteed := yeet != null and yeet.consume_guaranteed_strip(_team_of(tackler_node))
-	if guaranteed or fumble_rng.randf() < strip_chance(carrier, tackler, tuning):
+	if guaranteed or fumble_rng.randf() < strip_chance(carrier, tackler, tuning, _is_taunting(carrier_node)):
 		outcome = Outcome.FUMBLE
 	tackle_resolved.emit(carrier_node, tackler_node, outcome)
 	if outcome == Outcome.FUMBLE:
@@ -348,6 +358,16 @@ static func _moves_of(carrier_node: Variant) -> CarrierMoves:
 	if typeof(carrier_node) != TYPE_OBJECT or not is_instance_valid(carrier_node):
 		return null
 	return (carrier_node as Object).get("carrier_moves") as CarrierMoves
+
+
+static func _is_in_style_move(carrier_node: Variant) -> bool:
+	var moves := _moves_of(carrier_node)
+	return moves != null and moves.is_in_style_move()
+
+
+static func _is_taunting(carrier_node: Variant) -> bool:
+	var moves := _moves_of(carrier_node)
+	return moves != null and moves.is_taunting()
 
 
 func _mark_down(carrier_node: Node3D, outcome: Outcome) -> void:

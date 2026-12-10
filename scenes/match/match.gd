@@ -68,7 +68,7 @@ const TEAM_COUNT := 2
 const Phase := MatchStateMachine.Phase
 const DEFENSIVE_ACTIONS: Array[StringName] = [&"strip", &"dive_tackle", &"tackle", &"swat"]
 const CARRIER_BUTTONS: Array[StringName] = [&"dive", &"stiff_arm", &"spin", &"juke_left", &"juke_right", &"jump"]
-const GAMEPLAY_BUTTONS: Array[StringName] = [&"snap", &"turbo", &"strip", &"dive_tackle", &"tackle", &"swat",
+const GAMEPLAY_BUTTONS: Array[StringName] = [&"snap", &"turbo", &"style", &"strip", &"dive_tackle", &"tackle", &"swat",
 	&"dive", &"stiff_arm", &"spin", &"juke_left", &"juke_right", &"jump"]
 
 @export var setup: MatchSetup = DEFAULT_SETUP
@@ -1264,7 +1264,7 @@ func _sample_gameplay_input(delta: float) -> void:
 					continue
 			elif on_offense and ball.accepts_pass_input():
 				continue
-			_gameplay_input.remember(action, window, _gameplay_input.held(&"turbo"))
+			_gameplay_input.remember(action, window, _gameplay_input.held(&"turbo"), _gameplay_input.held(&"style"))
 			break
 
 
