@@ -40,6 +40,15 @@ signal block_engaged(blocker: PlayerController, defender: PlayerController, hold
 signal block_ended(blocker: PlayerController, defender: PlayerController, shed: bool)
 ## A run-play block shoved the defender back.
 signal block_pushback(blocker: PlayerController, defender: PlayerController)
+## A defender beat his block with this move (ShedMove). knockdown is true for a Power
+## move: the blocker is on the ground until blocker_up (issue #393).
+signal shed_move(blocker: PlayerController, defender: PlayerController, move: int, knockdown: bool)
+## A Power move put this blocker on the ground, and he is back on his feet.
+signal blocker_downed(blocker: PlayerController)
+signal blocker_up(blocker: PlayerController)
+
+## How a defender beat a block (issue #393).
+enum ShedMove { SWIM, RIP, POWER }
 
 const EventsBus := preload("res://scripts/autoload/events.gd")
 
@@ -76,8 +85,20 @@ var _pushes: Dictionary = {}
 ## True while the offense runs a handoff play (set by step_match, or by tests).
 var run_play := false
 var rng := RandomNumberGenerator.new()
+## Rolls the shed moves. A separate generator from rng, so adding sheds did not
+## shift the seeded run-play shoves (issue #393).
+var shed_rng := RandomNumberGenerator.new()
+## The defense's Yeet Meter: an active meter makes a Power move likelier (#393).
+var yeet: YeetMeter = null
+## Blockers on the ground after a Power move, by instance id: {body, left_s}.
+var _downed: Dictionary = {}
 var _live := false
 var _connected_bus: EventsBus = null
+
+
+func _init() -> void:
+	# Repeatable even when nobody calls seed_rng() (the match always does).
+	shed_rng.seed = 1
 
 
 func _ready() -> void:
@@ -113,6 +134,12 @@ func bind(p_ball: Ball, p_rosters: Array, p_offense_drivers: Array = []) -> void
 ## Makes the pushback rolls repeatable.
 func seed_rng(seed_value: int) -> void:
 	rng.seed = seed_value
+	shed_rng.seed = seed_value * 7 + 3
+
+
+## True while a Power move has this blocker on the ground.
+func is_downed(body: Node) -> bool:
+	return body != null and _downed.has(body.get_instance_id())
 
 
 ## True when this team's active offense play is a run play (#382): a handoff
@@ -178,6 +205,7 @@ func step(delta: float, blockers: Array[PlayerController], defenders: Array[Play
 	if tuning == null:
 		return
 	_tick_cooldowns(delta)
+	_tick_downed(delta)
 	_step_pushes(delta)
 	for id: int in engagements.keys():
 		var e: Engagement = engagements[id]
@@ -197,6 +225,16 @@ func step(delta: float, blockers: Array[PlayerController], defenders: Array[Play
 ## True while this defender is held by a block.
 func is_held(defender: Node) -> bool:
 	return defender != null and engagements.has(defender.get_instance_id())
+
+
+## True while this body is holding a defender.
+func is_blocking(body: Node) -> bool:
+	if body == null:
+		return false
+	for id: int in engagements:
+		if (engagements[id] as Engagement).blocker == body:
+			return true
+	return false
 
 
 ## The blocker holding this defender, or null.
@@ -244,6 +282,13 @@ func release_all() -> void:
 	_blocker_cooldown.clear()
 	_pair_cooldown.clear()
 	_pushes.clear()
+	for id: int in _downed.keys():
+		var downed_body = _downed[id]["body"]
+		if is_instance_valid(downed_body):
+			if downed_body.movement != null:
+				downed_body.movement.hold_scale = 1.0
+			blocker_up.emit(downed_body)
+	_downed.clear()
 
 
 func _start_new(blockers: Array[PlayerController], defenders: Array[PlayerController],
@@ -255,7 +300,7 @@ func _start_new(blockers: Array[PlayerController], defenders: Array[PlayerContro
 	var pairs: Array = []
 	for b in blockers:
 		if not is_instance_valid(b) or b == carrier or busy_blockers.has(b.get_instance_id()) \
-				or _blocker_cooldown.has(b.get_instance_id()):
+				or _blocker_cooldown.has(b.get_instance_id()) or _downed.has(b.get_instance_id()):
 			continue
 		for d in defenders:
 			if not is_instance_valid(d) or d == carrier or engagements.has(d.get_instance_id()) \
@@ -302,6 +347,11 @@ func _apply_scales(blockers: Array[PlayerController], defenders: Array[PlayerCon
 	for body in blockers + defenders:
 		if is_instance_valid(body) and body.movement != null:
 			body.movement.hold_scale = scales.get(body.get_instance_id(), 1.0)
+	# A blocker on the ground stays down, whether or not he is a blocker this play.
+	for id: int in _downed:
+		var downed_body = _downed[id]["body"]
+		if is_instance_valid(downed_body) and downed_body.movement != null:
+			downed_body.movement.hold_scale = tuning.downed_speed_scale
 
 
 func _end(id: int, shed: bool, announce := true) -> void:
@@ -323,6 +373,8 @@ func _end(id: int, shed: bool, announce := true) -> void:
 		_blocker_cooldown[e.blocker.get_instance_id()] = tuning.blocker_recover_s
 	if announce and is_instance_valid(e.blocker) and is_instance_valid(e.defender):
 		block_ended.emit(e.blocker, e.defender, shed)
+		if shed:
+			_roll_shed_move(e.blocker, e.defender)
 
 
 func _tick_cooldowns(delta: float) -> void:
@@ -333,6 +385,39 @@ func _tick_cooldowns(delta: float) -> void:
 				table.erase(id)
 			else:
 				table[id] = left
+
+
+## The move a defender beat his block with (issue #393). Power is rolled first, with
+## a bonus while his team's Yeet Meter is active; otherwise Swim or Rip by weight.
+## Always draws the same two numbers, so a seeded game stays repeatable.
+func _roll_shed_move(blocker: PlayerController, defender: PlayerController) -> void:
+	var power := tuning.shed_power_chance
+	if yeet != null and yeet.is_active(_team_of(defender)):
+		power += tuning.shed_power_yeet_bonus
+	var power_roll := shed_rng.randf()
+	var style_roll := shed_rng.randf() * (tuning.shed_swim_weight + tuning.shed_rip_weight)
+	var move := ShedMove.POWER
+	if power_roll >= clampf(power, 0.0, 1.0):
+		move = ShedMove.SWIM if style_roll < tuning.shed_swim_weight else ShedMove.RIP
+	var knockdown := move == ShedMove.POWER and tuning.power_down_s > 0.0
+	if knockdown:
+		_downed[blocker.get_instance_id()] = {"body": blocker, "left_s": tuning.power_down_s}
+		blocker_downed.emit(blocker)
+	shed_move.emit(blocker, defender, move, knockdown)
+
+
+func _tick_downed(delta: float) -> void:
+	for id: int in _downed.keys():
+		var entry: Dictionary = _downed[id]
+		entry["left_s"] = float(entry["left_s"]) - delta
+		var body = entry["body"]
+		if not is_instance_valid(body):
+			_downed.erase(id)
+		elif float(entry["left_s"]) <= 0.0:
+			_downed.erase(id)
+			if body.movement != null:
+				body.movement.hold_scale = 1.0
+			blocker_up.emit(body)
 
 
 ## Run play: rolls the shove for a block that just started and queues it.

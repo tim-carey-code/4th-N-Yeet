@@ -245,6 +245,8 @@ func _run_tuning(shove_chance: float) -> BlockingTuning:
 	t.run_pushback_base_chance = shove_chance
 	t.run_pushback_min_chance = shove_chance
 	t.run_pushback_max_chance = shove_chance
+	# These tests are about shoves and cooldowns, not Power knockdowns.
+	t.shed_power_chance = 0.0
 	_blocking.tuning = t
 	_blocking.run_play = true
 	return t
@@ -368,3 +370,137 @@ func test_is_run_play_follows_the_play_category_not_the_carry_role() -> void:
 	_blocking.offense_drivers = [_run_play_driver("curl_flat.tres")]
 	assert_bool(_blocking.is_run_play(0)).is_false()
 	assert_bool(_blocking.is_run_play(1)).is_false()
+
+
+# --- Pass-rush sheds (issue #393) ---
+
+## An always-active Yeet Meter, whatever the team.
+class ActiveYeet extends YeetMeter:
+	func is_active(_team: int) -> bool:
+		return true
+
+
+func _shed_tuning(power_chance: float, yeet_bonus := 0.0) -> BlockingTuning:
+	var t: BlockingTuning = (load("res://data/rules/blocking_tuning.tres") as BlockingTuning).duplicate()
+	t.shed_power_chance = power_chance
+	t.shed_power_yeet_bonus = yeet_bonus
+	_blocking.tuning = t
+	return t
+
+
+## Runs one default-rated block to its shed and returns the shed_move events.
+func _shed_once(blocker: PlayerController, defender: PlayerController) -> Array:
+	var moves: Array = []
+	_blocking.shed_move.connect(func(b: PlayerController, d: PlayerController, m: int, k: bool) -> void:
+		moves.append([b, d, m, k]))
+	_hold_frames([blocker], [defender], int(_blocking.tuning.base_hold_s / STEP) + 2)
+	return moves
+
+
+func test_shed_tuning_is_valid_and_catches_bad_values() -> void:
+	var t: BlockingTuning = (load("res://data/rules/blocking_tuning.tres") as BlockingTuning).duplicate()
+	assert_array(Array(t.validate())).is_empty()
+	t.shed_power_chance = 1.5
+	t.shed_swim_weight = 0.0
+	t.shed_rip_weight = 0.0
+	t.downed_speed_scale = 2.0
+	assert_int(t.validate().size()).is_greater_equal(3)
+
+
+func test_a_power_shed_knocks_the_blocker_down_and_he_gets_up() -> void:
+	_shed_tuning(1.0)
+	_blocking.tuning.power_down_s = 0.5
+	var blocker := _body(0.0)
+	var defender := _body(CONTACT_M + 0.1)
+	var downed: Array = []
+	var ups: Array = []
+	_blocking.blocker_downed.connect(func(b: PlayerController) -> void: downed.append(b))
+	_blocking.blocker_up.connect(func(b: PlayerController) -> void: ups.append(b))
+	var moves := _shed_once(blocker, defender)
+	assert_int(moves.size()).is_equal(1)
+	assert_int(moves[0][2]).is_equal(Blocking.ShedMove.POWER)
+	assert_bool(moves[0][3]).is_true()
+	assert_bool(_blocking.is_downed(blocker)).is_true()
+	assert_int(downed.size()).is_equal(1)
+	# On the ground he cannot move or take on a defender.
+	_blocking.step(STEP, [blocker], [defender], Vector3(0, 0, -20))
+	assert_float(blocker.movement.hold_scale).is_equal(_blocking.tuning.downed_speed_scale)
+	_hold_frames([blocker], [defender], int(0.3 / STEP))
+	assert_bool(_blocking.is_downed(blocker)).is_true()
+	assert_bool(_blocking.is_blocking(blocker)).is_false()
+	assert_int(ups.size()).is_equal(0)
+	_hold_frames([blocker], [defender], int(0.4 / STEP))
+	assert_bool(_blocking.is_downed(blocker)).is_false()
+	assert_int(ups.size()).is_equal(1)
+
+
+func test_no_power_chance_means_swim_or_rip_and_nobody_goes_down() -> void:
+	_shed_tuning(0.0)
+	var blocker := _body(0.0)
+	var defender := _body(CONTACT_M + 0.1)
+	var moves := _shed_once(blocker, defender)
+	assert_int(moves.size()).is_equal(1)
+	assert_bool(moves[0][2] in [Blocking.ShedMove.SWIM, Blocking.ShedMove.RIP]).is_true()
+	assert_bool(moves[0][3]).is_false()
+	assert_bool(_blocking.is_downed(blocker)).is_false()
+
+
+func test_the_weights_pick_swim_or_rip() -> void:
+	for swim_only: bool in [true, false]:
+		var t := _shed_tuning(0.0)
+		t.shed_swim_weight = 1.0 if swim_only else 0.0
+		t.shed_rip_weight = 0.0 if swim_only else 1.0
+		var blocker := _body(0.0, 5.0 if swim_only else 9.0)
+		var defender := _body(CONTACT_M + 0.1, 5.0 if swim_only else 9.0)
+		var moves := _shed_once(blocker, defender)
+		assert_int(moves[0][2]).is_equal(Blocking.ShedMove.SWIM if swim_only else Blocking.ShedMove.RIP)
+		_blocking.release_all()
+
+
+func test_an_active_yeet_meter_makes_power_likelier() -> void:
+	_shed_tuning(0.0, 1.0)
+	var blocker := _body(0.0)
+	var defender := _body(CONTACT_M + 0.1)
+	var plain := _shed_once(blocker, defender)
+	assert_int(plain[0][2]).is_not_equal(Blocking.ShedMove.POWER)
+	_blocking.release_all()
+	_blocking.yeet = ActiveYeet.new()
+	var blocker2 := _body(0.0, 6.0)
+	var defender2 := _body(CONTACT_M + 0.1, 6.0)
+	var boosted := _shed_once(blocker2, defender2)
+	assert_int(boosted[1][2] if boosted.size() > 1 else boosted[0][2]).is_equal(Blocking.ShedMove.POWER)
+
+
+func test_a_seeded_game_rolls_the_same_sheds_and_the_shove_rng_is_untouched() -> void:
+	var picks: Array = []
+	for run in 2:
+		_blocking.seed_rng(11)
+		_shed_tuning(0.5)
+		var seq: Array = []
+		for i in 6:
+			var blocker := _body(0.0, 20.0 + i * 3.0 + run * 40.0)
+			var defender := _body(CONTACT_M + 0.1, 20.0 + i * 3.0 + run * 40.0)
+			_blocking.release_all()
+			seq.append(_shed_once(blocker, defender).back()[2])
+		picks.append(seq)
+	assert_array(picks[0]).is_equal(picks[1])
+	# The shove generator did not move: it is where a fresh one with the same seed is.
+	var fresh := RandomNumberGenerator.new()
+	fresh.seed = 11
+	_blocking.seed_rng(11)
+	_blocking.shed_rng.randf()
+	assert_int(_blocking.rng.randi()).is_equal(fresh.randi())
+
+
+func test_leaving_live_stands_a_downed_blocker_up() -> void:
+	_shed_tuning(1.0)
+	var blocker := _body(0.0)
+	var defender := _body(CONTACT_M + 0.1)
+	_shed_once(blocker, defender)
+	assert_bool(_blocking.is_downed(blocker)).is_true()
+	var ups: Array = []
+	_blocking.blocker_up.connect(func(b: PlayerController) -> void: ups.append(b))
+	_bus.match_phase_changed.emit(Phase.WHISTLE, Phase.LIVE, false)
+	assert_bool(_blocking.is_downed(blocker)).is_false()
+	assert_int(ups.size()).is_equal(1)
+	assert_float(blocker.movement.hold_scale).is_equal(1.0)

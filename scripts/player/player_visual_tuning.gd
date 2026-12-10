@@ -73,6 +73,37 @@ extends Resource
 @export var behind_back_roll_deg: float = 0.0
 @export var through_legs_pitch_deg: float = 0.0
 
+@export_group("Line play (issue #393)")
+## Lockup while a block is held: seconds to ease in and out.
+@export var lockup_ease_s: float = 0.0
+## The blocker pitches forward this many degrees and punches this far (metres).
+@export var lockup_blocker_pitch_deg: float = 0.0
+@export var lockup_punch_m: float = 0.0
+## The defender drives at pad level: pitches forward and drops this far.
+@export var lockup_defender_pitch_deg: float = 0.0
+@export var lockup_defender_drop_m: float = 0.0
+## Swim: seconds, degrees of twist and roll over the blocker's shoulder, and metres shifted.
+@export var swim_s: float = 0.0
+@export var swim_yaw_deg: float = 0.0
+@export var swim_roll_deg: float = 0.0
+@export var swim_shift_m: float = 0.0
+## Rip: seconds, pitch, drop and shift past the blocker.
+@export var rip_s: float = 0.0
+@export var rip_pitch_deg: float = 0.0
+@export var rip_drop_m: float = 0.0
+@export var rip_shift_m: float = 0.0
+## Power: seconds, pitch and forward lunge through the blocker.
+@export var power_s: float = 0.0
+@export var power_pitch_deg: float = 0.0
+@export var power_lunge_m: float = 0.0
+## Knocked down by a Power move: seconds to fall and to get up, the backward pitch
+## on the ground, and how far he drops and slides back (metres).
+@export var knockdown_fall_s: float = 0.0
+@export var knockdown_getup_s: float = 0.0
+@export var knockdown_pitch_deg: float = 0.0
+@export var knockdown_drop_m: float = 0.0
+@export var knockdown_back_m: float = 0.0
+
 @export_group("Action poses (issue #288)")
 ## Dive layout (#288): forward pitch close to the turf, vertical drop and reach.
 @export var dive_pitch_deg: float = 0.0
@@ -162,4 +193,15 @@ func validate() -> PackedStringArray:
 			behind_back_roll_deg, through_legs_pitch_deg]:
 		if deg < 0.0 or deg >= 90.0:
 			errors.append("throw motion angles must be 0 to under 90")
+	for deg: float in [lockup_blocker_pitch_deg, lockup_defender_pitch_deg, swim_yaw_deg, swim_roll_deg,
+			rip_pitch_deg, power_pitch_deg, knockdown_pitch_deg]:
+		if deg < 0.0 or deg >= 90.0:
+			errors.append("line play angles must be 0 to under 90")
+	for dur: float in [lockup_ease_s, swim_s, rip_s, power_s, knockdown_fall_s, knockdown_getup_s]:
+		if dur <= 0.0:
+			errors.append("line play durations must be above 0")
+	for dist: float in [lockup_punch_m, lockup_defender_drop_m, swim_shift_m, rip_drop_m, rip_shift_m,
+			power_lunge_m, knockdown_drop_m, knockdown_back_m]:
+		if dist < 0.0:
+			errors.append("line play distances cannot be negative")
 	return errors
