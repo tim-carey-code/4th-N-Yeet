@@ -41,6 +41,34 @@ func test_prospect_handedness_uses_the_right_handed_bias() -> void:
 	assert_float(float(right_handed) / count).is_between(0.75, 0.80)
 
 
+func test_prospect_appearance_varies_and_stays_within_the_palette() -> void:
+	var skin_tones := {}
+	var styles := {}
+	var colors := {}
+	for p in _pool(272, 120):
+		assert_int(p.skin_tone).is_between(0, PlayerData.SKIN_TONES.size() - 1)
+		assert_int(p.hair_style).is_between(0, PlayerData.HairStyle.size() - 1)
+		assert_int(p.hair_color).is_between(0, PlayerData.HAIR_COLORS.size() - 1)
+		skin_tones[p.skin_tone] = true
+		styles[p.hair_style] = true
+		colors[p.hair_color] = true
+	assert_int(skin_tones.size()).is_equal(PlayerData.SKIN_TONES.size())
+	assert_int(styles.size()).is_equal(PlayerData.HairStyle.size())
+	assert_int(colors.size()).is_equal(PlayerData.HAIR_COLORS.size())
+
+
+func test_old_prospect_and_player_dicts_default_to_a_valid_appearance() -> void:
+	var data := {"first_name": "Ace", "last_name": "Barker", "height_in": 82, "weight_lb": 165}
+	var prospect := FranchiseProspects.Prospect.from_dict(data)
+	var player := FranchisePlayer.from_dict(data)
+	for look in [prospect, player]:
+		assert_int(look.skin_tone).is_equal(PlayerData.DEFAULT_SKIN_TONE)
+		assert_int(look.hair_style).is_equal(PlayerData.HairStyle.BUZZ)
+		assert_int(look.hair_color).is_equal(0)
+		assert_int(look.height_in).is_equal(82)
+		assert_int(look.weight_lb).is_equal(165)
+
+
 func test_prospect_handedness_rejects_probabilities_outside_zero_to_one() -> void:
 	var tuning := _tuning().duplicate() as FranchiseTuning
 	for chance in [-0.1, 1.1]:

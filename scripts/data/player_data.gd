@@ -9,6 +9,18 @@ enum Archetype {
 	ANCHOR = 7, HYBRID = 8,
 }
 enum Hand { RIGHT, LEFT }
+## Saved IDs: append new styles to keep existing players' looks.
+enum HairStyle { BUZZ, AFRO, MOHAWK, FLAT_TOP, DREADS, SPIKY, CURLY, BALD }
+
+const SKIN_TONES: Array[Color] = [
+	Color("#f6d4bb"), Color("#e8b693"), Color("#d19a73"), Color("#b97d56"),
+	Color("#976044"), Color("#784b34"), Color("#573725"), Color("#3e291e"),
+]
+const HAIR_COLORS: Array[Color] = [
+	Color("#201c1c"), Color("#392822"), Color("#673d29"),
+	Color("#c5a56b"), Color("#8d4935"), Color("#aaa5a2"),
+]
+const DEFAULT_SKIN_TONE := 2
 
 const RATING_MIN := 40
 const RATING_MAX := 99
@@ -45,6 +57,9 @@ const RATING_NAMES: Array[StringName] = [
 @export var archetype: Archetype = Archetype.SPEEDSTER
 ## Each generated player rolls helmet on or off (GDD 08).
 @export var wears_helmet: bool = true
+@export var skin_tone: int = DEFAULT_SKIN_TONE
+@export var hair_style: HairStyle = HairStyle.BUZZ
+@export var hair_color: int = 0
 
 @export_group("Athletic")
 @export_range(40, 99) var speed: int = 60

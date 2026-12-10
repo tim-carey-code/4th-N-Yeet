@@ -61,6 +61,9 @@ class Prospect:
 	## A PlayerData.Hand value.
 	var dominant_hand: int = 0
 	var wears_helmet: bool = true
+	var skin_tone: int = PlayerData.DEFAULT_SKIN_TONE
+	var hair_style: int = PlayerData.HairStyle.BUZZ
+	var hair_color: int = 0
 	## Rating name (String) -> int, one per PlayerData.RATING_NAMES.
 	var ratings: Dictionary = {}
 	## The hard cap for any rating once he is on a roster (hidden grade source).
@@ -148,6 +151,9 @@ class Prospect:
 			"weight_lb": weight_lb,
 			"dominant_hand": dominant_hand,
 			"wears_helmet": wears_helmet,
+			"skin_tone": skin_tone,
+			"hair_style": hair_style,
+			"hair_color": hair_color,
 			"ratings": ratings.duplicate(),
 			"potential": potential,
 			"retirement_age": retirement_age,
@@ -167,6 +173,9 @@ class Prospect:
 		p.weight_lb = int(d.get("weight_lb", 200))
 		p.dominant_hand = int(d.get("dominant_hand", 0))
 		p.wears_helmet = bool(d.get("wears_helmet", true))
+		p.skin_tone = clampi(int(d.get("skin_tone", PlayerData.DEFAULT_SKIN_TONE)), 0, PlayerData.SKIN_TONES.size() - 1)
+		p.hair_style = clampi(int(d.get("hair_style", PlayerData.HairStyle.BUZZ)), 0, PlayerData.HairStyle.size() - 1)
+		p.hair_color = clampi(int(d.get("hair_color", 0)), 0, PlayerData.HAIR_COLORS.size() - 1)
 		var r: Dictionary = d.get("ratings", {})
 		for key in r:
 			p.ratings[str(key)] = int(r[key])
@@ -271,4 +280,10 @@ static func generate_one(id: int, rng: RandomNumberGenerator,
 	p.potential = maxi(rng.randi_range(potential_min, potential_max),
 		p._best_rating())
 	p.retirement_age = FranchisePlayer.roll_retirement_age(rng, tuning)
+	# Fork the prospect stream so the new look doesn't change later names, ratings or draft picks.
+	var appearance := RandomNumberGenerator.new()
+	appearance.seed = hash([rng.state, id, "appearance"])
+	p.skin_tone = appearance.randi_range(0, PlayerData.SKIN_TONES.size() - 1)
+	p.hair_style = appearance.randi_range(0, PlayerData.HairStyle.size() - 1)
+	p.hair_color = appearance.randi_range(0, PlayerData.HAIR_COLORS.size() - 1)
 	return p
