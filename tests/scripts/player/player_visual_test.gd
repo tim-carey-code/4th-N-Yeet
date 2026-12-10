@@ -559,3 +559,105 @@ func test_dive_and_wall_polish_tuning_is_validated() -> void:
 	var kick := _tuning.duplicate(true) as PlayerVisualTuning
 	kick.spring_kick_deg = 95.0
 	assert_array(kick.validate()).is_not_empty()
+
+
+# --- Full QB throw motion and Style trick throws (#388) ---
+
+func test_the_whole_throw_motion_takes_about_half_a_second() -> void:
+	var ball := load("res://data/rules/ball_tuning.tres") as BallTuning
+	var total := ball.throw_windup_s + _tuning.throw_follow_s
+	assert_float(total).is_between(0.45, 0.55)
+	assert_array(_tuning.validate()).is_empty()
+
+
+func test_the_body_turns_toward_the_target_while_planting_then_cocks_back() -> void:
+	var yaw := deg_to_rad(40.0)
+	# Early in the windup (planting) the chest has turned toward the target, but
+	# not yet cocked back.
+	var plant := PlayerVisual.throw_pose(_tuning.throw_plant_share * 0.9, INF, false, _tuning, yaw)
+	var turned := plant.basis * Vector3.BACK
+	assert_float(turned.x).is_greater(0.05)
+	assert_float((plant.basis * Vector3.UP).z).is_greater(-0.05)
+	# At the top of the windup he leans back (head toward -Z) and has turned.
+	var top := PlayerVisual.throw_pose(1.0, INF, false, _tuning, yaw)
+	assert_float((top.basis * Vector3.UP).z).is_less(-0.1)
+	# Aim is capped: a target behind him turns no further than the limit.
+	var behind := PlayerVisual.throw_pose(_tuning.throw_plant_share, INF, false, _tuning, deg_to_rad(170.0))
+	var capped := rad_to_deg(Vector3.BACK.signed_angle_to(behind.basis * Vector3.BACK, Vector3.UP))
+	assert_float(absf(capped)).is_less_equal(_tuning.throw_aim_max_deg * _tuning.throw_aim_share + 0.5)
+
+
+func test_the_cock_rolls_the_shoulders_and_a_left_hander_mirrors_it() -> void:
+	var right := PlayerVisual.throw_pose(1.0, INF, false, _tuning)
+	var left := PlayerVisual.throw_pose(1.0, INF, true, _tuning)
+	assert_float((right.basis * Vector3.UP).x * (left.basis * Vector3.UP).x).is_less(0.0)
+	assert_float(absf((right.basis * Vector3.UP).x)).is_greater(0.02)
+
+
+func test_behind_the_back_wraps_the_chest_further_than_a_plain_throw() -> void:
+	var plain := PlayerVisual.throw_pose(1.0, INF, false, _tuning)
+	var trick := PlayerVisual.throw_pose(1.0, INF, false, _tuning, 0.0, PlayerVisual.Trick.BEHIND_BACK)
+	var plain_turn := absf(Vector3.BACK.signed_angle_to(plain.basis * Vector3.BACK, Vector3.UP))
+	var trick_turn := absf(Vector3.BACK.signed_angle_to(trick.basis * Vector3.BACK, Vector3.UP))
+	assert_float(rad_to_deg(trick_turn)).is_greater(rad_to_deg(plain_turn) + 20.0)
+	assert_float(rad_to_deg(trick_turn)).is_equal_approx(_tuning.behind_back_twist_deg, 2.0)
+
+
+func test_through_the_legs_folds_forward_then_snaps_up_at_the_release() -> void:
+	var fold := PlayerVisual.throw_pose(1.0, INF, false, _tuning, 0.0, PlayerVisual.Trick.THROUGH_LEGS)
+	assert_float(rad_to_deg(Vector3.UP.angle_to(fold.basis * Vector3.UP))).is_equal_approx(_tuning.through_legs_pitch_deg, 0.5)
+	assert_float((fold.basis * Vector3.UP).z).is_greater(0.7)
+	var release := PlayerVisual.throw_pose(0.0, 0.0, false, _tuning, 0.0, PlayerVisual.Trick.THROUGH_LEGS)
+	assert_float(rad_to_deg(Vector3.UP.angle_to(release.basis * Vector3.UP))).is_less(_tuning.throw_follow_deg + 1.0)
+	var settled := PlayerVisual.throw_pose(0.0, _tuning.throw_follow_s, false, _tuning, 0.0, PlayerVisual.Trick.THROUGH_LEGS)
+	assert_bool(settled.is_equal_approx(Transform3D.IDENTITY)).is_true()
+
+
+func test_the_trick_depends_on_which_side_the_target_is() -> void:
+	# A right-hander's hand is on the -X side: a target there goes through the legs,
+	# one across his body goes behind the back. A left-hander is the mirror.
+	assert_int(PlayerVisual.trick_for(Vector3(-1, 0, 0.2), false)).is_equal(PlayerVisual.Trick.THROUGH_LEGS)
+	assert_int(PlayerVisual.trick_for(Vector3(1, 0, 0.2), false)).is_equal(PlayerVisual.Trick.BEHIND_BACK)
+	assert_int(PlayerVisual.trick_for(Vector3(1, 0, 0.2), true)).is_equal(PlayerVisual.Trick.THROUGH_LEGS)
+	assert_int(PlayerVisual.trick_for(Vector3(-1, 0, 0.2), true)).is_equal(PlayerVisual.Trick.BEHIND_BACK)
+
+
+func test_the_model_takes_its_aim_and_trick_from_the_ball_signals() -> void:
+	var body := _player()
+	var ball := auto_free(Ball.new()) as Ball
+	add_child(ball)
+	body.ball = ball
+	var visual := _visual(body)
+	visual._physics_process(FRAME)
+	# A plain throw to the body's +X side (right-hander: across his body).
+	ball.throw_started.emit(body, 0.15)
+	ball.throw_aimed.emit(body, Vector3.RIGHT, false)
+	assert_float(visual._aim_yaw).is_greater(1.0)
+	assert_int(visual._trick).is_equal(PlayerVisual.Trick.NONE)
+	ball.throw_started.emit(body, 0.15)
+	ball.throw_aimed.emit(body, Vector3.RIGHT, true)
+	assert_int(visual._trick).is_equal(PlayerVisual.Trick.BEHIND_BACK)
+	# A new throw forgets the old trick, and another body's throw is ignored.
+	ball.throw_started.emit(body, 0.15)
+	assert_int(visual._trick).is_equal(PlayerVisual.Trick.NONE)
+	var other := Node3D.new()
+	add_child(other)
+	ball.throw_aimed.emit(other, Vector3.LEFT, true)
+	other.free()
+	assert_int(visual._trick).is_equal(PlayerVisual.Trick.NONE)
+
+
+func test_throw_motion_tuning_is_validated() -> void:
+	for key: String in ["throw_plant_share"]:
+		for bad_value: float in [0.0, 1.0]:
+			var bad := _tuning.duplicate(true) as PlayerVisualTuning
+			bad.set(key, bad_value)
+			assert_array(bad.validate()).is_not_empty()
+	for key: String in ["throw_aim_max_deg", "throw_cock_roll_deg", "behind_back_twist_deg", "behind_back_roll_deg", "through_legs_pitch_deg"]:
+		var bad := _tuning.duplicate(true) as PlayerVisualTuning
+		bad.set(key, 95.0)
+		assert_array(bad.validate()).is_not_empty()
+	var share := _tuning.duplicate(true) as PlayerVisualTuning
+	share.throw_aim_share = 1.5
+	assert_array(share.validate()).is_not_empty()
+
