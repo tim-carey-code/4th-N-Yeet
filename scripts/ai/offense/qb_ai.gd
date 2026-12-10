@@ -33,6 +33,18 @@ var throw_is_lob: bool = false
 
 var _read_evaluated: bool = false
 var _read_missed_open: bool = false
+## Rollout (#432): rolling out behind the line while still reading, at most once a play.
+var _rolling := false
+var _roll_done := false
+var _roll_dir := 1.0
+var _roll_time_s := 0.0
+## After a throw from a rollout he keeps his feet moving for a moment.
+var _roll_throw_left_s := 0.0
+
+
+## True while he is rolling out of the pocket (issue #432).
+func is_rolling_out() -> bool:
+	return _rolling
 
 
 func is_under_pressure(ctx: OffenseContext, tuning: OffenseAITuning) -> bool:
@@ -84,7 +96,12 @@ func step_qb(delta: float, ctx: OffenseContext, tuning: OffenseAITuning) -> Deci
 	# Already committed to throwing away or handing off/tossing/throwing: hold still or trail.
 	if last_decision == Decision.THROW_AWAY or last_decision == Decision.THROW \
 			or last_decision == Decision.HANDOFF or last_decision == Decision.TOSS:
-		velocity_yd = Vector2.ZERO
+		if last_decision == Decision.THROW and _roll_throw_left_s > 0.0:
+			# A throw on the run (#432): he does not stop his feet the moment he throws.
+			_roll_throw_left_s -= delta
+			_steer_roll(delta, ctx)
+		else:
+			velocity_yd = Vector2.ZERO
 		return last_decision
 	# Scrambling: follow the carrier potential field downfield.
 	if last_decision == Decision.SCRAMBLE:
@@ -130,9 +147,14 @@ func step_qb(delta: float, ctx: OffenseContext, tuning: OffenseAITuning) -> Deci
 		var hot_target := _find_open_remaining_read(ctx, tuning)
 		if hot_target != &"" and _passes_read_check(ctx, tuning):
 			return _commit_throw(hot_target, ctx, tuning)
-		var escape := _commit_escape_pressure(ctx, tuning)
-		if escape != Decision.NONE:
-			return escape
+		if not _roll_done and drop_complete:
+			_try_start_rollout(ctx, tuning)
+		if _rolling and _rollout_should_end(delta, ctx, tuning):
+			_rolling = false
+		if not _rolling:
+			var escape := _commit_escape_pressure(ctx, tuning)
+			if escape != Decision.NONE:
+				return escape
 		# Too early to give up on the play (#234): keep dropping and reading.
 
 	# Run dropback waypoints before reading (or step through drop).
@@ -142,6 +164,15 @@ func step_qb(delta: float, ctx: OffenseContext, tuning: OffenseAITuning) -> Deci
 	# No read_order on this play: scramble into open space.
 	if read_order.is_empty():
 		return _commit_scramble()
+
+	# A rollout keeps him reading: when he has looked at everyone he starts over.
+	if _rolling and current_read_index >= read_order.size():
+		current_read_index = 0
+		_read_evaluated = false
+		_read_missed_open = false
+		read_timer_s = 0.0
+	if _rolling and not is_under_pressure(ctx, tuning) and _rollout_should_end(delta, ctx, tuning):
+		_rolling = false
 
 	# Read receivers in read_order, one time window each.
 	if current_read_index < read_order.size():
@@ -155,7 +186,7 @@ func step_qb(delta: float, ctx: OffenseContext, tuning: OffenseAITuning) -> Deci
 				return _commit_throw(candidate, ctx, tuning)
 			_read_missed_open = true
 		read_timer_s += delta
-		velocity_yd = Vector2.ZERO
+		_step_pocket(delta, ctx, tuning)
 		if read_timer_s >= tuning.qb_read_window_s:
 			read_timer_s = 0.0
 			current_read_index += 1
@@ -166,6 +197,97 @@ func step_qb(delta: float, ctx: OffenseContext, tuning: OffenseAITuning) -> Deci
 	# Exhausted all reads with nobody open and no pressure: take off running.
 	# Throw-aways are for a QB under pressure with nowhere to go.
 	return _commit_scramble()
+
+
+## Pocket presence (#432): between reads he slides off a close rusher, steps up into a
+## clean pocket and drifts toward his read, never past the line. With the move share at 0
+## he stands still, as he always did. While rolling out he runs the rollout instead.
+func _step_pocket(delta: float, ctx: OffenseContext, tuning: OffenseAITuning) -> void:
+	if _rolling:
+		_roll_time_s += delta
+		_steer_roll(delta, ctx)
+		return
+	var share := tuning.qb_pocket_move_share
+	if share <= 0.0:
+		velocity_yd = Vector2.ZERO
+		return
+	var depth := _depth_behind_line(ctx)
+	var rusher := _nearest_defender(ctx)
+	var sideways := 0.0
+	var forward := 0.0
+	if rusher != Vector2.INF and position_yd.distance_to(rusher) <= tuning.qb_pocket_slide_radius_yd:
+		sideways = -signf(rusher.x - position_yd.x) if not is_equal_approx(rusher.x, position_yd.x) else 1.0
+		# Sliding away from a rusher who is in front of him also gives ground.
+		forward = 0.0
+	elif depth - tuning.qb_pocket_step_up_yd >= tuning.qb_pocket_min_depth_yd:
+		forward = float(ctx.attack_dir)
+	var drift := 0.0
+	if current_read_index < read_order.size() and ctx.offense_positions.has(read_order[current_read_index]):
+		drift = signf(ctx.offense_positions[read_order[current_read_index]].x - position_yd.x)
+	var dir := Vector2(sideways * (1.0 - tuning.qb_pocket_drift_share) + drift * tuning.qb_pocket_drift_share,
+			forward)
+	if dir.length_squared() < 1e-4:
+		velocity_yd = Vector2.ZERO
+		return
+	var before := position_yd
+	var saved_speed := speed_yd_s
+	speed_yd_s = saved_speed * share
+	steer_direction(dir, delta, ctx.half_width_yd, ctx.field_length_yd, ctx.end_zone_depth_yd)
+	speed_yd_s = saved_speed
+	# Never leave the pocket depth: past the line he is a runner, not a passer.
+	if _depth_behind_line(ctx) < tuning.qb_pocket_min_depth_yd and _depth_behind_line(ctx) < depth:
+		position_yd = before
+		velocity_yd = Vector2.ZERO
+
+
+## Starts a rollout on the first pressure of the play, if the dice, the lane and the depth allow.
+func _try_start_rollout(ctx: OffenseContext, tuning: OffenseAITuning) -> void:
+	_roll_done = true
+	if tuning.qb_rollout_chance <= 0.0 or ctx.rng == null or ctx.rng.randf() >= tuning.qb_rollout_chance:
+		return
+	if _depth_behind_line(ctx) < tuning.qb_rollout_min_depth_yd:
+		return
+	var rusher := _nearest_defender(ctx)
+	var side := 1.0
+	if rusher != Vector2.INF and not is_equal_approx(rusher.x, position_yd.x):
+		side = -signf(rusher.x - position_yd.x)
+	elif position_yd.x > 0.0:
+		side = -1.0
+	var lane := position_yd + Vector2(side * tuning.qb_rollout_lane_yd, 0.0)
+	if absf(lane.x) > ctx.half_width_yd - 1.0 \
+			or ctx.nearest_defender_distance(lane) < tuning.qb_rollout_lane_yd * 0.5:
+		return
+	_roll_dir = side
+	_roll_time_s = 0.0
+	_rolling = true
+
+
+func _rollout_should_end(delta: float, ctx: OffenseContext, tuning: OffenseAITuning) -> bool:
+	return _roll_time_s + delta >= tuning.qb_rollout_max_s \
+			or _depth_behind_line(ctx) < tuning.qb_rollout_min_depth_yd \
+			or absf(position_yd.x) >= ctx.half_width_yd - 1.0
+
+
+## Sideways and a little upfield, behind the line.
+func _steer_roll(delta: float, ctx: OffenseContext) -> void:
+	steer_direction(Vector2(_roll_dir, float(ctx.attack_dir) * 0.25), delta, ctx.half_width_yd,
+			ctx.field_length_yd, ctx.end_zone_depth_yd)
+
+
+## Yards behind the line of scrimmage (positive while a passer).
+func _depth_behind_line(ctx: OffenseContext) -> float:
+	return (ctx.los_yd - position_yd.y) * float(ctx.attack_dir)
+
+
+func _nearest_defender(ctx: OffenseContext) -> Vector2:
+	var best := Vector2.INF
+	var best_d := INF
+	for d: Vector2 in ctx.defender_positions:
+		var dist := position_yd.distance_to(d)
+		if dist < best_d:
+			best_d = dist
+			best = d
+	return best
 
 
 ## One step along the dropback waypoints. True while there is still drop to run.
@@ -202,7 +324,10 @@ func _commit_throw(rec_role: StringName, ctx: OffenseContext, tuning: OffenseAIT
 	last_decision = Decision.THROW
 	target_role = rec_role
 	throw_is_lob = wants_lob(rec_role, ctx, tuning)
-	velocity_yd = Vector2.ZERO
+	if _rolling:
+		_roll_throw_left_s = tuning.qb_read_window_s
+	else:
+		velocity_yd = Vector2.ZERO
 	return last_decision
 
 
