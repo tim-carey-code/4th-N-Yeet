@@ -1187,6 +1187,30 @@ func test_a_receiver_catches_a_human_pass_on_the_move() -> void:
 		"receiver arrived at %.2f m/s" % speed_at_arrival).is_greater(2.0)
 
 
+func test_pre_snap_flip_moves_players_and_blocks_snap_until_set() -> void:
+	await _make(180.0, 1, 0, true)
+	_human_to_pre_snap()
+	var wr1: PlayerController = _match._off_bodies[&"WR1"]
+	var start_x := wr1.global_position.x
+	assert_bool(_match.flip_human_play()).is_true()
+	assert_bool(_match.is_pre_snap_shifting()).is_true()
+	# No instant teleport: WR1 is still at start_x right after flipping.
+	assert_float(wr1.global_position.x).is_equal_approx(start_x, 0.01)
+	# Pressing snap while shifting must NOT start the play.
+	_press_snap()
+	assert_int(_match.get_phase()).is_equal(Phase.PRE_SNAP)
+	# Step until all shifting players reach their flipped positions.
+	for i in 300:
+		_match.step(STEP)
+		if not _match.is_pre_snap_shifting():
+			break
+	assert_bool(_match.is_pre_snap_shifting()).is_false()
+	assert_float(wr1.global_position.x).is_equal_approx(-start_x, 0.25)
+	# Once set, snap succeeds.
+	_press_snap()
+	assert_int(_match.get_phase()).is_equal(Phase.LIVE)
+
+
 func _recap_snap() -> void:
 	assert_bool(_run(300, _phase_is(Phase.LIVE))).is_true()
 	for driver in _match.offense_drivers + _match.defense_drivers:

@@ -104,6 +104,7 @@ func test_the_flip_button_mirrors_the_human_offense_and_flips_back() -> void:
 	assert_bool(_match.human_flipped).is_true()
 	assert_bool(PreSnapAudibles.same_play(_match.offense_play, called)).is_true()
 	assert_object(_match.offense_play).is_not_same(called)
+	assert_bool(_run(300, func() -> bool: return not _match.is_pre_snap_shifting())).is_true()
 	_assert_mirrored(before, _xs(_match._off_bodies))
 	# Both drivers were re-prepared on the flipped play.
 	assert_object(_match.offense_drivers[0].play).is_same(_match.offense_play)
@@ -114,6 +115,7 @@ func test_the_flip_button_mirrors_the_human_offense_and_flips_back() -> void:
 	assert_int(_match.get_phase()).is_equal(Phase.PRE_SNAP)
 	_tap(&"flip_play")
 	assert_bool(_match.human_flipped).is_false()
+	assert_bool(_run(300, func() -> bool: return not _match.is_pre_snap_shifting())).is_true()
 	_assert_mirrored(before, _assert_identity(_xs(_match._off_bodies)))
 
 
@@ -131,9 +133,14 @@ func test_the_flip_button_mirrors_a_human_defense() -> void:
 	var before := _xs(_match._def_bodies)
 	_tap(&"flip_play")
 	assert_bool(_match.human_flipped).is_true()
+	assert_bool(_run(300, func() -> bool: return not _match.is_pre_snap_shifting())).is_true()
 	_assert_mirrored(before, _xs(_match._def_bodies))
 	assert_object(_match.defense_drivers[1].play).is_same(_match.defense_play)
 	assert_object(_match.defense_drivers[1].coordinator).is_not_null()
+	# Defenders face the offense (-attack dir), matching how they were lined up.
+	var def_facing := 0.0 if _match.attack_dir_of(_match.offense_team) == -1 else PI
+	for role: StringName in _match._def_bodies:
+		assert_float(absf(angle_difference((_match._def_bodies[role] as Node3D).rotation.y, def_facing))).is_less(0.01)
 
 
 func test_flip_and_audible_do_nothing_outside_pre_snap_or_for_a_cpu_game() -> void:
@@ -449,3 +456,18 @@ func test_the_clamp_also_holds_during_the_play_call() -> void:
 	_place(off, 4.0)
 	_match.step(STEP)
 	assert_float(_offense_side_yd(off)).is_greater_equal(-0.01)
+
+
+func test_flip_twice_then_clock_snap_mid_shift_settles_everyone() -> void:
+	await _make(0)
+	_to_pre_snap()
+	var before := _xs(_match._off_bodies)
+	_tap(&"flip_play")
+	_tap(&"flip_play")
+	_tap(&"flip_play")
+	assert_bool(_match.is_pre_snap_shifting()).is_true()
+	# The play clock snaps the ball while the shift is still under way.
+	_match.state_machine.snap_ball()
+	assert_int(_match.get_phase()).is_equal(Phase.LIVE)
+	assert_bool(_match.is_pre_snap_shifting()).is_false()
+	_assert_mirrored(before, _xs(_match._off_bodies))

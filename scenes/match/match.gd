@@ -219,6 +219,10 @@ var _gameplay_input := GameplayInputBuffer.new()
 var _switch_was_down := false
 var _flip_was_down := false
 var _audible_was_down := false
+## Active pre-snap shift targets (body -> target world pos) when flipping a play (#293).
+var _pre_snap_shifts: Dictionary = {}
+## Facing direction (+1 / -1 along the field) each shifting body ends up in.
+var _pre_snap_dirs: Dictionary = {}
 ## The bodies each driver was given for the play now called, by role.
 var _off_bodies: Dictionary[StringName, PlayerController] = {}
 var _def_bodies: Dictionary[StringName, PlayerController] = {}
@@ -905,6 +909,9 @@ func _on_phase_changed(phase: int, _previous: int, is_try: bool) -> void:
 	if phase == Phase.WHISTLE:
 		_drive_live_seconds = _phase_time
 	_phase = phase
+	if phase != Phase.PRE_SNAP:
+		# The play clock can snap mid-shift: put everyone on the spot first.
+		_finish_pre_snap_shifts()
 	if replay_recorder != null:
 		replay_recorder.on_phase(phase)
 	_gameplay_input.clear()
@@ -969,6 +976,7 @@ func _tick(delta: float) -> void:
 		audible_strip.tick(delta if not auto_run else 0.0)
 	if _phase == Phase.PRE_SNAP:
 		_human_pre_snap_input(pre_snap_edges[0], pre_snap_edges[1])
+		_step_pre_snap_shifts(delta)
 	_clamp_to_los()
 	_update_human_control()
 	_sync_route_preview()
@@ -978,9 +986,9 @@ func _tick(delta: float) -> void:
 				_calls_pending = false
 				_call_plays()
 		Phase.PRE_SNAP:
-			if is_audible_open():
+			if is_audible_open() or is_pre_snap_shifting():
 				_gameplay_input.clear()
-			if _phase_time < setup.pre_snap_s:
+			if _phase_time < setup.pre_snap_s or is_pre_snap_shifting():
 				pass
 			elif human_team >= 0 and human_team == offense_team:
 				# A human offense snaps with the snap button; if the play clock
@@ -1169,7 +1177,7 @@ func flip_human_play() -> bool:
 	if not can_change_play() or is_audible_open():
 		return false
 	human_flipped = not human_flipped
-	_swap_human_play(human_play().flipped())
+	_swap_human_play(human_play().flipped(), true)
 	_callout(&"HUD_FLIP_CALLOUT_FMT", human_play())
 	return true
 
@@ -1248,20 +1256,70 @@ func _read_pre_snap_edges() -> Array[bool]:
 	return out
 
 
+func is_pre_snap_shifting() -> bool:
+	return not _pre_snap_shifts.is_empty()
+
+
 ## Puts play in place of the human's call, lines his team up on it and
 ## re-prepares both drivers (the defense reads the offense's play too).
-func _swap_human_play(play: Play) -> void:
+func _swap_human_play(play: Play, animate_shift := false) -> void:
 	var dir := attack_dir_of(offense_team)
 	if human_team == offense_team:
 		offense_play = play
 		_sync_forward_pass_rule()
-		_off_bodies = _line_up(offense_team, offense_play, dir)
+		_off_bodies = _line_up(offense_team, offense_play, dir, animate_shift)
 	else:
 		defense_play = play
-		_def_bodies = _line_up(1 - offense_team, defense_play, -dir)
+		_def_bodies = _line_up(1 - offense_team, defense_play, -dir, animate_shift)
 	_setup_drivers()
 	offense_drivers[offense_team].prepare()
 	defense_drivers[1 - offense_team].prepare()
+
+
+## Snaps every body still shifting onto its target and facing.
+func _finish_pre_snap_shifts() -> void:
+	for body: PlayerController in _pre_snap_shifts.keys():
+		if is_instance_valid(body):
+			_settle_shift_body(body, _pre_snap_shifts[body], _pre_snap_dirs.get(body, 1))
+	_pre_snap_shifts.clear()
+	_pre_snap_dirs.clear()
+
+
+func _settle_shift_body(body: PlayerController, target: Vector3, dir: int) -> void:
+	body.global_position = target
+	body.velocity = Vector3.ZERO
+	if body.movement != null:
+		body.movement.velocity = Vector3.ZERO
+	body.rotation.y = 0.0 if dir == 1 else PI
+
+
+func _step_pre_snap_shifts(delta: float) -> void:
+	if _pre_snap_shifts.is_empty() or delta <= 0.0:
+		return
+	var done: Array[PlayerController] = []
+	for body: PlayerController in _pre_snap_shifts:
+		if not is_instance_valid(body):
+			done.append(body)
+			continue
+		var target: Vector3 = _pre_snap_shifts[body]
+		var diff := Vector3(target.x - body.global_position.x, 0.0, target.z - body.global_position.z)
+		var dist := diff.length()
+		var speed: float = body.movement.tuning.top_speed_mps \
+				if body.movement != null and body.movement.tuning != null else 6.5
+		var step_dist: float = speed * delta
+		if dist <= 0.15 or dist <= step_dist:
+			_settle_shift_body(body, target, _pre_snap_dirs.get(body, 1))
+			done.append(body)
+		else:
+			var vel: Vector3 = (diff / dist) * speed
+			body.global_position += vel * delta
+			body.velocity = vel
+			if body.movement != null:
+				body.movement.velocity = vel
+			body.rotation.y = atan2(vel.x, vel.z)
+	for body in done:
+		_pre_snap_shifts.erase(body)
+		_pre_snap_dirs.erase(body)
 
 
 ## Before the snap (PLAY_CALL and PRE_SNAP), keeps every defender at least
@@ -1416,8 +1474,11 @@ func _human_tackles(chosen: PlayerController) -> void:
 
 
 ## Puts a team's bodies on the play's formation spots and returns them by role.
-func _line_up(team: int, play: Play, dir: int) -> Dictionary[StringName, PlayerController]:
+func _line_up(team: int, play: Play, dir: int, animate_shift := false) -> Dictionary[StringName, PlayerController]:
 	var out: Dictionary[StringName, PlayerController] = {}
+	if not animate_shift:
+		_pre_snap_shifts.clear()
+		_pre_snap_dirs.clear()
 	var roster: Array = rosters[team]
 	var data := team_rosters[team] if team < team_rosters.size() else null
 	if data != null and (not data.offense_depth.is_empty() or not data.defense_depth.is_empty()):
@@ -1435,12 +1496,19 @@ func _line_up(team: int, play: Play, dir: int) -> Dictionary[StringName, PlayerC
 			break
 		var body: PlayerController = roster[i]
 		i += 1
-		body.global_position = LiveBallPort.yd_to_world(
+		var target := LiveBallPort.yd_to_world(
 				Formation.to_field(slot.offset_yd, los_field_yd, dir, 0.0), setup.arena)
-		body.velocity = Vector3.ZERO
-		body.movement.velocity = Vector3.ZERO
-		body.move_command = Vector3.ZERO
-		body.rotation.y = 0.0 if dir == 1 else PI
+		if animate_shift and Vector2(target.x - body.global_position.x, target.z - body.global_position.z).length() > 0.15:
+			_pre_snap_shifts[body] = target
+			_pre_snap_dirs[body] = dir
+		else:
+			_pre_snap_shifts.erase(body)
+			_pre_snap_dirs.erase(body)
+			body.global_position = target
+			body.velocity = Vector3.ZERO
+			body.movement.velocity = Vector3.ZERO
+			body.move_command = Vector3.ZERO
+			body.rotation.y = 0.0 if dir == 1 else PI
 		out[slot.role] = body
 	return out
 
