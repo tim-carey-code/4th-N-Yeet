@@ -109,6 +109,10 @@ const EventsBus := preload("res://scripts/autoload/events.gd")
 var events: EventsBus = null
 ## Random numbers for catch rolls. Seed it for repeatable sims and tests.
 var rng := RandomNumberGenerator.new()
+## Weather (#378): the live match sets these; null / 1 is clear and changes nothing.
+## Catch chance scale (wet hands) and the wind that drifts a pass in the air.
+var catch_chance_scale := 1.0
+var weather: MatchWeather = null
 ## The offense this play: passes caught by this team are completions.
 var team: int = 0
 ## Z of the line of scrimmage, in meters (Field axes).
@@ -417,9 +421,13 @@ func _plan_throw(req: Dictionary) -> Dictionary:
 		var is_lob: bool = req["is_lob"]
 		solution = PassSolver.throw_to(from, aim, receiver.get_velocity(), pass_tuning, is_lob,
 				pass_tuning.max_range_m(holder_throw_power()), req["allow_underthrow"])
+		var plain_target := solution.target
 		if solution.valid:
 			solution = _led(solution, from, aim, receiver.get_velocity(), is_lob,
 					req["lead_dir"], req["allow_underthrow"])
+		if solution.valid and weather != null:
+			solution = _windblown(solution, plain_target, from, aim, receiver.get_velocity(),
+					is_lob, req["allow_underthrow"])
 	if not solution.valid:
 		return {}
 	return {"from": from, "solution": solution, "receiver": receiver, "landing": Vector3.ZERO}
@@ -464,6 +472,20 @@ func holder_throw_power() -> int:
 ## to 1) times pass_tuning.stick_lead_max_m from where the plain throw lands,
 ## clamped inside the walls. Returns `plain` itself when there is no lead, or
 ## when the led throw can't be made.
+## Weather wind (#378): the pass lands where the wind carries it, so the arc is
+## solved for the drifted spot (the landing ring and the AI stay consistent).
+## The stick lead already in the solution is kept.
+func _windblown(solution: PassSolution, plain_target: Vector3, from: Vector3, aim: Vector3,
+		receiver_vel: Vector3, is_lob: bool, allow_underthrow: bool) -> PassSolution:
+	var wind := weather.pass_wind_offset(solution.flight_time, is_lob)
+	if wind.length_squared() < 0.0001:
+		return solution
+	var led_shift := Vector3(solution.target.x - plain_target.x, 0.0, solution.target.z - plain_target.z)
+	var drifted := PassSolver.throw_to(from, aim + led_shift + wind, receiver_vel, pass_tuning, is_lob,
+			pass_tuning.max_range_m(holder_throw_power()), allow_underthrow)
+	return drifted if drifted.valid else solution
+
+
 func _led(plain: PassSolution, from: Vector3, aim: Vector3, receiver_vel: Vector3,
 		is_lob: bool, lead_dir: Vector3, allow_underthrow: bool) -> PassSolution:
 	var flat := Vector3(lead_dir.x, 0.0, lead_dir.z)
@@ -734,7 +756,7 @@ func _arrive() -> void:
 		_settle_thrown_away(global_position)
 		return
 	var catchers := get_tree().get_nodes_in_group(BallCatcher.GROUP) if is_inside_tree() else []
-	_settle(CatchResolver.resolve(global_position, team, catchers, tuning, rng))
+	_settle(CatchResolver.resolve(global_position, team, catchers, tuning, rng, catch_chance_scale))
 
 
 ## A leaping receiver or defender can play the pass over their head (#32, #260).
@@ -751,7 +773,7 @@ func _try_wall_catch() -> bool:
 			return player != null and player.is_wall_catching())
 		if CatchResolver.nearest_eligible(global_position, wall_defenders, tuning, team, false, true) == null:
 			return false
-	_settle(CatchResolver.resolve(global_position, team, catchers, tuning, rng))
+	_settle(CatchResolver.resolve(global_position, team, catchers, tuning, rng, catch_chance_scale))
 	return true
 
 

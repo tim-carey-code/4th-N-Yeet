@@ -51,6 +51,8 @@ extends Node3D
 
 ## The game is over (GAME_END). Final points for each team.
 signal finished(score_0: int, score_1: int)
+## Game momentum moved (#378): -1 (away) to +1 (home) and its MomentumTracker.Hype tier.
+signal momentum_changed(value: float, tier: int)
 
 const EventsBus := preload("res://scripts/autoload/events.gd")
 const DEFAULT_SETUP := preload("res://data/match/capsule_match.tres")
@@ -124,6 +126,12 @@ var pass_wiring: IncomingPassWiring
 var stats_feed: MatchStatsFeed
 ## Calls QB sacks for the stats, announcer, banner and Yeet Meter (#226).
 var sack_detector: SackDetector
+## Weather (#378): clear unless MatchSetup.weather says otherwise.
+var weather: MatchWeather
+## Live game momentum (#378): drives the crowd's swells and the HUD meter.
+var momentum := MomentumTracker.new()
+var _match_crowd: MatchCrowd
+var _decided_outcome := -1
 var camera: MatchCamera
 var hud: Hud
 ## Big-play hit-stop, shake, slow-mo and banner (#171). Only on engine frames.
@@ -303,6 +311,8 @@ func _exit_tree() -> void:
 	_set_tree_paused(false)
 	if juice != null:
 		juice.cancel_effects()
+	if weather != null:
+		weather.restore_environment()
 	if _connected_bus != null:
 		_connected_bus.match_phase_changed.disconnect(_on_phase_changed)
 		_connected_bus = null
@@ -537,6 +547,11 @@ func to_field_yd(team_y: float, team: int) -> float:
 
 func _build() -> void:
 	var bus := _bus()
+	weather = MatchWeather.new(setup.weather)
+	_apply_weather_environment()
+	bus.match_scored.connect(_on_momentum_scored)
+	bus.match_play_resolved.connect(_on_momentum_play_resolved)
+	bus.match_play_outcome_decided.connect(_on_outcome_decided)
 	field = Field.new()
 	field.name = "Field"
 	field.arena = setup.arena
@@ -549,6 +564,8 @@ func _build() -> void:
 	ball.human_team = human_team
 	ball.arena = setup.arena
 	ball.input_player_slot = human_slot if human_team >= 0 else -1
+	ball.weather = weather
+	ball.catch_chance_scale = weather.preset.catch_scale
 	add_child(ball)
 
 	clock = MatchClock.new()
@@ -585,6 +602,7 @@ func _build() -> void:
 	tackle.events = events
 	tackle.rng.seed = seed_value * 31 + 7
 	tackle.fumble_rng.seed = seed_value * 17 + 3
+	tackle.fumble_scale = weather.preset.fumble_scale
 	# A tackle or a strip that knocks the ball loose (issue #120).
 	tackle.forced_fumble.connect(func(_carrier: Node3D, _tackler: Node3D, velocity: Vector3) -> void:
 		ball.fumble(velocity))
@@ -625,6 +643,8 @@ func _build() -> void:
 	yeet_meter.bind_ball(ball)
 	yeet_meter.bind_tackle(tackle)
 	yeet_meter.bind_sacks(sack_detector)
+	sack_detector.sacked.connect(_on_momentum_sacked)
+	tackle.carrier_down.connect(_on_momentum_carrier_down)
 
 	# Sound effects (#131) and announcer callouts (#167): listen only, never
 	# change play. Tests leave them out.
@@ -653,6 +673,7 @@ func _build() -> void:
 		crowd.bind_ball(ball)
 		crowd.bind_tackle(tackle)
 		crowd.bind_sacks(sack_detector)
+		_match_crowd = crowd
 
 	var kits := setup.uniforms()
 	rosters.clear()
@@ -672,6 +693,9 @@ func _build() -> void:
 			var catcher := BallCatcher.new()
 			catcher.team = team
 			body.add_child(catcher)
+			# Wet turf (#378): the weathered tuning is the base, so rating refreshes keep it.
+			if setup.weather != null:
+				body.tuning = weather.adjusted_movement_tuning(body.tuning)
 			add_child(body)
 			_paint(body, kits[team] if team < kits.size() else null)
 			ControlRing.attach(body)
@@ -738,6 +762,7 @@ func _build() -> void:
 		hud = HUD_SCENE.instantiate() as Hud
 		hud.setup(events, clock, ball, camera, setup.arena, rules)
 		add_child(hud)
+		momentum_changed.connect(hud.get_momentum_meter().set_momentum)
 		_route_preview = RoutePreview.new()
 		_route_preview.name = "RoutePreview"
 		add_child(_route_preview)
@@ -1427,12 +1452,79 @@ func _spot() -> void:
 		defense_has_ball = ball.holder != null and ball.holding_team() != offense_team
 	var yards_gained := spot - los_team_yd
 	var def_team := 1 - offense_team
+	if defense_has_ball:
+		_record_momentum(def_team, MomentumTracker.Event.TURNOVER)
+	elif yards_gained >= momentum.tuning.explosive_play_yd:
+		_record_momentum(offense_team, MomentumTracker.Event.EXPLOSIVE_PLAY)
 	if coaches.size() == 2:
 		if coaches[offense_team] != null:
 			coaches[offense_team].record_own_result(offense_play, yards_gained, defense_has_ball)
 		if coaches[def_team] != null:
 			coaches[def_team].record_own_result(defense_play, -yards_gained, defense_has_ball)
+	_decided_outcome = -1
 	_bus().match_ball_spotted.emit(spot, defense_has_ball)
+	# The rules decided the play inside that emit: a turnover with the offense still
+	# holding the ball is a stop on downs.
+	if not defense_has_ball and _decided_outcome == MatchStateMachine.Outcome.TURNOVER:
+		_record_momentum(def_team, MomentumTracker.Event.FOURTH_DOWN_STOP)
+
+
+## Weather's light and fog on the scene's Environment (#378). Clear leaves it alone.
+func _apply_weather_environment() -> void:
+	if setup.weather == null:
+		return
+	var world := get_node_or_null(^"WorldEnvironment") as WorldEnvironment
+	if world != null:
+		weather.apply_environment(world.environment)
+
+
+## Records a momentum event for a team, then tells the crowd and the HUD.
+func _record_momentum(team: int, event: MomentumTracker.Event) -> void:
+	momentum.record_event(team, event)
+	_publish_momentum()
+
+
+func _publish_momentum() -> void:
+	var tier := momentum.hype_tier()
+	if _match_crowd != null:
+		_match_crowd.set_hype_db(momentum.tuning.hype_swell_db[tier] if tier < momentum.tuning.hype_swell_db.size() else 0.0)
+	momentum_changed.emit(momentum.value, tier)
+
+
+func _on_momentum_scored(team: int, kind: int, _points: int, _s0: int, _s1: int) -> void:
+	if kind == MatchScore.Kind.TOUCHDOWN:
+		_record_momentum(team, MomentumTracker.Event.TOUCHDOWN)
+
+
+func _on_momentum_play_resolved(_outcome: int, _was_try: bool) -> void:
+	momentum.decay_play()
+	_publish_momentum()
+
+
+func _on_outcome_decided(outcome: int) -> void:
+	_decided_outcome = outcome
+
+
+func _on_momentum_sacked(_passer: Node3D, tackler: Node3D, _loss_yd: float) -> void:
+	var team := _roster_team_of(tackler)
+	if team >= 0:
+		_record_momentum(team, MomentumTracker.Event.SACK)
+
+
+func _on_momentum_carrier_down(carrier: Node3D, outcome: int) -> void:
+	# A sack that was also a big hit is the sack's swing only.
+	if outcome != Tackle.Outcome.BIG_HIT or sack_detector.is_sack(carrier):
+		return
+	var carrier_team := _roster_team_of(carrier)
+	if carrier_team >= 0:
+		_record_momentum(1 - carrier_team, MomentumTracker.Event.BIG_HIT)
+
+
+func _roster_team_of(node: Node3D) -> int:
+	for team in rosters.size():
+		if (rosters[team] as Array).has(node):
+			return team
+	return -1
 
 
 func _bus() -> EventsBus:

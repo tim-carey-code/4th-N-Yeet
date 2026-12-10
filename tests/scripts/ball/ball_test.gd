@@ -449,3 +449,33 @@ func test_hold_is_cancelled_if_qb_crosses_line() -> void:
 	assert_int(_ball._press_slot).is_equal(-1)
 	assert_int(_ball.state).is_equal(Ball.State.HELD)
 	assert_array(_log).is_empty()
+
+
+## Where an unattended lob lands (it is incomplete), with this weather.
+func _lob_landing_x(weather: MatchWeather) -> float:
+	_ball.weather = weather
+	var wr := _catcher(OFFENSE, Vector3(0, 0, 25))
+	_ball.receivers_by_slot = [wr]
+	_snap()
+	assert_bool(_ball.throw_to_slot(0, true)).is_true()
+	wr.global_position = Vector3(-15, 0, 25)
+	_fly()
+	return _ball.global_position.x
+
+
+## Weather (#378): wind carries a pass; clear weather leaves it alone.
+func test_wind_drifts_a_lob_and_clear_weather_does_not() -> void:
+	var clear_x := _lob_landing_x(MatchWeather.new())
+	var windy := MatchWeather.new(MatchWeather.preset_for(WeatherPreset.Kind.WINDY))
+	var windy_x := _lob_landing_x(windy)
+	assert_float(windy_x).is_greater(clear_x + 0.5)
+
+
+func test_catch_chance_scale_zero_means_no_catches() -> void:
+	var wr := _catcher(OFFENSE, Vector3(0, 0, 15))
+	_ball.receivers_by_slot = [wr]
+	_ball.catch_chance_scale = 0.0
+	_snap()
+	_ball.throw_to_slot(0, true)
+	_fly()
+	assert_array(_log.back()).is_equal(["incomplete"])
