@@ -17,11 +17,18 @@
 #   to the nearest other defender at once. With auto_switch off (the player's
 #   option, issue #120) the defender stays put until that button is pressed.
 # - Pre-snap on defense: switch_defender cycles to the next defender (cycle()).
+#
+# One HumanControl serves one human team. A 2P local versus game has two of them,
+# one per team, each with its own input_slot (see TeamControllerSlot, #356).
 class_name HumanControl
 extends RefCounted
 
 ## The human's team (index into the match's rosters).
 var team := 0
+## The InputService player slot of this human (0 is the first pad or keyboard).
+## apply() points the chosen body's controls at it, so in a 2P game each team's
+## body reads its own player's stick and buttons.
+var input_slot := 0
 ## How much closer another defender must be before control moves to him.
 var switch_margin_m := 0.0
 ## Option gameplay/auto_switch: on defense, control follows the ball by itself.
@@ -36,9 +43,10 @@ var current: PlayerController = null
 var _ball: Ball = null
 
 
-func _init(p_team := 0, p_switch_margin_m := 0.0) -> void:
+func _init(p_team := 0, p_switch_margin_m := 0.0, p_input_slot := 0) -> void:
 	team = p_team
 	switch_margin_m = p_switch_margin_m
+	input_slot = p_input_slot
 
 
 ## Chooses the body for this frame from the human team's roster. Pass
@@ -132,6 +140,8 @@ func apply(chosen: PlayerController, roster: Array) -> void:
 	for b: PlayerController in roster:
 		if is_instance_valid(b):
 			b.human_controlled = b == chosen
+			if b == chosen:
+				b.action_prefix = InputService.slot_prefix(input_slot)
 			# Carrier moves (issue #118) need to know who holds the ball.
 			if _ball != null and is_instance_valid(_ball):
 				b.ball = _ball
