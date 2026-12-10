@@ -617,7 +617,8 @@ func _show_draft_prospect(prospect: FranchiseProspects.Prospect) -> void:
 	_portrait_measurements.text = _t(&"FR_DRAFT_MEASUREMENTS").format({
 		"feet": floori(prospect.height_in / 12.0), "inches": prospect.height_in % 12,
 		"weight": prospect.weight_lb})
-	var combine := DraftCombine.evaluate(prospect)
+	var combine_seed := session.state.seed_value if session != null and session.state != null else 1
+	var combine := DraftCombine.evaluate(prospect, combine_seed)
 	_combine_results.text = "\n".join([
 		_t(&"FR_COMBINE_DASH").format({"time": "%.2f" % combine["forty_s"]}),
 		_t(&"FR_COMBINE_VERTICAL").format({"height": "%.1f" % combine["vertical_in"]}),

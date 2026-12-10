@@ -308,7 +308,8 @@ func test_draft_combine_follows_focus_without_revealing_hidden_potential() -> vo
 	var results := _menu.find_child("CombineResults", true, false) as Label
 	var badge := _menu.find_child("CombineBadge", true, false) as Label
 	(_menu.find_child("Preview100", true, false) as Button).grab_focus()
-	var expected := DraftCombine.evaluate(burner)
+	var seed_val := _menu.session.state.seed_value
+	var expected := DraftCombine.evaluate(burner, seed_val)
 	assert_str(results.text).is_equal("\n".join([
 		"40-yard dash · %.2f s" % expected["forty_s"],
 		"Vertical jump · %.1f in" % expected["vertical_in"],
@@ -341,12 +342,39 @@ func test_draft_combine_follows_focus_without_revealing_hidden_potential() -> vo
 
 	_gui_action(&"ui_down")
 	assert_str(String(get_viewport().gui_get_focus_owner().name)).is_equal("Preview101")
-	assert_str(results.text).contains("40-yard dash · %.2f s" % DraftCombine.evaluate(unbadged)["forty_s"])
+	assert_str(results.text).contains("40-yard dash · %.2f s" % DraftCombine.evaluate(unbadged, seed_val)["forty_s"])
 	assert_str(badge.text).is_equal("")
 	assert_bool(badge.is_visible_in_tree()).is_false()
 	_gui_action(&"ui_up")
 	assert_str(badge.text).is_equal("Burner")
 	assert_bool(badge.is_visible_in_tree()).is_true()
+
+
+func test_draft_combine_uses_saved_state_seed_and_survives_reload() -> void:
+	await _open()
+	_start_run()
+	var s := _menu.session.state
+	var draft := s.active_draft()
+	var prospect := _sort_prospect(205, "Zed", 20, PlayerData.Archetype.SPEEDSTER, 84)
+	draft.pool = [prospect]
+	s.seed_value = 4242
+	_menu.refresh()
+	(_menu.find_child("Preview205", true, false) as Button).grab_focus()
+	var results := _menu.find_child("CombineResults", true, false) as Label
+	var expected_a := DraftCombine.evaluate(prospect, 4242)
+	assert_str(results.text).contains("40-yard dash · %.2f s" % expected_a["forty_s"])
+	# Reloading with the same saved seed preserves identical measurables; a different seed changes them.
+	var text_before := results.text
+	_menu.refresh()
+	assert_str(results.text).is_equal(text_before)
+	s.seed_value = 9999
+	_menu.refresh()
+	var expected_b := DraftCombine.evaluate(prospect, 9999)
+	assert_str(results.text).contains("40-yard dash · %.2f s" % expected_b["forty_s"])
+	# Changing hidden potential never alters combine output.
+	prospect.potential = 99
+	_menu.refresh()
+	assert_str(results.text).contains("40-yard dash · %.2f s" % expected_b["forty_s"])
 
 
 func test_portrait_draws_helmet_and_every_hair_style_at_extreme_builds() -> void:
