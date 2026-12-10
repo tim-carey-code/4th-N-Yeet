@@ -602,7 +602,7 @@ func _rebuild_tabs() -> void:
 	for tab: Button in _tab_buttons:
 		if is_instance_valid(tab):
 			_tab_row.remove_child(tab)
-			tab.free()
+			tab.queue_free()
 	_tab_buttons.clear()
 	_formation_names.clear()
 	var seen_forms := {}
