@@ -73,6 +73,25 @@ extends Resource
 @export var behind_back_roll_deg: float = 0.0
 @export var through_legs_pitch_deg: float = 0.0
 
+@export_group("Catch motions (issue #390)")
+## Diving catch (Jump with a pass incoming, or a defender's swat): the body turns
+## toward the ball by up to catch_dive_turn_max_deg and lays out like a dive.
+@export var catch_dive_s: float = 0.0
+@export var catch_dive_pitch_deg: float = 0.0
+@export var catch_dive_turn_max_deg: float = 0.0
+@export var catch_dive_drop_m: float = 0.0
+@export var catch_dive_reach_m: float = 0.0
+## Layout extension: a catch made farther than this share of the catch radius from
+## the catcher stretches toward the ball (degrees of lean, meters of reach).
+@export var catch_layout_share: float = 0.0
+@export var catch_layout_s: float = 0.0
+@export var catch_layout_deg: float = 0.0
+@export var catch_layout_reach_m: float = 0.0
+## Wall catch plant: leans into the wall and stretches up for the ball.
+@export var wall_reach_s: float = 0.0
+@export var wall_reach_lean_deg: float = 0.0
+@export var wall_reach_stretch: float = 0.0
+
 @export_group("Action poses (issue #288)")
 ## Dive layout (#288): forward pitch close to the turf, vertical drop and reach.
 @export var dive_pitch_deg: float = 0.0
@@ -162,4 +181,15 @@ func validate() -> PackedStringArray:
 			behind_back_roll_deg, through_legs_pitch_deg]:
 		if deg < 0.0 or deg >= 90.0:
 			errors.append("throw motion angles must be 0 to under 90")
+	if catch_layout_share <= 0.0 or catch_layout_share >= 1.0:
+		errors.append("catch_layout_share must be between 0 and 1")
+	for dur: float in [catch_dive_s, catch_layout_s, wall_reach_s]:
+		if dur <= 0.0:
+			errors.append("catch motion durations must be above 0")
+	for deg: float in [catch_dive_pitch_deg, catch_dive_turn_max_deg, catch_layout_deg, wall_reach_lean_deg]:
+		if deg < 0.0 or deg >= 90.0:
+			errors.append("catch motion angles must be 0 to under 90")
+	for dist: float in [catch_dive_drop_m, catch_dive_reach_m, catch_layout_reach_m, wall_reach_stretch]:
+		if dist < 0.0:
+			errors.append("catch motion distances cannot be negative")
 	return errors
