@@ -1245,7 +1245,7 @@ func _recap_recover_fumble(yards: float, team: int) -> void:
 	ball.fumble()
 	ball.global_position = recoverer.global_position
 	ball._try_recover()
-	assert_object(ball.holder).is_same(recoverer)
+	assert_object(ball.holder).is_same(recoverer.get_catcher())
 	_bus.match_play_ended.emit()
 	_match.step(STEP)
 

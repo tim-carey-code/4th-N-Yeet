@@ -306,7 +306,9 @@ func test_long_recap_is_controller_scrollable_with_franchise_quit_in_view() -> v
 	var viewport := SubViewport.new()
 	viewport.size = Vector2i(1280, 800)
 	add_child(viewport)
-	_screen.reparent(viewport)
+	_screen.free()
+	_screen = END_SCREEN_SCENE.instantiate() as EndOfGameScreen
+	viewport.add_child(_screen)
 	_screen.set_rematch_allowed(false)
 	_screen.show_result(28, 0, "", "", _sample_stats(), _sample_drives(30))
 	await get_tree().process_frame
