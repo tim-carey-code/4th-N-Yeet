@@ -64,6 +64,18 @@ func test_touchdown_cheers_and_swells_but_other_scores_do_not() -> void:
 	_free(parts)
 
 
+func test_game_momentum_adds_hype_db_to_the_swells() -> void:
+	var parts := _crowd()
+	var bus: Node = parts[1]
+	var rec: Recorder = parts[2]
+	(parts[0] as MatchCrowd).set_hype_db(3.0)
+	bus.match_scored.emit(0, MatchScore.Kind.TOUCHDOWN, 6, 6, 0)
+	assert_array(rec.log).is_equal(["crowd_cheer", "swell:7.0"])
+	(parts[0] as MatchCrowd).set_hype_db(-2.0)
+	assert_float((parts[0] as MatchCrowd).get_hype_db()).is_equal(0.0)
+	_free(parts)
+
+
 func test_first_down_cheers_without_a_swell_and_new_drives_do_not() -> void:
 	var parts := _crowd()
 	var bus: Node = parts[1]

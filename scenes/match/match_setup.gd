@@ -17,6 +17,9 @@ extends Resource
 ## Difficulty levels for the CPU team (issue #169). Null: every team plays the
 ## tunings above.
 @export var difficulty_levels: DifficultyLevels
+## Weather for the match (#378): footing, fumbles, catches, wind and light. Null is
+## clear weather, which changes nothing.
+@export var weather: WeatherPreset
 
 @export_group("Pacing (guesses, GDD silent)")
 ## Seconds the teams stand on the line in PRE_SNAP before the AI snaps.

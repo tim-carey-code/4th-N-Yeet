@@ -26,6 +26,8 @@ const BOO := &"crowd_boo"
 
 enum Swell { NONE, BIG_PLAY, SCORE }
 
+## Extra swell dB from game momentum, set by the match (#378).
+var _hype_db := 0.0
 ## The bus to listen on. Null means the Events autoload; tests pass their own.
 var events: EventsBus = null
 ## What plays the cues. Null means the AudioService autoload.
@@ -157,12 +159,21 @@ func _react(cue_id: StringName, priority: int, swell: Swell) -> bool:
 	return true
 
 
+## Game momentum (#378): extra dB on every swell while the crowd is worked up.
+func set_hype_db(db: float) -> void:
+	_hype_db = maxf(db, 0.0)
+
+
+func get_hype_db() -> float:
+	return _hype_db
+
+
 func _swell_db(swell: Swell) -> float:
 	match swell:
 		Swell.SCORE:
-			return maxf(_tuning.crowd_swell_score_db, 0.0)
+			return maxf(_tuning.crowd_swell_score_db, 0.0) + _hype_db
 		Swell.BIG_PLAY:
-			return maxf(_tuning.crowd_swell_big_play_db, 0.0)
+			return maxf(_tuning.crowd_swell_big_play_db, 0.0) + _hype_db
 	return 0.0
 
 

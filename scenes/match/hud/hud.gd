@@ -24,6 +24,10 @@ func setup(events: EventsBus, clock: MatchClock, ball: Ball, camera: Camera3D, a
 	gauge.name = "YeetMeters"
 	gauge.events = events
 	add_child(gauge)
+	# Game momentum (#378), bottom centre; Match feeds it.
+	var momentum := MomentumMeter.new()
+	momentum.name = "Momentum"
+	add_child(momentum)
 
 
 func get_scoreboard() -> Scoreboard:
@@ -36,3 +40,7 @@ func get_receiver_icons() -> ReceiverIcons:
 
 func get_yeet_gauge() -> YeetMeterGauge:
 	return get_node_or_null(^"YeetMeters") as YeetMeterGauge
+
+
+func get_momentum_meter() -> MomentumMeter:
+	return get_node_or_null(^"Momentum") as MomentumMeter

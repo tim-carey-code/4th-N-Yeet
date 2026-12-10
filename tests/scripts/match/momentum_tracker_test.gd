@@ -38,3 +38,13 @@ func test_opposite_team_and_decay_pull_momentum_back_toward_zero() -> void:
 	assert_float(absf(_mom.value)).is_less(absf(before))
 	_mom.reset()
 	assert_float(_mom.value).is_equal(0.0)
+
+
+func test_hype_swell_db_is_valid_and_grows_with_the_tier() -> void:
+	var t := load("res://data/match/momentum_tuning.tres") as MomentumTuning
+	assert_array(Array(t.validate())).is_empty()
+	for i in 3:
+		assert_float(t.hype_swell_db[i + 1]).is_greater(t.hype_swell_db[i])
+	var bad := t.duplicate() as MomentumTuning
+	bad.hype_swell_db = PackedFloat32Array([0.0, 1.0])
+	assert_int(bad.validate().size()).is_greater_equal(1)

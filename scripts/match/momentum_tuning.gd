@@ -17,6 +17,9 @@ extends Resource
 @export_range(0.0, 1.0) var warming_threshold: float = 0.25
 @export_range(0.0, 1.0) var electric_threshold: float = 0.55
 @export_range(0.0, 1.0) var deafening_threshold: float = 0.80
+## Extra crowd swell (dB) added to every swell at each hype tier, QUIET to DEAFENING
+## (#378). GUESS values until the audio designer signs them off.
+@export var hype_swell_db: PackedFloat32Array = PackedFloat32Array([0.0, 1.5, 3.0, 4.5])
 
 
 func validate() -> PackedStringArray:
@@ -29,4 +32,9 @@ func validate() -> PackedStringArray:
 		errors.append("decay_per_play must be between 0 and 0.5")
 	if not (warming_threshold < electric_threshold and electric_threshold < deafening_threshold and deafening_threshold <= 1.0):
 		errors.append("hype thresholds must increase strictly up to 1.0")
+	if hype_swell_db.size() != 4:
+		errors.append("hype_swell_db needs one value per hype tier (4)")
+	for db: float in hype_swell_db:
+		if db < 0.0 or db > 12.0:
+			errors.append("hype_swell_db values must be between 0 and 12")
 	return errors
