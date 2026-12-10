@@ -250,7 +250,7 @@ func record_match(game_id: int, score_0: int, score_1: int, stats: MatchStats) -
 	var xp_stats := {"touchdowns": 0, "style_points": 0, "challenges": 0}
 	if stats != null:
 		xp_stats["touchdowns"] = touchdowns(stats, user_index)
-	if not state.record_result(game_id, score_0, score_1, xp_stats):
+	if not state.record_result(game_id, score_0, score_1, xp_stats, stats):
 		return false
 	if stats != null:
 		g["box"] = {"home": _box_line(stats, 0), "away": _box_line(stats, 1)}
