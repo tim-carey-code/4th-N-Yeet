@@ -104,6 +104,7 @@ func test_the_flip_button_mirrors_the_human_offense_and_flips_back() -> void:
 	assert_bool(_match.human_flipped).is_true()
 	assert_bool(PreSnapAudibles.same_play(_match.offense_play, called)).is_true()
 	assert_object(_match.offense_play).is_not_same(called)
+	assert_bool(_run(300, func() -> bool: return not _match.is_pre_snap_shifting())).is_true()
 	_assert_mirrored(before, _xs(_match._off_bodies))
 	# Both drivers were re-prepared on the flipped play.
 	assert_object(_match.offense_drivers[0].play).is_same(_match.offense_play)
@@ -114,6 +115,7 @@ func test_the_flip_button_mirrors_the_human_offense_and_flips_back() -> void:
 	assert_int(_match.get_phase()).is_equal(Phase.PRE_SNAP)
 	_tap(&"flip_play")
 	assert_bool(_match.human_flipped).is_false()
+	assert_bool(_run(300, func() -> bool: return not _match.is_pre_snap_shifting())).is_true()
 	_assert_mirrored(before, _assert_identity(_xs(_match._off_bodies)))
 
 
@@ -131,6 +133,7 @@ func test_the_flip_button_mirrors_a_human_defense() -> void:
 	var before := _xs(_match._def_bodies)
 	_tap(&"flip_play")
 	assert_bool(_match.human_flipped).is_true()
+	assert_bool(_run(300, func() -> bool: return not _match.is_pre_snap_shifting())).is_true()
 	_assert_mirrored(before, _xs(_match._def_bodies))
 	assert_object(_match.defense_drivers[1].play).is_same(_match.defense_play)
 	assert_object(_match.defense_drivers[1].coordinator).is_not_null()
