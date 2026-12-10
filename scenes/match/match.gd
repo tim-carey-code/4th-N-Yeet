@@ -1419,6 +1419,13 @@ func _spot() -> void:
 			at = _down_spot
 		spot = to_team_yd(LiveBallPort.world_to_yd(at, setup.arena).y, offense_team)
 		defense_has_ball = ball.holder != null and ball.holding_team() != offense_team
+	var yards_gained := spot - los_team_yd
+	var def_team := 1 - offense_team
+	if coaches.size() == 2:
+		if coaches[offense_team] != null:
+			coaches[offense_team].record_own_result(offense_play, yards_gained, defense_has_ball)
+		if coaches[def_team] != null:
+			coaches[def_team].record_own_result(defense_play, -yards_gained, defense_has_ball)
 	_bus().match_ball_spotted.emit(spot, defense_has_ball)
 
 
