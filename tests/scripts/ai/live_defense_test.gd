@@ -247,13 +247,32 @@ func test_a_human_defender_is_never_steered_and_never_auto_tackles() -> void:
 	_ball.team = OFFENSE
 	_ball.give_to(rb)
 	_snap()
-	# Run the carrier right through a defender.
+	# Carrier inside wrap_range_yd (1.2 yd ~= 1.10 m) but outside direct body overlap (0.70 m):
+	# human defender is never steered and never auto-tackles at range.
 	var target := _defense.values()[0] as PlayerController
-	rb.global_position = target.global_position
+	rb.global_position = target.global_position + Vector3(0.9, 0, 0)
 	_run(120)
 	assert_bool(_all_still(_defense)).is_true()
 	assert_array(_resolved).is_empty()
 	assert_int(_msm.get_phase()).is_equal(MatchStateMachine.Phase.LIVE)
+
+
+func test_human_defender_in_direct_body_overlap_triggers_point_blank_wrap() -> void:
+	_line_up(INSIDE_ZONE, COVER_3, true)
+	var rb: PlayerController = _offense[&"HB"]
+	for role: StringName in _defense:
+		_defense[role].human_controlled = true
+	_ball.team = OFFENSE
+	_ball.give_to(rb)
+	_snap()
+	# Carrier runs chest-to-chest (<= 0.70 m) into a human-controlled defender:
+	# triggers an automatic point-blank wrap without steering the defender.
+	var target := _defense.values()[0] as PlayerController
+	rb.global_position = target.global_position + Vector3(0.5, 0, 0)
+	_run(5)
+	assert_bool(_all_still(_defense)).is_true()
+	assert_array(_resolved).is_not_empty()
+	assert_object(_resolved[0][1]).is_same(target)
 
 
 # --- What the defense sees ---

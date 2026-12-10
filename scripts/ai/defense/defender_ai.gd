@@ -13,6 +13,9 @@ var hit_power: float = 50.0
 var mass_kg: float = 95.0
 ## Seconds left on the ground after a missed tackle.
 var recover_s: float = 0.0
+## Short throttle (seconds) after a point-blank miss so one pass-through
+## does not re-roll a tackle every physics frame.
+var contact_grace_s: float = 0.0
 ## Where this defender is aiming this step (for tests and debugging).
 var aim_yd: Vector2 = Vector2.ZERO
 ## Seconds left of a pump fake bite (#113): he breaks to bite_spot_yd, the spot
@@ -27,6 +30,8 @@ func step_defender(delta: float, ctx: DefenseContext, tuning: DefenseAITuning) -
 	if state == State.CELEBRATE:
 		velocity_yd = Vector2.ZERO
 		return
+	if contact_grace_s > 0.0:
+		contact_grace_s = maxf(contact_grace_s - delta, 0.0)
 	if recover_s > 0.0:
 		recover_s = maxf(recover_s - delta, 0.0)
 		velocity_yd = Vector2.ZERO
