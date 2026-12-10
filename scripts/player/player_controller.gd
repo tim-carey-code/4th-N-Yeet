@@ -208,6 +208,9 @@ var _taunt_was_held := false
 var _style_hold_s := 0.0
 var _taunt_fired_this_hold := false
 var _live := false
+## Set by Tackle while this body is in a fight for yards (issue #423): no stick, AI
+## or carrier-move input moves him; the tackle drives the pile.
+var fight_locked := false
 ## True from a wall jump until landing (#172): the Ball asks for this so a
 ## receiver button press while the QB hangs in the air is a wall throw. A wall
 ## run that lost its wall and a standing jump do not count.
@@ -289,6 +292,10 @@ func _physics_process(delta: float) -> void:
 ## wall moves, then move the body. Public so tests can step it.
 func physics_step(delta: float) -> void:
 	_since_wall_jump_s += delta
+	if fight_locked:
+		# Locked in a fight for yards (issue #423): Tackle drives this body.
+		velocity = Vector3.ZERO
+		return
 	var before := movement.turbo
 	var dir := _with_catch_momentum(read_move_input() if human_controlled else move_command, delta)
 	var held := read_turbo_input() if human_controlled else turbo_command

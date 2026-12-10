@@ -814,3 +814,32 @@ func test_the_shed_side_follows_the_defenders_facing_not_world_x() -> void:
 	defender.global_rotation = Vector3(0.0, PI, 0.0)
 	dv._on_shed_move(blocker, defender, Blocking.ShedMove.SWIM, false)
 	assert_float(dv._shed_side).is_equal(-facing_forward)
+
+
+## Issue #423: the fight-for-yards struggle on both bodies.
+func test_fight_pose_is_at_rest_with_no_blend_and_leans_in_with_it() -> void:
+	assert_bool(PlayerVisual.fight_pose(0.0, 0.3, true, _tuning).is_equal_approx(Transform3D.IDENTITY)).is_true()
+	var carrier := PlayerVisual.fight_pose(1.0, 0.1, true, _tuning)
+	var tackler := PlayerVisual.fight_pose(1.0, 0.1, false, _tuning)
+	var head := Vector3(0.0, 1.7, 0.0)
+	# Both lean forward (+Z is forward for the model), the tackler lower than the carrier.
+	assert_float((carrier * head).z).is_greater(head.z)
+	assert_float((tackler * head).z).is_greater(head.z)
+	assert_float((tackler * head).y).is_less((carrier * head).y)
+
+
+func test_the_fight_pose_follows_what_tackle_says_and_eases_out() -> void:
+	var body := _player()
+	var v := _visual(body)
+	var tackle := Tackle.new()
+	add_child(tackle)
+	body.tackle = tackle
+	v._watch_tackle()
+	tackle._fight = {"carrier": body, "tackler": null}
+	v._step_fight(0.5)
+	assert_bool(v.is_in_fight()).is_true()
+	tackle._fight = {}
+	v._step_fight(0.5)
+	assert_bool(v.is_in_fight()).is_false()
+	remove_child(tackle)
+	tackle.free()

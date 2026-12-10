@@ -7,6 +7,25 @@ extends Resource
 ## Seconds a carrier must be pinned against a wall by a defender before down
 ## (docs/gdd/03-rules-of-the-game.md: 1 second).
 @export var wall_pin_duration_s: float = 0.0
+
+@export_group("Fight for yards (issue #423)")
+## A wrap tackle on a runner lets him drive the tackler forward before he goes down.
+@export var fight_enabled := false
+## The furthest a won fight carries the pile, in meters, and how long it takes at its
+## shortest and longest (a bigger win takes longer).
+@export var fight_max_m: float = 0.0
+@export var fight_min_s: float = 0.0
+@export var fight_max_s: float = 0.0
+## Weight difference in kg that counts as a full advantage.
+@export var fight_mass_scale_kg: float = 0.0
+## How much weight, Strength and Break Tackle vs Tackling each count.
+@export var fight_weight_mass: float = 0.0
+@export var fight_weight_strength: float = 0.0
+@export var fight_weight_skill: float = 0.0
+## Random swing on the 0 to 1 fight score (seeded).
+@export var fight_variance: float = 0.0
+## A fight score at or under this stops the carrier on the spot (no extra yards).
+@export var fight_stop_threshold: float = 0.0
 ## Momentum difference (kg * m/s) that counts as a full 1.0 momentum advantage.
 @export var momentum_scale: float = 0.0
 ## How strongly momentum difference shifts the contest (0 to 1).
@@ -90,6 +109,14 @@ func validate() -> PackedStringArray:
 		errors.append("wall pin duration must be positive")
 	if momentum_scale <= 0.0:
 		errors.append("momentum scale must be positive")
+	if fight_max_m < 0.0 or fight_min_s < 0.0 or fight_max_s < fight_min_s or fight_variance < 0.0 \
+			or fight_weight_mass < 0.0 or fight_weight_strength < 0.0 or fight_weight_skill < 0.0:
+		errors.append("fight values cannot be negative and fight_max_s must be at least fight_min_s")
+	if fight_enabled and (fight_max_m <= 0.0 or fight_max_s <= 0.0 or fight_mass_scale_kg <= 0.0
+			or fight_weight_mass + fight_weight_strength + fight_weight_skill <= 0.0):
+		errors.append("an enabled fight needs a positive distance, time, mass scale and weights")
+	if fight_stop_threshold < 0.0 or fight_stop_threshold >= 1.0:
+		errors.append("fight_stop_threshold must be between 0 and 1")
 	if momentum_weight < 0.0 or rating_weight < 0.0 or (momentum_weight + rating_weight) <= 0.0:
 		errors.append("momentum and rating weights must be non-negative with a positive sum")
 	if tackling_rating_share < 0.0 or tackling_rating_share > 1.0:

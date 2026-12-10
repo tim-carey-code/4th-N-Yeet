@@ -125,6 +125,19 @@ extends Resource
 @export var hit_react_pitch_deg: float = 0.0
 @export var big_hit_react_pitch_deg: float = 0.0
 
+@export_group("Fight for yards (issue #423)")
+## Seconds to ease into and out of the struggle.
+@export var fight_ease_s: float = 0.0
+## The carrier leans into the contact and the tackler is pulled forward and low, in
+## degrees. The tackler also sinks (meters) and rocks side to side (degrees).
+@export var fight_carrier_pitch_deg: float = 0.0
+@export var fight_tackler_pitch_deg: float = 0.0
+@export var fight_tackler_drop_m: float = 0.0
+@export var fight_tackler_roll_deg: float = 0.0
+## The carrier's churning legs: bounces per second and how far the body bobs, in meters.
+@export var fight_churn_hz: float = 0.0
+@export var fight_bob_m: float = 0.0
+
 @export_group("Dive and wall polish (issues #389, #392)")
 ## Turf slide after a dive (#389): seconds the body stays laid out and skids before
 ## it gets up. 0 gets up at once.
@@ -204,4 +217,11 @@ func validate() -> PackedStringArray:
 			power_lunge_m, knockdown_drop_m, knockdown_back_m]:
 		if dist < 0.0:
 			errors.append("line play distances cannot be negative")
+	if fight_ease_s <= 0.0 or fight_churn_hz <= 0.0:
+		errors.append("fight_ease_s and fight_churn_hz must be above 0")
+	for v: float in [fight_carrier_pitch_deg, fight_tackler_pitch_deg, fight_tackler_roll_deg]:
+		if v < 0.0 or v >= 90.0:
+			errors.append("fight angles must be 0 to under 90")
+	if fight_tackler_drop_m < 0.0 or fight_bob_m < 0.0:
+		errors.append("fight distances cannot be negative")
 	return errors

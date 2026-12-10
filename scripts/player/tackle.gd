@@ -34,6 +34,13 @@ signal wall_iframes_beat_tackle(carrier: Node3D, tackler: Node3D)
 ## velocity is the loose ball's launch velocity.
 signal forced_fumble(carrier: Node3D, tackler: Node3D, velocity: Vector3)
 
+## A won fight for yards (issue #423): the carrier drives the tackler forward
+## distance_m over duration_s before going down.
+signal fight_started(carrier: Node3D, tackler: Node3D, distance_m: float, duration_s: float)
+## The fight is over; gained_m is how far the pile moved. The carrier goes down next
+## (unless the play already ended, for example on a touchdown).
+signal fight_ended(carrier: Node3D, tackler: Node3D, gained_m: float)
+
 enum Attempt { WRAP, BIG_HIT, DIVE }
 ## FUMBLE (issue #120): the ball came loose, the carrier is not down.
 enum Outcome { NONE, BROKEN_TACKLE, STUMBLE, WRAP, BIG_HIT, WALL_PIN, FUMBLE }
@@ -53,6 +60,14 @@ var rng := RandomNumberGenerator.new()
 ## Separate RNG for fumble and strip rolls, so adding them did not shift the
 ## tackle contests of seeded games.
 var fumble_rng := RandomNumberGenerator.new()
+## Separate RNG for the fight for yards, so it shifts no other seeded roll.
+var fight_rng := RandomNumberGenerator.new()
+## Callable(team: int) -> int: the team's attack direction (+1 or -1 along Z). The
+## match sets it; without it a fight drives along the carrier's run.
+var attack_dir_of: Callable = Callable()
+## True: this node steps the fight itself each physics frame (the tutorial and the
+## demos). The match turns it off and calls step_fight() from its own step().
+var auto_step_fight := true
 ## Weather (#378): wet turf and a slick ball scale every fumble and strip chance.
 ## 1 = clear; MatchWeather.preset.fumble_scale in a live match.
 var fumble_scale := 1.0
@@ -68,11 +83,19 @@ var _live := false
 var _down_this_play := false
 var _pin_carrier: Node3D = null
 var _pin_elapsed_s := 0.0
+## The fight in progress: carrier, tackler, dir, left_m, left_s, speed, gained_m. Empty when none.
+var _fight := {}
 var _connected_bus: EventsBus = null
 
 
 func _init() -> void:
 	fumble_rng.seed = 0x4F00D
+	fight_rng.seed = 0xF16
+
+
+func _physics_process(delta: float) -> void:
+	if auto_step_fight and not _fight.is_empty():
+		step_fight(delta)
 
 
 func _enter_tree() -> void:
@@ -175,6 +198,9 @@ func attempt_tackle(carrier_node: Node3D, carrier: TackleParticipant,
 		tackle_resolved.emit(carrier_node, tackler_node, Outcome.BROKEN_TACKLE)
 		wall_iframes_beat_tackle.emit(carrier_node, tackler_node)
 		return Outcome.BROKEN_TACKLE
+	# Real ratings and weights from the bodies' player data, when they have it (#423).
+	carrier = _with_ratings(carrier_node, carrier)
+	tackler = _with_ratings(tackler_node, tackler)
 	tackle_attempted.emit(carrier_node, tackler_node, attempt)
 	var outcome := Outcome.BROKEN_TACKLE
 	var carrier_team := _team_of(carrier_node)
@@ -199,6 +225,8 @@ func attempt_tackle(carrier_node: Node3D, carrier: TackleParticipant,
 		_emit_forced_fumble(carrier_node, tackler_node)
 		return outcome
 	tackle_resolved.emit(carrier_node, tackler_node, outcome)
+	if outcome == Outcome.WRAP and _start_fight(carrier_node, carrier, tackler_node, tackler):
+		return outcome
 	if is_down_outcome(outcome):
 		_mark_down(carrier_node, outcome)
 		if outcome == Outcome.BIG_HIT:
@@ -241,6 +269,8 @@ func attempt_strip(carrier_node: Node3D, carrier: TackleParticipant,
 		tackler_node: Node3D, tackler: TackleParticipant) -> Outcome:
 	if not _live or _down_this_play or tuning == null:
 		return Outcome.NONE
+	carrier = _with_ratings(carrier_node, carrier)
+	tackler = _with_ratings(tackler_node, tackler)
 	strip_attempted.emit(carrier_node, tackler_node)
 	var outcome := Outcome.BROKEN_TACKLE
 	var guaranteed := yeet != null and yeet.consume_guaranteed_strip(_team_of(tackler_node))
@@ -404,6 +434,140 @@ static func _is_taunting(carrier_node: Variant) -> bool:
 	return moves != null and moves.is_taunting()
 
 
+## A body's real weight and ratings (its PlayerData), keeping the caller's speed. A body
+## with no player data (a test node, the sim) keeps the participant it came with.
+static func _with_ratings(node: Variant, p: TackleParticipant) -> TackleParticipant:
+	if p == null or typeof(node) != TYPE_OBJECT or not is_instance_valid(node):
+		return p
+	var data := (node as Object).get("player_data") as PlayerData
+	if data == null:
+		return p
+	return TackleParticipant.create(data.mass_kg(), p.speed_mps, float(data.break_tackle),
+			float(data.strength), float(data.tackling), float(data.hit_power))
+
+
+## How far a carrier drives the tackler on a wrap, in meters (0 when the tackler stops him):
+## weight, Strength and Break Tackle against weight, Strength and Tackling, plus a seeded swing.
+static func fight_distance_m(carrier: TackleParticipant, tackler: TackleParticipant,
+		t: TackleTuning, random: RandomNumberGenerator = null) -> float:
+	var k := _fight_score(carrier, tackler, t, random)
+	if k <= t.fight_stop_threshold:
+		return 0.0
+	return t.fight_max_m * k
+
+
+## Seconds the pile takes to move distance_m: a longer drive takes longer.
+static func fight_duration_s(distance_m: float, t: TackleTuning) -> float:
+	if t.fight_max_m <= 0.0:
+		return t.fight_min_s
+	return lerpf(t.fight_min_s, t.fight_max_s, clampf(distance_m / t.fight_max_m, 0.0, 1.0))
+
+
+## The carrier's 0 to 1 fight score: 0.5 for an even matchup.
+static func _fight_score(carrier: TackleParticipant, tackler: TackleParticipant,
+		t: TackleTuning, random: RandomNumberGenerator) -> float:
+	var total := t.fight_weight_mass + t.fight_weight_strength + t.fight_weight_skill
+	if carrier == null or tackler == null or t.fight_mass_scale_kg <= 0.0 or total <= 0.0:
+		return 0.0
+	var mass := clampf((carrier.mass_kg - tackler.mass_kg) / t.fight_mass_scale_kg, -1.0, 1.0)
+	var strength := clampf((carrier.strength - tackler.strength) / 100.0, -1.0, 1.0)
+	var skill := clampf((carrier.break_tackle - tackler.tackling) / 100.0, -1.0, 1.0)
+	var edge := (mass * t.fight_weight_mass + strength * t.fight_weight_strength \
+			+ skill * t.fight_weight_skill) / total
+	var swing := (random.randf() * 2.0 - 1.0) * t.fight_variance if random != null else 0.0
+	return clampf(0.5 + 0.5 * edge + swing, 0.0, 1.0)
+
+
+## True while a fight for yards is going on for this body (carrier or tackler).
+func is_fighting(node: Node) -> bool:
+	return fight_role(node) != 0
+
+
+## 1 for the carrier in the fight, -1 for the tackler, 0 for anyone else.
+func fight_role(node: Node) -> int:
+	if _fight.is_empty():
+		return 0
+	if node == _fight["carrier"]:
+		return 1
+	return -1 if node == _fight["tackler"] else 0
+
+
+## Starts the fight on a won wrap. Returns false (the carrier goes down at once) when the
+## fight is off, the bodies cannot be driven, or the tackler stops him.
+func _start_fight(carrier_node: Node3D, carrier: TackleParticipant,
+		tackler_node: Node3D, tackler: TackleParticipant) -> bool:
+	if tuning == null or not tuning.fight_enabled or not _fight.is_empty():
+		return false
+	if not (carrier_node is CharacterBody3D) or not (tackler_node is CharacterBody3D):
+		return false
+	var distance := fight_distance_m(carrier, tackler, tuning, fight_rng)
+	if distance <= 0.0:
+		return false
+	var dir := _fight_dir(carrier_node)
+	if dir == Vector3.ZERO:
+		return false
+	var duration := maxf(fight_duration_s(distance, tuning), 0.05)
+	_fight = {"carrier": carrier_node, "tackler": tackler_node, "dir": dir, "left_m": distance,
+			"left_s": duration, "speed": distance / duration, "gained_m": 0.0}
+	_down_this_play = true
+	_set_fight_lock(carrier_node, true)
+	_set_fight_lock(tackler_node, true)
+	fight_started.emit(carrier_node, tackler_node, distance, duration)
+	return true
+
+
+func _fight_dir(carrier_node: Node3D) -> Vector3:
+	if attack_dir_of.is_valid() and team_of.is_valid():
+		var team := _team_of(carrier_node)
+		if team >= 0:
+			return Vector3(0.0, 0.0, float(signi(int(attack_dir_of.call(team)))))
+	var v := (carrier_node as CharacterBody3D).velocity
+	v.y = 0.0
+	return v.normalized()
+
+
+static func _set_fight_lock(node: Variant, locked: bool) -> void:
+	if typeof(node) == TYPE_OBJECT and is_instance_valid(node):
+		(node as Object).set("fight_locked", locked)
+
+
+## Moves the fight for yards along: both bodies drive forward together, walls stop them.
+## Call each physics frame. When it finishes the carrier goes down where the pile ended.
+func step_fight(delta: float) -> void:
+	if _fight.is_empty():
+		return
+	var carrier := _fight["carrier"] as Node3D
+	var tackler := _fight["tackler"] as Node3D
+	if not is_instance_valid(carrier) or not is_instance_valid(tackler) or not _live:
+		_end_fight(false)
+		return
+	var step := minf(float(_fight["speed"]) * delta, float(_fight["left_m"]))
+	var motion: Vector3 = (_fight["dir"] as Vector3) * step
+	(tackler as CharacterBody3D).move_and_collide(motion)
+	var start := carrier.global_position
+	var hit := (carrier as CharacterBody3D).move_and_collide(motion)
+	_fight["gained_m"] = float(_fight["gained_m"]) + (carrier.global_position - start).length()
+	_fight["left_m"] = float(_fight["left_m"]) - step
+	_fight["left_s"] = float(_fight["left_s"]) - delta
+	if hit != null or float(_fight["left_m"]) <= 0.0001 or float(_fight["left_s"]) <= 0.0:
+		_end_fight(true)
+
+
+func _end_fight(down: bool) -> void:
+	if _fight.is_empty():
+		return
+	var carrier := _fight["carrier"] as Node3D
+	var tackler := _fight["tackler"] as Node3D
+	var gained := float(_fight["gained_m"])
+	_fight = {}
+	_set_fight_lock(carrier, false)
+	_set_fight_lock(tackler, false)
+	if is_instance_valid(carrier) and is_instance_valid(tackler):
+		fight_ended.emit(carrier, tackler, gained)
+	if down and is_instance_valid(carrier):
+		_mark_down(carrier, Outcome.WRAP)
+
+
 func _mark_down(carrier_node: Node3D, outcome: Outcome) -> void:
 	_down_this_play = true
 	break_wall_pin()
@@ -413,6 +577,9 @@ func _mark_down(carrier_node: Node3D, outcome: Outcome) -> void:
 
 func _on_phase_changed(phase: int, _previous: int, _is_try: bool) -> void:
 	_live = phase == MatchStateMachine.Phase.LIVE
+	if not _live:
+		# The play ended mid-fight (a touchdown, the play clock): no late whistle.
+		_end_fight(false)
 	if phase == MatchStateMachine.Phase.PRE_SNAP or phase == MatchStateMachine.Phase.LIVE:
 		_down_this_play = false
 		break_wall_pin()

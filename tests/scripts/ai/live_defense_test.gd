@@ -151,6 +151,7 @@ func _run(frames: int, each_frame := Callable()) -> void:
 		for body: PlayerController in _offense.values() + _defense.values():
 			body.physics_step(STEP)
 		_ball.advance(STEP)
+		_tackle.step_fight(STEP)
 
 
 func _all_still(team: Dictionary[StringName, PlayerController]) -> bool:
@@ -521,5 +522,8 @@ func test_the_old_offense_tackles_the_returner_when_close() -> void:
 	_offense_driver.tackle = _tackle
 	_offense_driver.defense_tuning = load("res://data/difficulty/defense_ai_default.tres")
 	_step_drivers()
+	# A won wrap can start a fight for yards (#423); the down comes when it ends.
+	for i in 90:
+		_tackle.step_fight(STEP)
 	assert_int(_downs.size()).is_equal(1)
 	assert_object(_downs[0][0]).is_same(picker)

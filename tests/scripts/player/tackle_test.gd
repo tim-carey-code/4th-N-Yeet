@@ -399,3 +399,67 @@ func test_fumble_scale_scales_the_fumble_chance() -> void:
 	_tackle.fumble_scale = 2.0
 	assert_int(_tackle.attempt_tackle(_carrier, _even_carrier(), _defender, _even_tackler())) \
 			.is_equal(Tackle.Outcome.FUMBLE)
+
+
+## Issue #423: fight for yards and real ratings.
+func _fight_tuning() -> TackleTuning:
+	var t := (load(TUNING_PATH) as TackleTuning).duplicate() as TackleTuning
+	t.fight_variance = 0.0
+	return t
+
+
+func test_fight_tuning_loads_valid_and_catches_mistakes() -> void:
+	assert_array((load(TUNING_PATH) as TackleTuning).validate()).is_empty()
+	var t := (load(TUNING_PATH) as TackleTuning).duplicate() as TackleTuning
+	t.fight_max_s = t.fight_min_s - 0.1
+	t.fight_stop_threshold = 1.5
+	assert_int(t.validate().size()).is_greater_equal(2)
+
+
+func test_a_heavy_strong_carrier_drives_a_light_weak_tackler_back() -> void:
+	var t := _fight_tuning()
+	var carrier := TackleParticipant.create(120.0, 6.0, 95.0, 95.0, 40.0, 50.0)
+	var tackler := TackleParticipant.create(70.0, 6.0, 40.0, 40.0, 95.0, 50.0)
+	assert_float(Tackle.fight_distance_m(carrier, tackler, t)).is_greater(1.0)
+	assert_float(Tackle.fight_distance_m(carrier, tackler, t)).is_less_equal(t.fight_max_m)
+
+
+func test_a_dominant_tackler_gets_no_extra_yards() -> void:
+	var t := _fight_tuning()
+	var carrier := TackleParticipant.create(70.0, 6.0, 40.0, 40.0, 40.0, 50.0)
+	var tackler := TackleParticipant.create(120.0, 6.0, 40.0, 95.0, 95.0, 50.0)
+	assert_float(Tackle.fight_distance_m(carrier, tackler, t)).is_equal(0.0)
+
+
+func test_the_fight_is_repeatable_for_a_seed_and_a_longer_drive_takes_longer() -> void:
+	var t := (load(TUNING_PATH) as TackleTuning).duplicate() as TackleTuning
+	t.fight_variance = 0.2
+	var a := TackleParticipant.create(100.0, 6.0, 70.0, 70.0, 60.0, 50.0)
+	var b := TackleParticipant.create(95.0, 6.0, 50.0, 50.0, 60.0, 50.0)
+	var r1 := RandomNumberGenerator.new()
+	r1.seed = 7
+	var r2 := RandomNumberGenerator.new()
+	r2.seed = 7
+	assert_float(Tackle.fight_distance_m(a, b, t, r1)).is_equal(Tackle.fight_distance_m(a, b, t, r2))
+	assert_float(Tackle.fight_duration_s(t.fight_max_m, t)).is_greater(Tackle.fight_duration_s(0.5, t))
+
+
+func test_a_body_with_player_data_uses_its_real_weight_and_ratings() -> void:
+	var data := PlayerData.new()
+	data.weight_lb = 300
+	data.strength = 90
+	data.break_tackle = 85
+	var node := Node3D.new()
+	node.set_script(load("res://tests/scripts/player/data_holder.gd"))
+	node.set("player_data", data)
+	var rated := Tackle._with_ratings(node, TackleParticipant.create(90.0, 5.0))
+	assert_float(rated.mass_kg).is_equal_approx(TackleParticipant.lb_to_kg(300.0), 0.01)
+	assert_float(rated.strength).is_equal(90.0)
+	assert_float(rated.break_tackle).is_equal(85.0)
+	assert_float(rated.speed_mps).is_equal(5.0)
+	# A body with no player data keeps the participant it came with.
+	var plain := Node3D.new()
+	var keep := TackleParticipant.create(90.0, 5.0)
+	assert_object(Tackle._with_ratings(plain, keep)).is_same(keep)
+	node.free()
+	plain.free()

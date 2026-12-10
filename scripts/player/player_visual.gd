@@ -110,6 +110,11 @@ var carrier_motion: CarrierMotion
 
 ## Line play (#393): lockup, shed and knockdown poses, composed in _write_transform().
 var _line_pose := Transform3D.IDENTITY
+## Fight for yards (#423): the pose, its blend, and the struggle's clock and role.
+var _fight_pose := Transform3D.IDENTITY
+var _fight_blend := 0.0
+var _fight_age_s := 0.0
+var _fight_role := 1
 ## Eased 0 to 1 while a block holds this body, and which side of it he is on.
 var _lockup_blend := 0.0
 var _lockup_is_blocker := false
@@ -175,6 +180,7 @@ func _physics_process(delta: float) -> void:
 	_watch_tackle()
 	_watch_blocking()
 	_step_line(delta)
+	_step_fight(delta)
 	_step_throw(delta)
 	_apply_wall_pose()
 	var down := controller.carrier_moves.state == CarrierMoves.State.DIVE
@@ -186,7 +192,7 @@ func _physics_process(delta: float) -> void:
 	apply(controller.get_speed(), airborne, down)
 	# The wall run and action poses have their own lean, so run motion eases out.
 	step_motion(delta, controller.get_speed(), _yaw_rate(delta),
-			airborne or controller.is_wall_running(), down or is_in_action() or is_in_line_play())
+			airborne or controller.is_wall_running(), down or is_in_action() or is_in_line_play() or is_in_fight())
 
 
 ## Follows the controller's ball for its throw signals (the ball is handed to the
@@ -439,6 +445,42 @@ func play_shed_move(move: int, side := 1.0) -> void:
 ## True while a lockup, shed move or knockdown pose is showing.
 func is_in_line_play() -> bool:
 	return _lockup_blend > 0.01 or _shed_move >= 0 or _down_age_s >= 0.0 or _getup_age_s >= 0.0
+
+
+## True while the fight-for-yards struggle is showing.
+func is_in_fight() -> bool:
+	return _fight_blend > 0.01
+
+
+## Eases the struggle in while Tackle says this body is in a fight, and out after.
+func _step_fight(delta: float) -> void:
+	var role := _watched_tackle.fight_role(controller) if _watched_tackle != null else 0
+	if role != 0:
+		_fight_role = role
+	_fight_age_s += delta if role != 0 else 0.0
+	if role == 0 and _fight_blend <= 0.0:
+		_fight_age_s = 0.0
+	_fight_blend = move_toward(_fight_blend, 1.0 if role != 0 else 0.0,
+			delta / maxf(tuning.fight_ease_s, 0.001))
+	_fight_pose = fight_pose(_fight_blend, _fight_age_s, _fight_role == 1, tuning)
+
+
+## The struggle on a won wrap: the carrier leans in and churns, the tackler hangs on low
+## and is dragged. blend 0 to 1 eases it in; carrier picks the role.
+static func fight_pose(blend: float, age_s: float, carrier: bool, t: PlayerVisualTuning) -> Transform3D:
+	if blend <= 0.0:
+		return Transform3D.IDENTITY
+	var pitch := deg_to_rad(t.fight_carrier_pitch_deg if carrier else t.fight_tackler_pitch_deg) * blend
+	var roll := 0.0
+	var offset := Vector3.ZERO
+	if carrier:
+		offset.y = t.fight_bob_m * absf(sin(age_s * t.fight_churn_hz * PI)) * blend
+	else:
+		roll = deg_to_rad(t.fight_tackler_roll_deg) * sin(age_s * t.fight_churn_hz * PI) * blend
+		offset.y = -t.fight_tackler_drop_m * blend
+	var basis := Basis.from_euler(Vector3(pitch, 0.0, roll))
+	var pivot := Vector3(0.0, t.pivot_height_m, 0.0)
+	return Transform3D(basis, pivot - basis * pivot + offset)
 
 
 ## Eases the lockup in and out from what Blocking says now (so a play ending
@@ -822,7 +864,7 @@ func _write_transform() -> void:
 	var motion := Transform3D(rotation_basis, pivot - rotation_basis * pivot + Vector3(0.0, bob_m, 0.0))
 	var carrier_pose := carrier_motion.body_transform(tuning.pivot_height_m) if carrier_motion != null \
 			else Transform3D.IDENTITY
-	transform = _wall_pose * _throw_pose * _action_pose * _line_pose * carrier_pose * motion * _rest
+	transform = _wall_pose * _throw_pose * _action_pose * _line_pose * _fight_pose * carrier_pose * motion * _rest
 
 
 func _build_tree() -> AnimationNodeBlendTree:

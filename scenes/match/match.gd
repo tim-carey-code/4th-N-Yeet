@@ -375,6 +375,7 @@ func step(delta: float) -> void:
 	for d in defense_drivers:
 		d.step(delta)
 	blocking.step_match(delta)
+	tackle.step_fight(delta)
 	for roster: Array in rosters:
 		for body: PlayerController in roster:
 			body.physics_step(delta)
@@ -651,6 +652,9 @@ func _build() -> void:
 	tackle.events = events
 	tackle.rng.seed = seed_value * 31 + 7
 	tackle.fumble_rng.seed = seed_value * 17 + 3
+	tackle.fight_rng.seed = seed_value * 23 + 11
+	tackle.attack_dir_of = Match.attack_dir_of
+	tackle.auto_step_fight = false
 	tackle.fumble_scale = weather.preset.fumble_scale
 	# A tackle or a strip that knocks the ball loose (issue #120).
 	tackle.forced_fumble.connect(func(_carrier: Node3D, _tackler: Node3D, velocity: Vector3) -> void:
