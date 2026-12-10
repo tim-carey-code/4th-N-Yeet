@@ -405,7 +405,7 @@ func test_filter_tabs_narrow_offense_plays() -> void:
 	var off_plays := _load_plays(OFFENSE_DIR)
 	_picker.setup(_bus, off_plays)
 	_picker.open(off_plays)
-	assert_int(_picker.get_tab_buttons().size()).is_equal(4)
+	assert_int(_picker.get_tab_buttons().size()).is_equal(6)
 	assert_bool(_picker.get_tab_buttons()[0].visible).is_true()
 	assert_int(_picker.get_shown_plays().size()).is_equal(off_plays.size())
 
@@ -413,10 +413,18 @@ func test_filter_tabs_narrow_offense_plays() -> void:
 	assert_array(_picker.get_shown_plays()).is_not_empty()
 	for p: Play in _picker.get_shown_plays():
 		assert_int(p.category).is_equal(Play.Category.RUN)
-	_picker.set_filter(PlayPicker.Filter.PASS)
+	_picker.set_filter(PlayPicker.Filter.SHORT)
 	assert_array(_picker.get_shown_plays()).is_not_empty()
 	for p: Play in _picker.get_shown_plays():
-		assert_bool(p.category in Play.PASS_CATEGORIES).is_true()
+		assert_int(p.category).is_equal(Play.Category.SHORT)
+	_picker.set_filter(PlayPicker.Filter.DEEP)
+	assert_array(_picker.get_shown_plays()).is_not_empty()
+	for p: Play in _picker.get_shown_plays():
+		assert_int(p.category).is_equal(Play.Category.DEEP)
+	_picker.set_filter(PlayPicker.Filter.TRICK)
+	assert_array(_picker.get_shown_plays()).is_not_empty()
+	for p: Play in _picker.get_shown_plays():
+		assert_int(p.category).is_equal(Play.Category.TRICK)
 	_picker.set_filter(PlayPicker.Filter.WALL)
 	assert_array(_shown_names()).contains(["Wall Fade"])
 	for p: Play in _picker.get_shown_plays():
@@ -427,12 +435,12 @@ func test_filter_tabs_narrow_offense_plays() -> void:
 func test_filter_selection_and_diagram_follow_tab() -> void:
 	var off_plays := _load_plays(OFFENSE_DIR)
 	_picker.open(off_plays)
-	_picker.set_filter(PlayPicker.Filter.PASS)
+	_picker.set_filter(PlayPicker.Filter.SHORT)
 	var focused := _picker.get_focused_play()
 	assert_object(focused).is_not_null()
-	assert_bool(focused.category in Play.PASS_CATEGORIES).is_true()
+	assert_int(focused.category).is_equal(Play.Category.SHORT)
 	var chosen := _picker.select_index(0)
-	assert_bool(chosen.category in Play.PASS_CATEGORIES).is_true()
+	assert_int(chosen.category).is_equal(Play.Category.SHORT)
 
 
 func test_open_resets_filter_and_tabs_hidden_on_defense() -> void:
@@ -453,3 +461,83 @@ func test_tab_labels_are_translated() -> void:
 	for tab: Button in _picker.get_tab_buttons():
 		assert_bool(tab.text.contains("HUD_")).is_false()
 		assert_str(tab.text).is_not_empty()
+	var mode_btn := _picker.get_mode_button()
+	assert_bool(mode_btn.text.contains("HUD_")).is_false()
+	assert_str(mode_btn.text).is_not_empty()
+	var type_text := mode_btn.text
+	_picker.toggle_browse_mode()
+	assert_bool(mode_btn.text.contains("HUD_")).is_false()
+	assert_str(mode_btn.text).is_not_equal(type_text)
+
+
+# --- Issue #422: Formation browse mode, 6 play-type tabs, focus & 1280x800/720 fit ---
+
+func test_formation_mode_lists_distinct_formations_and_filters() -> void:
+	var off_plays := _load_plays(OFFENSE_DIR)
+	_picker.open(off_plays)
+	assert_int(_picker.browse_mode).is_equal(PlayPicker.BrowseMode.PLAY_TYPE)
+
+	_picker.toggle_browse_mode()
+	assert_int(_picker.browse_mode).is_equal(PlayPicker.BrowseMode.FORMATION)
+	var formations := _picker.get_formation_names()
+	assert_array(formations).contains(["Bunch", "Gun Empty", "Gun Spread", "Gun Trips", "Pistol"])
+	assert_int(_picker.get_tab_buttons().size()).is_equal(1 + formations.size())
+	assert_int(_picker.get_shown_plays().size()).is_equal(off_plays.size())
+
+	for form_name: String in formations:
+		_picker.set_formation_filter(form_name)
+		var shown := _picker.get_shown_plays()
+		assert_array(shown).is_not_empty()
+		for p: Play in shown:
+			assert_str(p.formation.display_name).is_equal(form_name)
+		assert_object(_picker.get_focused_play()).is_not_null()
+		assert_object(_picker.get_diagram().play).is_equal(_picker.get_focused_play())
+
+	_picker.set_formation_filter("")
+	assert_int(_picker.get_shown_plays().size()).is_equal(off_plays.size())
+
+	# Open resets browse_mode back to PLAY_TYPE.
+	_picker.open(off_plays)
+	assert_int(_picker.browse_mode).is_equal(PlayPicker.BrowseMode.PLAY_TYPE)
+
+
+func test_controller_focus_reaches_mode_and_tabs_in_both_modes() -> void:
+	var off_plays := _load_plays(OFFENSE_DIR)
+	for mode: PlayPicker.BrowseMode in [PlayPicker.BrowseMode.PLAY_TYPE, PlayPicker.BrowseMode.FORMATION]:
+		_picker.open(off_plays)
+		_picker.set_browse_mode(mode)
+		var plays := _picker.get_play_buttons()
+		var all: Array[Button] = [_picker.get_mode_button(), _picker.get_coach_button(), _picker.get_flip_button()]
+		all.append_array(_picker.get_tab_buttons())
+		all.append_array(plays)
+		var seen := {}
+		var queue: Array[Button] = [plays[0]]
+		while not queue.is_empty():
+			var b: Button = queue.pop_back()
+			if seen.has(b):
+				continue
+			seen[b] = true
+			for side: Side in [SIDE_LEFT, SIDE_RIGHT, SIDE_TOP, SIDE_BOTTOM]:
+				queue.append(_neighbor(b, side))
+		for b: Button in all:
+			assert_bool(seen.has(b)).is_true()
+
+
+func test_fits_1280x800_and_1280x720_in_both_browse_modes() -> void:
+	var off_plays := _load_plays(OFFENSE_DIR)
+	for mode: PlayPicker.BrowseMode in [PlayPicker.BrowseMode.PLAY_TYPE, PlayPicker.BrowseMode.FORMATION]:
+		_picker.open(off_plays)
+		_picker.set_browse_mode(mode)
+		for res: Vector2 in [Vector2(1280, 800), Vector2(1280, 720)]:
+			_picker.apply_sizes(res.y)
+			var panel := _picker.get_panel()
+			var size := panel.get_combined_minimum_size()
+			var left_edge := res.x + panel.offset_right - size.x
+			assert_float(size.x).is_less(res.x * 0.95)
+			assert_float(size.y).is_less(res.y * 0.65)
+			assert_float(left_edge).is_greater(res.x * 0.55)
+			assert_int(_picker.get_mode_button().get_theme_font_size(&"font_size")).is_greater_equal(9)
+			for tab: Button in _picker.get_tab_buttons():
+				assert_int(tab.get_theme_font_size(&"font_size")).is_greater_equal(9)
+			for btn: Button in _picker.get_play_buttons():
+				assert_int(btn.get_theme_font_size(&"font_size")).is_greater_equal(9)
