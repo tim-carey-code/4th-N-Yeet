@@ -1,0 +1,21 @@
+[gd_resource type="Resource" script_class="WorldPopupTuning" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/ui/world_popup_tuning.gd" id="1_popup"]
+
+[resource]
+script = ExtResource("1_popup")
+duration_s = 0.9
+height_offset_m = 2.3
+rise_speed_mps = 1.4
+pop_in_share = 0.15
+pop_peak_scale = 1.35
+fade_out_share = 0.35
+pixel_size = 0.012
+font_size = 44
+outline_size = 10
+max_active = 6
+big_hit_color = Color(1, 0.28, 0.22, 1)
+turnover_color = Color(1, 0.68, 0.16, 1)
+move_color = Color(0.24, 0.92, 1, 1)
+highlight_color = Color(1, 0.92, 0.25, 1)
+outline_color = Color(0.05, 0.06, 0.09, 1)

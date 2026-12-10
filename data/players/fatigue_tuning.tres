@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="FatigueTuning" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/player/fatigue_tuning.gd" id="1_fat"]
+
+[resource]
+script = ExtResource("1_fat")
+turbo_fatigue_per_s = 0.045
+base_play_fatigue = 0.03
+on_field_recovery_per_play = 0.015
+bench_recovery_per_play = 0.35
+penalty_threshold = 0.5
+min_speed_scale = 0.85
+min_turbo_refill_scale = 0.5
+auto_sub_threshold = 0.4
+auto_sub_min_gain = 0.15
