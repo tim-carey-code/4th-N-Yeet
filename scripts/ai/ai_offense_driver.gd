@@ -42,6 +42,8 @@ var ball_x_yd: float = 0.0
 var seed_value: int = 1
 ## Ratings per role for OffenseCoordinator.setup() (player data, #8).
 var ratings: Dictionary = {}
+## True while the back sprints to the handoff on turbo (#382).
+var _handoff_turbo_on := false
 
 ## Only the active driver prepares plays and moves the Ball. setup() sets it.
 var active: bool = false
@@ -112,6 +114,7 @@ func _enter_tree() -> void:
 
 
 func _exit_tree() -> void:
+	_scramble.prepare(null)
 	if _connected_bus != null:
 		_connected_bus.match_phase_changed.disconnect(_on_phase_changed)
 		_connected_bus = null
@@ -126,12 +129,14 @@ func _physics_process(delta: float) -> void:
 ## Builds the play and readies the Ball. Returns false on bad data or a missing
 ## player. Called on PRE_SNAP; tests may call it directly.
 func prepare() -> bool:
+	_clear_handoff_turbo()
 	if port != null:
 		port.disconnect_ball()
 		port = null
 	coordinator = null
 	if play == null or ball == null or arena == null or tuning == null:
 		return false
+	_scramble.prepare(ball)
 	var catchers: Dictionary[StringName, BallCatcher] = {}
 	for slot: FormationSlot in play.formation.slots:
 		var body: PlayerController = players.get(slot.role)
@@ -187,14 +192,20 @@ func step(delta: float) -> void:
 	if coordinator == null or coordinator.status == OffenseCoordinator.PlayStatus.PRE_SNAP:
 		return
 	if coordinator.status not in OffenseCoordinator.TERMINAL:
-		coordinator.sync_positions(_positions())
-		coordinator.step(delta, _defender_positions())
+		if _live and _scramble.is_active(ball):
+			# Keep the play status current without calling a scripted handoff or
+			# throw against the loose ball or its new carrier.
+			coordinator._apply_outcomes()
+		else:
+			coordinator.sync_positions(_positions())
+			coordinator.step(delta, _defender_positions())
 	# A throw-away's whistle, after every brain has moved.
 	if port != null:
 		port.flush_whistle()
-	if _live and TurnoverScramble.is_active(ball) and is_inside_tree():
+	if _live and _scramble.is_active(ball) and is_inside_tree():
 		# The coordinator above still tracked what the ball did (its status);
 		# the bodies now follow the scramble instead of the play's script.
+		_clear_handoff_turbo()
 		_run_scramble(delta)
 		return
 	if coordinator == null or coordinator.status in OffenseCoordinator.TERMINAL:
@@ -208,8 +219,25 @@ func step(delta: float) -> void:
 			var amount := brain.velocity_yd.length() / brain.speed_yd_s if brain.speed_yd_s > 0.0 else 0.0
 			var dir := brain.velocity_yd.normalized() * minf(amount, 1.0)
 			body.move_command = LiveBallPort.yd_dir_to_world(dir)
+		_step_handoff_turbo()
 	carrier_decision.step(delta, ball)
 	_step_carrier_moves(delta)
+
+
+## Run play (#382): the back sprints on turbo from the snap until the handoff, so
+## he reaches the mesh point before the rush does. After the handoff the carrier
+## moves (CarrierMoveAI) own his turbo again.
+func _step_handoff_turbo() -> void:
+	var body: PlayerController = players.get(coordinator.carry_role) if coordinator.carry_role != &"" else null
+	if body == null or body.human_controlled:
+		_handoff_turbo_on = false
+		return
+	if coordinator.handoff_pending():
+		body.turbo_command = true
+		_handoff_turbo_on = true
+	elif _handoff_turbo_on:
+		body.turbo_command = false
+		_handoff_turbo_on = false
 
 
 ## A fumble or a takeaway (#229): the play's script is over, so the bodies chase
@@ -270,7 +298,21 @@ func _on_phase_changed(phase: int, _previous: int, _is_try: bool) -> void:
 			_stop_bodies()
 
 
+## Gives the back's turbo back (the play ended or turned into a scramble before
+## the handoff finished).
+func _clear_handoff_turbo() -> void:
+	if not _handoff_turbo_on:
+		return
+	_handoff_turbo_on = false
+	if coordinator == null:
+		return
+	var body: PlayerController = players.get(coordinator.carry_role)
+	if body != null and is_instance_valid(body) and not body.human_controlled:
+		body.turbo_command = false
+
+
 func _stop_bodies() -> void:
+	_clear_handoff_turbo()
 	for role: StringName in players:
 		if is_instance_valid(players[role]):
 			players[role].move_command = Vector3.ZERO
