@@ -69,7 +69,7 @@ func get_drive_rows() -> PackedStringArray:
 		rows.append(_t(&"HUD_RECAP_DRIVE_FMT").format({
 			"number": drive["drive_number"],
 			"team": get_home_label() if int(drive["team"]) == 0 else get_away_label(),
-			"spot": roundi(float(drive["start_yd"])),
+			"spot": _t(&"HUD_RECAP_START_YD_FMT").format({"yards": roundi(float(drive["start_yd"]))}),
 			"time": "%d:%02d" % [floori(elapsed / 60.0), elapsed % 60],
 			"summary": DriveLog.summarize_drive(drive),
 		}))
