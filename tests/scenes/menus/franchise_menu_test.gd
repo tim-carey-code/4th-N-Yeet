@@ -295,6 +295,60 @@ func test_draft_portrait_follows_selection_and_stays_visible_next_to_the_board()
 	assert_bool(panel.visible).is_false()
 
 
+func test_draft_combine_follows_focus_without_revealing_hidden_potential() -> void:
+	await _open()
+	_start_run()
+	var draft := _menu.session.state.active_draft()
+	var burner := _sort_prospect(100, "Ace", 21, PlayerData.Archetype.SPEEDSTER, 99)
+	burner.ratings["acceleration"] = 99
+	var unbadged := _sort_prospect(101, "Bam", 22, PlayerData.Archetype.BRUISER, 70)
+	draft.pool = [unbadged, burner]
+	_menu.refresh()
+
+	var results := _menu.find_child("CombineResults", true, false) as Label
+	var badge := _menu.find_child("CombineBadge", true, false) as Label
+	(_menu.find_child("Preview100", true, false) as Button).grab_focus()
+	var expected := DraftCombine.evaluate(burner)
+	assert_str(results.text).is_equal("\n".join([
+		"40-yard dash · %.2f s" % expected["forty_s"],
+		"Vertical jump · %.1f in" % expected["vertical_in"],
+		"20-yard shuttle · %.2f s" % expected["shuttle_s"],
+		"Bench press · %d reps" % expected["bench_reps"],
+	]))
+	assert_str(badge.text).is_equal("Burner")
+	assert_bool(badge.is_visible_in_tree()).is_true()
+	var panel := _menu.find_child("DraftPreview", true, false) as PanelContainer
+	for dimensions in [Vector2i(1280, 800), Vector2i(1280, 720)]:
+		get_tree().root.size = dimensions
+		await get_tree().process_frame
+		await get_tree().process_frame
+		assert_bool(_menu.get_viewport_rect().encloses(panel.get_global_rect())).is_true()
+		for label: Label in [results, badge]:
+			var font_size := label.get_theme_font_size(&"font_size")
+			assert_int(font_size).is_greater_equal(9)
+			var font := label.get_theme_font(&"font")
+			for line in label.text.split("\n"):
+				assert_float(font.get_string_size(line, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x) \
+					.is_less_equal(label.size.x)
+	var visible_before := _texts()
+	var order_before := _draft_row_ids()
+	burner.potential = 60
+	_menu.refresh()
+	assert_str(_texts()).is_equal(visible_before)
+	assert_array(_draft_row_ids()).contains_exactly(order_before)
+	await get_tree().process_frame
+	await get_tree().process_frame
+
+	_gui_action(&"ui_down")
+	assert_str(String(get_viewport().gui_get_focus_owner().name)).is_equal("Preview101")
+	assert_str(results.text).contains("40-yard dash · %.2f s" % DraftCombine.evaluate(unbadged)["forty_s"])
+	assert_str(badge.text).is_equal("")
+	assert_bool(badge.is_visible_in_tree()).is_false()
+	_gui_action(&"ui_up")
+	assert_str(badge.text).is_equal("Burner")
+	assert_bool(badge.is_visible_in_tree()).is_true()
+
+
 func test_portrait_draws_helmet_and_every_hair_style_at_extreme_builds() -> void:
 	var portrait := auto_free(PlayerPortrait.new()) as PlayerPortrait
 	portrait.size = PlayerPortrait.CANVAS
