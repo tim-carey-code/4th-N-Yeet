@@ -30,16 +30,15 @@ static func audit(playbook: Array[Play], team_config: TeamConfig, arena: ArenaDa
 			for slot: FormationSlot in play.formation.slots:
 				if slot != null and absf(slot.offset_yd.x) > wall_limit_x:
 					errors.append("play '%s' slot %s exceeds arena width" % [play.display_name, slot.role])
+			# A waypoint's x counts inward from the slot, so use the play's own
+			# conversion instead of adding it to the slot's x (#373).
 			for a: PlayAssignment in play.assignments:
 				if a == null:
 					continue
-				var slot := play.formation.slot_for(a.role)
-				var origin := slot.offset_yd if slot != null else Vector2.ZERO
-				for wp: Vector2 in a.waypoints_yd:
-					var abs_x := origin.x + wp.x
-					if absf(abs_x) > wall_limit_x:
+				for point: Vector2 in play.waypoints_in_formation_space(a.role):
+					if absf(point.x) > wall_limit_x:
 						errors.append("play '%s' waypoint for %s exceeds arena width (%.1f > %.1f)" % [
-							play.display_name, a.role, absf(abs_x), wall_limit_x])
+							play.display_name, a.role, absf(point.x), wall_limit_x])
 	return errors
 
 

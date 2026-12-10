@@ -253,3 +253,46 @@ func test_truck_mass_reaches_the_chance_through_the_tackle() -> void:
 				_carrier_participant(100.0), TackleParticipant.create(125.0, 5.0)):
 			counts["heavy"] += 1
 	assert_int(counts["light"]).is_greater(counts["heavy"])
+
+
+# --- Style stiff arm toss (#391) ---
+
+class TossableDefender:
+	extends Node3D
+	var launch := Vector3.ZERO
+	var wall_moves := WallMoves.new()
+
+	func apply_knockback(v: Vector3) -> void:
+		launch = v
+
+
+## Swings a wrap at a stiff arming carrier from the side; returns the defender.
+func _stiff_arm_a_defender(style: bool, evade_chance: float, in_wall_move := false) -> TossableDefender:
+	_tuning.stiff_arm_evade_chance_wrap = evade_chance
+	_moves.reset()
+	_moves.step(RUN, DT)
+	_moves.start_stiff_arm(RUN, style)
+	var s := _setup(Vector3.ZERO)
+	var defender := TossableDefender.new()
+	add_child(defender)
+	defender.global_position = Vector3(1.0, 0.0, 0.0)
+	if in_wall_move:
+		defender.wall_moves.state = WallMoves.State.WALL_CATCH
+	_nodes.append(defender)
+	(s["tackle"] as Tackle).attempt_tackle(s["carrier"], _carrier_participant(), defender,
+			_wrapper(), Tackle.Attempt.WRAP)
+	return defender
+
+
+func test_a_style_stiff_arm_tosses_the_beaten_tackler_away() -> void:
+	var launch := _stiff_arm_a_defender(true, 1.0).launch
+	assert_float(launch.x).is_equal_approx(_tuning.style_stiff_arm_toss_mps, 0.001)
+	assert_float(launch.y).is_equal_approx(_tuning.style_stiff_arm_toss_pop_mps, 0.001)
+
+
+func test_nothing_else_tosses_a_tackler() -> void:
+	assert_vector(_stiff_arm_a_defender(false, 1.0).launch).is_equal(Vector3.ZERO)
+	assert_vector(_stiff_arm_a_defender(true, 0.0).launch).is_equal(Vector3.ZERO)
+	assert_vector(_stiff_arm_a_defender(true, 1.0, true).launch).is_equal(Vector3.ZERO)
+	_tuning.style_stiff_arm_toss_mps = 0.0
+	assert_vector(_stiff_arm_a_defender(true, 1.0).launch).is_equal(Vector3.ZERO)

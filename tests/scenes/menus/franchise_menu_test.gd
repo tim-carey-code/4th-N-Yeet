@@ -624,13 +624,103 @@ func test_depth_chart_fits_at_both_sizes_and_swaps_with_directional_focus() -> v
 	var formation := _menu.session.depth_formation(Formation.Side.DEFENSE)
 	var before := roster.depth_order(formation)
 	_gui_action(&"ui_accept")
-	assert_str(_texts()).contains("Selected:")
+	assert_str(_texts()).contains("> ")
 	_gui_action(&"ui_down")
 	_gui_action(&"ui_accept")
 	var after := _menu.session.depth_roster().depth_order(formation)
 	assert_int(after[0]).is_equal(before[1])
 	assert_int(after[1]).is_equal(before[0])
 	assert_str(String(get_viewport().gui_get_focus_owner().name)).is_equal("DepthSlot1")
+
+
+func test_roster_tab_shows_a_full_width_stat_table_in_the_issues_columns() -> void:
+	await _open()
+	_start_run()
+	_menu.show_tab(FranchiseMenu.Tab.ROSTER)
+	var head := _menu.find_child("StatHeader", true, false)
+	assert_object(head).is_not_null()
+	var headers: Array[String] = []
+	for cell in head.find_child("Cells", true, false).get_children():
+		headers.append((cell as Label).text)
+	assert_array(headers).is_equal(["NAME", "POS", "AGE", "TYPE", "SPD", "AGI", "ACC", "STR", "STM", "JMP",
+			"CTH", "THP", "THA", "CAR", "ELU", "BRK", "WG", "BLK", "TKL"])
+	var s := _menu.session.state
+	var first := _menu.find_child("Select0", true, false) as Button
+	var cells := first.get_node("Cells")
+	assert_int(cells.get_child_count()).is_equal(19)
+	assert_str((cells.get_node("name") as Label).text).is_equal("#%d %s" % [s.roster[0].jersey, s.roster[0].display_name().strip_edges()])
+	assert_str((cells.get_node("spd") as Label).text).is_equal(str(s.roster[0].get_rating(&"speed")))
+	assert_str((cells.get_node("tkl") as Label).text).is_equal(str(s.roster[0].get_rating(&"tackling")))
+	# One row per player, each still a focusable select button, plus Cut.
+	for i in s.roster.size():
+		assert_object(_menu.find_child("Select%d" % i, true, false)).is_not_null()
+		assert_object(_menu.find_child("Cut%d" % i, true, false)).is_not_null()
+
+
+func test_roster_stat_table_shows_an_archetype_icon_with_its_name() -> void:
+	await _open()
+	_start_run()
+	_menu.show_tab(FranchiseMenu.Tab.ROSTER)
+	var s := _menu.session.state
+	var icon := _menu.find_child("Select0", true, false).get_node("Cells/type") as ArchetypeIcon
+	assert_int(icon.archetype).is_equal(s.roster[0].archetype)
+	assert_str(icon.tooltip_text).is_equal(String(TranslationServer.translate(StringName("FR_ARCH_%d" % s.roster[0].archetype))))
+	# The row keeps the old summary as its tooltip, and a benched or final-season
+	# player is still flagged in the detail line for a pad user.
+	assert_str((_menu.find_child("Select0", true, false) as Button).tooltip_text).contains("Avg")
+
+
+func test_roster_and_depth_tables_fit_the_screen_with_no_clipped_numbers() -> void:
+	await _open()
+	_start_run()
+	_finish_draft()
+	for size in [Vector2i(1280, 800), Vector2i(1280, 720)]:
+		get_tree().root.size = size
+		await get_tree().process_frame
+		for tab in [FranchiseMenu.Tab.ROSTER, FranchiseMenu.Tab.DEPTH]:
+			_menu.show_tab(tab)
+			await get_tree().process_frame
+			await get_tree().process_frame
+			var viewport_rect := _menu.get_viewport_rect()
+			var row := _menu.find_child("Select0" if tab == FranchiseMenu.Tab.ROSTER else "DepthSlot0", true, false) as Button
+			assert_bool(viewport_rect.encloses(row.get_global_rect())).is_true()
+			var head := _menu.find_child("StatHeader", true, false)
+			for holder: Node in [head, row]:
+				for cell in holder.find_child("Cells", true, false).get_children():
+					if not cell is Label:
+						continue
+					var label := cell as Label
+					var font_size := label.get_theme_font_size(&"font_size")
+					assert_int(font_size).is_greater_equal(9)
+					if cell.name == &"name":
+						continue
+					var wide := label.get_theme_font(&"font").get_string_size(label.text,
+							HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
+					assert_float(wide).override_failure_message("%s %s clipped at %s" % [cell.name, label.text, size]) \
+							.is_less_equal(label.size.x + 1.0)
+			# Header cells line up with the row's cells.
+			var head_cells := head.find_child("Cells", true, false)
+			var row_cells := row.get_node("Cells")
+			for i in row_cells.get_child_count():
+				var h := head_cells.get_child(i) as Control
+				var r := row_cells.get_child(i) as Control
+				assert_float(absf(h.global_position.x - r.global_position.x)).is_less(2.0)
+
+
+func test_depth_table_adds_role_and_overall_and_marks_the_pick() -> void:
+	await _open()
+	_start_run()
+	_finish_draft()
+	_menu.show_tab(FranchiseMenu.Tab.ROSTER)
+	_press("OpenDepthChart")
+	var head_cells := _menu.find_child("StatHeader", true, false).find_child("Cells", true, false)
+	assert_str((head_cells.get_child(0) as Label).text).is_equal("ROLE")
+	assert_str((head_cells.get_child(head_cells.get_child_count() - 1) as Label).text).is_equal("OVR")
+	var row := _menu.get_content().get_node("DepthSlot0") as Button
+	assert_int(int((row.get_node("Cells/ovr") as Label).text)).is_greater(0)
+	assert_str((row.get_node("Cells/role") as Label).text).not_contains("> ")
+	_press("DepthSlot0")
+	assert_str((_menu.get_content().get_node("DepthSlot0/Cells/role") as Label).text).starts_with("> ")
 
 
 func _gui_action(action: StringName) -> void:
