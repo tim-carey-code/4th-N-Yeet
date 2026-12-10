@@ -315,6 +315,12 @@ func _exit_tree() -> void:
 		weather.restore_environment()
 	if _connected_bus != null:
 		_connected_bus.match_phase_changed.disconnect(_on_phase_changed)
+		# The momentum listeners (#378) must not outlive the match on the shared bus.
+		for pair: Array in [[_connected_bus.match_scored, _on_momentum_scored],
+				[_connected_bus.match_play_resolved, _on_momentum_play_resolved],
+				[_connected_bus.match_play_outcome_decided, _on_outcome_decided]]:
+			if (pair[0] as Signal).is_connected(pair[1]):
+				(pair[0] as Signal).disconnect(pair[1])
 		_connected_bus = null
 
 

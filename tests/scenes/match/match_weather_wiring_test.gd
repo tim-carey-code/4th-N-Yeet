@@ -115,6 +115,19 @@ func test_momentum_events_move_momentum_toward_the_right_team() -> void:
 	assert_int(seen.size()).is_equal(3)
 
 
+## Review of #405: a match leaving the tree stops listening on the shared bus.
+func test_momentum_listeners_are_gone_after_the_match_leaves_the_tree() -> void:
+	await _make()
+	assert_bool(_bus.match_scored.is_connected(_match._on_momentum_scored)).is_true()
+	var scored: Callable = _match._on_momentum_scored
+	var resolved: Callable = _match._on_momentum_play_resolved
+	var decided: Callable = _match._on_outcome_decided
+	remove_child(_match)
+	assert_bool(_bus.match_scored.is_connected(scored)).is_false()
+	assert_bool(_bus.match_play_resolved.is_connected(resolved)).is_false()
+	assert_bool(_bus.match_play_outcome_decided.is_connected(decided)).is_false()
+
+
 func test_a_sack_swings_momentum_to_the_sacker() -> void:
 	await _make()
 	var tackler: PlayerController = (_match.rosters[1] as Array)[0]
