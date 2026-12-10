@@ -57,6 +57,25 @@ static func catch_chance(catcher: BallCatcher, tuning: LateralTuning) -> float:
 	return clampf(tuning.catch_base + tuning.catch_rating_weight * catcher.catching / 100.0, 0.0, 1.0)
 
 
+## Chance (0 to 1) that a designed toss-sweep pitch connects cleanly (#384).
+## Nearly 100% unless the QB has very low throw_accuracy (<= threshold) or the
+## defense has an active Yeet Meter (1-5% mishandle risk).
+static func designed_toss_catch_chance(qb_throw_accuracy: int, defense_yeet_active: bool,
+		tuning: LateralTuning) -> float:
+	if tuning == null:
+		return 1.0
+	var chance := tuning.toss_catch_base
+	if qb_throw_accuracy >= 0 and qb_throw_accuracy <= tuning.toss_low_accuracy_threshold:
+		var deficit := 1.0
+		if tuning.toss_low_accuracy_threshold > 0:
+			deficit = clampf(float(tuning.toss_low_accuracy_threshold - qb_throw_accuracy + 1)
+					/ float(tuning.toss_low_accuracy_threshold), 0.1, 1.0)
+		chance -= tuning.toss_low_accuracy_penalty * deficit
+	if defense_yeet_active:
+		chance -= tuning.toss_defense_yeet_penalty
+	return clampf(chance, 0.0, 1.0)
+
+
 ## True if an opponent is within the threat radius of the carrier.
 static func is_threatened(carrier: BallCatcher, catchers: Array, tuning: LateralTuning) -> bool:
 	if not _usable(carrier):

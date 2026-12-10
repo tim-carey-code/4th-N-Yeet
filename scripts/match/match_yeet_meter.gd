@@ -183,7 +183,7 @@ func _on_move_beat_tackle(carrier: Node3D, _tackler: Node3D, move: int) -> void:
 	var event := _event_for_move(move)
 	if event >= 0:
 		var moves: CarrierMoves = carrier.get("carrier_moves") as CarrierMoves if is_instance_valid(carrier) else null
-		var styled := moves != null and moves.is_in_style_move()
+		var styled := moves != null and moves.is_style_evade()
 		meter.add_event(team_of(carrier), event, styled)
 
 
@@ -258,6 +258,8 @@ func _on_ended(team: int) -> void:
 
 ## Puts the team's current rating scale on its bodies' speed and hands.
 func _apply_boost(team: int) -> void:
+	if _ball != null and is_instance_valid(_ball) and team >= 0 and team < _ball.yeet_active_teams.size():
+		_ball.yeet_active_teams[team] = meter.is_active(team)
 	if team < 0 or team >= _rosters.size():
 		return
 	var scale := meter.rating_scale(team)

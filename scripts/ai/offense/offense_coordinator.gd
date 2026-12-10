@@ -150,10 +150,19 @@ func setup(p_play: Play, p_arena: ArenaData, p_tuning: OffenseAITuning,
 	return true
 
 
-## Run play: the QB and the carrier walk to one shared point between where they
-## start, so the handoff happens in a beat after the snap (#230).
+## Run play: on a standard run the QB and carrier walk to a shared mesh point (#230).
+## On a designed toss play (#384) the carrier swings wide immediately on snap and
+## the QB pitches after toss_release_delay_s instead of meeting at a mesh point.
 func _plan_handoff_mesh() -> void:
 	if qb == null or carry_role == &"" or not brains.has(carry_role):
+		return
+	if play != null and play.is_toss_play:
+		qb.is_toss_play = true
+		qb.toss_timer_s = 0.0
+		qb.has_mesh = false
+		var toss_carrier := brains[carry_role] as CarrierAI
+		if toss_carrier != null:
+			toss_carrier.has_mesh = false
 		return
 	mesh_point_yd = qb.position_yd.lerp(brains[carry_role].position_yd, tuning.handoff_mesh_share)
 	qb.mesh_point_yd = mesh_point_yd
@@ -236,6 +245,9 @@ func step(delta: float, defender_positions: Array[Vector2] = []) -> PlayStatus:
 func has_stuck_mover(min_move_yd: float = 0.5) -> bool:
 	for a: PlayAssignment in play.assignments:
 		if a.kind in PlayAssignment.WAYPOINT_KINDS:
+			# A QB who handed off a run play has done his job after a short walk to the mesh point (#382).
+			if carry_role != &"" and qb != null and a.role == qb.role and not handoff_pending():
+				continue
 			if float(distance_moved_yd.get(a.role, 0.0)) < min_move_yd:
 				return true
 	return false
@@ -246,6 +258,12 @@ func _handle_qb_decision(q: QBAI, dec: QBAI.Decision, ctx: OffenseContext) -> vo
 		QBAI.Decision.HANDOFF:
 			port.hand_to(q.target_role)
 			status = PlayStatus.HANDOFF_RUNNING
+		QBAI.Decision.TOSS:
+			if port.toss_to(q.target_role, ctx):
+				status = PlayStatus.LATERAL_RUNNING
+			else:
+				port.hand_to(q.target_role)
+				status = PlayStatus.HANDOFF_RUNNING
 		QBAI.Decision.THROW:
 			# The port applies the pass rules (behind the line, the pass physics
 			# must reach). If it says no, the QB keeps reading.

@@ -29,6 +29,8 @@ const OVERALL_WEIGHTS := preload("res://data/players/overall_weights.tres")
 const MATCH_SCENE := preload("res://scenes/match/match.tscn")
 const MAIN_MENU_PATH := "res://scenes/menus/main_menu.tscn"
 const FRANCHISE_PATH := "res://scenes/menus/franchise_menu.tscn"
+## The stat table's text is this share of the body size (issue #380).
+const TABLE_FONT_SHARE := 0.8
 const DRAFT_SORT_LABELS: Array[StringName] = [&"FR_DRAFT_SORT_OVERALL", &"FR_DRAFT_SORT_AGE",
 	&"FR_DRAFT_SORT_ARCHETYPE", &"FR_DRAFT_SORT_NAME"]
 
@@ -617,7 +619,8 @@ func _show_draft_prospect(prospect: FranchiseProspects.Prospect) -> void:
 	_portrait_measurements.text = _t(&"FR_DRAFT_MEASUREMENTS").format({
 		"feet": floori(prospect.height_in / 12.0), "inches": prospect.height_in % 12,
 		"weight": prospect.weight_lb})
-	var combine := DraftCombine.evaluate(prospect)
+	var combine_seed := session.state.seed_value if session != null and session.state != null else 1
+	var combine := DraftCombine.evaluate(prospect, combine_seed)
 	_combine_results.text = "\n".join([
 		_t(&"FR_COMBINE_DASH").format({"time": "%.2f" % combine["forty_s"]}),
 		_t(&"FR_COMBINE_VERTICAL").format({"height": "%.1f" % combine["vertical_in"]}),
@@ -682,30 +685,39 @@ func _build_roster() -> void:
 			session.decline_recruit()
 			_after_change(true))
 	_build_confirm_row(s)
+	_stat_header(false, true)
+	# The same players as PlayerData, in roster order, so rows can show positions.
+	var table_players := session.depth_roster().players
 	for i in s.roster.size():
 		var p := s.roster[i]
 		var row := _row(_content, "Player%d" % i)
-		var text := _t(&"FR_ROSTER_PLAYER").format({"jersey": p.jersey, "name": p.display_name(),
+		var tip := _t(&"FR_ROSTER_PLAYER").format({"jersey": p.jersey, "name": p.display_name(),
 			"age": p.age, "avg": FranchiseSession.player_average(p)})
-		if i >= s.starters_count():
-			text += " · " + _t(&"FR_BENCH")
+		var bench := i >= s.starters_count()
+		if bench:
+			tip += " · " + _t(&"FR_BENCH")
 		if p.final_season:
-			text += " · " + _t(&"FR_FINAL_SEASON")
-		var btn := _button(row, "Select%d" % i, text, func() -> void:
+			tip += " · " + _t(&"FR_FINAL_SEASON")
+		var btn := _stat_row(row, "Select%d" % i, table_players[i], -1, "", "", i == selected_player, bench, func() -> void:
 			selected_player = i
 			refresh())
+		btn.tooltip_text = tip
 		btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		if i == selected_player:
-			btn.add_theme_color_override(&"font_color", tuning.accent_color)
 		var cut := _button(row, "Cut%d" % i, _t(&"FR_CUT"), _ask_confirm.bind("cut", i, "Cut%d" % i))
+		cut.custom_minimum_size.x = _cut_column_px()
 		cut.disabled = s.roster.size() <= s.starters_count()
 	if s.roster.is_empty():
 		return
 	var sel := s.roster[selected_player]
 	_text_line(_t(&"FR_PLAYER_DETAIL").format({"name": sel.display_name(), "avg": FranchiseSession.player_average(sel),
 		"potential": sel.potential, "spent": sel.spent_points, "unspent": s.progress.unspent_points}))
-	_text_line(_t(&"FR_HAND_LEFT" if sel.dominant_hand == PlayerData.Hand.LEFT else &"FR_HAND_RIGHT"))
+	var status := PackedStringArray()
+	if selected_player >= s.starters_count():
+		status.append(_t(&"FR_BENCH"))
+	if sel.final_season:
+		status.append(_t(&"FR_FINAL_SEASON"))
+	status.append(_t(&"FR_HAND_LEFT" if sel.dominant_hand == PlayerData.Hand.LEFT else &"FR_HAND_RIGHT"))
+	_text_line(" · ".join(status))
 	for group in RATING_GROUPS:
 		var header := _label(&"GroupHeader")
 		header.name = "Group_%s" % group["id"]
@@ -752,18 +764,17 @@ func _build_depth_chart() -> Button:
 	var roster := session.depth_roster()
 	var order := roster.depth_order(formation)
 	var previous: Button = active
+	_stat_header(true, false)
 	for i in order.size():
 		if order[i] < 0:
 			continue
 		var player := roster.players[order[i]]
 		var role := String(formation.slots[i].role) if i < formation.slot_count() else ""
-		var row := _button(_content, "DepthSlot%d" % i, _depth_row_text(role, player),
+		var selected := i == _depth_selection
+		var row := _stat_row(_content, "DepthSlot%d" % i, player, _depth_side, _depth_role_text(role, selected),
+				str(_depth_overall(role, player)), selected, i >= formation.slot_count(),
 				_select_depth_slot.bind(i, formation.slot_count()))
-		row.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		row.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-		if i == _depth_selection:
-			row.text = _t(&"FR_DEPTH_SELECTED").format({"row": row.text})
-			row.add_theme_color_override(&"font_color", tuning.accent_color)
+		row.tooltip_text = _depth_row_text(role, player)
 		previous.focus_neighbor_bottom = previous.get_path_to(row)
 		row.focus_neighbor_top = row.get_path_to(previous)
 		if previous == active:
@@ -771,6 +782,28 @@ func _build_depth_chart() -> Button:
 			other.focus_neighbor_bottom = other.get_path_to(row)
 		previous = row
 	return previous
+
+
+## The Depth Chart's ROLE cell: the slot's name, or Bench, with a marker on the
+## row picked for a swap.
+func _depth_role_text(role: String, selected: bool) -> String:
+	var text := _t(&"FR_BENCH")
+	if role != "":
+		var key := StringName("FR_DEPTH_ROLE_" + role)
+		text = _t(key)
+		if text == String(key):
+			text = role
+	return ("> " if selected else "") + text
+
+
+## A player's overall at a Depth Chart slot (the side's position when benched).
+func _depth_overall(role: String, player: PlayerData) -> int:
+	var position := player.offense_position if _depth_side == Formation.Side.OFFENSE else player.defense_position
+	if role != "":
+		var slot_position := StringName(role.rstrip("0123456789"))
+		if player.overall(slot_position, OVERALL_WEIGHTS) > 0:
+			position = slot_position
+	return player.overall(position, OVERALL_WEIGHTS)
 
 
 func _depth_row_text(role: String, player: PlayerData) -> String:
@@ -958,6 +991,105 @@ func _range_summary(p: FranchiseProspects.Prospect) -> Array[int]:
 		hi += int(ranges[r][1])
 	var n := maxi(ranges.size(), 1)
 	return [roundi(float(lo) / n), roundi(float(hi) / n)]
+
+
+## Pixels per screen-height unit, as the sizes below use it.
+func _screen_scale() -> float:
+	return maxf(get_viewport_rect().size.y, 1.0) / EndOfGameTuning.REFERENCE_HEIGHT_PX
+
+
+## Font size of the stat table: smaller than the body text so 19 columns fit a
+## 1280-wide screen, never under the minimum.
+func _table_font_px() -> int:
+	return maxi(tuning.min_font_px, roundi(tuning.stats_font_size * _screen_scale() * TABLE_FONT_SHARE))
+
+
+## Side padding of a table row: matches a button's content margin, so the header
+## cells sit over the row cells.
+func _table_pad_px() -> int:
+	return roundi(10.0 * _screen_scale())
+
+
+func _cut_column_px() -> float:
+	return 64.0 * _screen_scale()
+
+
+## The header of the player stat table (issue #380). `depth` adds the Depth
+## Chart's role and overall columns; `cut_space` leaves room for the Cut button.
+func _stat_header(depth: bool, cut_space: bool) -> HBoxContainer:
+	var head := _row(_content, "StatHeader")
+	var pad := MarginContainer.new()
+	pad.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	pad.add_theme_constant_override(&"margin_left", _table_pad_px())
+	pad.add_theme_constant_override(&"margin_right", _table_pad_px())
+	head.add_child(pad)
+	var cells := HBoxContainer.new()
+	cells.name = "Cells"
+	pad.add_child(cells)
+	_stat_cells(cells, null, depth, -1, "", "", true, false, false)
+	if cut_space:
+		var spacer := Control.new()
+		spacer.custom_minimum_size.x = _cut_column_px()
+		head.add_child(spacer)
+	return head
+
+
+## One focusable table row: a button with the cells laid over it, so a pad moves
+## from row to row as before. `lead` and `tail` fill the Depth Chart's role and
+## overall cells (both empty on the Roster tab).
+func _stat_row(parent: Node, button_name: String, player: PlayerData, side: int, lead: String, tail: String,
+		selected: bool, dim: bool, on_pressed: Callable) -> Button:
+	var btn := _button(parent, button_name, "", on_pressed)
+	btn.custom_minimum_size.y = roundi(_table_font_px() * 2.0)
+	var cells := HBoxContainer.new()
+	cells.name = "Cells"
+	cells.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	cells.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	cells.offset_left = _table_pad_px()
+	cells.offset_right = -_table_pad_px()
+	btn.add_child(cells)
+	_stat_cells(cells, player, lead != "" or tail != "", side, lead, tail, false, selected, dim)
+	return btn
+
+
+func _stat_cells(parent: HBoxContainer, player: PlayerData, depth: bool, side: int, lead: String,
+		tail: String, header: bool, selected: bool, dim: bool) -> void:
+	var color := tuning.accent_color if header or selected else tuning.text_color
+	if dim:
+		color.a = 0.65
+	for column in PlayerStatTable.columns(depth):
+		var id: StringName = column["id"]
+		var cell: Control
+		if id == PlayerStatTable.TYPE and not header:
+			var icon := ArchetypeIcon.new()
+			icon.archetype = player.archetype
+			icon.color = color
+			icon.custom_minimum_size = Vector2(0.0, _table_font_px())
+			icon.tooltip_text = _t(StringName("FR_ARCH_%d" % player.archetype))
+			cell = icon
+		else:
+			var label := Label.new()
+			label.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+			label.clip_text = true
+			label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+			label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT if id == PlayerStatTable.NAME \
+					or id == &"role" else HORIZONTAL_ALIGNMENT_CENTER
+			label.add_theme_font_size_override(&"font_size", _table_font_px())
+			label.add_theme_color_override(&"font_color", color)
+			if header:
+				label.text = _t(column["key"])
+			elif id == &"role":
+				label.text = lead
+			elif id == &"ovr":
+				label.text = tail
+			else:
+				label.text = PlayerStatTable.cell_text(player, column, side)
+			cell = label
+		cell.name = String(id)
+		cell.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		cell.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		cell.size_flags_stretch_ratio = column["ratio"]
+		parent.add_child(cell)
 
 
 func _row(parent: Container, row_name: String) -> HBoxContainer:

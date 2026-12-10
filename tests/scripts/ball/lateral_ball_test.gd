@@ -446,3 +446,71 @@ func test_fumble_outside_live_play_does_nothing() -> void:
 	_ball.fumble()
 	assert_int(_ball.state).is_equal(Ball.State.HELD)
 	assert_array(_events("fumbled")).is_empty()
+
+
+# --- designed toss pitch (#384) ---
+
+func test_designed_toss_is_caught_on_a_moving_runner_and_never_goes_forward() -> void:
+	var qb := _c(OFFENSE, Vector3(0, 0, 10))
+	var back := _c(OFFENSE, Vector3(5, 0, 8))
+	_live(qb)
+	var max_z := -INF
+	assert_bool(_ball.pitch_designed_toss(back)).is_true()
+	assert_int(_ball.state).is_equal(Ball.State.LATERAL)
+	assert_array(_log.back()).is_equal(["lateraled", qb, back])
+	while _ball.state == Ball.State.LATERAL:
+		_ball.advance(STEP)
+		max_z = maxf(max_z, _ball.global_position.z)
+	assert_object(_ball.holder).is_same(back)
+	assert_array(_log.back()).is_equal(["lateral_caught", back])
+	assert_float(max_z).is_less_equal(10.0 + 0.001)
+
+
+func test_designed_toss_refuses_bad_targets() -> void:
+	var qb := _c(OFFENSE, Vector3(0, 0, 10))
+	var foe := _c(DEFENSE, Vector3(4, 0, 10))
+	var far := _c(OFFENSE, Vector3(40, 0, 10))
+	_live(qb)
+	assert_bool(_ball.pitch_designed_toss(null)).is_false()
+	assert_bool(_ball.pitch_designed_toss(qb)).is_false()
+	assert_bool(_ball.pitch_designed_toss(foe)).is_false()
+	assert_bool(_ball.pitch_designed_toss(far)).is_false()
+	assert_int(_ball.state).is_equal(Ball.State.HELD)
+
+
+func test_a_mishandled_designed_toss_becomes_a_live_fumble() -> void:
+	var qb := _c(OFFENSE, Vector3(0, 0, 10))
+	var back := _c(OFFENSE, Vector3(5, 0, 8))
+	_ball.lateral_tuning.toss_catch_base = 0.0
+	_live(qb)
+	assert_bool(_ball.pitch_designed_toss(back)).is_true()
+	_fly()
+	assert_int(_ball.state).is_equal(Ball.State.LOOSE)
+	assert_array(_log.back()).is_equal(["fumbled"])
+	assert_array(_events("lateral_caught")).is_empty()
+	assert_int(_whistles).is_equal(0)
+
+
+func test_a_toss_that_lands_outside_the_widened_reach_is_dropped() -> void:
+	var qb := _c(OFFENSE, Vector3(0, 0, 10))
+	var back := _c(OFFENSE, Vector3(5, 0, 8))
+	_live(qb)
+	assert_bool(_ball.pitch_designed_toss(back)).is_true()
+	back.global_position = Vector3(5, 0, -30)
+	_fly()
+	assert_int(_ball.state).is_equal(Ball.State.LOOSE)
+
+
+func test_toss_reach_multiplier_comes_from_tuning() -> void:
+	var qb := _c(OFFENSE, Vector3(0, 0, 10))
+	var back := _c(OFFENSE, Vector3(5, 0, 8))
+	_ball.tuning.catch_radius_m = 1.0
+	_live(qb)
+	assert_bool(_ball.pitch_designed_toss(back)).is_true()
+	var landing := _ball.position_in(_ball.flight_time_left())
+	# Move the runner just outside 1x reach but inside the tuned multiplier.
+	var off := 1.0 * (1.0 + _ball.lateral_tuning.toss_reach_multiplier) * 0.5
+	back.global_position = Vector3(landing.x + off, 0, landing.z)
+	_ball.lateral_tuning.toss_reach_multiplier = 1.0
+	_fly()
+	assert_int(_ball.state).is_equal(Ball.State.LOOSE)

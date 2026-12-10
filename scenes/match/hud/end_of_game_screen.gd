@@ -20,6 +20,10 @@ var _vbox: VBoxContainer
 var _title_label: Label
 var _headline_label: Label
 var _score_label: Label
+var _details_scroll: ScrollContainer
+var _details: VBoxContainer
+var _badges: VBoxContainer
+var _drive_chart: VBoxContainer
 var _stats_grid: GridContainer
 var _potg_box: VBoxContainer
 var _potg_header_label: Label
@@ -49,12 +53,14 @@ func _notification(what: int) -> void:
 
 
 ## Shows the final score screen and focuses Rematch for controller-only play.
-## stats (optional) adds the box score and the Player of the Game (#170).
+## Optional stats and drives add the box score, awards and drive chart.
 func show_result(score_0: int, score_1: int, home_name: String = "", away_name: String = "",
-		stats: MatchStats = null) -> void:
+		stats: MatchStats = null, drives: Array[Dictionary] = []) -> void:
 	model.set_result(score_0, score_1, home_name, away_name)
 	model.set_stats(stats)
+	model.set_drives(drives)
 	if _panel != null:
+		_details_scroll.scroll_vertical = 0
 		_refresh_texts()
 		apply_sizes(get_viewport_rect().size.y)
 	visible = true
@@ -69,7 +75,10 @@ func show_result(score_0: int, score_1: int, home_name: String = "", away_name: 
 func set_rematch_allowed(allowed: bool) -> void:
 	if _rematch_btn == null:
 		return
+	var move_focus := not allowed and _rematch_btn.has_focus()
 	_rematch_btn.visible = allowed
+	if move_focus:
+		_quit_btn.grab_focus()
 	var other := _rematch_btn if allowed else _quit_btn
 	for side: Side in [SIDE_LEFT, SIDE_RIGHT]:
 		_link(_quit_btn, side, other)
@@ -142,6 +151,12 @@ func apply_sizes(screen_height: float) -> void:
 	_score_label.add_theme_font_size_override(&"font_size", score_px)
 	_vbox.add_theme_constant_override(&"separation", roundi(tuning.content_gap_px * k))
 	_apply_stats_sizes(k)
+	_details.add_theme_constant_override(&"separation", roundi(tuning.content_gap_px * k))
+	for section: VBoxContainer in [_badges, _drive_chart]:
+		section.add_theme_constant_override(&"separation", roundi(tuning.stats_gap_px.y * k))
+		for label: Label in section.get_children():
+			label.add_theme_font_size_override(&"font_size",
+					maxi(tuning.min_font_px, roundi(tuning.stats_font_size * k)))
 	_actions.add_theme_constant_override(&"separation", roundi(tuning.button_gap_px * k))
 
 	var btn_min := Vector2(tuning.button_min_size_px.x * k, tuning.button_min_size_px.y * k)
@@ -163,9 +178,30 @@ func apply_sizes(screen_height: float) -> void:
 		box.content_margin_bottom = tuning.panel_padding_px.y * k
 
 	_panel.custom_minimum_size = Vector2(tuning.panel_min_size_px.x * k, tuning.panel_min_size_px.y * k)
+	_fit_details(screen_height)
+	_center_panel()
+
+
+func _fit_details(screen_height: float) -> void:
+	var k := maxf(screen_height, 1.0) / EndOfGameTuning.REFERENCE_HEIGHT_PX
+	var header_height := _title_label.get_combined_minimum_size().y \
+			+ _headline_label.get_combined_minimum_size().y + _score_label.get_combined_minimum_size().y
+	var gaps := 4 * _vbox.get_theme_constant(&"separation")
+	var padding := 2.0 * tuning.panel_padding_px.y * k
+	var chrome := header_height + _actions.get_combined_minimum_size().y + gaps + padding
+	var available := maxf(0.0, screen_height - chrome - padding)
+	var content := _details.get_combined_minimum_size().y
+	_details_scroll.custom_minimum_size.y = minf(content, available)
+	var scrollable := _details_scroll.visible and content > available
+	if not scrollable and _details_scroll.has_focus():
+		_quit_btn.grab_focus()
+	_details_scroll.focus_mode = Control.FOCUS_ALL if scrollable else Control.FOCUS_NONE
+	for btn: Button in [_rematch_btn, _quit_btn]:
+		_link(btn, SIDE_TOP, _details_scroll if scrollable else btn)
+
+
+func _center_panel() -> void:
 	_panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER, Control.PRESET_MODE_MINSIZE)
-	_panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	_panel.grow_vertical = Control.GROW_DIRECTION_BOTH
 
 
 func _apply_stats_sizes(k: float) -> void:
@@ -207,7 +243,10 @@ func _build() -> void:
 	var box := StyleBoxFlat.new()
 	box.bg_color = tuning.panel_color
 	_panel.add_theme_stylebox_override(&"panel", box)
+	_panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_panel.grow_vertical = Control.GROW_DIRECTION_BOTH
 	add_child(_panel)
+	_panel.minimum_size_changed.connect(_center_panel)
 
 	_vbox = VBoxContainer.new()
 	_vbox.name = &"Layout"
@@ -223,21 +262,42 @@ func _build() -> void:
 	_score_label = _make_label(&"Score", tuning.text_color)
 	_vbox.add_child(_score_label)
 
+	_details_scroll = ScrollContainer.new()
+	_details_scroll.name = &"DetailsScroll"
+	_details_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_details_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_details_scroll.gui_input.connect(_on_details_input)
+	_details_scroll.focus_entered.connect(_details_scroll.queue_redraw)
+	_details_scroll.focus_exited.connect(_details_scroll.queue_redraw)
+	_details_scroll.draw.connect(_draw_details_focus)
+	_vbox.add_child(_details_scroll)
+
+	_details = VBoxContainer.new()
+	_details.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_details_scroll.add_child(_details)
+
 	_stats_grid = GridContainer.new()
 	_stats_grid.name = &"BoxScore"
 	_stats_grid.columns = 3
 	_stats_grid.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	_vbox.add_child(_stats_grid)
+	_details.add_child(_stats_grid)
 
 	_potg_box = VBoxContainer.new()
 	_potg_box.name = &"PlayerOfTheGame"
-	_vbox.add_child(_potg_box)
+	_details.add_child(_potg_box)
 	_potg_header_label = _make_label(&"PotgHeader", tuning.accent_color)
 	_potg_box.add_child(_potg_header_label)
 	_potg_name_label = _make_label(&"PotgName", tuning.text_color)
 	_potg_box.add_child(_potg_name_label)
 	_potg_detail_label = _make_label(&"PotgDetail", tuning.text_color)
 	_potg_box.add_child(_potg_detail_label)
+
+	_badges = VBoxContainer.new()
+	_badges.name = &"MilestoneBadges"
+	_details.add_child(_badges)
+	_drive_chart = VBoxContainer.new()
+	_drive_chart.name = &"DriveChart"
+	_details.add_child(_drive_chart)
 
 	_actions = HBoxContainer.new()
 	_actions.name = &"Actions"
@@ -278,6 +338,9 @@ func _refresh_texts() -> void:
 	_headline_label.text = model.get_headline()
 	_score_label.text = model.get_score_line()
 	_refresh_stats()
+	_refresh_recap_section(_badges, &"HUD_RECAP_BADGES", model.get_badge_rows())
+	_refresh_recap_section(_drive_chart, &"HUD_RECAP_DRIVES", model.get_drive_rows())
+	_details_scroll.visible = _stats_grid.visible or _badges.visible or _drive_chart.visible
 	_rematch_btn.text = _t(&"HUD_REMATCH")
 	_quit_btn.text = _t(&"HUD_QUIT")
 
@@ -303,6 +366,44 @@ func _refresh_stats() -> void:
 	_potg_header_label.text = model.get_potg_header()
 	_potg_name_label.text = model.get_potg_name()
 	_potg_detail_label.text = model.get_potg_detail()
+
+
+func _refresh_recap_section(section: VBoxContainer, title_key: StringName, rows: PackedStringArray) -> void:
+	for child: Node in section.get_children():
+		section.remove_child(child)
+		child.queue_free()
+	section.visible = not rows.is_empty()
+	if rows.is_empty():
+		return
+	var title := _make_label(&"Heading", tuning.accent_color)
+	title.text = _t(title_key)
+	section.add_child(title)
+	for row in rows:
+		var label := _make_label(&"Row", tuning.text_color)
+		label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		label.text = row
+		section.add_child(label)
+
+
+func _on_details_input(event: InputEvent) -> void:
+	var bar := _details_scroll.get_v_scroll_bar()
+	if event.is_action_pressed(&"ui_down", true) and bar.value < bar.max_value - bar.page:
+		_details_scroll.scroll_vertical += roundi(bar.page / 3.0)
+	elif event.is_action_pressed(&"ui_up", true):
+		_details_scroll.scroll_vertical -= roundi(bar.page / 3.0)
+	elif event.is_action_pressed(&"ui_right") or event.is_action_pressed(&"ui_cancel") \
+			or event.is_action_pressed(&"ui_down"):
+		_quit_btn.grab_focus()
+	elif event.is_action_pressed(&"ui_left"):
+		(_rematch_btn if _rematch_btn.visible else _quit_btn).grab_focus()
+	else:
+		return
+	_details_scroll.accept_event()
+
+
+func _draw_details_focus() -> void:
+	if _details_scroll.has_focus():
+		_details_scroll.draw_rect(Rect2(Vector2.ZERO, _details_scroll.size), tuning.accent_color, false, 2.0)
 
 
 func _add_cell(text: String, align: HorizontalAlignment, color: Color) -> void:
