@@ -235,3 +235,8 @@ HUD_MENU_EXH_EDGE,EDGE: {team} (+{diff} OVR)
 HUD_MENU_EXH_EVEN,EVEN MATCHUP
 HUD_MENU_EXH_KEY_PLAYERS,KEY PLAYERS
 HUD_MENU_EXH_STAR_FORMAT,#{jersey} {name} ({ovr})
+HUD_RECAP_BADGES,MILESTONE BADGES
+HUD_RECAP_DRIVES,DRIVE CHART
+HUD_RECAP_BADGE_FMT,{recipient} — {badge}
+HUD_RECAP_DRIVE_FMT,#{number}  {team}  ·  {spot}  ·  {time}  ·  {summary}
+HUD_RECAP_START_YD_FMT,"Start at own {yards} yd"
