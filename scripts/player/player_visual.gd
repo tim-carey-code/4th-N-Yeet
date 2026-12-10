@@ -27,10 +27,16 @@
 # Action poses (#288): dive layout (horizontal lunge near the turf while
 # CarrierMoves.State.DIVE is active), tackle / big-hit / dive-tackle lunges,
 # strip-ball swipe, and brief carrier hit-react recoil on Tackle signals.
+#
+# Juke, spin, hurdle and stiff arm (#391) are CarrierMotion's: it poses the bones
+# over the clips and hands this node the whole-body part.
 class_name PlayerVisual
 extends Node3D
 
 ## Active procedural action pose (#288).
+## Style trick throws (#388): chosen from where the pass is going.
+enum Trick { NONE, BEHIND_BACK, THROUGH_LEGS }
+
 enum Action { NONE, DIVE, TACKLE, BIG_HIT, DIVE_TACKLE, STRIP, HIT_REACT, BIG_HIT_REACT }
 
 const DEFAULT_TUNING := preload("res://data/players/player_visual_tuning.tres")
@@ -73,6 +79,10 @@ var _rest := Transform3D.IDENTITY
 ## The throw being drawn (#263): the windup's length and age while winding up, and
 ## seconds since the release; INF when not.
 var _windup_s := 0.0
+## Where the throw being drawn is going (#388): the flat yaw to the target in the
+## body's own axes, and the trick throw if the Style modifier was held.
+var _aim_yaw := 0.0
+var _trick := Trick.NONE
 var _windup_age_s := INF
 var _release_age_s := INF
 var _watched_ball: Ball
@@ -95,6 +105,8 @@ var _was_diving := false
 var _spring_wall_normal := Vector3.ZERO
 ## Action pose last computed, composed in _write_transform().
 var _action_pose := Transform3D.IDENTITY
+## Poses the ball carrier moves (#391); null without a controller or clips.
+var carrier_motion: CarrierMotion
 
 
 func _ready() -> void:
@@ -116,12 +128,17 @@ func _ready() -> void:
 	animation_tree.anim_player = animation_tree.get_path_to(animation_player)
 	animation_tree.tree_root = _build_tree()
 	animation_tree.active = true
+	if controller != null:
+		carrier_motion = CarrierMotion.new(controller)
+		var skeleton := find_child("Skeleton3D", true, false) as Skeleton3D
+		animation_tree.mixer_applied.connect(func() -> void: carrier_motion.pose_bones(skeleton))
 	apply(0.0, false, false)
 
 
 func _exit_tree() -> void:
 	if is_instance_valid(_watched_ball):
 		_watched_ball.throw_started.disconnect(_on_throw_started)
+		_watched_ball.throw_aimed.disconnect(_on_throw_aimed)
 		_watched_ball.throw_released.disconnect(_on_throw_released)
 		_watched_ball.throw_cancelled.disconnect(_on_throw_cancelled)
 	_watched_ball = null
@@ -129,6 +146,7 @@ func _exit_tree() -> void:
 		_watched_tackle.tackle_attempted.disconnect(_on_tackle_attempted)
 		_watched_tackle.strip_attempted.disconnect(_on_strip_attempted)
 		_watched_tackle.tackle_resolved.disconnect(_on_tackle_resolved)
+		_watched_tackle.tackler_tossed.disconnect(_on_tackler_tossed)
 	_watched_tackle = null
 
 
@@ -142,6 +160,8 @@ func _physics_process(delta: float) -> void:
 	_apply_wall_pose()
 	var down := controller.carrier_moves.state == CarrierMoves.State.DIVE
 	_step_action(delta, down)
+	if carrier_motion != null:
+		carrier_motion.step(delta)
 	var airborne := controller.is_airborne() or controller.is_wall_catching()
 	_refresh_style()
 	apply(controller.get_speed(), airborne, down)
@@ -158,11 +178,13 @@ func _watch_ball() -> void:
 		return
 	if is_instance_valid(_watched_ball):
 		_watched_ball.throw_started.disconnect(_on_throw_started)
+		_watched_ball.throw_aimed.disconnect(_on_throw_aimed)
 		_watched_ball.throw_released.disconnect(_on_throw_released)
 		_watched_ball.throw_cancelled.disconnect(_on_throw_cancelled)
 	_watched_ball = ball if is_instance_valid(ball) else null
 	if _watched_ball != null:
 		_watched_ball.throw_started.connect(_on_throw_started)
+		_watched_ball.throw_aimed.connect(_on_throw_aimed)
 		_watched_ball.throw_released.connect(_on_throw_released)
 		_watched_ball.throw_cancelled.connect(_on_throw_cancelled)
 
@@ -176,11 +198,13 @@ func _watch_tackle() -> void:
 		_watched_tackle.tackle_attempted.disconnect(_on_tackle_attempted)
 		_watched_tackle.strip_attempted.disconnect(_on_strip_attempted)
 		_watched_tackle.tackle_resolved.disconnect(_on_tackle_resolved)
+		_watched_tackle.tackler_tossed.disconnect(_on_tackler_tossed)
 	_watched_tackle = tackle if is_instance_valid(tackle) else null
 	if _watched_tackle != null:
 		_watched_tackle.tackle_attempted.connect(_on_tackle_attempted)
 		_watched_tackle.strip_attempted.connect(_on_strip_attempted)
 		_watched_tackle.tackle_resolved.connect(_on_tackle_resolved)
+		_watched_tackle.tackler_tossed.connect(_on_tackler_tossed)
 
 
 func _on_tackle_attempted(_carrier: Node3D, tackler: Node3D, attempt: int) -> void:
@@ -207,6 +231,12 @@ func _on_tackle_resolved(carrier: Node3D, _tackler: Node3D, outcome: int) -> voi
 		play_action(Action.BIG_HIT_REACT)
 	elif outcome in [Tackle.Outcome.STUMBLE, Tackle.Outcome.WRAP, Tackle.Outcome.FUMBLE]:
 		play_action(Action.HIT_REACT)
+
+
+## A style stiff arm threw this defender aside (#391).
+func _on_tackler_tossed(_carrier: Node3D, tackler: Node3D) -> void:
+	if _is_me(tackler):
+		play_action(Action.BIG_HIT_REACT)
 
 
 ## Triggers a one-shot action motion (#288). Public so tests can drive it.
@@ -368,6 +398,28 @@ func _on_throw_started(thrower: Node3D, windup_s: float) -> void:
 		_windup_s = windup_s
 		_windup_age_s = 0.0
 		_release_age_s = INF
+		_aim_yaw = 0.0
+		_trick = Trick.NONE
+
+
+## The throw's target and Style modifier (#388): turn toward it and pick the trick.
+func _on_throw_aimed(thrower: Node3D, aim: Vector3, style: bool) -> void:
+	if not _is_me(thrower) or controller == null:
+		return
+	var local := controller.global_basis.inverse() * aim
+	local.y = 0.0
+	if local.length_squared() > 0.0001:
+		_aim_yaw = atan2(local.x, local.z)
+	var left := controller.player_data != null and controller.player_data.dominant_hand == PlayerData.Hand.LEFT
+	_trick = trick_for(local, left) if style else Trick.NONE
+
+
+## The trick a Style throw uses (#388), from the target in the body's own axes
+## (facing +Z, so the right hand is on the -X side): a target on the throwing
+## hand's side is thrown through the legs, one across the body behind the back.
+static func trick_for(aim_local: Vector3, left_handed: bool) -> Trick:
+	var throwing_side := 1.0 if left_handed else -1.0
+	return Trick.THROUGH_LEGS if aim_local.x * throwing_side >= 0.0 else Trick.BEHIND_BACK
 
 
 func _on_throw_released(thrower: Node3D) -> void:
@@ -399,35 +451,63 @@ func _step_throw(delta: float) -> void:
 		_release_age_s += delta
 	var share := clampf(_windup_age_s / _windup_s, 0.0, 1.0) if is_winding_up() and _windup_s > 0.0 else 0.0
 	var left := controller.player_data != null and controller.player_data.dominant_hand == PlayerData.Hand.LEFT
-	_throw_pose = throw_pose(share, _release_age_s, left, tuning)
+	_throw_pose = throw_pose(share, _release_age_s, left, tuning, _aim_yaw, _trick)
 
 
-## The throw pose about the hips: windup_share 0 to 1 through the windup, then
-## seconds since the release (INF if none yet). Leans back and turns away from
-## the throwing hand in the windup, snaps forward at the release and settles.
-## Identity when idle. A left-handed thrower is the mirror image.
+## The throw pose about the hips (#263, #388): windup_share 0 to 1 through the
+## windup, then seconds since the release (INF if none yet). In the first
+## throw_plant_share of the windup the body plants and turns its front shoulder
+## toward the target (aim_yaw, the yaw to it in the body's axes); the rest cocks
+## the arm back with the elbow up by the ear (lean back, turn away from the
+## throwing hand, roll). The release whips forward and follows through, settling
+## over throw_follow_s. A Style `trick` swaps the cock: behind-the-back wraps the
+## chest and rolls hard, through-the-legs folds forward. Identity when idle. A
+## left-handed thrower is the mirror image.
 static func throw_pose(windup_share: float, since_release_s: float, left_handed: bool,
-		t: PlayerVisualTuning) -> Transform3D:
+		t: PlayerVisualTuning, aim_yaw := 0.0, trick := Trick.NONE) -> Transform3D:
+	var aim_turn := clampf(aim_yaw, -deg_to_rad(t.throw_aim_max_deg), deg_to_rad(t.throw_aim_max_deg)) \
+			* t.throw_aim_share
 	var lean := 0.0
 	var twist := 0.0
+	var roll := 0.0
+	var turn := 0.0
 	if since_release_s < t.throw_follow_s:
 		var k := 1.0 - since_release_s / t.throw_follow_s
 		lean = deg_to_rad(t.throw_follow_deg) * k
 		# The chest swings through toward the target, half the windup's turn.
 		twist = -deg_to_rad(t.throw_twist_deg) * k * 0.5
+		turn = aim_turn * k
 	elif windup_share > 0.0:
-		var eased := windup_share * windup_share * (3.0 - 2.0 * windup_share)
-		lean = -deg_to_rad(t.throw_lean_back_deg) * eased
-		twist = deg_to_rad(t.throw_twist_deg) * eased
+		var plant := _smooth(windup_share / t.throw_plant_share)
+		var cock := _smooth((windup_share - t.throw_plant_share) / (1.0 - t.throw_plant_share))
+		turn = aim_turn * plant
+		match trick:
+			Trick.BEHIND_BACK:
+				lean = -deg_to_rad(t.throw_lean_back_deg) * 0.5 * cock
+				twist = deg_to_rad(t.behind_back_twist_deg) * cock
+				roll = deg_to_rad(t.behind_back_roll_deg) * cock
+			Trick.THROUGH_LEGS:
+				lean = deg_to_rad(t.through_legs_pitch_deg) * cock
+			_:
+				lean = -deg_to_rad(t.throw_lean_back_deg) * cock
+				twist = deg_to_rad(t.throw_twist_deg) * cock
+				roll = deg_to_rad(t.throw_cock_roll_deg) * cock
 	else:
 		return Transform3D.IDENTITY
 	# Facing +Z, a positive turn about Y swings the chest toward the body's left:
-	# a right-hander cocks the arm back by turning the other way.
+	# a right-hander cocks the arm back by turning the other way, and rolls the
+	# shoulders the other way too.
 	if not left_handed:
 		twist = -twist
-	var basis := Basis.from_euler(Vector3(lean, twist, 0.0))
+		roll = -roll
+	var basis := Basis.from_euler(Vector3(lean, twist + turn, roll))
 	var pivot := Vector3(0.0, t.pivot_height_m, 0.0)
 	return Transform3D(basis, pivot - basis * pivot)
+
+
+static func _smooth(x: float) -> float:
+	var u := clampf(x, 0.0, 1.0)
+	return u * u * (3.0 - 2.0 * u)
 
 
 ## Works out the wall run and spring pose. step_motion() then writes it, composed
@@ -587,7 +667,9 @@ func _write_transform() -> void:
 	var rotation_basis := Basis.from_euler(Vector3(lean_rad, sway_rad, bank_rad))
 	var pivot := Vector3(0.0, tuning.pivot_height_m, 0.0)
 	var motion := Transform3D(rotation_basis, pivot - rotation_basis * pivot + Vector3(0.0, bob_m, 0.0))
-	transform = _wall_pose * _throw_pose * _action_pose * motion * _rest
+	var carrier_pose := carrier_motion.body_transform(tuning.pivot_height_m) if carrier_motion != null \
+			else Transform3D.IDENTITY
+	transform = _wall_pose * _throw_pose * _action_pose * carrier_pose * motion * _rest
 
 
 func _build_tree() -> AnimationNodeBlendTree:

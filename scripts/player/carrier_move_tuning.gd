@@ -33,6 +33,10 @@ extends Resource
 ## Juke: chance a tackle attempt inside the window and range whiffs, 0 to 1.
 ## Same for wraps, big hits and dive tackles. Guess.
 @export var juke_evade_chance: float = 0.0
+## Juke: relative chances of the two plain looks, the side-step cut and the side
+## hop (#391). Looks only: both move and evade the same. Guesses.
+@export var juke_side_step_weight: float = 1.0
+@export var juke_side_hop_weight: float = 1.0
 
 ## Spin: how long the 360 lasts, in seconds. Guess.
 @export var spin_duration_s: float = 0.0
@@ -80,6 +84,10 @@ extends Resource
 @export var stiff_arm_evade_chance_big_hit: float = 0.0
 ## Stiff arm: chance a dive tackle from the side whiffs. Guess.
 @export var stiff_arm_evade_chance_dive: float = 0.0
+## Style stiff arm (#391): speed the beaten tackler is tossed away at, in m/s, and
+## the upward pop that takes them off their feet. 0 speed means no toss. Guesses.
+@export var style_stiff_arm_toss_mps: float = 0.0
+@export var style_stiff_arm_toss_pop_mps: float = 0.0
 
 ## Hurdle (issue #119). GDD 05: "leaps a low or diving defender; fails against
 ## a standing high tackle". It is the standing jump while carrying the ball:
@@ -191,6 +199,11 @@ func validate() -> PackedStringArray:
 			["truck evade chance", truck_evade_chance], ["truck big hit scale", truck_big_hit_scale]]:
 		if pair[1] < 0.0 or pair[1] > 1.0:
 			errors.append("%s must be between 0 and 1" % pair[0])
+	if juke_side_step_weight < 0.0 or juke_side_hop_weight < 0.0 \
+			or juke_side_step_weight + juke_side_hop_weight <= 0.0:
+		errors.append("juke look weights cannot be negative or both 0")
+	if style_stiff_arm_toss_mps < 0.0 or style_stiff_arm_toss_pop_mps < 0.0:
+		errors.append("style stiff arm toss speeds cannot be negative")
 	if rating_chance_shift < 0.0:
 		errors.append("rating chance shift cannot be negative")
 	if taunt_duration_s <= 0.0:

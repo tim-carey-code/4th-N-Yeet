@@ -249,3 +249,102 @@ func test_match_shows_end_screen_on_game_end_and_rematch_preserves_settings() ->
 	if is_instance_valid(match_node):
 		match_node.free()
 	bus.free()
+
+
+func _sample_drives(count: int) -> Array[Dictionary]:
+	var log := DriveLog.new()
+	for i in count:
+		log.start_drive(i % 2, 10.0 + i, 1, 80.0)
+		log.record_play(1, 15.0, "Sweep", 12.0, 63.0)
+		log.finish_drive(DriveLog.Result.TOUCHDOWN if i % 2 == 0 else DriveLog.Result.INTERCEPTION)
+	return log.drives_snapshot()
+
+
+func test_model_formats_earned_badges_and_drives_in_order() -> void:
+	var m := EndOfGameModel.new()
+	m.set_result(21, 0, "BANDITS", "WRECKERS")
+	m.set_stats(_sample_stats())
+	m.set_drives(_sample_drives(2))
+	assert_array(Array(m.get_badge_rows())).contains_exactly([
+		"BANDITS — SHUTOUT", "BANDITS #1 — CENTURY PASSER",
+	])
+	var drives := m.get_drive_rows()
+	assert_str(drives[0]).contains("#1  BANDITS").contains("own 10 yd").contains("1:03").contains("1 play, 12 yd, TD")
+	assert_str(drives[1]).contains("#2  WRECKERS").contains("own 11 yd").contains("INT")
+
+
+func test_recap_sections_hide_independently_and_refresh_on_language_change() -> void:
+	_screen.show_result(7, 7, "", "", null, _sample_drives(1))
+	var badges := _screen.find_child("MilestoneBadges", true, false) as VBoxContainer
+	var chart := _screen.find_child("DriveChart", true, false) as VBoxContainer
+	assert_bool(badges.visible).is_false()
+	assert_bool(chart.visible).is_true()
+	_screen.show_result(7, 0, "", "", _sample_stats(), _sample_drives(1))
+	var translation := Translation.new()
+	translation.locale = "fr"
+	translation.add_message(&"HUD_RECAP_BADGES", &"RÉCOMPENSES")
+	translation.add_message(&"HUD_RECAP_DRIVES", &"SÉRIES")
+	translation.add_message(&"HUD_DRIVE_RES_TD", &"ESSAI")
+	TranslationServer.add_translation(translation)
+	TranslationServer.set_locale("fr")
+	await get_tree().process_frame
+	assert_str((badges.get_child(0) as Label).text).is_equal("RÉCOMPENSES")
+	assert_str((chart.get_child(0) as Label).text).is_equal("SÉRIES")
+	assert_str((chart.get_child(1) as Label).text).contains("ESSAI")
+	TranslationServer.set_locale("en")
+	TranslationServer.remove_translation(translation)
+
+	_screen.show_result(7, 0, "", "", _sample_stats())
+	assert_bool(badges.visible).is_true()
+	assert_bool(chart.visible).is_false()
+	_screen.show_result(0, 0)
+	assert_bool(badges.visible).is_false()
+	assert_bool(chart.visible).is_false()
+
+
+func test_long_recap_is_controller_scrollable_with_franchise_quit_in_view() -> void:
+	var viewport := SubViewport.new()
+	viewport.size = Vector2i(1280, 800)
+	add_child(viewport)
+	_screen.free()
+	_screen = END_SCREEN_SCENE.instantiate() as EndOfGameScreen
+	viewport.add_child(_screen)
+	_screen.set_rematch_allowed(false)
+	_screen.show_result(28, 0, "", "", _sample_stats(), _sample_drives(30))
+	await get_tree().process_frame
+	await get_tree().process_frame
+
+	var scroll := _screen.find_child("DetailsScroll", true, false) as ScrollContainer
+	var quit := _screen.get_quit_button()
+	assert_bool(quit.has_focus()).is_true()
+	assert_bool(_screen.get_rematch_button().visible).is_false()
+	assert_object(quit.get_node(quit.get_focus_neighbor(SIDE_TOP))).is_same(scroll)
+	assert_bool(scroll.get_v_scroll_bar().visible).is_true()
+	for height in [800, 720]:
+		viewport.size = Vector2i(1280, height)
+		await get_tree().process_frame
+		await get_tree().process_frame
+		var bounds := Rect2(Vector2.ZERO, Vector2(viewport.size))
+		assert_bool(bounds.encloses(_screen.get_panel().get_global_rect())).is_true()
+		assert_bool(bounds.encloses(quit.get_global_rect())).is_true()
+		assert_bool(bounds.encloses(_screen.get_score_label().get_global_rect())).is_true()
+		for row: Label in _screen.find_child("DriveChart", true, false).get_children():
+			assert_int(row.get_theme_font_size(&"font_size")).is_greater_equal(9)
+
+	var up := InputEventAction.new()
+	up.action = &"ui_up"
+	up.pressed = true
+	viewport.push_input(up)
+	assert_bool(scroll.has_focus()).is_true()
+	var down := InputEventAction.new()
+	down.action = &"ui_down"
+	down.pressed = true
+	viewport.push_input(down)
+	assert_int(scroll.scroll_vertical).is_greater(0)
+	var back := InputEventAction.new()
+	back.action = &"ui_cancel"
+	back.pressed = true
+	viewport.push_input(back)
+	assert_bool(quit.has_focus()).is_true()
+	_screen.reparent(self)
+	viewport.free()

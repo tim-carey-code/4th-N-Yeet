@@ -68,6 +68,10 @@ var _preview: VBoxContainer
 var _preview_names: Array[Label] = []
 var _preview_swatches: Array[Array] = []  # per side: three ColorRects
 var _preview_stats: Dictionary = {}  # stat key -> {"name", "values", "bars"}
+var _preview_edge_label: Label
+var _preview_stars_title: Label
+var _preview_stars: Array[Label] = []
+var last_matchup_preview: Dictionary = {}
 var _roster_cache: Dictionary = {}  # team name -> TeamRoster
 
 
@@ -107,6 +111,14 @@ func get_row(key: StringName) -> OptionRow:
 
 func get_randomize_button() -> Button:
 	return _randomize_btn
+
+
+func get_preview_edge_label() -> Label:
+	return _preview_edge_label
+
+
+func get_preview_star_labels() -> Array[Label]:
+	return _preview_stars
 
 
 ## Randomize (#351): a new random matchup (teams, kits, side) in one press. The
@@ -393,6 +405,29 @@ func _build_preview(parent: Control) -> void:
 				line.add_child(value)
 		_preview_stats[key]["values"] = values
 		_preview_stats[key]["bars"] = bars
+	_preview_edge_label = Label.new()
+	_preview_edge_label.name = &"MatchupEdge"
+	_preview_edge_label.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+	_preview_edge_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_preview_edge_label.add_theme_color_override(&"font_color", tuning.accent_color)
+	_preview.add_child(_preview_edge_label)
+	_preview_stars_title = Label.new()
+	_preview_stars_title.name = &"KeyPlayersTitle"
+	_preview_stars_title.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+	_preview_stars_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_preview.add_child(_preview_stars_title)
+	var stars_row := HBoxContainer.new()
+	stars_row.name = &"KeyPlayers"
+	_preview.add_child(stars_row)
+	for side in 2:
+		var star := Label.new()
+		star.name = &"HomeStar" if side == 0 else &"VisitorStar"
+		star.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+		star.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		star.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		star.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		stars_row.add_child(star)
+		_preview_stars.append(star)
 
 
 func _refresh_preview() -> void:
@@ -421,6 +456,41 @@ func _refresh_preview() -> void:
 				(_preview_stats[key]["bars"][side] as ProgressBar).value = BAR_MIN
 	for key: StringName in _preview_stats:
 		(_preview_stats[key]["name"] as Label).text = _t(STAT_KEYS[key])
+	_refresh_tale_of_the_tape()
+
+
+func _refresh_tale_of_the_tape() -> void:
+	if _preview_edge_label == null:
+		return
+	var home_team := model.home_team()
+	var away_team := model.visitor_team()
+	var home_roster := _roster_for(home_team.team_name) if home_team != null else null
+	var away_roster := _roster_for(away_team.team_name) if away_team != null else null
+	last_matchup_preview = MatchupPreview.compare(home_roster, away_roster, overall_weights)
+	var edge_team := int(last_matchup_preview.get("edge_team", -1))
+	var diff := absi(int(last_matchup_preview.get("overall_diff", 0)))
+	if edge_team == 0 and home_team != null:
+		_preview_edge_label.text = _t(&"HUD_MENU_EXH_EDGE").format({"team": home_team.team_name, "diff": diff})
+	elif edge_team == 1 and away_team != null:
+		_preview_edge_label.text = _t(&"HUD_MENU_EXH_EDGE").format({"team": away_team.team_name, "diff": diff})
+	else:
+		_preview_edge_label.text = _t(&"HUD_MENU_EXH_EVEN")
+	_preview_stars_title.text = _t(&"HUD_MENU_EXH_KEY_PLAYERS")
+	var sides: Array[Dictionary] = [
+		last_matchup_preview.get("home", {}) as Dictionary,
+		last_matchup_preview.get("away", {}) as Dictionary,
+	]
+	for side in 2:
+		var s := sides[side]
+		var star_name := String(s.get("star_name", ""))
+		if star_name.is_empty():
+			_preview_stars[side].text = "-"
+		else:
+			_preview_stars[side].text = _t(&"HUD_MENU_EXH_STAR_FORMAT").format({
+				"jersey": int(s.get("star_jersey", 0)),
+				"name": star_name,
+				"ovr": int(s.get("star_ovr", 0)),
+			})
 
 
 func _apply_preview_sizes(k: float, font_px: int) -> void:
@@ -444,6 +514,11 @@ func _apply_preview_sizes(k: float, font_px: int) -> void:
 			(stat["values"][side] as Label).add_theme_font_size_override(&"font_size", small_px)
 			(stat["values"][side] as Label).custom_minimum_size.x = 30.0 * k
 			(stat["bars"][side] as ProgressBar).custom_minimum_size = Vector2(60.0 * k, bar_height)
+	if _preview_edge_label != null:
+		_preview_edge_label.add_theme_font_size_override(&"font_size", small_px)
+		_preview_stars_title.add_theme_font_size_override(&"font_size", small_px)
+		for star in _preview_stars:
+			star.add_theme_font_size_override(&"font_size", small_px)
 
 
 ## A team's players for the preview and the match, kept once per team.

@@ -4,11 +4,14 @@
 # play (OffenseCoordinator, DefenseCoordinator) only know the original script, so
 # before this the field froze. Both active drivers hand their AI bodies to this
 # while is_active(ball) is true:
-# - Ball LOOSE: every AI body on both teams runs at the ball.
-# - Ball HELD by the other team: pursue the carrier to his intercept point, and
+# - Ball LOOSE: the nearest AI player on each team contests the ball while
+#   teammates give the recovery spot room.
+# - Ball HELD after a recovery or takeaway: opponents pursue the carrier, and
 #   try a wrap or dive tackle when in range (same odds as a human tackle).
 # - Ball HELD by this team: the carrier runs for the goal his team now attacks;
 #   teammates run at the nearest chaser to block (escort ahead if none are left).
+# - Ball LATERAL during a scramble: the receiver runs to the landing spot,
+#   teammates escort him, and opponents close in without tackling before the catch.
 # Human-controlled bodies are never steered. Pure steering on world metres, so it
 # works for 7v7 and 11v11.
 class_name TurnoverScramble
@@ -23,18 +26,37 @@ const ESCORT_AHEAD_M := 3.0
 
 ## One tackle cooldown per body, so each AI player pays for his own misses.
 var _tacklers: Dictionary = {}
+var _ball: Ball
+var _recovered_loose_ball := false
 
 
-## True while players should scramble: the ball is loose, or the team that
-## holds it is not the team that snapped it.
-static func is_active(ball: Ball) -> bool:
+## Reset on each new play and listen for a recovery even between driver ticks.
+func prepare(ball: Ball) -> void:
+	if _ball != ball:
+		if is_instance_valid(_ball):
+			_ball.recovered.disconnect(_on_recovered)
+		_ball = ball
+		if is_instance_valid(_ball):
+			_ball.recovered.connect(_on_recovered)
+	_recovered_loose_ball = false
+	_tacklers.clear()
+
+
+func _on_recovered(_catcher: BallCatcher, _by_defense: bool) -> void:
+	_recovered_loose_ball = true
+
+
+## A loose ball, a recovery by either team, or a takeaway ends the scripted play.
+func is_active(ball: Ball) -> bool:
 	if ball == null or not is_instance_valid(ball):
 		return false
 	match ball.state:
 		Ball.State.LOOSE:
 			return true
 		Ball.State.HELD:
-			return ball.holder != null and ball.holding_team() != ball.team
+			return ball.holder != null and (_recovered_loose_ball or ball.holding_team() != ball.team)
+		Ball.State.LATERAL:
+			return _recovered_loose_ball or ball.holding_team() != ball.team
 	return false
 
 
@@ -71,16 +93,51 @@ func step(delta: float, ball: Ball, mine: Array[PlayerController], my_team: int,
 	if ball == null or not is_instance_valid(ball):
 		return
 	if ball.state == Ball.State.LOOSE:
-		for body in mine:
-			_steer(body, _flat(ball.global_position))
+		_contest_loose_ball(ball, mine, my_team)
 		return
+	var is_pitch := ball.state == Ball.State.LATERAL
 	var carrier := carrier_body(ball)
+	if is_pitch:
+		var receiver := ball.flight_target()
+		carrier = receiver.get_parent() as PlayerController if receiver != null else null
 	if carrier == null:
 		return
 	if ball.holding_team() == my_team:
-		_escort(ball, carrier, mine, opponents)
+		_escort(ball, carrier, mine, opponents, is_pitch)
 	else:
-		_pursue(carrier, mine, tuning, tackle)
+		_pursue(carrier, mine, tuning, null if is_pitch else tackle)
+
+
+func _contest_loose_ball(ball: Ball, mine: Array[PlayerController], my_team: int) -> void:
+	var spot := _flat(ball.global_position)
+	if ball.lateral_tuning == null:
+		for body in mine:
+			_steer(body, spot)
+		return
+	var recovery_radius := ball.lateral_tuning.recover_radius_m
+	var can_recover := ball.global_position.y <= ball.lateral_tuning.recover_height_m
+	var challenger: PlayerController = null
+	var nearest := INF
+	for body in mine:
+		if body.human_controlled:
+			continue
+		var distance := _flat(body.global_position).distance_squared_to(spot)
+		if distance < nearest:
+			challenger = body
+			nearest = distance
+	for i in mine.size():
+		var body := mine[i]
+		if body == challenger and can_recover:
+			_steer(body, spot)
+			continue
+		var offset := _flat(body.global_position) - spot
+		var outward := offset.normalized()
+		if offset.is_zero_approx():
+			outward = Vector2.RIGHT.rotated(TAU * (float(i) + 0.5 * my_team) / mine.size())
+		# Stand outside pickup range until the bounce is low enough to contest.
+		# Give the challengers an extra lane through their supporting teammates.
+		var radius := recovery_radius if body == challenger else recovery_radius * 2.0
+		_steer(body, spot + outward * (radius + ARRIVE_M))
 
 
 func _pursue(carrier: PlayerController, mine: Array[PlayerController],
@@ -113,11 +170,14 @@ func _try_tackle(body: PlayerController, carrier: PlayerController,
 
 
 func _escort(ball: Ball, carrier: PlayerController, mine: Array[PlayerController],
-		opponents: Array[PlayerController]) -> void:
+		opponents: Array[PlayerController], is_pitch: bool) -> void:
 	var c_pos := _flat(carrier.global_position)
 	var forward := LiveBallPort.yd_dir_to_world(Vector2(0.0, float(ball.holding_dir())))
-	if not carrier.human_controlled and carrier in mine:
-		carrier.move_command = forward
+	if carrier in mine and not carrier.human_controlled:
+		if is_pitch:
+			_steer(carrier, _flat(ball.position_in(ball.flight_time_left())))
+		else:
+			carrier.move_command = forward
 	# Chasers, nearest to the carrier first; each blocker takes the nearest free one.
 	var chasers: Array[PlayerController] = opponents.duplicate()
 	chasers.sort_custom(func(a: PlayerController, b: PlayerController) -> bool:

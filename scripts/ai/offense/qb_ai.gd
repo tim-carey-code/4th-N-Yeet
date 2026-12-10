@@ -6,11 +6,14 @@
 class_name QBAI
 extends PlayerBrain
 
-enum Decision { NONE, HANDOFF, THROW, SCRAMBLE, THROW_AWAY }
+enum Decision { NONE, HANDOFF, TOSS, THROW, SCRAMBLE, THROW_AWAY }
 
 var drop_waypoints_yd: PackedVector2Array = PackedVector2Array()
 var read_order: Array[StringName] = []
 var handoff_role: StringName = &""
+## Designed toss/pitch run play (#384): pitches to handoff_role after toss_release_delay_s.
+var is_toss_play: bool = false
+var toss_timer_s: float = 0.0
 ## Run play: the spot the QB walks to while the carrier comes to meet him (#230).
 var mesh_point_yd: Vector2 = Vector2.ZERO
 var has_mesh := false
@@ -78,8 +81,9 @@ func step_qb(delta: float, ctx: OffenseContext, tuning: OffenseAITuning) -> Deci
 	if human and handoff_role == &"":
 		velocity_yd = Vector2.ZERO
 		return Decision.NONE
-	# Already committed to throwing away or handing off/throwing: hold still or trail.
-	if last_decision == Decision.THROW_AWAY or last_decision == Decision.THROW or last_decision == Decision.HANDOFF:
+	# Already committed to throwing away or handing off/tossing/throwing: hold still or trail.
+	if last_decision == Decision.THROW_AWAY or last_decision == Decision.THROW \
+			or last_decision == Decision.HANDOFF or last_decision == Decision.TOSS:
 		velocity_yd = Vector2.ZERO
 		return last_decision
 	# Scrambling: follow the carrier potential field downfield.
@@ -89,8 +93,20 @@ func step_qb(delta: float, ctx: OffenseContext, tuning: OffenseAITuning) -> Deci
 		steer_direction(dir, delta, ctx.half_width_yd, ctx.field_length_yd, ctx.end_zone_depth_yd)
 		return last_decision
 
-	# Run play: step toward the carrier and hand off cleanly.
+	# Run play: either pitch a designed toss (#384) or step toward the carrier and hand off.
 	if handoff_role != &"" and ctx.offense_positions.has(handoff_role):
+		if is_toss_play:
+			toss_timer_s += delta
+			if drop_waypoint_index < drop_waypoints_yd.size():
+				if steer_toward(drop_waypoints_yd[drop_waypoint_index], delta, tuning.waypoint_arrival_yd):
+					drop_waypoint_index += 1
+			else:
+				velocity_yd = Vector2.ZERO
+			if toss_timer_s >= tuning.toss_release_delay_s:
+				last_decision = Decision.TOSS
+				target_role = handoff_role
+				return last_decision
+			return Decision.NONE
 		var carrier_pos := ctx.offense_positions[handoff_role]
 		if position_yd.distance_to(carrier_pos) <= tuning.handoff_distance_yd:
 			last_decision = Decision.HANDOFF

@@ -366,6 +366,9 @@ func physics_step(delta: float) -> void:
 	if carrier_moves.consume_taunt_completed():
 		taunt_completed.emit()
 	var flat_now := Vector3(velocity.x, 0.0, velocity.z)
+	if wall_moves.state == WallMoves.State.NONE:
+		# A juke slides sideways: keep facing the run instead of turning (#391).
+		flat_now -= carrier_moves.last_extra
 	if flat_now.length() >= FACING_MIN_MPS:
 		rotation.y = atan2(flat_now.x, flat_now.z)
 	rotation.y += carrier_moves.spin_angle()

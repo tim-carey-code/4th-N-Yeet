@@ -86,6 +86,11 @@ signal wall_thrown(receiver: BallCatcher, style_bonus: float)
 ## The QB started a throw and is winding up (#263): the ball leaves his hand
 ## windup_s seconds from now. For his throw animation and the defense's cue.
 signal throw_started(thrower: Node3D, windup_s: float)
+## Sent right after throw_started (#388) with where the pass is going: `aim` is the
+## flat direction from the thrower toward the landing spot (zero if there is none)
+## and `style` is true when the human thrower holds the Style modifier, for the
+## trick-throw motion. A separate signal so throw_started's listeners are unchanged.
+signal throw_aimed(thrower: Node3D, aim: Vector3, style: bool)
 ## The ball left the hand (every throw, including a throw-away and the wall
 ## throw), after any windup.
 signal throw_released(thrower: Node3D)
@@ -155,6 +160,10 @@ var _pump_held := false
 ## The modifier shares LB with the lateral: a lateral press waits for the release
 ## so LB + receiver button can fake instead. True until the release or a fake.
 var _lateral_pending := false
+## Active Yeet Meter per team (updated by MatchYeetMeter), used for designed toss odds (#384).
+var yeet_active_teams: Array[bool] = [false, false]
+## Override catch chance for a designed toss lateral (-1 means normal lateral rules).
+var _designed_toss_catch_chance: float = -1.0
 ## Game seconds left of the QB's fake motion (the animation state, #113).
 var _pump_fake_left_s := 0.0
 ## The throw in its windup (#263): what to throw, the plan made when it started
@@ -246,6 +255,46 @@ func lateral() -> bool:
 			gravity, from.y + lateral_tuning.pitch_min_rise_m)
 	if not solution.valid:
 		return false
+	_record_los_crossing(from)
+	_start_flight(from, solution.velocity, gravity, solution.flight_time, target)
+	_designed_toss_catch_chance = -1.0
+	state = State.LATERAL
+	lateraled.emit(carrier, target)
+	return true
+
+
+## Pitches a designed toss lateral to a swinging teammate (e.g. Toss Sweep, #384).
+## Zero random scatter, leads the swinging runner slightly (never forward), and
+## uses Lateral.designed_toss_catch_chance() for near-100% reliability unless the
+## QB has very low throw_accuracy or the defense has an active Yeet Meter.
+func pitch_designed_toss(target: BallCatcher) -> bool:
+	if not _live or state != State.HELD or is_winding_up() or lateral_tuning == null or pass_tuning == null or tuning == null:
+		return false
+	if target == null or not is_instance_valid(target) or not target.is_inside_tree():
+		return false
+	var carrier := _catcher_of(holder)
+	if carrier == null or not carrier.is_inside_tree() or target == carrier or target.team != carrier.team:
+		return false
+	var from := holder.global_position + Vector3.UP * tuning.catch_height_m
+	var target_vel := Vector3.ZERO
+	var target_body := target.get_parent() as CharacterBody3D
+	if target_body != null:
+		target_vel = Vector3(target_body.velocity.x, 0.0, target_body.velocity.z)
+	var aim := target.global_position + target_vel * lateral_tuning.toss_lead_time_s + Vector3.UP * tuning.catch_height_m
+	var direction := holding_dir()
+	if (aim.z - from.z) * direction > 0.0:
+		aim.z = from.z
+	if Vector2(aim.x - from.x, aim.z - from.z).length() > lateral_tuning.max_range_m:
+		return false
+	var gravity := pass_tuning.ball_gravity()
+	var solution := PassSolver.solve_lob(from, aim, lateral_tuning.pitch_speed_mps,
+			gravity, from.y + lateral_tuning.pitch_min_rise_m)
+	if not solution.valid:
+		return false
+	var def_team := 1 - holding_team()
+	var def_yeet := def_team >= 0 and def_team < yeet_active_teams.size() and yeet_active_teams[def_team]
+	_designed_toss_catch_chance = Lateral.designed_toss_catch_chance(
+			holder_throw_accuracy(), def_yeet, lateral_tuning)
 	_record_los_crossing(from)
 	_start_flight(from, solution.velocity, gravity, solution.flight_time, target)
 	state = State.LATERAL
@@ -373,7 +422,27 @@ func _begin_throw(req: Dictionary) -> bool:
 	_windup_plan = plan
 	_windup_left_s = tuning.throw_windup_s
 	throw_started.emit(holder, tuning.throw_windup_s)
+	throw_aimed.emit(holder, _aim_of(plan), _style_held())
 	return true
+
+
+## The flat direction from the holder toward where this plan lands.
+func _aim_of(plan: Dictionary) -> Vector3:
+	var landing: Vector3 = plan["landing"] if plan["receiver"] == null else (plan["solution"] as PassSolution).target
+	var flat := Vector3(landing.x - holder.global_position.x, 0.0, landing.z - holder.global_position.z)
+	return flat.normalized() if flat.length_squared() > 0.0001 else Vector3.ZERO
+
+
+## True while the human thrower holds the Style modifier (LT / Ctrl). A CPU QB
+## never does. Reads the same slot the pass buttons use.
+func _style_held() -> bool:
+	if holder == null or not is_instance_valid(holder):
+		return false
+	var body: Object = holder if holder.has_method(&"read_move_input") else holder.get_parent()
+	if body == null or not is_instance_valid(body) or body.get(&"human_controlled") != true:
+		return false
+	var action := InputService.action_name(maxi(input_player_slot, 0), &"style")
+	return InputMap.has_action(action) and Input.is_action_pressed(action)
 
 
 ## Ticks the windup and releases at the end. The throw is planned again from
@@ -468,10 +537,15 @@ func holder_throw_power() -> int:
 	return body.player_data.throw_power if body != null and body.player_data != null else -1
 
 
-## Lead passing (#275): re-solves `plain` so it lands `lead_dir` (flat, length 0
-## to 1) times pass_tuning.stick_lead_max_m from where the plain throw lands,
-## clamped inside the walls. Returns `plain` itself when there is no lead, or
-## when the led throw can't be made.
+func holder_throw_accuracy() -> int:
+	if not is_instance_valid(holder):
+		return -1
+	var body := holder as PlayerController
+	if holder is BallCatcher:
+		body = holder.get_parent() as PlayerController
+	return body.player_data.throw_accuracy if body != null and body.player_data != null else -1
+
+
 ## Weather wind (#378): the pass lands where the wind carries it, so the arc is
 ## solved for the drifted spot (the landing ring and the AI stay consistent).
 ## The stick lead already in the solution is kept.
@@ -486,6 +560,10 @@ func _windblown(solution: PassSolution, plain_target: Vector3, from: Vector3, ai
 	return drifted if drifted.valid else solution
 
 
+## Lead passing (#275): re-solves `plain` so it lands `lead_dir` (flat, length 0
+## to 1) times pass_tuning.stick_lead_max_m from where the plain throw lands,
+## clamped inside the walls. Returns `plain` itself when there is no lead, or
+## when the led throw can't be made.
 func _led(plain: PassSolution, from: Vector3, aim: Vector3, receiver_vel: Vector3,
 		is_lob: bool, lead_dir: Vector3, allow_underthrow: bool) -> PassSolution:
 	var flat := Vector3(lead_dir.x, 0.0, lead_dir.z)
@@ -519,7 +597,7 @@ func human_lead_dir() -> Vector3:
 		return Vector3.ZERO
 	var body: Object = holder if holder.has_method(&"read_move_input") else holder.get_parent()
 	if body == null or not is_instance_valid(body) or not body.has_method(&"read_move_input") \
-			or not bool(body.get(&"human_controlled")):
+			or body.get(&"human_controlled") != true:
 		return Vector3.ZERO
 	var dir: Vector3 = body.call(&"read_move_input")
 	dir.y = 0.0
@@ -827,12 +905,16 @@ func _settle(outcome: Dictionary) -> void:
 func _arrive_lateral() -> void:
 	var target := flight_target()
 	_flight_target = null
+	var toss_chance := _designed_toss_catch_chance
+	_designed_toss_catch_chance = -1.0
 	if target != null and is_instance_valid(target) and target.is_inside_tree():
 		var flat := Vector2(global_position.x - target.global_position.x,
 			global_position.z - target.global_position.z)
-		var in_reach := flat.length() <= tuning.catch_radius_m \
+		var reach := tuning.catch_radius_m * (lateral_tuning.toss_reach_multiplier if toss_chance >= 0.0 else 1.0)
+		var in_reach := flat.length() <= reach \
 			and global_position.y <= target.hands_top_y()
-		if in_reach and rng.randf() < Lateral.catch_chance(target, lateral_tuning):
+		var chance := toss_chance if toss_chance >= 0.0 else Lateral.catch_chance(target, lateral_tuning)
+		if in_reach and rng.randf() < chance:
 			give_to(target)
 			lateral_caught.emit(target)
 			return

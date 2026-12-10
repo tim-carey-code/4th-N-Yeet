@@ -124,6 +124,7 @@ var yeet_meter: MatchYeetMeter
 var pass_wiring: IncomingPassWiring
 ## Box score and Player of the Game stats (#170); listens only.
 var stats_feed: MatchStatsFeed
+var drive_log := DriveLog.new()
 ## Calls QB sacks for the stats, announcer, banner and Yeet Meter (#226).
 var sack_detector: SackDetector
 ## Weather (#378): clear unless MatchSetup.weather says otherwise.
@@ -150,6 +151,10 @@ var pause_menu: PauseMenu
 var options_menu: OptionsMenu
 ## Photo Mode, opened from the pause menu (#184).
 var photo_mode: PhotoMode
+## Records every live play, read-only, for Instant Replay (#261).
+var replay_recorder: ReplayRecorder
+## Instant Replay, opened from the pause menu (#261).
+var instant_replay: InstantReplay
 ## The debug overlay (#197): F3 draws capsule hitboxes and the catch / strip /
 ## wall-move radii. Off until pressed; while off it draws nothing.
 var debug_visualizer: DebugVisualizer
@@ -197,6 +202,16 @@ var _phase_time := 0.0
 var _calls_pending := false
 var _spot_pending := false
 var _incomplete := false
+var _drive_play_pending := false
+var _drive_start_yd := 0.0
+var _drive_down := 0
+var _drive_to_go := 0.0
+var _drive_play_name := ""
+var _drive_snap_clock := 0.0
+var _drive_live_seconds := 0.0
+var _drive_flags: Array[StringName] = []
+var _drive_takeaway := false
+var _drive_score_kind := -1
 ## A forward pass was still in the air when the play was whistled.
 var _whistled_in_flight := false
 ## Where the carrier went down (#277): a big hit throws him back, but the ball is
@@ -212,6 +227,10 @@ var _gameplay_input := GameplayInputBuffer.new()
 var _switch_was_down := false
 var _flip_was_down := false
 var _audible_was_down := false
+## Active pre-snap shift targets (body -> target world pos) when flipping a play (#293).
+var _pre_snap_shifts: Dictionary = {}
+## Facing direction (+1 / -1 along the field) each shifting body ends up in.
+var _pre_snap_dirs: Dictionary = {}
 ## The bodies each driver was given for the play now called, by role.
 var _off_bodies: Dictionary[StringName, PlayerController] = {}
 var _def_bodies: Dictionary[StringName, PlayerController] = {}
@@ -308,6 +327,8 @@ func _ready() -> void:
 func _exit_tree() -> void:
 	if photo_mode != null and is_instance_valid(photo_mode):
 		photo_mode.close()
+	if instant_replay != null and is_instance_valid(instant_replay):
+		instant_replay.close()
 	_set_tree_paused(false)
 	if juice != null:
 		juice.cancel_effects()
@@ -315,12 +336,11 @@ func _exit_tree() -> void:
 		weather.restore_environment()
 	if _connected_bus != null:
 		_connected_bus.match_phase_changed.disconnect(_on_phase_changed)
-		# The momentum listeners (#378) must not outlive the match on the shared bus.
-		for pair: Array in [[_connected_bus.match_scored, _on_momentum_scored],
-				[_connected_bus.match_play_resolved, _on_momentum_play_resolved],
-				[_connected_bus.match_play_outcome_decided, _on_outcome_decided]]:
-			if (pair[0] as Signal).is_connected(pair[1]):
-				(pair[0] as Signal).disconnect(pair[1])
+		_connected_bus.match_play_resolved.disconnect(_on_drive_play_resolved)
+		_connected_bus.match_scored.disconnect(_on_drive_score)
+		_connected_bus.match_scored.disconnect(_on_momentum_scored)
+		_connected_bus.match_play_resolved.disconnect(_on_momentum_play_resolved)
+		_connected_bus.match_play_outcome_decided.disconnect(_on_outcome_decided)
 		_connected_bus = null
 
 
@@ -388,7 +408,8 @@ func pause_game() -> bool:
 	var can_timeout := human_team >= 0 and clock.can_call_timeout(human_team)
 	pause_menu.show_stats(stats_feed.stats if stats_feed != null else null,
 			rules.get_score(0), rules.get_score(1))
-	pause_menu.open(can_timeout)
+	pause_menu.open(can_timeout, replay_recorder != null and replay_recorder.has_clip()
+			and instant_replay != null)
 	return true
 
 
@@ -399,6 +420,8 @@ func resume_game() -> void:
 	_game_paused = false
 	if photo_mode != null:
 		photo_mode.close()
+	if instant_replay != null:
+		instant_replay.close()
 	pause_menu.close()
 	options_menu.visible = false
 	_set_tree_paused(false)
@@ -447,6 +470,26 @@ func _on_pause_photo_mode() -> void:
 func _on_photo_mode_exited() -> void:
 	if _game_paused:
 		pause_menu.show_again(true)
+
+
+## Pause menu -> Instant Replay (#261): the menu steps aside, the viewer plays
+## this play back; Back restores every transform and the menu returns.
+func _on_pause_replay() -> void:
+	if instant_replay == null:
+		return
+	var hud_nodes: Array[Node] = []
+	for n: Node in [hud, picker.get_parent() if picker != null else null]:
+		if n != null:
+			hud_nodes.append(n)
+	instant_replay.setup(replay_recorder, ball, rosters, camera, hud_nodes)
+	pause_menu.close()
+	if not instant_replay.enter():
+		pause_menu.show_again(false, true)
+
+
+func _on_replay_exited() -> void:
+	if _game_paused:
+		pause_menu.show_again(false, true)
 
 
 func _on_options_closed() -> void:
@@ -612,7 +655,9 @@ func _build() -> void:
 	# A tackle or a strip that knocks the ball loose (issue #120).
 	tackle.forced_fumble.connect(func(_carrier: Node3D, _tackler: Node3D, velocity: Vector3) -> void:
 		ball.fumble(velocity))
-	tackle.carrier_down.connect(func(carrier: Node3D, _outcome: int) -> void:
+	tackle.carrier_down.connect(func(carrier: Node3D, outcome: int) -> void:
+		if outcome == Tackle.Outcome.BIG_HIT:
+			_mark_drive_play(DriveLog.FLAG_BIG_HIT)
 		_down_spot = carrier.global_position
 		_has_down_spot = true)
 	add_child(tackle)
@@ -620,6 +665,7 @@ func _build() -> void:
 	# Blockers hold defenders up (issue #231).
 	blocking = Blocking.new()
 	blocking.name = "Blocking"
+	blocking.seed_rng(seed_value * 13 + 5)
 	blocking.events = events
 	add_child(blocking)
 	blocking.set_physics_process(auto_run)
@@ -725,6 +771,9 @@ func _build() -> void:
 
 	yeet_meter.bind_rosters(rosters)
 	blocking.bind(ball, rosters, offense_drivers)
+	# Records every live play for Instant Replay (#261); it only reads transforms.
+	replay_recorder = ReplayRecorder.new()
+	replay_recorder.bind(ball, rosters)
 	if _match_sfx != null:
 		# The players exist only now: their moves get sounds too (#247).
 		for roster: Array in rosters:
@@ -847,6 +896,11 @@ func _build() -> void:
 		pause_layer.add_child(photo_mode)
 		photo_mode.exited.connect(_on_photo_mode_exited)
 		pause_menu.photo_mode_requested.connect(_on_pause_photo_mode)
+		instant_replay = InstantReplay.new()
+		instant_replay.name = "InstantReplay"
+		pause_layer.add_child(instant_replay)
+		instant_replay.exited.connect(_on_replay_exited)
+		pause_menu.replay_requested.connect(_on_pause_replay)
 
 	if human_team >= 0:
 		human_control = HumanControl.new(human_team, setup.human_switch_margin_m)
@@ -861,6 +915,12 @@ func _build() -> void:
 
 	_connected_bus = bus
 	bus.match_phase_changed.connect(_on_phase_changed)
+	bus.match_play_resolved.connect(_on_drive_play_resolved)
+	bus.match_scored.connect(_on_drive_score)
+	ball.intercepted.connect(func(_c: BallCatcher) -> void: _mark_drive_play(DriveLog.FLAG_INTERCEPTION))
+	ball.fumbled.connect(_mark_drive_play.bind(DriveLog.FLAG_FUMBLE))
+	ball.wall_caught.connect(func(_c: BallCatcher) -> void: _mark_drive_play(DriveLog.FLAG_WALL_CATCH))
+	sack_detector.sacked.connect(func(_a: Node3D, _b: Node3D, _loss: float) -> void: _mark_drive_play(DriveLog.FLAG_SACK))
 	ball.incomplete.connect(func() -> void: _incomplete = true)
 
 
@@ -874,7 +934,14 @@ func _paint(body: PlayerController, colors: UniformColors) -> void:
 # --- Match flow ---
 
 func _on_phase_changed(phase: int, _previous: int, is_try: bool) -> void:
+	if phase == Phase.WHISTLE:
+		_drive_live_seconds = _phase_time
 	_phase = phase
+	if phase != Phase.PRE_SNAP:
+		# The play clock can snap mid-shift: put everyone on the spot first.
+		_finish_pre_snap_shifts()
+	if replay_recorder != null:
+		replay_recorder.on_phase(phase)
 	_gameplay_input.clear()
 	if human_team >= 0:
 		_gameplay_input.sample(human_slot, GAMEPLAY_BUTTONS)
@@ -899,9 +966,18 @@ func _on_phase_changed(phase: int, _previous: int, is_try: bool) -> void:
 			_incomplete = false
 			_whistled_in_flight = false
 			_has_down_spot = false
+			if not is_try:
+				_begin_drive_play()
 		Phase.WHISTLE:
 			_spot_pending = true
+		Phase.QUARTER_END:
+			# A tie at the end of regulation enters overtime via QUARTER_END.
+			if rules.is_untimed():
+				drive_log.finish_drive(DriveLog.Result.GAME_END, clock.get_game_clock_sec())
+		Phase.HALF_END:
+			drive_log.finish_drive(DriveLog.Result.END_OF_HALF, clock.get_game_clock_sec())
 		Phase.GAME_END:
+			drive_log.finish_drive(DriveLog.Result.GAME_END, clock.get_game_clock_sec())
 			for d in offense_drivers:
 				d.deactivate()
 			for d in defense_drivers:
@@ -911,11 +987,14 @@ func _on_phase_changed(phase: int, _previous: int, is_try: bool) -> void:
 			if finished_handler.is_valid():
 				finished_handler.call(rules.get_score(0), rules.get_score(1), stats_feed.stats)
 			if end_screen != null:
-				end_screen.show_result(rules.get_score(0), rules.get_score(1), "", "", stats_feed.stats)
+				end_screen.show_result(rules.get_score(0), rules.get_score(1), "", "",
+						stats_feed.stats, drive_log.drives_snapshot())
 			finished.emit(rules.get_score(0), rules.get_score(1))
 
 
 func _tick(delta: float) -> void:
+	if replay_recorder != null:
+		replay_recorder.capture(delta)
 	stats_feed.poll()
 	sack_detector.poll()
 	_phase_time += delta
@@ -925,6 +1004,7 @@ func _tick(delta: float) -> void:
 		audible_strip.tick(delta if not auto_run else 0.0)
 	if _phase == Phase.PRE_SNAP:
 		_human_pre_snap_input(pre_snap_edges[0], pre_snap_edges[1])
+		_step_pre_snap_shifts(delta)
 	_clamp_to_los()
 	_update_human_control()
 	_sync_route_preview()
@@ -934,9 +1014,9 @@ func _tick(delta: float) -> void:
 				_calls_pending = false
 				_call_plays()
 		Phase.PRE_SNAP:
-			if is_audible_open():
+			if is_audible_open() or is_pre_snap_shifting():
 				_gameplay_input.clear()
-			if _phase_time < setup.pre_snap_s:
+			if _phase_time < setup.pre_snap_s or is_pre_snap_shifting():
 				pass
 			elif human_team >= 0 and human_team == offense_team:
 				# A human offense snaps with the snap button; if the play clock
@@ -1125,7 +1205,7 @@ func flip_human_play() -> bool:
 	if not can_change_play() or is_audible_open():
 		return false
 	human_flipped = not human_flipped
-	_swap_human_play(human_play().flipped())
+	_swap_human_play(human_play().flipped(), true)
 	_callout(&"HUD_FLIP_CALLOUT_FMT", human_play())
 	return true
 
@@ -1204,20 +1284,70 @@ func _read_pre_snap_edges() -> Array[bool]:
 	return out
 
 
+func is_pre_snap_shifting() -> bool:
+	return not _pre_snap_shifts.is_empty()
+
+
 ## Puts play in place of the human's call, lines his team up on it and
 ## re-prepares both drivers (the defense reads the offense's play too).
-func _swap_human_play(play: Play) -> void:
+func _swap_human_play(play: Play, animate_shift := false) -> void:
 	var dir := attack_dir_of(offense_team)
 	if human_team == offense_team:
 		offense_play = play
 		_sync_forward_pass_rule()
-		_off_bodies = _line_up(offense_team, offense_play, dir)
+		_off_bodies = _line_up(offense_team, offense_play, dir, animate_shift)
 	else:
 		defense_play = play
-		_def_bodies = _line_up(1 - offense_team, defense_play, -dir)
+		_def_bodies = _line_up(1 - offense_team, defense_play, -dir, animate_shift)
 	_setup_drivers()
 	offense_drivers[offense_team].prepare()
 	defense_drivers[1 - offense_team].prepare()
+
+
+## Snaps every body still shifting onto its target and facing.
+func _finish_pre_snap_shifts() -> void:
+	for body: PlayerController in _pre_snap_shifts.keys():
+		if is_instance_valid(body):
+			_settle_shift_body(body, _pre_snap_shifts[body], _pre_snap_dirs.get(body, 1))
+	_pre_snap_shifts.clear()
+	_pre_snap_dirs.clear()
+
+
+func _settle_shift_body(body: PlayerController, target: Vector3, dir: int) -> void:
+	body.global_position = target
+	body.velocity = Vector3.ZERO
+	if body.movement != null:
+		body.movement.velocity = Vector3.ZERO
+	body.rotation.y = 0.0 if dir == 1 else PI
+
+
+func _step_pre_snap_shifts(delta: float) -> void:
+	if _pre_snap_shifts.is_empty() or delta <= 0.0:
+		return
+	var done: Array[PlayerController] = []
+	for body: PlayerController in _pre_snap_shifts:
+		if not is_instance_valid(body):
+			done.append(body)
+			continue
+		var target: Vector3 = _pre_snap_shifts[body]
+		var diff := Vector3(target.x - body.global_position.x, 0.0, target.z - body.global_position.z)
+		var dist := diff.length()
+		var speed: float = body.movement.tuning.top_speed_mps \
+				if body.movement != null and body.movement.tuning != null else 6.5
+		var step_dist: float = speed * delta
+		if dist <= 0.15 or dist <= step_dist:
+			_settle_shift_body(body, target, _pre_snap_dirs.get(body, 1))
+			done.append(body)
+		else:
+			var vel: Vector3 = (diff / dist) * speed
+			body.global_position += vel * delta
+			body.velocity = vel
+			if body.movement != null:
+				body.movement.velocity = vel
+			body.rotation.y = atan2(vel.x, vel.z)
+	for body in done:
+		_pre_snap_shifts.erase(body)
+		_pre_snap_dirs.erase(body)
 
 
 ## Before the snap (PLAY_CALL and PRE_SNAP), keeps every defender at least
@@ -1372,8 +1502,11 @@ func _human_tackles(chosen: PlayerController) -> void:
 
 
 ## Puts a team's bodies on the play's formation spots and returns them by role.
-func _line_up(team: int, play: Play, dir: int) -> Dictionary[StringName, PlayerController]:
+func _line_up(team: int, play: Play, dir: int, animate_shift := false) -> Dictionary[StringName, PlayerController]:
 	var out: Dictionary[StringName, PlayerController] = {}
+	if not animate_shift:
+		_pre_snap_shifts.clear()
+		_pre_snap_dirs.clear()
 	var roster: Array = rosters[team]
 	var data := team_rosters[team] if team < team_rosters.size() else null
 	if data != null and (not data.offense_depth.is_empty() or not data.defense_depth.is_empty()):
@@ -1391,12 +1524,19 @@ func _line_up(team: int, play: Play, dir: int) -> Dictionary[StringName, PlayerC
 			break
 		var body: PlayerController = roster[i]
 		i += 1
-		body.global_position = LiveBallPort.yd_to_world(
+		var target := LiveBallPort.yd_to_world(
 				Formation.to_field(slot.offset_yd, los_field_yd, dir, 0.0), setup.arena)
-		body.velocity = Vector3.ZERO
-		body.movement.velocity = Vector3.ZERO
-		body.move_command = Vector3.ZERO
-		body.rotation.y = 0.0 if dir == 1 else PI
+		if animate_shift and Vector2(target.x - body.global_position.x, target.z - body.global_position.z).length() > 0.15:
+			_pre_snap_shifts[body] = target
+			_pre_snap_dirs[body] = dir
+		else:
+			_pre_snap_shifts.erase(body)
+			_pre_snap_dirs.erase(body)
+			body.global_position = target
+			body.velocity = Vector3.ZERO
+			body.movement.velocity = Vector3.ZERO
+			body.move_command = Vector3.ZERO
+			body.rotation.y = 0.0 if dir == 1 else PI
 		out[slot.role] = body
 	return out
 
@@ -1467,6 +1607,7 @@ func _spot() -> void:
 			coaches[offense_team].record_own_result(offense_play, yards_gained, defense_has_ball)
 		if coaches[def_team] != null:
 			coaches[def_team].record_own_result(defense_play, -yards_gained, defense_has_ball)
+	_record_drive_play(spot, defense_has_ball)
 	_decided_outcome = -1
 	_bus().match_ball_spotted.emit(spot, defense_has_ball)
 	# The rules decided the play inside that emit: a turnover with the offense still
@@ -1531,6 +1672,63 @@ func _roster_team_of(node: Node3D) -> int:
 		if (rosters[team] as Array).has(node):
 			return team
 	return -1
+
+
+func _begin_drive_play() -> void:
+	_drive_play_pending = true
+	_drive_start_yd = rules.get_spot_yd()
+	_drive_down = rules.get_down()
+	_drive_to_go = rules.get_yards_to_go()
+	_drive_play_name = offense_play.display_name if offense_play != null else ""
+	_drive_snap_clock = clock.get_game_clock_sec()
+	_drive_flags.clear()
+	_drive_takeaway = false
+	_drive_score_kind = -1
+	if drive_log.active_drive().is_empty():
+		drive_log.start_drive(offense_team, _drive_start_yd, clock.get_quarter(), _drive_snap_clock)
+	if _drive_down == setup.rules.downs_per_series:
+		_mark_drive_play(DriveLog.FLAG_FOURTH_DOWN)
+
+
+func _mark_drive_play(flag: StringName) -> void:
+	if _drive_play_pending and not _drive_flags.has(flag):
+		_drive_flags.append(flag)
+
+
+func _record_drive_play(spot: float, defense_has_ball: bool) -> void:
+	if not _drive_play_pending:
+		return
+	_drive_takeaway = defense_has_ball
+	var goal := setup.arena.field_length_yd
+	if (defense_has_ball and spot <= 0.0) or (not defense_has_ball and spot >= goal):
+		_mark_drive_play(DriveLog.FLAG_TOUCHDOWN)
+	elif not defense_has_ball and spot >= rules.get_line_to_gain_yd():
+		_mark_drive_play(DriveLog.FLAG_FIRST_DOWN)
+	# Use live game-clock time in regulation. Untimed modes still accumulate live seconds.
+	var elapsed := _drive_live_seconds if clock.untimed else _drive_snap_clock - clock.get_game_clock_sec()
+	# The opponent's return yardage does not count as progress on this drive.
+	var yards := 0.0 if defense_has_ball else clampf(spot, 0.0, goal) - _drive_start_yd
+	drive_log.record_play(_drive_down, _drive_to_go, _drive_play_name, yards, elapsed, _drive_flags)
+	_drive_play_pending = false
+
+
+func _on_drive_score(_team: int, kind: int, _points: int, _home: int, _away: int) -> void:
+	_drive_score_kind = kind
+
+
+func _on_drive_play_resolved(outcome: int, was_try: bool) -> void:
+	if was_try or outcome == MatchStateMachine.Outcome.NORMAL:
+		return
+	var result := DriveLog.Result.TURNOVER_ON_DOWNS
+	if _drive_takeaway:
+		# A defensive TD still ends the offense's drive by giveaway.
+		result = DriveLog.Result.INTERCEPTION if _drive_flags.has(DriveLog.FLAG_INTERCEPTION) \
+				else DriveLog.Result.FUMBLE
+	elif _drive_score_kind == MatchScore.Kind.SAFETY:
+		result = DriveLog.Result.SAFETY
+	elif outcome == MatchStateMachine.Outcome.TOUCHDOWN:
+		result = DriveLog.Result.TOUCHDOWN
+	drive_log.finish_drive(result, clock.get_game_clock_sec())
 
 
 func _bus() -> EventsBus:

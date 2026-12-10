@@ -943,3 +943,57 @@ func test_without_a_flight_time_the_receiver_still_parks_on_the_spot() -> void:
 		rec.step_receiver(STEP, ctx, t)
 	assert_float(rec.position_yd.distance_to(ctx.ball_landing_yd)).is_less(0.6)
 	assert_vector(rec.velocity_yd).is_equal(Vector2.ZERO)
+
+
+## Frames from the snap until the QB hands the ball off on a run play, or -1.
+func _frames_to_handoff(play_file: String, speed_scale: float) -> int:
+	var arena: ArenaData = load(ARENA_7V7)
+	var t := _tuning()
+	t.handoff_carrier_speed_scale = speed_scale
+	var play: Play = load(OFFENSE_PLAYS_DIR.path_join(play_file))
+	var coord := OffenseCoordinator.new()
+	assert_bool(coord.setup(play, arena, t, 20.0, 1, 0.0, 7)).is_true()
+	coord.snap()
+	for i in 240:
+		coord.step(STEP, [])
+		if coord.status == OffenseCoordinator.PlayStatus.HANDOFF_RUNNING:
+			return i + 1
+	return -1
+
+
+## Issue #382: the back reacts quicker at the snap: he covers more ground in his
+## first steps, and never hands off later than at the plain pace.
+func test_a_faster_back_reaches_the_handoff_sooner() -> void:
+	var arena: ArenaData = load(ARENA_7V7)
+	var moved := {}
+	for scale: float in [1.0, 1.25]:
+		var t := _tuning()
+		t.handoff_carrier_speed_scale = scale
+		var coord := OffenseCoordinator.new()
+		var play: Play = load(OFFENSE_PLAYS_DIR.path_join("inside_zone.tres"))
+		assert_bool(coord.setup(play, arena, t, 20.0, 1, 0.0, 7)).is_true()
+		coord.snap()
+		coord.step(STEP, [])
+		coord.step(STEP, [])
+		moved[scale] = float(coord.distance_moved_yd[&"HB"])
+	assert_float(moved[1.25]).is_equal_approx(moved[1.0] * 1.25, 0.001)
+	assert_int(_frames_to_handoff("inside_zone.tres", 1.25)) \
+			.is_less_equal(_frames_to_handoff("inside_zone.tres", 1.0))
+
+
+func test_shipped_tuning_speeds_the_back_up_and_validates() -> void:
+	var t := _tuning()
+	assert_float(t.handoff_carrier_speed_scale).is_greater(1.0)
+	assert_array(Array(t.validate())).is_empty()
+	t.handoff_carrier_speed_scale = 0.5
+	assert_int(t.validate().size()).is_greater_equal(1)
+
+
+## The shipped run plays (Inside Zone, Counter, Power Wall) hand off within two
+## seconds of the snap, in the 7v7 capsule.
+func test_every_shipped_handoff_run_play_hands_off_within_two_seconds() -> void:
+	for file_name: String in ["inside_zone.tres", "counter.tres", "power_wall.tres"]:
+		var frames := _frames_to_handoff(file_name, _tuning().handoff_carrier_speed_scale)
+		assert_int(frames).override_failure_message("%s never handed off" % file_name).is_greater(0)
+		assert_float(frames * STEP).override_failure_message(
+				"%s handoff took %.2f s" % [file_name, frames * STEP]).is_less_equal(2.0)

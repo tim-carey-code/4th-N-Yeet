@@ -23,7 +23,7 @@ The human controls one player at a time: the ball carrier on offense, a chosen d
 | Truck | Lower the shoulder (turbo + stiff arm) to run through a smaller defender | Strength, Weight |
 | Dive | Dive forward for extra yards or the goal line | Speed |
 | Lateral | Pitch to the nearest trailing teammate | Carrying |
-| Style move (hold LT + move) | Flashier version of any move: fills the Yeet Meter faster, more risk of a fumble | Style |
+| Style move (hold LT + move) | Flashier version of any move: fills the Yeet Meter faster, more risk of a fumble. Juke: head fake. Hurdle: backwards 180. Stiff arm: grabs the beaten tackler and tosses them aside | Style |
 
 **Wall moves**
 
