@@ -1210,6 +1210,7 @@ func test_pre_snap_flip_moves_players_and_blocks_snap_until_set() -> void:
 	_press_snap()
 	assert_int(_match.get_phase()).is_equal(Phase.LIVE)
 
+
 func _recap_snap() -> void:
 	assert_bool(_run(300, _phase_is(Phase.LIVE))).is_true()
 	for driver in _match.offense_drivers + _match.defense_drivers:
