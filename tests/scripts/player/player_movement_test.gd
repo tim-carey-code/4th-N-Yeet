@@ -159,6 +159,24 @@ func test_ignores_vertical_direction() -> void:
 	assert_float(_move.velocity.y).is_equal(0.0)
 
 
+func test_first_step_launch_burst_off_the_line_and_out_of_reversal() -> void:
+	assert_array(Array(_tuning.validate())).is_empty()
+	assert_float(_tuning.launch_speed_share).is_greater(0.0)
+	# Frame 1 from standstill starts at launch_speed_share of target speed (scaling with stick tilt).
+	var v_full := _move.step(DOWNFIELD, false, DT)
+	assert_float(v_full.length()).is_equal_approx(_tuning.top_speed_mps * _tuning.launch_speed_share, 0.01)
+	var half_move := PlayerMovement.new(_tuning)
+	var v_half := half_move.step(DOWNFIELD * 0.5, false, DT)
+	assert_float(v_half.length()).is_equal_approx(_tuning.top_speed_mps * 0.5 * _tuning.launch_speed_share, 0.01)
+	# Reversing from just above zero crosses stop_time and launches cleanly in the new direction.
+	_move.sync_velocity(DOWNFIELD * 0.2)
+	var rev := _move.step(-DOWNFIELD, false, DT)
+	assert_float(rev.z).is_less(-_tuning.top_speed_mps * _tuning.launch_speed_share + 0.01)
+	# Validation catches out-of-range launch_speed_share.
+	_tuning.launch_speed_share = 0.8
+	assert_int(_tuning.validate().size()).is_greater_equal(1)
+
+
 func test_sync_velocity_keeps_wall_stop() -> void:
 	_run(DOWNFIELD, false, 2.0)
 	_move.sync_velocity(Vector3(0, -3, 0))
