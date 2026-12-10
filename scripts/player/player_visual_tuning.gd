@@ -78,6 +78,18 @@ extends Resource
 @export var hit_react_pitch_deg: float = 0.0
 @export var big_hit_react_pitch_deg: float = 0.0
 
+@export_group("Dive and wall polish (issues #389, #392)")
+## Turf slide after a dive (#389): seconds the body stays laid out and skids before
+## it gets up. 0 gets up at once.
+@export var dive_slide_s: float = 0.0
+## Quick high-knee wall steps (#392): degrees the body rolls to alternate sides on
+## each step, standing in for the knees driving up the wall.
+@export var wall_knee_roll_deg: float = 0.0
+## One-foot wall kick-off (#392): degrees the body tips away from the wall as the
+## kicking foot pushes off, and meters it shifts away. Both settle over spring_s.
+@export var spring_kick_deg: float = 0.0
+@export var spring_kick_m: float = 0.0
+
 
 func validate() -> PackedStringArray:
 	var errors := PackedStringArray()
@@ -122,4 +134,8 @@ func validate() -> PackedStringArray:
 	for dist: float in [dive_drop_m, dive_reach_m, tackle_lunge_m, big_hit_lunge_m, strip_reach_m]:
 		if dist < 0.0:
 			errors.append("action pose distances cannot be negative")
+	if dive_slide_s < 0.0 or spring_kick_m < 0.0:
+		errors.append("dive_slide_s and spring_kick_m cannot be negative")
+	if wall_knee_roll_deg < 0.0 or wall_knee_roll_deg >= 45.0 or spring_kick_deg < 0.0 or spring_kick_deg >= 90.0:
+		errors.append("wall knee roll must be 0 to under 45 and spring kick 0 to under 90 degrees")
 	return errors

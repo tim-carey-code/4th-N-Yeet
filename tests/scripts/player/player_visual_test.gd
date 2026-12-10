@@ -477,3 +477,85 @@ func test_action_pose_tuning_is_validated() -> void:
 		var bad := _tuning.duplicate(true) as PlayerVisualTuning
 		bad.set(key, 0.0)
 		assert_array(bad.validate()).is_not_empty()
+
+
+# --- Head-first dive slide and wall-move polish (#389, #392) ---
+
+func test_the_dive_holds_the_layout_and_skids_before_getting_up() -> void:
+	assert_float(PlayerVisual.slide_blend(0.0, _tuning)).is_equal_approx(1.0, 0.0001)
+	var mid := PlayerVisual.slide_blend(_tuning.dive_slide_s * 0.5, _tuning)
+	assert_float(mid).is_between(0.2, 0.8)
+	assert_float(PlayerVisual.slide_blend(_tuning.dive_slide_s, _tuning)).is_equal(0.0)
+	assert_float(PlayerVisual.slide_blend(INF, _tuning)).is_equal(0.0)
+	var flat := _tuning.duplicate(true) as PlayerVisualTuning
+	flat.dive_slide_s = 0.0
+	assert_float(PlayerVisual.slide_blend(0.0, flat)).is_equal(0.0)
+
+
+func test_a_dive_lands_into_a_slide_then_stands_up() -> void:
+	var body := _player()
+	var visual := _visual(body)
+	body.carrier_moves.start_dive(Vector3(0.0, 0.0, 8.0))
+	for i in 12:
+		visual._physics_process(FRAME)
+	assert_int(visual.current_action()).is_equal(PlayerVisual.Action.DIVE)
+	# The dive ends: the body is still laid out a moment later (the easing alone
+	# would be nearly upright by now), then is back on its feet.
+	body.carrier_moves.reset()
+	for i in roundi(_tuning.dive_slide_s * 0.6 / FRAME):
+		visual._physics_process(FRAME)
+	assert_int(visual.current_action()).is_equal(PlayerVisual.Action.DIVE)
+	assert_float((visual._action_pose.basis * Vector3.UP).z).is_greater(0.3)
+	for i in roundi(_tuning.dive_slide_s / FRAME) + 30:
+		visual._physics_process(FRAME)
+	assert_int(visual.current_action()).is_equal(PlayerVisual.Action.NONE)
+	assert_bool(visual._action_pose.is_equal_approx(Transform3D.IDENTITY)).is_true()
+
+
+func test_the_wall_bank_is_25_to_30_degrees_and_the_knees_alternate() -> void:
+	assert_float(_tuning.wall_lean_deg).is_between(25.0, 30.0)
+	var a := PlayerVisual.wall_run_pose(Vector3.RIGHT, 0.5 / _tuning.wall_step_hz, _tuning)
+	var b := PlayerVisual.wall_run_pose(Vector3.RIGHT, 1.5 / _tuning.wall_step_hz, _tuning)
+	# Consecutive steps roll to opposite sides about the body's forward axis.
+	assert_float(a.basis.x.y - b.basis.x.y).is_greater(sin(deg_to_rad(_tuning.wall_knee_roll_deg)))
+	# Each step is quick: a faster cadence than a walk and a visible bob.
+	assert_float(_tuning.wall_step_hz).is_greater_equal(10.0)
+	assert_float(_tuning.wall_step_bob_m).is_greater_equal(0.12)
+
+
+func test_the_wall_kick_off_pushes_the_body_away_from_the_wall_and_settles() -> void:
+	# The wall is on the -X side, so its normal (away from the wall) is +X.
+	var start := PlayerVisual.spring_pose(0.0, _tuning, Vector3.RIGHT)
+	assert_float(start.origin.x).is_equal_approx(_tuning.spring_kick_m, 0.0001)
+	assert_float((start.basis * Vector3.UP).x).is_greater(0.2)
+	var plain := PlayerVisual.spring_pose(0.0, _tuning)
+	assert_float(plain.origin.length()).is_equal(0.0)
+	var mid := PlayerVisual.spring_pose(_tuning.spring_s * 0.5, _tuning, Vector3.RIGHT)
+	assert_float(mid.origin.x).is_between(0.0, start.origin.x)
+	var done := PlayerVisual.spring_pose(_tuning.spring_s, _tuning, Vector3.RIGHT)
+	assert_bool(done.is_equal_approx(Transform3D.IDENTITY)).is_true()
+
+
+func test_a_wall_jump_starts_the_kick_off_away_from_that_wall() -> void:
+	var body := _player()
+	var visual := _visual(body)
+	body.wall_moves.wall_normal = Vector3.RIGHT
+	body.wall_jumped.emit()
+	visual._physics_process(FRAME)
+	assert_float(visual._wall_pose.origin.length()).is_greater(0.01)
+	# The kick-off shifts the body along the wall's normal, whatever way it faces.
+	var shift := body.global_basis * visual._wall_pose.origin
+	assert_float(shift.normalized().dot(Vector3.RIGHT)).is_greater(0.9)
+
+
+func test_dive_and_wall_polish_tuning_is_validated() -> void:
+	for key: String in ["dive_slide_s", "spring_kick_m"]:
+		var bad := _tuning.duplicate(true) as PlayerVisualTuning
+		bad.set(key, -0.1)
+		assert_array(bad.validate()).is_not_empty()
+	var roll := _tuning.duplicate(true) as PlayerVisualTuning
+	roll.wall_knee_roll_deg = 60.0
+	assert_array(roll.validate()).is_not_empty()
+	var kick := _tuning.duplicate(true) as PlayerVisualTuning
+	kick.spring_kick_deg = 95.0
+	assert_array(kick.validate()).is_not_empty()
