@@ -102,6 +102,7 @@ FR_RETIRED,Retired last offseason: {names}
 FR_PLAYER_DETAIL,{name} · Avg {avg} · Potential {potential} · Spent {spent} · Unspent team points {unspent}
 FR_RATING_LINE,{rating} {value}
 FR_RAISE,+1 ({cost})
+FR_RAISE_RATING,{rating} {value}  +1 ({cost})
 FR_RESPEC,RESPEC (costs {levels} level)
 FR_CUT,CUT
 FR_RECRUIT_OFFER,Recruit offer: {name} of the {team} (Avg {avg}). Swap one of your bench players for him?
