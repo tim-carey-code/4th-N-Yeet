@@ -97,7 +97,11 @@ func step_qb(delta: float, ctx: OffenseContext, tuning: OffenseAITuning) -> Deci
 	if handoff_role != &"" and ctx.offense_positions.has(handoff_role):
 		if is_toss_play:
 			toss_timer_s += delta
-			velocity_yd = Vector2.ZERO
+			if drop_waypoint_index < drop_waypoints_yd.size():
+				if steer_toward(drop_waypoints_yd[drop_waypoint_index], delta, tuning.waypoint_arrival_yd):
+					drop_waypoint_index += 1
+			else:
+				velocity_yd = Vector2.ZERO
 			if toss_timer_s >= tuning.toss_release_delay_s:
 				last_decision = Decision.TOSS
 				target_role = handoff_role
