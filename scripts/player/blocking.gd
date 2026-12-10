@@ -115,14 +115,14 @@ func seed_rng(seed_value: int) -> void:
 	rng.seed = seed_value
 
 
-## True when this team's active offense play has a designated ball carrier
-## (a handoff run play, #382).
+## True when this team's active offense play is a run play (#382): a handoff
+## play or a QB run such as QB Draw.
 func is_run_play(team: int) -> bool:
 	if team < 0 or team >= offense_drivers.size():
 		return false
 	var driver := offense_drivers[team] as AIOffenseDriver
-	return driver != null and driver.active and driver.coordinator != null \
-			and driver.coordinator.carry_role != &""
+	return driver != null and driver.active and driver.play != null \
+			and driver.play.category == Play.Category.RUN
 
 
 func is_live() -> bool:

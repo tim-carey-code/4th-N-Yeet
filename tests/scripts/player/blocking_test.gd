@@ -348,3 +348,23 @@ func test_a_second_blocker_picks_up_a_shed_defender_after_the_short_run_cooldown
 	_hold_frames(blockers, defenders, int((t.run_shed_cooldown_s + 0.1) / STEP))
 	assert_bool(_blocking.is_held(defender)).is_true()
 	assert_object(_blocking.blocker_of(defender)).is_same(other)
+
+
+func _run_play_driver(play_file: String) -> AIOffenseDriver:
+	var driver := AIOffenseDriver.new()
+	driver.active = true
+	driver.play = load("res://data/plays/offense/".path_join(play_file))
+	_nodes.append(driver)
+	add_child(driver)
+	return driver
+
+
+## Review of #401: a QB run (QB Draw has no CARRY assignment) is a run play too,
+## and a pass play is not.
+func test_is_run_play_follows_the_play_category_not_the_carry_role() -> void:
+	for file_name: String in ["inside_zone.tres", "qb_draw.tres", "toss_sweep.tres"]:
+		_blocking.offense_drivers = [_run_play_driver(file_name)]
+		assert_bool(_blocking.is_run_play(0)).override_failure_message(file_name).is_true()
+	_blocking.offense_drivers = [_run_play_driver("curl_flat.tres")]
+	assert_bool(_blocking.is_run_play(0)).is_false()
+	assert_bool(_blocking.is_run_play(1)).is_false()

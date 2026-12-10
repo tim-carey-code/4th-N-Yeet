@@ -128,6 +128,7 @@ func _physics_process(delta: float) -> void:
 ## Builds the play and readies the Ball. Returns false on bad data or a missing
 ## player. Called on PRE_SNAP; tests may call it directly.
 func prepare() -> bool:
+	_clear_handoff_turbo()
 	if port != null:
 		port.disconnect_ball()
 		port = null
@@ -197,6 +198,7 @@ func step(delta: float) -> void:
 	if _live and TurnoverScramble.is_active(ball) and is_inside_tree():
 		# The coordinator above still tracked what the ball did (its status);
 		# the bodies now follow the scramble instead of the play's script.
+		_clear_handoff_turbo()
 		_run_scramble(delta)
 		return
 	if coordinator == null or coordinator.status in OffenseCoordinator.TERMINAL:
@@ -289,7 +291,21 @@ func _on_phase_changed(phase: int, _previous: int, _is_try: bool) -> void:
 			_stop_bodies()
 
 
+## Gives the back's turbo back (the play ended or turned into a scramble before
+## the handoff finished).
+func _clear_handoff_turbo() -> void:
+	if not _handoff_turbo_on:
+		return
+	_handoff_turbo_on = false
+	if coordinator == null:
+		return
+	var body: PlayerController = players.get(coordinator.carry_role)
+	if body != null and is_instance_valid(body) and not body.human_controlled:
+		body.turbo_command = false
+
+
 func _stop_bodies() -> void:
+	_clear_handoff_turbo()
 	for role: StringName in players:
 		if is_instance_valid(players[role]):
 			players[role].move_command = Vector3.ZERO
