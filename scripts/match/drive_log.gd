@@ -88,7 +88,8 @@ func finish_drive(result: Result, end_clock_s: float = -1.0) -> Dictionary:
 	var completed := _active.duplicate(true)
 	drives.append(completed)
 	_active = {}
-	return completed
+	# Hand out a copy so the caller can't mutate stored history.
+	return completed.duplicate(true)
 
 
 ## Returns all completed drives for a specific team.
