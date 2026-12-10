@@ -112,6 +112,7 @@ func _enter_tree() -> void:
 
 
 func _exit_tree() -> void:
+	_scramble.prepare(null)
 	if _connected_bus != null:
 		_connected_bus.match_phase_changed.disconnect(_on_phase_changed)
 		_connected_bus = null
@@ -132,6 +133,7 @@ func prepare() -> bool:
 	coordinator = null
 	if play == null or ball == null or arena == null or tuning == null:
 		return false
+	_scramble.prepare(ball)
 	var catchers: Dictionary[StringName, BallCatcher] = {}
 	for slot: FormationSlot in play.formation.slots:
 		var body: PlayerController = players.get(slot.role)
@@ -187,12 +189,17 @@ func step(delta: float) -> void:
 	if coordinator == null or coordinator.status == OffenseCoordinator.PlayStatus.PRE_SNAP:
 		return
 	if coordinator.status not in OffenseCoordinator.TERMINAL:
-		coordinator.sync_positions(_positions())
-		coordinator.step(delta, _defender_positions())
+		if _live and _scramble.is_active(ball):
+			# Keep the play status current without calling a scripted handoff or
+			# throw against the loose ball or its new carrier.
+			coordinator._apply_outcomes()
+		else:
+			coordinator.sync_positions(_positions())
+			coordinator.step(delta, _defender_positions())
 	# A throw-away's whistle, after every brain has moved.
 	if port != null:
 		port.flush_whistle()
-	if _live and TurnoverScramble.is_active(ball) and is_inside_tree():
+	if _live and _scramble.is_active(ball) and is_inside_tree():
 		# The coordinator above still tracked what the ball did (its status);
 		# the bodies now follow the scramble instead of the play's script.
 		_run_scramble(delta)
