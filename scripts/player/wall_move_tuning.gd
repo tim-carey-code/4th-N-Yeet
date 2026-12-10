@@ -36,6 +36,8 @@ extends Resource
 ## Angle the wall jump kicks off the wall at, in degrees from the wall's face.
 ## Guess (GDD says "at an angle"), game-designer to tune.
 @export var wall_jump_angle_deg: float = 0.0
+## Share of the wall-run horizontal speed kept on a wall jump (0..1).
+@export var wall_jump_speed_scale: float = 0.0
 ## Share of the into-the-fence speed a chain-link fence sends back (0 = dead
 ## stop, 1 = full bounce). Guess (GDD has no value), game-designer to tune.
 @export var fence_bounce: float = 0.0
@@ -83,6 +85,8 @@ func validate() -> PackedStringArray:
 		errors.append("wall jump extra height cannot be negative")
 	if wall_jump_angle_deg <= 0.0 or wall_jump_angle_deg >= 90.0:
 		errors.append("wall jump angle must be between 0 and 90 degrees")
+	if wall_jump_speed_scale <= 0.0 or wall_jump_speed_scale > 1.0:
+		errors.append("wall jump speed scale must be over 0 and at most 1")
 	if fence_bounce < 0.0 or fence_bounce > 1.0:
 		errors.append("fence bounce must be between 0 and 1")
 	if fence_min_bounce_speed_mps < 0.0:
