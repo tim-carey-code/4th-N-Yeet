@@ -20,7 +20,7 @@ const SEGS := 64
 const TEX_SIZE := 1024
 
 var _args := {
-	"shield": "",
+	"shield": "res://art/prompts/props/fourth_and_yeet_shield.jpg",
 	"output": "res://assets/props/football.glb",
 	"tex-dir": "res://assets/props",
 	"preview": "",
@@ -253,6 +253,8 @@ func _append_tube(st: SurfaceTool, pts: PackedVector3Array, ups: PackedVector3Ar
 
 ## Loads the shield JPG/PNG and flood-fills its outer pure-black background to transparent.
 func _load_shield_with_alpha(path: String) -> Image:
+	if path.begins_with("res://"):
+		path = ProjectSettings.globalize_path(path)
 	if path == "" or not FileAccess.file_exists(path):
 		return null
 	var img := Image.new()
