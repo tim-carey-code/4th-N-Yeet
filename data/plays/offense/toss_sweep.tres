@@ -50,5 +50,6 @@ waypoints_yd = PackedVector2Array()
 script = ExtResource("3_pl4ys")
 display_name = "Toss Sweep"
 category = 0
+is_toss_play = true
 formation = ExtResource("2_pi4to")
 assignments = Array[ExtResource("1_to5ss")]([SubResource("Resource_to5s1"), SubResource("Resource_to5s2"), SubResource("Resource_to5s3"), SubResource("Resource_to5s4"), SubResource("Resource_to5s5"), SubResource("Resource_to5s6"), SubResource("Resource_to5s7")])

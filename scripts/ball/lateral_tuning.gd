@@ -50,6 +50,22 @@ const MAX_LEVEL_TOLERANCE_M := 0.5
 ## Seconds between an AI carrier's lateral decisions.
 @export var ai_decision_interval_s: float = 0.5
 
+@export_group("Designed Toss")
+## GUESS (game-designer to confirm, #384): every number in this group is a first pass.
+## Base clean-catch chance on a designed toss sweep pitch (0..1; ~1.0 by default).
+@export_range(0.0, 1.0) var toss_catch_base: float = 1.0
+## QB throw_accuracy at or below this threshold introduces pitch mishandle risk.
+@export var toss_low_accuracy_threshold: int = 50
+## Maximum extra mishandle chance when QB throw_accuracy <= threshold (0..1).
+@export_range(0.0, 1.0) var toss_low_accuracy_penalty: float = 0.10
+## Extra mishandle chance when the defense has an active Yeet Meter (0..1, 1-5%).
+@export_range(0.0, 1.0) var toss_defense_yeet_penalty: float = 0.03
+## GUESS: seconds to lead the swinging RB when aiming a designed toss pitch.
+@export var toss_lead_time_s: float = 0.22
+## GUESS: a designed toss catch counts within catch_radius_m times this (1 to 3),
+## since the runner is moving at speed when the ball arrives.
+@export var toss_reach_multiplier: float = 1.6
+
 
 ## Problems with the values, one line each. Empty means valid.
 func validate() -> PackedStringArray:
@@ -74,4 +90,17 @@ func validate() -> PackedStringArray:
 			errors.append("%s must be between 0 and 1" % key)
 	if catch_base + catch_rating_weight > 1.0:
 		errors.append("catch_base + catch_rating_weight must be 1 or less")
+	if toss_catch_base < 0.0 or toss_catch_base > 1.0:
+		errors.append("toss_catch_base must be between 0 and 1")
+	# Issue #384: low-accuracy risk is capped at 10%, defense Yeet risk is 1 to 5%.
+	if toss_low_accuracy_penalty < 0.0 or toss_low_accuracy_penalty > 0.10:
+		errors.append("toss_low_accuracy_penalty must be between 0 and 0.10")
+	if toss_defense_yeet_penalty < 0.01 or toss_defense_yeet_penalty > 0.05:
+		errors.append("toss_defense_yeet_penalty must be between 0.01 and 0.05")
+	if not is_finite(toss_reach_multiplier) or toss_reach_multiplier < 1.0 or toss_reach_multiplier > 3.0:
+		errors.append("toss_reach_multiplier must be between 1 and 3")
+	if toss_low_accuracy_threshold < 0 or toss_low_accuracy_threshold > 99:
+		errors.append("toss_low_accuracy_threshold must be between 0 and 99")
+	if not is_finite(toss_lead_time_s) or toss_lead_time_s < 0.0:
+		errors.append("toss_lead_time_s must be finite and nonnegative")
 	return errors

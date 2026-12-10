@@ -368,3 +368,15 @@ func test_a_styled_move_that_beats_a_tackler_pays_the_style_multiplier() -> void
 	_tackle.move_beat_tackle.emit(carrier, _rosters[1][0], CarrierMoves.State.SPIN)
 	assert_float(_node.meter.get_value(0)).is_equal_approx(
 			_node.tuning.fill_move_beat_tackle * _node.tuning.style_fill_multiplier, 0.0001)
+
+
+func test_the_ball_learns_which_teams_have_an_active_meter() -> void:
+	var ball := (load("res://scenes/match/ball.tscn") as PackedScene).instantiate() as Ball
+	ball.events = _bus
+	add_child(ball)
+	_freeable.append(ball)
+	_node.bind_ball(ball)
+	assert_array(ball.yeet_active_teams).is_equal([false, false])
+	_fill(1)
+	_node.meter.activate(1)
+	assert_array(ball.yeet_active_teams).is_equal([false, true])

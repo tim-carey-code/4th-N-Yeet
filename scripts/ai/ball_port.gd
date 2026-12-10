@@ -42,6 +42,12 @@ func hand_to(role: StringName) -> void:
 	carrier_role = role
 
 
+## Pitches a designed toss lateral to a swinging teammate (Toss Sweep, #384).
+func toss_to(role: StringName, _ctx: OffenseContext) -> bool:
+	hand_to(role)
+	return true
+
+
 ## Throws the forward pass. Returns false, and changes nothing, if the throw
 ## isn't allowed or can't reach.
 func throw_to(_role: StringName, _is_lob: bool, _ctx: OffenseContext) -> bool:
