@@ -45,6 +45,14 @@ extends Resource
 @export var big_hit_min_rating: float = 0.0
 ## Seconds a defender needs to recover after a missed tackle.
 @export var missed_tackle_recover_s: float = 0.0
+## Point-blank capsule overlap (yards): bypasses an earlier whiff cooldown for
+## a wrap contest so a carrier cannot ghost straight through a defender.
+@export var contact_overlap_yd: float = 0.65
+## Per-contact throttle (seconds) after a broken point-blank tackle.
+@export var contact_grace_s: float = 0.25
+## Direct body overlap (yards) where a human-controlled defender triggers an
+## automatic point-blank wrap so the carrier cannot ghost straight through.
+@export var human_overlap_yd: float = 0.77
 
 @export_group("Pump fake (#113)")
 ## Chance each defender near the faked receiver bites (0 to 1). GUESS, GDD silent.
@@ -75,7 +83,8 @@ func validate() -> PackedStringArray:
 		if float(get(key)) <= 0.0:
 			errors.append("%s must be positive" % key)
 	for key: String in ["reaction_delay_s", "man_trail_yd", "zone_depth_weight", "zone_closeness_weight",
-			"dive_closing_speed_max_yd_s", "missed_tackle_recover_s"]:
+			"dive_closing_speed_max_yd_s", "missed_tackle_recover_s",
+			"contact_overlap_yd", "contact_grace_s", "human_overlap_yd"]:
 		if float(get(key)) < 0.0:
 			errors.append("%s must be 0 or more" % key)
 	if pump_fake_bite_chance < 0.0 or pump_fake_bite_chance > 1.0:

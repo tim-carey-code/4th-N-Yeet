@@ -257,22 +257,66 @@ func test_a_human_defender_is_never_steered_and_never_auto_tackles() -> void:
 	assert_int(_msm.get_phase()).is_equal(MatchStateMachine.Phase.LIVE)
 
 
+func _put_on_floor(p: PlayerController) -> void:
+	var floor_body := StaticBody3D.new()
+	var floor_shape := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = Vector3(200, 1, 200)
+	floor_shape.shape = box
+	floor_body.add_child(floor_shape)
+	floor_body.collision_layer = 1
+	floor_body.position = Vector3(0, -0.5, 0)
+	add_child(floor_body)
+	_nodes.append(floor_body)
+	var body_shape := CollisionShape3D.new()
+	var cap := CapsuleShape3D.new()
+	cap.radius = 0.35
+	cap.height = 1.85
+	body_shape.shape = cap
+	body_shape.position = Vector3(0, 0.925, 0)
+	p.add_child(body_shape)
+	p.collision_mask = 1
+	await get_tree().physics_frame
+	p.velocity.y = -1.0
+	p.physics_step(STEP)
+
+
 func test_human_defender_in_direct_body_overlap_triggers_point_blank_wrap() -> void:
 	_line_up(INSIDE_ZONE, COVER_3, true)
 	var rb: PlayerController = _offense[&"HB"]
 	for role: StringName in _defense:
 		_defense[role].human_controlled = true
+	var target := _defense.values()[0] as PlayerController
+	await _put_on_floor(target)
+	assert_bool(target.is_on_floor()).is_true()
 	_ball.team = OFFENSE
 	_ball.give_to(rb)
 	_snap()
 	# Carrier runs chest-to-chest (<= 0.70 m) into a human-controlled defender:
 	# triggers an automatic point-blank wrap without steering the defender.
-	var target := _defense.values()[0] as PlayerController
 	rb.global_position = target.global_position + Vector3(0.5, 0, 0)
 	_run(5)
 	assert_bool(_all_still(_defense)).is_true()
 	assert_array(_resolved).is_not_empty()
 	assert_object(_resolved[0][1]).is_same(target)
+
+
+func test_human_defender_airborne_in_overlap_does_not_auto_tackle() -> void:
+	_line_up(INSIDE_ZONE, COVER_3, true)
+	var rb: PlayerController = _offense[&"HB"]
+	for role: StringName in _defense:
+		_defense[role].human_controlled = true
+	var target := _defense.values()[0] as PlayerController
+	await _put_on_floor(target)
+	target.apply_knockback(Vector3(0, 3.0, 0))
+	_ball.team = OFFENSE
+	_ball.give_to(rb)
+	_snap()
+	rb.global_position = target.global_position + Vector3(0.5, 0, 0)
+	_run(5)
+	assert_bool(_all_still(_defense)).is_true()
+	assert_array(_resolved).is_empty()
+	assert_int(_msm.get_phase()).is_equal(MatchStateMachine.Phase.LIVE)
 
 
 # --- What the defense sees ---

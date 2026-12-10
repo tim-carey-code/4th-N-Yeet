@@ -10,11 +10,6 @@ extends RefCounted
 enum Status { PRE_SNAP, LIVE, TACKLED }
 
 const DEFAULT_TACKLE_TUNING := preload("res://data/rules/tackle_tuning.tres")
-## Point-blank capsule overlap (yards): bypasses an earlier whiff cooldown for
-## a wrap contest so a carrier cannot ghost straight through a defender.
-const CONTACT_OVERLAP_YD := 0.65
-## Per-contact throttle (seconds) after a broken point-blank tackle.
-const CONTACT_GRACE_S := 0.25
 
 var play: Play
 var arena: ArenaData
@@ -244,7 +239,7 @@ func _try_tackles(offense: OffenseView, ctx: DefenseContext) -> void:
 			continue
 		var to_carrier := carrier_pos - b.position_yd
 		var dist := to_carrier.length()
-		var point_blank := dist <= CONTACT_OVERLAP_YD
+		var point_blank := dist <= tuning.contact_overlap_yd
 		if b.recover_s > 0.0 and not point_blank:
 			continue
 		if dist > tuning.dive_range_yd:
@@ -278,7 +273,7 @@ func _try_tackles(offense: OffenseView, ctx: DefenseContext) -> void:
 			return
 		b.recover_s = tuning.missed_tackle_recover_s
 		if point_blank:
-			b.contact_grace_s = CONTACT_GRACE_S
+			b.contact_grace_s = tuning.contact_grace_s
 
 
 func _build_context(delta: float, offense: OffenseView) -> DefenseContext:

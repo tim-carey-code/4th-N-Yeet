@@ -17,10 +17,6 @@
 class_name AIDefenseDriver
 extends Node
 
-## Direct body overlap (metres) where a human-controlled defender triggers an
-## automatic point-blank wrap so the carrier cannot ghost straight through.
-const HUMAN_OVERLAP_M := 0.70
-
 const EventsBus := preload("res://scripts/autoload/events.gd")
 
 ## The bus to listen on. Null means the Events autoload. Set before entering the tree.
@@ -208,11 +204,13 @@ func _resolve_tackle(role: StringName, carrier: TackleParticipant, tackler: Tack
 	if tackler_body == null or carrier_body == null:
 		return Tackle.Outcome.NONE
 	if tackler_body.human_controlled:
+		if not tackler_body.is_on_floor():
+			return Tackle.Outcome.NONE
 		if tackler_body.wall_moves != null and tackler_body.wall_moves.state != WallMoves.State.NONE:
 			return Tackle.Outcome.NONE
 		var d := Vector2(tackler_body.global_position.x - carrier_body.global_position.x,
 				tackler_body.global_position.z - carrier_body.global_position.z).length()
-		if d > HUMAN_OVERLAP_M:
+		if d > tuning.human_overlap_yd * ArenaData.YARDS_TO_METERS:
 			return Tackle.Outcome.NONE
 		tackler.speed_mps = Vector2(tackler_body.velocity.x, tackler_body.velocity.z).length()
 		return tackle.attempt_tackle(carrier_body, carrier, tackler_body, tackler, Tackle.Attempt.WRAP)

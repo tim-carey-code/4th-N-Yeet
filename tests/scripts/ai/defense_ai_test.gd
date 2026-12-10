@@ -71,6 +71,15 @@ func test_validate_catches_bad_values() -> void:
 	assert_array(Array(DefenseAITuning.new().validate())).is_not_empty()
 
 
+func test_validate_catches_negative_contact_overlap_and_grace() -> void:
+	var t := _tuning()
+	t.contact_overlap_yd = -0.01
+	t.contact_grace_s = -0.01
+	t.human_overlap_yd = -0.01
+	var errors := t.validate()
+	assert_int(errors.size()).is_equal(3)
+
+
 # --- Pursuit ---
 
 func test_intercept_point_leads_a_crossing_carrier() -> void:
