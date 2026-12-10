@@ -97,6 +97,7 @@ func _enter_tree() -> void:
 
 
 func _exit_tree() -> void:
+	_scramble.prepare(null)
 	if _connected_bus != null:
 		_connected_bus.match_phase_changed.disconnect(_on_phase_changed)
 		_connected_bus = null
@@ -115,6 +116,7 @@ func prepare() -> bool:
 	_target_role = &""
 	if play == null or arena == null or tuning == null:
 		return false
+	_scramble.prepare(ball)
 	for slot: FormationSlot in play.formation.slots:
 		if not players.has(slot.role) or not is_instance_valid(players[slot.role]):
 			push_error("AIDefenseDriver: no player for role %s" % slot.role)
@@ -137,7 +139,7 @@ func step(delta: float) -> void:
 	if coordinator.status != DefenseCoordinator.Status.LIVE:
 		_stop_bodies()
 		return
-	if TurnoverScramble.is_active(ball):
+	if _scramble.is_active(ball):
 		_run_scramble(delta)
 		return
 	_sync_brains()

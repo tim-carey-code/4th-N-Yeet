@@ -24,6 +24,8 @@ signal carrier_down(carrier: Node3D, outcome: int)
 ## A carrier move made the tackler whiff (juke, spin, stiff arm, hurdle or
 ## truck); `move` is CarrierMoves.State. For the shove, the SFX and the HUD.
 signal move_beat_tackle(carrier: Node3D, tackler: Node3D, move: int)
+## A style stiff arm beat the tackler and tossed them aside (#391).
+signal tackler_tossed(carrier: Node3D, tackler: Node3D)
 
 ## A wall jump's i-frames made the tackler whiff (issue #277, the wall juke).
 signal wall_iframes_beat_tackle(carrier: Node3D, tackler: Node3D)
@@ -318,10 +320,12 @@ func _evaded_by_move(carrier_node: Node3D, tackler_node: Node3D, attempt: Attemp
 	var mass_ratio := 1.0
 	if carrier != null and tackler != null and tackler.mass_kg > 0.0:
 		mass_ratio = carrier.mass_kg / tackler.mass_kg
-	var move := moves.state
+	var move := moves.evading_move()
 	var beaten := moves.evades(attempt, dist, rng, 50.0, moves.side_fraction(offset), mass_ratio)
 	if beaten:
 		move_beat_tackle.emit(carrier_node, tackler_node, move)
+		if move == CarrierMoves.State.STIFF_ARM and moves.is_in_style_move():
+			_toss(carrier_node, tackler_node, moves.tuning)
 	return beaten
 
 
@@ -341,6 +345,24 @@ static func _turbo_of(carrier_node: Variant) -> float:
 			or not (carrier_node as Object).has_method(&"get_turbo"):
 		return 1.0
 	return float((carrier_node as Object).call(&"get_turbo"))
+
+
+## A style stiff arm throws the beaten tackler away from the carrier (#391). A
+## defender already in a wall move keeps it, so the leap still ends normally.
+func _toss(carrier_node: Node3D, tackler_node: Node3D, t: CarrierMoveTuning) -> void:
+	if t.style_stiff_arm_toss_mps <= 0.0 or not tackler_node.has_method(&"apply_knockback"):
+		return
+	var wall := tackler_node.get("wall_moves") as WallMoves
+	if wall != null and wall.state != WallMoves.State.NONE:
+		return
+	var away := tackler_node.global_position - carrier_node.global_position
+	away.y = 0.0
+	if away.length_squared() < 0.0001:
+		away = carrier_node.global_basis.x
+	var v := away.normalized() * t.style_stiff_arm_toss_mps
+	v.y = t.style_stiff_arm_toss_pop_mps
+	tackler_node.call(&"apply_knockback", v)
+	tackler_tossed.emit(carrier_node, tackler_node)
 
 
 ## A big hit sends the carrier flying along the hit (issue #277): away from the

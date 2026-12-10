@@ -625,6 +625,7 @@ func _build() -> void:
 	# Blockers hold defenders up (issue #231).
 	blocking = Blocking.new()
 	blocking.name = "Blocking"
+	blocking.seed_rng(seed_value * 13 + 5)
 	blocking.events = events
 	add_child(blocking)
 	blocking.set_physics_process(auto_run)

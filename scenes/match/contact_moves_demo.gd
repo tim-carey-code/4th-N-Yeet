@@ -14,8 +14,13 @@
 # move commands as an AI would. The demo raises every evade chance to 100% so
 # the recording shows the effect on the first try; real values are in
 # data/players/carrier_move_tuning.tres.
+#
+# Add "--style" to the autopilot for the style versions (#391); by hand, hold
+# Ctrl / LT with the move. The defenders are real bodies, so a style stiff arm
+# tosses the first one.
 extends Node3D
 
+const PLAYER_SCENE := preload("res://scenes/match/player_capsule.tscn")
 const CAMERA_OFFSET := Vector3(5.0, 4.0, -8.0)
 ## Defenders: a wrap attempt starts when the carrier is this close, in meters.
 const SWING_RANGE_M := 1.3
@@ -51,6 +56,7 @@ var _last_time := 0.0
 func _ready() -> void:
 	_autopilot = OS.get_cmdline_user_args().has("--autopilot")
 	_player.carrier_moves_need_ball = false
+	_player.style_command = OS.get_cmdline_user_args().has("--style")
 	if _autopilot:
 		_player.human_controlled = false
 		_player.move_command = Vector3(0, 0, 1)
@@ -63,6 +69,7 @@ func _ready() -> void:
 	_tackle = Tackle.new()
 	_tackle.rng.seed = 3
 	add_child(_tackle)
+	_player.tackle = _tackle
 	# The Tackle only works in a live play.
 	Events.match_phase_changed.emit(MatchStateMachine.Phase.LIVE, MatchStateMachine.Phase.PRE_SNAP, false)
 	for spot: Vector3 in DEFENDER_SPOTS:
@@ -85,7 +92,7 @@ func _physics_process(delta: float) -> void:
 		if not _swung[i] and gap <= SWING_RANGE_M:
 			_swung[i] = true
 			_swing(d)
-	var move: String = ["running", "JUKE", "SPIN", "DIVE", "STIFF ARM", "HURDLE", "TRUCK"][_player.carrier_moves.state]
+	var move: String = CarrierMoves.State.keys()[_player.carrier_moves.state]
 	_readout.text = "%s   %.1f m/s   arm cd %.1f\n%s" % [move, _player.get_speed(),
 			_player.carrier_moves.arm_cooldown_left(),
 			_last if _time - _last_time < 2.0 else ""]
@@ -133,18 +140,12 @@ func _say(text: String) -> void:
 
 
 func _make_defender(spot: Vector3) -> Node3D:
-	var d := Node3D.new()
-	var mesh := MeshInstance3D.new()
-	var capsule := CapsuleMesh.new()
-	capsule.radius = 0.35
-	capsule.height = 1.85
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = Color(0.15, 0.3, 0.85)
-	capsule.material = mat
-	mesh.mesh = capsule
-	mesh.position.y = 0.925
-	d.add_child(mesh)
+	var d := PLAYER_SCENE.instantiate() as PlayerController
+	d.human_controlled = false
+	d.tackle = _tackle
 	add_child(d)
+	# Let the carrier run through them, as the plain stand-ins did.
+	d.add_collision_exception_with(_player)
 	d.global_position = spot + Vector3(0, 0.1, 0)
 	return d
 
