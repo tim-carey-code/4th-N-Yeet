@@ -64,7 +64,12 @@ func step_carrier(delta: float, ctx: OffenseContext, tuning: OffenseAITuning) ->
 		if is_carrying:
 			has_mesh = false
 		elif ctx.ball_carrier_role == ctx.qb_role and ctx.qb_role != &"":
+			# A quicker first step than a normal walk (#382), so the handoff
+			# beats the penetration.
+			var base_speed := speed_yd_s
+			speed_yd_s = base_speed * tuning.handoff_carrier_speed_scale
 			steer_toward(mesh_point_yd, delta, tuning.handoff_distance_yd * tuning.handoff_approach_factor)
+			speed_yd_s = base_speed
 			return
 	if not design_path_complete and current_waypoint < waypoints_yd.size():
 		var target := waypoints_yd[current_waypoint]

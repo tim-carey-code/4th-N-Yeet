@@ -1,4 +1,4 @@
-[gd_resource type="Resource" script_class="MatchSetup" load_steps=45 format=3]
+[gd_resource type="Resource" script_class="MatchSetup" load_steps=47 format=3]
 
 [ext_resource type="Script" path="res://scenes/match/match_setup.gd" id="1"]
 [ext_resource type="Resource" path="res://data/teams/team_wreckers.tres" id="u_w"]
@@ -38,6 +38,8 @@
 [ext_resource type="Resource" path="res://data/plays/offense/qb_draw.tres" id="25"]
 [ext_resource type="Resource" path="res://data/plays/offense/flea_flicker.tres" id="26"]
 [ext_resource type="Resource" path="res://data/plays/offense/goal_line_fade.tres" id="27"]
+[ext_resource type="Resource" path="res://data/plays/offense/counter.tres" id="u_counter"]
+[ext_resource type="Resource" path="res://data/plays/offense/power_wall.tres" id="u_powerwall"]
 [ext_resource type="Resource" path="res://data/plays/defense/cover_1_robber.tres" id="28"]
 [ext_resource type="Resource" path="res://data/plays/defense/cover_2_sink.tres" id="29"]
 [ext_resource type="Resource" path="res://data/plays/defense/corner_fire.tres" id="30"]
@@ -49,7 +51,7 @@ script = ExtResource("1")
 arena = ExtResource("2")
 team_config = ExtResource("3")
 rules = ExtResource("4")
-offense_playbook = Array[ExtResource("play_script")]([ExtResource("8"), ExtResource("9"), ExtResource("10"), ExtResource("11"), ExtResource("12"), ExtResource("13"), ExtResource("20"), ExtResource("21"), ExtResource("22"), ExtResource("23"), ExtResource("24"), ExtResource("25"), ExtResource("26"), ExtResource("27")])
+offense_playbook = Array[ExtResource("play_script")]([ExtResource("8"), ExtResource("9"), ExtResource("10"), ExtResource("11"), ExtResource("12"), ExtResource("13"), ExtResource("20"), ExtResource("21"), ExtResource("22"), ExtResource("23"), ExtResource("24"), ExtResource("25"), ExtResource("26"), ExtResource("27"), ExtResource("u_counter"), ExtResource("u_powerwall")])
 defense_playbook = Array[ExtResource("play_script")]([ExtResource("14"), ExtResource("15"), ExtResource("16"), ExtResource("17"), ExtResource("18"), ExtResource("19"), ExtResource("28"), ExtResource("29"), ExtResource("30"), ExtResource("31"), ExtResource("32")])
 offense_ai = ExtResource("5")
 defense_ai = ExtResource("6")

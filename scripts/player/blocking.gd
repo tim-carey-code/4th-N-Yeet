@@ -19,6 +19,11 @@
 #   at blocker_speed_scale (PlayerMovement.hold_scale), human or AI alike.
 #   Tackle asks blocks_tackle() so a held defender can only tackle a carrier
 #   who runs right past him (engaged_tackle_reach_m).
+# Run plays (#382): a block can also shove the defender back run_pushback_m over
+# run_pushback_s (a seeded roll on the ratings, BlockingTuning.pushback_chance),
+# and after a shed only that blocker waits run_reblock_cooldown_s; any other
+# blocker can pick the defender up after run_shed_cooldown_s. Pass plays keep the
+# plain cooldowns.
 # The hold time comes from the blocker's Blocking/Strength against the
 # defender's Pass Rush/Strength (BlockingTuning.hold_seconds). Values live in
 # data/rules/blocking_tuning.tres.
@@ -33,6 +38,8 @@ signal block_engaged(blocker: PlayerController, defender: PlayerController, hold
 ## A block ended. shed is true when the defender beat it on time, false when
 ## the two came apart or the play moved on.
 signal block_ended(blocker: PlayerController, defender: PlayerController, shed: bool)
+## A run-play block shoved the defender back.
+signal block_pushback(blocker: PlayerController, defender: PlayerController)
 
 const EventsBus := preload("res://scripts/autoload/events.gd")
 
@@ -61,6 +68,14 @@ var engagements: Dictionary = {}
 var _defender_cooldown: Dictionary = {}
 ## Seconds left before each blocker (instance id) can block again.
 var _blocker_cooldown: Dictionary = {}
+## Seconds left before one blocker can block one defender again (run plays),
+## keyed "blocker_id:defender_id".
+var _pair_cooldown: Dictionary = {}
+## Shoves in progress, by the defender's instance id.
+var _pushes: Dictionary = {}
+## True while the offense runs a handoff play (set by step_match, or by tests).
+var run_play := false
+var rng := RandomNumberGenerator.new()
 var _live := false
 var _connected_bus: EventsBus = null
 
@@ -95,6 +110,21 @@ func bind(p_ball: Ball, p_rosters: Array, p_offense_drivers: Array = []) -> void
 	offense_drivers = p_offense_drivers
 
 
+## Makes the pushback rolls repeatable.
+func seed_rng(seed_value: int) -> void:
+	rng.seed = seed_value
+
+
+## True when this team's active offense play has a designated ball carrier
+## (a handoff run play, #382).
+func is_run_play(team: int) -> bool:
+	if team < 0 or team >= offense_drivers.size():
+		return false
+	var driver := offense_drivers[team] as AIOffenseDriver
+	return driver != null and driver.active and driver.coordinator != null \
+			and driver.coordinator.carry_role != &""
+
+
 func is_live() -> bool:
 	return _live
 
@@ -109,6 +139,7 @@ func step_match(delta: float) -> void:
 	if carrier != null and _team_of(carrier) != ball.team:
 		release_all()
 		return
+	run_play = is_run_play(ball.team)
 	var blockers := play_blockers(ball.team)
 	var defenders: Array[PlayerController] = []
 	for team in rosters.size():
@@ -147,6 +178,7 @@ func step(delta: float, blockers: Array[PlayerController], defenders: Array[Play
 	if tuning == null:
 		return
 	_tick_cooldowns(delta)
+	_step_pushes(delta)
 	for id: int in engagements.keys():
 		var e: Engagement = engagements[id]
 		if not is_instance_valid(e.blocker) or not is_instance_valid(e.defender) \
@@ -210,6 +242,8 @@ func release_all() -> void:
 	engagements.clear()
 	_defender_cooldown.clear()
 	_blocker_cooldown.clear()
+	_pair_cooldown.clear()
+	_pushes.clear()
 
 
 func _start_new(blockers: Array[PlayerController], defenders: Array[PlayerController],
@@ -225,7 +259,8 @@ func _start_new(blockers: Array[PlayerController], defenders: Array[PlayerContro
 			continue
 		for d in defenders:
 			if not is_instance_valid(d) or d == carrier or engagements.has(d.get_instance_id()) \
-					or _defender_cooldown.has(d.get_instance_id()):
+					or _defender_cooldown.has(d.get_instance_id()) \
+					or _pair_cooldown.has(_pair_key(b, d)):
 				continue
 			var dist := _flat_distance(b, d)
 			if dist > tuning.engage_range_m or not _in_front(b, d, anchor):
@@ -244,6 +279,8 @@ func _start_new(blockers: Array[PlayerController], defenders: Array[PlayerContro
 		engagements[d.get_instance_id()] = e
 		busy_blockers[b.get_instance_id()] = true
 		block_engaged.emit(b, d, e.hold_s)
+		if run_play:
+			_roll_pushback(b, d)
 
 
 ## True when the blocker stands on the ball's side of the defender.
@@ -276,7 +313,12 @@ func _end(id: int, shed: bool, announce := true) -> void:
 		if is_instance_valid(body) and body.movement != null:
 			body.movement.hold_scale = 1.0
 	if shed:
-		_defender_cooldown[id] = tuning.shed_cooldown_s
+		if run_play:
+			_defender_cooldown[id] = tuning.run_shed_cooldown_s
+			if is_instance_valid(e.blocker) and is_instance_valid(e.defender):
+				_pair_cooldown[_pair_key(e.blocker, e.defender)] = tuning.run_reblock_cooldown_s
+		else:
+			_defender_cooldown[id] = tuning.shed_cooldown_s
 	if is_instance_valid(e.blocker):
 		_blocker_cooldown[e.blocker.get_instance_id()] = tuning.blocker_recover_s
 	if announce and is_instance_valid(e.blocker) and is_instance_valid(e.defender):
@@ -284,13 +326,48 @@ func _end(id: int, shed: bool, announce := true) -> void:
 
 
 func _tick_cooldowns(delta: float) -> void:
-	for table: Dictionary in [_defender_cooldown, _blocker_cooldown]:
-		for id: int in table.keys():
+	for table: Dictionary in [_defender_cooldown, _blocker_cooldown, _pair_cooldown]:
+		for id in table.keys():
 			var left: float = table[id] - delta
 			if left <= 0.0:
 				table.erase(id)
 			else:
 				table[id] = left
+
+
+## Run play: rolls the shove for a block that just started and queues it.
+func _roll_pushback(blocker: PlayerController, defender: PlayerController) -> void:
+	if tuning.run_pushback_m <= 0.0 or tuning.run_pushback_s <= 0.0:
+		return
+	if rng.randf() >= tuning.pushback_chance(blocker_rating(blocker), defender_rating(defender)):
+		return
+	var away := Vector3(defender.global_position.x - blocker.global_position.x, 0.0,
+			defender.global_position.z - blocker.global_position.z)
+	if away.length() < 0.001:
+		away = Vector3.FORWARD
+	_pushes[defender.get_instance_id()] = {"defender": defender, "dir": away.normalized(),
+			"left_s": tuning.run_pushback_s}
+	block_pushback.emit(blocker, defender)
+
+
+## Moves each shoved defender along his shove; move_and_collide stops him at walls.
+func _step_pushes(delta: float) -> void:
+	for id: int in _pushes.keys():
+		var push: Dictionary = _pushes[id]
+		var d: PlayerController = push["defender"]
+		if not is_instance_valid(d):
+			_pushes.erase(id)
+			continue
+		var dt := minf(delta, float(push["left_s"]))
+		var step_m: float = tuning.run_pushback_m / tuning.run_pushback_s * dt
+		d.move_and_collide((push["dir"] as Vector3) * step_m)
+		push["left_s"] = float(push["left_s"]) - dt
+		if float(push["left_s"]) <= 0.0:
+			_pushes.erase(id)
+
+
+static func _pair_key(blocker: Node, defender: Node) -> String:
+	return "%d:%d" % [blocker.get_instance_id(), defender.get_instance_id()]
 
 
 func _carrier() -> PlayerController:

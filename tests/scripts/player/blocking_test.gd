@@ -235,3 +235,116 @@ func test_a_held_defender_cannot_tackle_a_carrier_out_of_reach() -> void:
 	assert_int(tackle.attempt_tackle(far, c, defender, tk)).is_equal(Tackle.Outcome.NONE)
 	var near := _body(0.7 + _blocking.tuning.engaged_tackle_reach_m * 0.5, 0.0)
 	assert_int(tackle.attempt_tackle(near, c, defender, tk)).is_not_equal(Tackle.Outcome.NONE)
+
+
+# --- Run plays (#382) ---
+
+## A tuning copy for a test: pushback always (or never) wins, so rolls are certain.
+func _run_tuning(shove_chance: float) -> BlockingTuning:
+	var t: BlockingTuning = (load("res://data/rules/blocking_tuning.tres") as BlockingTuning).duplicate()
+	t.run_pushback_base_chance = shove_chance
+	t.run_pushback_min_chance = shove_chance
+	t.run_pushback_max_chance = shove_chance
+	_blocking.tuning = t
+	_blocking.run_play = true
+	return t
+
+
+## Steps blocking alone (the bodies stay where they are) for this many frames.
+func _hold_frames(blockers: Array[PlayerController], defenders: Array[PlayerController], frames: int) -> void:
+	for i in frames:
+		_blocking.step(STEP, blockers, defenders, Vector3(0, 0, -20))
+
+
+func test_run_tuning_is_valid_and_catches_bad_values() -> void:
+	var t: BlockingTuning = (load("res://data/rules/blocking_tuning.tres") as BlockingTuning).duplicate()
+	assert_array(Array(t.validate())).is_empty()
+	t.run_pushback_m = -1.0
+	t.run_pushback_max_chance = 1.5
+	assert_int(t.validate().size()).is_greater_equal(2)
+
+
+func test_pushback_chance_follows_ratings_and_stays_clamped() -> void:
+	var t: BlockingTuning = load("res://data/rules/blocking_tuning.tres")
+	assert_float(t.pushback_chance(60.0, 60.0)).is_equal_approx(t.run_pushback_base_chance, 0.0001)
+	assert_float(t.pushback_chance(80.0, 60.0)).is_greater(t.pushback_chance(60.0, 60.0))
+	assert_float(t.pushback_chance(40.0, 60.0)).is_less(t.pushback_chance(60.0, 60.0))
+	# A strong rusher still wins sometimes, a strong blocker never wins every time.
+	assert_float(t.pushback_chance(40.0, 99.0)).is_equal_approx(t.run_pushback_min_chance, 0.0001)
+	assert_float(t.pushback_chance(99.0, 40.0)).is_equal_approx(t.run_pushback_max_chance, 0.0001)
+	assert_float(t.run_pushback_min_chance).is_greater(0.0)
+	assert_float(t.run_pushback_max_chance).is_less(1.0)
+
+
+func test_a_run_play_block_shoves_the_defender_back_about_half_a_metre() -> void:
+	var t := _run_tuning(1.0)
+	var blocker := _body(0.0)
+	var defender := _body(CONTACT_M + 0.1)
+	var start_z := defender.global_position.z
+	var shoves := []
+	_blocking.block_pushback.connect(func(b: PlayerController, d: PlayerController) -> void:
+		shoves.append([b, d]))
+	_hold_frames([blocker], [defender], int((t.run_pushback_s + 0.1) / STEP))
+	assert_int(shoves.size()).is_equal(1)
+	# Straight away from the blocker (+z here, the ball is at -z).
+	assert_float(defender.global_position.z - start_z).is_equal_approx(t.run_pushback_m, 0.05)
+	assert_float(defender.global_position.x).is_equal_approx(0.0, 0.001)
+
+
+func test_a_pass_play_block_never_shoves() -> void:
+	var t := _run_tuning(1.0)
+	_blocking.run_play = false
+	var blocker := _body(0.0)
+	var defender := _body(CONTACT_M + 0.1)
+	var start_z := defender.global_position.z
+	var shoves := []
+	_blocking.block_pushback.connect(func(_b: PlayerController, _d: PlayerController) -> void:
+		shoves.append(1))
+	_hold_frames([blocker], [defender], int((t.run_pushback_s + 0.2) / STEP))
+	assert_int(shoves.size()).is_equal(0)
+	assert_float(defender.global_position.z).is_equal_approx(start_z, 0.0001)
+
+
+func test_a_lost_pushback_roll_does_not_move_the_defender() -> void:
+	var t := _run_tuning(0.0)
+	var blocker := _body(0.0)
+	var defender := _body(CONTACT_M + 0.1)
+	var start_z := defender.global_position.z
+	_hold_frames([blocker], [defender], int((t.run_pushback_s + 0.2) / STEP))
+	assert_bool(_blocking.is_held(defender)).is_true()
+	assert_float(defender.global_position.z).is_equal_approx(start_z, 0.0001)
+
+
+func test_the_same_blocker_waits_the_reblock_cooldown_but_another_can_pick_the_defender_up() -> void:
+	var t := _run_tuning(0.0)
+	var first := _body(0.0)
+	var defender := _body(CONTACT_M + 0.1)
+	# Shed: the default-rated hold is base_hold_s.
+	_hold_frames([first], [defender], int(t.base_hold_s / STEP) + 2)
+	assert_int(_ended.size()).is_equal(1)
+	assert_bool(_ended[0][2]).is_true()
+	assert_bool(_blocking.is_held(defender)).is_false()
+	# Past the blocker's own recovery (0.4 s) but inside the pair cooldown (0.6 s): still free.
+	_hold_frames([first], [defender], int(0.5 / STEP))
+	assert_bool(_blocking.is_held(defender)).is_false()
+	# After the pair cooldown the same blocker can block him again.
+	_hold_frames([first], [defender], int(0.2 / STEP))
+	assert_bool(_blocking.is_held(defender)).is_true()
+	assert_object(_blocking.blocker_of(defender)).is_same(first)
+
+
+func test_a_second_blocker_picks_up_a_shed_defender_after_the_short_run_cooldown() -> void:
+	var t := _run_tuning(0.0)
+	var first := _body(0.0)
+	var second := _body(0.0, 0.6)
+	var defender := _body(CONTACT_M + 0.1, 0.0)
+	var blockers: Array[PlayerController] = [first, second]
+	var defenders: Array[PlayerController] = [defender]
+	_hold_frames(blockers, defenders, int(t.base_hold_s / STEP) + 2)
+	assert_int(_ended.size()).is_equal(1)
+	var first_blocker: PlayerController = _ended[0][0]
+	var other := second if first_blocker == first else first
+	# Inside run_shed_cooldown_s nobody picks him up; right after, the other blocker does.
+	_hold_frames(blockers, defenders, int((t.run_shed_cooldown_s + 0.1) / STEP))
+	assert_bool(_blocking.is_held(defender)).is_true()
+	assert_object(_blocking.blocker_of(defender)).is_same(other)
