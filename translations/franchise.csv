@@ -66,6 +66,14 @@ FR_DRAFT_ON_CLOCK,You're on the clock. Roster {size}/{cap}.
 FR_DRAFT_NEED_CUT,"Your roster is full ({cap}). Cut a player on the Roster tab, then pick."
 FR_DRAFT_PROSPECT,{name} · {arch} · Age {age} · Ratings {lo}-{hi} · Potential {grade}
 FR_DRAFT_MEASUREMENTS,{feet}′{inches}″ · {weight} lb
+FR_COMBINE_DASH,40-yard dash · {time} s
+FR_COMBINE_VERTICAL,Vertical jump · {height} in
+FR_COMBINE_SHUTTLE,20-yard shuttle · {time} s
+FR_COMBINE_BENCH,Bench press · {reps} reps
+FR_COMBINE_BADGE_BURNER,Burner
+FR_COMBINE_BADGE_SKY_HIGH,Sky High
+FR_COMBINE_BADGE_ANKLE_BREAKER,Ankle Breaker
+FR_COMBINE_BADGE_POWERHOUSE,Powerhouse
 FR_DRAFT_SORT_BY,Sort by
 FR_DRAFT_SORT_OVERALL,Overall
 FR_DRAFT_SORT_AGE,Age

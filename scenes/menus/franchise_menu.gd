@@ -79,6 +79,8 @@ var _draft_preview: PanelContainer
 var _portrait: PlayerPortrait
 var _portrait_name: Label
 var _portrait_measurements: Label
+var _combine_results: Label
+var _combine_badge: Label
 var _status: Label
 var _actions: HBoxContainer
 
@@ -343,6 +345,16 @@ func _build_draft_preview(parent: Container) -> void:
 	_portrait_measurements = _label(&"Measurements")
 	_portrait_measurements.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	details.add_child(_portrait_measurements)
+	_combine_results = _label(&"CombineResults")
+	_combine_results.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_combine_results.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	details.add_child(_combine_results)
+	_combine_badge = _label(&"CombineBadge")
+	_combine_badge.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_combine_badge.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_combine_badge.add_theme_color_override(&"font_color", tuning.accent_color)
+	_combine_badge.hide()
+	details.add_child(_combine_badge)
 
 
 ## Rebuilds the screen for the current view, keeping focus on the same button
@@ -605,6 +617,16 @@ func _show_draft_prospect(prospect: FranchiseProspects.Prospect) -> void:
 	_portrait_measurements.text = _t(&"FR_DRAFT_MEASUREMENTS").format({
 		"feet": floori(prospect.height_in / 12.0), "inches": prospect.height_in % 12,
 		"weight": prospect.weight_lb})
+	var combine := DraftCombine.evaluate(prospect)
+	_combine_results.text = "\n".join([
+		_t(&"FR_COMBINE_DASH").format({"time": "%.2f" % combine["forty_s"]}),
+		_t(&"FR_COMBINE_VERTICAL").format({"height": "%.1f" % combine["vertical_in"]}),
+		_t(&"FR_COMBINE_SHUTTLE").format({"time": "%.2f" % combine["shuttle_s"]}),
+		_t(&"FR_COMBINE_BENCH").format({"reps": combine["bench_reps"]}),
+	])
+	var badge: StringName = combine["standout"]
+	_combine_badge.text = _t(&"FR_COMBINE_BADGE_%s" % badge) if badge != &"" else ""
+	_combine_badge.visible = badge != &""
 	_portrait.set_player(prospect.height_in, prospect.weight_lb, prospect.skin_tone, prospect.hair_style,
 		prospect.hair_color, prospect.wears_helmet, prospect.jersey)
 	_draft_preview.show()
