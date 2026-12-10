@@ -7,10 +7,6 @@
 class_name ThrowMotion
 extends RefCounted
 
-const TRICK_NONE := 0
-const TRICK_BEHIND_BACK := 1
-const TRICK_THROUGH_LEGS := 2
-
 var _active := false
 var _chest_deg := Vector3.ZERO
 var _head_deg := Vector3.ZERO
@@ -26,7 +22,7 @@ func is_active() -> bool:
 
 ## Updates the bone pose targets for this frame from the throw's windup/release state.
 func step(active_windup: bool, windup_share: float, since_release_s: float,
-		left_handed: bool, t: PlayerVisualTuning, trick: int = TRICK_NONE) -> void:
+		left_handed: bool, t: PlayerVisualTuning, trick: int = PlayerVisual.Trick.NONE) -> void:
 	if not active_windup and since_release_s >= t.throw_follow_s:
 		_clear()
 		return
@@ -66,14 +62,14 @@ func step(active_windup: bool, windup_share: float, since_release_s: float,
 		var cock_throw_forearm := Vector3(-0.25, 0.92, 0.28).normalized()
 		var cock_off_arm := Vector3(0.95, 0.15, 0.25).normalized()
 		var cock_off_forearm := Vector3(0.96, 0.10, 0.25).normalized()
-		if trick == TRICK_BEHIND_BACK:
+		if trick == PlayerVisual.Trick.BEHIND_BACK:
 			cock_chest = Vector3(10.0, -40.0, -12.0)
 			cock_head = Vector3(0.0, 65.0, 0.0)
 			cock_throw_arm = Vector3(0.25, -0.45, -0.86).normalized()
 			cock_throw_forearm = Vector3(0.85, -0.15, -0.50).normalized()
 			cock_off_arm = Vector3(0.70, 0.25, 0.67).normalized()
 			cock_off_forearm = Vector3(0.60, 0.25, 0.76).normalized()
-		elif trick == TRICK_THROUGH_LEGS:
+		elif trick == PlayerVisual.Trick.THROUGH_LEGS:
 			cock_chest = Vector3(32.0, -10.0, 0.0)
 			cock_head = Vector3(-20.0, 50.0, 0.0)
 			cock_throw_arm = Vector3(0.15, -0.92, -0.36).normalized()
@@ -108,14 +104,14 @@ func step(active_windup: bool, windup_share: float, since_release_s: float,
 func pose_bones(skeleton: Skeleton3D) -> void:
 	if not _active or skeleton == null:
 		return
-	CarrierMotion._turn(skeleton, CarrierMotion.CHEST_BONE,
-			CarrierMotion._turn_basis(_chest_deg).get_rotation_quaternion())
-	CarrierMotion._turn(skeleton, CarrierMotion.HEAD_BONE,
-			CarrierMotion._turn_basis(_head_deg).get_rotation_quaternion())
-	CarrierMotion._aim(skeleton, &"LeftUpperArm", &"LeftLowerArm", _left_arm)
-	CarrierMotion._aim(skeleton, &"LeftLowerArm", &"LeftHand", _left_forearm)
-	CarrierMotion._aim(skeleton, &"RightUpperArm", &"RightLowerArm", _right_arm)
-	CarrierMotion._aim(skeleton, &"RightLowerArm", &"RightHand", _right_forearm)
+	CarrierMotion.turn_bone(skeleton, CarrierMotion.CHEST_BONE,
+			CarrierMotion.turn_basis(_chest_deg).get_rotation_quaternion())
+	CarrierMotion.turn_bone(skeleton, CarrierMotion.HEAD_BONE,
+			CarrierMotion.turn_basis(_head_deg).get_rotation_quaternion())
+	CarrierMotion.aim_bone(skeleton, &"LeftUpperArm", &"LeftLowerArm", _left_arm)
+	CarrierMotion.aim_bone(skeleton, &"LeftLowerArm", &"LeftHand", _left_forearm)
+	CarrierMotion.aim_bone(skeleton, &"RightUpperArm", &"RightLowerArm", _right_arm)
+	CarrierMotion.aim_bone(skeleton, &"RightLowerArm", &"RightHand", _right_forearm)
 
 
 func _clear() -> void:

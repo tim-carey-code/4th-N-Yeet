@@ -598,7 +598,7 @@ func test_behind_the_back_wraps_the_chest_further_than_a_plain_throw() -> void:
 	var plain_turn := absf(Vector3.BACK.signed_angle_to(plain.basis * Vector3.BACK, Vector3.UP))
 	var trick_turn := absf(Vector3.BACK.signed_angle_to(trick.basis * Vector3.BACK, Vector3.UP))
 	assert_float(rad_to_deg(trick_turn)).is_greater(rad_to_deg(plain_turn) + 20.0)
-	assert_float(rad_to_deg(trick_turn)).is_greater(140.0)
+	assert_float(rad_to_deg(trick_turn)).is_greater(90.0 + _tuning.behind_back_twist_deg - 5.0)
 
 
 func test_through_the_legs_folds_forward_then_snaps_up_at_the_release() -> void:
@@ -651,13 +651,10 @@ func test_throw_motion_tuning_is_validated() -> void:
 			var bad := _tuning.duplicate(true) as PlayerVisualTuning
 			bad.set(key, bad_value)
 			assert_array(bad.validate()).is_not_empty()
-	for key: String in ["throw_aim_max_deg", "throw_cock_roll_deg", "behind_back_twist_deg", "behind_back_roll_deg", "through_legs_pitch_deg"]:
+	for key: String in ["throw_cock_roll_deg", "behind_back_twist_deg", "behind_back_roll_deg", "through_legs_pitch_deg"]:
 		var bad := _tuning.duplicate(true) as PlayerVisualTuning
 		bad.set(key, 95.0)
 		assert_array(bad.validate()).is_not_empty()
-	var share := _tuning.duplicate(true) as PlayerVisualTuning
-	share.throw_aim_share = 1.5
-	assert_array(share.validate()).is_not_empty()
 
 
 
@@ -827,6 +824,7 @@ func test_pocket_dropback_keeps_qb_facing_upfield() -> void:
 	ball.set_physics_process(false)
 	ball.set_process(false)
 	var body := _player()
+	body.is_qb = true
 	body.ball = ball
 	var catcher := BallCatcher.new()
 	catcher.team = 0
@@ -845,6 +843,53 @@ func test_pocket_dropback_keeps_qb_facing_upfield() -> void:
 			body.physics_step(FRAME)
 		var expected_yaw := 0.0 if dir == 1 else PI
 		assert_float(absf(wrapf(body.rotation.y - expected_yaw, -PI, PI))).is_less(0.01)
+
+
+func test_cpu_qb_faces_upfield_and_non_qb_carrier_faces_run_direction() -> void:
+	var bus: Node = auto_free((load("res://scripts/autoload/events.gd") as GDScript).new())
+	var ball := auto_free((load("res://scenes/match/ball.tscn") as PackedScene).instantiate()) as Ball
+	ball.events = bus
+	ball.team = 0
+	ball.human_team = -1
+	ball.arena = load("res://data/arenas/capsule_7v7.tres")
+	add_child(ball)
+	ball.set_physics_process(false)
+	ball.set_process(false)
+
+	var qb := _player()
+	qb.is_qb = true
+	qb.ball = ball
+	var qb_catcher := BallCatcher.new()
+	qb_catcher.team = 0
+	qb.add_child(qb_catcher)
+
+	var rb := _player()
+	rb.is_qb = false
+	rb.ball = ball
+	var rb_catcher := BallCatcher.new()
+	rb_catcher.team = 0
+	rb.add_child(rb_catcher)
+
+	ball.attack_dir = 1
+	ball.line_of_scrimmage_z = 0.0
+	qb.global_position = Vector3(0.0, 0.0, -5.0)
+	rb.global_position = Vector3(0.0, 0.0, -5.0)
+	bus.match_phase_changed.emit(MatchStateMachine.Phase.PRE_SNAP, MatchStateMachine.Phase.PLAY_CALL, false)
+	ball.give_to(qb_catcher)
+	bus.match_phase_changed.emit(MatchStateMachine.Phase.LIVE, MatchStateMachine.Phase.PRE_SNAP, false)
+	# CPU QB dropping back behind LOS still faces upfield (+Z, yaw 0).
+	qb.move_command = Vector3(0.0, 0.0, -1.0)
+	for i in 20:
+		qb.physics_step(FRAME)
+	assert_float(absf(wrapf(qb.rotation.y - 0.0, -PI, PI))).is_less(0.01)
+
+	# RB on a sweep behind LOS faces his run direction (-X, yaw -PI/2), not upfield.
+	ball.give_to(rb_catcher)
+	rb.move_command = Vector3(-1.0, 0.0, 0.0)
+	for i in 20:
+		rb.physics_step(FRAME)
+	var expected_rb_yaw := atan2(-1.0, 0.0)
+	assert_float(absf(wrapf(rb.rotation.y - expected_rb_yaw, -PI, PI))).is_less(0.05)
 
 
 func test_non_dominant_shoulder_points_at_target_and_squares_on_release() -> void:

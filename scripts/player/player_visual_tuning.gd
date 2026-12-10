@@ -61,10 +61,6 @@ extends Resource
 ## Share of the windup spent planting and turning the front shoulder toward the
 ## target; the rest cocks the arm back.
 @export var throw_plant_share: float = 0.0
-## The most the body turns toward a target, in degrees, and the share of the
-## angle to the target it actually turns.
-@export var throw_aim_max_deg: float = 0.0
-@export var throw_aim_share: float = 0.0
 ## Roll away from the throwing hand as the elbow cocks up by the ear, in degrees.
 @export var throw_cock_roll_deg: float = 0.0
 ## Style trick throws: behind-the-back wraps the chest and rolls; through-the-legs
@@ -187,9 +183,7 @@ func validate() -> PackedStringArray:
 		errors.append("wall knee roll must be 0 to under 45 and spring kick 0 to under 90 degrees")
 	if throw_plant_share <= 0.0 or throw_plant_share >= 1.0:
 		errors.append("throw_plant_share must be between 0 and 1")
-	if throw_aim_share < 0.0 or throw_aim_share > 1.0:
-		errors.append("throw_aim_share must be between 0 and 1")
-	for deg: float in [throw_aim_max_deg, throw_cock_roll_deg, behind_back_twist_deg,
+	for deg: float in [throw_cock_roll_deg, behind_back_twist_deg,
 			behind_back_roll_deg, through_legs_pitch_deg]:
 		if deg < 0.0 or deg >= 90.0:
 			errors.append("throw motion angles must be 0 to under 90")
