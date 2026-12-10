@@ -86,6 +86,11 @@ signal wall_thrown(receiver: BallCatcher, style_bonus: float)
 ## The QB started a throw and is winding up (#263): the ball leaves his hand
 ## windup_s seconds from now. For his throw animation and the defense's cue.
 signal throw_started(thrower: Node3D, windup_s: float)
+## Sent right after throw_started (#388) with where the pass is going: `aim` is the
+## flat direction from the thrower toward the landing spot (zero if there is none)
+## and `style` is true when the human thrower holds the Style modifier, for the
+## trick-throw motion. A separate signal so throw_started's listeners are unchanged.
+signal throw_aimed(thrower: Node3D, aim: Vector3, style: bool)
 ## The ball left the hand (every throw, including a throw-away and the wall
 ## throw), after any windup.
 signal throw_released(thrower: Node3D)
@@ -369,7 +374,27 @@ func _begin_throw(req: Dictionary) -> bool:
 	_windup_plan = plan
 	_windup_left_s = tuning.throw_windup_s
 	throw_started.emit(holder, tuning.throw_windup_s)
+	throw_aimed.emit(holder, _aim_of(plan), _style_held())
 	return true
+
+
+## The flat direction from the holder toward where this plan lands.
+func _aim_of(plan: Dictionary) -> Vector3:
+	var landing: Vector3 = plan["landing"] if plan["receiver"] == null else (plan["solution"] as PassSolution).target
+	var flat := Vector3(landing.x - holder.global_position.x, 0.0, landing.z - holder.global_position.z)
+	return flat.normalized() if flat.length_squared() > 0.0001 else Vector3.ZERO
+
+
+## True while the human thrower holds the Style modifier (LT / Ctrl). A CPU QB
+## never does. Reads the same slot the pass buttons use.
+func _style_held() -> bool:
+	if holder == null or not is_instance_valid(holder):
+		return false
+	var body: Object = holder if holder.has_method(&"read_move_input") else holder.get_parent()
+	if body == null or not is_instance_valid(body) or body.get(&"human_controlled") != true:
+		return false
+	var action := InputService.action_name(maxi(input_player_slot, 0), &"style")
+	return InputMap.has_action(action) and Input.is_action_pressed(action)
 
 
 ## Ticks the windup and releases at the end. The throw is planned again from
@@ -497,7 +522,7 @@ func human_lead_dir() -> Vector3:
 		return Vector3.ZERO
 	var body: Object = holder if holder.has_method(&"read_move_input") else holder.get_parent()
 	if body == null or not is_instance_valid(body) or not body.has_method(&"read_move_input") \
-			or not bool(body.get(&"human_controlled")):
+			or body.get(&"human_controlled") != true:
 		return Vector3.ZERO
 	var dir: Vector3 = body.call(&"read_move_input")
 	dir.y = 0.0
