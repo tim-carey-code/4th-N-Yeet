@@ -385,3 +385,17 @@ func test_strip_chance_follows_the_tackler_advantage() -> void:
 
 func test_no_strip_outside_live_play() -> void:
 	assert_int(_tackle.attempt_strip(_carrier, _even_carrier(), _defender, _even_tackler())).is_equal(Tackle.Outcome.NONE)
+
+
+## Weather (#378): fumble_scale multiplies the fumble chance, clamped at 1.
+func test_fumble_scale_scales_the_fumble_chance() -> void:
+	_tackle.tuning.wrap_fumble_chance = 0.6
+	_force_only(Tackle.Outcome.WRAP)
+	_start_live_play()
+	_tackle.fumble_scale = 0.0
+	assert_int(_tackle.attempt_tackle(_carrier, _even_carrier(), _defender, _even_tackler())) \
+			.is_equal(Tackle.Outcome.WRAP)
+	_start_live_play()
+	_tackle.fumble_scale = 2.0
+	assert_int(_tackle.attempt_tackle(_carrier, _even_carrier(), _defender, _even_tackler())) \
+			.is_equal(Tackle.Outcome.FUMBLE)

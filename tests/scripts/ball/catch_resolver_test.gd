@@ -174,3 +174,25 @@ func test_resolve_favors_the_catcher_standing_closer_to_the_ball() -> void:
 	d_far.global_position = Vector3(0.1, 0, 0)
 	var catch_b := _rate(CatchResolver.Result.CATCH, ball, [r_near, d_far])
 	assert_float(catch_a).is_greater(catch_b + 0.2)
+
+
+## Weather (#378): catch_scale multiplies the receiver's catch chance.
+func test_catch_scale_lowers_the_catch_rate_and_one_changes_nothing() -> void:
+	var good := _catcher(OFFENSE, Vector3.ZERO, 100)
+	var spot := Vector3(0, 1.5, 0)
+	var plain := _rate(CatchResolver.Result.CATCH, spot, [good])
+	var r1 := _rng(7)
+	var same := 0
+	var r2 := _rng(7)
+	for i in 500:
+		var a: int = CatchResolver.resolve(spot, OFFENSE, [good], _tuning, r1)["result"]
+		var b: int = CatchResolver.resolve(spot, OFFENSE, [good], _tuning, r2, 1.0)["result"]
+		if a == b:
+			same += 1
+	assert_int(same).is_equal(500)
+	var r3 := _rng(7)
+	var wet := 0
+	for i in 2000:
+		if CatchResolver.resolve(spot, OFFENSE, [good], _tuning, r3, 0.5)["result"] == CatchResolver.Result.CATCH:
+			wet += 1
+	assert_float(float(wet) / 2000.0).is_equal_approx(plain * 0.5, 0.04)

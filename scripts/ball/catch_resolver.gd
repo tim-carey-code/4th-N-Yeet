@@ -23,12 +23,12 @@ enum Result { CATCH, INCOMPLETE, INTERCEPTION }
 
 ## Returns {"result": Result, "catcher": BallCatcher or null}.
 static func resolve(ball_pos: Vector3, throwing_team: int, catchers: Array,
-		tuning: BallTuning, rng: RandomNumberGenerator) -> Dictionary:
+		tuning: BallTuning, rng: RandomNumberGenerator, catch_scale := 1.0) -> Dictionary:
 	var receiver := nearest_eligible(ball_pos, catchers, tuning, throwing_team, true)
 	var defender := nearest_eligible(ball_pos, catchers, tuning, throwing_team, false)
 	var result := roll(receiver.effective_catching() if receiver != null else -1.0,
 		defender.effective_catching() if defender != null else -1.0, tuning, rng,
-		_dist_frac(ball_pos, receiver, tuning), _dist_frac(ball_pos, defender, tuning))
+		_dist_frac(ball_pos, receiver, tuning), _dist_frac(ball_pos, defender, tuning), catch_scale)
 	match result:
 		Result.INTERCEPTION:
 			return {"result": result, "catcher": defender}
@@ -43,15 +43,18 @@ static func resolve(ball_pos: Vector3, throwing_team: int, catchers: Array,
 ## receiver_dist_frac and defender_dist_frac (#264) are each player's distance
 ## from where the ball arrives as a share of catch_radius_m, 0 (on it) to 1
 ## (at the edge). In a contested ball the closer one gets an edge.
+## catch_scale (#378, weather) multiplies the receiver's catch chance; 1 changes nothing.
 static func roll(receiver_catching: float, defender_catching: float, tuning: BallTuning,
-		rng: RandomNumberGenerator, receiver_dist_frac := 0.0, defender_dist_frac := 0.0) -> Result:
+		rng: RandomNumberGenerator, receiver_dist_frac := 0.0, defender_dist_frac := 0.0,
+		catch_scale := 1.0) -> Result:
 	var has_receiver := receiver_catching >= 0.0
 	var has_defender := defender_catching >= 0.0
 	var contested := has_receiver and has_defender
 	var edge := proximity_edge(receiver_dist_frac, defender_dist_frac) if contested else 0.0
 	if has_defender and rng.randf() < interception_chance_for(defender_catching, contested, tuning, edge):
 		return Result.INTERCEPTION
-	if has_receiver and rng.randf() < catch_chance_for(receiver_catching, contested, tuning, edge):
+	if has_receiver and rng.randf() < minf(
+			catch_chance_for(receiver_catching, contested, tuning, edge) * catch_scale, 1.0):
 		return Result.CATCH
 	return Result.INCOMPLETE
 

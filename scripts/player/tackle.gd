@@ -53,6 +53,9 @@ var rng := RandomNumberGenerator.new()
 ## Separate RNG for fumble and strip rolls, so adding them did not shift the
 ## tackle contests of seeded games.
 var fumble_rng := RandomNumberGenerator.new()
+## Weather (#378): wet turf and a slick ball scale every fumble and strip chance.
+## 1 = clear; MatchWeather.preset.fumble_scale in a live match.
+var fumble_scale := 1.0
 ## The Yeet Meter (issue #164), set by the match. While a team's cash-in is on
 ## its carriers break tackles 10% better and shrug off one tackle, and its
 ## first strip works. Null leaves every contest as it was.
@@ -189,8 +192,8 @@ func attempt_tackle(carrier_node: Node3D, carrier: TackleParticipant,
 		if is_down_outcome(outcome) and yeet != null and yeet.consume_unstoppable(carrier_team):
 			outcome = Outcome.BROKEN_TACKLE
 	if is_down_outcome(outcome) and outcome != Outcome.WALL_PIN \
-			and fumble_rng.randf() < fumble_chance(outcome, attempt, tuning, _turbo_of(carrier_node),
-					_is_in_style_move(carrier_node), _is_taunting(carrier_node)):
+			and fumble_rng.randf() < minf(fumble_chance(outcome, attempt, tuning, _turbo_of(carrier_node),
+					_is_in_style_move(carrier_node), _is_taunting(carrier_node)) * fumble_scale, 1.0):
 		outcome = Outcome.FUMBLE
 		tackle_resolved.emit(carrier_node, tackler_node, outcome)
 		_emit_forced_fumble(carrier_node, tackler_node)
@@ -241,7 +244,8 @@ func attempt_strip(carrier_node: Node3D, carrier: TackleParticipant,
 	strip_attempted.emit(carrier_node, tackler_node)
 	var outcome := Outcome.BROKEN_TACKLE
 	var guaranteed := yeet != null and yeet.consume_guaranteed_strip(_team_of(tackler_node))
-	if guaranteed or fumble_rng.randf() < strip_chance(carrier, tackler, tuning, _is_taunting(carrier_node)):
+	if guaranteed or fumble_rng.randf() < minf(
+			strip_chance(carrier, tackler, tuning, _is_taunting(carrier_node)) * fumble_scale, 1.0):
 		outcome = Outcome.FUMBLE
 	tackle_resolved.emit(carrier_node, tackler_node, outcome)
 	if outcome == Outcome.FUMBLE:
