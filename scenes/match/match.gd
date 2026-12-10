@@ -206,6 +206,8 @@ var _flip_was_down := false
 var _audible_was_down := false
 ## Active pre-snap shift targets (body -> target world pos) when flipping a play (#293).
 var _pre_snap_shifts: Dictionary = {}
+## Facing direction (+1 / -1 along the field) each shifting body ends up in.
+var _pre_snap_dirs: Dictionary = {}
 ## The bodies each driver was given for the play now called, by role.
 var _off_bodies: Dictionary[StringName, PlayerController] = {}
 var _def_bodies: Dictionary[StringName, PlayerController] = {}
@@ -846,6 +848,9 @@ func _paint(body: PlayerController, colors: UniformColors) -> void:
 
 func _on_phase_changed(phase: int, _previous: int, is_try: bool) -> void:
 	_phase = phase
+	if phase != Phase.PRE_SNAP:
+		# The play clock can snap mid-shift: put everyone on the spot first.
+		_finish_pre_snap_shifts()
 	_gameplay_input.clear()
 	if human_team >= 0:
 		_gameplay_input.sample(human_slot, GAMEPLAY_BUTTONS)
@@ -1196,10 +1201,26 @@ func _swap_human_play(play: Play, animate_shift := false) -> void:
 	defense_drivers[1 - offense_team].prepare()
 
 
+## Snaps every body still shifting onto its target and facing.
+func _finish_pre_snap_shifts() -> void:
+	for body: PlayerController in _pre_snap_shifts.keys():
+		if is_instance_valid(body):
+			_settle_shift_body(body, _pre_snap_shifts[body], _pre_snap_dirs.get(body, 1))
+	_pre_snap_shifts.clear()
+	_pre_snap_dirs.clear()
+
+
+func _settle_shift_body(body: PlayerController, target: Vector3, dir: int) -> void:
+	body.global_position = target
+	body.velocity = Vector3.ZERO
+	if body.movement != null:
+		body.movement.velocity = Vector3.ZERO
+	body.rotation.y = 0.0 if dir == 1 else PI
+
+
 func _step_pre_snap_shifts(delta: float) -> void:
 	if _pre_snap_shifts.is_empty() or delta <= 0.0:
 		return
-	var dir := attack_dir_of(offense_team)
 	var done: Array[PlayerController] = []
 	for body: PlayerController in _pre_snap_shifts:
 		if not is_instance_valid(body):
@@ -1208,22 +1229,22 @@ func _step_pre_snap_shifts(delta: float) -> void:
 		var target: Vector3 = _pre_snap_shifts[body]
 		var diff := Vector3(target.x - body.global_position.x, 0.0, target.z - body.global_position.z)
 		var dist := diff.length()
-		var speed: float = body.movement.tuning.top_speed_mps if body.movement != null and body.movement.tuning != null else 6.5
+		var speed: float = body.movement.tuning.top_speed_mps \
+				if body.movement != null and body.movement.tuning != null else 6.5
 		var step_dist: float = speed * delta
 		if dist <= 0.15 or dist <= step_dist:
-			body.global_position = target
-			body.velocity = Vector3.ZERO
-			body.movement.velocity = Vector3.ZERO
-			body.rotation.y = 0.0 if dir == 1 else PI
+			_settle_shift_body(body, target, _pre_snap_dirs.get(body, 1))
 			done.append(body)
 		else:
 			var vel: Vector3 = (diff / dist) * speed
 			body.global_position += vel * delta
 			body.velocity = vel
-			body.movement.velocity = vel
+			if body.movement != null:
+				body.movement.velocity = vel
 			body.rotation.y = atan2(vel.x, vel.z)
 	for body in done:
 		_pre_snap_shifts.erase(body)
+		_pre_snap_dirs.erase(body)
 
 
 ## Before the snap (PLAY_CALL and PRE_SNAP), keeps every defender at least
@@ -1382,6 +1403,7 @@ func _line_up(team: int, play: Play, dir: int, animate_shift := false) -> Dictio
 	var out: Dictionary[StringName, PlayerController] = {}
 	if not animate_shift:
 		_pre_snap_shifts.clear()
+		_pre_snap_dirs.clear()
 	var roster: Array = rosters[team]
 	var data := team_rosters[team] if team < team_rosters.size() else null
 	if data != null and (not data.offense_depth.is_empty() or not data.defense_depth.is_empty()):
@@ -1403,8 +1425,10 @@ func _line_up(team: int, play: Play, dir: int, animate_shift := false) -> Dictio
 				Formation.to_field(slot.offset_yd, los_field_yd, dir, 0.0), setup.arena)
 		if animate_shift and Vector2(target.x - body.global_position.x, target.z - body.global_position.z).length() > 0.15:
 			_pre_snap_shifts[body] = target
+			_pre_snap_dirs[body] = dir
 		else:
 			_pre_snap_shifts.erase(body)
+			_pre_snap_dirs.erase(body)
 			body.global_position = target
 			body.velocity = Vector3.ZERO
 			body.movement.velocity = Vector3.ZERO
