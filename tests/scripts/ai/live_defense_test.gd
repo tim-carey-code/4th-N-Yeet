@@ -433,6 +433,53 @@ func test_after_an_interception_the_old_offense_pursues_the_returner() -> void:
 	assert_float(_toward(chaser, picker.global_position).dot(chaser.move_command)).is_greater(0.0)
 
 
+func test_lateral_after_an_offensive_fumble_recovery_stays_in_scramble() -> void:
+	_assert_scramble_lateral(true)
+
+
+func test_lateral_after_a_takeaway_stays_in_scramble() -> void:
+	_assert_scramble_lateral(false)
+
+
+func _assert_scramble_lateral(offense_recovers: bool) -> void:
+	_line_up(SLANT_FLAT, COVER_3)
+	_snap()
+	_offense_driver.tackle = _tackle
+	_offense_driver.defense_tuning = _defense_driver.tuning
+	_ball.lateral_tuning.pitch_scatter_m = 0.0
+	_ball.lateral_tuning.catch_base = 1.0
+	var carrier := _offense[&"QB"] if offense_recovers else _defense[&"DL1"]
+	var receiver := _offense[&"C"] if offense_recovers else _defense[&"DL2"]
+	var chaser := _defense[&"DL1"] if offense_recovers else _offense[&"QB"]
+	var spot := LiveBallPort.yd_to_world(Vector2(0.0, LOS - 20.0), _arena)
+	var direction := 1.0 if offense_recovers else -1.0
+	carrier.global_position = spot
+	receiver.global_position = spot + Vector3(0.0, 0.0, -3.0 * direction)
+	chaser.global_position = receiver.global_position + Vector3(0.5, 0.0, 0.0)
+	_ball.give_to(carrier)
+	if offense_recovers:
+		_ball.fumble()
+		_ball.get_node(^"Loose").global_position = spot
+		_ball.advance(STEP)
+		assert_object(TurnoverScramble.carrier_body(_ball)).is_same(carrier)
+	assert_bool(_ball.lateral()).is_true()
+	assert_object(_ball.flight_target().get_parent()).is_same(receiver)
+	var elapsed := _offense_driver.coordinator.elapsed_s
+	var landing := receiver.global_position
+	receiver.global_position.x -= 0.5
+	for frame in 3:
+		_ball.advance(STEP)
+		_step_drivers()
+		assert_int(_ball.state).is_equal(Ball.State.LATERAL)
+		assert_float(_offense_driver.coordinator.elapsed_s).is_equal(elapsed)
+		assert_float(_toward(receiver, landing).dot(receiver.move_command)).is_greater(0.99)
+		assert_float(_toward(chaser, receiver.global_position).dot(chaser.move_command)).is_greater(0.99)
+		assert_array(_resolved).is_empty()
+	_ball.advance(_ball.flight_time_left())
+	assert_object(TurnoverScramble.carrier_body(_ball)).is_same(receiver)
+	assert_int(_msm.get_phase()).is_equal(MatchStateMachine.Phase.LIVE)
+
+
 func test_after_a_fumble_recovery_the_old_offense_keeps_chasing_and_the_new_offense_blocks() -> void:
 	_line_up(INSIDE_ZONE, COVER_3)
 	_snap()

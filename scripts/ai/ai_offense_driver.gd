@@ -112,6 +112,7 @@ func _enter_tree() -> void:
 
 
 func _exit_tree() -> void:
+	_scramble.prepare(null)
 	if _connected_bus != null:
 		_connected_bus.match_phase_changed.disconnect(_on_phase_changed)
 		_connected_bus = null

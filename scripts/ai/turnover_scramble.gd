@@ -10,6 +10,8 @@
 #   try a wrap or dive tackle when in range (same odds as a human tackle).
 # - Ball HELD by this team: the carrier runs for the goal his team now attacks;
 #   teammates run at the nearest chaser to block (escort ahead if none are left).
+# - Ball LATERAL during a scramble: the receiver runs to the landing spot,
+#   teammates escort him, and opponents close in without tackling before the catch.
 # Human-controlled bodies are never steered. Pure steering on world metres, so it
 # works for 7v7 and 11v11.
 class_name TurnoverScramble
@@ -53,6 +55,8 @@ func is_active(ball: Ball) -> bool:
 			return true
 		Ball.State.HELD:
 			return ball.holder != null and (_recovered_loose_ball or ball.holding_team() != ball.team)
+		Ball.State.LATERAL:
+			return _recovered_loose_ball or ball.holding_team() != ball.team
 	return false
 
 
@@ -91,17 +95,25 @@ func step(delta: float, ball: Ball, mine: Array[PlayerController], my_team: int,
 	if ball.state == Ball.State.LOOSE:
 		_contest_loose_ball(ball, mine, my_team)
 		return
+	var is_pitch := ball.state == Ball.State.LATERAL
 	var carrier := carrier_body(ball)
+	if is_pitch:
+		var receiver := ball.flight_target()
+		carrier = receiver.get_parent() as PlayerController if receiver != null else null
 	if carrier == null:
 		return
 	if ball.holding_team() == my_team:
-		_escort(ball, carrier, mine, opponents)
+		_escort(ball, carrier, mine, opponents, is_pitch)
 	else:
-		_pursue(carrier, mine, tuning, tackle)
+		_pursue(carrier, mine, tuning, null if is_pitch else tackle)
 
 
 func _contest_loose_ball(ball: Ball, mine: Array[PlayerController], my_team: int) -> void:
 	var spot := _flat(ball.global_position)
+	if ball.lateral_tuning == null:
+		for body in mine:
+			_steer(body, spot)
+		return
 	var recovery_radius := ball.lateral_tuning.recover_radius_m
 	var can_recover := ball.global_position.y <= ball.lateral_tuning.recover_height_m
 	var challenger: PlayerController = null
@@ -158,11 +170,14 @@ func _try_tackle(body: PlayerController, carrier: PlayerController,
 
 
 func _escort(ball: Ball, carrier: PlayerController, mine: Array[PlayerController],
-		opponents: Array[PlayerController]) -> void:
+		opponents: Array[PlayerController], is_pitch: bool) -> void:
 	var c_pos := _flat(carrier.global_position)
 	var forward := LiveBallPort.yd_dir_to_world(Vector2(0.0, float(ball.holding_dir())))
-	if not carrier.human_controlled and carrier in mine:
-		carrier.move_command = forward
+	if carrier in mine and not carrier.human_controlled:
+		if is_pitch:
+			_steer(carrier, _flat(ball.position_in(ball.flight_time_left())))
+		else:
+			carrier.move_command = forward
 	# Chasers, nearest to the carrier first; each blocker takes the nearest free one.
 	var chasers: Array[PlayerController] = opponents.duplicate()
 	chasers.sort_custom(func(a: PlayerController, b: PlayerController) -> bool:
