@@ -105,8 +105,8 @@ func counter_score(play: Play) -> float:
 func score_play(play: Play, sit: CoachSituation) -> float:
 	if play == null or sit == null or tuning == null:
 		return -INF
-	var adaptive := memory.adjustment_for(play, tuning.spam_counter_scale, tuning.repeat_penalty_scale) \
-			* tuning.memory_weight if tuning.memory_weight > 0.0 else 0.0
+	var adaptive := (memory.adjustment_for(play, tuning.spam_counter_scale, tuning.repeat_penalty_scale)
+			* tuning.memory_weight) if tuning.memory_weight > 0.0 else 0.0
 	return situation_fit(play, sit) * tuning.situation_weight \
 			+ counter_score(play) * tuning.counter_weight + adaptive
 
