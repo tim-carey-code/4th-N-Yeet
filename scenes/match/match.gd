@@ -143,6 +143,10 @@ var pause_menu: PauseMenu
 var options_menu: OptionsMenu
 ## Photo Mode, opened from the pause menu (#184).
 var photo_mode: PhotoMode
+## Records every live play, read-only, for Instant Replay (#261).
+var replay_recorder: ReplayRecorder
+## Instant Replay, opened from the pause menu (#261).
+var instant_replay: InstantReplay
 ## The debug overlay (#197): F3 draws capsule hitboxes and the catch / strip /
 ## wall-move radii. Off until pressed; while off it draws nothing.
 var debug_visualizer: DebugVisualizer
@@ -311,6 +315,8 @@ func _ready() -> void:
 func _exit_tree() -> void:
 	if photo_mode != null and is_instance_valid(photo_mode):
 		photo_mode.close()
+	if instant_replay != null and is_instance_valid(instant_replay):
+		instant_replay.close()
 	_set_tree_paused(false)
 	if juice != null:
 		juice.cancel_effects()
@@ -385,7 +391,8 @@ func pause_game() -> bool:
 	var can_timeout := human_team >= 0 and clock.can_call_timeout(human_team)
 	pause_menu.show_stats(stats_feed.stats if stats_feed != null else null,
 			rules.get_score(0), rules.get_score(1))
-	pause_menu.open(can_timeout)
+	pause_menu.open(can_timeout, replay_recorder != null and replay_recorder.has_clip()
+			and instant_replay != null)
 	return true
 
 
@@ -396,6 +403,8 @@ func resume_game() -> void:
 	_game_paused = false
 	if photo_mode != null:
 		photo_mode.close()
+	if instant_replay != null:
+		instant_replay.close()
 	pause_menu.close()
 	options_menu.visible = false
 	_set_tree_paused(false)
@@ -444,6 +453,26 @@ func _on_pause_photo_mode() -> void:
 func _on_photo_mode_exited() -> void:
 	if _game_paused:
 		pause_menu.show_again(true)
+
+
+## Pause menu -> Instant Replay (#261): the menu steps aside, the viewer plays
+## this play back; Back restores every transform and the menu returns.
+func _on_pause_replay() -> void:
+	if instant_replay == null:
+		return
+	var hud_nodes: Array[Node] = []
+	for n: Node in [hud, picker.get_parent() if picker != null else null]:
+		if n != null:
+			hud_nodes.append(n)
+	instant_replay.setup(replay_recorder, ball, rosters, camera, hud_nodes)
+	pause_menu.close()
+	if not instant_replay.enter():
+		pause_menu.show_again(false, true)
+
+
+func _on_replay_exited() -> void:
+	if _game_paused:
+		pause_menu.show_again(false, true)
 
 
 func _on_options_closed() -> void:
@@ -711,6 +740,9 @@ func _build() -> void:
 
 	yeet_meter.bind_rosters(rosters)
 	blocking.bind(ball, rosters, offense_drivers)
+	# Records every live play for Instant Replay (#261); it only reads transforms.
+	replay_recorder = ReplayRecorder.new()
+	replay_recorder.bind(ball, rosters)
 	if _match_sfx != null:
 		# The players exist only now: their moves get sounds too (#247).
 		for roster: Array in rosters:
@@ -832,6 +864,11 @@ func _build() -> void:
 		pause_layer.add_child(photo_mode)
 		photo_mode.exited.connect(_on_photo_mode_exited)
 		pause_menu.photo_mode_requested.connect(_on_pause_photo_mode)
+		instant_replay = InstantReplay.new()
+		instant_replay.name = "InstantReplay"
+		pause_layer.add_child(instant_replay)
+		instant_replay.exited.connect(_on_replay_exited)
+		pause_menu.replay_requested.connect(_on_pause_replay)
 
 	if human_team >= 0:
 		human_control = HumanControl.new(human_team, setup.human_switch_margin_m)
@@ -868,6 +905,8 @@ func _on_phase_changed(phase: int, _previous: int, is_try: bool) -> void:
 	if phase == Phase.WHISTLE:
 		_drive_live_seconds = _phase_time
 	_phase = phase
+	if replay_recorder != null:
+		replay_recorder.on_phase(phase)
 	_gameplay_input.clear()
 	if human_team >= 0:
 		_gameplay_input.sample(human_slot, GAMEPLAY_BUTTONS)
@@ -919,6 +958,8 @@ func _on_phase_changed(phase: int, _previous: int, is_try: bool) -> void:
 
 
 func _tick(delta: float) -> void:
+	if replay_recorder != null:
+		replay_recorder.capture(delta)
 	stats_feed.poll()
 	sack_detector.poll()
 	_phase_time += delta
