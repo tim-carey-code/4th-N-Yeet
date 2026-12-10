@@ -68,6 +68,8 @@ var _armed_new := -1
 var _pending_action := ""
 var _pending_index := -1
 var _pending_opener := ""
+## Game ID waiting on Quick Sim / Watch Game / Cancel (-1 if none).
+var _sim_choice_game_id := -1
 var _message := ""
 
 var _theme: Theme
@@ -115,6 +117,7 @@ func open_slots() -> void:
 	_draft_preview_id = -1
 	_armed_delete = -1
 	_armed_new = -1
+	_sim_choice_game_id = -1
 	refresh()
 
 
@@ -123,6 +126,7 @@ func continue_slot(slot: int) -> bool:
 		return false
 	view = View.HUB
 	tab = Tab.SCHEDULE
+	_sim_choice_game_id = -1
 	_message = ""
 	refresh()
 	return true
@@ -176,6 +180,7 @@ func start_new_run() -> bool:
 		return false
 	view = View.HUB
 	tab = Tab.DRAFT if session.state.active_draft() != null else Tab.SCHEDULE
+	_sim_choice_game_id = -1
 	_message = ""
 	refresh()
 	return true
@@ -185,6 +190,7 @@ func show_tab(p_tab: Tab) -> void:
 	var from_depth := tab == Tab.DEPTH
 	tab = p_tab
 	_pending_action = ""
+	_sim_choice_game_id = -1
 	_depth_selection = -1
 	if from_depth:
 		_message = ""
@@ -198,12 +204,22 @@ func show_tab(p_tab: Tab) -> void:
 ## Launches the match scene for the user's game. Returns the Match (null if
 ## the game isn't the user's).
 func play_game(game_id: int) -> Match:
+	return _launch_game(game_id, false)
+
+
+## Launches the match scene for the user's game in CPU vs. CPU spectator mode
+## (`human_team = -1`). Returns the Match (null if the game isn't the user's).
+func watch_game(game_id: int) -> Match:
+	return _launch_game(game_id, true)
+
+
+func _launch_game(game_id: int, watch: bool) -> Match:
 	var cfg := session.match_config(game_id)
 	if cfg.is_empty():
 		return null
 	var game := MATCH_SCENE.instantiate() as Match
 	game.setup = cfg["setup"]
-	game.human_team = cfg["human_team"]
+	game.human_team = -1 if watch else int(cfg["human_team"])
 	game.heat_d = cfg["heat_d"]
 	game.difficulty = StringName(session.state.difficulty_id)
 	var rosters: Array[TeamRoster] = []
@@ -478,9 +494,22 @@ func _build_hub_actions() -> void:
 			_button(_actions, "GoCut", _t(&"FR_ACT_CUT"), show_tab.bind(Tab.ROSTER))
 		FranchiseSession.Action.PLAY:
 			var g := session.next_user_game()
+			var gid := int(g["id"])
+			if _sim_choice_game_id == gid:
+				var prompt := _label(&"SimChoicePrompt")
+				prompt.text = _t(&"FR_SIM_CHOICE")
+				_actions.add_child(prompt)
+				_button(_actions, "QuickSim", _t(&"FR_QUICK_SIM"), func() -> void:
+					_sim_choice_game_id = -1
+					sim_user_game(gid))
+				_button(_actions, "WatchGame", _t(&"FR_WATCH_GAME"), func() -> void:
+					_sim_choice_game_id = -1
+					watch_game(gid))
+				_button(_actions, "SimCancel", _t(&"FR_CANCEL"), _close_sim_choice)
+				return
 			_button(_actions, "Play", _t(&"FR_ACT_PLAY").format({"game": _game_title(g).to_upper()}),
-				func() -> void: play_game(int(g["id"])))
-			_button(_actions, "SimMine", _t(&"FR_ACT_SIM_MINE"), sim_user_game.bind(int(g["id"])))
+				func() -> void: play_game(gid))
+			_button(_actions, "SimMine", _t(&"FR_ACT_SIM_MINE"), _open_sim_choice.bind(gid))
 		FranchiseSession.Action.SIM_OTHERS:
 			_button(_actions, "SimOthers", _t(&"FR_ACT_SIM_OTHERS"), sim_others)
 		FranchiseSession.Action.ADVANCE:
@@ -933,10 +962,27 @@ func _build_confirm_row(s: FranchiseState) -> void:
 # --- Helpers ---
 
 func _after_change(changed: bool) -> void:
+	_sim_choice_game_id = -1
 	_message = ""
 	if changed and session.last_save_error != OK:
 		_message = _t(&"FR_MSG_SAVE_FAILED").format({"err": session.last_save_error})
 	refresh()
+
+
+func _open_sim_choice(game_id: int) -> void:
+	_sim_choice_game_id = game_id
+	refresh()
+	var quick := find_child("QuickSim", true, false) as Button
+	if quick != null and is_inside_tree():
+		quick.grab_focus()
+
+
+func _close_sim_choice() -> void:
+	_sim_choice_game_id = -1
+	refresh()
+	var sim_btn := find_child("SimMine", true, false) as Button
+	if sim_btn != null and is_inside_tree() and not sim_btn.disabled:
+		sim_btn.grab_focus()
 
 
 func _slot_text(summary: Dictionary) -> String:

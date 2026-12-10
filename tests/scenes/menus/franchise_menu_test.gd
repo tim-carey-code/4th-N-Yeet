@@ -823,3 +823,76 @@ func test_playoffs_tab_draws_the_bracket_and_trophy_room_lists_seasons() -> void
 	_menu.refresh()
 	assert_str(_texts()).contains("Titles: 1")
 	assert_str(_texts()).contains("Season 1: 6-1-0")
+
+
+func test_sim_mine_opens_quick_sim_watch_game_and_cancel_choices() -> void:
+	await _open()
+	_start_run()
+	_finish_draft()
+	_menu.show_tab(FranchiseMenu.Tab.SCHEDULE)
+	var g := _menu.session.next_user_game()
+	_press("SimMine")
+	for btn_name in ["QuickSim", "WatchGame", "SimCancel"]:
+		var btn := _menu.find_child(btn_name, true, false) as Button
+		assert_object(btn).override_failure_message("missing %s" % btn_name).is_not_null()
+		assert_int(btn.focus_mode).is_equal(Control.FOCUS_ALL)
+	assert_bool((_menu.find_child("QuickSim", true, false) as Button).has_focus()).is_true()
+	for size in [Vector2i(1280, 800), Vector2i(1280, 720)]:
+		get_tree().root.size = size
+		await get_tree().process_frame
+		var viewport_rect := _menu.get_viewport_rect()
+		for btn_name in ["QuickSim", "WatchGame", "SimCancel"]:
+			var btn := _menu.find_child(btn_name, true, false) as Button
+			assert_int(btn.get_theme_font_size(&"font_size")).is_greater_equal(9)
+			assert_bool(viewport_rect.encloses(btn.get_global_rect())).is_true()
+	_press("SimCancel")
+	assert_object(_menu.find_child("QuickSim", true, false)).is_null()
+	assert_object(_menu.find_child("WatchGame", true, false)).is_null()
+	assert_object(_menu.find_child("SimCancel", true, false)).is_null()
+	assert_object(_menu.find_child("SimMine", true, false)).is_not_null()
+	assert_bool(bool(_menu.session.state.game(int(g["id"]))["played"])).is_false()
+
+
+func test_watch_game_launches_cpu_match_and_records_result() -> void:
+	await _open()
+	_start_run()
+	_finish_draft()
+	var launched: Array[Match] = []
+	_menu.launch_handler = func(m: Match) -> void: launched.append(m)
+	var g := _menu.session.next_user_game()
+	_press("SimMine")
+	_press("WatchGame")
+	assert_int(launched.size()).is_equal(1)
+	var m := launched[0]
+	assert_int(m.human_team).is_equal(-1)
+	assert_bool(m.allow_rematch).is_false()
+	assert_float(m.heat_d).is_equal_approx(_menu.session.state.heat_d(g), 0.0001)
+	assert_int(FranchiseMenu.resume_slot).is_equal(0)
+	assert_int(m.team_rosters.size()).is_equal(2)
+	assert_int(m.franchise_opponent_bonus).is_equal(_menu.session.state.opponent_rating_bonus(g))
+	assert_str(String(m.difficulty)).is_equal("pro")
+	m.events = auto_free(EventsScript.new())
+	m.auto_start = false
+	m.quarter_length_override_sec = 60.0
+	add_child(m)
+	auto_free(m)
+	await get_tree().process_frame
+	m.start()
+	m.events.match_phase_changed.emit(Phase.GAME_END, Phase.WHISTLE, false)
+	var played := _menu.session.state.game(int(g["id"]))
+	assert_bool(bool(played["played"])).is_true()
+	assert_bool(played.has("box")).is_true()
+	var loaded := FranchiseSession.new(_service)
+	loaded.load_run(0)
+	assert_bool(bool(loaded.state.game(int(g["id"]))["played"])).is_true()
+
+
+func test_quick_sim_resolves_user_game_immediately() -> void:
+	await _open()
+	_start_run()
+	_finish_draft()
+	var g := _menu.session.next_user_game()
+	_press("SimMine")
+	_press("QuickSim")
+	assert_object(_menu.find_child("QuickSim", true, false)).is_null()
+	assert_bool(bool(_menu.session.state.game(int(g["id"]))["played"])).is_true()
