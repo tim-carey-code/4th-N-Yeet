@@ -26,7 +26,8 @@ func test_wins_and_touchdowns_heat_up_starters_while_benching_cools_players() ->
 		_chem.record_game(true, false, starters, bench, {7: 1})
 	assert_int(_chem.team_streak).is_equal(3)
 	assert_int(_chem.form_of(7)).is_equal(FranchiseChemistry.Form.ON_FIRE)
-	assert_int(_chem.match_rating_shift(7)).is_equal(_tuning.on_fire_rating_shift)
+	assert_int(_chem.match_rating_shift(7)).is_equal(
+		_tuning.on_fire_rating_shift + _tuning.team_streak_rating_shift)
 	assert_int(_chem.form_of(12)).is_equal(FranchiseChemistry.Form.HOT)
 	assert_int(_chem.get_morale(99)).is_equal(-3)
 
@@ -38,7 +39,11 @@ func test_losses_cool_starters_into_cold_form() -> void:
 		_chem.record_game(false, false, starters, empty)
 	assert_int(_chem.team_streak).is_equal(-3)
 	assert_int(_chem.form_of(7)).is_equal(FranchiseChemistry.Form.COLD)
-	assert_int(_chem.match_rating_shift(7)).is_equal(_tuning.cold_rating_shift)
+	assert_int(_chem.match_rating_shift(7)).is_equal(
+		_tuning.cold_rating_shift - _tuning.team_streak_rating_shift)
+	# Tie leaves team_streak untouched.
+	_chem.record_game(false, true, starters, empty)
+	assert_int(_chem.team_streak).is_equal(-3)
 
 
 func test_offseason_builds_tenure_chemistry_and_prunes_departed_players() -> void:
@@ -52,6 +57,12 @@ func test_offseason_builds_tenure_chemistry_and_prunes_departed_players() -> voi
 	assert_int(_chem.get_morale(12)).is_equal(0)
 	# 2 seasons of tenure -> +1 chemistry bonus even at neutral morale.
 	assert_int(_chem.match_rating_shift(7)).is_greater_equal(1)
+	# ±1 morale decays all the way to 0 on offseason.
+	_chem.morale[7] = 1
+	_chem.morale[99] = -1
+	_chem.advance_offseason([7, 99])
+	assert_int(_chem.get_morale(7)).is_equal(0)
+	assert_int(_chem.get_morale(99)).is_equal(0)
 
 
 func test_json_round_trip_preserves_state() -> void:

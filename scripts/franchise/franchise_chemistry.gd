@@ -49,7 +49,9 @@ func match_rating_shift(jersey: int) -> int:
 		Form.HOT: shift = tuning.hot_rating_shift
 		Form.ON_FIRE: shift = tuning.on_fire_rating_shift
 	var chem := mini(get_tenure(jersey) / tuning.seasons_per_chem_point, tuning.max_chemistry_bonus)
-	return shift + chem
+	var streak_bonus := signi(team_streak) * tuning.team_streak_rating_shift \
+			if absi(team_streak) >= tuning.streak_threshold else 0
+	return shift + chem + streak_bonus
 
 
 ## Records a completed game for the roster:
@@ -75,7 +77,8 @@ func advance_offseason(returning_jerseys: Array[int]) -> void:
 	for jersey: int in returning_jerseys:
 		keep[jersey] = true
 		tenure_seasons[jersey] = get_tenure(jersey) + 1
-		var decayed := int(round(float(get_morale(jersey)) * 0.5))
+		var m := get_morale(jersey)
+		var decayed := signi(m) * int(floor(absf(float(m)) * tuning.offseason_morale_decay))
 		morale[jersey] = decayed
 	for j in morale.keys():
 		if not keep.has(j):
