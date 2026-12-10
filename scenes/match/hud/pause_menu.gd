@@ -16,6 +16,7 @@ signal resume_requested
 signal timeout_requested
 signal settings_requested
 signal photo_mode_requested
+signal replay_requested
 ## The Controls cheat sheet opened or closed (#297); Match needs no handler.
 signal controls_view_changed(showing: bool)
 signal restart_requested
@@ -43,6 +44,9 @@ var _cam_distance_btn: Button
 var _cam_follow_btn: Button
 var _cam_row: HBoxContainer
 var _photo_btn: Button
+var _replay_btn: Button
+var _tools_row: HBoxContainer
+var _replay_available := false
 var _controls_btn: Button
 var _controls_back_btn: Button
 var _controls_panel: PauseControlsPanel
@@ -94,10 +98,12 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 ## Shows the menu with Resume focused. Timeout is listed only when
-## timeout_available (the team has one left and the rules allow it now).
-func open(timeout_available: bool) -> void:
+## timeout_available (the team has one left and the rules allow it now), and
+## Instant Replay (#261) only when replay_available (a play has been recorded).
+func open(timeout_available: bool, replay_available := false) -> void:
 	_timeout_available = timeout_available
 	_timeout_btn.visible = timeout_available
+	_replay_available = replay_available
 	_set_controls_view(false)
 	_refresh_camera_texts()
 	_wire_focus()
@@ -153,11 +159,15 @@ func get_settings_button() -> Button:
 	return _settings_btn
 
 
-## Shows the menu again after a sub-screen (Settings, or Photo Mode when
-## from_photo_mode) closed, with that screen's button focused.
-func show_again(from_photo_mode: bool = false) -> void:
+## Shows the menu again after a sub-screen (Settings, Photo Mode when
+## from_photo_mode, or Instant Replay when from_replay) closed, with that
+## screen's button focused.
+func show_again(from_photo_mode: bool = false, from_replay: bool = false) -> void:
 	visible = true
-	(_photo_btn if from_photo_mode else _settings_btn).grab_focus()
+	if from_replay and _replay_btn.visible:
+		_replay_btn.grab_focus()
+	else:
+		(_photo_btn if from_photo_mode else _settings_btn).grab_focus()
 
 
 func get_camera_distance_button() -> Button:
@@ -224,7 +234,9 @@ func _set_controls_view(showing: bool) -> void:
 	for b: Button in [_resume_btn, _settings_btn, _cam_distance_btn, _cam_follow_btn, _controls_btn, _photo_btn, _restart_btn, _quit_btn]:
 		b.visible = not showing
 	_timeout_btn.visible = _timeout_available and not showing
+	_replay_btn.visible = _replay_available and not showing
 	_cam_row.visible = not showing
+	_tools_row.visible = not showing
 	# The box score would overlap the controls cheat sheet (#298).
 	if _stats_panel != null:
 		_stats_panel.visible = _stats_model.stats != null and not showing
@@ -232,6 +244,15 @@ func _set_controls_view(showing: bool) -> void:
 
 func get_photo_button() -> Button:
 	return _photo_btn
+
+
+func get_replay_button() -> Button:
+	return _replay_btn
+
+
+## True when Instant Replay is listed.
+func is_replay_listed() -> bool:
+	return _replay_btn != null and _replay_btn.visible
 
 
 func get_restart_button() -> Button:
@@ -245,7 +266,7 @@ func get_quit_button() -> Button:
 ## The buttons that are showing, top to bottom.
 func get_buttons() -> Array[Button]:
 	var out: Array[Button] = []
-	for b: Button in [_resume_btn, _timeout_btn, _settings_btn, _cam_distance_btn, _cam_follow_btn, _controls_btn, _photo_btn, _restart_btn, _quit_btn, _controls_back_btn]:
+	for b: Button in [_resume_btn, _timeout_btn, _settings_btn, _cam_distance_btn, _cam_follow_btn, _controls_btn, _photo_btn, _replay_btn, _restart_btn, _quit_btn, _controls_back_btn]:
 		if b.visible:
 			out.append(b)
 	return out
@@ -263,7 +284,7 @@ func apply_sizes(screen_height: float) -> void:
 	var corner := roundi(tuning.panel_corner_px * k)
 	var btn_min := Vector2(tuning.button_min_size_px.x * k * 1.6, tuning.button_min_size_px.y * k)
 	_controls_panel.apply_font(maxi(tuning.min_font_px, roundi(tuning.stats_font_size * k)))
-	for btn: Button in [_resume_btn, _timeout_btn, _settings_btn, _cam_distance_btn, _cam_follow_btn, _controls_btn, _controls_back_btn, _photo_btn, _restart_btn, _quit_btn]:
+	for btn: Button in [_resume_btn, _timeout_btn, _settings_btn, _cam_distance_btn, _cam_follow_btn, _controls_btn, _controls_back_btn, _photo_btn, _replay_btn, _restart_btn, _quit_btn]:
 		btn.custom_minimum_size = btn_min
 		btn.add_theme_font_size_override(&"font_size", btn_px)
 		for style_name: StringName in [&"normal", &"hover", &"focus", &"pressed"]:
@@ -377,6 +398,17 @@ func _build() -> void:
 		_cam_row.add_child(btn)
 	_controls_btn = _add_button(&"Controls", controls_view_changed, show_controls.bind(true))
 	_photo_btn = _add_button(&"PhotoMode", photo_mode_requested)
+	_replay_btn = _add_button(&"InstantReplay", replay_requested)
+	_replay_btn.visible = false
+	# Photo Mode and Instant Replay share one row, so the menu stays as tall as
+	# it was and still fits 1280x800.
+	_tools_row = HBoxContainer.new()
+	_tools_row.name = &"ToolsRow"
+	_vbox.add_child(_tools_row)
+	for btn: Button in [_photo_btn, _replay_btn]:
+		btn.get_parent().remove_child(btn)
+		btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		_tools_row.add_child(btn)
 	_restart_btn = _add_button(&"Restart", restart_requested)
 	_quit_btn = _add_button(&"Quit", quit_requested)
 	_controls_panel = PauseControlsPanel.new()
@@ -403,6 +435,9 @@ func _wire_focus() -> void:
 	if _cam_distance_btn.visible:
 		_cam_distance_btn.set_focus_neighbor(SIDE_RIGHT, _cam_distance_btn.get_path_to(_cam_follow_btn))
 		_cam_follow_btn.set_focus_neighbor(SIDE_LEFT, _cam_follow_btn.get_path_to(_cam_distance_btn))
+	if _replay_btn.visible and _photo_btn.visible:
+		_photo_btn.set_focus_neighbor(SIDE_RIGHT, _photo_btn.get_path_to(_replay_btn))
+		_replay_btn.set_focus_neighbor(SIDE_LEFT, _replay_btn.get_path_to(_photo_btn))
 
 
 func _refresh_texts() -> void:
@@ -413,6 +448,7 @@ func _refresh_texts() -> void:
 	_controls_btn.text = _t(&"HUD_CONTROLS")
 	_controls_back_btn.text = _t(&"HUD_CONTROLS_BACK")
 	_photo_btn.text = _t(&"HUD_PHOTO_MODE")
+	_replay_btn.text = _t(&"HUD_REPLAY")
 	_restart_btn.text = _t(&"HUD_RESTART")
 	_quit_btn.text = _t(&"HUD_QUIT_TO_MENU")
 	_refresh_camera_texts()
