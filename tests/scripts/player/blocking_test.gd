@@ -504,3 +504,40 @@ func test_leaving_live_stands_a_downed_blocker_up() -> void:
 	assert_bool(_blocking.is_downed(blocker)).is_false()
 	assert_int(ups.size()).is_equal(1)
 	assert_float(blocker.movement.hold_scale).is_equal(1.0)
+
+
+# --- Sustained run drive (issue #415) ---
+
+func test_run_drive_tuning_validates_and_catches_negative() -> void:
+	var t: BlockingTuning = (load("res://data/rules/blocking_tuning.tres") as BlockingTuning).duplicate()
+	assert_float(t.run_drive_mps).is_greater(0.0)
+	assert_array(Array(t.validate())).is_empty()
+	t.run_drive_mps = -0.1
+	assert_int(t.validate().size()).is_greater_equal(1)
+
+
+func test_run_block_sustained_drive_pushes_defender_back_without_breaking_hold() -> void:
+	var t := _run_tuning(0.0)
+	var blocker := _body(0.0)
+	var defender := _body(CONTACT_M + 0.1)
+	blocker.move_command = Vector3(0, 0, 1)
+	var start_z := defender.global_position.z
+	var blockers: Array[PlayerController] = [blocker]
+	var defenders: Array[PlayerController] = [defender]
+	for i in 30:
+		_blocking.step(STEP, blockers, defenders, Vector3(0, 0, -20))
+		blocker.physics_step(STEP)
+		blocker.global_position.y = 0.0
+	assert_bool(_blocking.is_held(defender)).is_true()
+	assert_float(defender.global_position.z - start_z).is_greater(0.3)
+
+	# Pass play does not drive the defender back.
+	_blocking.release_all()
+	_blocking.run_play = false
+	var pass_blocker := _body(0.0, 10.0)
+	var pass_defender := _body(CONTACT_M + 0.1, 10.0)
+	pass_blocker.move_command = Vector3(0, 0, 1)
+	var pass_start_z := pass_defender.global_position.z
+	_hold_frames([pass_blocker], [pass_defender], 20)
+	assert_bool(_blocking.is_held(pass_defender)).is_true()
+	assert_float(pass_defender.global_position.z).is_equal_approx(pass_start_z, 0.0001)

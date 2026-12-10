@@ -11,23 +11,37 @@ var target_rusher_yd: Vector2 = Vector2.INF
 
 ## Picks the most dangerous rusher in the blocker's zone: defenders inside
 ## blocker_zone_radius_yd of the blocker, scored by proximity to the protected
-## anchor (QB or carrier) plus proximity to the blocker. zone_radius_yd below 0
-## uses tuning.blocker_zone_radius_yd.
+## anchor (QB or carrier) plus proximity to the blocker. Prefers defenders not
+## already in claimed; falls back to claimed defenders if all in-zone defenders
+## are taken. zone_radius_yd below 0 uses tuning.blocker_zone_radius_yd.
 static func pick_most_dangerous_rusher(blocker_pos: Vector2, anchor_pos: Vector2,
-		defenders: Array[Vector2], tuning: OffenseAITuning, zone_radius_yd := -1.0) -> Vector2:
+		defenders: Array[Vector2], tuning: OffenseAITuning, zone_radius_yd := -1.0,
+		claimed: Array[Vector2] = []) -> Vector2:
 	var radius := tuning.blocker_zone_radius_yd if zone_radius_yd < 0.0 else zone_radius_yd
-	var best := Vector2.INF
-	var best_score := INF
+	var best_unclaimed := Vector2.INF
+	var best_unclaimed_score := INF
+	var best_any := Vector2.INF
+	var best_any_score := INF
 	for d: Vector2 in defenders:
 		var dist_to_blocker := blocker_pos.distance_to(d)
 		if dist_to_blocker > radius:
 			continue
 		var dist_to_anchor := anchor_pos.distance_to(d)
 		var score := dist_to_anchor * tuning.blocker_anchor_weight + dist_to_blocker * tuning.blocker_self_weight
-		if score < best_score:
-			best_score = score
-			best = d
-	return best
+		if score < best_any_score:
+			best_any_score = score
+			best_any = d
+		if not _is_claimed(d, claimed) and score < best_unclaimed_score:
+			best_unclaimed_score = score
+			best_unclaimed = d
+	return best_unclaimed if best_unclaimed != Vector2.INF else best_any
+
+
+static func _is_claimed(defender: Vector2, claimed: Array[Vector2]) -> bool:
+	for c: Vector2 in claimed:
+		if c.distance_squared_to(defender) < 0.01:
+			return true
+	return false
 
 
 func step_blocker(delta: float, ctx: OffenseContext, tuning: OffenseAITuning) -> void:
@@ -62,19 +76,32 @@ static func steer_block(brain: PlayerBrain, delta: float, ctx: OffenseContext,
 	if ctx.ball_carrier_role != &"" and ctx.offense_positions.has(ctx.ball_carrier_role):
 		anchor = ctx.offense_positions[ctx.ball_carrier_role]
 	var rusher := pick_most_dangerous_rusher(brain.position_yd, anchor, ctx.defender_positions,
-			tuning, zone_radius_yd)
+			tuning, zone_radius_yd, ctx.claimed_rushers)
 	if rusher == Vector2.INF:
-		# No rusher in zone: slide gently to stay between the LOS/anchor and center.
+		# No rusher in zone: on run plays climb upfield; on pass plays guard ahead of anchor.
 		brain.state = PlayerBrain.State.ASSIGNMENT
-		var guard_spot := Vector2(brain.position_yd.x, anchor.y + float(ctx.attack_dir) * tuning.blocker_guard_depth_yd)
-		guard_spot.y = clampf(guard_spot.y, -ctx.end_zone_depth_yd, ctx.field_length_yd + ctx.end_zone_depth_yd)
+		var guard_y: float = (brain.position_yd.y if ctx.is_run_play else anchor.y) \
+				+ float(ctx.attack_dir) * tuning.blocker_guard_depth_yd
+		var guard_spot := Vector2(brain.position_yd.x,
+				clampf(guard_y, -ctx.end_zone_depth_yd, ctx.field_length_yd + ctx.end_zone_depth_yd))
 		brain.steer_toward(guard_spot, delta, tuning.waypoint_arrival_yd)
 		return rusher
-	# Meet the rusher slightly toward the anchor to seal the lane.
+	if not _is_claimed(rusher, ctx.claimed_rushers):
+		ctx.claimed_rushers.append(rusher)
+	# Meet the rusher slightly toward the anchor to seal the lane, closing into
+	# true contact (well inside BlockingTuning.engage_range_m).
 	var to_anchor := (anchor - rusher).normalized() if anchor.distance_to(rusher) > 0.01 else Vector2.ZERO
 	var intercept := rusher + to_anchor * (tuning.blocker_engage_distance_yd * tuning.blocker_seal_factor)
-	if brain.steer_toward(intercept, delta, tuning.blocker_engage_distance_yd):
+	var contact_arrival := minf(tuning.blocker_engage_distance_yd * 0.5, 0.2)
+	brain.steer_toward(intercept, delta, contact_arrival)
+	if brain.position_yd.distance_to(rusher) <= tuning.blocker_engage_distance_yd:
 		brain.state = PlayerBrain.State.TACKLE_OR_BLOCK
+		if ctx.is_run_play:
+			var drive_dir := Vector2(0.0, float(ctx.attack_dir))
+			var to_rusher := rusher - brain.position_yd
+			if to_rusher.length_squared() > 1e-4:
+				drive_dir = (drive_dir * 0.7 + to_rusher.normalized() * 0.3).normalized()
+			brain.velocity_yd = drive_dir * brain.speed_yd_s
 	else:
 		brain.state = PlayerBrain.State.ASSIGNMENT
 	return rusher

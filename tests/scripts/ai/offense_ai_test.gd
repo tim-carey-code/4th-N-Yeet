@@ -997,3 +997,85 @@ func test_every_shipped_handoff_run_play_hands_off_within_two_seconds() -> void:
 		assert_int(frames).override_failure_message("%s never handed off" % file_name).is_greater(0)
 		assert_float(frames * STEP).override_failure_message(
 				"%s handoff took %.2f s" % [file_name, frames * STEP]).is_less_equal(2.0)
+
+
+## Issue #415: blockers close into true contact (<= 0.45 yd), well inside BlockingTuning.engage_range_m.
+func test_blocker_closes_within_blocking_engage_range() -> void:
+	var t := _tuning()
+	var block_tuning: BlockingTuning = load("res://data/rules/blocking_tuning.tres")
+	var ctx := _ctx()
+	ctx.qb_position_yd = Vector2(0.0, 15.0)
+	var blocker := BlockerAI.new()
+	blocker.role = &"C"
+	blocker.position_yd = Vector2(0.0, 20.0)
+	blocker.speed_yd_s = t.default_player_speed_yd_s
+	var rusher := Vector2(0.0, 22.0)
+	ctx.defender_positions = [rusher]
+
+	for i in 45:
+		blocker.step_blocker(STEP, ctx, t)
+	var dist_yd := blocker.position_yd.distance_to(rusher)
+	assert_int(blocker.state).is_equal(PlayerBrain.State.TACKLE_OR_BLOCK)
+	assert_float(dist_yd).is_less_equal(0.45)
+	assert_float(dist_yd * ArenaData.YARDS_TO_METERS).is_less(block_tuning.engage_range_m)
+
+
+## Issue #415: on run plays, blockers drive upfield (attack_dir) instead of pass-setting backward.
+func test_run_blocker_drives_upfield_instead_of_dropping_back() -> void:
+	var t := _tuning()
+	var ctx := _ctx()
+	ctx.is_run_play = true
+	ctx.qb_position_yd = Vector2(0.0, 15.0)
+
+	# Uncovered blocker climbs upfield rather than dropping toward the QB.
+	var uncovered := BlockerAI.new()
+	uncovered.role = &"LT"
+	uncovered.position_yd = Vector2(-3.0, 19.5)
+	uncovered.speed_yd_s = t.default_player_speed_yd_s
+	ctx.defender_positions = []
+	for i in 10:
+		uncovered.step_blocker(STEP, ctx, t)
+	assert_float(uncovered.position_yd.y).is_greater(20.5)
+
+	# Engaged run blocker keeps positive upfield drive velocity.
+	var engaged := BlockerAI.new()
+	engaged.role = &"C"
+	engaged.position_yd = Vector2(0.0, 20.0)
+	engaged.speed_yd_s = t.default_player_speed_yd_s
+	ctx.defender_positions = [Vector2(0.0, 21.0)]
+	for i in 20:
+		engaged.step_blocker(STEP, ctx, t)
+	assert_int(engaged.state).is_equal(PlayerBrain.State.TACKLE_OR_BLOCK)
+	assert_float(engaged.velocity_yd.y * float(ctx.attack_dir)).is_greater(0.0)
+
+
+## Issue #415: multiple blockers spread across unclaimed defenders instead of crowding one.
+func test_blockers_spread_across_multiple_defenders_in_run_play() -> void:
+	var arena: ArenaData = load(ARENA_7V7)
+	var t := _tuning()
+	var play: Play = load(OFFENSE_PLAYS_DIR.path_join("inside_zone.tres"))
+	var coord := OffenseCoordinator.new()
+	assert_bool(coord.setup(play, arena, t, 20.0, 1, 0.0, 7)).is_true()
+	coord.snap()
+
+	var defenders: Array[Vector2] = [
+		Vector2(-2.0, 21.5),
+		Vector2(0.0, 21.5),
+		Vector2(2.0, 21.5),
+	]
+	for i in 20:
+		coord.step(STEP, defenders)
+
+	var targeted: Array[Vector2] = []
+	for role: StringName in coord.brains:
+		var b := coord.brains[role] as BlockerAI
+		if b == null or b.target_rusher_yd == Vector2.INF:
+			continue
+		var seen := false
+		for prev: Vector2 in targeted:
+			if prev.distance_squared_to(b.target_rusher_yd) < 0.01:
+				seen = true
+				break
+		if not seen:
+			targeted.append(b.target_rusher_yd)
+	assert_int(targeted.size()).is_equal(3)
