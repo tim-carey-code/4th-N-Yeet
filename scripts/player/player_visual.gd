@@ -151,8 +151,10 @@ func _ready() -> void:
 
 func _exit_tree() -> void:
 	if controller != null and is_instance_valid(controller):
-		controller.taunted.disconnect(_on_taunted)
-		controller.celebrated.disconnect(_on_celebrated)
+		if controller.taunted.is_connected(_on_taunted):
+			controller.taunted.disconnect(_on_taunted)
+		if controller.celebrated.is_connected(_on_celebrated):
+			controller.celebrated.disconnect(_on_celebrated)
 	if is_instance_valid(_watched_ball):
 		_watched_ball.throw_started.disconnect(_on_throw_started)
 		_watched_ball.throw_aimed.disconnect(_on_throw_aimed)
@@ -430,7 +432,8 @@ func _step_flair(delta: float) -> void:
 	if _taunt_age_s >= 0.0:
 		_taunt_age_s += delta
 		var length := maxf(controller.carrier_tuning.taunt_duration_s, 0.001)
-		if _taunt_age_s >= length:
+		# A taunt that another move, a tackle or the end of the play cancelled stops here.
+		if _taunt_age_s >= length or not controller.carrier_moves.is_taunting():
 			_taunt_age_s = -1.0
 		else:
 			pose = FlairPose.taunt_pose(_pick(flair.taunt_order), _taunt_age_s / length, flair, pivot) * pose

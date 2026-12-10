@@ -684,6 +684,7 @@ func test_a_celebration_plays_then_ends_and_eases_the_run_out() -> void:
 func test_a_taunt_plays_on_the_taunt_signal_and_ends_with_its_duration() -> void:
 	var body := _player()
 	var v := _visual(body)
+	body.carrier_moves.start_taunt()
 	body.taunted.emit()
 	v._step_flair(0.1)
 	assert_bool(v.is_in_flair()).is_true()
@@ -710,3 +711,26 @@ func test_teammates_pick_different_flair_by_roster_index() -> void:
 	a.controller.roster_index = 0
 	b.controller.roster_index = 1
 	assert_int(a._pick(a.flair.celebration_order)).is_not_equal(b._pick(b.flair.celebration_order))
+
+
+## Review of #412: a cancelled taunt stops, and leaving and re-entering the tree is safe.
+func test_a_cancelled_taunt_stops_the_visual() -> void:
+	var body := _player()
+	var v := _visual(body)
+	body.carrier_moves.start_taunt()
+	body.taunted.emit()
+	v._step_flair(0.1)
+	assert_bool(v.is_in_flair()).is_true()
+	body.carrier_moves.reset()
+	v._step_flair(0.01)
+	assert_bool(v.is_in_flair()).is_false()
+
+
+func test_the_visual_can_leave_the_tree_twice_without_errors() -> void:
+	var body := _player()
+	var v := _visual(body)
+	body.remove_child(v)
+	body.add_child(v)
+	body.remove_child(v)
+	assert_bool(body.taunted.is_connected(v._on_taunted)).is_false()
+	body.add_child(v)
