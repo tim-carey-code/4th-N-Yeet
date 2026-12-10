@@ -17,12 +17,15 @@ const FLAG_BIG_HIT := &"big_hit"
 const FLAG_SACK := &"sack"
 const FLAG_FOURTH_DOWN := &"fourth_down"
 
-var drives: Array[Dictionary] = []
+## Backing history is private: every read goes through a copying accessor, so
+## no caller can mutate a completed drive (which would corrupt total_plays()
+## and the next to_dict() save).
+var _drives: Array[Dictionary] = []
 var _active: Dictionary = {}
 
 
 func reset() -> void:
-	drives.clear()
+	_drives.clear()
 	_active = {}
 
 
@@ -31,15 +34,22 @@ func active_drive() -> Dictionary:
 	return _active.duplicate(true)
 
 
+## Read-only snapshots of the completed drives, in drive order.
+func drives_snapshot() -> Array[Dictionary]:
+	return _duplicate_drives(_drives)
+
+
 func drive_count() -> int:
-	return drives.size() + (0 if _active.is_empty() else 1)
+	return _drives.size() + (0 if _active.is_empty() else 1)
 
 
 func start_drive(team: int, start_yd: float, quarter: int, clock_s: float) -> void:
 	if not _active.is_empty():
-		finish_drive(Result.INTERRUPTED, clock_s)
-	var next_number := drives.size() + 1
-	for d in drives:
+		# No explicit end clock: keep the interrupted drive's own last recorded
+		# time. The incoming clock_s belongs to the new drive's quarter.
+		finish_drive(Result.INTERRUPTED)
+	var next_number := _drives.size() + 1
+	for d in _drives:
 		next_number = maxi(next_number, int(d.get("drive_number", 0)) + 1)
 	_active = {
 		"drive_number": next_number,
@@ -86,25 +96,25 @@ func finish_drive(result: Result, end_clock_s: float = -1.0) -> Dictionary:
 	if end_clock_s >= 0.0:
 		_active["end_clock_s"] = end_clock_s
 	var completed := _active.duplicate(true)
-	drives.append(completed)
+	_drives.append(completed)
 	_active = {}
 	# Hand out a copy so the caller can't mutate stored history.
 	return completed.duplicate(true)
 
 
-## Returns all completed drives for a specific team.
+## Returns read-only snapshots of all completed drives for a specific team.
 func drives_for_team(team: int) -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
-	for d in drives:
+	for d in _drives:
 		if int(d["team"]) == team:
-			out.append(d)
+			out.append(d.duplicate(true))
 	return out
 
 
 ## Total plays logged across all completed and active drives.
 func total_plays() -> int:
 	var n := 0
-	for d in drives:
+	for d in _drives:
 		n += (d["plays"] as Array).size()
 	if not _active.is_empty():
 		n += (_active["plays"] as Array).size()
@@ -137,7 +147,7 @@ static func result_key(result: int) -> StringName:
 
 func to_dict() -> Dictionary:
 	return {
-		"drives": drives.duplicate(true),
+		"drives": _drives.duplicate(true),
 		"active": _active.duplicate(true),
 	}
 
@@ -148,8 +158,55 @@ static func from_dict(d: Dictionary) -> DriveLog:
 	if saved_drives is Array:
 		for item in saved_drives:
 			if item is Dictionary:
-				out.drives.append((item as Dictionary).duplicate(true))
+				out._drives.append(_normalize_drive(item))
 	var saved_active: Variant = d.get("active", {})
 	if saved_active is Dictionary and not (saved_active as Dictionary).is_empty():
-		out._active = (saved_active as Dictionary).duplicate(true)
+		out._active = _normalize_drive(saved_active)
+	return out
+
+
+static func _duplicate_drives(source: Array[Dictionary]) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	for d in source:
+		out.append(d.duplicate(true))
+	return out
+
+
+## Rebuilds a stored drive record with defaults for every missing key, so a
+## partial record from an old save can never break a read or a continued drive.
+static func _normalize_drive(d: Dictionary) -> Dictionary:
+	return {
+		"drive_number": int(d.get("drive_number", 0)),
+		"team": int(d.get("team", 0)),
+		"start_yd": float(d.get("start_yd", 0.0)),
+		"quarter": int(d.get("quarter", 1)),
+		"start_clock_s": float(d.get("start_clock_s", 0.0)),
+		"end_clock_s": float(d.get("end_clock_s", 0.0)),
+		"elapsed_s": float(d.get("elapsed_s", 0.0)),
+		"net_yards": float(d.get("net_yards", 0.0)),
+		"result": int(d.get("result", Result.IN_PROGRESS)),
+		"plays": _normalize_plays(d.get("plays", [])),
+	}
+
+
+## Rebuilds stored play records the same way; flags always come back typed.
+static func _normalize_plays(saved: Variant) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	if saved is Array:
+		for item in saved:
+			if item is Dictionary:
+				var p: Dictionary = item
+				var flags: Array[String] = []
+				var saved_flags: Variant = p.get("flags", [])
+				if saved_flags is Array:
+					for f in saved_flags:
+						flags.append(String(f))
+				out.append({
+					"down": int(p.get("down", 0)),
+					"to_go_yd": float(p.get("to_go_yd", 0.0)),
+					"play_name": String(p.get("play_name", "")),
+					"yards": float(p.get("yards", 0.0)),
+					"elapsed_s": maxf(float(p.get("elapsed_s", 0.0)), 0.0),
+					"flags": flags,
+				})
 	return out
