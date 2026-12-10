@@ -81,8 +81,8 @@ static func catch_chance_for(catching: float, contested: bool, tuning: BallTunin
 	if contested:
 		chance -= tuning.contested_catch_penalty + tuning.contested_proximity_weight * edge
 		if extra > 0:
-			chance -= tuning.extra_defender_catch_penalty * extra
-			return clampf(chance, tuning.min_contested_catch_chance, 1.0)
+			var floor_c := minf(chance, tuning.min_contested_catch_chance)
+			chance = maxf(chance - float(extra) * tuning.extra_defender_catch_penalty, floor_c)
 	return clampf(chance, 0.0, 1.0)
 
 

@@ -246,8 +246,19 @@ func test_double_and_triple_coverage_lower_catch_rate_and_boost_ints() -> void:
 
 
 func test_triple_coverage_still_allows_rare_catches_via_floor() -> void:
-	assert_float(CatchResolver.catch_chance_for(0.0, true, _tuning, 0.5, 2)) \
+	assert_float(CatchResolver.catch_chance_for(0.0, true, _tuning, 0.0, 2)) \
 		.is_equal_approx(_tuning.min_contested_catch_chance, 0.0001)
+
+
+func test_extra_defenders_never_raise_low_base_catch_chance() -> void:
+	var low := _tuning.duplicate() as BallTuning
+	low.catch_base = low.contested_catch_penalty + 0.02
+	low.catch_rating_weight = 0.0
+	low.min_contested_catch_chance = 0.10
+	var single := CatchResolver.catch_chance_for(0.0, true, low, 0.0, 0)
+	var doubled := CatchResolver.catch_chance_for(0.0, true, low, 0.0, 1)
+	assert_float(single).is_equal_approx(0.02, 0.0001)
+	assert_float(doubled).is_less_equal(single)
 	var ball := Vector3(0, 1.5, 0)
 	var r := _catcher(OFFENSE, Vector3(0.5, 0, 0), 40)
 	var d1 := _catcher(DEFENSE, Vector3(0.1, 0, 0), 50)

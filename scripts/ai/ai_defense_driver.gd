@@ -246,8 +246,11 @@ func _offense_role_of(holder: Node) -> StringName:
 func _run_scramble(delta: float) -> void:
 	var mine: Array[PlayerController] = []
 	for role: StringName in players:
-		if is_instance_valid(players[role]):
-			mine.append(players[role])
+		var body: PlayerController = players[role]
+		if is_instance_valid(body):
+			if not body.human_controlled:
+				body.swat_command = false
+			mine.append(body)
 	_scramble.step(delta, ball, mine, team, TurnoverScramble.bodies_in_tree(get_tree(), team, true),
 			tuning, tackle)
 
