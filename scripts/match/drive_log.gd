@@ -43,11 +43,14 @@ func drive_count() -> int:
 	return _drives.size() + (0 if _active.is_empty() else 1)
 
 
-func start_drive(team: int, start_yd: float, quarter: int, clock_s: float) -> void:
+## prev_end_clock_s closes a still-open drive with its real end clock. Pass it
+## when that drive spans a quarter break: the inferred clock (start - elapsed)
+## clamps to 0:00 there. -1.0 keeps the inferred value. clock_s itself belongs
+## to the new drive's quarter and is never used for the old one.
+func start_drive(team: int, start_yd: float, quarter: int, clock_s: float,
+		prev_end_clock_s: float = -1.0) -> void:
 	if not _active.is_empty():
-		# No explicit end clock: keep the interrupted drive's own last recorded
-		# time. The incoming clock_s belongs to the new drive's quarter.
-		finish_drive(Result.INTERRUPTED)
+		finish_drive(Result.INTERRUPTED, prev_end_clock_s)
 	var next_number := _drives.size() + 1
 	for d in _drives:
 		next_number = maxi(next_number, int(d.get("drive_number", 0)) + 1)
@@ -174,19 +177,36 @@ static func _duplicate_drives(source: Array[Dictionary]) -> Array[Dictionary]:
 
 ## Rebuilds a stored drive record with defaults for every missing key, so a
 ## partial record from an old save can never break a read or a continued drive.
+## Every field is type-checked (a saved null or string never reaches a
+## constructor), and missing drive totals are derived from the retained plays.
 static func _normalize_drive(d: Dictionary) -> Dictionary:
+	var plays := _normalize_plays(d.get("plays", []))
+	var play_yards := 0.0
+	var play_elapsed := 0.0
+	for p in plays:
+		play_yards += float(p["yards"])
+		play_elapsed += float(p["elapsed_s"])
+	var start_clock := _num(d.get("start_clock_s"), 0.0)
+	var elapsed := maxf(_num(d.get("elapsed_s"), play_elapsed), 0.0)
 	return {
-		"drive_number": int(d.get("drive_number", 0)),
-		"team": int(d.get("team", 0)),
-		"start_yd": float(d.get("start_yd", 0.0)),
-		"quarter": int(d.get("quarter", 1)),
-		"start_clock_s": float(d.get("start_clock_s", 0.0)),
-		"end_clock_s": float(d.get("end_clock_s", 0.0)),
-		"elapsed_s": float(d.get("elapsed_s", 0.0)),
-		"net_yards": float(d.get("net_yards", 0.0)),
-		"result": int(d.get("result", Result.IN_PROGRESS)),
-		"plays": _normalize_plays(d.get("plays", [])),
+		"drive_number": int(_num(d.get("drive_number"), 0.0)),
+		"team": int(_num(d.get("team"), 0.0)),
+		"start_yd": _num(d.get("start_yd"), 0.0),
+		"quarter": int(_num(d.get("quarter"), 1.0)),
+		"start_clock_s": start_clock,
+		"end_clock_s": _num(d.get("end_clock_s"), maxf(start_clock - elapsed, 0.0)),
+		"elapsed_s": elapsed,
+		"net_yards": _num(d.get("net_yards"), play_yards),
+		"result": int(_num(d.get("result"), float(Result.IN_PROGRESS))),
+		"plays": plays,
 	}
+
+
+## A saved number as a float, or the fallback when it is missing or not a number.
+static func _num(v: Variant, fallback: float) -> float:
+	if v is float or v is int:
+		return float(v)
+	return fallback
 
 
 ## Rebuilds stored play records the same way; flags always come back typed.
@@ -200,13 +220,15 @@ static func _normalize_plays(saved: Variant) -> Array[Dictionary]:
 				var saved_flags: Variant = p.get("flags", [])
 				if saved_flags is Array:
 					for f in saved_flags:
-						flags.append(String(f))
+						if f is String or f is StringName:
+							flags.append(String(f))
+				var saved_name: Variant = p.get("play_name")
 				out.append({
-					"down": int(p.get("down", 0)),
-					"to_go_yd": float(p.get("to_go_yd", 0.0)),
-					"play_name": String(p.get("play_name", "")),
-					"yards": float(p.get("yards", 0.0)),
-					"elapsed_s": maxf(float(p.get("elapsed_s", 0.0)), 0.0),
+					"down": int(_num(p.get("down"), 0.0)),
+					"to_go_yd": _num(p.get("to_go_yd"), 0.0),
+					"play_name": String(saved_name) if saved_name is String or saved_name is StringName else "",
+					"yards": _num(p.get("yards"), 0.0),
+					"elapsed_s": maxf(_num(p.get("elapsed_s"), 0.0), 0.0),
 					"flags": flags,
 				})
 	return out

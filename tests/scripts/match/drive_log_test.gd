@@ -155,6 +155,48 @@ func test_restored_log_can_be_read_and_continued() -> void:
 	assert_int(int(restored.active_drive()["drive_number"])).is_equal(3)
 
 
+func test_partial_restore_derives_totals_from_retained_plays() -> void:
+	var restored := DriveLog.from_dict({"active": {"start_clock_s": 120.0,
+			"plays": [{"yards": 12.0, "elapsed_s": 7.0}]}})
+	restored.record_play(2, 3.0, "Run", 4.0, 3.0)
+	var drive := restored.active_drive()
+	assert_float(float(drive["net_yards"])).is_equal_approx(16.0, 0.001)
+	assert_float(float(drive["elapsed_s"])).is_equal_approx(10.0, 0.001)
+	assert_float(float(drive["end_clock_s"])).is_equal_approx(110.0, 0.001)
+
+
+func test_supplied_totals_are_preserved_over_play_sums() -> void:
+	var restored := DriveLog.from_dict({"active": {"net_yards": 30.0, "elapsed_s": 20.0,
+			"plays": [{"yards": 12.0, "elapsed_s": 7.0}]}})
+	assert_float(float(restored.active_drive()["net_yards"])).is_equal_approx(30.0, 0.001)
+	assert_float(float(restored.active_drive()["elapsed_s"])).is_equal_approx(20.0, 0.001)
+
+
+func test_null_or_wrong_typed_fields_do_not_drop_valid_data() -> void:
+	var raw := '{"drives":[{"drive_number":1,"team":0,"net_yards":null,"plays":[{"yards":9.0,"flags":["touchdown",null,5],"play_name":null}]}],' \
+			+ '"active":{"drive_number":2,"team":1,"net_yards":null,"quarter":"x","plays":[{"yards":6.0,"elapsed_s":4.0,"flags":["sack",null]}]}}'
+	var restored := DriveLog.from_dict(JSON.parse_string(raw))
+	assert_int(restored.drives_snapshot().size()).is_equal(1)
+	assert_int(restored.total_plays()).is_equal(2)
+	var done := restored.drives_snapshot()[0]
+	assert_float(float(done["net_yards"])).is_equal_approx(9.0, 0.001)
+	assert_array(((done["plays"] as Array)[0] as Dictionary)["flags"]).contains_exactly(["touchdown"])
+	assert_str(((done["plays"] as Array)[0] as Dictionary)["play_name"]).is_equal("")
+	var active := restored.active_drive()
+	assert_bool(active.is_empty()).is_false()
+	assert_float(float(active["net_yards"])).is_equal_approx(6.0, 0.001)
+	assert_int(int(active["quarter"])).is_equal(1)
+	assert_array(((active["plays"] as Array)[0] as Dictionary)["flags"]).contains_exactly(["sack"])
+
+
+func test_auto_close_across_quarter_break_uses_supplied_end_clock() -> void:
+	_log.start_drive(0, 10.0, 1, 20.0)
+	_log.record_play(1, 15.0, "Slant Flat", 6.0, 15.0)
+	_log.start_drive(1, 30.0, 2, 180.0, 12.0)
+	assert_float(float(_log.drives_snapshot()[0]["end_clock_s"])).is_equal_approx(12.0, 0.001)
+	assert_int(int(_log.drives_snapshot()[0]["result"])).is_equal(DriveLog.Result.INTERRUPTED)
+
+
 func test_from_dict_normalizes_a_partial_active_record() -> void:
 	var restored := DriveLog.from_dict({"active": {"drive_number": 7, "team": 1}})
 	assert_bool(restored.active_drive().is_empty()).is_false()
