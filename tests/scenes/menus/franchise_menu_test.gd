@@ -350,31 +350,69 @@ func test_draft_combine_follows_focus_without_revealing_hidden_potential() -> vo
 	assert_bool(badge.is_visible_in_tree()).is_true()
 
 
+func _format_combine(combine: Dictionary) -> String:
+	return "\n".join([
+		"40-yard dash · %.2f s" % combine["forty_s"],
+		"Vertical jump · %.1f in" % combine["vertical_in"],
+		"20-yard shuttle · %.2f s" % combine["shuttle_s"],
+		"Bench press · %d reps" % combine["bench_reps"],
+	])
+
+
 func test_draft_combine_uses_saved_state_seed_and_survives_reload() -> void:
 	await _open()
+	_menu.new_run_seed = 4242
 	_start_run()
-	var s := _menu.session.state
-	var draft := s.active_draft()
-	var prospect := _sort_prospect(205, "Zed", 20, PlayerData.Archetype.SPEEDSTER, 84)
-	draft.pool = [prospect]
-	s.seed_value = 4242
-	_menu.refresh()
-	(_menu.find_child("Preview205", true, false) as Button).grab_focus()
+	assert_int(_menu.session.state.seed_value).is_equal(4242)
+	var prospect: FranchiseProspects.Prospect = null
+	for candidate in _menu.session.state.active_draft().unpicked():
+		if _format_combine(DraftCombine.evaluate(candidate, 4242)) != _format_combine(DraftCombine.evaluate(candidate, 1)):
+			prospect = candidate
+			break
+	assert_object(prospect).override_failure_message("need a prospect whose seed 4242 combine differs from default seed 1").is_not_null()
+	var prospect_id := prospect.id
+	var expected_saved := _format_combine(DraftCombine.evaluate(prospect, 4242))
+	var default_seed_text := _format_combine(DraftCombine.evaluate(prospect, 1))
+	assert_str(expected_saved).is_not_equal(default_seed_text)
+
+	(_menu.find_child("Preview%d" % prospect_id, true, false) as Button).grab_focus()
 	var results := _menu.find_child("CombineResults", true, false) as Label
-	var expected_a := DraftCombine.evaluate(prospect, 4242)
-	assert_str(results.text).contains("40-yard dash · %.2f s" % expected_a["forty_s"])
-	# Reloading with the same saved seed preserves identical measurables; a different seed changes them.
-	var text_before := results.text
+	var badge := _menu.find_child("CombineBadge", true, false) as Label
+	var results_before := results.text
+	var badge_text_before := badge.text
+	var badge_visible_before := badge.is_visible_in_tree()
+	assert_str(results_before).is_equal(expected_saved)
+	assert_str(results_before).is_not_equal(default_seed_text)
+
+	# Full save/load round-trip through SaveService + FranchiseState deserialization + fresh menu rebuild.
+	assert_int(_menu.session.save()).is_equal(OK)
+	_menu.free()
+	FranchiseMenu.resume_slot = 0
+	await _open()
+	assert_int(_menu.view).is_equal(FranchiseMenu.View.HUB)
+	assert_int(_menu.session.state.seed_value).is_equal(4242)
+	_menu.show_tab(FranchiseMenu.Tab.DRAFT)
+	assert_int(_menu.tab).is_equal(FranchiseMenu.Tab.DRAFT)
+
+	(_menu.find_child("Preview%d" % prospect_id, true, false) as Button).grab_focus()
+	var reloaded_results := _menu.find_child("CombineResults", true, false) as Label
+	var reloaded_badge := _menu.find_child("CombineBadge", true, false) as Label
+	assert_str(reloaded_results.text).is_equal(results_before)
+	assert_str(reloaded_badge.text).is_equal(badge_text_before)
+	assert_bool(reloaded_badge.is_visible_in_tree()).is_equal(badge_visible_before)
+
+	# Mutating hidden potential on the reloaded prospect never alters displayed combine output.
+	var reloaded_prospect: FranchiseProspects.Prospect = null
+	for candidate in _menu.session.state.active_draft().unpicked():
+		if candidate.id == prospect_id:
+			reloaded_prospect = candidate
+			break
+	assert_object(reloaded_prospect).is_not_null()
+	reloaded_prospect.potential = 99 if reloaded_prospect.potential != 99 else 60
 	_menu.refresh()
-	assert_str(results.text).is_equal(text_before)
-	s.seed_value = 9999
-	_menu.refresh()
-	var expected_b := DraftCombine.evaluate(prospect, 9999)
-	assert_str(results.text).contains("40-yard dash · %.2f s" % expected_b["forty_s"])
-	# Changing hidden potential never alters combine output.
-	prospect.potential = 99
-	_menu.refresh()
-	assert_str(results.text).contains("40-yard dash · %.2f s" % expected_b["forty_s"])
+	assert_str(reloaded_results.text).is_equal(results_before)
+	assert_str(reloaded_badge.text).is_equal(badge_text_before)
+	assert_bool(reloaded_badge.is_visible_in_tree()).is_equal(badge_visible_before)
 
 
 func test_portrait_draws_helmet_and_every_hair_style_at_extreme_builds() -> void:
