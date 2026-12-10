@@ -10,6 +10,11 @@
 class_name Tackle
 extends Node
 
+## Emitted whenever a live tackle attempt starts (before outcome resolution,
+## #288). For defender tackle/big-hit/dive lunge animations.
+signal tackle_attempted(carrier: Node3D, tackler: Node3D, attempt: int)
+## Emitted whenever a live strip swipe starts (#288). For defender strip motion.
+signal strip_attempted(carrier: Node3D, tackler: Node3D)
 ## Emitted whenever a contact contest resolves during LIVE play.
 signal tackle_resolved(carrier: Node3D, tackler: Node3D, outcome: int)
 ## Emitted when a wall pin reaches tuning.wall_pin_duration_s.
@@ -161,9 +166,11 @@ func attempt_tackle(carrier_node: Node3D, carrier: TackleParticipant,
 	if blocking != null and blocking.blocks_tackle(tackler_node, carrier_node):
 		return Outcome.NONE
 	if _in_wall_iframes(carrier_node):
+		tackle_attempted.emit(carrier_node, tackler_node, attempt)
 		tackle_resolved.emit(carrier_node, tackler_node, Outcome.BROKEN_TACKLE)
 		wall_iframes_beat_tackle.emit(carrier_node, tackler_node)
 		return Outcome.BROKEN_TACKLE
+	tackle_attempted.emit(carrier_node, tackler_node, attempt)
 	var outcome := Outcome.BROKEN_TACKLE
 	var carrier_team := _team_of(carrier_node)
 	# The cash-in boost goes on a copy: callers reuse one TackleParticipant for
@@ -229,6 +236,7 @@ func attempt_strip(carrier_node: Node3D, carrier: TackleParticipant,
 		tackler_node: Node3D, tackler: TackleParticipant) -> Outcome:
 	if not _live or _down_this_play or tuning == null:
 		return Outcome.NONE
+	strip_attempted.emit(carrier_node, tackler_node)
 	var outcome := Outcome.BROKEN_TACKLE
 	var guaranteed := yeet != null and yeet.consume_guaranteed_strip(_team_of(tackler_node))
 	if guaranteed or fumble_rng.randf() < strip_chance(carrier, tackler, tuning, _is_taunting(carrier_node)):

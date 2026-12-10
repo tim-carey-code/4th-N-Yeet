@@ -173,6 +173,9 @@ var taunt_command := false
 ## The ball, so the body knows when it is the carrier. Set by the match (the
 ## human body is set by HumanControl.apply()). Null: no carrier moves.
 var ball: Ball = null
+## The match's Tackle node, so PlayerVisual can animate tackles, strips and hit
+## reactions (#288). Null outside a match.
+var tackle: Tackle = null
 ## Shared by the human roster in a match. Standalone bodies and AI use their
 ## usual immediate inputs.
 var gameplay_input: GameplayInputBuffer = null

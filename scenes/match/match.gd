@@ -663,6 +663,7 @@ func _build() -> void:
 			body.jersey_slot_number = i + 1
 			body.roster_index = i
 			body.events = events
+			body.tackle = tackle
 			body.human_controlled = false
 			if team == human_team:
 				body.gameplay_input = _gameplay_input

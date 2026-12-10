@@ -23,8 +23,15 @@
 # leans back and turns the shoulders away from the throwing hand (the dominant
 # hand, #262), snaps forward as the ball is released and settles. A cancelled
 # throw (a sack) drops the pose. Procedural for now, like the wall sequence.
+#
+# Action poses (#288): dive layout (horizontal lunge near the turf while
+# CarrierMoves.State.DIVE is active), tackle / big-hit / dive-tackle lunges,
+# strip-ball swipe, and brief carrier hit-react recoil on Tackle signals.
 class_name PlayerVisual
 extends Node3D
+
+## Active procedural action pose (#288).
+enum Action { NONE, DIVE, TACKLE, BIG_HIT, DIVE_TACKLE, STRIP, HIT_REACT, BIG_HIT_REACT }
 
 const DEFAULT_TUNING := preload("res://data/players/player_visual_tuning.tres")
 const IDLE := &"Idle_A"
@@ -69,11 +76,19 @@ var _windup_s := 0.0
 var _windup_age_s := INF
 var _release_age_s := INF
 var _watched_ball: Ball
+var _watched_tackle: Tackle
 ## The throw pose last computed, composed in _write_transform().
 var _throw_pose := Transform3D.IDENTITY
 ## The wall run or spring pose last computed (identity when neither), composed
 ## with the run motion in _write_transform().
 var _wall_pose := Transform3D.IDENTITY
+## Current one-shot action (#288) and seconds elapsed since it started.
+var _action: Action = Action.NONE
+var _action_age_s := INF
+## Smooth 0..1 blend for a carrier dive (CarrierMoves.State.DIVE).
+var _dive_blend := 0.0
+## Action pose last computed, composed in _write_transform().
+var _action_pose := Transform3D.IDENTITY
 
 
 func _ready() -> void:
@@ -98,20 +113,35 @@ func _ready() -> void:
 	apply(0.0, false, false)
 
 
+func _exit_tree() -> void:
+	if is_instance_valid(_watched_ball):
+		_watched_ball.throw_started.disconnect(_on_throw_started)
+		_watched_ball.throw_released.disconnect(_on_throw_released)
+		_watched_ball.throw_cancelled.disconnect(_on_throw_cancelled)
+	_watched_ball = null
+	if is_instance_valid(_watched_tackle):
+		_watched_tackle.tackle_attempted.disconnect(_on_tackle_attempted)
+		_watched_tackle.strip_attempted.disconnect(_on_strip_attempted)
+		_watched_tackle.tackle_resolved.disconnect(_on_tackle_resolved)
+	_watched_tackle = null
+
+
 func _physics_process(delta: float) -> void:
 	if controller == null:
 		return
 	spring_age_s += delta
 	_watch_ball()
+	_watch_tackle()
 	_step_throw(delta)
 	_apply_wall_pose()
 	var down := controller.carrier_moves.state == CarrierMoves.State.DIVE
+	_step_action(delta, down)
 	var airborne := controller.is_airborne() or controller.is_wall_catching()
 	_refresh_style()
 	apply(controller.get_speed(), airborne, down)
-	# The wall run has its own lean, so the run motion eases out during it.
+	# The wall run and action poses have their own lean, so run motion eases out.
 	step_motion(delta, controller.get_speed(), _yaw_rate(delta),
-			airborne or controller.is_wall_running(), down)
+			airborne or controller.is_wall_running(), down or is_in_action())
 
 
 ## Follows the controller's ball for its throw signals (the ball is handed to the
@@ -129,6 +159,180 @@ func _watch_ball() -> void:
 		_watched_ball.throw_started.connect(_on_throw_started)
 		_watched_ball.throw_released.connect(_on_throw_released)
 		_watched_ball.throw_cancelled.connect(_on_throw_cancelled)
+
+
+## Follows the controller's tackle node for tackle, strip and hit-react cues (#288).
+func _watch_tackle() -> void:
+	var tackle := controller.tackle
+	if tackle == _watched_tackle:
+		return
+	if is_instance_valid(_watched_tackle):
+		_watched_tackle.tackle_attempted.disconnect(_on_tackle_attempted)
+		_watched_tackle.strip_attempted.disconnect(_on_strip_attempted)
+		_watched_tackle.tackle_resolved.disconnect(_on_tackle_resolved)
+	_watched_tackle = tackle if is_instance_valid(tackle) else null
+	if _watched_tackle != null:
+		_watched_tackle.tackle_attempted.connect(_on_tackle_attempted)
+		_watched_tackle.strip_attempted.connect(_on_strip_attempted)
+		_watched_tackle.tackle_resolved.connect(_on_tackle_resolved)
+
+
+func _on_tackle_attempted(_carrier: Node3D, tackler: Node3D, attempt: int) -> void:
+	if not _is_me(tackler):
+		return
+	match attempt:
+		Tackle.Attempt.BIG_HIT:
+			play_action(Action.BIG_HIT)
+		Tackle.Attempt.DIVE:
+			play_action(Action.DIVE_TACKLE)
+		_:
+			play_action(Action.TACKLE)
+
+
+func _on_strip_attempted(_carrier: Node3D, tackler: Node3D) -> void:
+	if _is_me(tackler):
+		play_action(Action.STRIP)
+
+
+func _on_tackle_resolved(carrier: Node3D, _tackler: Node3D, outcome: int) -> void:
+	if not _is_me(carrier):
+		return
+	if outcome == Tackle.Outcome.BIG_HIT:
+		play_action(Action.BIG_HIT_REACT)
+	elif outcome in [Tackle.Outcome.STUMBLE, Tackle.Outcome.WRAP, Tackle.Outcome.FUMBLE]:
+		play_action(Action.HIT_REACT)
+
+
+## Triggers a one-shot action motion (#288). Public so tests can drive it.
+func play_action(action: Action) -> void:
+	_action = action
+	_action_age_s = 0.0 if action != Action.NONE else INF
+
+
+## The action currently driving the pose (DIVE takes priority while diving).
+func current_action() -> Action:
+	if _dive_blend > 0.01:
+		return Action.DIVE
+	return _action
+
+
+func is_in_action() -> bool:
+	return current_action() != Action.NONE
+
+
+func _step_action(delta: float, diving: bool) -> void:
+	_dive_blend = _ease(_dive_blend, 1.0 if diving else 0.0, delta)
+	if not diving and _dive_blend < 0.005:
+		_dive_blend = 0.0
+	if _action != Action.NONE:
+		_action_age_s += delta
+		if _action_age_s >= _action_duration(_action):
+			_action = Action.NONE
+			_action_age_s = INF
+	var left := controller != null and controller.player_data != null \
+			and controller.player_data.dominant_hand == PlayerData.Hand.LEFT
+	if _dive_blend > 0.0:
+		_action_pose = dive_pose(_dive_blend, tuning)
+	else:
+		match _action:
+			Action.TACKLE:
+				_action_pose = tackle_pose(_action_age_s, Tackle.Attempt.WRAP, tuning)
+			Action.BIG_HIT:
+				_action_pose = tackle_pose(_action_age_s, Tackle.Attempt.BIG_HIT, tuning)
+			Action.DIVE_TACKLE:
+				_action_pose = tackle_pose(_action_age_s, Tackle.Attempt.DIVE, tuning)
+			Action.STRIP:
+				_action_pose = strip_pose(_action_age_s, left, tuning)
+			Action.HIT_REACT:
+				_action_pose = hit_react_pose(_action_age_s, false, tuning)
+			Action.BIG_HIT_REACT:
+				_action_pose = hit_react_pose(_action_age_s, true, tuning)
+			_:
+				_action_pose = Transform3D.IDENTITY
+
+
+func _action_duration(action: Action) -> float:
+	match action:
+		Action.TACKLE, Action.BIG_HIT, Action.DIVE_TACKLE:
+			return tuning.tackle_lunge_s
+		Action.STRIP:
+			return tuning.strip_swipe_s
+		Action.HIT_REACT, Action.BIG_HIT_REACT:
+			return tuning.hit_react_s
+	return 0.0
+
+
+## Envelope that snaps to 1.0 in the first quarter of `duration_s` and settles
+## smoothly back to 0.0 over the remaining three quarters.
+static func _action_envelope(age_s: float, duration_s: float) -> float:
+	if age_s < 0.0 or duration_s <= 0.0 or age_s >= duration_s:
+		return 0.0
+	var t := age_s / duration_s
+	if t < 0.25:
+		var u := t / 0.25
+		return u * u * (3.0 - 2.0 * u)
+	var u := 1.0 - (t - 0.25) / 0.75
+	return u * u * (3.0 - 2.0 * u)
+
+
+## Horizontal dive layout (#288): pitches forward close to the turf as blend goes
+## from 0 to 1, and settles upright as blend returns to 0.
+static func dive_pose(blend: float, t: PlayerVisualTuning) -> Transform3D:
+	var k := clampf(blend, 0.0, 1.0)
+	if k <= 0.0:
+		return Transform3D.IDENTITY
+	var basis := Basis.from_euler(Vector3(deg_to_rad(t.dive_pitch_deg) * k, 0.0, 0.0))
+	var pivot := Vector3(0.0, t.pivot_height_m, 0.0)
+	var shift := Vector3(0.0, -t.dive_drop_m * k, t.dive_reach_m * k)
+	return Transform3D(basis, pivot - basis * pivot + shift)
+
+
+## Tackle, big-hit or dive-tackle lunge (#288).
+static func tackle_pose(age_s: float, attempt: int, t: PlayerVisualTuning) -> Transform3D:
+	var k := _action_envelope(age_s, t.tackle_lunge_s)
+	if k <= 0.0:
+		return Transform3D.IDENTITY
+	var pitch_deg := t.tackle_pitch_deg
+	var lunge_m := t.tackle_lunge_m
+	var drop_m := 0.12
+	var twist_deg := 0.0
+	if attempt == Tackle.Attempt.BIG_HIT:
+		pitch_deg = t.big_hit_pitch_deg
+		lunge_m = t.big_hit_lunge_m
+		drop_m = 0.18
+		twist_deg = 16.0
+	elif attempt == Tackle.Attempt.DIVE:
+		pitch_deg = t.dive_pitch_deg
+		lunge_m = t.big_hit_lunge_m
+		drop_m = t.dive_drop_m
+	var basis := Basis.from_euler(Vector3(deg_to_rad(pitch_deg) * k, deg_to_rad(twist_deg) * k, 0.0))
+	var pivot := Vector3(0.0, t.pivot_height_m, 0.0)
+	return Transform3D(basis, pivot - basis * pivot + Vector3(0.0, -drop_m * k, lunge_m * k))
+
+
+## Strip-ball swipe (#288): forward lean + torso twist into the dominant-hand swipe.
+static func strip_pose(age_s: float, left_handed: bool, t: PlayerVisualTuning) -> Transform3D:
+	var k := _action_envelope(age_s, t.strip_swipe_s)
+	if k <= 0.0:
+		return Transform3D.IDENTITY
+	var twist := deg_to_rad(t.strip_twist_deg) * k
+	if left_handed:
+		twist = -twist
+	var basis := Basis.from_euler(Vector3(deg_to_rad(t.strip_pitch_deg) * k, twist, 0.0))
+	var pivot := Vector3(0.0, t.pivot_height_m, 0.0)
+	return Transform3D(basis, pivot - basis * pivot + Vector3(0.0, 0.0, t.strip_reach_m * k))
+
+
+## Brief backward recoil when the carrier takes a hit or stumble (#288).
+static func hit_react_pose(age_s: float, heavy: bool, t: PlayerVisualTuning) -> Transform3D:
+	var k := _action_envelope(age_s, t.hit_react_s)
+	if k <= 0.0:
+		return Transform3D.IDENTITY
+	var pitch := -deg_to_rad(t.big_hit_react_pitch_deg if heavy else t.hit_react_pitch_deg) * k
+	var back_m := (-0.25 if heavy else -0.15) * k
+	var basis := Basis.from_euler(Vector3(pitch, 0.0, 0.0))
+	var pivot := Vector3(0.0, t.pivot_height_m, 0.0)
+	return Transform3D(basis, pivot - basis * pivot + Vector3(0.0, 0.0, back_m))
 
 
 func _is_me(thrower: Node3D) -> bool:
@@ -339,7 +543,7 @@ func _write_transform() -> void:
 	var rotation_basis := Basis.from_euler(Vector3(lean_rad, sway_rad, bank_rad))
 	var pivot := Vector3(0.0, tuning.pivot_height_m, 0.0)
 	var motion := Transform3D(rotation_basis, pivot - rotation_basis * pivot + Vector3(0.0, bob_m, 0.0))
-	transform = _wall_pose * _throw_pose * motion * _rest
+	transform = _wall_pose * _throw_pose * _action_pose * motion * _rest
 
 
 func _build_tree() -> AnimationNodeBlendTree:
