@@ -189,6 +189,44 @@ func test_null_or_wrong_typed_fields_do_not_drop_valid_data() -> void:
 	assert_array(((active["plays"] as Array)[0] as Dictionary)["flags"]).contains_exactly(["sack"])
 
 
+func test_non_finite_saved_numbers_restore_to_finite_fallbacks() -> void:
+	# A JSON "1e999" overflows to inf when the save file is parsed. Every
+	# restored field must come back finite: SaveService refuses non-finite
+	# numbers with ERR_INVALID_DATA, so one inf used to brick the whole
+	# slot save (nothing in the log could be saved again).
+	var raw := '{"drives":[{"drive_number":1e999,"team":1e999,"quarter":1e999,"start_yd":1e999,' \
+			+ '"start_clock_s":1e999,"end_clock_s":1e999,"elapsed_s":1e999,"net_yards":1e999,"result":1e999,' \
+			+ '"plays":[{"down":1e999,"to_go_yd":1e999,"yards":1e999,"elapsed_s":1e999}]}],' \
+			+ '"active":{"start_yd":1e999,"start_clock_s":1e999,"end_clock_s":1e999,' \
+			+ '"elapsed_s":-1e999,"net_yards":1e999}}'
+	var restored := DriveLog.from_dict(JSON.parse_string(raw))
+	var done := restored.drives_snapshot()[0]
+	assert_int(int(done["drive_number"])).is_equal(0)
+	assert_int(int(done["team"])).is_equal(0)
+	assert_int(int(done["quarter"])).is_equal(1)
+	assert_float(float(done["start_yd"])).is_equal_approx(0.0, 0.001)
+	assert_float(float(done["start_clock_s"])).is_equal_approx(0.0, 0.001)
+	assert_float(float(done["end_clock_s"])).is_equal_approx(0.0, 0.001)
+	assert_float(float(done["elapsed_s"])).is_equal_approx(0.0, 0.001)
+	assert_float(float(done["net_yards"])).is_equal_approx(0.0, 0.001)
+	assert_int(int(done["result"])).is_equal(DriveLog.Result.IN_PROGRESS)
+	var play: Dictionary = (done["plays"] as Array)[0]
+	assert_int(int(play["down"])).is_equal(0)
+	assert_float(float(play["to_go_yd"])).is_equal_approx(0.0, 0.001)
+	assert_float(float(play["yards"])).is_equal_approx(0.0, 0.001)
+	assert_float(float(play["elapsed_s"])).is_equal_approx(0.0, 0.001)
+	var active := restored.active_drive()
+	assert_float(float(active["start_yd"])).is_equal_approx(0.0, 0.001)
+	assert_float(float(active["start_clock_s"])).is_equal_approx(0.0, 0.001)
+	assert_float(float(active["end_clock_s"])).is_equal_approx(0.0, 0.001)
+	assert_float(float(active["elapsed_s"])).is_equal_approx(0.0, 0.001)
+	assert_float(float(active["net_yards"])).is_equal_approx(0.0, 0.001)
+	# The same rule holds for hand-built INF/NAN values, not just parsed JSON.
+	var with_nan := DriveLog.from_dict({"active": {"net_yards": NAN, "elapsed_s": INF}})
+	assert_float(float(with_nan.active_drive()["net_yards"])).is_equal_approx(0.0, 0.001)
+	assert_float(float(with_nan.active_drive()["elapsed_s"])).is_equal_approx(0.0, 0.001)
+
+
 func test_auto_close_across_quarter_break_uses_supplied_end_clock() -> void:
 	_log.start_drive(0, 10.0, 1, 20.0)
 	_log.record_play(1, 15.0, "Slant Flat", 6.0, 15.0)

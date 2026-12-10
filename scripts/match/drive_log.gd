@@ -178,7 +178,8 @@ static func _duplicate_drives(source: Array[Dictionary]) -> Array[Dictionary]:
 ## Rebuilds a stored drive record with defaults for every missing key, so a
 ## partial record from an old save can never break a read or a continued drive.
 ## Every field is type-checked (a saved null or string never reaches a
-## constructor), and missing drive totals are derived from the retained plays.
+## constructor) and finite-checked (a JSON "1e999" overflow never survives
+## as inf), and missing drive totals are derived from the retained plays.
 static func _normalize_drive(d: Dictionary) -> Dictionary:
 	var plays := _normalize_plays(d.get("plays", []))
 	var play_yards := 0.0
@@ -202,9 +203,13 @@ static func _normalize_drive(d: Dictionary) -> Dictionary:
 	}
 
 
-## A saved number as a float, or the fallback when it is missing or not a number.
+## A saved number as a float, or the fallback when it is missing, not a
+## number, or non-finite. A JSON overflow like "1e999" restores as inf, and
+## SaveService refuses any non-finite number on the next save_slot() with
+## ERR_INVALID_DATA, so a non-finite value is treated like every other bad
+## field: replaced with the fallback.
 static func _num(v: Variant, fallback: float) -> float:
-	if v is float or v is int:
+	if v is int or (v is float and is_finite(v)):
 		return float(v)
 	return fallback
 
