@@ -53,18 +53,20 @@ func _steer(direction: Vector3, target_speed: float, delta: float) -> Vector3:
 	var speed := velocity.length()
 	var acceleration := tuning.acceleration()
 	if is_zero_approx(speed):
-		return direction * minf(acceleration * delta, target_speed)
+		var launch := maxf(acceleration * delta, target_speed * tuning.launch_speed_share)
+		return direction * minf(launch, target_speed)
 
 	var heading := velocity / speed
 	var angle := heading.signed_angle_to(direction, Vector3.UP)
 	if absf(angle) >= deg_to_rad(tuning.reversal_angle_deg):
 		# Brake straight before pivoting, then use any time left in this step to
-		# accelerate in the new direction.
+		# launch into the new direction (#414).
 		var braking := tuning.deceleration() * tuning.reversal_brake_multiplier
 		var stop_time := speed / braking
 		if delta < stop_time:
 			return heading * (speed - braking * delta)
-		return direction * minf(acceleration * (delta - stop_time), target_speed)
+		var launch := maxf(acceleration * (delta - stop_time), target_speed * tuning.launch_speed_share)
+		return direction * minf(launch, target_speed)
 
 	var turn_limit := deg_to_rad(tuning.cut_turn_rate_deg_s) * delta
 	var turn := clampf(angle, -turn_limit, turn_limit)
