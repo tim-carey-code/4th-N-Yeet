@@ -16,6 +16,7 @@ var away_name: String = ""
 ## Match statistics for the box score and Player of the Game (#170); null shows
 ## the final score alone.
 var stats: MatchStats = null
+var _drives: Array[Dictionary] = []
 
 ## Most stat pieces shown under the Player of the Game's name.
 const MAX_DETAIL_PIECES := 4
@@ -41,6 +42,38 @@ func set_result(p_score_0: int, p_score_1: int, p_home_name: String = "", p_away
 ## Sets the stats to show (see MatchStats). Pass null to hide the box score.
 func set_stats(p_stats: MatchStats) -> void:
 	stats = p_stats
+
+
+func set_drives(drives: Array[Dictionary]) -> void:
+	_drives = drives.duplicate(true)
+
+
+func get_badge_rows() -> PackedStringArray:
+	var rows := PackedStringArray()
+	for badge: Dictionary in MilestoneDetector.new().evaluate(stats, [score_0, score_1]):
+		var team := int(badge["team"])
+		var slot := int(badge["slot"])
+		var recipient := player_label(team, slot) if slot != MilestoneDetector.TEAM_SLOT \
+				else (get_home_label() if team == 0 else get_away_label())
+		rows.append(_t(&"HUD_RECAP_BADGE_FMT").format({
+			"recipient": recipient,
+			"badge": MilestoneDetector.title_of(badge),
+		}))
+	return rows
+
+
+func get_drive_rows() -> PackedStringArray:
+	var rows := PackedStringArray()
+	for drive: Dictionary in _drives:
+		var elapsed := roundi(float(drive["elapsed_s"]))
+		rows.append(_t(&"HUD_RECAP_DRIVE_FMT").format({
+			"number": drive["drive_number"],
+			"team": get_home_label() if int(drive["team"]) == 0 else get_away_label(),
+			"spot": roundi(float(drive["start_yd"])),
+			"time": "%d:%02d" % [floori(elapsed / 60.0), elapsed % 60],
+			"summary": DriveLog.summarize_drive(drive),
+		}))
+	return rows
 
 
 ## True when there is a box score to show.
