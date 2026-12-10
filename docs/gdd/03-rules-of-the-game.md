@@ -39,4 +39,37 @@ Our rules follow the spirit of arcade street football: 7v7, no penalties, no kic
 
 **Mercy rule (option, off by default):** game ends if a team leads by 35 or more after the 3rd quarter.
 
-**Yeet Meter (our take on the arcade hype meter; working name, the other option is The Sauce Pan):** style moves, big hits, wall plays and taunts fill a team meter. When full, the team can cash it in for one possession: +10% to speed, break-tackle and catch ratings, and one unstoppable move (offense) or a guaranteed strip attempt (defense). Taunting in the open field before the end zone can be punished: a taunting carrier is easier to strip.
+**Yeet Meter (Style & Gamebreaker Economy; see `docs/decisions/0016-yeet-meter-style-risk-economy.md`, data in `data/rules/yeet_meter_tuning.tres` and `data/rules/tackle_tuning.tres`):** style moves, big hits, wall plays, laterals, and open-field taunts fill a per-team meter from `0` to `100`.
+
+*Style / Yeet Point values (starting tuning):*
+
+| Event | Points | Notes |
+| --- | --- | --- |
+| Touchdown | `30` | Scoring team |
+| Interception | `30` | Intercepting team |
+| Forced fumble | `25` | Tackling / stripping team |
+| Wall catch | `20` | Catching team |
+| Big hit | `20` | Defending team |
+| Sack | `20` | Sacking team |
+| Hurdle or truck beat tackle | `18` | `1.5x` (`27`) when performed as a style move (`LT + move`) |
+| Wall juke (i-frames beat tackle) | `15` | Always pays `1.5x` (`22.5`) |
+| Juke, spin, or stiff arm beat tackle | `12` | `1.5x` (`18`) when performed as a style move (`LT + move`) |
+| Open-field taunt completed | `12` | Requires running speed during `LIVE` play; finishes `0.6 s` without getting hit or cancelling; capped at 1 award per team per play |
+| Completed lateral pitch | `10` | Awarded on `lateral_caught` (dropped laterals pay `0`) |
+
+*Decay rules:*
+- At the end of any play in which a team gained `0` Yeet points, its meter decays by `4.0` points (floored at `0`).
+- Decay is skipped if the team gained any points that play, if the meter is already full (`100`), or while a cash-in is active.
+
+*Cash-in / Gamebreaker effects (requires full meter, `100%`):*
+- **Duration:** One possession (ends on possession change, or after `8` plays if possession never flips). Meter empties to `0` on activation.
+- **Offense:** `+10%` to speed, break-tackle, and catching ratings (clamped `<= 100`), plus **one unstoppable tackle shrug-off** (first down-by-contact tackle becomes a broken tackle).
+- **Defense:** `+10%` to speed and catching ratings, plus **one guaranteed strip attempt** (first strip swipe forces a fumble).
+
+*Risk / reward fumble & strip multipliers (`TackleTuning`):*
+
+| Carrier state | Fumble chance multiplier (on down outcome) | Strip chance multiplier | Notes |
+| --- | --- | --- | --- |
+| Standard carry | `1.0x` | `1.0x` | Base `0.03` wrap / `0.12` big hit (`+0.10` big-hit attempt, `+0.10` if out of Turbo on big hit) |
+| Mid-style-move (`LT + move`) | `2.5x` | `1.0x` | Clamped `<= 1.0`; applies if tackler beats the style move |
+| Mid-taunt | `3.0x` | `2.0x` | Clamped `<= 1.0`; taunting in the open field is high-risk, high-reward |

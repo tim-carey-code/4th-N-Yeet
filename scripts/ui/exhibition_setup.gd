@@ -59,6 +59,23 @@ func step_team(is_home: bool, direction: int) -> void:
 		visitor_index = posmod(visitor_index + direction, n)
 
 
+## Randomize (#351): picks the home and visitor teams, both kit choices and the
+## side the human plays (home or visitor, never Watch) from `rng`. With two or
+## more teams the two are never the same team. Settings are left alone.
+func randomize_matchup(rng: RandomNumberGenerator) -> void:
+	var n := team_count()
+	if n > 0:
+		home_index = rng.randi_range(0, n - 1)
+		if n > 1:
+			# Draw from the other n - 1 teams so the visitor is never the home team.
+			visitor_index = (home_index + rng.randi_range(1, n - 1)) % n
+		else:
+			visitor_index = home_index
+	home_kit_choice = rng.randi_range(0, Kit.size() - 1) as Kit
+	visitor_kit_choice = rng.randi_range(0, Kit.size() - 1) as Kit
+	side = (Role.HOME if rng.randi_range(0, 1) == 0 else Role.VISITOR) as Role
+
+
 func step_kit(is_home: bool, direction: int) -> void:
 	if is_home:
 		home_kit_choice = posmod(int(home_kit_choice) + direction, Kit.size()) as Kit

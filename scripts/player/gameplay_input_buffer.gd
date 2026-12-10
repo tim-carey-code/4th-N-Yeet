@@ -4,6 +4,7 @@ extends RefCounted
 ## One pending action across the human slot, including across body handoffs.
 var action: StringName = &""
 var turbo := false
+var style := false
 var _remaining_s := 0.0
 var _held: Dictionary = {}
 var _pressed: Dictionary = {}
@@ -27,10 +28,11 @@ func held(name: StringName) -> bool:
 	return _held.get(name, false)
 
 
-func remember(name: StringName, seconds: float, turbo_held := false) -> void:
+func remember(name: StringName, seconds: float, turbo_held := false, style_held := false) -> void:
 	action = name
 	_remaining_s = seconds
 	turbo = turbo_held
+	style = style_held
 
 
 func advance(delta: float) -> void:
@@ -44,3 +46,4 @@ func clear() -> void:
 	action = &""
 	_remaining_s = 0.0
 	turbo = false
+	style = false

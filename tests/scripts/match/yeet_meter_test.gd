@@ -40,7 +40,9 @@ func test_every_event_fills_by_its_tuned_amount() -> void:
 		Event.MOVE_BEAT_TACKLE: _tuning.fill_move_beat_tackle,
 		Event.HURDLE_OR_TRUCK: _tuning.fill_hurdle_or_truck, Event.BIG_HIT: _tuning.fill_big_hit,
 		Event.FORCED_FUMBLE: _tuning.fill_forced_fumble,
-		Event.INTERCEPTION: _tuning.fill_interception, Event.SACK: _tuning.fill_sack}
+		Event.INTERCEPTION: _tuning.fill_interception, Event.SACK: _tuning.fill_sack,
+		Event.WALL_JUKE: _tuning.fill_wall_juke, Event.LATERAL: _tuning.fill_lateral,
+		Event.TAUNT: _tuning.fill_taunt}
 	for event: int in expected:
 		var m := YeetMeter.new(_tuning)
 		assert_float(m.add_event(0, event)).is_equal_approx(expected[event], 0.0001)
@@ -205,3 +207,22 @@ func test_the_meter_works_for_any_team_count() -> void:
 	m.add_event(3, Event.TOUCHDOWN)
 	assert_int(m.team_count()).is_equal(4)
 	assert_float(m.get_value(3)).is_greater(0.0)
+
+
+func test_negative_lateral_or_taunt_fills_fail_validation() -> void:
+	for key: String in ["fill_lateral", "fill_taunt"]:
+		var bad := _tuning.duplicate() as YeetMeterTuning
+		bad.set(key, -1.0)
+		assert_array(Array(bad.validate())).is_not_empty()
+	var bad_cap := _tuning.duplicate() as YeetMeterTuning
+	bad_cap.max_taunts_per_play = 0
+	assert_array(Array(bad_cap.validate())).is_not_empty()
+
+
+func test_taunts_are_capped_per_play_and_reset_next_play() -> void:
+	assert_float(_meter.add_event(0, Event.TAUNT)).is_equal_approx(_tuning.fill_taunt, 0.0001)
+	# A second taunt on the same play pays 0 (prevents farming).
+	assert_float(_meter.add_event(0, Event.TAUNT)).is_equal(0.0)
+	assert_float(_meter.get_value(0)).is_equal_approx(_tuning.fill_taunt, 0.0001)
+	_meter.end_play()
+	assert_float(_meter.add_event(0, Event.TAUNT)).is_equal_approx(_tuning.fill_taunt, 0.0001)

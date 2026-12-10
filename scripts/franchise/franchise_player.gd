@@ -28,6 +28,9 @@ var weight_lb: int = 200
 ## A PlayerData.Hand value.
 var dominant_hand: int = 0
 var wears_helmet: bool = true
+var skin_tone: int = PlayerData.DEFAULT_SKIN_TONE
+var hair_style: int = PlayerData.HairStyle.BUZZ
+var hair_color: int = 0
 ## Rating name (String) -> how many +1 attribute points bought there. Respec
 ## takes these back off the ratings and refunds the points.
 var boosts: Dictionary = {}
@@ -48,6 +51,9 @@ static func from_player_data(pd: PlayerData, rng: RandomNumberGenerator, tuning:
 	p.weight_lb = pd.weight_lb
 	p.dominant_hand = int(pd.dominant_hand)
 	p.wears_helmet = pd.wears_helmet
+	p.skin_tone = pd.skin_tone
+	p.hair_style = pd.hair_style
+	p.hair_color = pd.hair_color
 	var best := 0
 	for r in PlayerData.RATING_NAMES:
 		var v := pd.get_rating(r)
@@ -73,6 +79,9 @@ static func from_prospect(prospect: FranchiseProspects.Prospect) -> FranchisePla
 	p.weight_lb = prospect.weight_lb
 	p.dominant_hand = prospect.dominant_hand
 	p.wears_helmet = prospect.wears_helmet
+	p.skin_tone = prospect.skin_tone
+	p.hair_style = prospect.hair_style
+	p.hair_color = prospect.hair_color
 	for r in PlayerData.RATING_NAMES:
 		p.ratings[String(r)] = int(prospect.ratings.get(String(r), PlayerData.RATING_MIN))
 	p.potential = prospect.potential
@@ -118,6 +127,9 @@ func to_dict() -> Dictionary:
 		"weight_lb": weight_lb,
 		"dominant_hand": dominant_hand,
 		"wears_helmet": wears_helmet,
+		"skin_tone": skin_tone,
+		"hair_style": hair_style,
+		"hair_color": hair_color,
 		"boosts": boosts.duplicate(),
 		"spent_points": spent_points,
 	}
@@ -140,6 +152,9 @@ static func from_dict(d: Dictionary) -> FranchisePlayer:
 	p.weight_lb = int(d.get("weight_lb", 200))
 	p.dominant_hand = int(d.get("dominant_hand", 0))
 	p.wears_helmet = bool(d.get("wears_helmet", true))
+	p.skin_tone = clampi(int(d.get("skin_tone", PlayerData.DEFAULT_SKIN_TONE)), 0, PlayerData.SKIN_TONES.size() - 1)
+	p.hair_style = clampi(int(d.get("hair_style", PlayerData.HairStyle.BUZZ)), 0, PlayerData.HairStyle.size() - 1)
+	p.hair_color = clampi(int(d.get("hair_color", 0)), 0, PlayerData.HAIR_COLORS.size() - 1)
 	var b: Dictionary = d.get("boosts", {})
 	for key in b:
 		p.boosts[str(key)] = int(b[key])

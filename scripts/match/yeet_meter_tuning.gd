@@ -30,8 +30,15 @@ extends Resource
 @export var fill_interception: float = 30.0
 ## Guess. Filled by SackDetector.sacked (#226) for the sacker's team.
 @export var fill_sack: float = 20.0
+## Successful lateral pitch catch (#270). Guess.
+@export var fill_lateral: float = 10.0
+## Completed open-field taunt (#270). Guess.
+@export var fill_taunt: float = 12.0
+## Maximum taunt Yeet awards a team can earn in a single play (#270). Prevents
+## farming the meter by taunting repeatedly on one play.
+@export var max_taunts_per_play: int = 1
 ## Style moves (hold LT + move) fill faster (GDD 05). Multiplies a move's fill.
-## Guess. No style move exists yet, so the tracker only offers the hook.
+## Guess.
 @export var style_fill_multiplier: float = 1.5
 
 @export_group("Decay (guesses)")
@@ -56,7 +63,7 @@ func validate() -> PackedStringArray:
 		errors.append("max value must be positive")
 	for key: String in ["fill_touchdown", "fill_wall_catch", "fill_move_beat_tackle",
 			"fill_hurdle_or_truck", "fill_big_hit", "fill_forced_fumble", "fill_interception",
-			"fill_sack", "fill_wall_juke", "decay_per_idle_play"]:
+			"fill_sack", "fill_wall_juke", "fill_lateral", "fill_taunt", "decay_per_idle_play"]:
 		if float(get(key)) < 0.0:
 			errors.append("%s cannot be negative" % key)
 	if style_fill_multiplier < 1.0:
@@ -67,4 +74,6 @@ func validate() -> PackedStringArray:
 		errors.append("rating bonus cannot be negative")
 	if max_active_plays <= 0:
 		errors.append("max active plays must be positive")
+	if max_taunts_per_play <= 0:
+		errors.append("max taunts per play must be positive")
 	return errors

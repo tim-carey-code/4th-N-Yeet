@@ -35,6 +35,7 @@ var champion: String = ""
 ## One summary per finished season, oldest first (issue #302, see
 ## FranchiseHistory). Older saves have none.
 var history: Array[Dictionary] = []
+var records := FranchiseRecords.new()
 var progress := FranchiseProgression.TeamProgress.new()
 var roster: Array[FranchisePlayer] = []
 var offense_depth: Dictionary = {}
@@ -127,11 +128,12 @@ func game(id: int) -> Dictionary:
 
 
 ## Reports a game's final score. stats are the user team's numbers for XP
-## ({ "touchdowns", "style_points", "challenges" }) and only count when the user
-## played. Returns false, and changes nothing, for an unknown or played game, a
-## game outside the current phase, a preseason game before the Street Draft is
-## done, negative points, or a tie where none is allowed (playoffs).
-func record_result(id: int, home_pts: int, away_pts: int, stats: Dictionary = {}) -> bool:
+## ({ "touchdowns", "style_points", "challenges" }). The user's regular-season
+## and playoff games also count for the records. Simulated games have no player
+## box score. Rejects unknown, played, or out-of-phase games, games before the
+## Street Draft is done, negative points and ties in the playoffs.
+func record_result(id: int, home_pts: int, away_pts: int, stats: Dictionary = {},
+		match_stats: MatchStats = null) -> bool:
 	var g := game(id)
 	if g.is_empty() or g["played"] or not _kind_in_phase(g["kind"]):
 		return false
@@ -145,8 +147,12 @@ func record_result(id: int, home_pts: int, away_pts: int, stats: Dictionary = {}
 	g["home_pts"] = home_pts
 	g["away_pts"] = away_pts
 	if g["home"] == user_team or g["away"] == user_team:
-		var user_pts := home_pts if g["home"] == user_team else away_pts
-		var opp_pts := away_pts if g["home"] == user_team else home_pts
+		var user_is_home: bool = g["home"] == user_team
+		var user_pts := home_pts if user_is_home else away_pts
+		var opp_pts := away_pts if user_is_home else home_pts
+		if g["kind"] != FranchiseSchedule.PRESEASON:
+			records.record_game_stats(season, id, match_stats, 0 if user_is_home else 1,
+				roster, user_pts - opp_pts)
 		var outcome := signi(user_pts - opp_pts)
 		var xp := FranchiseProgression.game_xp(outcome, g["kind"], stats, tuning)
 		FranchiseProgression.add_xp(progress, xp, tuning)
@@ -184,6 +190,7 @@ func advance() -> bool:
 			if champion == "":
 				return false
 			_record_history()
+			records.commit_season_leaders(season)
 			last_retired.clear()
 			var offseason_rng := _rng("offseason")
 			for p in FranchiseOffseason.run(roster, offseason_rng, tuning):
@@ -344,6 +351,7 @@ func to_dict() -> Dictionary:
 		"seeds": Array(seeds),
 		"champion": champion,
 		"history": history.duplicate(true),
+		"records": records.to_dict(),
 		"progress": progress.to_dict(),
 		"roster": players,
 		"offense_depth": offense_depth.duplicate(),
@@ -392,6 +400,8 @@ static func from_dict(d: Dictionary, p_tuning: FranchiseTuning) -> FranchiseStat
 		var entry: Variant = FranchiseHistory.entry_from_dict(e) if e is Dictionary else null
 		if entry != null:
 			s.history.append(entry)
+	if d.get("records") is Dictionary:
+		s.records = FranchiseRecords.from_dict(d["records"])
 	s.progress = FranchiseProgression.TeamProgress.from_dict(d.get("progress", {}))
 	for p in d.get("roster", []):
 		s.roster.append(FranchisePlayer.from_dict(p))

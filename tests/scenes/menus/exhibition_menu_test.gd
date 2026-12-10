@@ -45,12 +45,14 @@ func test_opens_with_first_row_focused_and_data_defaults() -> void:
 
 func test_focus_walks_rows_then_start_and_back_and_wraps() -> void:
 	var list := _menu.get_focusables()
-	# Timed game: home, visitor, two kits, side, difficulty, game length, quarter, mercy, Start, Back.
-	assert_int(list.size()).is_equal(11)
+	# Timed game: home, visitor, two kits, side, difficulty, game length, quarter, mercy,
+	# Randomize, Start, Back.
+	assert_int(list.size()).is_equal(12)
 	var first := list[0]
 	var last := list[list.size() - 1]
 	assert_object(last).is_same(_menu.get_back_button())
 	assert_object(list[list.size() - 2]).is_same(_menu.get_start_button())
+	assert_object(list[list.size() - 3]).is_same(_menu.get_randomize_button())
 	assert_object(last.get_node(last.get_focus_neighbor(SIDE_BOTTOM))).is_same(first)
 	assert_object(first.get_node(first.get_focus_neighbor(SIDE_TOP))).is_same(last)
 
@@ -274,3 +276,68 @@ func test_start_hands_both_rosters_to_the_match() -> void:
 	var rosters: Array = config["rosters"]
 	assert_int(rosters.size()).is_equal(2)
 	assert_str((rosters[0] as TeamRoster).team_name).is_equal("Wreckers")
+
+
+func test_randomize_picks_two_different_teams_kits_and_a_playing_side() -> void:
+	var n := _menu.match_setup.all_teams.size()
+	assert_int(n).is_greater_equal(2)
+	var seen_home := {}
+	var seen_kits := {}
+	for seed_value in 60:
+		_menu.rng.seed = seed_value
+		_menu.get_randomize_button().pressed.emit()
+		var m := _menu.model
+		assert_bool(m.home_index != m.visitor_index).is_true()
+		assert_bool(m.side == ExhibitionSetup.Role.CPU_VS_CPU).is_false()
+		seen_home[m.home_index] = true
+		seen_kits[m.home_kit_choice] = true
+	# Over many presses the choices really vary.
+	assert_int(seen_home.size()).is_greater(1)
+	assert_int(seen_kits.size()).is_greater(1)
+
+
+func test_randomize_refreshes_rows_and_preview_and_keeps_focus_valid() -> void:
+	var before := _menu.get_row(&"home").text + _menu.get_row(&"visitor").text
+	_menu.get_randomize_button().grab_focus()
+	var changed := false
+	for seed_value in 20:
+		_menu.rng.seed = seed_value
+		_menu.randomize_matchup()
+		var text := _menu.get_row(&"home").text + _menu.get_row(&"visitor").text
+		changed = changed or text != before
+		assert_str(_menu.get_row(&"home").text).contains(_menu.model.home_team().team_name)
+		assert_str(_menu.get_row(&"visitor").text).contains(_menu.model.visitor_team().team_name)
+		assert_str(_menu._preview_names[0].text).is_equal(_menu.model.home_team().team_name)
+		assert_str(_menu._preview_names[1].text).is_equal(_menu.model.visitor_team().team_name)
+	assert_bool(changed).is_true()
+	assert_bool(_menu.get_randomize_button().has_focus()).is_true()
+	assert_str(_menu.get_randomize_button().text).is_equal("RANDOMIZE")
+
+
+func test_randomize_with_one_team_keeps_the_same_team() -> void:
+	var setup := ExhibitionSetup.new(_menu.match_setup, _settings)
+	setup.base = setup.base.duplicate() as MatchSetup
+	setup.base.all_teams = [_menu.match_setup.all_teams[0]]
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 5
+	setup.randomize_matchup(rng)
+	assert_int(setup.home_index).is_equal(0)
+	assert_int(setup.visitor_index).is_equal(0)
+
+
+func test_randomize_is_repeatable_for_a_seed_and_launches_cleanly() -> void:
+	var picks: Array = []
+	var launched: Array[Dictionary] = []
+	_menu.confirmed.connect(func(config: Dictionary) -> void: launched.append(config))
+	for run in 2:
+		_menu.rng.seed = 42
+		_menu.randomize_matchup()
+		picks.append([_menu.model.home_index, _menu.model.visitor_index,
+				_menu.model.home_kit_choice, _menu.model.visitor_kit_choice, _menu.model.side])
+	assert_array(picks[0]).is_equal(picks[1])
+	_menu.get_start_button().pressed.emit()
+	assert_int(launched.size()).is_equal(1)
+	var setup: MatchSetup = launched[0]["setup"]
+	assert_object(setup.home_team).is_not_same(setup.visitor_team)
+	assert_int(launched[0]["human_team"]).is_not_equal(-1)
+	assert_int((launched[0]["rosters"] as Array).size()).is_equal(2)

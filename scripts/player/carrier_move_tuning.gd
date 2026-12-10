@@ -113,6 +113,16 @@ extends Resource
 ## hit is harder to run through. Guess.
 @export var truck_big_hit_scale: float = 0.0
 
+## Taunt (issue #270, GDD 03 and 05): open-field showboat that fills the Yeet
+## Meter on completion, at the cost of heavy fumble and strip exposure while
+## active. Guesses for the game-designer.
+@export var taunt_duration_s: float = 0.0
+@export var taunt_cooldown_s: float = 0.0
+@export var taunt_speed_cost: float = 0.0
+## Seconds the bare style modifier (LT / Ctrl) must be held without another move
+## before starting a taunt (#270), so LT + move never burns taunt cooldown.
+@export var taunt_hold_delay_s: float = 0.0
+
 ## Rating hook: how far one rating point away from 50 moves an evade chance
 ## (chance += (rating - 50) / 100 * this). 0 means ratings do nothing yet.
 @export var rating_chance_shift: float = 0.0
@@ -183,4 +193,12 @@ func validate() -> PackedStringArray:
 			errors.append("%s must be between 0 and 1" % pair[0])
 	if rating_chance_shift < 0.0:
 		errors.append("rating chance shift cannot be negative")
+	if taunt_duration_s <= 0.0:
+		errors.append("taunt duration must be positive")
+	if taunt_cooldown_s < 0.0:
+		errors.append("taunt cooldown cannot be negative")
+	if taunt_speed_cost < 0.0 or taunt_speed_cost > 1.0:
+		errors.append("taunt speed cost must be between 0 and 1")
+	if taunt_hold_delay_s < 0.0:
+		errors.append("taunt hold delay cannot be negative")
 	return errors

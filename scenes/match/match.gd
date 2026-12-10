@@ -68,7 +68,7 @@ const TEAM_COUNT := 2
 const Phase := MatchStateMachine.Phase
 const DEFENSIVE_ACTIONS: Array[StringName] = [&"strip", &"dive_tackle", &"tackle", &"swat"]
 const CARRIER_BUTTONS: Array[StringName] = [&"dive", &"stiff_arm", &"spin", &"juke_left", &"juke_right", &"jump"]
-const GAMEPLAY_BUTTONS: Array[StringName] = [&"snap", &"turbo", &"strip", &"dive_tackle", &"tackle", &"swat",
+const GAMEPLAY_BUTTONS: Array[StringName] = [&"snap", &"turbo", &"style", &"strip", &"dive_tackle", &"tackle", &"swat",
 	&"dive", &"stiff_arm", &"spin", &"juke_left", &"juke_right", &"jump"]
 
 @export var setup: MatchSetup = DEFAULT_SETUP
@@ -663,6 +663,7 @@ func _build() -> void:
 			body.jersey_slot_number = i + 1
 			body.roster_index = i
 			body.events = events
+			body.tackle = tackle
 			body.human_controlled = false
 			if team == human_team:
 				body.gameplay_input = _gameplay_input
@@ -1264,7 +1265,7 @@ func _sample_gameplay_input(delta: float) -> void:
 					continue
 			elif on_offense and ball.accepts_pass_input():
 				continue
-			_gameplay_input.remember(action, window, _gameplay_input.held(&"turbo"))
+			_gameplay_input.remember(action, window, _gameplay_input.held(&"turbo"), _gameplay_input.held(&"style"))
 			break
 
 
@@ -1418,6 +1419,13 @@ func _spot() -> void:
 			at = _down_spot
 		spot = to_team_yd(LiveBallPort.world_to_yd(at, setup.arena).y, offense_team)
 		defense_has_ball = ball.holder != null and ball.holding_team() != offense_team
+	var yards_gained := spot - los_team_yd
+	var def_team := 1 - offense_team
+	if coaches.size() == 2:
+		if coaches[offense_team] != null:
+			coaches[offense_team].record_own_result(offense_play, yards_gained, defense_has_ball)
+		if coaches[def_team] != null:
+			coaches[def_team].record_own_result(defense_play, -yards_gained, defense_has_ball)
 	_bus().match_ball_spotted.emit(spot, defense_has_ball)
 
 
