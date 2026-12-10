@@ -423,7 +423,10 @@ func _watch_blocking() -> void:
 ## A defender beat his block (#393): he plays the move; a Power move also drops the blocker.
 func _on_shed_move(blocker: PlayerController, defender: PlayerController, move: int, _knockdown: bool) -> void:
 	if _is_me(defender):
-		play_shed_move(move, signf(defender.global_position.x - blocker.global_position.x))
+		# Which side of the defender (his own right is +) the blocker's shoulder is
+		# on, so Swim and Rip go past it whichever way he faces.
+		var to_defender := defender.global_position - blocker.global_position
+		play_shed_move(move, signf(defender.global_basis.x.dot(to_defender)))
 
 
 ## Starts a shed move (Blocking.ShedMove) on this body. Public so tests can drive it.

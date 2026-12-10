@@ -799,3 +799,18 @@ func test_a_power_knockdown_lays_the_blocker_out_until_he_is_up() -> void:
 	for i in int(_tuning.knockdown_getup_s / FRAME) + 5:
 		bv._physics_process(FRAME)
 	assert_bool(bv.is_in_line_play()).is_false()
+
+
+## Review of #409: the shed side is the defender's own side, so it flips with his facing.
+func test_the_shed_side_follows_the_defenders_facing_not_world_x() -> void:
+	var pair := _line_pair()
+	var dv: PlayerVisual = pair["dv"]
+	var defender: PlayerController = pair["defender"]
+	var blocker: PlayerController = pair["blocker"]
+	defender.global_position = Vector3(0.5, 0.0, 0.8)
+	defender.global_rotation = Vector3.ZERO
+	dv._on_shed_move(blocker, defender, Blocking.ShedMove.SWIM, false)
+	var facing_forward: float = dv._shed_side
+	defender.global_rotation = Vector3(0.0, PI, 0.0)
+	dv._on_shed_move(blocker, defender, Blocking.ShedMove.SWIM, false)
+	assert_float(dv._shed_side).is_equal(-facing_forward)
