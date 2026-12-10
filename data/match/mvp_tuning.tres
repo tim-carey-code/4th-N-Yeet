@@ -1,0 +1,21 @@
+[gd_resource type="Resource" script_class="MvpTuning" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/match/mvp_tuning.gd" id="1_mvp"]
+
+[resource]
+script = ExtResource("1_mvp")
+pass_yd_weight = 0.05
+pass_td_weight = 4.0
+pass_int_penalty = 3.0
+rush_yd_weight = 0.12
+rush_td_weight = 6.0
+rec_yd_weight = 0.12
+rec_td_weight = 6.0
+wall_catch_weight = 2.5
+tackle_weight = 1.0
+big_hit_weight = 2.0
+sack_weight = 4.0
+forced_fumble_weight = 4.5
+interception_weight = 5.5
+def_td_weight = 7.0
+winner_bonus_scale = 1.15

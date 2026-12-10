@@ -1,0 +1,12 @@
+[gd_resource type="Resource" script_class="MilestoneTuning" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/match/milestone_tuning.gd" id="1_mt"]
+
+[resource]
+script = ExtResource("1_mt")
+century_pass_yd = 100
+century_rush_yd = 100
+century_rec_yd = 100
+hat_trick_tds = 3
+pick_six_ints = 1
+pick_six_def_tds = 1

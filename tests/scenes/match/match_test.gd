@@ -631,6 +631,39 @@ func test_the_whistle_clears_pending_input() -> void:
 	assert_str(String(_match._gameplay_input.action)).is_empty()
 
 
+func test_a_routine_down_reopens_the_human_play_picker_without_waiting() -> void:
+	await _make(180.0, 1, 0, true)
+	_human_to_pre_snap()
+	_press_snap()
+	assert_int(_match.get_phase()).is_equal(Phase.LIVE)
+	var carrier := _match.ball.holder
+	_match.tackle.carrier_down.emit(carrier, Tackle.Outcome.WRAP)
+	_bus.match_play_ended.emit()
+	_assert_next_call_is_immediate()
+
+
+func test_an_incompletion_reopens_the_human_play_picker_without_waiting() -> void:
+	await _make(180.0, 1, 0, true)
+	_human_to_pre_snap()
+	_press_snap()
+	assert_int(_match.get_phase()).is_equal(Phase.LIVE)
+	_match.ball.state = Ball.State.DEAD
+	_match.ball.holder = null
+	_match.ball.incomplete.emit()
+	_bus.match_play_ended.emit()
+	_assert_next_call_is_immediate()
+
+
+func _assert_next_call_is_immediate() -> void:
+	assert_int(_match.get_phase()).is_equal(Phase.WHISTLE)
+	_match.step(STEP)
+	assert_int(_match.get_phase()).is_equal(Phase.PLAY_CALL)
+	assert_int(_spots.size()).is_equal(1)
+	_match.step(STEP)
+	assert_bool(_match.picker.visible).is_true()
+	assert_bool(_match.picker.is_try).is_false()
+
+
 func test_an_early_tackle_retries_when_the_defenders_recovery_ends() -> void:
 	await _make(60.0, 1, 1, true)
 	_human_to_pre_snap()

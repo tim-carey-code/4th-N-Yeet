@@ -1,0 +1,17 @@
+[gd_resource type="Resource" script_class="MomentumTuning" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/match/momentum_tuning.gd" id="1_mom"]
+
+[resource]
+script = ExtResource("1_mom")
+touchdown_swing = 0.35
+turnover_swing = 0.4
+sack_swing = 0.18
+big_hit_swing = 0.15
+fourth_down_stop_swing = 0.25
+explosive_play_yd = 15.0
+explosive_play_swing = 0.14
+decay_per_play = 0.06
+warming_threshold = 0.25
+electric_threshold = 0.55
+deafening_threshold = 0.8

@@ -234,10 +234,139 @@ func test_draft_row_shows_a_letter_range_as_soon_as_it_is_scouted() -> void:
 	p.potential = 76
 	var row_name := "Prospect%d" % p.id
 	var row := _menu.find_child(row_name, true, false)
-	assert_str((row.get_node(^"Info") as Label).text).contains("Potential ?")
+	assert_str((row.get_node("Preview%d" % p.id) as Button).text).contains("Potential ?")
 	_press("Scout%d" % p.id)
 	row = _menu.find_child(row_name, true, false)
-	assert_str((row.get_node(^"Info") as Label).text).contains("Potential C-B")
+	assert_str((row.get_node("Preview%d" % p.id) as Button).text).contains("Potential C-B")
+
+
+func test_draft_portrait_follows_selection_and_stays_visible_next_to_the_board() -> void:
+	await _open()
+	_start_run()
+	var draft := _menu.session.state.active_draft()
+	draft.pool = [
+		_sort_prospect(100, "Ace", 21, PlayerData.Archetype.BRUISER, 80),
+		_sort_prospect(101, "Bam", 22, PlayerData.Archetype.SPEEDSTER, 70),
+	]
+	var short := draft.pool[0]
+	short.height_in = PlayerData.HEIGHT_MIN_IN
+	short.weight_lb = PlayerData.WEIGHT_MAX_LB
+	short.skin_tone = PlayerData.SKIN_TONES.size() - 1
+	short.hair_style = PlayerData.HairStyle.AFRO
+	short.hair_color = 1
+	short.wears_helmet = false
+	short.jersey = 74
+	var tall := draft.pool[1]
+	tall.height_in = PlayerData.HEIGHT_MAX_IN
+	tall.weight_lb = PlayerData.WEIGHT_MIN_LB
+	tall.wears_helmet = true
+	tall.jersey = 9
+	_menu.refresh()
+
+	var panel := _menu.find_child("DraftPreview", true, false) as PanelContainer
+	var portrait := panel.find_child("Portrait", true, false) as PlayerPortrait
+	var measurements := panel.find_child("Measurements", true, false) as Label
+	var short_row := _menu.find_child("Preview100", true, false) as Button
+	_press("Preview100")
+	assert_str(measurements.text).is_equal("5′6″ · 330 lb")
+	assert_int(portrait.skin_tone).is_equal(short.skin_tone)
+	assert_int(portrait.hair_style).is_equal(short.hair_style)
+	assert_int(portrait.hair_color).is_equal(short.hair_color)
+	assert_int(portrait.jersey).is_equal(74)
+	assert_bool(portrait.wears_helmet).is_false()
+	for dimensions in [Vector2i(1280, 800), Vector2i(1280, 720)]:
+		get_tree().root.size = dimensions
+		await get_tree().process_frame
+		await get_tree().process_frame
+		assert_bool(_menu.get_viewport_rect().encloses(panel.get_global_rect())).is_true()
+		assert_bool(_menu.get_viewport_rect().encloses(short_row.get_global_rect())).is_true()
+		assert_float(panel.global_position.x).is_greater(short_row.get_global_rect().end.x)
+
+	short_row.grab_focus()
+	_gui_action(&"ui_down")
+	assert_str(String(get_viewport().gui_get_focus_owner().name)).is_equal("Preview101")
+	assert_str(measurements.text).is_equal("6′10″ · 160 lb")
+	assert_int(portrait.jersey).is_equal(9)
+	assert_bool(portrait.wears_helmet).is_true()
+
+	_press("DraftSortDirection")
+	assert_str(measurements.text).is_equal("6′10″ · 160 lb")
+	_menu.show_tab(FranchiseMenu.Tab.ROSTER)
+	assert_bool(panel.visible).is_false()
+
+
+func test_draft_combine_follows_focus_without_revealing_hidden_potential() -> void:
+	await _open()
+	_start_run()
+	var draft := _menu.session.state.active_draft()
+	var burner := _sort_prospect(100, "Ace", 21, PlayerData.Archetype.SPEEDSTER, 99)
+	burner.ratings["acceleration"] = 99
+	var unbadged := _sort_prospect(101, "Bam", 22, PlayerData.Archetype.BRUISER, 70)
+	draft.pool = [unbadged, burner]
+	_menu.refresh()
+
+	var results := _menu.find_child("CombineResults", true, false) as Label
+	var badge := _menu.find_child("CombineBadge", true, false) as Label
+	(_menu.find_child("Preview100", true, false) as Button).grab_focus()
+	var expected := DraftCombine.evaluate(burner)
+	assert_str(results.text).is_equal("\n".join([
+		"40-yard dash · %.2f s" % expected["forty_s"],
+		"Vertical jump · %.1f in" % expected["vertical_in"],
+		"20-yard shuttle · %.2f s" % expected["shuttle_s"],
+		"Bench press · %d reps" % expected["bench_reps"],
+	]))
+	assert_str(badge.text).is_equal("Burner")
+	assert_bool(badge.is_visible_in_tree()).is_true()
+	var panel := _menu.find_child("DraftPreview", true, false) as PanelContainer
+	for dimensions in [Vector2i(1280, 800), Vector2i(1280, 720)]:
+		get_tree().root.size = dimensions
+		await get_tree().process_frame
+		await get_tree().process_frame
+		assert_bool(_menu.get_viewport_rect().encloses(panel.get_global_rect())).is_true()
+		for label: Label in [results, badge]:
+			var font_size := label.get_theme_font_size(&"font_size")
+			assert_int(font_size).is_greater_equal(9)
+			var font := label.get_theme_font(&"font")
+			for line in label.text.split("\n"):
+				assert_float(font.get_string_size(line, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x) \
+					.is_less_equal(label.size.x)
+	var visible_before := _texts()
+	var order_before := _draft_row_ids()
+	burner.potential = 60
+	_menu.refresh()
+	assert_str(_texts()).is_equal(visible_before)
+	assert_array(_draft_row_ids()).contains_exactly(order_before)
+	await get_tree().process_frame
+	await get_tree().process_frame
+
+	_gui_action(&"ui_down")
+	assert_str(String(get_viewport().gui_get_focus_owner().name)).is_equal("Preview101")
+	assert_str(results.text).contains("40-yard dash · %.2f s" % DraftCombine.evaluate(unbadged)["forty_s"])
+	assert_str(badge.text).is_equal("")
+	assert_bool(badge.is_visible_in_tree()).is_false()
+	_gui_action(&"ui_up")
+	assert_str(badge.text).is_equal("Burner")
+	assert_bool(badge.is_visible_in_tree()).is_true()
+
+
+func test_portrait_draws_helmet_and_every_hair_style_at_extreme_builds() -> void:
+	var portrait := auto_free(PlayerPortrait.new()) as PlayerPortrait
+	portrait.size = PlayerPortrait.CANVAS
+	var draws := [0]
+	portrait.draw.connect(func() -> void: draws[0] += 1)
+	add_child(portrait)
+	await get_tree().process_frame
+	for style in PlayerData.HairStyle.values():
+		var before: int = draws[0]
+		portrait.set_player(66, 330, 7, style, 0, false, 72)
+		await get_tree().process_frame
+		await get_tree().process_frame
+		assert_int(draws[0]).is_greater(before)
+	var before: int = draws[0]
+	portrait.set_player(82, 160, 0, PlayerData.HairStyle.BALD, 5, true, 7)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	assert_int(draws[0]).is_greater(before)
 
 
 func _sort_prospect(id: int, first_name: String, age: int, archetype: int,

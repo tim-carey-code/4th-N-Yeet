@@ -52,6 +52,7 @@ var tab: Tab = Tab.SCHEDULE
 var selected_player := 0
 var _draft_sort := DraftSort.OVERALL
 var _draft_sort_ascending := false
+var _draft_preview_id := -1
 var _depth_side := Formation.Side.OFFENSE
 var _depth_selection := -1
 
@@ -74,6 +75,12 @@ var _progress: Label
 var _tabs: HBoxContainer
 var _scroll: ScrollContainer
 var _content: VBoxContainer
+var _draft_preview: PanelContainer
+var _portrait: PlayerPortrait
+var _portrait_name: Label
+var _portrait_measurements: Label
+var _combine_results: Label
+var _combine_badge: Label
 var _status: Label
 var _actions: HBoxContainer
 
@@ -103,6 +110,7 @@ func _notification(what: int) -> void:
 
 func open_slots() -> void:
 	view = View.SLOTS
+	_draft_preview_id = -1
 	_armed_delete = -1
 	_armed_new = -1
 	refresh()
@@ -293,16 +301,21 @@ func _build() -> void:
 	_tabs = HBoxContainer.new()
 	_tabs.name = "Tabs"
 	box.add_child(_tabs)
+	var main := HBoxContainer.new()
+	main.name = "Main"
+	main.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	box.add_child(main)
 	_scroll = ScrollContainer.new()
 	_scroll.name = "Scroll"
-	_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	_scroll.follow_focus = true
-	box.add_child(_scroll)
+	main.add_child(_scroll)
 	_content = VBoxContainer.new()
 	_content.name = "Content"
 	_content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_scroll.add_child(_content)
+	_build_draft_preview(main)
 	_status = _label(&"Status")
 	_status.add_theme_color_override(&"font_color", tuning.accent_color)
 	_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -311,6 +324,37 @@ func _build() -> void:
 	_actions.name = "Actions"
 	_actions.alignment = BoxContainer.ALIGNMENT_CENTER
 	box.add_child(_actions)
+
+
+func _build_draft_preview(parent: Container) -> void:
+	_draft_preview = PanelContainer.new()
+	_draft_preview.name = "DraftPreview"
+	_draft_preview.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	_draft_preview.hide()
+	parent.add_child(_draft_preview)
+	var details := VBoxContainer.new()
+	_draft_preview.add_child(details)
+	_portrait = PlayerPortrait.new()
+	_portrait.name = "Portrait"
+	_portrait.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	details.add_child(_portrait)
+	_portrait_name = _label(&"ProspectName")
+	_portrait_name.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_portrait_name.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	details.add_child(_portrait_name)
+	_portrait_measurements = _label(&"Measurements")
+	_portrait_measurements.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	details.add_child(_portrait_measurements)
+	_combine_results = _label(&"CombineResults")
+	_combine_results.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_combine_results.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	details.add_child(_combine_results)
+	_combine_badge = _label(&"CombineBadge")
+	_combine_badge.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_combine_badge.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_combine_badge.add_theme_color_override(&"font_color", tuning.accent_color)
+	_combine_badge.hide()
+	details.add_child(_combine_badge)
 
 
 ## Rebuilds the screen for the current view, keeping focus on the same button
@@ -326,6 +370,9 @@ func refresh() -> void:
 			child.queue_free()
 	_header.text = ""
 	_progress.text = ""
+	_draft_preview.hide()
+	_portrait_name.text = ""
+	_portrait_measurements.text = ""
 	match view:
 		View.SLOTS:
 			_build_slots()
@@ -534,23 +581,55 @@ func _build_draft() -> void:
 	_button(sorting, "DraftSortDirection", _t(direction_key), func() -> void:
 		_draft_sort_ascending = not _draft_sort_ascending
 		refresh())
-	for entry in _draft_board(draft.unpicked()):
+	var board := _draft_board(draft.unpicked())
+	var preview: FranchiseProspects.Prospect = null
+	for entry in board:
 		var p: FranchiseProspects.Prospect = entry["prospect"]
 		var row := _row(_content, "Prospect%d" % p.id)
-		var info := _label(&"Info")
 		var lo_hi: Array[int] = entry["range"]
 		var grade := p.estimated_grade_range(s.tuning)
-		info.text = _t(&"FR_DRAFT_PROSPECT").format({"name": p.display_name(),
+		var description := _t(&"FR_DRAFT_PROSPECT").format({"name": p.display_name(),
 			"arch": entry["archetype"], "age": p.age, "lo": lo_hi[0], "hi": lo_hi[1],
 			"grade": grade if grade != "" else _t(&"FR_GRADE_UNKNOWN")})
+		var show := _show_draft_prospect.bind(p)
+		var info := _button(row, "Preview%d" % p.id, description, show)
 		info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		row.add_child(info)
+		info.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		info.focus_entered.connect(show)
 		var scout := _button(row, "Scout%d" % p.id, _t(&"FR_SCOUT").format({"cost": s.tuning.scout_cost_per_step}),
 			func() -> void: _after_change(session.draft_scout(p.id)))
 		scout.disabled = s.progress.scout_points < s.tuning.scout_cost_per_step or not p.can_scout(s.tuning)
+		scout.focus_entered.connect(show)
 		var pick := _button(row, "Pick%d" % p.id, _t(&"FR_PICK"),
 			func() -> void: _after_change(session.draft_pick(p.id)))
 		pick.disabled = full
+		pick.focus_entered.connect(show)
+		if preview == null or p.id == _draft_preview_id:
+			preview = p
+	if preview != null:
+		_show_draft_prospect(preview)
+
+
+func _show_draft_prospect(prospect: FranchiseProspects.Prospect) -> void:
+	_draft_preview_id = prospect.id
+	_portrait_name.text = prospect.display_name().strip_edges()
+	_portrait_measurements.text = _t(&"FR_DRAFT_MEASUREMENTS").format({
+		"feet": floori(prospect.height_in / 12.0), "inches": prospect.height_in % 12,
+		"weight": prospect.weight_lb})
+	var combine := DraftCombine.evaluate(prospect)
+	_combine_results.text = "\n".join([
+		_t(&"FR_COMBINE_DASH").format({"time": "%.2f" % combine["forty_s"]}),
+		_t(&"FR_COMBINE_VERTICAL").format({"height": "%.1f" % combine["vertical_in"]}),
+		_t(&"FR_COMBINE_SHUTTLE").format({"time": "%.2f" % combine["shuttle_s"]}),
+		_t(&"FR_COMBINE_BENCH").format({"reps": combine["bench_reps"]}),
+	])
+	var badge: StringName = combine["standout"]
+	_combine_badge.text = _t(&"FR_COMBINE_BADGE_%s" % badge) if badge != &"" else ""
+	_combine_badge.visible = badge != &""
+	_portrait.set_player(prospect.height_in, prospect.weight_lb, prospect.skin_tone, prospect.hair_style,
+		prospect.hair_color, prospect.wears_helmet, prospect.jersey)
+	_draft_preview.show()
 
 
 ## Order by information already shown on the board. Overall uses twice the
@@ -1010,6 +1089,15 @@ func _apply_sizes() -> void:
 	var margin := get_node(^"Margin") as MarginContainer
 	for side in ["left", "right", "top", "bottom"]:
 		margin.add_theme_constant_override(&"margin_%s" % side, roundi(tuning.panel_padding_px.x * k))
+	var preview_width := minf(224.0 * k, get_viewport_rect().size.x * 0.24)
+	_portrait.custom_minimum_size = Vector2(preview_width, preview_width * PlayerPortrait.CANVAS.y / PlayerPortrait.CANVAS.x)
+	_portrait_name.add_theme_font_size_override(&"font_size", roundi(body * 1.15))
+	var portrait_panel := StyleBoxFlat.new()
+	portrait_panel.bg_color = tuning.button_color
+	portrait_panel.border_color = tuning.button_focus_color
+	portrait_panel.set_border_width_all(1)
+	portrait_panel.set_content_margin_all(8.0 * k)
+	_draft_preview.add_theme_stylebox_override(&"panel", portrait_panel)
 
 
 static func _t(key: StringName) -> String:

@@ -11,6 +11,7 @@ const DEFAULT_TUNING := preload("res://data/difficulty/coach_ai_default.tres")
 
 var tuning: CoachAITuning
 var _opponent_history: Array[Play.Category] = []
+var memory := CoachMemory.new()
 
 
 func _init(p_tuning: CoachAITuning = DEFAULT_TUNING) -> void:
@@ -19,6 +20,7 @@ func _init(p_tuning: CoachAITuning = DEFAULT_TUNING) -> void:
 
 func reset_history() -> void:
 	_opponent_history.clear()
+	memory.reset()
 
 
 func get_opponent_history() -> Array[Play.Category]:
@@ -31,6 +33,15 @@ func record_opponent_call(play: Play) -> void:
 	if play == null:
 		return
 	record_opponent_category(play.category)
+	if tuning != null:
+		memory.record_opponent_play(play, tuning.tendency_window)
+
+
+## Records the outcome of this coach's own called play into adaptive memory (#341).
+func record_own_result(play: Play, yards_delta: float, turnover := false) -> void:
+	if tuning == null:
+		return
+	memory.record_own_result(play, yards_delta, turnover, tuning.tendency_window)
 
 
 ## Records an opponent play category into the bounded tendency window.
@@ -89,12 +100,15 @@ func counter_score(play: Play) -> float:
 	return 0.0
 
 
-## Deterministic weighted score: situation_fit * situation_weight + counter_score * counter_weight.
+## Deterministic weighted score: situation_fit * situation_weight +
+## counter_score * counter_weight + memory adjustment * memory_weight (#341).
 func score_play(play: Play, sit: CoachSituation) -> float:
 	if play == null or sit == null or tuning == null:
 		return -INF
+	var adaptive := (memory.adjustment_for(play, tuning.spam_counter_scale, tuning.repeat_penalty_scale)
+			* tuning.memory_weight) if tuning.memory_weight > 0.0 else 0.0
 	return situation_fit(play, sit) * tuning.situation_weight \
-			+ counter_score(play) * tuning.counter_weight
+			+ counter_score(play) * tuning.counter_weight + adaptive
 
 
 ## Scores every non-null play in playbook and returns the highest-scoring pick.

@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="WeatherPreset" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/match/weather_preset.gd" id="1_wp"]
+
+[resource]
+script = ExtResource("1_wp")
+kind = 1
+display_name = "Rain"
+traction_scale = 0.78
+fumble_scale = 1.35
+catch_scale = 0.92
+wind_mps = Vector3(1.5, 0, 0)
+pass_wind_drift_factor = 0.15
+fog_density = 0.012
+light_energy_scale = 0.75
