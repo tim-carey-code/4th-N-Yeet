@@ -95,13 +95,19 @@ func pick_awards(stats: MatchStats) -> Array[Dictionary]:
 func _award_metric(award: Award, line: Dictionary) -> float:
 	match award:
 		Award.AIR_RAID:
-			return float(line.get(MatchStats.PASS_YD, 0)) + float(line.get(MatchStats.PASS_TD, 0)) * 25.0 \
-					+ float(line.get(MatchStats.REC_YD, 0)) + float(line.get(MatchStats.WALL_CATCH, 0)) * 20.0
+			return float(line.get(MatchStats.PASS_YD, 0)) \
+					+ float(line.get(MatchStats.PASS_TD, 0)) * tuning.award_pass_td_weight \
+					+ float(line.get(MatchStats.REC_YD, 0)) \
+					+ float(line.get(MatchStats.WALL_CATCH, 0)) * tuning.award_wall_catch_weight
 		Award.GROUND_POUNDER:
-			return float(line.get(MatchStats.RUSH_YD, 0)) + float(line.get(MatchStats.RUSH_TD, 0)) * 25.0
+			return float(line.get(MatchStats.RUSH_YD, 0)) \
+					+ float(line.get(MatchStats.RUSH_TD, 0)) * tuning.award_rush_td_weight
 		Award.WRECKING_BALL:
-			return float(line.get(MatchStats.BIG_HIT, 0)) * 3.0 + float(line.get(MatchStats.SACK, 0)) * 4.0 \
-					+ float(line.get(MatchStats.FORCED_FUMBLE, 0)) * 4.0 + float(line.get(MatchStats.TACKLE, 0))
+			return float(line.get(MatchStats.BIG_HIT, 0)) * tuning.award_big_hit_weight \
+					+ float(line.get(MatchStats.SACK, 0)) * tuning.award_sack_weight \
+					+ float(line.get(MatchStats.FORCED_FUMBLE, 0)) * tuning.award_forced_fumble_weight \
+					+ float(line.get(MatchStats.TACKLE, 0))
 		Award.BALLHAWK:
-			return float(line.get(MatchStats.INTERCEPTION, 0)) * 5.0 + float(line.get(MatchStats.DEF_TD, 0)) * 6.0
+			return float(line.get(MatchStats.INTERCEPTION, 0)) * tuning.award_interception_weight \
+					+ float(line.get(MatchStats.DEF_TD, 0)) * tuning.award_def_td_weight
 	return 0.0

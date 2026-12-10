@@ -20,13 +20,26 @@ extends Resource
 ## Multiplier applied to players on the winning team (e.g. 1.15 = +15% MVP edge).
 @export var winner_bonus_scale: float = 1.15
 
+@export_group("Arcade Impact Award Weights")
+@export var award_pass_td_weight: float = 25.0
+@export var award_wall_catch_weight: float = 20.0
+@export var award_rush_td_weight: float = 25.0
+@export var award_big_hit_weight: float = 3.0
+@export var award_sack_weight: float = 4.0
+@export var award_forced_fumble_weight: float = 4.0
+@export var award_interception_weight: float = 5.0
+@export var award_def_td_weight: float = 6.0
+
 
 func validate() -> PackedStringArray:
 	var errors := PackedStringArray()
 	for key: String in ["pass_yd_weight", "pass_td_weight", "pass_int_penalty",
 			"rush_yd_weight", "rush_td_weight", "rec_yd_weight", "rec_td_weight",
 			"wall_catch_weight", "tackle_weight", "big_hit_weight", "sack_weight",
-			"forced_fumble_weight", "interception_weight", "def_td_weight"]:
+			"forced_fumble_weight", "interception_weight", "def_td_weight",
+			"award_pass_td_weight", "award_wall_catch_weight", "award_rush_td_weight",
+			"award_big_hit_weight", "award_sack_weight", "award_forced_fumble_weight",
+			"award_interception_weight", "award_def_td_weight"]:
 		if float(get(key)) < 0.0:
 			errors.append("%s cannot be negative" % key)
 	if winner_bonus_scale < 1.0:
