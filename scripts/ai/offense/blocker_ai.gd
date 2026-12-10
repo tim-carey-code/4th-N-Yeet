@@ -75,8 +75,11 @@ static func steer_block(brain: PlayerBrain, delta: float, ctx: OffenseContext,
 	var anchor := ctx.qb_position_yd
 	if ctx.ball_carrier_role != &"" and ctx.offense_positions.has(ctx.ball_carrier_role):
 		anchor = ctx.offense_positions[ctx.ball_carrier_role]
+	var claimed: Array[Vector2] = []
+	if ctx.is_run_play:
+		claimed = ctx.claimed_rushers
 	var rusher := pick_most_dangerous_rusher(brain.position_yd, anchor, ctx.defender_positions,
-			tuning, zone_radius_yd, ctx.claimed_rushers)
+			tuning, zone_radius_yd, claimed)
 	if rusher == Vector2.INF:
 		# No rusher in zone: on run plays climb upfield; on pass plays guard ahead of anchor.
 		brain.state = PlayerBrain.State.ASSIGNMENT
@@ -86,7 +89,7 @@ static func steer_block(brain: PlayerBrain, delta: float, ctx: OffenseContext,
 				clampf(guard_y, -ctx.end_zone_depth_yd, ctx.field_length_yd + ctx.end_zone_depth_yd))
 		brain.steer_toward(guard_spot, delta, tuning.waypoint_arrival_yd)
 		return rusher
-	if not _is_claimed(rusher, ctx.claimed_rushers):
+	if ctx.is_run_play and not _is_claimed(rusher, ctx.claimed_rushers):
 		ctx.claimed_rushers.append(rusher)
 	# Meet the rusher slightly toward the anchor to seal the lane, closing into
 	# true contact (well inside BlockingTuning.engage_range_m).

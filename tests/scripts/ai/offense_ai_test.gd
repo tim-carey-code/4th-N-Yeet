@@ -999,7 +999,7 @@ func test_every_shipped_handoff_run_play_hands_off_within_two_seconds() -> void:
 				"%s handoff took %.2f s" % [file_name, frames * STEP]).is_less_equal(2.0)
 
 
-## Issue #415: blockers close into true contact (<= 0.45 yd), well inside BlockingTuning.engage_range_m.
+## Issue #415: blockers close into true contact (<= blocker_engage_distance_yd), well inside BlockingTuning.engage_range_m.
 func test_blocker_closes_within_blocking_engage_range() -> void:
 	var t := _tuning()
 	var block_tuning: BlockingTuning = load("res://data/rules/blocking_tuning.tres")
@@ -1016,7 +1016,7 @@ func test_blocker_closes_within_blocking_engage_range() -> void:
 		blocker.step_blocker(STEP, ctx, t)
 	var dist_yd := blocker.position_yd.distance_to(rusher)
 	assert_int(blocker.state).is_equal(PlayerBrain.State.TACKLE_OR_BLOCK)
-	assert_float(dist_yd).is_less_equal(0.45)
+	assert_float(dist_yd).is_less_equal(t.blocker_engage_distance_yd)
 	assert_float(dist_yd * ArenaData.YARDS_TO_METERS).is_less(block_tuning.engage_range_m)
 
 
@@ -1079,3 +1079,37 @@ func test_blockers_spread_across_multiple_defenders_in_run_play() -> void:
 		if not seen:
 			targeted.append(b.target_rusher_yd)
 	assert_int(targeted.size()).is_equal(3)
+
+
+## Issue #415: pass-play blockers do not read or write claimed_rushers, so they
+## continue targeting the single most dangerous rusher.
+func test_pass_play_blockers_do_not_skip_claimed_rusher() -> void:
+	var t := _tuning()
+	var ctx := _ctx()
+	ctx.is_run_play = false
+	ctx.qb_position_yd = Vector2(0.0, 15.0)
+	var dangerous := Vector2(0.0, 17.0)
+	var secondary := Vector2(2.0, 21.0)
+	ctx.defender_positions = [dangerous, secondary]
+	ctx.claimed_rushers = [dangerous]
+
+	var b1 := BlockerAI.new()
+	b1.role = &"LG"
+	b1.position_yd = Vector2(-1.0, 20.0)
+	b1.speed_yd_s = t.default_player_speed_yd_s
+	var b2 := BlockerAI.new()
+	b2.role = &"RG"
+	b2.position_yd = Vector2(1.0, 20.0)
+	b2.speed_yd_s = t.default_player_speed_yd_s
+
+	b1.step_blocker(STEP, ctx, t)
+	b2.step_blocker(STEP, ctx, t)
+	assert_vector(b1.target_rusher_yd).is_equal(dangerous)
+	assert_vector(b2.target_rusher_yd).is_equal(dangerous)
+
+	ctx.claimed_rushers.clear()
+	b1.step_blocker(STEP, ctx, t)
+	b2.step_blocker(STEP, ctx, t)
+	assert_vector(b1.target_rusher_yd).is_equal(dangerous)
+	assert_vector(b2.target_rusher_yd).is_equal(dangerous)
+	assert_array(ctx.claimed_rushers).is_empty()

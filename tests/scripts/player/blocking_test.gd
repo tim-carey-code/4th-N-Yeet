@@ -541,3 +541,52 @@ func test_run_block_sustained_drive_pushes_defender_back_without_breaking_hold()
 	_hold_frames([pass_blocker], [pass_defender], 20)
 	assert_bool(_blocking.is_held(pass_defender)).is_true()
 	assert_float(pass_defender.global_position.z).is_equal_approx(pass_start_z, 0.0001)
+
+
+func test_blocker_ai_reaches_tackle_or_block_and_drive_dir_at_capsule_contact() -> void:
+	var capsule_scene := preload("res://scenes/match/player_capsule.tscn")
+	var arena: ArenaData = load("res://data/arenas/capsule_7v7.tres")
+	var ai_tuning: OffenseAITuning = load("res://data/difficulty/offense_ai_default.tres")
+	var blocker := capsule_scene.instantiate() as PlayerController
+	var defender := capsule_scene.instantiate() as PlayerController
+	for b: PlayerController in [blocker, defender]:
+		b.events = _bus
+		b.human_controlled = false
+		add_child(b)
+		_nodes.append(b)
+	blocker.global_position = Vector3(0.0, 0.0, 0.0)
+	defender.global_position = Vector3(0.0, 0.0, 1.5)
+	await get_tree().physics_frame
+
+	var brain := BlockerAI.new()
+	brain.role = &"C"
+	brain.speed_yd_s = ai_tuning.default_player_speed_yd_s
+	var ctx := OffenseContext.new()
+	ctx.is_run_play = true
+	ctx.attack_dir = 1
+	ctx.field_length_yd = arena.field_length_yd
+	ctx.end_zone_depth_yd = arena.end_zone_depth_yd
+	ctx.half_width_yd = arena.field_width_yd / 2.0 + arena.apron_yd
+	ctx.qb_position_yd = LiveBallPort.world_to_yd(Vector3(0.0, 0.0, -5.0), arena)
+
+	var reached_contact := false
+	for i in 45:
+		brain.position_yd = LiveBallPort.world_to_yd(blocker.global_position, arena)
+		ctx.defender_positions = [LiveBallPort.world_to_yd(defender.global_position, arena)]
+		BlockerAI.steer_block(brain, STEP, ctx, ai_tuning)
+		var amount := brain.velocity_yd.length() / brain.speed_yd_s if brain.speed_yd_s > 0.0 else 0.0
+		var dir := brain.velocity_yd.normalized() * minf(amount, 1.0) if brain.velocity_yd.length_squared() > 0.0 else Vector2.ZERO
+		blocker.move_command = LiveBallPort.yd_dir_to_world(dir)
+		blocker.physics_step(STEP)
+		defender.physics_step(STEP)
+		blocker.global_position.y = 0.0
+		defender.global_position.y = 0.0
+		if brain.state == PlayerBrain.State.TACKLE_OR_BLOCK:
+			reached_contact = true
+			break
+	var dist_m := Vector2(blocker.global_position.x - defender.global_position.x,
+			blocker.global_position.z - defender.global_position.z).length()
+	assert_bool(reached_contact).is_true()
+	assert_float(dist_m).is_greater_equal(CONTACT_M - 0.02)
+	assert_float(brain.velocity_yd.y * float(ctx.attack_dir)).is_greater(0.0)
+	assert_float(brain.velocity_yd.length()).is_greater(0.0)
