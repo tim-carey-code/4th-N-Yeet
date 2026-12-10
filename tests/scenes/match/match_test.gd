@@ -1185,3 +1185,141 @@ func test_a_receiver_catches_a_human_pass_on_the_move() -> void:
 	# He ran through the spot, not parked on it.
 	assert_float(speed_at_arrival).override_failure_message(
 		"receiver arrived at %.2f m/s" % speed_at_arrival).is_greater(2.0)
+
+
+func _recap_snap() -> void:
+	assert_bool(_run(300, _phase_is(Phase.LIVE))).is_true()
+	for driver in _match.offense_drivers + _match.defense_drivers:
+		driver.active = false
+
+
+func _recap_spot(yards: float, carrier_team: int) -> void:
+	var carrier: PlayerController = _match.rosters[carrier_team][0]
+	carrier.global_position = LiveBallPort.yd_to_world(
+			Vector2(0.0, _match.to_field_yd(yards, _match.offense_team)), _match.setup.arena)
+	_match.ball.give_to(carrier)
+	_bus.match_play_ended.emit()
+	_match.step(STEP)
+
+
+func test_drive_chart_spans_quarters_but_closes_at_halftime() -> void:
+	await _make(20.0)
+	_match.start()
+	_recap_snap()
+	var team := _match.offense_team
+	var start := _match.rules.get_spot_yd()
+	var play_name := _match.offense_play.display_name
+	_match.clock.advance(20.0)
+	_recap_spot(start + 3.0, team)
+	assert_int(_match.get_phase()).is_equal(Phase.QUARTER_END)
+	assert_array(_match.drive_log.drives_snapshot()).is_empty()
+	assert_int(_match.drive_log.total_plays()).is_equal(1)
+
+	_recap_snap()
+	assert_int(_match.clock.get_quarter()).is_equal(2)
+	_match.clock.advance(20.0)
+	_recap_spot(start + 5.0, team)
+	assert_int(_match.get_phase()).is_equal(Phase.HALF_END)
+	var drives := _match.drive_log.drives_snapshot()
+	assert_int(drives.size()).is_equal(1)
+	var drive := drives[0]
+	assert_int(drive["quarter"]).is_equal(1)
+	assert_int(drive["result"]).is_equal(DriveLog.Result.END_OF_HALF)
+	assert_float(drive["elapsed_s"]).is_equal_approx(40.0, 0.1)
+	assert_float(drive["net_yards"]).is_equal_approx(5.0, 0.01)
+	var plays: Array = drive["plays"]
+	assert_int(plays[0]["down"]).is_equal(1)
+	assert_int(plays[1]["down"]).is_equal(2)
+	assert_str(plays[0]["play_name"]).is_equal(play_name)
+
+	_recap_snap()
+	assert_int(_match.drive_log.active_drive()["team"]).is_equal(1 - team)
+	assert_int(_match.drive_log.active_drive()["quarter"]).is_equal(3)
+
+
+func _recap_recover_fumble(yards: float, team: int) -> void:
+	var recoverer: PlayerController = _match.rosters[team][0]
+	recoverer.global_position = LiveBallPort.yd_to_world(
+			Vector2(0.0, _match.to_field_yd(yards, _match.offense_team)), _match.setup.arena)
+	var ball := _match.ball
+	ball.fumble()
+	ball.global_position = recoverer.global_position
+	ball._try_recover()
+	assert_object(ball.holder).is_same(recoverer.get_catcher())
+	_bus.match_play_ended.emit()
+	_match.step(STEP)
+
+
+func test_drive_chart_distinguishes_recovered_and_lost_fumbles() -> void:
+	await _make(180.0)
+	_match.start()
+	_recap_snap()
+	var offense := _match.offense_team
+	var start := _match.rules.get_spot_yd()
+	_recap_recover_fumble(start + 2.0, offense)
+	assert_array(_match.drive_log.drives_snapshot()).is_empty()
+
+	_recap_snap()
+	_recap_recover_fumble(start + 4.0, 1 - offense)
+	var drives := _match.drive_log.drives_snapshot()
+	assert_int(drives.size()).is_equal(1)
+	var drive := drives[0]
+	assert_int(drive["result"]).is_equal(DriveLog.Result.FUMBLE)
+	var plays: Array = drive["plays"]
+	assert_int(plays.size()).is_equal(2)
+	for play: Dictionary in plays:
+		assert_array(play["flags"]).contains([String(DriveLog.FLAG_FUMBLE)])
+
+
+func test_final_snap_is_in_the_recap_once_and_rematch_starts_empty() -> void:
+	await _make(20.0, 1, -1, true)
+	_match.start()
+	_recap_snap()
+	var goal := _match.setup.arena.field_length_yd
+	_recap_spot(goal + 1.0, _match.offense_team)
+	_recap_snap()
+	assert_bool(_match.state_machine.is_try()).is_true()
+	_recap_spot(goal - 2.0, _match.offense_team)
+	assert_int(_match.drive_log.total_plays()).is_equal(1)
+
+	# Burn each quarter but leave one normal drive open on the final whistle.
+	for quarter in _match.setup.rules.quarters_per_game:
+		_recap_snap()
+		_match.clock.advance(20.0)
+		_recap_spot(_match.rules.get_spot_yd() + 1.0, _match.offense_team)
+	assert_int(_match.get_phase()).is_equal(Phase.GAME_END)
+	var drives := _match.drive_log.drives_snapshot()
+	assert_int(drives.size()).is_equal(3)
+	assert_int(drives[0]["result"]).is_equal(DriveLog.Result.TOUCHDOWN)
+	assert_int(drives.back()["result"]).is_equal(DriveLog.Result.GAME_END)
+	assert_int((drives.back()["plays"] as Array).size()).is_equal(2)
+	assert_int(_match.drive_log.total_plays()).is_equal(5)
+	assert_int(_match.end_screen.model.get_drive_rows().size()).is_equal(3)
+	assert_str(_match.end_screen.model.get_drive_rows()[-1]).contains("2 plays")
+
+	_match = _match.rematch()
+	assert_int(_match.drive_log.drive_count()).is_equal(0)
+	assert_array(Array(_match.end_screen.model.get_drive_rows())).is_empty()
+
+
+func test_drive_chart_distinguishes_downs_safety_and_a_pick_six() -> void:
+	await _make(180.0)
+	_match.start()
+	for down in _match.setup.rules.downs_per_series:
+		_recap_snap()
+		_recap_spot(_match.rules.get_spot_yd(), _match.offense_team)
+	_recap_snap()
+	_recap_spot(-1.0, _match.offense_team)
+
+	_recap_snap()
+	var defender: PlayerController = _match.rosters[1 - _match.offense_team][0]
+	_match.ball.intercepted.emit(defender.get_catcher())
+	_recap_spot(-1.0, 1 - _match.offense_team)
+	var drives := _match.drive_log.drives_snapshot()
+	assert_int(drives.size()).is_equal(3)
+	assert_int(drives[0]["result"]).is_equal(DriveLog.Result.TURNOVER_ON_DOWNS)
+	assert_int(drives[1]["result"]).is_equal(DriveLog.Result.SAFETY)
+	assert_int(drives[2]["result"]).is_equal(DriveLog.Result.INTERCEPTION)
+	assert_array(drives[2]["plays"][0]["flags"]).contains([
+		String(DriveLog.FLAG_INTERCEPTION), String(DriveLog.FLAG_TOUCHDOWN),
+	])
