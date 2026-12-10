@@ -44,3 +44,64 @@ func test_json_round_trip_preserves_drives_and_plays() -> void:
 	assert_int(restored.total_plays()).is_equal(2)
 	assert_bool(DriveLog.summarize_drive(restored.drives[0]) == "1 play, 40 yd, TD").is_true()
 	assert_bool(restored.active_drive().is_empty()).is_false()
+
+
+func test_no_active_drive_is_a_safe_no_op() -> void:
+	_log.record_play(1, 15.0, "Ghost Play", 10.0, 5.0)
+	assert_dict(_log.finish_drive(DriveLog.Result.TOUCHDOWN)).is_empty()
+	assert_int(_log.drive_count()).is_equal(0)
+	assert_int(_log.total_plays()).is_equal(0)
+
+
+func test_drive_count_includes_active_drive_and_reset_clears_all() -> void:
+	_log.start_drive(0, 10.0, 1, 180.0)
+	_log.record_play(1, 15.0, "Power Sweep", 8.0, 6.0)
+	_log.finish_drive(DriveLog.Result.TURNOVER_ON_DOWNS)
+	_log.start_drive(1, 10.0, 2, 180.0)
+	assert_int(_log.drive_count()).is_equal(2)
+	_log.reset()
+	assert_int(_log.drive_count()).is_equal(0)
+	assert_int(_log.drives.size()).is_equal(0)
+	assert_dict(_log.active_drive()).is_empty()
+
+
+func test_elapsed_accumulates_across_quarter_break() -> void:
+	# Clock resets to 180 at the quarter break; the drive spans both quarters.
+	_log.start_drive(0, 10.0, 1, 120.0)
+	_log.record_play(1, 15.0, "Slant Flat", 6.0, 30.0)
+	_log.record_play(2, 9.0, "HB Dive", 4.0, 40.0)
+	_log.record_play(3, 5.0, "Quick Slants", 2.0, 25.0)
+	var done := _log.finish_drive(DriveLog.Result.TOUCHDOWN, 175.0)
+	assert_float(float(done["elapsed_s"])).is_equal_approx(95.0, 0.001)
+
+
+func test_returned_drive_is_a_copy_not_the_stored_history() -> void:
+	_log.start_drive(0, 10.0, 1, 180.0)
+	_log.record_play(1, 15.0, "Post Wheel", 40.0, 9.0)
+	var done := _log.finish_drive(DriveLog.Result.TOUCHDOWN)
+	done["net_yards"] = 999.0
+	(done["plays"] as Array).clear()
+	assert_float(float(_log.drives[0]["net_yards"])).is_equal_approx(40.0, 0.001)
+	assert_int((_log.drives[0]["plays"] as Array).size()).is_equal(1)
+
+
+func test_active_drive_snapshot_is_read_only() -> void:
+	_log.start_drive(0, 10.0, 1, 180.0)
+	_log.record_play(1, 15.0, "Power Sweep", 18.0, 8.0)
+	var snapshot := _log.active_drive()
+	snapshot["net_yards"] = 999.0
+	snapshot["result"] = DriveLog.Result.TOUCHDOWN
+	assert_float(float(_log.active_drive()["net_yards"])).is_equal_approx(18.0, 0.001)
+	assert_int(int(_log.active_drive()["result"])).is_equal(DriveLog.Result.IN_PROGRESS)
+
+
+func test_from_dict_ignores_malformed_input() -> void:
+	var restored := DriveLog.from_dict({
+		"drives": ["not-a-dict", {"drive_number": 1, "team": 0}, 42],
+		"active": "not-a-dict",
+		"junk": true,
+	})
+	assert_int(restored.drives.size()).is_equal(1)
+	assert_dict(restored.active_drive()).is_empty()
+	var empty := DriveLog.from_dict({"drives": 7, "active": 3})
+	assert_int(empty.drive_count()).is_equal(0)

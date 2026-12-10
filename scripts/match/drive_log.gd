@@ -7,6 +7,16 @@ extends RefCounted
 
 enum Result { IN_PROGRESS, TOUCHDOWN, TURNOVER_ON_DOWNS, INTERCEPTION, FUMBLE, SAFETY, END_OF_HALF, GAME_END, INTERRUPTED }
 
+## Named play flags so callers never pass a typo'd StringName silently.
+const FLAG_FIRST_DOWN := &"first_down"
+const FLAG_TOUCHDOWN := &"touchdown"
+const FLAG_WALL_CATCH := &"wall_catch"
+const FLAG_INTERCEPTION := &"interception"
+const FLAG_FUMBLE := &"forced_fumble"
+const FLAG_BIG_HIT := &"big_hit"
+const FLAG_SACK := &"sack"
+const FLAG_FOURTH_DOWN := &"fourth_down"
+
 var drives: Array[Dictionary] = []
 var _active: Dictionary = {}
 
@@ -16,8 +26,9 @@ func reset() -> void:
 	_active = {}
 
 
+## Read-only snapshot of the active drive; mutating it never touches the log.
 func active_drive() -> Dictionary:
-	return _active
+	return _active.duplicate(true)
 
 
 func drive_count() -> int:
@@ -27,13 +38,17 @@ func drive_count() -> int:
 func start_drive(team: int, start_yd: float, quarter: int, clock_s: float) -> void:
 	if not _active.is_empty():
 		finish_drive(Result.INTERRUPTED, clock_s)
+	var next_number := drives.size() + 1
+	for d in drives:
+		next_number = maxi(next_number, int(d.get("drive_number", 0)) + 1)
 	_active = {
-		"drive_number": drives.size() + 1,
+		"drive_number": next_number,
 		"team": team,
 		"start_yd": start_yd,
 		"quarter": quarter,
 		"start_clock_s": clock_s,
 		"end_clock_s": clock_s,
+		"elapsed_s": 0.0,
 		"net_yards": 0.0,
 		"result": Result.IN_PROGRESS,
 		"plays": [],
@@ -56,7 +71,12 @@ func record_play(down: int, to_go_yd: float, play_name: String, yards_gained: fl
 		"flags": flag_strings,
 	})
 	_active["net_yards"] = float(_active["net_yards"]) + yards_gained
-	_active["end_clock_s"] = maxf(float(_active["end_clock_s"]) - maxf(elapsed_s, 0.0), 0.0)
+	var clamped := maxf(elapsed_s, 0.0)
+	_active["elapsed_s"] = float(_active.get("elapsed_s", 0.0)) + clamped
+	# end_clock_s is a convenience for same-quarter drives; the clock resets each
+	# quarter, so callers spanning a quarter break pass an explicit end_clock_s
+	# to finish_drive() (elapsed_s stays correct across resets).
+	_active["end_clock_s"] = maxf(float(_active["end_clock_s"]) - clamped, 0.0)
 
 
 func finish_drive(result: Result, end_clock_s: float = -1.0) -> Dictionary:
@@ -65,7 +85,7 @@ func finish_drive(result: Result, end_clock_s: float = -1.0) -> Dictionary:
 	_active["result"] = result
 	if end_clock_s >= 0.0:
 		_active["end_clock_s"] = end_clock_s
-	var completed := _active
+	var completed := _active.duplicate(true)
 	drives.append(completed)
 	_active = {}
 	return completed

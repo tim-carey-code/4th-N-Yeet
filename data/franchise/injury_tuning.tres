@@ -1,0 +1,12 @@
+[gd_resource type="Resource" script_class="FranchiseInjuryTuning" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/franchise/franchise_injury_tuning.gd" id="1_inj"]
+
+[resource]
+script = ExtResource("1_inj")
+enabled = true
+base_injury_chance_per_game = 0.06
+minor_weeks_out = 1
+moderate_weeks_out = 2
+major_weeks_out = 4
+bruised_rating_penalty = -3
