@@ -1,0 +1,19 @@
+[gd_resource type="Resource" script_class="ReplayTuning" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/match/replay_tuning.gd" id="1_replay_tuning"]
+
+[resource]
+script = ExtResource("1_replay_tuning")
+sample_hz = 30.0
+max_clip_s = 30.0
+speeds = PackedFloat32Array(0.25, 0.5, 1.0, 2.0)
+default_speed_index = 2
+scrub_step_s = 0.5
+look_speed_deg_s = 90.0
+mouse_look_deg_px = 0.15
+stick_deadzone = 0.2
+orbit_pitch_min_deg = 5.0
+orbit_pitch_max_deg = 80.0
+orbit_distance_min_m = 4.0
+orbit_distance_max_m = 40.0
+orbit_zoom_speed_mps = 12.0
