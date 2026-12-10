@@ -661,3 +661,52 @@ func test_throw_motion_tuning_is_validated() -> void:
 	share.throw_aim_share = 1.5
 	assert_array(share.validate()).is_not_empty()
 
+
+
+## Issue #394: flair on the visual.
+func _flair_hip_shift(v: PlayerVisual) -> float:
+	return (v._flair_pose * Vector3(0.3, 1.7, 0.2)).distance_to(Vector3(0.3, 1.7, 0.2))
+
+
+func test_a_celebration_plays_then_ends_and_eases_the_run_out() -> void:
+	var body := _player()
+	var v := _visual(body)
+	assert_bool(v.is_in_flair()).is_false()
+	body.celebrate()
+	v._step_flair(0.5)
+	assert_bool(v.is_in_flair()).is_true()
+	assert_float(_flair_hip_shift(v)).is_greater(0.05)
+	v._step_flair(v.flair.celebration_s)
+	assert_bool(v.is_in_flair()).is_false()
+	assert_float(_flair_hip_shift(v)).is_equal(0.0)
+
+
+func test_a_taunt_plays_on_the_taunt_signal_and_ends_with_its_duration() -> void:
+	var body := _player()
+	var v := _visual(body)
+	body.taunted.emit()
+	v._step_flair(0.1)
+	assert_bool(v.is_in_flair()).is_true()
+	assert_float(_flair_hip_shift(v)).is_greater(0.0)
+	v._step_flair(body.carrier_tuning.taunt_duration_s)
+	assert_bool(v.is_in_flair()).is_false()
+
+
+func test_a_style_run_blends_in_while_held_and_out_after() -> void:
+	var body := _player()
+	var v := _visual(body)
+	body._style_run = true
+	v._step_flair(v.flair.style_run_blend_s * 2.0)
+	assert_float(v._style_run_blend).is_equal(1.0)
+	assert_bool(v.is_in_flair()).is_false()
+	body._style_run = false
+	v._step_flair(v.flair.style_run_blend_s * 2.0)
+	assert_float(v._style_run_blend).is_equal(0.0)
+
+
+func test_teammates_pick_different_flair_by_roster_index() -> void:
+	var a := _visual(_player())
+	var b := _visual(_player())
+	a.controller.roster_index = 0
+	b.controller.roster_index = 1
+	assert_int(a._pick(a.flair.celebration_order)).is_not_equal(b._pick(b.flair.celebration_order))

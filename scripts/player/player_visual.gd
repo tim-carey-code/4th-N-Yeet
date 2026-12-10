@@ -40,6 +40,7 @@ enum Trick { NONE, BEHIND_BACK, THROUGH_LEGS }
 enum Action { NONE, DIVE, TACKLE, BIG_HIT, DIVE_TACKLE, STRIP, HIT_REACT, BIG_HIT_REACT }
 
 const DEFAULT_TUNING := preload("res://data/players/player_visual_tuning.tres")
+const DEFAULT_FLAIR := preload("res://data/players/flair_tuning.tres")
 const IDLE := &"Idle_A"
 const JOG := &"Jog"
 const SPRINT := &"Sprint"
@@ -47,6 +48,8 @@ const BLEND_PARAM := "parameters/locomotion/blend_position"
 const SCALE_PARAM := "parameters/time_scale/scale"
 
 @export var tuning: PlayerVisualTuning = DEFAULT_TUNING
+## Style runs, taunts and celebrations (issue #394).
+@export var flair: FlairTuning = DEFAULT_FLAIR
 ## The body this follows. Left empty, the parent node is used.
 @export var controller: PlayerController
 
@@ -76,6 +79,13 @@ var _has_yaw := false
 var spring_age_s := INF
 
 var _rest := Transform3D.IDENTITY
+## Flair (issue #394): the pose, a blend into the style run, and the clocks of the
+## taunt and celebration being drawn (-1 when none).
+var _flair_pose := Transform3D.IDENTITY
+var _style_run_blend := 0.0
+var _taunt_age_s := -1.0
+var _celebrate_age_s := -1.0
+var _celebrate_kind := 0
 ## The throw being drawn (#263): the windup's length and age while winding up, and
 ## seconds since the release; INF when not.
 var _windup_s := 0.0
@@ -118,6 +128,10 @@ func _ready() -> void:
 	_rest = transform
 	if controller != null:
 		controller.wall_jumped.connect(_on_wall_jumped)
+		controller.taunted.connect(_on_taunted)
+		controller.celebrated.connect(_on_celebrated)
+	for e in flair.validate():
+		push_error("PlayerVisual: invalid flair tuning: %s" % e)
 	animation_player = find_child("AnimationPlayer", true, false) as AnimationPlayer
 	if animation_player == null:
 		push_error("PlayerVisual: model has no AnimationPlayer")
@@ -136,6 +150,9 @@ func _ready() -> void:
 
 
 func _exit_tree() -> void:
+	if controller != null and is_instance_valid(controller):
+		controller.taunted.disconnect(_on_taunted)
+		controller.celebrated.disconnect(_on_celebrated)
 	if is_instance_valid(_watched_ball):
 		_watched_ball.throw_started.disconnect(_on_throw_started)
 		_watched_ball.throw_aimed.disconnect(_on_throw_aimed)
@@ -160,6 +177,7 @@ func _physics_process(delta: float) -> void:
 	_apply_wall_pose()
 	var down := controller.carrier_moves.state == CarrierMoves.State.DIVE
 	_step_action(delta, down)
+	_step_flair(delta)
 	if carrier_motion != null:
 		carrier_motion.step(delta)
 	var airborne := controller.is_airborne() or controller.is_wall_catching()
@@ -167,7 +185,7 @@ func _physics_process(delta: float) -> void:
 	apply(controller.get_speed(), airborne, down)
 	# The wall run and action poses have their own lean, so run motion eases out.
 	step_motion(delta, controller.get_speed(), _yaw_rate(delta),
-			airborne or controller.is_wall_running(), down or is_in_action())
+			airborne or controller.is_wall_running(), down or is_in_action() or is_in_flair())
 
 
 ## Follows the controller's ball for its throw signals (the ball is handed to the
@@ -387,6 +405,53 @@ static func hit_react_pose(age_s: float, heavy: bool, t: PlayerVisualTuning) -> 
 	var basis := Basis.from_euler(Vector3(pitch, 0.0, 0.0))
 	var pivot := Vector3(0.0, t.pivot_height_m, 0.0)
 	return Transform3D(basis, pivot - basis * pivot + Vector3(0.0, 0.0, back_m))
+
+
+## True while a taunt or celebration holds the body (the run motion eases out).
+func is_in_flair() -> bool:
+	return _taunt_age_s >= 0.0 or _celebrate_age_s >= 0.0
+
+
+## The variant this body plays from an order list (by roster index, repeatable).
+func _pick(order: Array[int]) -> int:
+	if order.is_empty():
+		return 0
+	var index := controller.roster_index if controller != null and controller.roster_index >= 0 else 0
+	return order[index % order.size()]
+
+
+func _step_flair(delta: float) -> void:
+	var running := controller.is_style_running() and _celebrate_age_s < 0.0
+	_style_run_blend = move_toward(_style_run_blend, 1.0 if running else 0.0,
+			delta / maxf(flair.style_run_blend_s, 0.001))
+	var pivot := tuning.pivot_height_m
+	var pose := FlairPose.style_run_pose(_pick(flair.style_run_order), _stride_phase,
+			_style_run_blend, flair, pivot)
+	if _taunt_age_s >= 0.0:
+		_taunt_age_s += delta
+		var length := maxf(controller.carrier_tuning.taunt_duration_s, 0.001)
+		if _taunt_age_s >= length:
+			_taunt_age_s = -1.0
+		else:
+			pose = FlairPose.taunt_pose(_pick(flair.taunt_order), _taunt_age_s / length, flair, pivot) * pose
+	if _celebrate_age_s >= 0.0:
+		_celebrate_age_s += delta
+		if _celebrate_age_s >= flair.celebration_s:
+			_celebrate_age_s = -1.0
+		else:
+			pose = FlairPose.celebration_pose(_celebrate_kind, _celebrate_age_s / flair.celebration_s,
+					flair, pivot) * pose
+	_flair_pose = pose
+
+
+func _on_taunted() -> void:
+	_taunt_age_s = 0.0
+
+
+func _on_celebrated(kind: int) -> void:
+	_celebrate_kind = kind if kind >= 0 else _pick(flair.celebration_order)
+	_celebrate_age_s = 0.0
+	_taunt_age_s = -1.0
 
 
 func _is_me(thrower: Node3D) -> bool:
@@ -669,7 +734,7 @@ func _write_transform() -> void:
 	var motion := Transform3D(rotation_basis, pivot - rotation_basis * pivot + Vector3(0.0, bob_m, 0.0))
 	var carrier_pose := carrier_motion.body_transform(tuning.pivot_height_m) if carrier_motion != null \
 			else Transform3D.IDENTITY
-	transform = _wall_pose * _throw_pose * _action_pose * carrier_pose * motion * _rest
+	transform = _wall_pose * _throw_pose * _action_pose * _flair_pose * carrier_pose * motion * _rest
 
 
 func _build_tree() -> AnimationNodeBlendTree:

@@ -54,6 +54,8 @@ signal finished(score_0: int, score_1: int)
 
 const EventsBus := preload("res://scripts/autoload/events.gd")
 const DEFAULT_SETUP := preload("res://data/match/capsule_match.tres")
+## Teammates this close to a touchdown scorer join his celebration (issue #394).
+const TD_CHEER_RADIUS_M := 12.0
 const DEFAULT_PRE_SNAP := preload("res://data/match/pre_snap_tuning.tres")
 const PLAYER_SCENE := preload("res://scenes/match/player_capsule.tscn")
 const BALL_SCENE := preload("res://scenes/match/ball.tscn")
@@ -192,6 +194,8 @@ var _phase: int = Phase.NONE
 var _is_try := false
 var _phase_time := 0.0
 var _calls_pending := false
+## Seconds the next play call waits while a touchdown celebration plays (#394).
+var _celebration_left_s := 0.0
 var _spot_pending := false
 var _incomplete := false
 var _drive_play_pending := false
@@ -982,7 +986,9 @@ func _tick(delta: float) -> void:
 	_sync_route_preview()
 	match _phase:
 		Phase.PLAY_CALL:
-			if _calls_pending:
+			if _celebration_left_s > 0.0:
+				_celebration_left_s -= delta
+			elif _calls_pending:
 				_calls_pending = false
 				_call_plays()
 		Phase.PRE_SNAP:
@@ -1617,8 +1623,28 @@ func _record_drive_play(spot: float, defense_has_ball: bool) -> void:
 	_drive_play_pending = false
 
 
-func _on_drive_score(_team: int, kind: int, _points: int, _home: int, _away: int) -> void:
+func _on_drive_score(team: int, kind: int, _points: int, _home: int, _away: int) -> void:
 	_drive_score_kind = kind
+	if kind == MatchScore.Kind.TOUCHDOWN:
+		_start_celebration(team)
+
+
+## A touchdown: the scorer and his nearby teammates celebrate and the next play call
+## waits for it (issue #394). touchdown_celebration_s of 0 keeps the old pace.
+func _start_celebration(team: int) -> void:
+	if setup.touchdown_celebration_s <= 0.0 or team < 0 or team >= rosters.size():
+		return
+	var holder: Node = ball.holder if ball != null and is_instance_valid(ball.holder) else null
+	var scorer := holder as PlayerController
+	if scorer == null and holder != null:
+		scorer = holder.get_parent() as PlayerController
+	if scorer == null:
+		return
+	_celebration_left_s = setup.touchdown_celebration_s
+	scorer.celebrate()
+	for body: PlayerController in rosters[team]:
+		if body != scorer and body.global_position.distance_to(scorer.global_position) <= TD_CHEER_RADIUS_M:
+			body.celebrate()
 
 
 func _on_drive_play_resolved(outcome: int, was_try: bool) -> void:
