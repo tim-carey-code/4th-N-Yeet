@@ -34,7 +34,8 @@ extends Node3D
 ## Style trick throws (#388): chosen from where the pass is going.
 enum Trick { NONE, BEHIND_BACK, THROUGH_LEGS }
 
-enum Action { NONE, DIVE, TACKLE, BIG_HIT, DIVE_TACKLE, STRIP, HIT_REACT, BIG_HIT_REACT }
+enum Action { NONE, DIVE, TACKLE, BIG_HIT, DIVE_TACKLE, STRIP, HIT_REACT, BIG_HIT_REACT,
+		DIVE_CATCH, LAYOUT_CATCH, WALL_REACH }
 
 const DEFAULT_TUNING := preload("res://data/players/player_visual_tuning.tres")
 const IDLE := &"Idle_A"
@@ -92,6 +93,11 @@ var _wall_pose := Transform3D.IDENTITY
 ## Current one-shot action (#288) and seconds elapsed since it started.
 var _action: Action = Action.NONE
 var _action_age_s := INF
+## Where a catch motion (#390) reaches, as a flat world direction toward the ball
+## (read each frame in the body's own axes, as the body turns).
+var _action_world_dir := Vector3.ZERO
+## A wall catch fires wall_caught then caught: the second must not replace it.
+var _wall_catch_pending := false
 ## Smooth 0..1 blend for a carrier dive (CarrierMoves.State.DIVE).
 var _dive_blend := 0.0
 ## Turf slide after a dive (#389): seconds since the dive ended, INF when none.
@@ -113,6 +119,8 @@ func _ready() -> void:
 	_rest = transform
 	if controller != null:
 		controller.wall_jumped.connect(_on_wall_jumped)
+		controller.jumped.connect(_on_jumped)
+		controller.swatted.connect(_on_swatted)
 	animation_player = find_child("AnimationPlayer", true, false) as AnimationPlayer
 	if animation_player == null:
 		push_error("PlayerVisual: model has no AnimationPlayer")
@@ -127,12 +135,7 @@ func _ready() -> void:
 
 
 func _exit_tree() -> void:
-	if is_instance_valid(_watched_ball):
-		_watched_ball.throw_started.disconnect(_on_throw_started)
-		_watched_ball.throw_aimed.disconnect(_on_throw_aimed)
-		_watched_ball.throw_released.disconnect(_on_throw_released)
-		_watched_ball.throw_cancelled.disconnect(_on_throw_cancelled)
-	_watched_ball = null
+	_unwatch_ball()
 	if is_instance_valid(_watched_tackle):
 		_watched_tackle.tackle_attempted.disconnect(_on_tackle_attempted)
 		_watched_tackle.strip_attempted.disconnect(_on_strip_attempted)
@@ -164,17 +167,93 @@ func _watch_ball() -> void:
 	var ball := controller.ball
 	if ball == _watched_ball:
 		return
-	if is_instance_valid(_watched_ball):
-		_watched_ball.throw_started.disconnect(_on_throw_started)
-		_watched_ball.throw_aimed.disconnect(_on_throw_aimed)
-		_watched_ball.throw_released.disconnect(_on_throw_released)
-		_watched_ball.throw_cancelled.disconnect(_on_throw_cancelled)
+	_unwatch_ball()
 	_watched_ball = ball if is_instance_valid(ball) else null
 	if _watched_ball != null:
-		_watched_ball.throw_started.connect(_on_throw_started)
-		_watched_ball.throw_aimed.connect(_on_throw_aimed)
-		_watched_ball.throw_released.connect(_on_throw_released)
-		_watched_ball.throw_cancelled.connect(_on_throw_cancelled)
+		for pair in _ball_signals(_watched_ball):
+			(pair[0] as Signal).connect(pair[1])
+
+
+func _unwatch_ball() -> void:
+	if is_instance_valid(_watched_ball):
+		for pair in _ball_signals(_watched_ball):
+			if (pair[0] as Signal).is_connected(pair[1]):
+				(pair[0] as Signal).disconnect(pair[1])
+	_watched_ball = null
+
+
+## The ball signals this node listens to: [signal, handler] pairs.
+func _ball_signals(ball: Ball) -> Array:
+	return [
+		[ball.throw_started, _on_throw_started], [ball.throw_aimed, _on_throw_aimed],
+		[ball.throw_released, _on_throw_released], [ball.throw_cancelled, _on_throw_cancelled],
+		[ball.caught, _on_caught], [ball.wall_caught, _on_wall_caught],
+		[ball.intercepted, _on_intercepted],
+	]
+
+
+## A press of Jump with a pass coming (the catch press) lays the body out toward
+## where the ball will arrive (#390). A wall catch plants instead, and a jump
+## with no pass is no catch.
+func _on_jumped() -> void:
+	if controller.pass_incoming() and not controller.is_wall_catching():
+		_play_catch(Action.DIVE_CATCH, _incoming_direction())
+
+
+## A defender's swat leaps for the ball the same way (#390).
+func _on_swatted() -> void:
+	_play_catch(Action.DIVE_CATCH, _incoming_direction())
+
+
+func _on_wall_caught(catcher: BallCatcher) -> void:
+	if _is_me(catcher):
+		_wall_catch_pending = true
+		_play_catch(Action.WALL_REACH, -controller.wall_moves.wall_normal)
+
+
+func _on_caught(catcher: BallCatcher) -> void:
+	_on_ball_taken(catcher)
+
+
+func _on_intercepted(catcher: BallCatcher) -> void:
+	_on_ball_taken(catcher)
+
+
+## A catch near the edge of the catch radius stretches toward the ball (#390).
+func _on_ball_taken(catcher: BallCatcher) -> void:
+	if not _is_me(catcher):
+		return
+	if _wall_catch_pending:
+		_wall_catch_pending = false
+		return
+	if _watched_ball == null or _watched_ball.tuning == null:
+		return
+	var to_ball := _watched_ball.global_position - controller.global_position
+	to_ball.y = 0.0
+	if is_layout_catch(to_ball.length(), _watched_ball.tuning.catch_radius_m, tuning):
+		_play_catch(Action.LAYOUT_CATCH, to_ball)
+
+
+## True when a catch this far (flat meters) from the catcher is a stretch: past
+## catch_layout_share of the catch radius.
+static func is_layout_catch(distance_m: float, catch_radius_m: float, t: PlayerVisualTuning) -> bool:
+	return distance_m > catch_radius_m * t.catch_layout_share
+
+
+## The flat direction from the body to where the incoming pass comes down.
+func _incoming_direction() -> Vector3:
+	var ball := controller.incoming_ball
+	if not is_instance_valid(ball):
+		return Vector3.ZERO
+	var at := ball.position_in(ball.flight_time_left()) - controller.global_position
+	at.y = 0.0
+	return at
+
+
+func _play_catch(action: Action, world_dir: Vector3) -> void:
+	var flat := Vector3(world_dir.x, 0.0, world_dir.z)
+	_action_world_dir = flat.normalized() if flat.length_squared() > 0.0001 else controller.global_basis.z
+	play_action(action)
 
 
 ## Follows the controller's tackle node for tackle, strip and hit-react cues (#288).
@@ -272,6 +351,15 @@ func _step_action(delta: float, diving: bool) -> void:
 				_action_pose = hit_react_pose(_action_age_s, false, tuning)
 			Action.BIG_HIT_REACT:
 				_action_pose = hit_react_pose(_action_age_s, true, tuning)
+			Action.DIVE_CATCH, Action.LAYOUT_CATCH, Action.WALL_REACH:
+				var local := controller.global_basis.inverse() * _action_world_dir
+				match _action:
+					Action.DIVE_CATCH:
+						_action_pose = dive_catch_pose(_action_age_s, local, tuning)
+					Action.LAYOUT_CATCH:
+						_action_pose = layout_catch_pose(_action_age_s, local, tuning)
+					_:
+						_action_pose = wall_reach_pose(_action_age_s, local, tuning)
 			_:
 				_action_pose = Transform3D.IDENTITY
 
@@ -284,6 +372,12 @@ func _action_duration(action: Action) -> float:
 			return tuning.strip_swipe_s
 		Action.HIT_REACT, Action.BIG_HIT_REACT:
 			return tuning.hit_react_s
+		Action.DIVE_CATCH:
+			return tuning.catch_dive_s
+		Action.LAYOUT_CATCH:
+			return tuning.catch_layout_s
+		Action.WALL_REACH:
+			return tuning.wall_reach_s
 	return 0.0
 
 
@@ -319,6 +413,48 @@ static func slide_blend(age_s: float, t: PlayerVisualTuning) -> float:
 		return 0.0
 	var u := 1.0 - age_s / t.dive_slide_s
 	return u * u * (3.0 - 2.0 * u)
+
+
+## Diving catch (#390): the body turns toward the ball (`to_ball_local`, a flat
+## direction in the body's own axes, facing +Z) by up to catch_dive_turn_max_deg and
+## lays out head first like a dive, snapping out in the first quarter and settling.
+static func dive_catch_pose(age_s: float, to_ball_local: Vector3, t: PlayerVisualTuning) -> Transform3D:
+	var k := _action_envelope(age_s, t.catch_dive_s)
+	if k <= 0.0:
+		return Transform3D.IDENTITY
+	var limit := deg_to_rad(t.catch_dive_turn_max_deg)
+	var yaw := clampf(atan2(to_ball_local.x, to_ball_local.z), -limit, limit) if to_ball_local.length_squared() > 0.0001 else 0.0
+	var basis := Basis.from_euler(Vector3(deg_to_rad(t.catch_dive_pitch_deg) * k, yaw * k, 0.0))
+	var pivot := Vector3(0.0, t.pivot_height_m, 0.0)
+	var reach := basis * Vector3(0.0, 0.0, t.catch_dive_reach_m * k)
+	return Transform3D(basis, pivot - basis * pivot + reach + Vector3(0.0, -t.catch_dive_drop_m * k, 0.0))
+
+
+## Layout extension (#390): a stretch toward the ball. The body leans and reaches
+## toward `to_ball_local` (flat, in the body's axes) and settles back.
+static func layout_catch_pose(age_s: float, to_ball_local: Vector3, t: PlayerVisualTuning) -> Transform3D:
+	var k := _action_envelope(age_s, t.catch_layout_s)
+	var dir := Vector3(to_ball_local.x, 0.0, to_ball_local.z)
+	if k <= 0.0 or dir.length_squared() < 0.0001:
+		return Transform3D.IDENTITY
+	dir = dir.normalized()
+	var basis := Basis(Vector3.UP.cross(dir), deg_to_rad(t.catch_layout_deg) * k)
+	var pivot := Vector3(0.0, t.pivot_height_m, 0.0)
+	return Transform3D(basis, pivot - basis * pivot + dir * t.catch_layout_reach_m * k)
+
+
+## Wall catch plant (#390): leans into the wall (`to_wall_local`, the way the
+## ball is reached, flat in the body's axes) and stretches up for the ball.
+static func wall_reach_pose(age_s: float, to_wall_local: Vector3, t: PlayerVisualTuning) -> Transform3D:
+	var k := _action_envelope(age_s, t.wall_reach_s)
+	var dir := Vector3(to_wall_local.x, 0.0, to_wall_local.z)
+	if k <= 0.0:
+		return Transform3D.IDENTITY
+	var basis := Basis.IDENTITY.scaled(Vector3(1.0, 1.0 + t.wall_reach_stretch * k, 1.0))
+	if dir.length_squared() >= 0.0001:
+		basis = Basis(Vector3.UP.cross(dir.normalized()), deg_to_rad(t.wall_reach_lean_deg) * k) * basis
+	var pivot := Vector3(0.0, t.pivot_height_m, 0.0)
+	return Transform3D(basis, pivot - basis * pivot)
 
 
 ## Tackle, big-hit or dive-tackle lunge (#288).

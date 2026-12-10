@@ -661,3 +661,188 @@ func test_throw_motion_tuning_is_validated() -> void:
 	share.throw_aim_share = 1.5
 	assert_array(share.validate()).is_not_empty()
 
+
+
+# --- Diving catch, layout extension and wall reach (#390) ---
+
+func _catch_rig() -> Array:
+	var body := _player()
+	var ball := auto_free(Ball.new()) as Ball
+	add_child(ball)
+	body.ball = ball
+	body.global_position = Vector3(0.0, 0.0, -5.0)
+	if body.get_catcher() == null:
+		body.add_child(BallCatcher.new())
+	var visual := _visual(body)
+	visual._physics_process(FRAME)
+	return [body, ball, visual]
+
+
+func _step_visual(visual: PlayerVisual, seconds: float) -> void:
+	for i in roundi(seconds / FRAME):
+		visual._physics_process(FRAME)
+
+
+func test_the_diving_catch_lays_out_toward_the_ball_and_settles() -> void:
+	var ahead := PlayerVisual.dive_catch_pose(_tuning.catch_dive_s * 0.25, Vector3.BACK, _tuning)
+	# Head first toward +Z: the head tips far forward and the body drops.
+	assert_float(rad_to_deg(Vector3.UP.angle_to(ahead.basis * Vector3.UP))).is_equal_approx(_tuning.catch_dive_pitch_deg, 0.5)
+	assert_float(ahead.origin.y).is_less(-0.2)
+	# A ball off to the +X side turns the dive that way, by no more than the limit.
+	var side := PlayerVisual.dive_catch_pose(_tuning.catch_dive_s * 0.25, Vector3.RIGHT, _tuning)
+	assert_float((side.basis * Vector3.UP).x).is_greater(0.3)
+	var behind := PlayerVisual.dive_catch_pose(_tuning.catch_dive_s * 0.25, Vector3.FORWARD, _tuning)
+	var yaw := rad_to_deg(absf(behind.basis.get_euler(EULER_ORDER_YXZ).y))
+	assert_float(yaw).is_equal_approx(_tuning.catch_dive_turn_max_deg, 0.5)
+	assert_bool(PlayerVisual.dive_catch_pose(_tuning.catch_dive_s, Vector3.BACK, _tuning)
+			.is_equal_approx(Transform3D.IDENTITY)).is_true()
+
+
+func test_the_layout_catch_stretches_toward_the_ball_and_settles() -> void:
+	var pose := PlayerVisual.layout_catch_pose(_tuning.catch_layout_s * 0.25, Vector3.RIGHT, _tuning)
+	assert_float((pose.basis * Vector3.UP).x).is_greater(0.5)
+	# The hips reach toward the ball by the tuned distance; the head goes further.
+	var hips := pose * Vector3(0.0, _tuning.pivot_height_m, 0.0)
+	assert_float(hips.x).is_equal_approx(_tuning.catch_layout_reach_m, 0.0001)
+	assert_float((pose * Vector3(0.0, 1.8, 0.0)).x).is_greater(hips.x + 0.3)
+	assert_bool(PlayerVisual.layout_catch_pose(_tuning.catch_layout_s, Vector3.RIGHT, _tuning)
+			.is_equal_approx(Transform3D.IDENTITY)).is_true()
+	assert_bool(PlayerVisual.layout_catch_pose(0.1, Vector3.ZERO, _tuning)
+			.is_equal_approx(Transform3D.IDENTITY)).is_true()
+
+
+func test_the_wall_reach_leans_into_the_wall_and_stretches_up() -> void:
+	# The wall is on the body's -X side.
+	var pose := PlayerVisual.wall_reach_pose(_tuning.wall_reach_s * 0.25, Vector3.LEFT, _tuning)
+	assert_float((pose.basis * Vector3.UP).x).is_less(-0.2)
+	assert_float(pose.basis.y.length()).is_greater(1.0)
+	assert_bool(PlayerVisual.wall_reach_pose(_tuning.wall_reach_s, Vector3.LEFT, _tuning)
+			.is_equal_approx(Transform3D.IDENTITY)).is_true()
+
+
+func test_only_a_catch_near_the_edge_of_the_radius_is_a_layout() -> void:
+	var radius := 1.5
+	assert_bool(PlayerVisual.is_layout_catch(radius * _tuning.catch_layout_share - 0.01, radius, _tuning)).is_false()
+	assert_bool(PlayerVisual.is_layout_catch(radius * _tuning.catch_layout_share + 0.01, radius, _tuning)).is_true()
+	assert_bool(PlayerVisual.is_layout_catch(0.0, radius, _tuning)).is_false()
+
+
+func test_jump_with_a_pass_coming_is_a_diving_catch_and_without_one_is_not() -> void:
+	var rig := _catch_rig()
+	var body: PlayerController = rig[0]
+	var ball: Ball = rig[1]
+	var visual: PlayerVisual = rig[2]
+	# A jump with no pass in the air is no catch.
+	body.jumped.emit()
+	assert_int(visual.current_action()).is_equal(PlayerVisual.Action.NONE)
+	# A pass coming for his team: the jump lays him out toward where it lands.
+	ball.team = body.get_catcher().team
+	body.incoming_ball = ball
+	ball.state = Ball.State.IN_FLIGHT
+	ball.global_position = Vector3(0.0, 1.5, 6.0)
+	body.jumped.emit()
+	assert_int(visual.current_action()).is_equal(PlayerVisual.Action.DIVE_CATCH)
+	_step_visual(visual, _tuning.catch_dive_s * 0.25)
+	assert_float((visual._action_pose.basis * Vector3.UP).z).is_greater(0.5)
+	_step_visual(visual, _tuning.catch_dive_s)
+	assert_int(visual.current_action()).is_equal(PlayerVisual.Action.NONE)
+
+
+func test_a_defenders_swat_leaps_the_same_way() -> void:
+	var rig := _catch_rig()
+	var body: PlayerController = rig[0]
+	var visual: PlayerVisual = rig[2]
+	body.swatted.emit()
+	assert_int(visual.current_action()).is_equal(PlayerVisual.Action.DIVE_CATCH)
+
+
+func test_a_stretched_catch_plays_the_layout_and_a_close_one_does_not() -> void:
+	var rig := _catch_rig()
+	var body: PlayerController = rig[0]
+	var ball: Ball = rig[1]
+	var visual: PlayerVisual = rig[2]
+	var catcher := body.get_catcher()
+	var radius := ball.tuning.catch_radius_m
+	ball.global_position = body.global_position + Vector3(radius * 0.2, 1.5, 0.0)
+	ball.caught.emit(catcher)
+	assert_int(visual.current_action()).is_equal(PlayerVisual.Action.NONE)
+	ball.global_position = body.global_position + Vector3(radius * 0.9, 1.5, 0.0)
+	ball.caught.emit(catcher)
+	assert_int(visual.current_action()).is_equal(PlayerVisual.Action.LAYOUT_CATCH)
+	_step_visual(visual, _tuning.catch_layout_s * 0.25)
+	# The ball is on his +X side, so the stretch goes that way.
+	assert_float((visual._action_pose.basis * Vector3.UP).x).is_greater(0.3)
+	_step_visual(visual, _tuning.catch_layout_s)
+	assert_int(visual.current_action()).is_equal(PlayerVisual.Action.NONE)
+
+
+func test_an_interception_at_full_stretch_is_a_layout_too() -> void:
+	var rig := _catch_rig()
+	var body: PlayerController = rig[0]
+	var ball: Ball = rig[1]
+	var visual: PlayerVisual = rig[2]
+	ball.global_position = body.global_position + Vector3(0.0, 1.5, ball.tuning.catch_radius_m * 0.95)
+	ball.intercepted.emit(body.get_catcher())
+	assert_int(visual.current_action()).is_equal(PlayerVisual.Action.LAYOUT_CATCH)
+
+
+func test_a_wall_catch_plays_the_wall_reach_once_and_not_the_layout() -> void:
+	var rig := _catch_rig()
+	var body: PlayerController = rig[0]
+	var ball: Ball = rig[1]
+	var visual: PlayerVisual = rig[2]
+	var catcher := body.get_catcher()
+	body.wall_moves.wall_normal = Vector3.RIGHT
+	ball.global_position = body.global_position + Vector3(0.0, 2.5, ball.tuning.catch_radius_m * 0.95)
+	# The ball fires wall_caught, then caught, for one wall catch.
+	ball.wall_caught.emit(catcher)
+	ball.caught.emit(catcher)
+	assert_int(visual.current_action()).is_equal(PlayerVisual.Action.WALL_REACH)
+	_step_visual(visual, _tuning.wall_reach_s * 0.25)
+	# The wall is on the -X side (normal +X): he leans toward it.
+	assert_float((visual._action_pose.basis * Vector3.UP).x).is_less(-0.1)
+	# The next ordinary catch is a normal one again.
+	_step_visual(visual, _tuning.wall_reach_s)
+	ball.caught.emit(catcher)
+	assert_int(visual.current_action()).is_equal(PlayerVisual.Action.LAYOUT_CATCH)
+
+
+func test_someone_elses_catch_does_not_move_this_body() -> void:
+	var rig := _catch_rig()
+	var ball: Ball = rig[1]
+	var visual: PlayerVisual = rig[2]
+	var other := BallCatcher.new()
+	add_child(other)
+	ball.global_position = Vector3(0.0, 1.5, -3.0)
+	ball.caught.emit(other)
+	ball.wall_caught.emit(other)
+	ball.intercepted.emit(other)
+	other.free()
+	assert_int(visual.current_action()).is_equal(PlayerVisual.Action.NONE)
+
+
+func test_leaving_the_tree_lets_go_of_the_ball_signals() -> void:
+	var rig := _catch_rig()
+	var body: PlayerController = rig[0]
+	var ball: Ball = rig[1]
+	var visual: PlayerVisual = rig[2]
+	assert_int(ball.caught.get_connections().size()).is_greater(0)
+	body.remove_child(visual)
+	assert_int(ball.caught.get_connections().size()).is_equal(0)
+	assert_int(ball.throw_started.get_connections().size()).is_equal(0)
+	body.add_child(visual)
+
+
+func test_catch_motion_tuning_is_validated() -> void:
+	for key: String in ["catch_dive_s", "catch_layout_s", "wall_reach_s"]:
+		var bad := _tuning.duplicate(true) as PlayerVisualTuning
+		bad.set(key, 0.0)
+		assert_array(bad.validate()).is_not_empty()
+	for key: String in ["catch_dive_pitch_deg", "catch_dive_turn_max_deg", "catch_layout_deg", "wall_reach_lean_deg"]:
+		var bad := _tuning.duplicate(true) as PlayerVisualTuning
+		bad.set(key, 95.0)
+		assert_array(bad.validate()).is_not_empty()
+	for share: float in [0.0, 1.0]:
+		var bad := _tuning.duplicate(true) as PlayerVisualTuning
+		bad.catch_layout_share = share
+		assert_array(bad.validate()).is_not_empty()
