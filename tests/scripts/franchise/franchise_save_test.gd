@@ -134,6 +134,10 @@ func test_a_draft_round_trips_mid_draft_and_carries_on_the_same() -> void:
 	var s := _state()
 	var d := s.active_draft()
 	assert_object(d).is_not_null()
+	var drafted := d.pool[0]
+	drafted.skin_tone = PlayerData.SKIN_TONES.size() - 1
+	drafted.hair_style = PlayerData.HairStyle.DREADS
+	drafted.hair_color = PlayerData.HAIR_COLORS.size() - 1
 	assert_bool(s.user_draft_pick(d.pool[0].id)).is_true()
 	assert_bool(s.scout_prospect(d.pool[0].id)).is_false()
 	var scouted := d.unpicked()[0]
@@ -143,6 +147,10 @@ func test_a_draft_round_trips_mid_draft_and_carries_on_the_same() -> void:
 	assert_int(FranchiseSave.save_state(_service, 0, s)).is_equal(OK)
 	var back := FranchiseSave.load_state(_service, 0, load(TUNING))
 	assert_str(_json(back)).is_equal(_json(s))
+	var signed := back.roster.back() as FranchisePlayer
+	assert_int(signed.skin_tone).is_equal(drafted.skin_tone)
+	assert_int(signed.hair_style).is_equal(drafted.hair_style)
+	assert_int(signed.hair_color).is_equal(drafted.hair_color)
 	assert_str(back.active_draft().find_prospect(scouted.id).estimated_grade_range(back.tuning)).is_equal(estimate)
 	# Both copies finish the draft and land on the same roster.
 	for x in [s, back]:
