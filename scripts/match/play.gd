@@ -20,6 +20,9 @@ const PASS_CATEGORIES: Array[Play.Category] = [Play.Category.SHORT, Play.Categor
 ## Wall play: built around the field walls (wall run, wall catch). Feeds the Play
 ## Picker's Wall tab (issue #299).
 @export var wall_play: bool = false
+## Designed toss/pitch run play (#384): the carrier swings wide immediately on
+## snap and the QB pitches a high-accuracy toss lateral instead of a close handoff.
+@export var is_toss_play: bool = false
 @export var read_order: Array[StringName] = []
 
 

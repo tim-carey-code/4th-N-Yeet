@@ -258,6 +258,8 @@ func _on_ended(team: int) -> void:
 
 ## Puts the team's current rating scale on its bodies' speed and hands.
 func _apply_boost(team: int) -> void:
+	if _ball != null and is_instance_valid(_ball) and team >= 0 and team < _ball.yeet_active_teams.size():
+		_ball.yeet_active_teams[team] = meter.is_active(team)
 	if team < 0 or team >= _rosters.size():
 		return
 	var scale := meter.rating_scale(team)

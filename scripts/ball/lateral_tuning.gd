@@ -50,6 +50,18 @@ const MAX_LEVEL_TOLERANCE_M := 0.5
 ## Seconds between an AI carrier's lateral decisions.
 @export var ai_decision_interval_s: float = 0.5
 
+@export_group("Designed Toss")
+## Base clean-catch chance on a designed toss sweep pitch (0..1; ~1.0 by default).
+@export_range(0.0, 1.0) var toss_catch_base: float = 1.0
+## QB throw_accuracy at or below this threshold introduces pitch mishandle risk.
+@export var toss_low_accuracy_threshold: int = 50
+## Maximum extra mishandle chance when QB throw_accuracy <= threshold (0..1).
+@export_range(0.0, 1.0) var toss_low_accuracy_penalty: float = 0.10
+## Extra mishandle chance when the defense has an active Yeet Meter (0..1, 1-5%).
+@export_range(0.0, 1.0) var toss_defense_yeet_penalty: float = 0.03
+## Seconds to lead the swinging RB when aiming a designed toss pitch.
+@export var toss_lead_time_s: float = 0.22
+
 
 ## Problems with the values, one line each. Empty means valid.
 func validate() -> PackedStringArray:
@@ -74,4 +86,12 @@ func validate() -> PackedStringArray:
 			errors.append("%s must be between 0 and 1" % key)
 	if catch_base + catch_rating_weight > 1.0:
 		errors.append("catch_base + catch_rating_weight must be 1 or less")
+	for key: String in ["toss_catch_base", "toss_low_accuracy_penalty", "toss_defense_yeet_penalty"]:
+		var v := float(get(key))
+		if v < 0.0 or v > 1.0:
+			errors.append("%s must be between 0 and 1" % key)
+	if toss_low_accuracy_threshold < 0 or toss_low_accuracy_threshold > 99:
+		errors.append("toss_low_accuracy_threshold must be between 0 and 99")
+	if not is_finite(toss_lead_time_s) or toss_lead_time_s < 0.0:
+		errors.append("toss_lead_time_s must be finite and nonnegative")
 	return errors

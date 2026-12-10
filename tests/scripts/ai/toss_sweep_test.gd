@@ -1,0 +1,50 @@
+# Tests for Toss Sweep designed pitch mechanic (issue #384).
+extends GdUnitTestSuite
+
+const TOSS_PLAY := preload("res://data/plays/offense/toss_sweep.tres")
+const MATCH_SETUP := preload("res://data/match/capsule_match.tres")
+const LAT_TUNING := preload("res://data/rules/lateral_tuning.tres")
+
+
+func test_shipped_lateral_tuning_and_toss_play_are_valid() -> void:
+	assert_array(Array(LAT_TUNING.validate())).is_empty()
+	assert_bool(TOSS_PLAY.is_toss_play).is_true()
+	assert_bool(TOSS_PLAY.flipped().is_toss_play).is_true()
+	var bad := LAT_TUNING.duplicate() as LateralTuning
+	bad.toss_catch_base = 1.5
+	bad.toss_defense_yeet_penalty = -0.1
+	bad.toss_lead_time_s = -1.0
+	assert_int(bad.validate().size()).is_greater_equal(3)
+
+
+func test_designed_toss_catch_chance_depends_on_low_accuracy_and_defense_yeet() -> void:
+	# Normal QB (> 50 accuracy), no defense Yeet Meter -> 100% clean catch.
+	assert_float(Lateral.designed_toss_catch_chance(75, false, LAT_TUNING)).is_equal_approx(1.0, 0.001)
+	# Defense Yeet Meter active -> slight 1-5% mishandle chance (default 3% -> 0.97).
+	var vs_yeet := Lateral.designed_toss_catch_chance(75, true, LAT_TUNING)
+	assert_float(vs_yeet).is_between(0.95, 0.99)
+	# Very low QB throw_accuracy (<= 50) -> noticeable mishandle risk.
+	var low_acc := Lateral.designed_toss_catch_chance(40, false, LAT_TUNING)
+	assert_float(low_acc).is_less(1.0)
+	assert_float(Lateral.designed_toss_catch_chance(40, true, LAT_TUNING)).is_less(low_acc)
+
+
+func test_toss_sweep_rb_swings_immediately_and_qb_pitches_after_delay() -> void:
+	var coord := OffenseCoordinator.new()
+	var ok := coord.setup(TOSS_PLAY, MATCH_SETUP.arena, MATCH_SETUP.offense_ai, 20.0, 1, 7)
+	assert_bool(ok).is_true()
+	coord.snap()
+	var hb := coord.brains[&"HB"] as CarrierAI
+	assert_object(hb).is_not_null()
+	assert_bool(hb.has_mesh).is_false()
+	var start_x := hb.position_yd.x
+	# First tick: HB already moves toward the sweep path instead of waiting at a mesh spot.
+	coord.step(0.05, [])
+	assert_float(absf(hb.position_yd.x - start_x)).is_greater(0.05)
+	assert_int(coord.qb.last_decision).is_equal(QBAI.Decision.NONE)
+	# Once toss_release_delay_s passes, QB pitches the designed toss to HB.
+	for i in 6:
+		coord.step(0.05, [])
+	assert_int(coord.qb.last_decision).is_equal(QBAI.Decision.TOSS)
+	assert_str(String(coord.ball_carrier_role)).is_equal("HB")
+	assert_int(coord.status).is_equal(OffenseCoordinator.PlayStatus.LATERAL_RUNNING)

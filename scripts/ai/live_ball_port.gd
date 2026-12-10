@@ -98,6 +98,14 @@ func hand_to(role: StringName) -> void:
 	refresh()
 
 
+func toss_to(role: StringName, _ctx: OffenseContext) -> bool:
+	if not catchers.has(role) or ball.state != Ball.State.HELD:
+		return false
+	var ok := ball.pitch_designed_toss(catchers[role])
+	refresh()
+	return ok
+
+
 func throw_to(role: StringName, is_lob: bool, _ctx: OffenseContext) -> bool:
 	if not catchers.has(role) or not ball.can_throw():
 		return false
