@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="WeatherPreset" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/match/weather_preset.gd" id="1_wp"]
+
+[resource]
+script = ExtResource("1_wp")
+kind = 3
+display_name = "Night Fog"
+traction_scale = 0.92
+fumble_scale = 1.1
+catch_scale = 0.95
+wind_mps = Vector3(0.5, 0, 0)
+pass_wind_drift_factor = 0.05
+fog_density = 0.025
+light_energy_scale = 0.55
