@@ -48,3 +48,51 @@ func test_toss_sweep_rb_swings_immediately_and_qb_pitches_after_delay() -> void:
 	assert_int(coord.qb.last_decision).is_equal(QBAI.Decision.TOSS)
 	assert_str(String(coord.ball_carrier_role)).is_equal("HB")
 	assert_int(coord.status).is_equal(OffenseCoordinator.PlayStatus.LATERAL_RUNNING)
+
+
+func test_validator_enforces_the_issue_caps() -> void:
+	var t := LAT_TUNING.duplicate() as LateralTuning
+	t.toss_low_accuracy_penalty = 0.2
+	assert_int(t.validate().size()).is_equal(1)
+	t = LAT_TUNING.duplicate() as LateralTuning
+	t.toss_defense_yeet_penalty = 0.08
+	assert_int(t.validate().size()).is_equal(1)
+	t.toss_defense_yeet_penalty = 0.0
+	assert_int(t.validate().size()).is_equal(1)
+	t = LAT_TUNING.duplicate() as LateralTuning
+	t.toss_reach_multiplier = 0.5
+	assert_int(t.validate().size()).is_equal(1)
+
+
+func test_human_qb_with_a_handoff_role_still_pitches_the_toss() -> void:
+	var coord := OffenseCoordinator.new()
+	coord.human_qb = true
+	assert_bool(coord.setup(TOSS_PLAY, MATCH_SETUP.arena, MATCH_SETUP.offense_ai, 20.0, 1, 7)).is_true()
+	coord.snap()
+	assert_bool(coord.qb.human).is_true()
+	assert_str(String(coord.qb.handoff_role)).is_not_empty()
+	for i in 10:
+		coord.step(0.05, [])
+	assert_int(coord.qb.last_decision).is_equal(QBAI.Decision.TOSS)
+	assert_str(String(coord.ball_carrier_role)).is_equal("HB")
+
+
+## A port that refuses the pitch: the coordinator must fall back to a handoff.
+class RefusingPort extends BallPort:
+	var handed: Array[StringName] = []
+	func toss_to(_role: StringName, _ctx: OffenseContext) -> bool:
+		return false
+	func hand_to(role: StringName) -> void:
+		handed.append(role)
+
+
+func test_a_failed_toss_becomes_a_handoff() -> void:
+	var coord := OffenseCoordinator.new()
+	assert_bool(coord.setup(TOSS_PLAY, MATCH_SETUP.arena, MATCH_SETUP.offense_ai, 20.0, 1, 7)).is_true()
+	var port := RefusingPort.new()
+	coord.set_port(port)
+	coord.snap()
+	for i in 10:
+		coord.step(0.05, [])
+	assert_array(port.handed).is_equal([&"HB"])
+	assert_int(coord.status).is_equal(OffenseCoordinator.PlayStatus.HANDOFF_RUNNING)
