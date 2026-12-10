@@ -107,6 +107,8 @@ var _spring_wall_normal := Vector3.ZERO
 var _action_pose := Transform3D.IDENTITY
 ## Poses the ball carrier moves (#391); null without a controller or clips.
 var carrier_motion: CarrierMotion
+## Bone-level QB throwing motion (#418); null without a controller or clips.
+var throw_motion: ThrowMotion
 
 ## Line play (#393): lockup, shed and knockdown poses, composed in _write_transform().
 var _line_pose := Transform3D.IDENTITY
@@ -144,8 +146,11 @@ func _ready() -> void:
 	animation_tree.active = true
 	if controller != null:
 		carrier_motion = CarrierMotion.new(controller)
+		throw_motion = ThrowMotion.new()
 		var skeleton := find_child("Skeleton3D", true, false) as Skeleton3D
-		animation_tree.mixer_applied.connect(func() -> void: carrier_motion.pose_bones(skeleton))
+		animation_tree.mixer_applied.connect(func() -> void:
+			carrier_motion.pose_bones(skeleton)
+			throw_motion.pose_bones(skeleton))
 	apply(0.0, false, false)
 
 
@@ -605,6 +610,8 @@ func _step_throw(delta: float) -> void:
 	var share := clampf(_windup_age_s / _windup_s, 0.0, 1.0) if is_winding_up() and _windup_s > 0.0 else 0.0
 	var left := controller.player_data != null and controller.player_data.dominant_hand == PlayerData.Hand.LEFT
 	_throw_pose = throw_pose(share, _release_age_s, left, tuning, _aim_yaw, _trick)
+	if throw_motion != null:
+		throw_motion.step(is_winding_up(), share, _release_age_s, left, tuning, _trick)
 
 
 ## The throw pose about the hips (#263, #388): windup_share 0 to 1 through the
@@ -618,22 +625,27 @@ func _step_throw(delta: float) -> void:
 ## left-handed thrower is the mirror image.
 static func throw_pose(windup_share: float, since_release_s: float, left_handed: bool,
 		t: PlayerVisualTuning, aim_yaw := 0.0, trick := Trick.NONE) -> Transform3D:
-	var aim_turn := clampf(aim_yaw, -deg_to_rad(t.throw_aim_max_deg), deg_to_rad(t.throw_aim_max_deg)) \
-			* t.throw_aim_share
+	# Point the non-dominant (front) shoulder toward the target: for a right-hander
+	# (-X throwing arm, +X front shoulder) that is -90 deg from aim_yaw; +90 deg
+	# for a left-hander. Release squares the chest through toward aim_yaw (#418).
+	var shoulder_yaw := wrapf(aim_yaw + (PI * 0.5 if left_handed else -PI * 0.5), -PI, PI)
 	var lean := 0.0
 	var twist := 0.0
 	var roll := 0.0
 	var turn := 0.0
 	if since_release_s < t.throw_follow_s:
-		var k := 1.0 - since_release_s / t.throw_follow_s
+		var u := clampf(since_release_s / t.throw_follow_s, 0.0, 1.0)
+		var k := 1.0 - u
 		lean = deg_to_rad(t.throw_follow_deg) * k
 		# The chest swings through toward the target, half the windup's turn.
 		twist = -deg_to_rad(t.throw_twist_deg) * k * 0.5
-		turn = aim_turn * k
+		var square := _smooth(u / 0.35)
+		var settle := _smooth((u - 0.35) / 0.65)
+		turn = lerp_angle(lerp_angle(shoulder_yaw, aim_yaw, square), 0.0, settle)
 	elif windup_share > 0.0:
 		var plant := _smooth(windup_share / t.throw_plant_share)
 		var cock := _smooth((windup_share - t.throw_plant_share) / (1.0 - t.throw_plant_share))
-		turn = aim_turn * plant
+		turn = lerp_angle(0.0, shoulder_yaw, plant)
 		match trick:
 			Trick.BEHIND_BACK:
 				lean = -deg_to_rad(t.throw_lean_back_deg) * 0.5 * cock
@@ -653,7 +665,8 @@ static func throw_pose(windup_share: float, since_release_s: float, left_handed:
 	if not left_handed:
 		twist = -twist
 		roll = -roll
-	var basis := Basis.from_euler(Vector3(lean, twist + turn, roll))
+	var basis := Basis(Vector3.UP, aim_yaw) * Basis(Vector3.RIGHT, lean) \
+			* Basis(Vector3.UP, (turn - aim_yaw) + twist) * Basis(Vector3.BACK, roll)
 	var pivot := Vector3(0.0, t.pivot_height_m, 0.0)
 	return Transform3D(basis, pivot - basis * pivot)
 

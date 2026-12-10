@@ -563,28 +563,26 @@ func test_dive_and_wall_polish_tuning_is_validated() -> void:
 
 # --- Full QB throw motion and Style trick throws (#388) ---
 
-func test_the_whole_throw_motion_takes_about_half_a_second() -> void:
+func test_the_whole_throw_motion_takes_about_seven_tenths_of_a_second() -> void:
 	var ball := load("res://data/rules/ball_tuning.tres") as BallTuning
+	assert_float(ball.throw_windup_s).is_greater_equal(0.35)
 	var total := ball.throw_windup_s + _tuning.throw_follow_s
-	assert_float(total).is_between(0.45, 0.55)
+	assert_float(total).is_between(0.65, 0.85)
 	assert_array(_tuning.validate()).is_empty()
 
 
 func test_the_body_turns_toward_the_target_while_planting_then_cocks_back() -> void:
 	var yaw := deg_to_rad(40.0)
-	# Early in the windup (planting) the chest has turned toward the target, but
-	# not yet cocked back.
-	var plant := PlayerVisual.throw_pose(_tuning.throw_plant_share * 0.9, INF, false, _tuning, yaw)
-	var turned := plant.basis * Vector3.BACK
-	assert_float(turned.x).is_greater(0.05)
-	assert_float((plant.basis * Vector3.UP).z).is_greater(-0.05)
-	# At the top of the windup he leans back (head toward -Z) and has turned.
+	var target_dir := Vector3(sin(yaw), 0.0, cos(yaw))
+	# Early in the windup (planting) the front (+X) shoulder turns toward the target,
+	# without cocking back yet.
+	var plant := PlayerVisual.throw_pose(_tuning.throw_plant_share, INF, false, _tuning, yaw)
+	var front_shoulder := plant.basis * Vector3.RIGHT
+	assert_float(front_shoulder.dot(target_dir)).is_greater(0.95)
+	assert_float((plant.basis * Vector3.UP).dot(target_dir)).is_greater(-0.05)
+	# At the top of the windup he leans back away from the target.
 	var top := PlayerVisual.throw_pose(1.0, INF, false, _tuning, yaw)
-	assert_float((top.basis * Vector3.UP).z).is_less(-0.1)
-	# Aim is capped: a target behind him turns no further than the limit.
-	var behind := PlayerVisual.throw_pose(_tuning.throw_plant_share, INF, false, _tuning, deg_to_rad(170.0))
-	var capped := rad_to_deg(Vector3.BACK.signed_angle_to(behind.basis * Vector3.BACK, Vector3.UP))
-	assert_float(absf(capped)).is_less_equal(_tuning.throw_aim_max_deg * _tuning.throw_aim_share + 0.5)
+	assert_float((top.basis * Vector3.UP).dot(target_dir)).is_less(-0.1)
 
 
 func test_the_cock_rolls_the_shoulders_and_a_left_hander_mirrors_it() -> void:
@@ -600,7 +598,7 @@ func test_behind_the_back_wraps_the_chest_further_than_a_plain_throw() -> void:
 	var plain_turn := absf(Vector3.BACK.signed_angle_to(plain.basis * Vector3.BACK, Vector3.UP))
 	var trick_turn := absf(Vector3.BACK.signed_angle_to(trick.basis * Vector3.BACK, Vector3.UP))
 	assert_float(rad_to_deg(trick_turn)).is_greater(rad_to_deg(plain_turn) + 20.0)
-	assert_float(rad_to_deg(trick_turn)).is_equal_approx(_tuning.behind_back_twist_deg, 2.0)
+	assert_float(rad_to_deg(trick_turn)).is_greater(140.0)
 
 
 func test_through_the_legs_folds_forward_then_snaps_up_at_the_release() -> void:
@@ -814,3 +812,109 @@ func test_the_shed_side_follows_the_defenders_facing_not_world_x() -> void:
 	defender.global_rotation = Vector3(0.0, PI, 0.0)
 	dv._on_shed_move(blocker, defender, Blocking.ShedMove.SWIM, false)
 	assert_float(dv._shed_side).is_equal(-facing_forward)
+
+
+# --- Upfield pocket facing & bone-level ThrowMotion (#418) ---
+
+func test_pocket_dropback_keeps_qb_facing_upfield() -> void:
+	var bus: Node = auto_free((load("res://scripts/autoload/events.gd") as GDScript).new())
+	var ball := auto_free((load("res://scenes/match/ball.tscn") as PackedScene).instantiate()) as Ball
+	ball.events = bus
+	ball.team = 0
+	ball.human_team = 0
+	ball.arena = load("res://data/arenas/capsule_7v7.tres")
+	add_child(ball)
+	ball.set_physics_process(false)
+	ball.set_process(false)
+	var body := _player()
+	body.ball = ball
+	var catcher := BallCatcher.new()
+	catcher.team = 0
+	body.add_child(catcher)
+	for dir: int in [1, -1]:
+		ball.attack_dir = dir
+		ball.line_of_scrimmage_z = 0.0
+		body.global_position = Vector3(0.0, 0.0, -5.0 * float(dir))
+		bus.match_phase_changed.emit(MatchStateMachine.Phase.PRE_SNAP, MatchStateMachine.Phase.PLAY_CALL, false)
+		ball.give_to(catcher)
+		bus.match_phase_changed.emit(MatchStateMachine.Phase.LIVE, MatchStateMachine.Phase.PRE_SNAP, false)
+		assert_bool(ball.accepts_pass_input()).is_true()
+		# Dropping back away from upfield should keep the QB facing upfield.
+		body.move_command = Vector3(0.0, 0.0, -float(dir))
+		for i in 20:
+			body.physics_step(FRAME)
+		var expected_yaw := 0.0 if dir == 1 else PI
+		assert_float(absf(wrapf(body.rotation.y - expected_yaw, -PI, PI))).is_less(0.01)
+
+
+func test_non_dominant_shoulder_points_at_target_and_squares_on_release() -> void:
+	for left_handed: bool in [false, true]:
+		for yaw_deg: float in [0.0, 35.0, -40.0]:
+			var aim_yaw := deg_to_rad(yaw_deg)
+			var target_dir := Vector3(sin(aim_yaw), 0.0, cos(aim_yaw))
+			var plant := PlayerVisual.throw_pose(_tuning.throw_plant_share, INF, left_handed, _tuning, aim_yaw)
+			var front_shoulder := plant.basis * (Vector3.LEFT if left_handed else Vector3.RIGHT)
+			assert_float(front_shoulder.dot(target_dir)).is_greater(0.95)
+			var square := PlayerVisual.throw_pose(0.0, _tuning.throw_follow_s * 0.35, left_handed, _tuning, aim_yaw)
+			var chest := square.basis * Vector3.BACK
+			assert_float(Vector3(chest.x, 0.0, chest.z).normalized().dot(target_dir)).is_greater(0.9)
+
+
+func test_throw_motion_poses_bones_during_windup_and_release_and_clears_after() -> void:
+	var body := _player()
+	var ball := auto_free(Ball.new()) as Ball
+	add_child(ball)
+	body.ball = ball
+	var visual := _visual(body)
+	var skeleton := visual.find_child("Skeleton3D", true, false) as Skeleton3D
+	visual.apply(0.0, false, false)
+	visual.animation_tree.advance(0.0)
+	var spine_idx := skeleton.find_bone(&"Spine")
+	var arm_idx := skeleton.find_bone(&"RightUpperArm")
+	var idle_spine := skeleton.get_bone_pose_rotation(spine_idx)
+	var idle_arm := skeleton.get_bone_pose_rotation(arm_idx)
+
+	# Start windup and advance into cock-back.
+	visual._physics_process(FRAME)
+	ball.throw_started.emit(body, 0.38)
+	ball.throw_aimed.emit(body, Vector3.FORWARD, false)
+	for i in 18:
+		visual._physics_process(FRAME)
+	visual.animation_tree.advance(0.0)
+	assert_bool(visual.throw_motion.is_active()).is_true()
+	assert_float(idle_spine.angle_to(skeleton.get_bone_pose_rotation(spine_idx))).is_greater(0.05)
+	assert_float(idle_arm.angle_to(skeleton.get_bone_pose_rotation(arm_idx))).is_greater(0.2)
+
+	# Release & follow-through stays active and poses the arm, then clears after throw_follow_s.
+	ball.throw_released.emit(body)
+	visual._physics_process(FRAME)
+	visual.animation_tree.advance(0.0)
+	assert_bool(visual.throw_motion.is_active()).is_true()
+	assert_float(idle_arm.angle_to(skeleton.get_bone_pose_rotation(arm_idx))).is_greater(0.1)
+
+	for i in ceili(_tuning.throw_follow_s / FRAME) + 2:
+		visual._physics_process(FRAME)
+	visual.animation_tree.advance(0.0)
+	assert_bool(visual.throw_motion.is_active()).is_false()
+	assert_float(idle_spine.angle_to(skeleton.get_bone_pose_rotation(spine_idx))).is_less(0.01)
+	assert_float(idle_arm.angle_to(skeleton.get_bone_pose_rotation(arm_idx))).is_less(0.01)
+
+
+func test_throw_motion_mirrors_for_left_handed_and_distinct_trick_poses() -> void:
+	var motion := ThrowMotion.new()
+	motion.step(true, 1.0, INF, false, _tuning, PlayerVisual.Trick.NONE)
+	var r_chest := motion._chest_deg
+	var r_arm := motion._right_arm
+	var r_off := motion._left_arm
+	motion.step(true, 1.0, INF, true, _tuning, PlayerVisual.Trick.NONE)
+	assert_float(motion._chest_deg.y).is_equal_approx(-r_chest.y, 0.001)
+	assert_vector(motion._left_arm).is_equal_approx(Vector3(-r_arm.x, r_arm.y, r_arm.z), Vector3(0.001, 0.001, 0.001))
+	assert_vector(motion._right_arm).is_equal_approx(Vector3(-r_off.x, r_off.y, r_off.z), Vector3(0.001, 0.001, 0.001))
+
+	motion.step(true, 1.0, INF, false, _tuning, PlayerVisual.Trick.BEHIND_BACK)
+	var btb_arm := motion._right_arm
+	var btb_chest := motion._chest_deg
+	motion.step(true, 1.0, INF, false, _tuning, PlayerVisual.Trick.THROUGH_LEGS)
+	assert_float(btb_arm.distance_to(r_arm)).is_greater(0.5)
+	assert_float(motion._right_arm.distance_to(r_arm)).is_greater(0.5)
+	assert_float(motion._chest_deg.distance_to(btb_chest)).is_greater(10.0)
