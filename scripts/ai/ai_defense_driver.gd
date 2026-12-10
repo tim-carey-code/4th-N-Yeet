@@ -154,6 +154,23 @@ func step(delta: float) -> void:
 		var amount := b.velocity_yd.length() / b.speed_yd_s if b.speed_yd_s > 0.0 else 0.0
 		var dir := b.velocity_yd.normalized() * minf(amount, 1.0)
 		body.move_command = LiveBallPort.yd_dir_to_world(dir)
+		body.swat_command = _wants_swat(b, body)
+
+
+## True when an AI defender reacting to an incoming pass is within swat range
+## during the final swat_lead_s of flight (#417).
+func _wants_swat(brain: DefenderAI, body: PlayerController) -> bool:
+	if brain.state != PlayerBrain.State.REACT_TO_BALL or tuning.swat_lead_s <= 0.0:
+		return false
+	if ball == null or not is_instance_valid(ball) or not ball.is_in_flight() or ball.holding_team() == team:
+		return false
+	var time_left := ball.flight_time_left()
+	if time_left <= 0.0 or time_left > tuning.swat_lead_s:
+		return false
+	if body.defense_tuning == null:
+		return false
+	var at := ball.position_in(time_left)
+	return Vector2(at.x - body.global_position.x, at.z - body.global_position.z).length() <= body.defense_tuning.swat_range_m
 
 
 ## The live offense, as the defense brains see it.
@@ -281,3 +298,4 @@ func _stop_bodies() -> void:
 		var body := players[role]
 		if is_instance_valid(body) and not body.human_controlled:
 			body.move_command = Vector3.ZERO
+			body.swat_command = false

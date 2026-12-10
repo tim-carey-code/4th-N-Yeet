@@ -196,3 +196,63 @@ func test_catch_scale_lowers_the_catch_rate_and_one_changes_nothing() -> void:
 		if CatchResolver.resolve(spot, OFFENSE, [good], _tuning, r3, 0.5)["result"] == CatchResolver.Result.CATCH:
 			wet += 1
 	assert_float(float(wet) / 2000.0).is_equal_approx(plain * 0.5, 0.04)
+
+
+# --- Multi-coverage breakups (#417) ---
+
+func test_ball_tuning_rejects_invalid_multi_coverage_values() -> void:
+	for key: String in ["extra_defender_catch_penalty", "extra_defender_int_bonus",
+			"min_contested_catch_chance"]:
+		var bad_neg := _tuning.duplicate() as BallTuning
+		bad_neg.set(key, -0.05)
+		assert_array(Array(bad_neg.validate())).is_not_empty()
+		var bad_high := _tuning.duplicate() as BallTuning
+		bad_high.set(key, 1.05)
+		assert_array(Array(bad_high.validate())).is_not_empty()
+
+
+func test_eligible_count_counts_only_eligible_defenders_in_radius() -> void:
+	var ball := Vector3(0, 1.5, 0)
+	var r := _catcher(OFFENSE, Vector3.ZERO, 80)
+	var d1 := _catcher(DEFENSE, Vector3(0.3, 0, 0), 60)
+	var d2 := _catcher(DEFENSE, Vector3(-0.6, 0, 0), 60)
+	var d_far := _catcher(DEFENSE, Vector3(_tuning.catch_radius_m + 0.2, 0, 0), 60)
+	var d_short := _catcher(DEFENSE, Vector3(0, 0, 0.4), 60)
+	d_short.reach_m = 1.0
+	var catchers := [r, d1, d2, d_far, d_short]
+	assert_int(CatchResolver.eligible_count(ball, catchers, _tuning, OFFENSE, false)).is_equal(2)
+	assert_int(CatchResolver.eligible_count(ball, catchers, _tuning, OFFENSE, true)).is_equal(1)
+
+
+func test_double_and_triple_coverage_lower_catch_rate_and_boost_ints() -> void:
+	var ball := Vector3(0, 1.5, 0)
+	var r := _catcher(OFFENSE, Vector3.ZERO, 85)
+	var d1 := _catcher(DEFENSE, Vector3(0.4, 0, 0), 60)
+	var d2 := _catcher(DEFENSE, Vector3(-0.4, 0, 0), 60)
+	var d3 := _catcher(DEFENSE, Vector3(0, 0, 0.4), 60)
+
+	var single_catch := _rate(CatchResolver.Result.CATCH, ball, [r, d1])
+	var double_catch := _rate(CatchResolver.Result.CATCH, ball, [r, d1, d2])
+	var triple_catch := _rate(CatchResolver.Result.CATCH, ball, [r, d1, d2, d3])
+
+	var single_int := _rate(CatchResolver.Result.INTERCEPTION, ball, [r, d1])
+	var double_int := _rate(CatchResolver.Result.INTERCEPTION, ball, [r, d1, d2])
+	var triple_int := _rate(CatchResolver.Result.INTERCEPTION, ball, [r, d1, d2, d3])
+
+	assert_float(double_catch).is_less(single_catch - 0.1)
+	assert_float(triple_catch).is_less(double_catch - 0.05)
+	assert_float(double_int).is_greater(single_int + 0.03)
+	assert_float(triple_int).is_greater(double_int + 0.03)
+
+
+func test_triple_coverage_still_allows_rare_catches_via_floor() -> void:
+	assert_float(CatchResolver.catch_chance_for(0.0, true, _tuning, 0.5, 2)) \
+		.is_equal_approx(_tuning.min_contested_catch_chance, 0.0001)
+	var ball := Vector3(0, 1.5, 0)
+	var r := _catcher(OFFENSE, Vector3(0.5, 0, 0), 40)
+	var d1 := _catcher(DEFENSE, Vector3(0.1, 0, 0), 50)
+	var d2 := _catcher(DEFENSE, Vector3(-0.2, 0, 0), 50)
+	var d3 := _catcher(DEFENSE, Vector3(0, 0, 0.2), 50)
+	var triple_catch := _rate(CatchResolver.Result.CATCH, ball, [r, d1, d2, d3], 4000)
+	assert_float(triple_catch).is_greater(0.01)
+	assert_float(triple_catch).is_less(0.25)
