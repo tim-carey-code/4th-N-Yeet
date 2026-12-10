@@ -71,6 +71,7 @@ func play(next: Motion, duration_s: float, to_right := false) -> void:
 	_to_right = to_right
 	_age_s = 0.0
 	_reach = Vector3.ZERO
+	_key = _key_pose()
 	_fade(tuning.blend_in_s)
 
 

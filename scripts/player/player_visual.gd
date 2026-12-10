@@ -98,7 +98,7 @@ var _was_diving := false
 var _spring_wall_normal := Vector3.ZERO
 ## Action pose last computed, composed in _write_transform().
 var _action_pose := Transform3D.IDENTITY
-## Poses the ball carrier moves (#391); null without a controller.
+## Poses the ball carrier moves (#391); null without a controller or clips.
 var carrier_motion: CarrierMotion
 
 
@@ -111,7 +111,6 @@ func _ready() -> void:
 	_rest = transform
 	if controller != null:
 		controller.wall_jumped.connect(_on_wall_jumped)
-		carrier_motion = CarrierMotion.new(controller)
 	animation_player = find_child("AnimationPlayer", true, false) as AnimationPlayer
 	if animation_player == null:
 		push_error("PlayerVisual: model has no AnimationPlayer")
@@ -122,7 +121,8 @@ func _ready() -> void:
 	animation_tree.anim_player = animation_tree.get_path_to(animation_player)
 	animation_tree.tree_root = _build_tree()
 	animation_tree.active = true
-	if carrier_motion != null:
+	if controller != null:
+		carrier_motion = CarrierMotion.new(controller)
 		var skeleton := find_child("Skeleton3D", true, false) as Skeleton3D
 		animation_tree.mixer_applied.connect(func() -> void: carrier_motion.pose_bones(skeleton))
 	apply(0.0, false, false)
@@ -152,7 +152,8 @@ func _physics_process(delta: float) -> void:
 	_apply_wall_pose()
 	var down := controller.carrier_moves.state == CarrierMoves.State.DIVE
 	_step_action(delta, down)
-	carrier_motion.step(delta)
+	if carrier_motion != null:
+		carrier_motion.step(delta)
 	var airborne := controller.is_airborne() or controller.is_wall_catching()
 	_refresh_style()
 	apply(controller.get_speed(), airborne, down)

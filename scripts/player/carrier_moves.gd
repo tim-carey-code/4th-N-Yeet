@@ -160,6 +160,8 @@ func start_juke(side: int, run_velocity: Vector3, style := false) -> Vector3:
 
 ## The plain juke look for a roll of 0 to 1, by the tuning weights (#391).
 func pick_juke_variant(roll: float) -> JukeVariant:
+	if tuning.juke_side_hop_weight <= 0.0:
+		return JukeVariant.SIDE_STEP
 	var total := tuning.juke_side_step_weight + tuning.juke_side_hop_weight
 	return JukeVariant.SIDE_STEP if roll * total < tuning.juke_side_step_weight else JukeVariant.SIDE_HOP
 
