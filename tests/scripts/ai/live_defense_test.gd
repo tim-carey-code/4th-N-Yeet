@@ -384,6 +384,41 @@ func test_a_fumble_sends_both_teams_after_the_ball() -> void:
 		assert_float(_toward(body, spot).dot(body.move_command)).is_greater(0.99)
 
 
+func test_qb_fumble_behind_the_line_spreads_the_pile_and_keeps_a_same_team_recovery_live() -> void:
+	_line_up(SLANT_FLAT, COVER_3)
+	_snap()
+	_defense_driver.tackle = null
+	var qb := _offense[&"QB"]
+	var spot := LiveBallPort.yd_to_world(Vector2(0.0, LOS - 12.0), _arena)
+	qb.global_position = spot
+	var support := _offense[&"C"]
+	var rusher := _defense.values()[0] as PlayerController
+	var second_rusher := _defense.values()[1] as PlayerController
+	support.global_position = spot + Vector3(0.0, 0.0, 0.8)
+	rusher.global_position = spot + Vector3(0.7, 0.0, 0.0)
+	second_rusher.global_position = spot + Vector3(0.0, 0.0, -0.9)
+	_ball.give_to(qb)
+	_ball.advance(STEP)
+	_ball.fumble(Vector3.UP * _tackle.tuning.fumble_pop_mps)
+	assert_float(_ball.global_position.y).is_greater(_ball.lateral_tuning.recover_height_m)
+	_step_drivers()
+	assert_vector(qb.move_command).is_not_equal(Vector3.ZERO)
+	for body: PlayerController in [support, rusher, second_rusher]:
+		assert_float(_toward(body, spot).dot(body.move_command)).is_less(-0.99)
+
+	# The real loose-ball pickup runs once the bounce comes down.
+	var loose_body := _ball.get_node(^"Loose") as RigidBody3D
+	loose_body.global_position = spot + Vector3.UP * _ball.lateral_tuning.recover_height_m
+	_ball.advance(STEP)
+	assert_int(_ball.state).is_equal(Ball.State.HELD)
+	assert_object(TurnoverScramble.carrier_body(_ball)).is_same(qb)
+	_step_drivers()
+	assert_int(_ball.state).is_equal(Ball.State.HELD)
+	assert_vector(qb.move_command).is_equal(Vector3.BACK)
+	assert_float(_toward(rusher, spot).dot(rusher.move_command)).is_greater(0.99)
+	assert_int(_msm.get_phase()).is_equal(MatchStateMachine.Phase.LIVE)
+
+
 func test_after_an_interception_the_old_offense_pursues_the_returner() -> void:
 	_line_up(SLANT_FLAT, COVER_3)
 	_snap()
