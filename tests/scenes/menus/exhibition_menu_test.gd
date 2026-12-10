@@ -341,3 +341,18 @@ func test_randomize_is_repeatable_for_a_seed_and_launches_cleanly() -> void:
 	assert_object(setup.home_team).is_not_same(setup.visitor_team)
 	assert_int(launched[0]["human_team"]).is_not_equal(-1)
 	assert_int((launched[0]["rosters"] as Array).size()).is_equal(2)
+
+
+func test_tale_of_the_tape_shows_edge_and_star_players_and_updates_on_change() -> void:
+	TranslationServer.set_locale("en")
+	_menu.refresh()
+	var preview: Dictionary = _menu.last_matchup_preview
+	assert_bool(preview.has("home") and preview.has("away")).is_true()
+	assert_str(_menu.get_preview_edge_label().text).is_not_empty()
+	var stars := _menu.get_preview_star_labels()
+	assert_int(stars.size()).is_equal(2)
+	assert_str(stars[0].text).contains(String(preview["home"]["star_name"]))
+	assert_str(stars[1].text).contains(String(preview["away"]["star_name"]))
+	_menu.step(&"visitor", 1, true)
+	var after: Dictionary = _menu.last_matchup_preview
+	assert_str(stars[1].text).contains(String(after["away"]["star_name"]))
