@@ -295,6 +295,45 @@ func test_draft_portrait_follows_selection_and_stays_visible_next_to_the_board()
 	assert_bool(panel.visible).is_false()
 
 
+func test_draft_combine_follows_focus_without_revealing_hidden_potential() -> void:
+	await _open()
+	_start_run()
+	var draft := _menu.session.state.active_draft()
+	var burner := _sort_prospect(100, "Ace", 21, PlayerData.Archetype.SPEEDSTER, 99)
+	burner.ratings["acceleration"] = 99
+	var unbadged := _sort_prospect(101, "Bam", 22, PlayerData.Archetype.BRUISER, 70)
+	draft.pool = [unbadged, burner]
+	_menu.refresh()
+
+	var results := _menu.find_child("CombineResults", true, false) as Label
+	var badge := _menu.find_child("CombineBadge", true, false) as Label
+	(_menu.find_child("Preview100", true, false) as Button).grab_focus()
+	var expected := DraftCombine.evaluate(burner)
+	assert_str(results.text).is_equal("\n".join([
+		"40-yard dash · %.2f s" % expected["forty_s"],
+		"Vertical jump · %.1f in" % expected["vertical_in"],
+		"20-yard shuttle · %.2f s" % expected["shuttle_s"],
+		"Bench press · %d reps" % expected["bench_reps"],
+	]))
+	assert_str(badge.text).is_equal("Burner")
+	assert_bool(badge.is_visible_in_tree()).is_true()
+	var visible_before := _texts()
+	var order_before := _draft_row_ids()
+	burner.potential = 60
+	_menu.refresh()
+	assert_str(_texts()).is_equal(visible_before)
+	assert_array(_draft_row_ids()).contains_exactly(order_before)
+
+	_gui_action(&"ui_down")
+	assert_str(String(get_viewport().gui_get_focus_owner().name)).is_equal("Preview101")
+	assert_str(results.text).contains("40-yard dash · %.2f s" % DraftCombine.evaluate(unbadged)["forty_s"])
+	assert_str(badge.text).is_equal("")
+	assert_bool(badge.is_visible_in_tree()).is_false()
+	_gui_action(&"ui_up")
+	assert_str(badge.text).is_equal("Burner")
+	assert_bool(badge.is_visible_in_tree()).is_true()
+
+
 func test_portrait_draws_helmet_and_every_hair_style_at_extreme_builds() -> void:
 	var portrait := auto_free(PlayerPortrait.new()) as PlayerPortrait
 	portrait.size = PlayerPortrait.CANVAS
