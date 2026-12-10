@@ -183,6 +183,10 @@ func _play_one(game_index: int) -> void:
 	if ok and pass_completed(h):
 		_rules.report_forward_pass_completed()
 	var spotted := spot_after(h, spot, dir, length) if ok else [spot, false]
+	if ok:
+		var is_turnover := bool(spotted[1])
+		_coaches[offense].record_own_result(off_play, h.yards_gained, is_turnover)
+		_coaches[defense].record_own_result(def_play, -h.yards_gained, is_turnover)
 	_last_outcome = -1
 	_bus.match_ball_spotted.emit(spotted[0], spotted[1])
 	if ok and h.result == AIPlayHarness.Result.TIMEOUT:

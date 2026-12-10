@@ -68,7 +68,7 @@ const TEAM_COUNT := 2
 const Phase := MatchStateMachine.Phase
 const DEFENSIVE_ACTIONS: Array[StringName] = [&"strip", &"dive_tackle", &"tackle", &"swat"]
 const CARRIER_BUTTONS: Array[StringName] = [&"dive", &"stiff_arm", &"spin", &"juke_left", &"juke_right", &"jump"]
-const GAMEPLAY_BUTTONS: Array[StringName] = [&"snap", &"turbo", &"strip", &"dive_tackle", &"tackle", &"swat",
+const GAMEPLAY_BUTTONS: Array[StringName] = [&"snap", &"turbo", &"style", &"strip", &"dive_tackle", &"tackle", &"swat",
 	&"dive", &"stiff_arm", &"spin", &"juke_left", &"juke_right", &"jump"]
 
 @export var setup: MatchSetup = DEFAULT_SETUP
@@ -131,6 +131,8 @@ var juice: MatchJuice
 ## Turf ring where the pass in the air will land (#198).
 var landing_ring: PassLandingRing
 var flight_fx: BallFlightFx
+## Floating 3D callout popups above big plays (#339).
+var world_popups: WorldPopupFeed
 var picker: PlayPicker
 ## The human's pre-snap audible strip, hint and callout (#165).
 var audible_strip: AudibleStrip
@@ -663,6 +665,7 @@ func _build() -> void:
 			body.jersey_slot_number = i + 1
 			body.roster_index = i
 			body.events = events
+			body.tackle = tackle
 			body.human_controlled = false
 			if team == human_team:
 				body.gameplay_input = _gameplay_input
@@ -764,6 +767,10 @@ func _build() -> void:
 		flight_fx.name = "BallFlightFx"
 		add_child(flight_fx)
 		flight_fx.bind_ball(ball)
+		world_popups = WorldPopupFeed.new()
+		world_popups.name = "WorldPopupFeed"
+		add_child(world_popups)
+		world_popups.bind(tackle, ball, sack_detector)
 		if human_team >= 0:
 			var layer := CanvasLayer.new()
 			layer.name = "PlayPickerLayer"
@@ -1264,7 +1271,7 @@ func _sample_gameplay_input(delta: float) -> void:
 					continue
 			elif on_offense and ball.accepts_pass_input():
 				continue
-			_gameplay_input.remember(action, window, _gameplay_input.held(&"turbo"))
+			_gameplay_input.remember(action, window, _gameplay_input.held(&"turbo"), _gameplay_input.held(&"style"))
 			break
 
 
@@ -1418,6 +1425,13 @@ func _spot() -> void:
 			at = _down_spot
 		spot = to_team_yd(LiveBallPort.world_to_yd(at, setup.arena).y, offense_team)
 		defense_has_ball = ball.holder != null and ball.holding_team() != offense_team
+	var yards_gained := spot - los_team_yd
+	var def_team := 1 - offense_team
+	if coaches.size() == 2:
+		if coaches[offense_team] != null:
+			coaches[offense_team].record_own_result(offense_play, yards_gained, defense_has_ball)
+		if coaches[def_team] != null:
+			coaches[def_team].record_own_result(defense_play, -yards_gained, defense_has_ball)
 	_bus().match_ball_spotted.emit(spot, defense_has_ball)
 
 

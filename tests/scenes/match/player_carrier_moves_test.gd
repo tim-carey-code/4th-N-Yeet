@@ -190,3 +190,33 @@ func test_leaving_live_play_clears_a_move() -> void:
 	_tap("spin")
 	_bus.match_phase_changed.emit(MatchStateMachine.Phase.WHISTLE, MatchStateMachine.Phase.LIVE, false)
 	assert_int(_player.carrier_moves.state).is_equal(CarrierMoves.State.NONE)
+
+
+func test_taunt_cannot_start_in_pre_snap() -> void:
+	_bus.match_phase_changed.emit(MatchStateMachine.Phase.PRE_SNAP, MatchStateMachine.Phase.PLAY_CALL, false)
+	var taunts := [0]
+	_player.taunted.connect(func() -> void: taunts[0] += 1)
+	var run := Vector3(0.0, 0.0, 8.0)
+	for i in 20:
+		_player._carrier_step(run, _dt, false, true)
+	assert_int(taunts[0]).is_equal(0)
+	assert_bool(_player.carrier_moves.is_taunting()).is_false()
+
+
+func test_holding_style_briefly_before_a_move_does_not_burn_taunt_cooldown() -> void:
+	_bus.match_phase_changed.emit(MatchStateMachine.Phase.LIVE, MatchStateMachine.Phase.PRE_SNAP, false)
+	var taunts := [0]
+	_player.taunted.connect(func() -> void: taunts[0] += 1)
+	var run := Vector3(0.0, 0.0, 8.0)
+	# Hold style for 2 frames (< taunt_hold_delay_s), then press spin.
+	_player._carrier_step(run, _dt, false, true)
+	_player._carrier_step(run, _dt, false, true)
+	assert_int(taunts[0]).is_equal(0)
+	assert_float(_player.carrier_moves.taunt_cooldown_left()).is_equal(0.0)
+	Input.action_press("spin")
+	_player._carrier_step(run, _dt, false, true)
+	Input.action_release("spin")
+	assert_int(_player.carrier_moves.state).is_equal(CarrierMoves.State.SPIN)
+	assert_bool(_player.carrier_moves.is_in_style_move()).is_true()
+	assert_int(taunts[0]).is_equal(0)
+	assert_float(_player.carrier_moves.taunt_cooldown_left()).is_equal(0.0)

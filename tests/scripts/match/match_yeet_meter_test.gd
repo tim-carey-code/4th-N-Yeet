@@ -308,6 +308,8 @@ func test_leaving_the_tree_lets_go_of_the_ball_and_tackle() -> void:
 	remove_child(_node)
 	assert_int(ball.wall_caught.get_connections().size()).is_equal(0)
 	assert_int(ball.intercepted.get_connections().size()).is_equal(0)
+	assert_int(ball.lateral_caught.get_connections().size()).is_equal(0)
+	assert_int((_rosters[0][0] as PlayerController).taunt_completed.get_connections().size()).is_equal(0)
 	assert_int(_tackle.carrier_down.get_connections().size()).is_equal(0)
 	assert_int(_tackle.forced_fumble.get_connections().size()).is_equal(0)
 	assert_int(_tackle.move_beat_tackle.get_connections().size()).is_equal(0)
@@ -340,3 +342,29 @@ func test_a_called_sack_fills_the_sackers_team() -> void:
 	sacks.sacked.emit(_body(0), _body(1), 3.0)
 	assert_float(_node.meter.get_value(1)).is_equal_approx(_node.tuning.fill_sack, 0.0001)
 	assert_float(_node.meter.get_value(0)).is_equal(0.0)
+
+
+func test_a_caught_lateral_fills_the_catchers_team_but_a_pitch_alone_does_not() -> void:
+	var ball := Ball.new()
+	add_child(ball)
+	_freeable.append(ball)
+	_node.bind_ball(ball)
+	ball.lateraled.emit(_rosters[0][0].get_catcher(), _rosters[0][0].get_catcher())
+	assert_float(_node.meter.get_value(0)).is_equal(0.0)
+	ball.lateral_caught.emit(_rosters[0][0].get_catcher())
+	assert_float(_node.meter.get_value(0)).is_equal_approx(_node.tuning.fill_lateral, 0.0001)
+	assert_float(_node.meter.get_value(1)).is_equal(0.0)
+
+
+func test_a_completed_taunt_fills_the_carriers_team() -> void:
+	(_rosters[0][0] as PlayerController).taunt_completed.emit()
+	assert_float(_node.meter.get_value(0)).is_equal_approx(_node.tuning.fill_taunt, 0.0001)
+	assert_float(_node.meter.get_value(1)).is_equal(0.0)
+
+
+func test_a_styled_move_that_beats_a_tackler_pays_the_style_multiplier() -> void:
+	var carrier: PlayerController = _rosters[0][0]
+	carrier.carrier_moves.start_spin(Vector3(0, 0, 8), true)
+	_tackle.move_beat_tackle.emit(carrier, _rosters[1][0], CarrierMoves.State.SPIN)
+	assert_float(_node.meter.get_value(0)).is_equal_approx(
+			_node.tuning.fill_move_beat_tackle * _node.tuning.style_fill_multiplier, 0.0001)

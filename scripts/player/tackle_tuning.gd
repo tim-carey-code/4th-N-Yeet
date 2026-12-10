@@ -61,6 +61,14 @@ extends Resource
 ## Seconds after a wall jump the carrier cannot be tackled (wall juke).
 @export var wall_jump_iframe_s: float = 0.0
 
+## Style-move & taunt fumble/strip risk (issue #270, GDD 03 and 05). Guesses.
+## Multiplies fumble chance when tackled mid-style-move (LT + move).
+@export var style_move_fumble_multiplier: float = 1.0
+## Multiplies fumble chance when tackled mid-taunt.
+@export var taunt_fumble_multiplier: float = 1.0
+## Multiplies strip chance when swiped mid-taunt (GDD 03: easier to strip).
+@export var taunt_strip_multiplier: float = 1.0
+
 ## Strip (issue #120): a short-range swipe at the ball that does not tackle.
 ## Guesses for the game-designer.
 ## How close the stripper must be to the carrier, in yards.
@@ -106,4 +114,7 @@ func validate() -> PackedStringArray:
 			low_turbo_fumble_bonus]:
 		if c < 0.0 or c > 1.0:
 			errors.append("fumble and strip chances must be between 0 and 1")
+	for m: float in [style_move_fumble_multiplier, taunt_fumble_multiplier, taunt_strip_multiplier]:
+		if not is_finite(m) or m < 1.0:
+			errors.append("style and taunt fumble/strip multipliers must be at least 1")
 	return errors
