@@ -82,6 +82,36 @@ extends Resource
 ## Extra seconds the stripper is out of the play after a miss.
 @export var strip_miss_recover_s: float = 0.0
 
+## Yeet Mode first-tackle armor (issue #459): user-controlled carrier in Yeet
+## Mode automatically breaks the first non-gang tackle each play/carry.
+@export var yeet_auto_break_first: bool = false
+## Number of auto-break armor charges per carry/play while Yeet Mode is active.
+@export var yeet_armor_charges: int = 0
+## Flat knockback speed, in m/s, applied to the bounced defender on armor break.
+@export var yeet_armor_knockback_mps: float = 0.0
+
+## Multi-defender gang tackles (issue #459).
+## Extra WRAP weight added per nearby teammate within gang_tackle_radius_m.
+@export var gang_tackle_wrap_bonus: float = 0.0
+## Radius around the carrier, in meters, to count nearby assisting defenders.
+@export var gang_tackle_radius_m: float = 0.0
+## When true, a gang tackle (2+ defenders) overwhelms Yeet Mode first-tackle armor.
+@export var gang_tackle_bypass_armor: bool = false
+
+## Wall-slam tackles (issue #475): a tackle that drives the carrier into a
+## sideline wall. Guesses for the game-designer.
+## Turns wall slams on.
+@export var wall_slam_enabled: bool = false
+## The carrier must be within this many meters of a sideline wall.
+@export var wall_slam_proximity_m: float = 0.0
+## The tackler must be moving at least this fast, in m/s, toward the wall.
+@export var wall_slam_min_closing_mps: float = 0.0
+## Multiplies the fumble chance of a wall-slam tackle (1 changes nothing).
+@export var wall_slam_fumble_multiplier: float = 1.0
+## How much the tackler's hit power moves that multiplier: at hit power 100 it
+## grows by this share of itself, at 0 it shrinks by it (0 ignores hit power).
+@export var wall_slam_hit_power_scale: float = 0.0
+
 
 ## Problems with these values, one line each. Empty means valid.
 func validate() -> PackedStringArray:
@@ -106,9 +136,22 @@ func validate() -> PackedStringArray:
 			dive_attempt_whiff_bonus, dive_attempt_big_hit_scale,
 			strip_advantage_shift, strip_cooldown_s, strip_miss_recover_s,
 			fumble_pop_mps, strip_range_yd, big_hit_knockback_mps,
-			big_hit_knockback_pop_mps, wall_jump_iframe_s]:
+			big_hit_knockback_pop_mps, wall_jump_iframe_s,
+			yeet_armor_knockback_mps, gang_tackle_wrap_bonus, gang_tackle_radius_m]:
 		if s < 0.0:
 			errors.append("shift and attempt modifiers cannot be negative")
+	if not is_finite(wall_slam_proximity_m) or wall_slam_proximity_m < 0.0 \
+			or not is_finite(wall_slam_min_closing_mps) or wall_slam_min_closing_mps < 0.0:
+		errors.append("wall slam proximity and closing speed must be finite and nonnegative")
+	if wall_slam_enabled and wall_slam_proximity_m <= 0.0:
+		errors.append("wall slam proximity must be positive while wall slams are on")
+	if not is_finite(wall_slam_fumble_multiplier) or wall_slam_fumble_multiplier < 1.0:
+		errors.append("wall slam fumble multiplier must be at least 1")
+	if not is_finite(wall_slam_hit_power_scale) or wall_slam_hit_power_scale < 0.0 \
+			or wall_slam_hit_power_scale > 1.0:
+		errors.append("wall slam hit power scale must be between 0 and 1")
+	if yeet_armor_charges < 0:
+		errors.append("yeet armor charges cannot be negative")
 	for c: float in [wrap_fumble_chance, big_hit_fumble_chance, big_hit_attempt_fumble_bonus,
 			fumble_carry_share, strip_base_chance, low_turbo_threshold,
 			low_turbo_fumble_bonus]:

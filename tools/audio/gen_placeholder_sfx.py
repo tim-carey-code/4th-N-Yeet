@@ -253,6 +253,52 @@ def fence_bounce():
     return norm(fade_out(rattle * tremolo * 0.5 + thud, 0.06), 0.2)
 
 
+# --- Tackle tiers, stumble and whiff (issue #471). Appended after the older
+# cues so the shared noise generator keeps every earlier file byte-identical.
+
+def tackle_light():
+    """A tap wrap: shorter and higher than `tackle`, mostly a soft pad slap."""
+    n = t(0.25)
+    thud = np.sin(2 * np.pi * 120 * n * (1 - 0.25 * n)) * env(0.25, 0.004, 0.05)
+    slap = bandpass(noise(0.25), 300, 2200) * env(0.25, 0.004, 0.04)
+    return norm(fade_out(thud + 0.6 * slap, 0.04), 0.3)
+
+
+def big_hit_monster():
+    """The biggest hit: `big_hit` with a deeper boom, a sharper crack and a
+    longer rumble tail (about 15 percent lower in pitch)."""
+    n = t(0.95)
+    boom = np.sin(2 * np.pi * 46 * n * (1 - 0.2 * n)) * env(0.95, 0.004, 0.3)
+    crack = bandpass(noise(0.95), 500, 3000) * env(0.95, 0.002, 0.05)
+    grit = bandpass(noise(0.95), 80, 1000) * env(0.95, 0.005, 0.22)
+    return norm(fade_out(boom + 0.6 * crack + 0.5 * grit, 0.08), 0.45)
+
+
+def hit_thud():
+    """Low thud layered under a monster hit: sub-bass only, nothing above 200 Hz."""
+    n = t(0.5)
+    sub = np.sin(2 * np.pi * 38 * n * (1 - 0.3 * n)) * env(0.5, 0.006, 0.14)
+    body = bandpass(noise(0.5), 40, 180) * env(0.5, 0.006, 0.1)
+    return norm(fade_out(sub + 0.4 * body, 0.06), 0.4)
+
+
+def stumble():
+    """A scuff: cleats skidding on turf, a short band-limited noise swish."""
+    d = 0.28
+    n = t(d)
+    scuff = bandpass(noise(d), 700, 3200) * np.sin(np.pi * n / d) ** 1.5
+    knock = np.sin(2 * np.pi * 150 * n) * env(d, 0.004, 0.04)
+    return norm(fade_out(scuff * 0.8 + 0.3 * knock, 0.05), 0.22)
+
+
+def tackle_whiff():
+    """A defender grabs air: a fast low swish with no impact."""
+    d = 0.3
+    n = t(d)
+    sw = bandpass(noise(d), 400, 2200) * np.sin(np.pi * (n / d) ** 0.7) ** 2
+    return norm(fade_out(sw, 0.05), 0.2)
+
+
 CUES = {
     "whistle": whistle, "snap": snap, "throw": throw, "catch": catch,
     "tackle": tackle, "big_hit": big_hit, "wall_hit": wall_hit,
@@ -260,6 +306,8 @@ CUES = {
     "fumble": fumble, "incomplete": incomplete, "lateral": lateral,
     "block_hit": block_hit, "move_beat": move_beat, "juke": juke, "spin": spin,
     "dive": dive, "hurdle": hurdle, "wall_jump": wall_jump, "fence_bounce": fence_bounce,
+    "tackle_light": tackle_light, "big_hit_monster": big_hit_monster, "hit_thud": hit_thud,
+    "stumble": stumble, "tackle_whiff": tackle_whiff,
 }
 
 

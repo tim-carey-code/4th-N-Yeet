@@ -11,6 +11,7 @@ values = Dictionary[StringName, Dictionary]({
 &"difficulty": &"pro",
 &"first_to_points": 21,
 &"game_length": &"timed",
+&"hit_cam": true,
 &"mercy_rule": false,
 &"quarter_minutes": 3,
 &"screen_shake": true
@@ -22,6 +23,11 @@ values = Dictionary[StringName, Dictionary]({
 &"camera": {
 &"distance": &"standard",
 &"follow_mode": &"field"
+},
+&"video": {
+&"resolution": &"1280x800",
+&"vsync": true,
+&"window_mode": &"windowed"
 },
 &"audio": {
 &"announcer_volume": 1.0,
@@ -62,6 +68,14 @@ limits = Dictionary[StringName, Dictionary]({
 },
 &"follow_mode": {
 "options": [&"field", &"wide_action", &"ball_lock"]
+}
+},
+&"video": {
+&"resolution": {
+"options": [&"1280x720", &"1280x800", &"1366x768", &"1600x900", &"1920x1080", &"2560x1440", &"3840x2160"]
+},
+&"window_mode": {
+"options": [&"windowed", &"borderless", &"fullscreen"]
 }
 },
 &"audio": {

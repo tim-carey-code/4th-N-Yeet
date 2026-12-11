@@ -157,9 +157,13 @@ var photo_mode: PhotoMode
 var replay_recorder: ReplayRecorder
 ## Instant Replay, opened from the pause menu (#261).
 var instant_replay: InstantReplay
-## The debug overlay (#197): F3 draws capsule hitboxes and the catch / strip /
+## The debug overlay (#197): F4 draws capsule hitboxes and the catch / strip /
 ## wall-move radii. Off until pressed; while off it draws nothing.
 var debug_visualizer: DebugVisualizer
+## The debug telemetry panel (#493): F3 shows the human body's live speed,
+## state windows and style feed. Off until pressed; while off it builds
+## nothing.
+var debug_telemetry: DebugTelemetryOverlay
 var human_control: HumanControl
 var human_tackle := HumanTackle.new()
 var offense_drivers: Array[AIOffenseDriver] = []
@@ -656,6 +660,7 @@ func _build() -> void:
 	tackle.rng.seed = seed_value * 31 + 7
 	tackle.fumble_rng.seed = seed_value * 17 + 3
 	tackle.fumble_scale = weather.preset.fumble_scale
+	tackle.arena = setup.arena
 	# A tackle or a strip that knocks the ball loose (issue #120).
 	tackle.forced_fumble.connect(func(_carrier: Node3D, _tackler: Node3D, velocity: Vector3) -> void:
 		ball.fumble(velocity))
@@ -791,11 +796,20 @@ func _build() -> void:
 	stats_feed.bind(ball, tackle, rosters, setup.arena, sack_detector)
 
 	# The debug overlay (#197) reads these refs only and draws nothing until
-	# F3, so matches without a playtester pressing it run as before.
+	# F4, so matches without a playtester pressing it run as before.
 	debug_visualizer = DebugVisualizer.new()
 	debug_visualizer.name = "DebugVisualizer"
 	debug_visualizer.bind(ball, tackle, rosters)
 	add_child(debug_visualizer)
+
+	# The telemetry panel (#493) is the same deal: it builds nothing until F3,
+	# so matches without a playtester pressing it run as before. The body
+	# comes through a callable because HumanControl may not exist yet at this
+	# point in setup, and the body it plays changes on a turnover.
+	debug_telemetry = DebugTelemetryOverlay.new()
+	debug_telemetry.name = "DebugTelemetry"
+	debug_telemetry.bind(_debug_telemetry_body, ball, tackle, yeet_meter.meter)
+	add_child(debug_telemetry)
 
 	_los_marker = Marker3D.new()
 	_los_marker.name = "LineOfScrimmage"
@@ -862,6 +876,7 @@ func _build() -> void:
 			add_child(layer)
 			picker = PICKER_SCENE.instantiate() as PlayPicker
 			picker.events = events
+			picker.rng.seed = seed_value * 31 + 7
 			layer.add_child(picker)
 			picker.play_selected.connect(_on_play_selected)
 			picker.play_focused.connect(_on_play_focused)
@@ -927,6 +942,12 @@ func _build() -> void:
 	ball.wall_caught.connect(func(_c: BallCatcher) -> void: _mark_drive_play(DriveLog.FLAG_WALL_CATCH))
 	sack_detector.sacked.connect(func(_a: Node3D, _b: Node3D, _loss: float) -> void: _mark_drive_play(DriveLog.FLAG_SACK))
 	ball.incomplete.connect(func() -> void: _incomplete = true)
+
+
+## The body the telemetry panel samples: the one body HumanControl is playing
+## right now (it changes on a turnover), or none in a CPU-vs-CPU match.
+func _debug_telemetry_body() -> PlayerController:
+	return human_control.current if human_control != null else null
 
 
 ## Dresses the character model in the team's uniform (issues #124, #196): the
@@ -1501,9 +1522,13 @@ func _human_tackles(chosen: PlayerController) -> void:
 	var carrier := ball.holder as PlayerController
 	if carrier == null:
 		carrier = ball.holder.get_parent() as PlayerController
+	var nearby := 0
+	if action != &"strip" and tackle != null and tackle.tuning != null and human_team >= 0 and human_team < rosters.size():
+		nearby = Tackle.count_nearby_defenders(carrier, chosen, rosters[human_team],
+				tackle.tuning.gang_tackle_radius_m)
 	var outcome := human_tackle.strip(chosen, carrier, tackle, setup.defense_ai) if action == &"strip" \
 			else human_tackle.attempt(chosen, carrier, tackle, setup.defense_ai,
-					action == &"dive_tackle", _gameplay_input.turbo)
+					action == &"dive_tackle", _gameplay_input.turbo, nearby)
 	if outcome != Tackle.Outcome.NONE:
 		_gameplay_input.clear()
 
@@ -1563,6 +1588,7 @@ func _situation(team_with_ball: int, los_team_yd: float, for_defense := false) -
 	sit.time_remaining_s = clock.get_game_clock_sec()
 	sit.quarter = clock.get_quarter()
 	sit.is_try = _is_try
+	sit.yeet_mode_active = yeet_meter != null and yeet_meter.meter != null and yeet_meter.meter.is_active(us)
 	return sit
 
 
