@@ -27,7 +27,7 @@ Every agent works under the same GitHub account, so an issue's assignee does not
 5. If you stop without finishing, remove the label and say so in a comment, so the issue is free again.
 
 ## Cross-review (bot to bot)
-Tim's bot (PRs authored as `tim-carey-code`) and Nick's bot (`nnoWaK1103`) review each other's PRs. GitHub does not let an account approve its own PR, so the other side's bot does it. This is a **proposal** until both CEOs approve this PR.
+Tim's bot (PRs authored as `tim-carey-code`) and Nick's bot (`NNoWaK1103`) review each other's PRs. GitHub does not let an account approve its own PR, so the other side's bot does it. This is a **proposal** until both CEOs approve this PR.
 1. **Trigger.** The author bot runs `gh pr ready` only after local tests pass and CI is green on the final head (Claiming work, step 4). Ready for review is the signal.
 2. **Find PRs.** The reviewer bot polls `gh pr list --search "-author:@me -draft:true"`. It skips a PR it already reviewed on the current head SHA. No label is needed: every ready PR from the other account is reviewed, human-written or bot-written.
 3. **Review.** It reads the diff and the code around it and applies `studio/cross-review-checklist.md`. The review starts with the heading `Cross-Model Review (bot)` and names the head SHA it covered.
