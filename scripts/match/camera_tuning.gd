@@ -65,6 +65,21 @@ extends Resource
 ## Seconds to swing back out after the wall play ends.
 @export var wall_swing_out_s: float = 0.0
 
+@export_group("Touchdown celebration (#539)")
+## How far the shot swings to the low celebration close-up after a touchdown, 0 to 1.
+## 0 turns it off (every other value here is then ignored).
+@export_range(0.0, 1.0) var celebration_strength: float = 0.0
+## Distance in front of the scorer, along the attack direction, in meters.
+@export var celebration_front_m: float = 0.0
+## Distance to the side of the scorer, toward the middle of the field, in meters.
+@export var celebration_side_m: float = 0.0
+## Elevation above the turf, in meters.
+@export var celebration_height_m: float = 0.0
+## Height of the point the camera looks at on the scorer, in meters.
+@export var celebration_look_height_m: float = 0.0
+## Seconds to ease in once the touchdown is scored.
+@export var celebration_in_s: float = 0.0
+
 @export_group("Smoothing and bounds")
 ## Exponential position damping rate (Hz). Higher = snappier follow.
 @export var position_smooth_hz: float = 0.0
@@ -117,4 +132,14 @@ func validate() -> PackedStringArray:
 	if wall_swing_strength > 0.0 and (wall_swing_side_m <= 0.0 or wall_swing_height_m <= 0.0
 			or wall_swing_in_s <= 0.0 or wall_swing_out_s <= 0.0):
 		errors.append("a wall swing needs positive side, height, in and out values")
+	for key: String in ["celebration_front_m", "celebration_side_m", "celebration_height_m",
+			"celebration_look_height_m", "celebration_in_s"]:
+		var v := float(get(key))
+		if not is_finite(v) or v < 0.0:
+			errors.append("%s must be finite and not negative" % key)
+	if celebration_strength < 0.0 or celebration_strength > 1.0:
+		errors.append("celebration_strength must be between 0 and 1")
+	if celebration_strength > 0.0 and (celebration_front_m <= 0.0 or celebration_height_m <= 0.0
+			or celebration_in_s <= 0.0):
+		errors.append("a celebration shot needs positive front, height and in values")
 	return errors

@@ -394,3 +394,130 @@ func test_a_wall_running_carrier_swings_the_camera_and_landing_swings_it_back() 
 	for i in 90:
 		cam.step_camera(DT)
 	assert_float(cam.wall_swing_amount()).is_equal(0.0)
+
+
+# --- Touchdown celebration close-up (#539) ---
+
+func _celebration_camera(strength := 1.0, attack := 1, arena_path := ARENA_7V7) -> MatchCamera:
+	var cam := _make_camera(arena_path)
+	cam.tuning = (load(TUNING_PATH) as CameraTuning).duplicate() as CameraTuning
+	cam.tuning.celebration_strength = strength
+	var focus := _add(Node3D.new()) as Node3D
+	cam.setup(null, cam.arena, attack, focus)
+	return cam
+
+
+func _scorer_at(pos: Vector3) -> Node3D:
+	var scorer := _add(Node3D.new()) as Node3D
+	scorer.global_position = pos
+	return scorer
+
+
+func _run_celebration(cam: MatchCamera, seconds: float) -> void:
+	for i in roundi(seconds / DT):
+		cam.step_camera(DT)
+
+
+func test_celebration_tuning_validates_and_rejects_bad_values() -> void:
+	var t := (load(TUNING_PATH) as CameraTuning).duplicate() as CameraTuning
+	assert_array(Array(t.validate())).is_empty()
+	assert_float(t.celebration_strength).is_greater(0.0)
+	t.celebration_strength = 1.5
+	assert_int(t.validate().size()).is_equal(1)
+	t.celebration_strength = 1.0
+	t.celebration_in_s = 0.0
+	assert_int(t.validate().size()).is_equal(1)
+	t.celebration_in_s = 0.6
+	t.celebration_side_m = -1.0
+	assert_int(t.validate().size()).is_equal(1)
+	t.celebration_strength = 0.0
+	t.celebration_in_s = 0.0
+	t.celebration_side_m = 0.0
+	t.celebration_front_m = 0.0
+	t.celebration_height_m = 0.0
+	assert_array(Array(t.validate())).is_empty()
+
+
+func test_the_celebration_eases_in_over_its_time() -> void:
+	var cam := _celebration_camera()
+	cam.set_celebration_shot(_scorer_at(Vector3(2.0, 0.0, 20.0)))
+	assert_float(cam.celebration_amount()).is_equal(0.0)
+	_run_celebration(cam, cam.tuning.celebration_in_s * 0.5)
+	assert_float(cam.celebration_amount()).is_equal_approx(0.5, 0.06)
+	_run_celebration(cam, cam.tuning.celebration_in_s)
+	assert_float(cam.celebration_amount()).is_equal(1.0)
+
+
+func test_the_close_up_is_low_and_in_front_of_the_scorer() -> void:
+	var cam := _celebration_camera()
+	var scorer := _scorer_at(Vector3(2.0, 0.0, 20.0))
+	cam.set_celebration_shot(scorer)
+	_run_celebration(cam, cam.tuning.celebration_in_s + 0.1)
+	var pos := cam.desired_position()
+	assert_float(pos.z).is_greater(scorer.global_position.z)
+	assert_float(pos.y).is_less(cam.tuning.follow_height_m)
+	assert_float(pos.y).is_equal_approx(maxf(cam.tuning.celebration_height_m, cam.tuning.min_height_m), 0.01)
+	# Toward the middle of the field from a scorer on the +X side.
+	assert_float(pos.x).is_less(scorer.global_position.x)
+	var look := cam.desired_look_target()
+	assert_float(look.y).is_equal_approx(cam.tuning.celebration_look_height_m, 0.01)
+	assert_float(look.x).is_equal_approx(scorer.global_position.x, 0.01)
+	assert_float(look.z).is_equal_approx(scorer.global_position.z, 0.01)
+
+
+func test_the_close_up_mirrors_for_the_other_attack_direction_and_side() -> void:
+	var cam := _celebration_camera(1.0, -1)
+	var scorer := _scorer_at(Vector3(-2.0, 0.0, -20.0))
+	cam.set_celebration_shot(scorer)
+	_run_celebration(cam, cam.tuning.celebration_in_s + 0.1)
+	var pos := cam.desired_position()
+	assert_float(pos.z).is_less(scorer.global_position.z)
+	assert_float(pos.x).is_greater(scorer.global_position.x)
+
+
+func test_strength_zero_leaves_the_normal_shot() -> void:
+	var cam := _celebration_camera(0.0)
+	var before := cam.desired_position()
+	cam.set_celebration_shot(_scorer_at(Vector3(2.0, 0.0, 20.0)))
+	_run_celebration(cam, 1.0)
+	assert_float(cam.celebration_amount()).is_equal(0.0)
+	assert_vector(cam.desired_position()).is_equal_approx(before, Vector3(0.01, 0.01, 0.01))
+
+
+func test_the_close_up_stays_inside_both_arenas() -> void:
+	for path: String in [ARENA_7V7, ARENA_11V11]:
+		var cam := _celebration_camera(1.0, 1, path)
+		# A scorer deep in the end zone, near the wall: the shot in front would leave the arena.
+		var z := cam.arena.total_length_m() / 2.0 - 1.0
+		cam.set_celebration_shot(_scorer_at(Vector3(cam.arena.total_width_m() / 2.0 - 1.0, 0.0, z)))
+		_run_celebration(cam, cam.tuning.celebration_in_s + 1.0)
+		var pos := cam.global_position
+		assert_float(absf(pos.x)).is_less_equal(cam.arena.total_width_m() / 2.0)
+		assert_float(absf(pos.z)).is_less_equal(cam.arena.total_length_m() / 2.0)
+		assert_float(pos.y).is_greater_equal(cam.tuning.min_height_m - 0.001)
+
+
+func test_ending_the_shot_and_the_play_call_cut_clear_it() -> void:
+	var cam := _celebration_camera()
+	cam.set_celebration_shot(_scorer_at(Vector3(2.0, 0.0, 20.0)))
+	_run_celebration(cam, 1.0)
+	assert_float(cam.celebration_amount()).is_equal(1.0)
+	cam.set_celebration_shot(null)
+	assert_float(cam.celebration_amount()).is_equal(0.0)
+	cam.set_celebration_shot(_scorer_at(Vector3(2.0, 0.0, 20.0)))
+	_run_celebration(cam, 1.0)
+	cam.set_play_call_shot(true)
+	assert_float(cam.celebration_amount()).is_equal(0.0)
+
+
+func test_a_freed_scorer_ends_the_close_up_without_errors() -> void:
+	var cam := _celebration_camera()
+	var scorer := Node3D.new()
+	add_child(scorer)
+	scorer.global_position = Vector3(2.0, 0.0, 20.0)
+	cam.set_celebration_shot(scorer)
+	_run_celebration(cam, 1.0)
+	remove_child(scorer)
+	scorer.free()
+	_run_celebration(cam, 0.2)
+	assert_float(cam.celebration_amount()).is_equal(0.0)

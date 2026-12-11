@@ -1824,6 +1824,7 @@ func _start_celebration(team: int) -> void:
 	_tackle_hold_left_s = 0.0
 	_celebration_left_s = setup.touchdown_celebration_s
 	scorer.celebrate()
+	camera.set_celebration_shot(scorer)
 	for body: PlayerController in rosters[team]:
 		if body != scorer and body.global_position.distance_to(scorer.global_position) <= TD_CHEER_RADIUS_M:
 			body.celebrate()
