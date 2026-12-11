@@ -25,6 +25,12 @@ enum ComebackAssist { STRONG, LIGHT, OFF }
 @export_range(0.0, 1.0) var pursuit_angle_quality: float = 0.0
 ## Chance the QB reads a window right (OffenseAITuning).
 @export_range(0.0, 1.0) var qb_read_accuracy: float = 0.0
+## How much the QB moves in the pocket while he reads: 0 stands still, 1 full speed
+## (OffenseAITuning.qb_pocket_move_share, issue #432).
+@export_range(0.0, 1.0) var qb_pocket_move_share: float = 0.0
+## Chance a pressured QB rolls out and keeps reading and throwing on the run
+## (OffenseAITuning.qb_rollout_chance, issue #432).
+@export_range(0.0, 1.0) var qb_rollout_chance: float = 0.0
 ## Opponent calls the coach remembers; 0 turns tracking off (CoachAITuning).
 @export var tendency_window: int = 0
 ## The coach audibles against the defensive look (CoachAITuning).
@@ -49,7 +55,8 @@ func validate() -> PackedStringArray:
 		errors.append("ramp_d must be between 0 and 1")
 	if reaction_delay_s < 0.0:
 		errors.append("reaction_delay_s must be 0 or more")
-	for key: String in ["pursuit_angle_quality", "qb_read_accuracy"]:
+	for key: String in ["pursuit_angle_quality", "qb_read_accuracy", "qb_pocket_move_share",
+			"qb_rollout_chance"]:
 		var v := float(get(key))
 		if v < 0.0 or v > 1.0:
 			errors.append("%s must be between 0 and 1" % key)

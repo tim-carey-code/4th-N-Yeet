@@ -34,6 +34,25 @@ extends Resource
 @export var qb_scramble_probe_factor: float = 0.0
 ## Chance (0 to 1) the QB correctly spots an open receiver on a read (GDD 07).
 @export var qb_read_accuracy: float = 0.0
+## Pocket presence (issue #432): while reading, the QB slides off a close rusher, steps up
+## into a clean pocket and drifts a little toward his read instead of standing still.
+## 0 = he stands still (the old behavior), 1 = full movement speed. A GUESS.
+@export var qb_pocket_move_share: float = 0.0
+## A rusher this close (yards) makes him slide away from it.
+@export var qb_pocket_slide_radius_yd: float = 0.0
+## How far (yards) he steps up when the pocket is clean, and the closest he gets to the line.
+@export var qb_pocket_step_up_yd: float = 0.0
+@export var qb_pocket_min_depth_yd: float = 0.0
+## Share (0 to 1) of his sideways move that drifts toward the current read's side.
+@export var qb_pocket_drift_share: float = 0.0
+## Rollout (issue #432): the chance, rolled once per play at the first pressure, that he
+## rolls out behind the line and keeps reading and throwing on the run instead of giving
+## the play up. Needs a clear lane of qb_rollout_lane_yd on the side away from the rusher;
+## it ends after qb_rollout_max_s or when he is within qb_rollout_min_depth_yd of the line.
+@export var qb_rollout_chance: float = 0.0
+@export var qb_rollout_lane_yd: float = 0.0
+@export var qb_rollout_max_s: float = 0.0
+@export var qb_rollout_min_depth_yd: float = 0.0
 ## Radius (yards) around a blocker to scan for threatening rushers.
 @export var blocker_zone_radius_yd: float = 0.0
 ## Distance (yards) at which a blocker engages a rusher.
@@ -140,6 +159,16 @@ func validate() -> PackedStringArray:
 			errors.append("%s must be between 0 and 100" % key)
 	if qb_read_accuracy < 0.0 or qb_read_accuracy > 1.0:
 		errors.append("QB read accuracy must be between 0 and 1")
+	for key: String in ["qb_pocket_move_share", "qb_pocket_drift_share", "qb_rollout_chance"]:
+		var share := float(get(key))
+		if share < 0.0 or share > 1.0:
+			errors.append("%s must be between 0 and 1" % key)
+	for key: String in ["qb_pocket_slide_radius_yd", "qb_pocket_step_up_yd", "qb_pocket_min_depth_yd",
+			"qb_rollout_lane_yd", "qb_rollout_max_s", "qb_rollout_min_depth_yd"]:
+		if float(get(key)) < 0.0:
+			errors.append("%s must be 0 or more" % key)
+	if qb_rollout_chance > 0.0 and (qb_rollout_lane_yd <= 0.0 or qb_rollout_max_s <= 0.0):
+		errors.append("a QB rollout needs a positive lane and maximum time")
 	if blocker_zone_radius_yd <= 0.0 or blocker_engage_distance_yd <= 0.0:
 		errors.append("blocker zone and engage distances must be positive")
 	if carrier_goal_pull <= 0.0 or carrier_defender_repulsion < 0.0 or carrier_defender_range_yd <= 0.0:

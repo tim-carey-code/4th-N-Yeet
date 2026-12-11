@@ -74,6 +74,8 @@ static func blend(levels: DifficultyLevels, d: float) -> Tunings:
 	out.defense.reaction_delay_s = lerpf(lo.reaction_delay_s, hi.reaction_delay_s, t)
 	out.defense.pursuit_angle_quality = lerpf(lo.pursuit_angle_quality, hi.pursuit_angle_quality, t)
 	out.offense.qb_read_accuracy = lerpf(lo.qb_read_accuracy, hi.qb_read_accuracy, t)
+	out.offense.qb_pocket_move_share = lerpf(lo.qb_pocket_move_share, hi.qb_pocket_move_share, t)
+	out.offense.qb_rollout_chance = lerpf(lo.qb_rollout_chance, hi.qb_rollout_chance, t)
 	out.coach.tendency_window = roundi(lerpf(float(lo.tendency_window), float(hi.tendency_window), t))
 	out.coach.audible_enabled = near.audible_enabled
 	out.opponent_rating_bonus = roundi(lerpf(float(lo.opponent_rating_bonus), float(hi.opponent_rating_bonus), t))
