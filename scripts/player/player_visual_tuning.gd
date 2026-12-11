@@ -136,6 +136,18 @@ extends Resource
 @export var spring_kick_deg: float = 0.0
 @export var spring_kick_m: float = 0.0
 
+@export_group("Yeet mode trail (issue #450)")
+## Seconds between spawning afterimage ghosts while running in Yeet Mode.
+@export var yeet_trail_interval_s: float = 0.0
+## Seconds each afterimage ghost takes to fade out and free itself.
+@export var yeet_trail_lifetime_s: float = 0.0
+## Minimum ground speed (m/s) before afterimage ghosts spawn.
+@export var yeet_trail_min_speed_mps: float = 0.0
+## Maximum simultaneous afterimage ghosts per player.
+@export var yeet_trail_max_ghosts: int = 0
+## Starting opacity (0..1) of each afterimage ghost.
+@export var yeet_trail_alpha: float = 0.0
+
 
 func validate() -> PackedStringArray:
 	var errors := PackedStringArray()
@@ -203,4 +215,14 @@ func validate() -> PackedStringArray:
 			power_lunge_m, knockdown_drop_m, knockdown_back_m]:
 		if dist < 0.0:
 			errors.append("line play distances cannot be negative")
+	if yeet_trail_interval_s <= 0.0:
+		errors.append("yeet_trail_interval_s must be above 0")
+	if yeet_trail_lifetime_s <= 0.0:
+		errors.append("yeet_trail_lifetime_s must be above 0")
+	if yeet_trail_min_speed_mps < 0.0:
+		errors.append("yeet_trail_min_speed_mps cannot be negative")
+	if yeet_trail_max_ghosts <= 0:
+		errors.append("yeet_trail_max_ghosts must be above 0")
+	if yeet_trail_alpha <= 0.0 or yeet_trail_alpha > 1.0:
+		errors.append("yeet_trail_alpha must be above 0 and at most 1")
 	return errors

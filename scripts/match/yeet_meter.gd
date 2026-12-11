@@ -181,6 +181,12 @@ func rating_scale(team: int) -> float:
 	return 1.0 + tuning.rating_bonus if is_active(team) else 1.0
 
 
+## 1.0 plus human_speed_bonus while the team's cash-in is on, else 1.0. Applied
+## to user-controlled players so Yeet Mode feels tangibly faster (#450).
+func human_speed_scale(team: int) -> float:
+	return 1.0 + tuning.human_speed_bonus if is_active(team) else 1.0
+
+
 ## The active team's carrier shrugs off the next tackle: true once per cash-in.
 func consume_unstoppable(team: int) -> bool:
 	if not is_active(team) or not _unstoppable_left[team]:

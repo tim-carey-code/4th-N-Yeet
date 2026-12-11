@@ -399,3 +399,169 @@ func test_fumble_scale_scales_the_fumble_chance() -> void:
 	_tackle.fumble_scale = 2.0
 	assert_int(_tackle.attempt_tackle(_carrier, _even_carrier(), _defender, _even_tackler())) \
 			.is_equal(Tackle.Outcome.FUMBLE)
+
+
+# --- Yeet Mode first-tackle armor & gang tackles (issue #459) ---
+
+class FakePlayerBody extends Node3D:
+	var human_controlled := false
+	var team := 0
+	var knocked_back := Vector3.ZERO
+	var knockback_count := 0
+
+	func apply_knockback(v: Vector3) -> void:
+		knocked_back = v
+		knockback_count += 1
+
+
+func _setup_yeet_for_team(team: int) -> YeetMeter:
+	var meter := YeetMeter.new()
+	meter.tuning = YeetMeterTuning.new()
+	meter.tuning.max_value = 100.0
+	meter.tuning.max_active_plays = 3
+	meter.tuning.rating_bonus = 0.0
+	meter.add_points(team, 100.0)
+	meter.activate(team)
+	_tackle.yeet = meter
+	_tackle.team_of = func(n: Node3D) -> int:
+		return int(n.get(&"team")) if n != null and n.get(&"team") != null else -1
+	return meter
+
+
+func _fake_body(team: int, human: bool, pos: Vector3 = Vector3.ZERO) -> FakePlayerBody:
+	var b := FakePlayerBody.new()
+	b.team = team
+	b.human_controlled = human
+	b.position = pos
+	_node(b)
+	return b
+
+
+func test_yeet_armor_breaks_only_first_tackle_and_knocks_back_defender() -> void:
+	_setup_yeet_for_team(0)
+	_force_only(Tackle.Outcome.WRAP)
+	_tackle.tuning.wrap_fumble_chance = 0.0
+	var carrier := _fake_body(0, true, Vector3.ZERO)
+	var tackler := _fake_body(1, false, Vector3(1.0, 0.0, 0.0))
+	_start_live_play()
+	# 1st tackle auto-breaks and knocks the defender back.
+	var first := _tackle.attempt_tackle(carrier, _even_carrier(), tackler, _even_tackler())
+	assert_int(first).is_equal(Tackle.Outcome.BROKEN_TACKLE)
+	assert_int(tackler.knockback_count).is_equal(1)
+	assert_float(tackler.knocked_back.length()).is_equal_approx(_tackle.tuning.yeet_armor_knockback_mps, 0.001)
+	assert_float(tackler.knocked_back.x).is_greater(0.0)
+	assert_int(_whistles).is_equal(0)
+	# 2nd tackle on the same play is NOT auto-broken.
+	var second := _tackle.attempt_tackle(carrier, _even_carrier(), tackler, _even_tackler())
+	assert_int(second).is_equal(Tackle.Outcome.WRAP)
+	assert_int(_whistles).is_equal(1)
+
+
+func test_yeet_armor_resets_on_next_play_and_carrier_change() -> void:
+	_setup_yeet_for_team(0)
+	_force_only(Tackle.Outcome.WRAP)
+	_tackle.tuning.wrap_fumble_chance = 0.0
+	var carrier1 := _fake_body(0, true, Vector3.ZERO)
+	var carrier2 := _fake_body(0, true, Vector3(2.0, 0.0, 0.0))
+	var tackler := _fake_body(1, false, Vector3(1.0, 0.0, 0.0))
+	_start_live_play()
+	assert_int(_tackle.attempt_tackle(carrier1, _even_carrier(), tackler, _even_tackler())) \
+			.is_equal(Tackle.Outcome.BROKEN_TACKLE)
+	# Carrier change mid-play gives the new carrier a fresh armor charge.
+	assert_int(_tackle.attempt_tackle(carrier2, _even_carrier(), tackler, _even_tackler())) \
+			.is_equal(Tackle.Outcome.BROKEN_TACKLE)
+	assert_int(_tackle.attempt_tackle(carrier2, _even_carrier(), tackler, _even_tackler())) \
+			.is_equal(Tackle.Outcome.WRAP)
+	# Next play resets armor charge.
+	_start_live_play()
+	assert_int(_tackle.attempt_tackle(carrier1, _even_carrier(), tackler, _even_tackler())) \
+			.is_equal(Tackle.Outcome.BROKEN_TACKLE)
+
+
+func test_yeet_armor_requires_active_yeet_and_human_controlled_carrier() -> void:
+	_force_only(Tackle.Outcome.WRAP)
+	_tackle.tuning.wrap_fumble_chance = 0.0
+	var human_carrier := _fake_body(0, true, Vector3.ZERO)
+	var cpu_carrier := _fake_body(0, false, Vector3.ZERO)
+	var tackler := _fake_body(1, false, Vector3(1.0, 0.0, 0.0))
+	# Without Yeet Mode active, human carrier gets wrapped.
+	_start_live_play()
+	assert_int(_tackle.attempt_tackle(human_carrier, _even_carrier(), tackler, _even_tackler())) \
+			.is_equal(Tackle.Outcome.WRAP)
+	assert_int(tackler.knockback_count).is_equal(0)
+	# With Yeet Mode active on team 0, CPU carrier does NOT get Yeet armor knockback.
+	var meter := _setup_yeet_for_team(0)
+	meter.consume_unstoppable(0)
+	_start_live_play()
+	assert_int(_tackle.attempt_tackle(cpu_carrier, _even_carrier(), tackler, _even_tackler())) \
+			.is_equal(Tackle.Outcome.WRAP)
+	assert_int(tackler.knockback_count).is_equal(0)
+
+
+func test_gang_tackle_bonus_increases_wrap_probability_and_counts_nearby_defenders() -> void:
+	var t: TackleTuning = load(TUNING_PATH)
+	var c := _even_carrier()
+	var d := _even_tackler()
+	var p0 := Tackle.outcome_probabilities(c, d, t, Tackle.Attempt.WRAP, 0)
+	var p1 := Tackle.outcome_probabilities(c, d, t, Tackle.Attempt.WRAP, 1)
+	var p2 := Tackle.outcome_probabilities(c, d, t, Tackle.Attempt.WRAP, 2)
+	assert_float(p1[Tackle.Outcome.WRAP]).is_greater(p0[Tackle.Outcome.WRAP])
+	assert_float(p2[Tackle.Outcome.WRAP]).is_greater(p1[Tackle.Outcome.WRAP])
+	assert_float(p1[Tackle.Outcome.BROKEN_TACKLE]).is_less(p0[Tackle.Outcome.BROKEN_TACKLE])
+
+	var carrier := _fake_body(0, true, Vector3.ZERO)
+	var tackler := _fake_body(1, false, Vector3(0.5, 0.0, 0.0))
+	var near_helper := _fake_body(1, false, Vector3(0.0, 0.0, 1.5))
+	var far_helper := _fake_body(1, false, Vector3(0.0, 0.0, 3.0))
+	var count := Tackle.count_nearby_defenders(carrier, tackler,
+			[carrier, tackler, near_helper, far_helper], t.gang_tackle_radius_m)
+	assert_int(count).is_equal(1)
+
+
+func test_gang_tackle_overwhelms_yeet_first_tackle_armor() -> void:
+	_setup_yeet_for_team(0)
+	_force_only(Tackle.Outcome.WRAP)
+	_tackle.tuning.wrap_fumble_chance = 0.0
+	var carrier := _fake_body(0, true, Vector3.ZERO)
+	var tackler := _fake_body(1, false, Vector3(1.0, 0.0, 0.0))
+	_start_live_play()
+	# With 1 nearby teammate (2+ defenders), Yeet Mode first-tackle armor is bypassed.
+	var outcome := _tackle.attempt_tackle(carrier, _even_carrier(), tackler, _even_tackler(),
+			Tackle.Attempt.WRAP, 1)
+	assert_int(outcome).is_equal(Tackle.Outcome.WRAP)
+	assert_int(tackler.knockback_count).is_equal(0)
+	assert_int(_whistles).is_equal(1)
+
+
+func test_yeet_armor_not_spent_when_tackle_would_miss() -> void:
+	_setup_yeet_for_team(0)
+	_tackle.tuning.wrap_fumble_chance = 0.0
+	var carrier := _fake_body(0, true, Vector3.ZERO)
+	var tackler := _fake_body(1, false, Vector3(1.0, 0.0, 0.0))
+	_start_live_play()
+	# 1st tackle would miss anyway (STUMBLE): armor charge is NOT spent and no knockback.
+	_force_only(Tackle.Outcome.STUMBLE)
+	assert_int(_tackle.attempt_tackle(carrier, _even_carrier(), tackler, _even_tackler())) \
+			.is_equal(Tackle.Outcome.STUMBLE)
+	assert_int(tackler.knockback_count).is_equal(0)
+	# Next tackle would bring carrier down (WRAP): armor charge IS spent now.
+	_force_only(Tackle.Outcome.WRAP)
+	assert_int(_tackle.attempt_tackle(carrier, _even_carrier(), tackler, _even_tackler())) \
+			.is_equal(Tackle.Outcome.BROKEN_TACKLE)
+	assert_int(tackler.knockback_count).is_equal(1)
+	# Subsequent down tackle on same play brings carrier down.
+	assert_int(_tackle.attempt_tackle(carrier, _even_carrier(), tackler, _even_tackler())) \
+			.is_equal(Tackle.Outcome.WRAP)
+
+
+func test_gang_tackle_does_not_disable_cpu_unstoppable() -> void:
+	_setup_yeet_for_team(0)
+	_force_only(Tackle.Outcome.WRAP)
+	_tackle.tuning.wrap_fumble_chance = 0.0
+	var cpu_carrier := _fake_body(0, false, Vector3.ZERO)
+	var tackler := _fake_body(1, false, Vector3(1.0, 0.0, 0.0))
+	_start_live_play()
+	# Even with nearby_defenders = 1, CPU unstoppable is NOT disabled by gang_tackle_bypass_armor.
+	assert_int(_tackle.attempt_tackle(cpu_carrier, _even_carrier(), tackler, _even_tackler(),
+			Tackle.Attempt.WRAP, 1)).is_equal(Tackle.Outcome.BROKEN_TACKLE)
+	assert_int(tackler.knockback_count).is_equal(0)
