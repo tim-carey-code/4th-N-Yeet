@@ -48,7 +48,7 @@ func step_defender(delta: float, ctx: DefenseContext, tuning: DefenseAITuning) -
 		return
 	if ctx.ball_in_flight and _goes_for_ball(ctx, tuning):
 		state = State.REACT_TO_BALL
-		_move_to(ctx.ball_landing_yd, delta, ctx)
+		_move_to(_ball_aim_target(ctx, tuning), delta, ctx)
 		return
 	state = State.ASSIGNMENT
 	_assignment(delta, ctx, tuning)
@@ -71,6 +71,20 @@ func lead_target(target_role: StringName, ctx: DefenseContext, tuning: DefenseAI
 	var now_yd := ctx.clamp_to_field(seen[0] + seen_vel * tuning.reaction_delay_s)
 	return ctx.clamp_to_field(Pursuit.intercept_point(position_yd, speed_yd_s, now_yd, seen_vel,
 		tuning.pursuit_angle_quality, tuning.pursuit_lookahead_max_s))
+
+
+## Aims at the landing spot, or slightly toward the thrower's side to undercut
+## the pass lane when breaking on a ball within attack range (#417).
+func _ball_aim_target(ctx: DefenseContext, tuning: DefenseAITuning) -> Vector2:
+	if tuning.pass_undercut_yd <= 0.0 or not _near_landing(ctx, tuning.ball_attack_radius_yd):
+		return ctx.ball_landing_yd
+	if ctx.qb_role == &"" or not ctx.offense_positions.has(ctx.qb_role):
+		return ctx.ball_landing_yd
+	var to_qb: Vector2 = ctx.offense_positions[ctx.qb_role] - ctx.ball_landing_yd
+	var dist := to_qb.length()
+	if dist <= 0.001:
+		return ctx.ball_landing_yd
+	return ctx.ball_landing_yd + (to_qb / dist) * minf(tuning.pass_undercut_yd, dist * 0.5)
 
 
 func _goes_for_ball(ctx: DefenseContext, tuning: DefenseAITuning) -> bool:

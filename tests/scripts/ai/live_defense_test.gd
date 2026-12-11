@@ -292,9 +292,9 @@ func test_human_defender_in_direct_body_overlap_triggers_point_blank_wrap() -> v
 	_ball.team = OFFENSE
 	_ball.give_to(rb)
 	_snap()
-	# Carrier runs chest-to-chest (<= 0.70 m) into a human-controlled defender:
-	# triggers an automatic point-blank wrap without steering the defender.
-	rb.global_position = target.global_position + Vector3(0.5, 0, 0)
+	# Carrier reaches realistic capsule contact (0.75 m ~= 0.82 yd <= human_overlap_yd 0.85 yd)
+	# with a human-controlled defender: triggers an automatic point-blank wrap.
+	rb.global_position = target.global_position + Vector3(0.75, 0, 0)
 	_run(5)
 	assert_bool(_all_still(_defense)).is_true()
 	assert_array(_resolved).is_not_empty()
@@ -312,11 +312,35 @@ func test_human_defender_airborne_in_overlap_does_not_auto_tackle() -> void:
 	_ball.team = OFFENSE
 	_ball.give_to(rb)
 	_snap()
-	rb.global_position = target.global_position + Vector3(0.5, 0, 0)
+	rb.global_position = target.global_position + Vector3(0.75, 0, 0)
 	_run(5)
 	assert_bool(_all_still(_defense)).is_true()
 	assert_array(_resolved).is_empty()
 	assert_int(_msm.get_phase()).is_equal(MatchStateMachine.Phase.LIVE)
+
+
+func test_ai_defender_in_recover_triggers_point_blank_wrap_with_real_bodies() -> void:
+	_line_up(INSIDE_ZONE, COVER_3, true)
+	var rb: PlayerController = _offense[&"HB"]
+	var target_role := _defense.keys()[0] as StringName
+	var target := _defense[target_role] as PlayerController
+	await _put_on_floor(target)
+	assert_bool(target.is_on_floor()).is_true()
+	_ball.team = OFFENSE
+	_ball.give_to(rb)
+	_snap()
+	for b in _defense_driver.coordinator.brains:
+		if b.role == target_role:
+			b.recover_s = 0.4
+		else:
+			_defense[b.role].global_position = Vector3(-50, 0, 50)
+	# Realistic capsule contact (0.75 m ~= 0.82 yd <= contact_overlap_yd 0.85 yd)
+	# must still trigger a point-blank WRAP even while the AI defender is in recover_s.
+	rb.global_position = target.global_position + Vector3(0.75, 0, 0)
+	_run(5)
+	assert_array(_resolved).is_not_empty()
+	assert_object(_resolved[0][1]).is_same(target)
+	assert_int(_defense_driver.coordinator.tackle_log[0][1]).is_equal(Tackle.Attempt.WRAP)
 
 
 # --- What the defense sees ---
@@ -586,3 +610,35 @@ func test_the_old_offense_tackles_the_returner_when_close() -> void:
 	_step_drivers()
 	assert_int(_downs.size()).is_equal(1)
 	assert_object(_downs[0][0]).is_same(picker)
+
+
+func test_ai_defender_triggers_swat_in_final_flight_window() -> void:
+	_line_up(SLANT_FLAT, COVER_1, true)
+	var qb: PlayerController = _offense[&"QB"]
+	var wr: PlayerController = _offense[&"WR1"]
+	qb.global_position = LiveBallPort.yd_to_world(Vector2(0, LOS - 3.0), _arena)
+	wr.global_position = LiveBallPort.yd_to_world(Vector2(0, LOS + 18.0), _arena)
+	_ball.team = OFFENSE
+	_ball.attack_dir = 1
+	_ball.line_of_scrimmage_z = LiveBallPort.yd_to_world(Vector2(0, LOS), _arena).z
+	_ball.receivers_by_slot = [wr.get_catcher()]
+	_ball.give_to(qb)
+	_snap()
+	_run(1)
+	assert_bool(_ball.throw_to_slot(0, true)).is_true()
+	assert_float(_ball.flight_time_left()).is_greater(_defense_driver.tuning.swat_lead_s)
+
+	var landing := _ball.position_in(_ball.flight_time_left())
+	var defender: PlayerController = _defense[&"CB1"]
+	defender.ball = _ball
+	defender.global_position = landing + Vector3(0.5, 0.0, 0.0)
+	_defense_driver.step(STEP)
+	assert_bool(defender.swat_command).is_false()
+
+	_ball.advance(maxf(_ball.flight_time_left() - 0.15, 0.01))
+	_defense_driver.step(STEP)
+	assert_bool(defender.swat_command).is_true()
+
+	defender.global_position = landing + Vector3(10.0, 0.0, 0.0)
+	_defense_driver.step(STEP)
+	assert_bool(defender.swat_command).is_false()

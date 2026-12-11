@@ -21,6 +21,12 @@ extends Resource
 ## Man and zone defenders break on a pass in the air landing this close (yards)
 ## to them, once they read it (#264). GUESS, GDD silent: for the game designer.
 @export var coverage_ball_break_radius_yd: float = 0.0
+## Distance (yards) toward the thrower a converging defender aims to undercut
+## the pass lane when inside ball_attack_radius_yd (#417).
+@export var pass_undercut_yd: float = 0.0
+## Seconds before pass arrival when an AI defender within swat range leaps to
+## swat or pick the ball (#417).
+@export var swat_lead_s: float = 0.0
 ## A zone defender looks for receivers this close (yards) to his landmark.
 @export var zone_radius_yd: float = 0.0
 ## He hands a receiver off once the receiver is this far (yards) from the landmark.
@@ -47,12 +53,12 @@ extends Resource
 @export var missed_tackle_recover_s: float = 0.0
 ## Point-blank capsule overlap (yards): bypasses an earlier whiff cooldown for
 ## a wrap contest so a carrier cannot ghost straight through a defender.
-@export var contact_overlap_yd: float = 0.65
+@export var contact_overlap_yd: float = 0.0
 ## Per-contact throttle (seconds) after a broken point-blank tackle.
-@export var contact_grace_s: float = 0.25
+@export var contact_grace_s: float = 0.0
 ## Direct body overlap (yards) where a human-controlled defender triggers an
 ## automatic point-blank wrap so the carrier cannot ghost straight through.
-@export var human_overlap_yd: float = 0.77
+@export var human_overlap_yd: float = 0.0
 
 @export_group("Pump fake (#113)")
 ## Chance each defender near the faked receiver bites (0 to 1). GUESS, GDD silent.
@@ -83,7 +89,7 @@ func validate() -> PackedStringArray:
 		if float(get(key)) <= 0.0:
 			errors.append("%s must be positive" % key)
 	for key: String in ["reaction_delay_s", "man_trail_yd", "zone_depth_weight", "zone_closeness_weight",
-			"dive_closing_speed_max_yd_s", "missed_tackle_recover_s",
+			"dive_closing_speed_max_yd_s", "missed_tackle_recover_s", "pass_undercut_yd", "swat_lead_s",
 			"contact_overlap_yd", "contact_grace_s", "human_overlap_yd"]:
 		if float(get(key)) < 0.0:
 			errors.append("%s must be 0 or more" % key)

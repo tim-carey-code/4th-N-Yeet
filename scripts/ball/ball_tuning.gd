@@ -31,6 +31,15 @@ extends Resource
 ## how much closer, as a share of catch_radius_m. GUESS, GDD silent: for the
 ## game designer. Bigger than a typical Catching gap, so proximity mostly decides.
 @export var contested_proximity_weight: float = 0.0
+## Multi-coverage (#417): taken off the receiver's catch chance for each extra
+## eligible defender beyond the first inside catch_radius_m.
+@export var extra_defender_catch_penalty: float = 0.0
+## Multi-coverage (#417): added to interception chance for each extra eligible
+## defender beyond the first inside catch_radius_m.
+@export var extra_defender_int_bonus: float = 0.0
+## Multi-coverage (#417): minimum catch chance when extra defenders contest the
+## ball, so miraculous triple-covered catches stay rare rather than impossible.
+@export var min_contested_catch_chance: float = 0.0
 
 
 ## Problems with these values, one line each. Empty means valid.
@@ -44,7 +53,8 @@ func validate() -> PackedStringArray:
 		errors.append("catch radius must be positive")
 	for chance: float in [catch_base, catch_rating_weight, contested_catch_penalty,
 			interception_base, interception_rating_weight, uncontested_interception_bonus,
-			contested_proximity_weight]:
+			contested_proximity_weight, extra_defender_catch_penalty,
+			extra_defender_int_bonus, min_contested_catch_chance]:
 		if chance < 0.0 or chance > 1.0:
 			errors.append("chances must be between 0 and 1, got %s" % chance)
 	if spiral_spin_rad_per_s < 0.0:

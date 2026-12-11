@@ -805,7 +805,7 @@ func test_point_blank_overlap_triggers_wrap_after_dive_whiff() -> void:
 	assert_int(coord.tackle_log.size()).is_equal(1)
 	assert_int(coord.tackle_log[0][1]).is_equal(Tackle.Attempt.DIVE)
 	assert_float(d.recover_s).is_greater(0.0)
-	# Carrier runs into point-blank overlap (<= 0.65 yd) while defender is still in recover_s:
+	# Carrier runs into point-blank overlap (<= contact_overlap_yd 0.85 yd) while defender is still in recover_s:
 	# must trigger a point-blank WRAP instead of ghosting through.
 	view.positions[&"HB"] = Vector2(0, 30.5)
 	coord.step_view(STEP, view)
@@ -815,3 +815,24 @@ func test_point_blank_overlap_triggers_wrap_after_dive_whiff() -> void:
 	# Next frame during contact_grace_s must not re-roll every physics frame.
 	coord.step_view(STEP, view)
 	assert_int(coord.tackle_log.size()).is_equal(2)
+
+
+# --- Pass undercutting & swat tuning (#417) ---
+
+func test_defender_undercuts_pass_toward_qb_inside_attack_range() -> void:
+	var t := _tuning()
+	var ctx := _ctx({&"QB": Vector2(0, 20), &"WR1": Vector2(0, 45)})
+	var m := _defender(ManCoverageAI, Vector2(0, 47)) as ManCoverageAI
+	m.target_role = &"WR1"
+	_in_flight(ctx, Vector2(0, 45), &"WR1")
+	m.step_defender(STEP, ctx, t)
+	assert_int(m.state).is_equal(PlayerBrain.State.REACT_TO_BALL)
+	assert_float(m.aim_yd.y).is_equal_approx(45.0 - t.pass_undercut_yd, 0.01)
+	assert_float(m.aim_yd.x).is_equal_approx(0.0, 0.01)
+
+
+func test_defense_ai_tuning_rejects_negative_undercut_or_swat_lead() -> void:
+	for key: String in ["pass_undercut_yd", "swat_lead_s"]:
+		var bad := _tuning()
+		bad.set(key, -0.1)
+		assert_array(Array(bad.validate())).is_not_empty()

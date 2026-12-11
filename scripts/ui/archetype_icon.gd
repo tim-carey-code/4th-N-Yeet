@@ -11,6 +11,11 @@ extends Control
 	set(value):
 		archetype = value
 		queue_redraw()
+## The hover box (#419): an opaque panel with the archetype's name. The menu sets
+## these from its tuning.
+@export var tip_background: Color = Color(0.12, 0.14, 0.2)
+@export var tip_text_color: Color = Color.WHITE
+@export var tip_font_px: int = 14
 @export var color: Color = Color.WHITE:
 	set(value):
 		color = value
@@ -70,6 +75,26 @@ static func shapes_for(id: int) -> Array[Dictionary]:
 				_line([0.5, 0.0, 1.0, 0.5, 0.5, 1.0, 0.0, 0.5, 0.5, 0.0]),
 			]
 	return []
+
+
+## An opaque box with the archetype's full name for the hover tooltip (#419).
+## The default tooltip is see-through, which reads badly over a table.
+func _make_custom_tooltip(for_text: String) -> Object:
+	var panel := PanelContainer.new()
+	panel.name = "ArchetypeTip"
+	var box := StyleBoxFlat.new()
+	box.bg_color = Color(tip_background, 1.0)
+	box.border_color = tip_text_color
+	box.set_border_width_all(1)
+	box.set_content_margin_all(6.0)
+	panel.add_theme_stylebox_override(&"panel", box)
+	var label := Label.new()
+	label.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+	label.text = for_text
+	label.add_theme_font_size_override(&"font_size", maxi(9, tip_font_px))
+	label.add_theme_color_override(&"font_color", tip_text_color)
+	panel.add_child(label)
+	return panel
 
 
 func _draw() -> void:
