@@ -46,3 +46,6 @@ yeet_armor_knockback_mps = 4.5
 gang_tackle_wrap_bonus = 0.25
 gang_tackle_radius_m = 1.6
 gang_tackle_bypass_armor = true
+hurdle_knockdown_s = 1.0
+hurdle_getup_s = 0.4
+hurdle_getup_speed_scale = 0.35

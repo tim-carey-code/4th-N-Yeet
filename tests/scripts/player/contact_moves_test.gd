@@ -220,8 +220,13 @@ func test_hurdle_makes_a_dive_tackle_whiff_but_a_big_hit_lands() -> void:
 	var tackle: Tackle = s["tackle"]
 	assert_int(tackle.attempt_tackle(s["carrier"], _carrier_participant(), s["defender"], _wrapper(),
 			Tackle.Attempt.DIVE)).is_equal(Tackle.Outcome.BROKEN_TACKLE)
-	# A standing big hit gets the normal contest: the hurdle never saves from it.
-	var big := tackle.attempt_tackle(s["carrier"], _carrier_participant(), s["defender"], _wrapper(),
+	# A standing big hit gets the normal contest: the hurdle never saves from it. (The
+	# hurdled defender is on the turf now, #514, so a second defender makes the hit.)
+	var second := Node3D.new()
+	add_child(second)
+	_nodes.append(second)
+	second.global_position = Vector3(0.0, 0, 1.2)
+	var big := tackle.attempt_tackle(s["carrier"], _carrier_participant(), second, _wrapper(),
 			Tackle.Attempt.BIG_HIT)
 	assert_int(big).is_not_equal(Tackle.Outcome.NONE)
 	assert_float(_moves.evade_chance(Tackle.Attempt.BIG_HIT, 1.0)).is_equal(0.0)

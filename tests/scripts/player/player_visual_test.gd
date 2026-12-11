@@ -792,6 +792,17 @@ func test_knockdown_falls_backward_holds_then_gets_up() -> void:
 			Transform3D.IDENTITY)).is_true()
 
 
+func test_a_hurdled_tackler_falls_forward_not_backward() -> void:
+	var back := PlayerVisual.knockdown_pose(_tuning.knockdown_fall_s, -1.0, _tuning)
+	var forward := PlayerVisual.knockdown_pose(_tuning.knockdown_fall_s, -1.0, _tuning, true)
+	assert_float((forward.basis * Vector3.UP).z).is_greater(0.9)
+	assert_float((back.basis * Vector3.UP).z).is_less(-0.9)
+	var hips := Vector3(0.0, _tuning.pivot_height_m, 0.0)
+	assert_float((forward * hips).z).is_equal_approx(_tuning.knockdown_back_m, 0.001)
+	assert_float((back * hips).z).is_equal_approx(-_tuning.knockdown_back_m, 0.001)
+	assert_float((forward * hips).y).is_equal_approx((back * hips).y, 0.001)
+
+
 ## A blocker and a defender on one Tackle/Blocking pair, visuals ticked once so they connect.
 func _line_pair() -> Dictionary:
 	var blocker := _player()

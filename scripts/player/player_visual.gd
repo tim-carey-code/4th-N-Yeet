@@ -132,6 +132,8 @@ var _shed_side := 1.0
 ## Seconds on the ground after a Power move (-1 when not down) and since he got up (-1).
 var _down_age_s := -1.0
 var _getup_age_s := -1.0
+## The knockdown falls forward (a hurdled tackler, #514) rather than backward.
+var _knockdown_forward := false
 var _watched_blocking: Blocking = null
 ## Shadow/afterimage trail behind running user-controlled players in Yeet Mode (#450).
 var yeet_trail: YeetTrail = null
@@ -540,8 +542,10 @@ func _step_line(delta: float) -> void:
 		_lockup_is_blocker = is_blocker
 	var rate := delta / maxf(tuning.lockup_ease_s, 0.001)
 	_lockup_blend = move_toward(_lockup_blend, 1.0 if (is_blocker or is_held) else 0.0, rate)
-	var downed := blocking != null and blocking.is_downed(controller)
+	var hurdled := _watched_tackle != null and _watched_tackle.is_hurdled(controller)
+	var downed := hurdled or (blocking != null and blocking.is_downed(controller))
 	if downed:
+		_knockdown_forward = hurdled
 		_down_age_s = 0.0 if _down_age_s < 0.0 else _down_age_s + delta
 		_getup_age_s = -1.0
 	elif _down_age_s >= 0.0:
@@ -560,7 +564,7 @@ func _step_line(delta: float) -> void:
 		else:
 			pose = pose * shed_pose(_shed_move, _shed_age_s, _shed_side, tuning)
 	if _down_age_s >= 0.0 or _getup_age_s >= 0.0:
-		pose = pose * knockdown_pose(_down_age_s, _getup_age_s, tuning)
+		pose = pose * knockdown_pose(_down_age_s, _getup_age_s, tuning, _knockdown_forward)
 	_line_pose = pose
 
 
@@ -619,7 +623,9 @@ static func shed_pose(move: int, age_s: float, side: float, t: PlayerVisualTunin
 ## A blocker knocked down by a Power move (#393): falls backward over knockdown_fall_s and
 ## stays down while down_age_s is 0 or more; once getup_age_s is 0 or more he eases
 ## back up over knockdown_getup_s. Pass -1 for an age that is not running.
-static func knockdown_pose(down_age_s: float, getup_age_s: float, t: PlayerVisualTuning) -> Transform3D:
+## A blocker falls backward; a hurdled diver (#514) goes down forward on his chest.
+static func knockdown_pose(down_age_s: float, getup_age_s: float, t: PlayerVisualTuning,
+		forward := false) -> Transform3D:
 	var blend := 0.0
 	if getup_age_s >= 0.0:
 		blend = 1.0 - smoothstep(0.0, t.knockdown_getup_s, getup_age_s)
@@ -627,8 +633,9 @@ static func knockdown_pose(down_age_s: float, getup_age_s: float, t: PlayerVisua
 		blend = smoothstep(0.0, t.knockdown_fall_s, down_age_s)
 	if blend <= 0.0:
 		return Transform3D.IDENTITY
-	return _line_transform(t, -t.knockdown_pitch_deg * blend, 0.0, 0.0,
-			Vector3(0.0, -t.knockdown_drop_m * blend, -t.knockdown_back_m * blend))
+	var dir := 1.0 if forward else -1.0
+	return _line_transform(t, dir * t.knockdown_pitch_deg * blend, 0.0, 0.0,
+			Vector3(0.0, -t.knockdown_drop_m * blend, dir * t.knockdown_back_m * blend))
 
 
 
