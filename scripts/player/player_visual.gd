@@ -695,6 +695,8 @@ func _step_throw(delta: float) -> void:
 		_windup_age_s += delta
 	if _release_age_s < INF:
 		_release_age_s += delta
+	if not is_winding_up():
+		_throw_start_yaw = 0.0
 	var share := clampf(_windup_age_s / _windup_s, 0.0, 1.0) if is_winding_up() and _windup_s > 0.0 else 0.0
 	var left := controller.player_data != null and controller.player_data.dominant_hand == PlayerData.Hand.LEFT
 	_throw_pose = throw_pose(share, _release_age_s, left, tuning, _aim_yaw, _trick, _throw_start_yaw)

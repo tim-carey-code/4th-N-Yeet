@@ -220,6 +220,7 @@ func step(delta: float) -> void:
 	if _live and _scramble.is_active(ball) and is_inside_tree():
 		# The coordinator above still tracked what the ball did (its status);
 		# the bodies now follow the scramble instead of the play's script.
+		_clear_qb_drop()
 		_clear_handoff_turbo()
 		_run_scramble(delta)
 		return
