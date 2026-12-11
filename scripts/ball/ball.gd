@@ -162,6 +162,9 @@ var _pump_held := false
 var _lateral_pending := false
 ## Active Yeet Meter per team (updated by MatchYeetMeter), used for designed toss odds (#384).
 var yeet_active_teams: Array[bool] = [false, false]
+## Arcade Catch-Up (#480): per-throwing-team catch chance scale set by Match.
+## [1.0, 1.0] when arcade_catch_up is off, leaving baseline gameplay unchanged.
+var catch_up_catch_scales: Array[float] = [1.0, 1.0]
 ## Override catch chance for a designed toss lateral (-1 means normal lateral rules).
 var _designed_toss_catch_chance: float = -1.0
 ## Game seconds left of the QB's fake motion (the animation state, #113).
@@ -834,7 +837,7 @@ func _arrive() -> void:
 		_settle_thrown_away(global_position)
 		return
 	var catchers := get_tree().get_nodes_in_group(BallCatcher.GROUP) if is_inside_tree() else []
-	_settle(CatchResolver.resolve(global_position, team, catchers, tuning, rng, catch_chance_scale))
+	_settle(CatchResolver.resolve(global_position, team, catchers, tuning, rng, _effective_catch_scale()))
 
 
 ## A leaping receiver or defender can play the pass over their head (#32, #260).
@@ -851,8 +854,14 @@ func _try_wall_catch() -> bool:
 			return player != null and player.is_wall_catching())
 		if CatchResolver.nearest_eligible(global_position, wall_defenders, tuning, team, false, true) == null:
 			return false
-	_settle(CatchResolver.resolve(global_position, team, catchers, tuning, rng, catch_chance_scale))
+	_settle(CatchResolver.resolve(global_position, team, catchers, tuning, rng, _effective_catch_scale()))
 	return true
+
+
+func _effective_catch_scale() -> float:
+	if team >= 0 and team < catch_up_catch_scales.size():
+		return catch_chance_scale * catch_up_catch_scales[team]
+	return catch_chance_scale
 
 
 ## Whether the ball is following a solved pass or pitch trajectory.

@@ -19,6 +19,8 @@ extends Resource
 @export var offense_tuning: OffenseAITuning
 @export var defense_tuning: DefenseAITuning
 @export var coach_tuning: CoachAITuning
+## Optional Arcade Catch-Up rule (#480). Off by default in sim configs.
+@export var arcade_catch_up: bool = false
 
 @export_group("Simulation")
 ## Fixed step for the play harness (seconds).

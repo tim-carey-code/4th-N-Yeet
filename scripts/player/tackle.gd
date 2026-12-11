@@ -56,6 +56,11 @@ var fumble_rng := RandomNumberGenerator.new()
 ## Weather (#378): wet turf and a slick ball scale every fumble and strip chance.
 ## 1 = clear; MatchWeather.preset.fumble_scale in a live match.
 var fumble_scale := 1.0
+## Arcade Catch-Up (#480): per-team multipliers set by Match before each play.
+## All 1.0 when arcade_catch_up is off, leaving baseline gameplay unchanged.
+var catch_up_break_tackle_scales: Array[float] = [1.0, 1.0]
+var catch_up_offense_fumble_scales: Array[float] = [1.0, 1.0]
+var catch_up_defense_fumble_scales: Array[float] = [1.0, 1.0]
 ## The Yeet Meter (issue #164), set by the match. While a team's cash-in is on
 ## its carriers break tackles 10% better and shrug off one tackle, and its
 ## first strip works. Null leaves every contest as it was.
@@ -180,10 +185,12 @@ func attempt_tackle(carrier_node: Node3D, carrier: TackleParticipant,
 	var carrier_team := _team_of(carrier_node)
 	# The cash-in boost goes on a copy: callers reuse one TackleParticipant for
 	# every defender who tries, so boosting the caller's object would compound.
+	var bt_scale := (yeet.rating_scale(carrier_team) if yeet != null else 1.0) \
+			* _catch_up_scale(catch_up_break_tackle_scales, carrier_team)
 	var contest_carrier := carrier
-	if yeet != null and carrier != null and yeet.rating_scale(carrier_team) != 1.0:
+	if bt_scale != 1.0 and carrier != null:
 		contest_carrier = TackleParticipant.create(carrier.mass_kg, carrier.speed_mps,
-				minf(carrier.break_tackle * yeet.rating_scale(carrier_team), 100.0),
+				minf(carrier.break_tackle * bt_scale, 100.0),
 				carrier.strength, carrier.tackling, carrier.hit_power)
 	if not _evaded_by_move(carrier_node, tackler_node, attempt, contest_carrier, tackler):
 		outcome = resolve_contest(contest_carrier, tackler, tuning, rng, attempt)
@@ -191,9 +198,13 @@ func attempt_tackle(carrier_node: Node3D, carrier: TackleParticipant,
 		# have brought the carrier down, never on one a move already beat.
 		if is_down_outcome(outcome) and yeet != null and yeet.consume_unstoppable(carrier_team):
 			outcome = Outcome.BROKEN_TACKLE
+	var tackler_team := _team_of(tackler_node)
+	var effective_fumble_scale := fumble_scale \
+			* _catch_up_scale(catch_up_offense_fumble_scales, carrier_team) \
+			* _catch_up_scale(catch_up_defense_fumble_scales, tackler_team)
 	if is_down_outcome(outcome) and outcome != Outcome.WALL_PIN \
 			and fumble_rng.randf() < minf(fumble_chance(outcome, attempt, tuning, _turbo_of(carrier_node),
-					_is_in_style_move(carrier_node), _is_taunting(carrier_node)) * fumble_scale, 1.0):
+					_is_in_style_move(carrier_node), _is_taunting(carrier_node)) * effective_fumble_scale, 1.0):
 		outcome = Outcome.FUMBLE
 		tackle_resolved.emit(carrier_node, tackler_node, outcome)
 		_emit_forced_fumble(carrier_node, tackler_node)
@@ -244,8 +255,11 @@ func attempt_strip(carrier_node: Node3D, carrier: TackleParticipant,
 	strip_attempted.emit(carrier_node, tackler_node)
 	var outcome := Outcome.BROKEN_TACKLE
 	var guaranteed := yeet != null and yeet.consume_guaranteed_strip(_team_of(tackler_node))
+	var effective_fumble_scale := fumble_scale \
+			* _catch_up_scale(catch_up_offense_fumble_scales, _team_of(carrier_node)) \
+			* _catch_up_scale(catch_up_defense_fumble_scales, _team_of(tackler_node))
 	if guaranteed or fumble_rng.randf() < minf(
-			strip_chance(carrier, tackler, tuning, _is_taunting(carrier_node)) * fumble_scale, 1.0):
+			strip_chance(carrier, tackler, tuning, _is_taunting(carrier_node)) * effective_fumble_scale, 1.0):
 		outcome = Outcome.FUMBLE
 	tackle_resolved.emit(carrier_node, tackler_node, outcome)
 	if outcome == Outcome.FUMBLE:
@@ -257,6 +271,12 @@ func _team_of(node: Variant) -> int:
 	if not team_of.is_valid() or typeof(node) != TYPE_OBJECT or not is_instance_valid(node):
 		return -1
 	return int(team_of.call(node))
+
+
+func _catch_up_scale(scales: Array[float], team: int) -> float:
+	if team >= 0 and team < scales.size():
+		return scales[team]
+	return 1.0
 
 
 func _emit_forced_fumble(carrier_node: Node3D, tackler_node: Node3D) -> void:
