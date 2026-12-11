@@ -63,6 +63,7 @@ func _exit_tree() -> void:
 
 
 func _physics_process(_delta: float) -> void:
+	_sync_active_speed_scales()
 	if human_team < 0 or (_phase != Phase.PRE_SNAP and _phase != Phase.LIVE):
 		return
 	var action := InputService.action_name(human_slot, &"yeet")
@@ -258,19 +259,39 @@ func _on_ended(team: int) -> void:
 
 ## Puts the team's current rating scale on its bodies' speed and hands.
 func _apply_boost(team: int) -> void:
+	var active := meter.is_active(team)
 	if _ball != null and is_instance_valid(_ball) and team >= 0 and team < _ball.yeet_active_teams.size():
-		_ball.yeet_active_teams[team] = meter.is_active(team)
+		_ball.yeet_active_teams[team] = active
 	if team < 0 or team >= _rosters.size():
 		return
 	var scale := meter.rating_scale(team)
+	var human_scale := meter.human_speed_scale(team)
 	for body: Variant in _rosters[team]:
 		var player := body as PlayerController
-		if player == null:
+		if player == null or not is_instance_valid(player):
 			continue
-		player.movement.speed_scale = scale
+		player.yeet_active = active
+		player.movement.speed_scale = human_scale if (active and player.human_controlled) else scale
 		var catcher := player.get_catcher()
 		if catcher != null:
 			catcher.rating_scale = scale
+
+
+## Keeps active-Yeet speed scales synced when human control switches mid-play (#450).
+func _sync_active_speed_scales() -> void:
+	if meter == null:
+		return
+	for team in mini(_rosters.size(), meter.team_count()):
+		if not meter.is_active(team):
+			continue
+		var scale := meter.rating_scale(team)
+		var human_scale := meter.human_speed_scale(team)
+		for body: Variant in _rosters[team]:
+			var player := body as PlayerController
+			if player == null or not is_instance_valid(player):
+				continue
+			player.yeet_active = true
+			player.movement.speed_scale = human_scale if player.human_controlled else scale
 
 
 func _bus() -> EventsBus:
