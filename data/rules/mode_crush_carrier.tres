@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="MatchMode" load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://scripts/match/match_mode.gd" id="1_mode"]
+[ext_resource type="Resource" path="res://data/rules/mini_game_crush_carrier.tres" id="2_rule"]
+
+[resource]
+script = ExtResource("1_mode")
+id = &"crush_the_carrier"
+title_key = &"HUD_MINIGAME_CRUSH_TITLE"
+description_key = &"HUD_MINIGAME_CRUSH_DESC"
+kind = 2
+untimed = true
+infinite_downs = true
+mini_game = ExtResource("2_rule")

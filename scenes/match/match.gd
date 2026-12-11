@@ -102,6 +102,8 @@ const GAMEPLAY_BUTTONS: Array[StringName] = [&"snap", &"turbo", &"style", &"stri
 @export var allow_rematch := true
 ## Audibles, flip and the pre-snap line of scrimmage clamp (#165).
 @export var pre_snap_tuning: PreSnapTuning = DEFAULT_PRE_SNAP
+## Mode configuration: standard match, Practice sandbox, or Street Mini-Game (#482).
+@export var match_mode: MatchMode = null
 
 ## The bus to use. Null means the Events autoload; tests pass their own.
 var events: EventsBus = null
@@ -162,6 +164,9 @@ var instant_replay: InstantReplay
 var debug_visualizer: DebugVisualizer
 var human_control: HumanControl
 var human_tackle := HumanTackle.new()
+var mini_game_session: MiniGameSession = null
+var practice_hud: PracticeHud = null
+var mini_game_hud: MiniGameHud = null
 var offense_drivers: Array[AIOffenseDriver] = []
 var defense_drivers: Array[AIDefenseDriver] = []
 var coaches: Array[CoachAI] = []
@@ -198,6 +203,8 @@ var human_audibled := false
 var _rng := RandomNumberGenerator.new()
 ## The catcher of a wall catch that `caught` is about to report (#232).
 var _wall_catcher: BallCatcher = null
+var _mini_game_wall_catch := false
+var _practice_spot_yd := 25.0
 var _phase: int = Phase.NONE
 var _is_try := false
 var _phase_time := 0.0
@@ -322,6 +329,9 @@ func _ready() -> void:
 		push_error("Match: invalid match setup: %s" % e)
 	for e in pre_snap_tuning.validate():
 		push_error("Match: invalid pre-snap tuning: %s" % e)
+	if match_mode != null:
+		for e in match_mode.validate():
+			push_error("Match: invalid match mode: %s" % e)
 	_rng.seed = seed_value
 	_build()
 	if auto_start:
@@ -345,6 +355,9 @@ func _exit_tree() -> void:
 		_connected_bus.match_scored.disconnect(_on_momentum_scored)
 		_connected_bus.match_play_resolved.disconnect(_on_momentum_play_resolved)
 		_connected_bus.match_play_outcome_decided.disconnect(_on_outcome_decided)
+		if mini_game_session != null:
+			_connected_bus.match_scored.disconnect(_on_mini_game_scored)
+			_connected_bus.match_play_resolved.disconnect(_on_mini_game_play_resolved)
 		_connected_bus = null
 
 
@@ -357,6 +370,24 @@ func _physics_process(delta: float) -> void:
 	if auto_run:
 		_sample_gameplay_input(delta)
 		_tick(delta)
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if not is_practice_mode() or _game_paused or _phase == Phase.NONE or _phase == Phase.GAME_END:
+		return
+	if event is InputEventKey and event.pressed and not event.echo:
+		var key_event := event as InputEventKey
+		match key_event.keycode:
+			KEY_R:
+				practice_reset_play(true)
+			KEY_P:
+				practice_reset_play(false)
+			KEY_Q:
+				practice_swap_sides()
+			KEY_BRACKETLEFT:
+				practice_nudge_spot(-5.0)
+			KEY_BRACKETRIGHT:
+				practice_nudge_spot(5.0)
 
 
 ## Route arrows (#276): only the human's own offense sees them, only before the
@@ -544,6 +575,7 @@ func rematch() -> Match:
 	next.with_hud = with_hud
 	next.auto_start = auto_start
 	next.auto_run = auto_run
+	next.match_mode = match_mode
 	next.events = events
 	next.quit_handler = quit_handler
 	next.main_menu_handler = main_menu_handler
@@ -627,12 +659,17 @@ func _build() -> void:
 	clock.rules = setup.rules
 	clock.quarter_length_override_sec = _quarter_length_sec()
 	clock.auto_advance = auto_run
+	if match_mode != null:
+		clock.untimed = match_mode.untimed
+		clock.play_clock_enabled = match_mode.kind != MatchMode.Kind.PRACTICE
 	add_child(clock)
 
 	state_machine = MatchStateMachine.new()
 	state_machine.name = "StateMachine"
 	state_machine.events = events
 	state_machine.clock = clock
+	if match_mode != null:
+		state_machine.never_end_game = match_mode.untimed
 	add_child(state_machine)
 
 	rules = MatchRules.new()
@@ -640,9 +677,22 @@ func _build() -> void:
 	rules.events = events
 	rules.rules = setup.rules
 	rules.arena = setup.arena
+	if match_mode != null:
+		rules.infinite_downs = match_mode.infinite_downs
+		if match_mode.kind == MatchMode.Kind.PRACTICE:
+			_practice_spot_yd = setup.rules.drive_start_yd if setup.rules != null else 25.0
+			rules.first_offense = human_team if human_team >= 0 else 0
+			rules.fixed_spot_yd = _practice_spot_yd
+		elif match_mode.kind == MatchMode.Kind.MINI_GAME and match_mode.mini_game != null:
+			var mg := match_mode.mini_game
+			var human := human_team if human_team >= 0 else 0
+			rules.first_offense = human if mg.human_on_offense else (1 - human)
+			rules.fixed_spot_yd = mg.start_spot_yd
+			mini_game_session = MiniGameSession.new(mg)
+			mini_game_session.start()
 	add_child(rules)
 	state_machine.rules = rules
-	if auto_run:
+	if auto_run and (match_mode == null or match_mode.kind == MatchMode.Kind.STANDARD):
 		rules.apply_settings(get_node_or_null(^"/root/GameSettings"))
 	# A caught forward pass counts toward a pass try.
 	ball.caught.connect(func(_catcher: BallCatcher) -> void: rules.report_forward_pass_completed())
@@ -906,6 +956,29 @@ func _build() -> void:
 		pause_layer.add_child(instant_replay)
 		instant_replay.exited.connect(_on_replay_exited)
 		pause_menu.replay_requested.connect(_on_pause_replay)
+		if is_practice_mode():
+			var mode_layer := CanvasLayer.new()
+			mode_layer.name = "PracticeHudLayer"
+			mode_layer.layer = 1
+			add_child(mode_layer)
+			practice_hud = PracticeHud.new()
+			practice_hud.name = "PracticeHud"
+			mode_layer.add_child(practice_hud)
+			practice_hud.reset_play_requested.connect(practice_reset_play)
+			practice_hud.nudge_spot_requested.connect(practice_nudge_spot)
+			practice_hud.swap_sides_requested.connect(practice_swap_sides)
+			_sync_practice_hud()
+		elif is_mini_game_mode() and mini_game_session != null:
+			var mode_layer := CanvasLayer.new()
+			mode_layer.name = "MiniGameHudLayer"
+			mode_layer.layer = 2
+			add_child(mode_layer)
+			mini_game_hud = MiniGameHud.new()
+			mini_game_hud.name = "MiniGameHud"
+			mode_layer.add_child(mini_game_hud)
+			mini_game_hud.bind(mini_game_session)
+			mini_game_hud.play_again_requested.connect(rematch)
+			mini_game_hud.quit_requested.connect(return_to_main_menu)
 
 	if human_team >= 0:
 		human_control = HumanControl.new(human_team, setup.human_switch_margin_m)
@@ -927,6 +1000,18 @@ func _build() -> void:
 	ball.wall_caught.connect(func(_c: BallCatcher) -> void: _mark_drive_play(DriveLog.FLAG_WALL_CATCH))
 	sack_detector.sacked.connect(func(_a: Node3D, _b: Node3D, _loss: float) -> void: _mark_drive_play(DriveLog.FLAG_SACK))
 	ball.incomplete.connect(func() -> void: _incomplete = true)
+	if mini_game_session != null:
+		ball.wall_caught.connect(func(_c: BallCatcher) -> void: _mini_game_wall_catch = true)
+		ball.caught.connect(_on_mini_game_caught)
+		tackle.carrier_down.connect(_on_mini_game_carrier_down)
+		tackle.forced_fumble.connect(func(_c: Node3D, _t: Node3D, _v: Vector3) -> void:
+			if mini_game_session != null:
+				mini_game_session.record_fumble())
+		sack_detector.sacked.connect(func(_p: Node3D, _t: Node3D, _l: float) -> void:
+			if mini_game_session != null:
+				mini_game_session.record_sack())
+		bus.match_scored.connect(_on_mini_game_scored)
+		bus.match_play_resolved.connect(_on_mini_game_play_resolved)
 
 
 ## Dresses the character model in the team's uniform (issues #124, #196): the
@@ -991,7 +1076,9 @@ func _on_phase_changed(phase: int, _previous: int, is_try: bool) -> void:
 				picker.close()
 			if finished_handler.is_valid():
 				finished_handler.call(rules.get_score(0), rules.get_score(1), stats_feed.stats)
-			if end_screen != null:
+			if mini_game_hud != null and mini_game_session != null:
+				mini_game_hud.show_summary(mini_game_session.summary())
+			elif end_screen != null:
 				end_screen.show_result(rules.get_score(0), rules.get_score(1), "", "",
 						stats_feed.stats, drive_log.drives_snapshot())
 			finished.emit(rules.get_score(0), rules.get_score(1))
@@ -1013,6 +1100,11 @@ func _tick(delta: float) -> void:
 	_clamp_to_los()
 	_update_human_control()
 	_sync_route_preview()
+	if mini_game_session != null and not mini_game_session.is_finished:
+		if mini_game_session.advance(delta, _phase == Phase.LIVE):
+			_whistled_in_flight = ball.state == Ball.State.IN_FLIGHT
+			state_machine.reset_to_phase(Phase.GAME_END)
+			return
 	match _phase:
 		Phase.PLAY_CALL:
 			if _celebration_left_s > 0.0:
@@ -1760,3 +1852,99 @@ func _on_drive_play_resolved(outcome: int, was_try: bool) -> void:
 
 func _bus() -> EventsBus:
 	return events if events != null else Events
+
+
+# --- Practice Sandbox & Street Mini-Games (#482) ---
+
+func is_practice_mode() -> bool:
+	return match_mode != null and match_mode.kind == MatchMode.Kind.PRACTICE
+
+
+func is_mini_game_mode() -> bool:
+	return match_mode != null and match_mode.kind == MatchMode.Kind.MINI_GAME
+
+
+## Instant play-reset in Practice mode. If keep_plays is true and both plays
+## are already chosen, re-lines up in PRE_SNAP; otherwise returns to PLAY_CALL.
+func practice_reset_play(keep_plays: bool = true) -> void:
+	if not is_practice_mode():
+		return
+	_celebration_left_s = 0.0
+	_calls_pending = false
+	_spot_pending = false
+	_human_calling = false
+	if picker != null:
+		picker.close()
+	if offense_team >= 0 and offense_team < offense_drivers.size():
+		offense_drivers[offense_team].deactivate(ball, offense_team)
+	var def_team := 1 - offense_team
+	if def_team >= 0 and def_team < defense_drivers.size():
+		defense_drivers[def_team].deactivate()
+	rules.set_practice_spot(offense_team, _practice_spot_yd)
+	los_field_yd = to_field_yd(_practice_spot_yd, offense_team)
+	_los_marker.global_position = LiveBallPort.yd_to_world(Vector2(0.0, los_field_yd), setup.arena)
+	_update_first_down_marker()
+	_sync_practice_hud()
+	if keep_plays and offense_play != null and defense_play != null:
+		var dir := attack_dir_of(offense_team)
+		_off_bodies = _line_up(offense_team, offense_play, dir)
+		_def_bodies = _line_up(def_team, defense_play, -dir)
+		_setup_drivers()
+		camera.set_play_call_shot(false)
+		camera.setup(ball, setup.arena, dir, _los_marker)
+		state_machine.reset_to_phase(Phase.PRE_SNAP)
+	else:
+		state_machine.reset_to_phase(Phase.PLAY_CALL)
+
+
+## Spots the ball at yard_line (yards from offense's own goal line) in Practice mode.
+func practice_spot_ball(yard_line: float) -> void:
+	if not is_practice_mode():
+		return
+	_practice_spot_yd = clampf(yard_line, 1.0, setup.arena.field_length_yd - 1.0)
+	practice_reset_play(offense_play != null and defense_play != null)
+
+
+## Nudges the ball spot by delta_yd in Practice mode.
+func practice_nudge_spot(delta_yd: float) -> void:
+	practice_spot_ball(_practice_spot_yd + delta_yd)
+
+
+## Swaps offense and defense in Practice mode and opens PLAY_CALL for the new side.
+func practice_swap_sides() -> void:
+	if not is_practice_mode():
+		return
+	offense_team = 1 - offense_team
+	offense_play = null
+	defense_play = null
+	practice_reset_play(false)
+
+
+func _sync_practice_hud() -> void:
+	if practice_hud != null:
+		var human := human_team if human_team >= 0 else 0
+		practice_hud.set_state(_practice_spot_yd, offense_team == human)
+
+
+func _on_mini_game_caught(_catcher: BallCatcher) -> void:
+	var was_wall := _mini_game_wall_catch
+	_mini_game_wall_catch = false
+	if mini_game_session != null:
+		mini_game_session.record_completion(was_wall)
+
+
+func _on_mini_game_carrier_down(_carrier: Node3D, outcome: int) -> void:
+	if mini_game_session != null:
+		mini_game_session.record_tackle(outcome == Tackle.Outcome.BIG_HIT)
+
+
+func _on_mini_game_scored(_team: int, kind: int, _pts: int, _s0: int, _s1: int) -> void:
+	if mini_game_session != null and kind == MatchScore.Kind.TOUCHDOWN:
+		mini_game_session.record_touchdown()
+
+
+func _on_mini_game_play_resolved(_outcome: int, _was_try: bool) -> void:
+	if mini_game_session == null or mini_game_session.is_finished:
+		return
+	if mini_game_session.complete_rep():
+		state_machine.reset_to_phase(Phase.GAME_END)

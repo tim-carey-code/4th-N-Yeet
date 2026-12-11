@@ -12,6 +12,10 @@ const TUTORIAL_SCENE := preload("res://scenes/tutorial/tutorial.tscn")
 const MAIN_MENU_PATH := "res://scenes/menus/main_menu.tscn"
 const FRANCHISE_PATH := "res://scenes/menus/franchise_menu.tscn"
 const OPTIONS_SCENE := preload("res://scenes/menus/options_menu.tscn")
+const DEFAULT_MATCH_SETUP := preload("res://data/match/capsule_match.tres")
+const PRACTICE_MODE := preload("res://data/rules/mode_practice.tres")
+const JUMP_BALL_MODE := preload("res://data/rules/mode_jump_ball.tres")
+const CRUSH_CARRIER_MODE := preload("res://data/rules/mode_crush_carrier.tres")
 
 @export var tuning: EndOfGameTuning = DEFAULT_TUNING
 ## The settings store handed to the screens. Null means the GameSettings autoload.
@@ -28,11 +32,14 @@ var franchise_handler: Callable = Callable()
 var quit_handler: Callable = Callable()
 
 var exhibition: ExhibitionMenu
+var mini_game_menu: MiniGameMenu
 var options: OptionsMenu
 var _buttons: VBoxContainer
 var _title: Label
 var _exhibition_btn: Button
 var _quick_play_btn: Button
+var _practice_btn: Button
+var _mini_games_btn: Button
 var _franchise_btn: Button
 var _continue_btn: Button
 var _tutorial_btn: Button
@@ -67,6 +74,8 @@ func _ready() -> void:
 	_buttons.add_child(_title)
 	_exhibition_btn = _add_button(_open_exhibition)
 	_quick_play_btn = _add_button(_quick_play)
+	_practice_btn = _add_button(start_practice)
+	_mini_games_btn = _add_button(_open_mini_games)
 	_franchise_btn = _add_button(open_franchise)
 	_continue_btn = _add_button(_continue_franchise)
 	_continue_btn.visible = not _continue_summary.is_empty()
@@ -80,6 +89,12 @@ func _ready() -> void:
 	exhibition.confirmed.connect(launch)
 	exhibition.back_requested.connect(_close_exhibition)
 	add_child(exhibition)
+	mini_game_menu = MiniGameMenu.new()
+	mini_game_menu.name = "MiniGameMenu"
+	mini_game_menu.tuning = tuning
+	mini_game_menu.mode_selected.connect(start_mini_game)
+	mini_game_menu.back_requested.connect(_close_mini_games)
+	add_child(mini_game_menu)
 	options = OPTIONS_SCENE.instantiate() as OptionsMenu
 	options.settings = settings
 	options.closed.connect(_focus_first)
@@ -107,6 +122,14 @@ func get_quick_play_button() -> Button:
 	return _quick_play_btn
 
 
+func get_practice_button() -> Button:
+	return _practice_btn
+
+
+func get_mini_games_button() -> Button:
+	return _mini_games_btn
+
+
 func get_continue_franchise_button() -> Button:
 	return _continue_btn
 
@@ -132,6 +155,31 @@ func launch(config: Dictionary) -> Match:
 		var rosters: Array[TeamRoster] = []
 		rosters.assign(config["rosters"])
 		game.team_rosters = rosters
+	if launch_handler.is_valid():
+		launch_handler.call(game)
+		return game
+	var tree := get_tree()
+	tree.root.add_child(game)
+	tree.current_scene = game
+	queue_free()
+	return game
+
+
+## Launches Practice sandbox mode inside Match (#482).
+func start_practice() -> Match:
+	return _launch_mode(PRACTICE_MODE)
+
+
+## Launches a Street Mini-Game mode inside Match (#482).
+func start_mini_game(mode: MatchMode) -> Match:
+	return _launch_mode(mode)
+
+
+func _launch_mode(mode: MatchMode) -> Match:
+	var game := MATCH_SCENE.instantiate() as Match
+	game.setup = DEFAULT_MATCH_SETUP
+	game.human_team = 0
+	game.match_mode = mode
 	if launch_handler.is_valid():
 		launch_handler.call(game)
 		return game
@@ -189,6 +237,17 @@ func _close_exhibition() -> void:
 	_focus_first()
 
 
+func _open_mini_games() -> void:
+	_buttons.visible = false
+	mini_game_menu.open([JUMP_BALL_MODE, CRUSH_CARRIER_MODE])
+
+
+func _close_mini_games() -> void:
+	mini_game_menu.visible = false
+	_buttons.visible = true
+	_focus_first()
+
+
 func _open_options() -> void:
 	options.open()
 
@@ -227,6 +286,8 @@ func _refresh_text() -> void:
 	_title.text = String(TranslationServer.translate(&"HUD_MENU_MAIN_TITLE"))
 	_exhibition_btn.text = String(TranslationServer.translate(&"HUD_MENU_MAIN_EXHIBITION"))
 	_quick_play_btn.text = String(TranslationServer.translate(&"HUD_MENU_MAIN_QUICK_PLAY"))
+	_practice_btn.text = String(TranslationServer.translate(&"HUD_MENU_MAIN_PRACTICE"))
+	_mini_games_btn.text = String(TranslationServer.translate(&"HUD_MENU_MAIN_MINI_GAMES"))
 	_franchise_btn.text = String(TranslationServer.translate(&"FR_MENU_ENTRY"))
 	if not _continue_summary.is_empty():
 		var record := String(TranslationServer.translate(&"FR_RECORD")).format({
@@ -243,7 +304,7 @@ func _apply_sizes() -> void:
 	var k := maxf(get_viewport_rect().size.y, 1.0) / EndOfGameTuning.REFERENCE_HEIGHT_PX
 	_title.add_theme_font_size_override(&"font_size", maxi(tuning.min_font_px, roundi(tuning.headline_font_size * 1.6 * k)))
 	_buttons.add_theme_constant_override(&"separation", roundi(tuning.content_gap_px * k))
-	for btn: Button in [_exhibition_btn, _quick_play_btn, _franchise_btn, _continue_btn,
-			_tutorial_btn, _settings_btn, _quit_btn]:
+	for btn: Button in [_exhibition_btn, _quick_play_btn, _practice_btn, _mini_games_btn,
+			_franchise_btn, _continue_btn, _tutorial_btn, _settings_btn, _quit_btn]:
 		btn.custom_minimum_size = Vector2(tuning.button_min_size_px.x * 2.4 * k, tuning.button_min_size_px.y * k)
 		btn.add_theme_font_size_override(&"font_size", maxi(tuning.min_font_px, roundi(tuning.button_font_size * k)))
