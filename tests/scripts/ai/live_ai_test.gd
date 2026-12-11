@@ -347,14 +347,15 @@ func test_the_humans_team_gets_routes_but_the_qb_is_left_to_the_human() -> void:
 	# still: he never throws or runs on his own.
 	var drop_m := QBDropTuning.new().depth_yd(3) * 0.9144
 	assert_float(start.z - qb_body.global_position.z).is_equal_approx(drop_m, 0.8)
+	# His receivers ran their routes. Checked before the extra frames below: a slant
+	# crosses back over the line of scrimmage point by then.
+	assert_float(_players[&"WR1"].global_position.distance_to(
+			LiveBallPort.yd_to_world(Vector2(0, LOS), _arena))).is_greater(2.0)
 	var after_drop := qb_body.global_position
 	_run(60)
 	assert_vector(qb_body.global_position).is_equal(after_drop)
 	assert_int(_ball.state).is_equal(Ball.State.HELD)
 	assert_array(_events("caught") + _events("incomplete") + _events("intercepted")).is_empty()
-	# His receivers ran their routes.
-	assert_float(_players[&"WR1"].global_position.distance_to(
-			LiveBallPort.yd_to_world(Vector2(0, LOS), _arena))).is_greater(2.0)
 
 
 func test_a_humans_throw_sends_the_receivers_after_it() -> void:
