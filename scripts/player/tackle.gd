@@ -546,6 +546,20 @@ static func _is_in_style_move(carrier_node: Variant) -> bool:
 			and carrier_node is PlayerController and (carrier_node as PlayerController).is_style_running()
 
 
+## For the defense AI's hunt (#464): the carrier is taunting, or in a style move or run.
+static func carrier_is_taunting(carrier_node: Variant) -> bool:
+	return _is_taunting(carrier_node)
+
+
+static func carrier_is_styling(carrier_node: Variant) -> bool:
+	return _is_in_style_move(carrier_node)
+
+
+## The carrier's Turbo bar, 0 to 1 (1 when it has none).
+static func carrier_turbo(carrier_node: Variant) -> float:
+	return _turbo_of(carrier_node)
+
+
 static func _is_taunting(carrier_node: Variant) -> bool:
 	var moves := _moves_of(carrier_node)
 	return moves != null and moves.is_taunting()
