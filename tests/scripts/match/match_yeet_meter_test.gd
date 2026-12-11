@@ -309,6 +309,7 @@ func test_leaving_the_tree_lets_go_of_the_ball_and_tackle() -> void:
 	assert_int(ball.wall_caught.get_connections().size()).is_equal(0)
 	assert_int(ball.intercepted.get_connections().size()).is_equal(0)
 	assert_int(ball.lateral_caught.get_connections().size()).is_equal(0)
+	assert_int(ball.recovered.get_connections().size()).is_equal(0)
 	assert_int((_rosters[0][0] as PlayerController).taunt_completed.get_connections().size()).is_equal(0)
 	assert_int(_tackle.carrier_down.get_connections().size()).is_equal(0)
 	assert_int(_tackle.forced_fumble.get_connections().size()).is_equal(0)
@@ -370,6 +371,13 @@ func test_a_styled_move_that_beats_a_tackler_pays_the_style_multiplier() -> void
 			_node.tuning.fill_move_beat_tackle * _node.tuning.style_fill_multiplier, 0.0001)
 
 
+func test_a_wall_slam_tackle_fills_the_tacklers_team_as_a_style_play() -> void:
+	_tackle.wall_slam_tackle.emit(_rosters[0][0], _rosters[1][0], ArenaData.Wall.LEFT_SIDE)
+	assert_float(_node.meter.get_value(1)).is_equal_approx(
+			_node.tuning.fill_wall_slam * _node.tuning.style_fill_multiplier, 0.0001)
+	assert_float(_node.meter.get_value(0)).is_equal(0.0)
+
+
 func test_the_ball_learns_which_teams_have_an_active_meter() -> void:
 	var ball := (load("res://scenes/match/ball.tscn") as PackedScene).instantiate() as Ball
 	ball.events = _bus
@@ -380,3 +388,55 @@ func test_the_ball_learns_which_teams_have_an_active_meter() -> void:
 	_fill(1)
 	_node.meter.activate(1)
 	assert_array(ball.yeet_active_teams).is_equal([false, true])
+
+
+func test_super_yeet_boosts_players_and_emits_super_signal() -> void:
+	var super_events: Array[int] = []
+	_node.meter.super_activated.connect(func(t: int) -> void: super_events.append(t))
+	var body: PlayerController = _rosters[0][0]
+	body.human_controlled = true
+	_node.meter.add_points(0, 200.0)
+	_node.meter.activate(0)
+	assert_bool(_node.meter.is_super_active(0)).is_true()
+	assert_float(body.movement.speed_scale).is_equal_approx(1.0 + _node.tuning.tier2_human_speed_bonus, 0.0001)
+	assert_float(body.get_catcher().rating_scale).is_equal_approx(1.0 + _node.tuning.tier2_rating_bonus, 0.0001)
+	assert_array(super_events).is_equal([0])
+
+
+func test_interception_drains_offense_tier2_overcharge() -> void:
+	var ball := Ball.new()
+	add_child(ball)
+	_freeable.append(ball)
+	_node.bind_ball(ball)
+	_node.meter.set_offense(0)
+	_node.meter.add_points(0, 165.0)
+	ball.intercepted.emit(_rosters[1][0].get_catcher())
+	assert_float(_node.meter.get_value(0)).is_equal_approx(_node.tuning.max_value, 0.0001)
+	assert_float(_node.meter.get_value(1)).is_equal_approx(
+			_node.tuning.fill_interception + _node.tuning.tier2_turnover_opponent_bonus, 0.0001)
+
+
+func test_lost_fumble_drains_tier2_overcharge_but_own_recovery_does_not() -> void:
+	var ball := Ball.new()
+	add_child(ball)
+	_freeable.append(ball)
+	_node.bind_ball(ball)
+	_node.meter.set_offense(0)
+	_node.meter.add_points(0, 165.0)
+	ball.recovered.emit(_rosters[0][0].get_catcher(), false)
+	assert_float(_node.meter.get_value(0)).is_equal_approx(165.0, 0.0001)
+	ball.recovered.emit(_rosters[1][0].get_catcher(), true)
+	assert_float(_node.meter.get_value(0)).is_equal_approx(_node.tuning.max_value, 0.0001)
+	assert_float(_node.meter.get_value(1)).is_equal_approx(_node.tuning.tier2_turnover_opponent_bonus, 0.0001)
+
+
+func test_a_bank_pass_fills_the_catching_teams_meter() -> void:
+	var ball := (load("res://scenes/match/ball.tscn") as PackedScene).instantiate() as Ball
+	ball.events = _bus
+	add_child(ball)
+	_freeable.append(ball)
+	_node.bind_ball(ball)
+	var bonus := ball.pass_tuning.bank_pass_style_bonus
+	ball.bank_passed.emit(_rosters[0][0].get_catcher(), bonus)
+	assert_float(_node.meter.get_value(0)).is_equal_approx(bonus, 0.0001)
+	assert_float(_node.meter.get_value(1)).is_equal(0.0)

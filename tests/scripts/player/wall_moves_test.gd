@@ -43,8 +43,10 @@ func test_data_file_is_valid() -> void:
 func test_data_file_matches_gdd_values() -> void:
 	var tuning := load(TUNING_PATH) as WallMoveTuning
 	assert_float(tuning.max_approach_angle_deg).is_equal_approx(45.0, 0.001)
-	assert_float(tuning.wall_jump_extra_height_m).is_equal_approx(0.45, 0.001)
-	assert_float(tuning.wall_jump_speed_scale).is_equal_approx(0.5, 0.001)
+	assert_float(tuning.wall_reach_m).is_equal_approx(1.15, 0.001)
+	assert_float(tuning.wall_run_peak_height_m).is_equal_approx(1.35, 0.001)
+	assert_float(tuning.wall_jump_extra_height_m).is_equal_approx(0.75, 0.001)
+	assert_float(tuning.wall_jump_speed_scale).is_equal_approx(0.9, 0.001)
 
 
 func test_bad_wall_jump_turbo_refund_is_invalid() -> void:

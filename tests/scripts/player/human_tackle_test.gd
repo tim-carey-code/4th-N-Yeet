@@ -100,6 +100,38 @@ func test_a_strip_that_hits_fumbles_without_a_whistle() -> void:
 	assert_float(ht.recover_s).is_equal_approx(_tackle.tuning.strip_cooldown_s, 0.0001)
 
 
+func test_attempt_forwards_nearby_defenders_to_bypass_yeet_armor() -> void:
+	var meter := YeetMeter.new()
+	meter.tuning = YeetMeterTuning.new()
+	meter.tuning.max_value = 100.0
+	meter.tuning.max_active_plays = 3
+	meter.add_points(0, 100.0)
+	meter.activate(0)
+	_tackle.yeet = meter
+	_tackle.tuning.broken_tackle_base = 0.0
+	_tackle.tuning.stumble_base = 0.0
+	_tackle.tuning.big_hit_base = 0.0
+	_tackle.tuning.wrap_base = 1.0
+	_tackle.tuning.broken_tackle_shift = 0.0
+	_tackle.tuning.stumble_shift = 0.0
+	_tackle.tuning.wrap_shift = 0.0
+	_tackle.tuning.big_hit_shift = 0.0
+	_tackle.tuning.wrap_fumble_chance = 0.0
+	var carrier := _body(0.5)
+	carrier.human_controlled = true
+	var tackler := _body(0.0)
+	_tackle.team_of = func(n: Node3D) -> int: return 0 if n == carrier else 1
+	var ht := HumanTackle.new()
+	# Solo attempt (nearby_defenders = 0) triggers Yeet armor -> BROKEN_TACKLE.
+	assert_int(ht.attempt(tackler, carrier, _tackle, _tuning, false, false, 0)) \
+			.is_equal(Tackle.Outcome.BROKEN_TACKLE)
+	# Reset cooldown + play, then gang attempt (nearby_defenders = 1) bypasses Yeet armor -> WRAP.
+	ht.advance(_tuning.missed_tackle_recover_s + 0.01)
+	_bus.match_phase_changed.emit(MatchStateMachine.Phase.LIVE, MatchStateMachine.Phase.PRE_SNAP, false)
+	assert_int(ht.attempt(tackler, carrier, _tackle, _tuning, false, false, 1)) \
+			.is_equal(Tackle.Outcome.WRAP)
+
+
 func test_a_strip_that_misses_costs_the_miss_recovery_too() -> void:
 	_strip_ready(0.0)
 	var fumbles := [0]

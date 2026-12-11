@@ -144,6 +144,9 @@ extends Resource
 ## Rating hook: how far one rating point away from 50 moves an evade chance
 ## (chance += (rating - 50) / 100 * this). 0 means ratings do nothing yet.
 @export var rating_chance_shift: float = 0.0
+## Seconds after a carrier move during which chaining another move increments
+## the per-carry combo counter (#452). 0 disables chaining.
+@export var combo_window_s: float = 0.0
 
 
 ## Chance after the rating hook. rating is 0 to 100; 50 is the flat default.
@@ -216,6 +219,8 @@ func validate() -> PackedStringArray:
 		errors.append("style stiff arm toss speeds cannot be negative")
 	if rating_chance_shift < 0.0:
 		errors.append("rating chance shift cannot be negative")
+	if not is_finite(combo_window_s) or combo_window_s < 0.0:
+		errors.append("combo window cannot be negative")
 	if taunt_duration_s <= 0.0:
 		errors.append("taunt duration must be positive")
 	if taunt_cooldown_s < 0.0:

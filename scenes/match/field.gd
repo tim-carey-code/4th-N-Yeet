@@ -138,11 +138,16 @@ static func surface_of(collider: Variant) -> int:
 	return NOT_A_WALL
 
 
+## True if this wall surface type (ArenaData.WallSurface) allows wall moves.
+static func surface_allows_wall_moves(surface: int) -> bool:
+	return surface != NOT_A_WALL and surface != ArenaData.WallSurface.CHAINLINK
+
+
 ## True if wall run / jump / catch / throw are allowed on this collider: a wall
 ## that isn't chain-link and isn't inside a corner zone.
 static func allows_wall_moves(collider: Variant) -> bool:
 	var surface := surface_of(collider)
-	if surface == NOT_A_WALL or surface == ArenaData.WallSurface.CHAINLINK:
+	if not surface_allows_wall_moves(surface):
 		return false
 	return bool((collider as Node).get_meta(WALL_MOVES_META, true))
 

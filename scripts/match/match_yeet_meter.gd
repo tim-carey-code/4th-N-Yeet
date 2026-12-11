@@ -63,6 +63,7 @@ func _exit_tree() -> void:
 
 
 func _physics_process(_delta: float) -> void:
+	_sync_active_speed_scales()
 	if human_team < 0 or (_phase != Phase.PRE_SNAP and _phase != Phase.LIVE):
 		return
 	var action := InputService.action_name(human_slot, &"yeet")
@@ -86,8 +87,10 @@ func bind_rosters(rosters: Array) -> void:
 func bind_ball(ball: Ball) -> void:
 	_ball = ball
 	ball.wall_caught.connect(_on_wall_caught)
+	ball.bank_passed.connect(_on_bank_passed)
 	ball.intercepted.connect(_on_intercepted)
 	ball.lateral_caught.connect(_on_lateral_caught)
+	ball.recovered.connect(_on_ball_recovered)
 
 
 ## Sacks fill the sacker's team's meter (#226).
@@ -110,6 +113,7 @@ func bind_tackle(tackle: Tackle) -> void:
 	tackle.forced_fumble.connect(_on_forced_fumble)
 	tackle.move_beat_tackle.connect(_on_move_beat_tackle)
 	tackle.wall_iframes_beat_tackle.connect(_on_wall_iframes_beat_tackle)
+	tackle.wall_slam_tackle.connect(_on_wall_slam_tackle)
 
 
 ## Lets go of the ball, rosters and tackle (they may outlive this node).
@@ -117,14 +121,17 @@ func _unbind() -> void:
 	_unbind_rosters()
 	if _ball != null and is_instance_valid(_ball):
 		_ball.wall_caught.disconnect(_on_wall_caught)
+		_ball.bank_passed.disconnect(_on_bank_passed)
 		_ball.intercepted.disconnect(_on_intercepted)
 		_ball.lateral_caught.disconnect(_on_lateral_caught)
+		_ball.recovered.disconnect(_on_ball_recovered)
 	_ball = null
 	if _tackle != null and is_instance_valid(_tackle):
 		_tackle.carrier_down.disconnect(_on_carrier_down)
 		_tackle.forced_fumble.disconnect(_on_forced_fumble)
 		_tackle.move_beat_tackle.disconnect(_on_move_beat_tackle)
 		_tackle.wall_iframes_beat_tackle.disconnect(_on_wall_iframes_beat_tackle)
+		_tackle.wall_slam_tackle.disconnect(_on_wall_slam_tackle)
 		_tackle.yeet = null
 		_tackle.team_of = Callable()
 	_tackle = null
@@ -139,10 +146,36 @@ func _on_wall_caught(catcher: BallCatcher) -> void:
 	meter.add_event(catcher.team, YeetMeter.Event.WALL_CATCH)
 
 
+func _on_bank_passed(catcher: BallCatcher, style_bonus: float) -> void:
+	if catcher == null:
+		return
+	meter.add_points(catcher.team, style_bonus)
+
+
 func _on_intercepted(catcher: BallCatcher) -> void:
 	if catcher == null:
 		return
+	var offense_team := _turnover_offense_team(catcher.team)
+	if offense_team >= 0:
+		meter.on_turnover(offense_team)
 	meter.add_event(catcher.team, YeetMeter.Event.INTERCEPTION)
+
+
+func _on_ball_recovered(catcher: BallCatcher, by_defense: bool) -> void:
+	if not by_defense or catcher == null:
+		return
+	var offense_team := _turnover_offense_team(catcher.team)
+	if offense_team >= 0:
+		meter.on_turnover(offense_team)
+
+
+func _turnover_offense_team(defender_team: int) -> int:
+	var offense := meter.get_offense()
+	if offense >= 0 and offense != defender_team:
+		return offense
+	if defender_team >= 0 and defender_team < meter.team_count() and meter.team_count() == 2:
+		return 1 - defender_team
+	return -1
 
 
 func _on_lateral_caught(catcher: BallCatcher) -> void:
@@ -192,6 +225,14 @@ func _on_wall_iframes_beat_tackle(carrier: Node3D, _tackler: Node3D) -> void:
 	var team := team_of(carrier)
 	if team >= 0:
 		meter.add_event(team, YeetMeter.Event.WALL_JUKE, true)
+
+
+## A tackle drove the carrier into a sideline wall (#475): the tackler's team,
+## paid as a style play.
+func _on_wall_slam_tackle(_carrier: Node3D, tackler: Node3D, _wall: int) -> void:
+	var team := team_of(tackler)
+	if team >= 0:
+		meter.add_event(team, YeetMeter.Event.WALL_SLAM, true)
 
 
 ## A pass rusher took the QB down (#226).
@@ -258,19 +299,39 @@ func _on_ended(team: int) -> void:
 
 ## Puts the team's current rating scale on its bodies' speed and hands.
 func _apply_boost(team: int) -> void:
+	var active := meter.is_active(team)
 	if _ball != null and is_instance_valid(_ball) and team >= 0 and team < _ball.yeet_active_teams.size():
-		_ball.yeet_active_teams[team] = meter.is_active(team)
+		_ball.yeet_active_teams[team] = active
 	if team < 0 or team >= _rosters.size():
 		return
 	var scale := meter.rating_scale(team)
+	var human_scale := meter.human_speed_scale(team)
 	for body: Variant in _rosters[team]:
 		var player := body as PlayerController
-		if player == null:
+		if player == null or not is_instance_valid(player):
 			continue
-		player.movement.speed_scale = scale
+		player.yeet_active = active
+		player.movement.speed_scale = human_scale if (active and player.human_controlled) else scale
 		var catcher := player.get_catcher()
 		if catcher != null:
 			catcher.rating_scale = scale
+
+
+## Keeps active-Yeet speed scales synced when human control switches mid-play (#450).
+func _sync_active_speed_scales() -> void:
+	if meter == null:
+		return
+	for team in mini(_rosters.size(), meter.team_count()):
+		if not meter.is_active(team):
+			continue
+		var scale := meter.rating_scale(team)
+		var human_scale := meter.human_speed_scale(team)
+		for body: Variant in _rosters[team]:
+			var player := body as PlayerController
+			if player == null or not is_instance_valid(player):
+				continue
+			player.yeet_active = true
+			player.movement.speed_scale = human_scale if player.human_controlled else scale
 
 
 func _bus() -> EventsBus:

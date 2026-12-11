@@ -34,6 +34,8 @@ extends Resource
 @export var fill_lateral: float = 10.0
 ## Completed open-field taunt (#270). Guess.
 @export var fill_taunt: float = 12.0
+## A tackle that drives the carrier into a sideline wall, credited to the tackler (#475). Guess.
+@export var fill_wall_slam: float = 15.0
 ## Maximum taunt Yeet awards a team can earn in a single play (#270). Prevents
 ## farming the meter by taunting repeatedly on one play.
 @export var max_taunts_per_play: int = 1
@@ -52,9 +54,27 @@ extends Resource
 @export_range(0.0, 1.0) var activation_share: float = 1.0
 ## Added to speed, break-tackle and catching while active (GDD 03: +10%).
 @export var rating_bonus: float = 0.10
+## Extra speed bonus for user-controlled players while Yeet Mode is active (#450).
+@export var human_speed_bonus: float = 0.0
 ## The cash-in lasts one possession (GDD 03). It also ends after this many
 ## plays, in case a possession never changes hands. Guess.
 @export var max_active_plays: int = 8
+
+@export_group("Tier 2 Super Yeet (#478)")
+## Enables holding past 100% up to max_value * tier2_max_multiplier.
+@export var tier2_enabled: bool = false
+## Cap multiplier on max_value for Tier 2 (2.0 = 200%).
+@export var tier2_max_multiplier: float = 1.0
+## Added to speed, break-tackle and catching while Super Yeet is active.
+@export var tier2_rating_bonus: float = 0.0
+## Extra speed bonus for user-controlled players while Super Yeet is active.
+@export var tier2_human_speed_bonus: float = 0.0
+## Play cap for Super Yeet (0 falls back to max_active_plays).
+@export var tier2_max_active_plays: int = 0
+## Fraction of Tier-2 overcharge (>100%) drained on an INT or lost fumble.
+@export_range(0.0, 1.0) var tier2_turnover_drain_share: float = 0.0
+## Bonus meter points awarded to the opponent when a team turns it over while overcharged.
+@export var tier2_turnover_opponent_bonus: float = 0.0
 
 ## Problems with these values, one line each. Empty means valid.
 func validate() -> PackedStringArray:
@@ -63,7 +83,7 @@ func validate() -> PackedStringArray:
 		errors.append("max value must be positive")
 	for key: String in ["fill_touchdown", "fill_wall_catch", "fill_move_beat_tackle",
 			"fill_hurdle_or_truck", "fill_big_hit", "fill_forced_fumble", "fill_interception",
-			"fill_sack", "fill_wall_juke", "fill_lateral", "fill_taunt", "decay_per_idle_play"]:
+			"fill_sack", "fill_wall_juke", "fill_lateral", "fill_taunt", "fill_wall_slam", "decay_per_idle_play"]:
 		if float(get(key)) < 0.0:
 			errors.append("%s cannot be negative" % key)
 	if style_fill_multiplier < 1.0:
@@ -72,8 +92,26 @@ func validate() -> PackedStringArray:
 		errors.append("activation share must be above 0 and at most 1")
 	if rating_bonus < 0.0:
 		errors.append("rating bonus cannot be negative")
+	if human_speed_bonus < 0.0 or human_speed_bonus > 1.0:
+		errors.append("human speed bonus must be between 0 and 1")
 	if max_active_plays <= 0:
 		errors.append("max active plays must be positive")
 	if max_taunts_per_play <= 0:
 		errors.append("max taunts per play must be positive")
+	if tier2_max_multiplier < 1.0:
+		errors.append("tier2 max multiplier must be at least 1")
+	elif tier2_enabled and tier2_max_multiplier <= 1.0:
+		errors.append("tier2 max multiplier must be above 1 when tier2 is enabled")
+	if tier2_rating_bonus < 0.0:
+		errors.append("tier2 rating bonus cannot be negative")
+	if tier2_human_speed_bonus < 0.0 or tier2_human_speed_bonus > 1.0:
+		errors.append("tier2 human speed bonus must be between 0 and 1")
+	if tier2_max_active_plays < 0:
+		errors.append("tier2 max active plays cannot be negative")
+	elif tier2_enabled and tier2_max_active_plays <= 0:
+		errors.append("tier2 max active plays must be positive when tier2 is enabled")
+	if tier2_turnover_drain_share < 0.0 or tier2_turnover_drain_share > 1.0:
+		errors.append("tier2 turnover drain share must be between 0 and 1")
+	if tier2_turnover_opponent_bonus < 0.0:
+		errors.append("tier2 turnover opponent bonus cannot be negative")
 	return errors

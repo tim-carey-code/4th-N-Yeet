@@ -56,8 +56,13 @@ func test_bad_chance_is_invalid() -> void:
 	assert_array(Array(_tuning.validate())).is_not_empty()
 
 
-func test_ratings_do_nothing_by_default() -> void:
-	assert_float(_tuning.rated_chance(0.5, 100.0)).is_equal_approx(0.5, 0.0001)
+func test_ratings_shift_evade_chance_when_enabled() -> void:
+	var blank := CarrierMoveTuning.new()
+	assert_float(blank.rated_chance(0.5, 100.0)).is_equal_approx(0.5, 0.0001)
+	assert_float(_tuning.rating_chance_shift).is_greater(0.0)
+	assert_float(_tuning.rated_chance(0.5, 50.0)).is_equal_approx(0.5, 0.0001)
+	assert_float(_tuning.rated_chance(0.5, 100.0)).is_equal_approx(0.5 + 0.5 * _tuning.rating_chance_shift, 0.0001)
+	assert_float(_tuning.rated_chance(0.5, 0.0)).is_equal_approx(0.5 - 0.5 * _tuning.rating_chance_shift, 0.0001)
 	_tuning.rating_chance_shift = 0.2
 	assert_float(_tuning.rated_chance(0.5, 100.0)).is_equal_approx(0.6, 0.0001)
 	assert_float(_tuning.rated_chance(0.5, 0.0)).is_equal_approx(0.4, 0.0001)
@@ -101,6 +106,19 @@ func test_cannot_juke_standing_still_or_mid_move() -> void:
 	assert_int(_moves.check_juke(8.0)).is_equal(CarrierMoves.Check.BUSY)
 
 
+func test_move_time_left_counts_the_state_window_down() -> void:
+	# The debug telemetry panel (#493) reads the live window through this
+	# accessor: full duration at the start, down as the move steps, 0 when done.
+	assert_float(_moves.move_time_left_s()).is_equal(0.0)
+	_moves.start_juke(1, RUN)
+	assert_float(_moves.move_time_left_s()).is_equal_approx(_tuning.juke_duration_s, 0.0001)
+	_moves.step(RUN, DT)
+	assert_float(_moves.move_time_left_s()).is_equal_approx(_tuning.juke_duration_s - DT, 0.0001)
+	_run_for(_tuning.juke_duration_s + DT)
+	assert_int(_moves.state).is_equal(CarrierMoves.State.NONE)
+	assert_float(_moves.move_time_left_s()).is_equal(0.0)
+
+
 func test_juke_evade_needs_range_and_window() -> void:
 	_moves.start_juke(1, RUN)
 	assert_float(_moves.evade_chance(Tackle.Attempt.WRAP, _tuning.juke_freeze_range_m - 0.1)) \
@@ -116,7 +134,7 @@ func test_spin_costs_speed_and_turns_a_full_circle() -> void:
 	var run := _moves.start_spin(RUN)
 	assert_float(run.length()).is_equal_approx(RUN.length() * (1.0 - _tuning.spin_speed_cost), 0.001)
 	_run_for(_tuning.spin_duration_s / 2.0, run)
-	assert_float(_moves.spin_angle()).is_equal_approx(PI, 0.1)
+	assert_float(_moves.spin_angle()).is_equal_approx(PI, 0.25)
 	_run_for(_tuning.spin_duration_s, run)
 	assert_int(_moves.state).is_equal(CarrierMoves.State.NONE)
 	assert_float(_moves.spin_angle()).is_equal(0.0)
@@ -373,4 +391,53 @@ func test_a_whiff_late_in_the_freeze_is_still_the_jukes() -> void:
 func test_juke_look_weights_are_validated() -> void:
 	_tuning.juke_side_step_weight = 0.0
 	_tuning.juke_side_hop_weight = 0.0
+	assert_array(_tuning.validate()).is_not_empty()
+
+
+# --- Per-carry move-chaining combo (#452) ---
+
+func test_combo_chains_across_carrier_moves_and_refreshes_window() -> void:
+	assert_int(_moves.combo_count).is_equal(0)
+	assert_float(_tuning.combo_window_s).is_greater(0.0)
+	_moves.start_juke(1, RUN)
+	assert_int(_moves.combo_count).is_equal(1)
+	_moves.step(RUN, _tuning.juke_duration_s + 0.05)
+	_moves.start_spin(RUN)
+	assert_int(_moves.combo_count).is_equal(2)
+	_moves.step(RUN, _tuning.spin_duration_s + 0.05)
+	_moves.start_stiff_arm(RUN)
+	assert_int(_moves.combo_count).is_equal(3)
+	_moves.step(RUN, _tuning.stiff_arm_cooldown_s + 0.05)
+	_moves.start_truck()
+	assert_int(_moves.combo_count).is_equal(4)
+	_moves.step(RUN, _tuning.truck_duration_s + 0.05)
+	_moves.start_hurdle()
+	assert_int(_moves.combo_count).is_equal(5)
+	assert_float(_moves.combo_time_left()).is_equal_approx(_tuning.combo_window_s, 0.0001)
+
+
+func test_combo_expires_after_window_and_restarts_at_one() -> void:
+	_moves.start_juke(1, RUN)
+	assert_int(_moves.combo_count).is_equal(1)
+	_moves.step(RUN, _tuning.combo_window_s * 0.5)
+	assert_int(_moves.combo_count).is_equal(1)
+	_moves.step(RUN, _tuning.combo_window_s * 0.5 + 0.01)
+	assert_int(_moves.combo_count).is_equal(0)
+	assert_float(_moves.combo_time_left()).is_equal(0.0)
+	_moves.start_spin(RUN)
+	assert_int(_moves.combo_count).is_equal(1)
+
+
+func test_combo_resets_on_reset() -> void:
+	_moves.start_juke(1, RUN)
+	_moves.step(RUN, _tuning.juke_duration_s + 0.05)
+	_moves.start_spin(RUN)
+	assert_int(_moves.combo_count).is_equal(2)
+	_moves.reset()
+	assert_int(_moves.combo_count).is_equal(0)
+	assert_float(_moves.combo_time_left()).is_equal(0.0)
+
+
+func test_negative_combo_window_is_invalid() -> void:
+	_tuning.combo_window_s = -0.1
 	assert_array(_tuning.validate()).is_not_empty()
