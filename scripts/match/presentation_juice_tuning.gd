@@ -10,6 +10,8 @@ extends Resource
 @export var hit_stop_big_hit_sec: float = 0.08
 ## Real seconds the game crawls on a forced fumble.
 @export var hit_stop_fumble_sec: float = 0.1
+## Real seconds the game crawls when a tackle slams the carrier into a wall (#475).
+@export var hit_stop_wall_slam_sec: float = 0.12
 ## Engine.time_scale during a hit-stop (0 would freeze the physics step).
 @export_range(0.01, 1.0) var hit_stop_time_scale: float = 0.05
 
@@ -18,6 +20,8 @@ extends Resource
 @export var shake_big_hit_m: float = 0.35
 ## Peak camera offset for a forced fumble, in meters.
 @export var shake_fumble_m: float = 0.5
+## Peak camera offset for a wall-slam tackle, in meters (#475).
+@export var shake_wall_slam_m: float = 0.6
 ## Peak camera offset for a touchdown, in meters.
 @export var shake_touchdown_m: float = 0.25
 ## How fast a shake dies out: the offset falls to a third every 1 / decay seconds.
@@ -55,11 +59,11 @@ const MIN_TIME_SCALE := 0.01
 ## Problems with this tuning data, one line each. Empty means valid.
 func validate() -> PackedStringArray:
 	var errors := PackedStringArray()
-	for key: String in ["hit_stop_big_hit_sec", "hit_stop_fumble_sec", "wall_slow_mo_sec",
+	for key: String in ["hit_stop_big_hit_sec", "hit_stop_fumble_sec", "hit_stop_wall_slam_sec", "wall_slow_mo_sec",
 			"banner_sec", "shake_decay_per_sec", "shake_frequency_hz"]:
 		if float(get(key)) <= 0.0:
 			errors.append("%s must be positive" % key)
-	for key: String in ["shake_big_hit_m", "shake_fumble_m", "shake_touchdown_m", "wall_lean_m"]:
+	for key: String in ["shake_big_hit_m", "shake_fumble_m", "shake_wall_slam_m", "shake_touchdown_m", "wall_lean_m"]:
 		if float(get(key)) < 0.0:
 			errors.append("%s cannot be negative" % key)
 	if hit_stop_time_scale < MIN_TIME_SCALE or hit_stop_time_scale > 1.0:

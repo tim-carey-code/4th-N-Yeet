@@ -656,6 +656,7 @@ func _build() -> void:
 	tackle.rng.seed = seed_value * 31 + 7
 	tackle.fumble_rng.seed = seed_value * 17 + 3
 	tackle.fumble_scale = weather.preset.fumble_scale
+	tackle.arena = setup.arena
 	# A tackle or a strip that knocks the ball loose (issue #120).
 	tackle.forced_fumble.connect(func(_carrier: Node3D, _tackler: Node3D, velocity: Vector3) -> void:
 		ball.fumble(velocity))

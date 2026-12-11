@@ -96,6 +96,18 @@ func test_a_sack_stops_time_shakes_and_shows_its_banner() -> void:
 	assert_bool(sacks.sacked.is_connected(_juice._on_sacked)).is_false()
 
 
+func test_a_wall_slam_holds_longer_and_shakes_harder_than_a_big_hit() -> void:
+	assert_float(_juice.tuning.hit_stop_wall_slam_sec).is_greater(_juice.tuning.hit_stop_big_hit_sec)
+	assert_float(_juice.tuning.shake_wall_slam_m).is_greater(_juice.tuning.shake_big_hit_m)
+	_tackle.wall_slam_tackle.emit(null, null, ArenaData.Wall.LEFT_SIDE)
+	assert_float(Engine.time_scale).is_equal(_juice.tuning.hit_stop_time_scale)
+	assert_float(_juice.current_shake_amplitude()).is_equal(_juice.tuning.shake_wall_slam_m)
+	# The big hit that usually comes with it does not cut the hold short.
+	_tackle.carrier_down.emit(null, Tackle.Outcome.BIG_HIT)
+	_advance(_juice.tuning.hit_stop_big_hit_sec + 0.01)
+	assert_float(Engine.time_scale).is_equal(_juice.tuning.hit_stop_time_scale)
+
+
 func test_a_wrap_does_nothing() -> void:
 	_tackle.carrier_down.emit(null, Tackle.Outcome.WRAP)
 	assert_float(Engine.time_scale).is_equal(1.0)
