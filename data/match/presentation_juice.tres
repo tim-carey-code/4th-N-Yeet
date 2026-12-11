@@ -4,11 +4,11 @@
 
 [resource]
 script = ExtResource("1_juice")
-hit_stop_big_hit_sec = 0.08
 hit_stop_fumble_sec = 0.1
+hit_stop_wall_slam_sec = 0.12
 hit_stop_time_scale = 0.05
-shake_big_hit_m = 0.35
 shake_fumble_m = 0.5
+shake_wall_slam_m = 0.6
 shake_touchdown_m = 0.25
 shake_decay_per_sec = 6.0
 shake_frequency_hz = 28.0

@@ -21,6 +21,10 @@ signal tackle_resolved(carrier: Node3D, tackler: Node3D, outcome: int)
 signal wall_pinned(carrier: Node3D, defender: Node3D)
 ## Emitted when a tackle or wall pin marks the carrier down (before whistle).
 signal carrier_down(carrier: Node3D, outcome: int)
+## Emitted just before carrier_down for a WRAP or BIG_HIT (#470): how hard the
+## hit landed (a HitTier.Tier value) and how fast the bodies met. Juice and
+## sound read this; nothing in the rules does.
+signal hit_landed(carrier: Node3D, tackler: Node3D, outcome: int, tier: int, closing_speed_mps: float)
 ## A carrier move made the tackler whiff (juke, spin, stiff arm, hurdle or
 ## truck); `move` is CarrierMoves.State. For the shove, the SFX and the HUD.
 signal move_beat_tackle(carrier: Node3D, tackler: Node3D, move: int)
@@ -29,6 +33,10 @@ signal tackler_tossed(carrier: Node3D, tackler: Node3D)
 
 ## A wall jump's i-frames made the tackler whiff (issue #277, the wall juke).
 signal wall_iframes_beat_tackle(carrier: Node3D, tackler: Node3D)
+
+## A tackle drove the carrier into a sideline wall (issue #475). `wall` is
+## ArenaData.Wall.LEFT_SIDE or RIGHT_SIDE. For the juice, SFX and HUD popups.
+signal wall_slam_tackle(carrier: Node3D, tackler: Node3D, wall: int)
 
 ## A tackle or a strip knocked the ball loose; the match turns it into a fumble.
 ## velocity is the loose ball's launch velocity.
@@ -41,6 +49,8 @@ enum Outcome { NONE, BROKEN_TACKLE, STUMBLE, WRAP, BIG_HIT, WALL_PIN, FUMBLE }
 const EventsBus := preload("res://scripts/autoload/events.gd")
 
 @export var tuning: TackleTuning = preload("res://data/rules/tackle_tuning.tres")
+## Where hit-size tiers start (#470).
+@export var hit_tier_tuning: HitTierTuning = preload("res://data/match/hit_tier_tuning.tres")
 
 ## The bus to listen and emit on. Null means the Events autoload; tests pass
 ## their own. Set it before entering the tree.
@@ -63,6 +73,9 @@ var yeet: YeetMeter = null
 ## Callable(node: Node3D) -> int: the team of a player body, or -1. The match
 ## sets it with the Yeet Meter.
 var team_of: Callable = Callable()
+## The field, for wall-slam tackles (#475): which sideline wall a carrier is
+## against. Null turns wall slams off.
+var arena: ArenaData = null
 
 var _live := false
 var _down_this_play := false
@@ -226,19 +239,60 @@ func attempt_tackle(carrier_node: Node3D, carrier: TackleParticipant,
 					outcome = Outcome.BROKEN_TACKLE
 			elif yeet != null and yeet.consume_unstoppable(carrier_team):
 				outcome = Outcome.BROKEN_TACKLE
+	var slam_scale := 1.0
+	if is_down_outcome(outcome) and outcome != Outcome.WALL_PIN and arena != null:
+		var wall := wall_slam_side(carrier_node.global_position, tackler_node.global_position,
+				tackler.speed_mps if tackler != null else 0.0, arena.total_width_m() / 2.0, tuning)
+		if wall >= 0:
+			slam_scale = wall_slam_fumble_scale(tackler.hit_power if tackler != null else 50.0, tuning)
+			wall_slam_tackle.emit(carrier_node, tackler_node, wall)
 	if is_down_outcome(outcome) and outcome != Outcome.WALL_PIN \
 			and fumble_rng.randf() < minf(fumble_chance(outcome, attempt, tuning, _turbo_of(carrier_node),
-					_is_in_style_move(carrier_node), _is_taunting(carrier_node)) * fumble_scale, 1.0):
+					_is_in_style_move(carrier_node), _is_taunting(carrier_node)) * fumble_scale * slam_scale, 1.0):
 		outcome = Outcome.FUMBLE
 		tackle_resolved.emit(carrier_node, tackler_node, outcome)
 		_emit_forced_fumble(carrier_node, tackler_node)
 		return outcome
 	tackle_resolved.emit(carrier_node, tackler_node, outcome)
 	if is_down_outcome(outcome):
+		if outcome == Outcome.WRAP or outcome == Outcome.BIG_HIT:
+			var closing := HitTier.closing_speed(carrier_node, tackler_node,
+					contest_carrier.speed_mps if contest_carrier != null else 0.0,
+					tackler.speed_mps if tackler != null else 0.0)
+			var tier := HitTier.classify(closing, tackler_advantage(contest_carrier, tackler, tuning),
+					outcome, hit_tier_tuning)
+			hit_landed.emit(carrier_node, tackler_node, outcome, tier, closing)
 		_mark_down(carrier_node, outcome)
 		if outcome == Outcome.BIG_HIT:
 			_knock_back(carrier_node, tackler_node)
 	return outcome
+
+
+## Which sideline wall (ArenaData.Wall.LEFT_SIDE at +x, RIGHT_SIDE at -x) a
+## tackle drives the carrier into (#475), or -1 for none. The carrier must be
+## within wall_slam_proximity_m of the wall, the tackler on the field side of him
+## and moving at least wall_slam_min_closing_mps. Pure: positions are world
+## meters, half_width_m is half the field's width.
+static func wall_slam_side(carrier_pos: Vector3, tackler_pos: Vector3, tackler_speed_mps: float,
+		half_width_m: float, t: TackleTuning) -> int:
+	if t == null or not t.wall_slam_enabled or half_width_m <= 0.0:
+		return -1
+	if tackler_speed_mps < t.wall_slam_min_closing_mps:
+		return -1
+	var side := 1.0 if carrier_pos.x >= 0.0 else -1.0
+	if half_width_m - absf(carrier_pos.x) > t.wall_slam_proximity_m:
+		return -1
+	# He has to push toward the wall: the tackler is on the field side of him.
+	if tackler_pos.x * side >= carrier_pos.x * side:
+		return -1
+	return ArenaData.Wall.LEFT_SIDE if side > 0.0 else ArenaData.Wall.RIGHT_SIDE
+
+
+## The fumble-chance multiplier of a wall-slam tackle: wall_slam_fumble_multiplier,
+## moved by the tackler's hit power (0 to 100, 50 is neutral).
+static func wall_slam_fumble_scale(hit_power: float, t: TackleTuning) -> float:
+	var swing := (clampf(hit_power, 0.0, 100.0) - 50.0) / 50.0
+	return maxf(t.wall_slam_fumble_multiplier * (1.0 + t.wall_slam_hit_power_scale * swing), 1.0)
 
 
 ## Chance that a tackle with this down outcome knocks the ball loose instead.

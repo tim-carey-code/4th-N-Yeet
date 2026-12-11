@@ -115,6 +115,10 @@ extends Resource
 @export var carrier_move_spin_weight: float = 0.0
 @export var carrier_move_truck_weight: float = 0.0
 
+@export_group("Scramble drill (issue #474)")
+## How receivers get open once a route is over or the QB scrambles. Null is off.
+@export var scramble_drill: ScrambleDrillTuning = null
+
 @export_group("Default ratings")
 ## Ratings (0 to 100) for players with none of their own until player data (#8)
 ## arrives. setup() can override them per role.
@@ -151,6 +155,8 @@ func validate() -> PackedStringArray:
 			"handoff_approach_factor"]:
 		if float(get(key)) <= 0.0:
 			errors.append("%s must be positive" % key)
+	if scramble_drill != null:
+		errors.append_array(scramble_drill.validate())
 	if carrier_path_avoid_blend < 0.0:
 		errors.append("carrier_path_avoid_blend must be 0 or more")
 	for key: String in ["default_awareness", "default_catching", "default_defender_catching"]:
