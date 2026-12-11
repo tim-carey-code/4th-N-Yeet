@@ -36,6 +36,15 @@ extends Resource
 ## `wall_thrown` signal for the Yeet Meter (docs/gdd/05: "style points go up a
 ## lot"). A guess for the game-designer.
 @export var wall_throw_style_bonus: float = 15.0
+## Throw on the run (#461): flat landing scatter radius, in meters, of a throw
+## the QB makes at full run speed, compared to a set-stance throw (0 is
+## perfect). Scales up linearly between the two speeds below. A guess for the
+## game-designer.
+@export var run_throw_scatter_m: float = 0.0
+## Below this horizontal speed, in m/s, the QB counts as set: no run scatter.
+@export var run_throw_min_speed_mps: float = 0.0
+## At and above this speed, in m/s, the full run_throw_scatter_m applies.
+@export var run_throw_full_speed_mps: float = 0.0
 ## Lead passing (#275): how far, in meters, the QB's stick at the throw moves the
 ## landing point from the receiver's predicted spot, at full stick. 0 turns it
 ## off. A guess for the game-designer.
@@ -73,6 +82,12 @@ func validate() -> PackedStringArray:
 		errors.append("wall_throw_scatter_m cannot be negative")
 	if wall_throw_style_bonus < 0.0:
 		errors.append("wall_throw_style_bonus cannot be negative")
+	if not is_finite(run_throw_scatter_m) or run_throw_scatter_m < 0.0:
+		errors.append("run_throw_scatter_m must be finite and nonnegative")
+	if not is_finite(run_throw_min_speed_mps) or run_throw_min_speed_mps < 0.0:
+		errors.append("run_throw_min_speed_mps must be finite and nonnegative")
+	if not is_finite(run_throw_full_speed_mps) or run_throw_full_speed_mps < run_throw_min_speed_mps:
+		errors.append("run_throw_full_speed_mps must be finite and at least run_throw_min_speed_mps")
 	if stick_lead_max_m < 0.0:
 		errors.append("stick_lead_max_m cannot be negative")
 	if stick_lead_wall_inset_m < 0.0:

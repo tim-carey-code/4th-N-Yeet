@@ -5,7 +5,7 @@ extends Node
 ## announces the meter on Events (yeet_meter_changed, _activated, _ended).
 ##
 ## Fills: touchdowns (Events.match_scored), wall catches and interceptions (the
-## Ball), big hits, forced fumbles and moves that beat a tackler (the Tackle),
+## Ball; a completed style pass too, #461), big hits, forced fumbles and moves that beat a tackler (the Tackle),
 ## each credited to the team that made the play, and sacks (the SackDetector,
 ## #226) credited to the sacker's team.
 ##
@@ -88,6 +88,7 @@ func bind_ball(ball: Ball) -> void:
 	ball.wall_caught.connect(_on_wall_caught)
 	ball.intercepted.connect(_on_intercepted)
 	ball.lateral_caught.connect(_on_lateral_caught)
+	ball.style_passed.connect(_on_style_passed)
 
 
 ## Sacks fill the sacker's team's meter (#226).
@@ -119,6 +120,7 @@ func _unbind() -> void:
 		_ball.wall_caught.disconnect(_on_wall_caught)
 		_ball.intercepted.disconnect(_on_intercepted)
 		_ball.lateral_caught.disconnect(_on_lateral_caught)
+		_ball.style_passed.disconnect(_on_style_passed)
 	_ball = null
 	if _tackle != null and is_instance_valid(_tackle):
 		_tackle.carrier_down.disconnect(_on_carrier_down)
@@ -149,6 +151,13 @@ func _on_lateral_caught(catcher: BallCatcher) -> void:
 	if catcher == null:
 		return
 	meter.add_event(catcher.team, YeetMeter.Event.LATERAL)
+
+
+## A completed style pass (#461): the catcher's team, paid as a style play.
+func _on_style_passed(catcher: BallCatcher, _style_bonus: float) -> void:
+	if catcher == null:
+		return
+	meter.add_event(catcher.team, YeetMeter.Event.STYLE_THROW, true)
 
 
 func _on_taunt_completed(player: PlayerController) -> void:

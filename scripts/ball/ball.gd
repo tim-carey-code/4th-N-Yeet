@@ -82,6 +82,10 @@ signal thrown_away(landing: Vector3)
 ## his hand; `style_bonus` is pass_tuning.wall_throw_style_bonus, for the Yeet
 ## Meter, SFX and announcer.
 signal wall_thrown(receiver: BallCatcher, style_bonus: float)
+## A style pass (a wall throw, or a throw released with Style held) was caught
+## by the throwing team (#461). `style_bonus` is the tuning's style points for
+## it (pass_tuning.wall_throw_style_bonus), for the Yeet Meter.
+signal style_passed(catcher: BallCatcher, style_bonus: float)
 
 ## The QB started a throw and is winding up (#263): the ball leaves his hand
 ## windup_s seconds from now. For his throw animation and the defense's cue.
@@ -151,6 +155,8 @@ var _velocity := Vector3.ZERO
 var _gravity := 0.0
 var _flight_time := 0.0
 var _t := 0.0
+## True while the pass in the air is a style pass (#461); it pays on a catch.
+var _style_flight := false
 var _press_slot := -1
 ## Game seconds the pass button has been held (#145): counted in advance(), which
 ## stops while the tree is paused, so a pause never counts as hold time.
@@ -200,6 +206,7 @@ func _exit_tree() -> void:
 
 ## Puts the ball in someone's hands (the QB at the snap, a catcher after a catch).
 func give_to(new_holder: Node3D) -> void:
+	_style_flight = false
 	cancel_windup()
 	_track_holder_crossing()
 	_press_slot = -1
@@ -488,6 +495,7 @@ func _plan_throw(req: Dictionary) -> Dictionary:
 				pass_tuning.max_range_m(holder_throw_power()), true)
 	else:
 		var is_lob: bool = req["is_lob"]
+		aim += _run_throw_scatter()
 		solution = PassSolver.throw_to(from, aim, receiver.get_velocity(), pass_tuning, is_lob,
 				pass_tuning.max_range_m(holder_throw_power()), req["allow_underthrow"])
 		var plain_target := solution.target
@@ -515,7 +523,9 @@ func _release_throw(req: Dictionary, plan: Dictionary) -> void:
 	# Every throw from here counts as the play's forward pass, even a backward
 	# one. Laterals (#31) get their own path that doesn't use it up.
 	_forward_pass_thrown = true
+	var style_pass: bool = req["kind"] == Throw.WALL or _style_held()
 	_start_flight(from, solution.velocity, pass_tuning.ball_gravity(), solution.flight_time, receiver)
+	_style_flight = style_pass
 	state = State.IN_FLIGHT
 	# `thrown` first so the AI, incoming-pass wiring and SFX see a normal pass,
 	# then the wall-throw extra (same dual-signal pattern as caught/wall_caught).
@@ -623,6 +633,35 @@ func holder_wall_airborne() -> bool:
 ## and tests repeat.
 func _wall_throw_scatter() -> Vector3:
 	var radius := pass_tuning.wall_throw_scatter_m * sqrt(rng.randf())
+	var angle := rng.randf() * TAU
+	return Vector3(cos(angle) * radius, 0.0, sin(angle) * radius)
+
+
+## The thrower's horizontal speed in m/s: 0 for a holder that is not a body.
+func _holder_flat_speed() -> float:
+	if holder == null or not is_instance_valid(holder):
+		return 0.0
+	var body := holder as PlayerController
+	if body == null and holder is BallCatcher:
+		body = holder.get_parent() as PlayerController
+	return Vector2(body.velocity.x, body.velocity.z).length() if body != null else 0.0
+
+
+## Flat landing offset for a throw made on the run (#461): a disc whose radius
+## grows from 0 at run_throw_min_speed_mps to run_throw_scatter_m at
+## run_throw_full_speed_mps. A set QB gets none and draws nothing from the rng.
+func _run_throw_scatter() -> Vector3:
+	if pass_tuning.run_throw_scatter_m <= 0.0:
+		return Vector3.ZERO
+	var min_speed := pass_tuning.run_throw_min_speed_mps
+	var span := pass_tuning.run_throw_full_speed_mps - min_speed
+	var over := _holder_flat_speed() - min_speed
+	var share := 0.0
+	if over > 0.0:
+		share = 1.0 if span <= 0.0 else clampf(over / span, 0.0, 1.0)
+	if share <= 0.0:
+		return Vector3.ZERO
+	var radius := pass_tuning.run_throw_scatter_m * share * sqrt(rng.randf())
 	var angle := rng.randf() * TAU
 	return Vector3(cos(angle) * radius, 0.0, sin(angle) * radius)
 
@@ -888,10 +927,13 @@ func _settle(outcome: Dictionary) -> void:
 	match outcome["result"]:
 		CatchResolver.Result.CATCH:
 			var overhead := catcher.is_leaping() and global_position.y > catcher.standing_top_y()
+			var was_style := _style_flight
 			give_to(catcher)
 			if overhead:
 				wall_caught.emit(catcher)
 			caught.emit(catcher)
+			if was_style and catcher.team == team:
+				style_passed.emit(catcher, pass_tuning.wall_throw_style_bonus)
 		CatchResolver.Result.INTERCEPTION:
 			give_to(catcher)
 			intercepted.emit(catcher)
@@ -1036,6 +1078,7 @@ func _start_flight(from: Vector3, velocity: Vector3, gravity: float, flight_time
 	_gravity = gravity
 	_flight_time = flight_time
 	_flight_target = target
+	_style_flight = false
 	_t = 0.0
 	holder = null
 	global_position = from
