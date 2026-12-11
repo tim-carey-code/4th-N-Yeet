@@ -21,6 +21,10 @@ signal tackle_resolved(carrier: Node3D, tackler: Node3D, outcome: int)
 signal wall_pinned(carrier: Node3D, defender: Node3D)
 ## Emitted when a tackle or wall pin marks the carrier down (before whistle).
 signal carrier_down(carrier: Node3D, outcome: int)
+## Emitted just before carrier_down for a WRAP or BIG_HIT (#470): how hard the
+## hit landed (a HitTier.Tier value) and how fast the bodies met. Juice and
+## sound read this; nothing in the rules does.
+signal hit_landed(carrier: Node3D, tackler: Node3D, outcome: int, tier: int, closing_speed_mps: float)
 ## A carrier move made the tackler whiff (juke, spin, stiff arm, hurdle or
 ## truck); `move` is CarrierMoves.State. For the shove, the SFX and the HUD.
 signal move_beat_tackle(carrier: Node3D, tackler: Node3D, move: int)
@@ -41,6 +45,8 @@ enum Outcome { NONE, BROKEN_TACKLE, STUMBLE, WRAP, BIG_HIT, WALL_PIN, FUMBLE }
 const EventsBus := preload("res://scripts/autoload/events.gd")
 
 @export var tuning: TackleTuning = preload("res://data/rules/tackle_tuning.tres")
+## Where hit-size tiers start (#470).
+@export var hit_tier_tuning: HitTierTuning = preload("res://data/match/hit_tier_tuning.tres")
 
 ## The bus to listen and emit on. Null means the Events autoload; tests pass
 ## their own. Set it before entering the tree.
@@ -200,6 +206,13 @@ func attempt_tackle(carrier_node: Node3D, carrier: TackleParticipant,
 		return outcome
 	tackle_resolved.emit(carrier_node, tackler_node, outcome)
 	if is_down_outcome(outcome):
+		if outcome == Outcome.WRAP or outcome == Outcome.BIG_HIT:
+			var closing := HitTier.closing_speed(carrier_node, tackler_node,
+					contest_carrier.speed_mps if contest_carrier != null else 0.0,
+					tackler.speed_mps if tackler != null else 0.0)
+			var tier := HitTier.classify(closing, tackler_advantage(contest_carrier, tackler, tuning),
+					outcome, hit_tier_tuning)
+			hit_landed.emit(carrier_node, tackler_node, outcome, tier, closing)
 		_mark_down(carrier_node, outcome)
 		if outcome == Outcome.BIG_HIT:
 			_knock_back(carrier_node, tackler_node)

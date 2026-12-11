@@ -56,6 +56,12 @@ func after_test() -> void:
 	DirAccess.remove_absolute(SETTINGS_FILE)
 
 
+## A hit as the Tackle reports it: hit_landed, then carrier_down.
+func _hit(outcome: int, tier: int) -> void:
+	_tackle.hit_landed.emit(null, null, outcome, tier, 10.0)
+	_tackle.carrier_down.emit(null, outcome)
+
+
 func _advance(sec: float) -> void:
 	_t += sec
 	_juice.tick()
@@ -74,10 +80,16 @@ func test_bad_tuning_is_reported() -> void:
 	assert_int(t.validate().size()).is_equal(2)
 
 
+func test_shipped_hit_tier_tuning_is_valid() -> void:
+	var t := load("res://data/match/hit_tier_tuning.tres") as HitTierTuning
+	assert_object(t).is_not_null()
+	assert_array(Array(t.validate())).is_empty()
+
+
 func test_big_hit_slows_time_shakes_and_shows_banner() -> void:
-	_tackle.carrier_down.emit(null, Tackle.Outcome.BIG_HIT)
+	_hit(Tackle.Outcome.BIG_HIT, HitTier.Tier.HEAVY)
 	assert_float(Engine.time_scale).is_equal(_juice.tuning.hit_stop_time_scale)
-	assert_float(_juice.current_shake_amplitude()).is_equal(_juice.tuning.shake_big_hit_m)
+	assert_float(_juice.current_shake_amplitude()).is_equal(_juice.hit_tiers.shake_m[HitTier.Tier.HEAVY])
 	assert_str(_banner.current_text()).is_equal("BIG HIT")
 	assert_bool(_banner.visible).is_true()
 
@@ -87,25 +99,52 @@ func test_a_sack_stops_time_shakes_and_shows_its_banner() -> void:
 	_juice.bind_sacks(sacks)
 	sacks.sacked.emit(null, null, 4.0)
 	assert_float(Engine.time_scale).is_equal(_juice.tuning.hit_stop_time_scale)
-	assert_float(_juice.current_shake_amplitude()).is_equal(_juice.tuning.shake_big_hit_m)
+	assert_float(_juice.current_shake_amplitude()).is_equal(
+			_juice.hit_tiers.shake_m[_juice.hit_tiers.sack_tier])
 	assert_str(_banner.current_text()).is_equal("SACK")
 	# A sack that was also a big hit keeps the sack banner.
-	_tackle.carrier_down.emit(null, Tackle.Outcome.BIG_HIT)
+	_hit(Tackle.Outcome.BIG_HIT, HitTier.Tier.HEAVY)
 	assert_str(_banner.current_text()).is_equal("SACK")
 	remove_child(_juice)
 	assert_bool(sacks.sacked.is_connected(_juice._on_sacked)).is_false()
 
 
-func test_a_wrap_does_nothing() -> void:
-	_tackle.carrier_down.emit(null, Tackle.Outcome.WRAP)
-	assert_float(Engine.time_scale).is_equal(1.0)
-	assert_float(_juice.current_shake_amplitude()).is_equal(0.0)
+func test_a_wrap_gets_a_tiny_hit_stop_and_shake_but_no_banner() -> void:
+	_hit(Tackle.Outcome.WRAP, HitTier.Tier.LIGHT)
+	assert_float(Engine.time_scale).is_equal(_juice.tuning.hit_stop_time_scale)
+	assert_float(_juice.current_shake_amplitude()).is_equal(_juice.hit_tiers.shake_m[HitTier.Tier.LIGHT])
+	assert_float(_juice.current_shake_amplitude()).is_less(_juice.hit_tiers.shake_m[HitTier.Tier.HEAVY])
 	assert_bool(_banner.visible).is_false()
 
 
+func test_hit_stop_and_shake_grow_with_the_tier() -> void:
+	var last_stop := 0.0
+	var last_shake := 0.0
+	for tier in HitTier.COUNT:
+		_juice.cancel_effects()
+		_hit(Tackle.Outcome.BIG_HIT, tier)
+		var stop: float = _juice.hit_tiers.hit_stop_sec[tier]
+		assert_float(stop).is_greater_equal(last_stop)
+		assert_float(_juice.current_shake_amplitude()).is_greater_equal(last_shake)
+		last_stop = stop
+		last_shake = _juice.current_shake_amplitude()
+	assert_float(last_shake).is_greater_equal(0.35)
+	assert_float(last_stop).is_greater_equal(0.08)
+
+
+func test_a_lighter_hit_never_shortens_a_longer_hit_stop() -> void:
+	_hit(Tackle.Outcome.BIG_HIT, HitTier.Tier.MONSTER)
+	_hit(Tackle.Outcome.WRAP, HitTier.Tier.LIGHT)
+	_advance(_juice.hit_tiers.hit_stop_sec[HitTier.Tier.MONSTER] - 0.01)
+	assert_float(Engine.time_scale).is_less(1.0)
+	_advance(0.02)
+	assert_float(Engine.time_scale).is_equal(1.0)
+	assert_float(_juice.current_shake_amplitude()).is_greater(0.0)
+
+
 func test_hit_stop_ends_on_the_real_clock() -> void:
-	_tackle.carrier_down.emit(null, Tackle.Outcome.BIG_HIT)
-	_advance(_juice.tuning.hit_stop_big_hit_sec - 0.01)
+	_hit(Tackle.Outcome.BIG_HIT, HitTier.Tier.HEAVY)
+	_advance(_juice.hit_tiers.hit_stop_sec[HitTier.Tier.HEAVY] - 0.01)
 	assert_float(Engine.time_scale).is_less(1.0)
 	_advance(0.02)
 	assert_float(Engine.time_scale).is_equal(1.0)
@@ -158,7 +197,7 @@ func test_cancel_effects_restores_time_scale_for_a_pause() -> void:
 
 
 func test_leaving_the_tree_restores_time_scale() -> void:
-	_tackle.carrier_down.emit(null, Tackle.Outcome.BIG_HIT)
+	_hit(Tackle.Outcome.BIG_HIT, HitTier.Tier.HEAVY)
 	remove_child(_juice)
 	assert_float(Engine.time_scale).is_equal(1.0)
 	_juice.free()
@@ -166,7 +205,7 @@ func test_leaving_the_tree_restores_time_scale() -> void:
 
 func test_shake_off_setting_skips_shake_only() -> void:
 	_settings.set_value(&"gameplay", &"screen_shake", false)
-	_tackle.carrier_down.emit(null, Tackle.Outcome.BIG_HIT)
+	_hit(Tackle.Outcome.BIG_HIT, HitTier.Tier.HEAVY)
 	assert_float(_juice.current_shake_amplitude()).is_equal(0.0)
 	_advance(0.01)
 	assert_float(_camera.h_offset).is_equal(0.0)
@@ -177,7 +216,7 @@ func test_shake_off_setting_skips_shake_only() -> void:
 
 
 func test_shake_on_moves_the_view_then_dies_out() -> void:
-	_tackle.carrier_down.emit(null, Tackle.Outcome.BIG_HIT)
+	_hit(Tackle.Outcome.BIG_HIT, HitTier.Tier.HEAVY)
 	_advance(0.013)
 	assert_bool(_camera.h_offset != 0.0 or _camera.v_offset != 0.0).is_true()
 	_advance(2.0)

@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="HitTierTuning" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/player/hit_tier_tuning.gd" id="1_tier"]
+
+[resource]
+script = ExtResource("1_tier")
+; GUESSES for the game-designer (issue #470): every number below is a first try.
+; Closing speed is the size of the two bodies' relative velocity: a head-on meeting
+; of two sprinters is ~14 m/s, a tackle from behind of a slower carrier ~2 m/s.
+tier_min_closing_mps = PackedFloat32Array(5, 9, 13)
+advantage_bonus_mps = 3.0
+; Tier ids: 0 LIGHT, 1 SOLID, 2 HEAVY, 3 MONSTER.
+wrap_max_tier = 1
+big_hit_min_tier = 2
+; Hit-stop seconds (real time) per tier. HEAVY equals the old flat big hit.
+hit_stop_sec = PackedFloat32Array(0.03, 0.05, 0.08, 0.12)
+shake_m = PackedFloat32Array(0.1, 0.2, 0.35, 0.5)
+sack_tier = 2

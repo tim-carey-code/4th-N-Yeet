@@ -24,6 +24,7 @@ extends Node
 
 const EventsBus := preload("res://scripts/autoload/events.gd")
 const TUNING_PATH := "res://data/match/presentation_juice.tres"
+const HIT_TIER_TUNING_PATH := "res://data/match/hit_tier_tuning.tres"
 const SETTING_SECTION := &"gameplay"
 const SETTING_SHAKE := &"screen_shake"
 ## Banner priorities: a lower one never replaces a higher one still showing.
@@ -39,6 +40,8 @@ const BANNER_PRIORITY := {
 ## The bus to listen on. Null means the Events autoload; tests pass their own.
 var events: EventsBus = null
 var tuning: PresentationJuiceTuning
+## Hit-stop and shake per hit size (#470).
+var hit_tiers: HitTierTuning
 var tuning_path: String = TUNING_PATH
 ## The settings store. Null means the GameSettings autoload (if there is one).
 var settings: Node = null
@@ -71,6 +74,13 @@ func _ready() -> void:
 	if not now_sec.is_valid():
 		now_sec = func() -> float: return Time.get_ticks_usec() / 1000000.0
 	_last_tick = _now()
+	if hit_tiers == null:
+		hit_tiers = load(HIT_TIER_TUNING_PATH) as HitTierTuning
+		if hit_tiers == null:
+			push_error("MatchJuice: missing hit tier tuning at %s" % HIT_TIER_TUNING_PATH)
+			hit_tiers = HitTierTuning.new()
+		for problem in hit_tiers.validate():
+			push_error("MatchJuice: hit tier tuning: %s" % problem)
 	if settings == null:
 		settings = get_node_or_null(^"/root/GameSettings")
 	if tuning == null:
@@ -98,6 +108,8 @@ func _exit_tree() -> void:
 			_tackle.forced_fumble.disconnect(_on_forced_fumble)
 		if _tackle.carrier_down.is_connected(_on_carrier_down):
 			_tackle.carrier_down.disconnect(_on_carrier_down)
+		if _tackle.hit_landed.is_connected(_on_hit_landed):
+			_tackle.hit_landed.disconnect(_on_hit_landed)
 	if _sacks != null and is_instance_valid(_sacks) and _sacks.sacked.is_connected(_on_sacked):
 		_sacks.sacked.disconnect(_on_sacked)
 
@@ -116,6 +128,7 @@ func bind_tackle(tackle: Tackle) -> void:
 	_tackle = tackle
 	tackle.forced_fumble.connect(_on_forced_fumble)
 	tackle.carrier_down.connect(_on_carrier_down)
+	tackle.hit_landed.connect(_on_hit_landed)
 
 
 func bind_sacks(sacks: SackDetector) -> void:
@@ -223,23 +236,36 @@ func _on_forced_fumble(_carrier: Node3D, _tackler: Node3D, _velocity: Vector3) -
 func _on_carrier_down(_carrier: Node3D, outcome: int) -> void:
 	if outcome != Tackle.Outcome.BIG_HIT:
 		return
-	_add_time_effect(&"hit_stop_big_hit", tuning.hit_stop_time_scale, tuning.hit_stop_big_hit_sec)
-	_add_shake(tuning.shake_big_hit_m)
 	_show_banner(&"HUD_BANNER_BIG_HIT")
 
 
+## Every wrap and big hit gets hit-stop and shake scaled to its tier (#470).
+func _on_hit_landed(_carrier: Node3D, _tackler: Node3D, _outcome: int, tier: int,
+		_closing_speed_mps: float) -> void:
+	_hit_juice(tier)
+
+
 func _on_sacked(_passer: Node3D, _tackler: Node3D, _loss_yd: float) -> void:
-	# Same id as a big hit's: a sack that is also a big hit stops time once.
-	_add_time_effect(&"hit_stop_big_hit", tuning.hit_stop_time_scale, tuning.hit_stop_big_hit_sec)
-	_add_shake(tuning.shake_big_hit_m)
+	# Same effect id as a hit's: a sack that is also a hit stops time once, at the
+	# longer of the two.
+	_hit_juice(hit_tiers.sack_tier)
 	_show_banner(&"HUD_BANNER_SACK")
+
+
+func _hit_juice(tier: int) -> void:
+	var i := clampi(tier, 0, HitTier.COUNT - 1)
+	_add_time_effect(&"hit_stop_hit", tuning.hit_stop_time_scale, hit_tiers.hit_stop_sec[i])
+	_add_shake(hit_tiers.shake_m[i])
 
 
 func _add_time_effect(id: StringName, scale: float, seconds: float) -> void:
 	if _is_tree_paused():
 		return
-	_time_effects[id] = {"scale": maxf(scale, PresentationJuiceTuning.MIN_TIME_SCALE),
-			"end": _now() + seconds}
+	var end := _now() + seconds
+	if _time_effects.has(id):
+		# Overlapping effects of one kind never shorten each other.
+		end = maxf(end, float(_time_effects[id]["end"]))
+	_time_effects[id] = {"scale": maxf(scale, PresentationJuiceTuning.MIN_TIME_SCALE), "end": end}
 	_apply_time_scale()
 
 
