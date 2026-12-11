@@ -87,5 +87,53 @@ func test_the_smallest_text_is_at_least_9_px_at_deck_height() -> void:
 
 
 func test_the_yeet_translation_keys_exist() -> void:
-	for key: String in ["HUD_YEET_FMT", "HUD_YEET_READY_FMT", "HUD_YEET_ACTIVE"]:
+	for key: String in ["HUD_YEET_FMT", "HUD_YEET_READY_FMT", "HUD_YEET_ACTIVE",
+			"HUD_YEET_OVERCHARGE_FMT", "HUD_YEET_SUPER_READY_FMT", "HUD_YEET_SUPER_ACTIVE"]:
 		assert_str(tr(key)).is_not_equal(key)
+
+
+func test_tier2_overcharge_and_super_yeet_display() -> void:
+	_bus.yeet_meter_changed.emit(0, 1.42, false)
+	assert_str(_gauge.get_status(0)).starts_with("142% (")
+	assert_str(_gauge.get_status(0)).contains("T1")
+	assert_float(_gauge.get_bar(0).value).is_equal_approx(42.0, 0.001)
+
+	_bus.yeet_meter_changed.emit(0, 2.0, false)
+	assert_str(_gauge.get_status(0)).starts_with("SUPER ")
+	assert_float(_gauge.get_bar(0).value).is_equal(100.0)
+
+	_bus.yeet_meter_changed.emit(0, 0.0, true)
+	assert_str(_gauge.get_status(0)).is_equal("SUPER YEET!")
+	assert_float(_gauge.get_bar(0).value).is_equal(100.0)
+
+	_bus.yeet_meter_ended.emit(0)
+	assert_str(_gauge.get_status(0)).is_equal("0%")
+
+
+func test_tier2_gauge_reads_custom_multiplier_from_tuning() -> void:
+	var custom := _gauge.yeet_tuning.duplicate() as YeetMeterTuning
+	custom.tier2_max_multiplier = 1.5
+	_gauge.yeet_tuning = custom
+	_bus.yeet_meter_changed.emit(0, 1.25, false)
+	assert_float(_gauge.get_bar(0).value).is_equal_approx(50.0, 0.001)
+	assert_str(_gauge.get_status(0)).starts_with("125% (")
+	_bus.yeet_meter_changed.emit(0, 1.5, false)
+	assert_str(_gauge.get_status(0)).starts_with("SUPER ")
+	assert_float(_gauge.get_bar(0).value).is_equal(100.0)
+	_bus.yeet_meter_changed.emit(0, 0.0, true)
+	assert_str(_gauge.get_status(0)).is_equal("SUPER YEET!")
+
+
+func test_tier2_colors_are_distinct() -> void:
+	var colors: Array[Color] = []
+	_bus.yeet_meter_changed.emit(0, 1.0, false)
+	colors.append((_gauge.get_bar(0).get_theme_stylebox(&"fill") as StyleBoxFlat).bg_color)
+	_bus.yeet_meter_changed.emit(0, 1.5, false)
+	colors.append((_gauge.get_bar(0).get_theme_stylebox(&"fill") as StyleBoxFlat).bg_color)
+	_bus.yeet_meter_changed.emit(0, 2.0, false)
+	colors.append((_gauge.get_bar(0).get_theme_stylebox(&"fill") as StyleBoxFlat).bg_color)
+	_bus.yeet_meter_changed.emit(0, 0.0, true)
+	colors.append((_gauge.get_bar(0).get_theme_stylebox(&"fill") as StyleBoxFlat).bg_color)
+	for i in colors.size():
+		for j in range(i + 1, colors.size()):
+			assert_bool(colors[i] != colors[j]).is_true()
