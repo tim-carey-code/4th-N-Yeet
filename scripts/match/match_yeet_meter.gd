@@ -6,7 +6,8 @@ extends Node
 ##
 ## Fills: touchdowns (Events.match_scored), wall catches and interceptions (the
 ## Ball), big hits, forced fumbles and moves that beat a tackler (the Tackle),
-## each credited to the team that made the play, and sacks (the SackDetector,
+## each credited to the team that made the play (a move chained with others on
+## the carry fills more, see YeetMeter.combo_multiplier), and sacks (the SackDetector,
 ## #226) credited to the sacker's team.
 ##
 ## Cashing in: the human presses the yeet button (the `yeet` action of their
@@ -255,10 +256,12 @@ func _on_move_beat_tackle(carrier: Node3D, _tackler: Node3D, move: int) -> void:
 	if event >= 0:
 		var moves: CarrierMoves = carrier.get("carrier_moves") as CarrierMoves if is_instance_valid(carrier) else null
 		var styled := moves != null and moves.is_style_evade()
+		var combo := moves.combo_count if moves != null else 1
 		if styled and style_rules != null:
-			meter.add_points(team_of(carrier), meter.fill_for(event) * style_rules.style_move_multiplier)
+			meter.add_points(team_of(carrier),
+					meter.fill_for(event) * style_rules.style_move_multiplier * meter.combo_multiplier(combo))
 		else:
-			meter.add_event(team_of(carrier), event, styled)
+			meter.add_event(team_of(carrier), event, styled, combo)
 
 
 ## A wall jump's i-frames made a tackler whiff (#277): the carrier's team.
