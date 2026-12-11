@@ -223,6 +223,7 @@ var carrier_moves: CarrierMoves
 var last_wall_check := WallMoves.Check.NOT_A_WALL
 var _warned_missing_actions := false
 var _jump_was_held := false
+var _base_facing_yaw := 0.0
 ## Issue #438: Jump shares Space / A with switch_defender, so the press that hands
 ## this body the stick must not also jump it. Set when the body becomes human
 ## controlled with Jump already down; cleared once Jump is let go.
@@ -304,6 +305,7 @@ func _ready() -> void:
 			push_error("PlayerController: invalid carrier move tuning: %s" % e)
 	carrier_moves = CarrierMoves.new(carrier_tuning)
 	_read_body_size()
+	_base_facing_yaw = rotation.y
 	_bus().match_phase_changed.connect(_on_match_phase_changed)
 
 
@@ -422,6 +424,10 @@ func physics_step(delta: float) -> void:
 			and ball.state == Ball.State.HELD and is_instance_valid(ball.holder) \
 			and (ball.holder == self or ball.holder.get_parent() == self) \
 			and not ball.forward_passes_disabled and _is_behind_los_for_pocket()
+	var spin_angle := carrier_moves.spin_angle()
+	_base_facing_yaw = rotation.y - spin_angle
+	var has_target_yaw := false
+	var target_yaw := _base_facing_yaw
 	if pocket_locked:
 		var upfield := LiveBallPort.yd_dir_to_world(Vector2(0.0, float(ball.attack_dir)))
 		var flat_dir := flat_now.normalized() if flat_now.length() >= FACING_MIN_MPS else Vector3.ZERO
@@ -433,13 +439,21 @@ func physics_step(delta: float) -> void:
 				and (absf(flat_dir.cross(upfield).y) > tuning.pocket_scramble_side_sin \
 				or (held and upfield_dot < tuning.pocket_scramble_turbo_cos))
 		if scrambling:
-			rotation.y = atan2(flat_now.x, flat_now.z)
+			target_yaw = atan2(flat_now.x, flat_now.z)
 		else:
 			# Keep the QB facing upfield while in the pocket / dropping back (#418).
-			rotation.y = atan2(upfield.x, upfield.z)
+			target_yaw = atan2(upfield.x, upfield.z)
+		has_target_yaw = true
 	elif flat_now.length() >= FACING_MIN_MPS:
-		rotation.y = atan2(flat_now.x, flat_now.z)
-	rotation.y += carrier_moves.spin_angle()
+		target_yaw = atan2(flat_now.x, flat_now.z)
+		has_target_yaw = true
+	if has_target_yaw:
+		var turn_rate := tuning.facing_turn_rate_rad_per_s if tuning != null else 0.0
+		if turn_rate > 0.0:
+			_base_facing_yaw = lerp_angle(_base_facing_yaw, target_yaw, minf(1.0, turn_rate * delta))
+		else:
+			_base_facing_yaw = target_yaw
+	rotation.y = _base_facing_yaw + spin_angle
 	if movement.turbo != before:
 		turbo_changed.emit(movement.turbo)
 
@@ -691,6 +705,8 @@ func _on_match_phase_changed(phase: int, _previous: int, _is_try: bool) -> void:
 		movement.reset_burst()
 	if phase == MatchStateMachine.Phase.PLAY_CALL:
 		refill_turbo()
+	if phase == MatchStateMachine.Phase.PRE_SNAP:
+		_base_facing_yaw = rotation.y
 
 
 ## True while he runs with Turbo and Style held: a signature style run (issue #394).

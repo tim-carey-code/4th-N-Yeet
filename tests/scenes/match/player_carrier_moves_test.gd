@@ -220,3 +220,44 @@ func test_holding_style_briefly_before_a_move_does_not_burn_taunt_cooldown() -> 
 	assert_bool(_player.carrier_moves.is_in_style_move()).is_true()
 	assert_int(taunts[0]).is_equal(0)
 	assert_float(_player.carrier_moves.taunt_cooldown_left()).is_equal(0.0)
+
+
+func test_facing_smoothly_tracks_movement_direction() -> void:
+	_player.tuning.facing_turn_rate_rad_per_s = 10.0
+	_player.rotation.y = 0.0
+	_player.human_controlled = false
+	_player.move_command = Vector3.RIGHT
+	_step(0.05)
+	# Target yaw for Vector3.RIGHT (+X) is PI/2; first few frames should turn partway, not snap.
+	assert_float(_player.rotation.y).is_greater(0.0)
+	assert_float(_player.rotation.y).is_less(PI * 0.5)
+	_step(1.0)
+	assert_float(wrapf(_player.rotation.y - PI * 0.5, -PI, PI)).is_equal_approx(0.0, 0.02)
+
+
+func test_pocket_locked_qb_faces_upfield_while_dropping_back() -> void:
+	_player.is_qb = true
+	_player.human_controlled = true
+	_player.tuning.facing_turn_rate_rad_per_s = 0.0
+	_ball.state = Ball.State.HELD
+	_ball.holder = _player
+	_ball.attack_dir = 1
+	_ball.line_of_scrimmage_z = 0.0
+	_ball.forward_passes_disabled = false
+	_player.global_position = Vector3(0.0, 0.0, -2.0)
+	_player.velocity = Vector3(0.0, 0.0, -5.0)
+	_player.physics_step(_dt)
+	var upfield := LiveBallPort.yd_dir_to_world(Vector2(0.0, 1.0))
+	var expected_yaw := atan2(upfield.x, upfield.z)
+	assert_float(wrapf(_player.rotation.y - expected_yaw, -PI, PI)).is_equal_approx(0.0, 0.01)
+
+
+func test_post_spin_recovery_restores_clean_base_facing() -> void:
+	_player.tuning.facing_turn_rate_rad_per_s = 0.0
+	_run_up()
+	var pre_spin_yaw := _player.rotation.y
+	_tap("spin")
+	_step(0.05)
+	assert_float(absf(wrapf(_player.rotation.y - pre_spin_yaw, -PI, PI))).is_greater(0.1)
+	_step(1.0)
+	assert_float(wrapf(_player.rotation.y - pre_spin_yaw, -PI, PI)).is_equal_approx(0.0, 0.02)
