@@ -16,3 +16,13 @@ big_hit_min_tier = 2
 hit_stop_sec = PackedFloat32Array(0.03, 0.05, 0.08, 0.12)
 shake_m = PackedFloat32Array(0.1, 0.2, 0.35, 0.5)
 sack_tier = 2
+; Hit cam (#472), all GUESSES: MONSTER hits only, slow-mo 0.35 s at 0.3x after the
+; hit-stop, the field of view narrows 6 degrees in 0.06 s and eases back over
+; 0.4 s, and at most one every 3 plays (Tim: how often may it fire?).
+hit_cam_min_tier = 3
+slow_mo_scale = 0.3
+slow_mo_sec = 0.35
+punch_in_fov_deg = 6.0
+punch_in_in_sec = 0.06
+punch_in_ease_sec = 0.4
+hit_cam_cooldown_plays = 3

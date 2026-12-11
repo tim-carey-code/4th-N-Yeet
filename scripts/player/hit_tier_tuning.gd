@@ -20,6 +20,24 @@ extends Resource
 @export var hit_stop_sec: PackedFloat32Array = PackedFloat32Array([0.0, 0.0, 0.0, 0.0])
 ## Peak camera shake in meters per tier.
 @export var shake_m: PackedFloat32Array = PackedFloat32Array([0.0, 0.0, 0.0, 0.0])
+
+@export_group("Hit cam (slow-mo and camera punch-in, #472)")
+## Hits at this tier or above get the slow-mo and punch-in (HitTier.Tier value).
+@export var hit_cam_min_tier: int = 0
+## Engine.time_scale during the slow-mo, which starts when the hit-stop ends.
+@export_range(0.05, 1.0) var slow_mo_scale: float = 0.0
+## Real seconds the slow-mo lasts.
+@export var slow_mo_sec: float = 0.0
+## How far the field of view narrows at the peak of the punch-in, in degrees.
+@export var punch_in_fov_deg: float = 0.0
+## Real seconds to reach the peak, and to ease back to the normal framing.
+@export var punch_in_in_sec: float = 0.0
+@export var punch_in_ease_sec: float = 0.0
+## The slow-mo and punch-in can fire again only after this many more plays have
+## started (0 means every qualifying hit). A guess: needs a CEO call.
+@export var hit_cam_cooldown_plays: int = 0
+
+@export_group("Hit tiers")
 ## Tier a sack counts as for hit-stop and shake (HitTier.Tier value).
 @export var sack_tier: int = 0
 
@@ -54,6 +72,17 @@ func validate() -> PackedStringArray:
 	for key: String in ["wrap_max_tier", "big_hit_min_tier", "sack_tier"]:
 		if int(get(key)) < 0 or int(get(key)) >= HitTier.COUNT:
 			errors.append("%s is not a tier" % key)
+	if hit_cam_min_tier < 0 or hit_cam_min_tier >= HitTier.COUNT:
+		errors.append("hit_cam_min_tier is not a tier")
+	for key: String in ["slow_mo_sec", "punch_in_in_sec", "punch_in_ease_sec"]:
+		if float(get(key)) <= 0.0:
+			errors.append("%s must be positive" % key)
+	if slow_mo_scale < 0.01 or slow_mo_scale > 1.0:
+		errors.append("slow_mo_scale must be between 0.01 and 1")
+	if punch_in_fov_deg < 0.0 or punch_in_fov_deg > 30.0:
+		errors.append("punch_in_fov_deg must be between 0 and 30")
+	if hit_cam_cooldown_plays < 0:
+		errors.append("hit_cam_cooldown_plays cannot be negative")
 	if advantage_bonus_mps < 0.0:
 		errors.append("advantage_bonus_mps cannot be negative")
 	return errors
