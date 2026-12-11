@@ -137,3 +137,41 @@ func test_tier2_colors_are_distinct() -> void:
 	for i in colors.size():
 		for j in range(i + 1, colors.size()):
 			assert_bool(colors[i] != colors[j]).is_true()
+
+
+# --- style ticker hold-back (issue #515) ---
+
+func test_held_back_points_stay_off_the_bar_until_released() -> void:
+	_bus.yeet_meter_changed.emit(0, 0.5, false)
+	_gauge.hold_back(0, 20.0)
+	assert_str(_gauge.get_status(0)).is_equal("30%")
+	assert_float(_gauge.get_bar(0).value).is_equal_approx(30.0, 0.001)
+	_gauge.release(0, 20.0)
+	assert_str(_gauge.get_status(0)).is_equal("50%")
+	assert_float(_gauge.pending_fraction(0)).is_equal(0.0)
+
+
+func test_a_ready_meter_always_shows_true() -> void:
+	_bus.yeet_meter_changed.emit(0, 1.0, false)
+	_gauge.hold_back(0, 30.0)
+	assert_str(_gauge.get_status(0)).starts_with("PRESS ")
+
+
+func test_holding_back_more_than_the_fill_shows_empty_not_negative() -> void:
+	_bus.yeet_meter_changed.emit(1, 0.1, false)
+	_gauge.hold_back(1, 50.0)
+	assert_float(_gauge.get_bar(1).value).is_equal(0.0)
+	assert_str(_gauge.get_status(1)).is_equal("0%")
+
+
+func test_release_never_goes_below_nothing_pending() -> void:
+	_gauge.release(0, 99.0)
+	assert_float(_gauge.pending_fraction(0)).is_equal(0.0)
+
+
+func test_holding_back_one_team_leaves_the_other() -> void:
+	_bus.yeet_meter_changed.emit(0, 0.4, false)
+	_bus.yeet_meter_changed.emit(1, 0.4, false)
+	_gauge.hold_back(0, 40.0)
+	assert_str(_gauge.get_status(0)).is_equal("0%")
+	assert_str(_gauge.get_status(1)).is_equal("40%")

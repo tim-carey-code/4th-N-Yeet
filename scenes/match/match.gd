@@ -870,6 +870,7 @@ func _build() -> void:
 	if with_hud:
 		hud = HUD_SCENE.instantiate() as Hud
 		hud.setup(events, clock, ball, camera, setup.arena, rules)
+		hud.set_style_team(maxi(human_team, 0))
 		add_child(hud)
 		momentum_changed.connect(hud.get_momentum_meter().set_momentum)
 		_route_preview = RoutePreview.new()
