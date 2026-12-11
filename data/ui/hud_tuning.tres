@@ -5,7 +5,9 @@
 [resource]
 script = ExtResource("1_hud")
 scoreboard_font_size = 28
-score_bug_font_size = 22
+scoreboard_score_font_size = 34
+scoreboard_detail_font_size = 22
+scoreboard_logo_px = 56
 icon_font_size = 22
 text_outline_px = 6
 text_color = Color(1, 1, 1, 1)
