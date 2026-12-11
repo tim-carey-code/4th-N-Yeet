@@ -90,6 +90,7 @@ func bind_ball(ball: Ball) -> void:
 	ball.bank_passed.connect(_on_bank_passed)
 	ball.intercepted.connect(_on_intercepted)
 	ball.lateral_caught.connect(_on_lateral_caught)
+	ball.recovered.connect(_on_ball_recovered)
 
 
 ## Sacks fill the sacker's team's meter (#226).
@@ -123,6 +124,7 @@ func _unbind() -> void:
 		_ball.bank_passed.disconnect(_on_bank_passed)
 		_ball.intercepted.disconnect(_on_intercepted)
 		_ball.lateral_caught.disconnect(_on_lateral_caught)
+		_ball.recovered.disconnect(_on_ball_recovered)
 	_ball = null
 	if _tackle != null and is_instance_valid(_tackle):
 		_tackle.carrier_down.disconnect(_on_carrier_down)
@@ -153,7 +155,27 @@ func _on_bank_passed(catcher: BallCatcher, style_bonus: float) -> void:
 func _on_intercepted(catcher: BallCatcher) -> void:
 	if catcher == null:
 		return
+	var offense_team := _turnover_offense_team(catcher.team)
+	if offense_team >= 0:
+		meter.on_turnover(offense_team)
 	meter.add_event(catcher.team, YeetMeter.Event.INTERCEPTION)
+
+
+func _on_ball_recovered(catcher: BallCatcher, by_defense: bool) -> void:
+	if not by_defense or catcher == null:
+		return
+	var offense_team := _turnover_offense_team(catcher.team)
+	if offense_team >= 0:
+		meter.on_turnover(offense_team)
+
+
+func _turnover_offense_team(defender_team: int) -> int:
+	var offense := meter.get_offense()
+	if offense >= 0 and offense != defender_team:
+		return offense
+	if defender_team >= 0 and defender_team < meter.team_count() and meter.team_count() == 2:
+		return 1 - defender_team
+	return -1
 
 
 func _on_lateral_caught(catcher: BallCatcher) -> void:
