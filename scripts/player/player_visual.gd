@@ -44,20 +44,29 @@ const DEFAULT_FLAIR := preload("res://data/players/flair_tuning.tres")
 const DEFAULT_DROP := preload("res://data/players/qb_drop_tuning.tres")
 const TACKLE_WRAP_DEFENDER_SCENE := preload("res://assets/animations/tackle_wrap_defender.glb")
 const TACKLE_WRAP_CARRIER_SCENE := preload("res://assets/animations/tackle_wrap_carrier.glb")
+const DEFAULT_STANCE := preload("res://data/players/stance_tuning.tres")
+const STANCE_THREE_POINT_SCENE := preload("res://assets/animations/stance_three_point.glb")
 const IDLE := &"Idle_A"
 const JOG := &"Jog"
 const SPRINT := &"Sprint"
 const TACKLE_WRAP_DEFENDER := &"tackle_wrap_defender"
 const TACKLE_WRAP_CARRIER := &"tackle_wrap_carrier"
+## The batch-2 three-point stance clip, as named in the player's animation library (#525).
+const STANCE_THREE_POINT := &"stance_three_point"
+const STANCE_SOURCE_CLIP := &"StanceThreePoint"
 const BLEND_PARAM := "parameters/locomotion/blend_position"
 const SCALE_PARAM := "parameters/time_scale/scale"
 const TACKLE_TRANSITION_PARAM := "parameters/tackle/transition_request"
+const STANCE_TRANSITION_PARAM := "parameters/stance/transition_request"
 
 static var _wrap_clip_cache: Dictionary = {}
+static var _stance_clip_cache: Animation = null
 
 @export var tuning: PlayerVisualTuning = DEFAULT_TUNING
 ## Style runs, taunts and celebrations (issue #394).
 @export var flair: FlairTuning = DEFAULT_FLAIR
+## Pre-snap stances by role (#525).
+@export var stance_tuning: StanceTuning = DEFAULT_STANCE
 ## The QB's dropback footwork and pocket stance (issue #439).
 @export var drop: QBDropTuning = DEFAULT_DROP
 ## The body this follows. Left empty, the parent node is used.
@@ -139,6 +148,15 @@ var dropback_motion: DropbackMotion
 var _stance_blend := 0.0
 var _stance_yaw := 0.0
 var _stance_pose := Transform3D.IDENTITY
+## Pre-snap stances (#525): the role the stance is picked from, whether the play is
+## in its pre-snap phase, the crouch's pose code, and the stance clip's state.
+var stance_role: StringName = &""
+var stance_motion: StanceMotion
+var _pre_snap := false
+var _stance_clip_ready := false
+var _stance_clip_on := false
+## The crouch's drop, composed in _write_transform().
+var _stance_drop_pose := Transform3D.IDENTITY
 var _throw_start_yaw := 0.0
 
 ## Line play (#393): lockup, shed and knockdown poses, composed in _write_transform().
@@ -182,6 +200,7 @@ func _ready() -> void:
 		push_error("PlayerVisual: model has no AnimationPlayer")
 		return
 	_ensure_tackle_wrap_clips()
+	_ensure_stance_clip()
 	animation_tree = AnimationTree.new()
 	animation_tree.name = "AnimationTree"
 	add_child(animation_tree)
@@ -189,11 +208,15 @@ func _ready() -> void:
 	animation_tree.tree_root = _build_tree()
 	animation_tree.active = true
 	animation_tree.set(TACKLE_TRANSITION_PARAM, "locomotion")
+	animation_tree.set(STANCE_TRANSITION_PARAM, "none")
+	for e in stance_tuning.validate():
+		push_error("PlayerVisual: invalid stance tuning: %s" % e)
 	if controller != null:
 		carrier_motion = CarrierMotion.new(controller)
 		throw_motion = ThrowMotion.new()
 		tackle_motion = TackleMotion.new(controller)
 		dropback_motion = DropbackMotion.new()
+		stance_motion = StanceMotion.new()
 		var skeleton := find_child("Skeleton3D", true, false) as Skeleton3D
 		animation_tree.mixer_applied.connect(func() -> void:
 			if tackle_motion.active_clip() != &"":
@@ -201,7 +224,8 @@ func _ready() -> void:
 			carrier_motion.pose_bones(skeleton)
 			throw_motion.pose_bones(skeleton)
 			tackle_motion.pose_bones(skeleton)
-			dropback_motion.pose_bones(skeleton))
+			dropback_motion.pose_bones(skeleton)
+			stance_motion.pose_bones(skeleton, stance_tuning))
 	apply(0.0, false, false)
 
 
@@ -242,6 +266,7 @@ func _physics_process(delta: float) -> void:
 	_step_line(delta)
 	_step_throw(delta)
 	_step_dropback(delta)
+	_step_pre_snap(delta)
 	_apply_wall_pose()
 	var diving := controller.carrier_moves.state == CarrierMoves.State.DIVE
 	_step_action(delta, diving)
@@ -708,6 +733,45 @@ func _on_throw_aimed(thrower: Node3D, aim: Vector3, style: bool) -> void:
 	_trick = trick_for(local, left) if style else Trick.NONE
 
 
+## Puts the body in (or out of) its pre-snap stance (#525): `role` picks the stance
+## from the stance tuning (a formation role such as &"C", &"QB" or &"WR2"); with no
+## role the last one is kept. Off on the snap, when the stance eases out.
+func set_pre_snap(on: bool, role: StringName = &"") -> void:
+	if role != &"":
+		stance_role = role
+	_pre_snap = on
+
+
+## The stance kind in effect right now: StanceTuning.THREE_POINT, TWO_POINT, QB_SET or &"".
+func stance_kind() -> StringName:
+	return stance_motion.kind() if stance_motion != null else &""
+
+
+## Is the three-point clip playing?
+func is_stance_clip_on() -> bool:
+	return _stance_clip_on
+
+
+## Holds the stance while the play is pre-snap, the body is set (not shifting or in
+## motion, not in the air) and its role has a stance; posed stances ease in and out,
+## the three-point stance crossfades its clip. A model without the clip stays standing.
+func _step_pre_snap(delta: float) -> void:
+	if stance_motion == null or stance_tuning == null:
+		return
+	var kind := stance_tuning.stance_for(stance_role) if _pre_snap else &""
+	# The three-point stance is a clip: without it the body stands as before.
+	var usable := kind != &"" and (kind != StanceTuning.THREE_POINT or _stance_clip_ready)
+	var holding := _pre_snap and usable and not controller.is_airborne() \
+			and controller.get_speed() <= stance_tuning.break_speed_mps
+	stance_motion.step(delta, kind, holding, stance_tuning)
+	var clip_on := holding and kind == StanceTuning.THREE_POINT
+	if clip_on != _stance_clip_on:
+		_stance_clip_on = clip_on
+		if animation_tree != null:
+			animation_tree.set(STANCE_TRANSITION_PARAM, "three_point" if clip_on else "none")
+	_stance_drop_pose = Transform3D(Basis.IDENTITY, Vector3(0.0, -stance_motion.drop_m(stance_tuning), 0.0))
+
+
 ## The trick a Style throw uses (#388), from the target in the body's own axes
 ## (facing +Z, so the right hand is on the -X side): a target on the throwing
 ## hand's side is thrown through the legs, one across the body behind the back.
@@ -1027,7 +1091,7 @@ func _write_transform() -> void:
 	if tackle_motion != null and tackle_motion.is_active() \
 			and _action in [Action.TACKLE, Action.BIG_HIT, Action.DIVE_TACKLE, Action.HIT_REACT, Action.BIG_HIT_REACT]:
 		action_pose = Transform3D.IDENTITY
-	transform = _wall_pose * _stance_pose * _throw_pose * action_pose * _line_pose * _flair_pose * carrier_pose * tackle_pose * motion * _rest
+	transform = _wall_pose * _stance_pose * _stance_drop_pose * _throw_pose * action_pose * _line_pose * _flair_pose * carrier_pose * tackle_pose * motion * _rest
 
 
 func _build_tree() -> AnimationNodeBlendTree:
@@ -1052,11 +1116,21 @@ func _build_tree() -> AnimationNodeBlendTree:
 	root.add_node(&"tackle_wrap_defender_clip", _clip(TACKLE_WRAP_DEFENDER))
 	root.add_node(&"tackle_wrap_carrier_clip", _clip(TACKLE_WRAP_CARRIER))
 	root.add_node(&"tackle", tackle_node)
+	var stance_node := AnimationNodeTransition.new()
+	stance_node.xfade_time = stance_tuning.clip_xfade_s
+	stance_node.allow_transition_to_self = true
+	stance_node.input_count = 2
+	stance_node.set_input_name(0, &"none")
+	stance_node.set_input_name(1, &"three_point")
+	root.add_node(&"stance_clip", _clip(STANCE_THREE_POINT))
+	root.add_node(&"stance", stance_node)
 	root.connect_node(&"time_scale", 0, &"locomotion")
 	root.connect_node(&"tackle", 0, &"time_scale")
 	root.connect_node(&"tackle", 1, &"tackle_wrap_defender_clip")
 	root.connect_node(&"tackle", 2, &"tackle_wrap_carrier_clip")
-	root.connect_node(&"output", 0, &"tackle")
+	root.connect_node(&"stance", 0, &"tackle")
+	root.connect_node(&"stance", 1, &"stance_clip")
+	root.connect_node(&"output", 0, &"stance")
 	return root
 
 
@@ -1075,6 +1149,51 @@ func _ensure_tackle_wrap_clips() -> void:
 			var anim := _load_wrap_clip(clip_name, pair[1] as PackedScene)
 			if anim != null:
 				lib.add_animation(clip_name, anim)
+
+
+## Adds the three-point stance clip to the player's library, its track paths renamed
+## from the clip file's `Skeleton3D:<Bone>` to this model's own path (#525). A model or
+## file without it leaves _stance_clip_ready false and the body stands as before.
+func _ensure_stance_clip() -> void:
+	_stance_clip_ready = false
+	if animation_player == null:
+		return
+	var lib := animation_player.get_animation_library(&"")
+	if lib == null:
+		lib = AnimationLibrary.new()
+		animation_player.add_animation_library(&"", lib)
+	if not lib.has_animation(STANCE_THREE_POINT):
+		var skeleton := find_child("Skeleton3D", true, false) as Skeleton3D
+		var root := animation_player.get_node_or_null(animation_player.root_node)
+		if skeleton == null or root == null:
+			return
+		var anim := _load_stance_clip(String(root.get_path_to(skeleton)))
+		if anim == null:
+			return
+		lib.add_animation(STANCE_THREE_POINT, anim)
+	_stance_clip_ready = true
+
+
+## The stance clip with its tracks pointed at `skeleton_path` (for example
+## "Armature/Skeleton3D"), looping. Null when the clip file has no such clip.
+static func _load_stance_clip(skeleton_path: String) -> Animation:
+	if _stance_clip_cache == null:
+		if STANCE_THREE_POINT_SCENE == null:
+			return null
+		var scene := STANCE_THREE_POINT_SCENE.instantiate()
+		var ap := scene.find_child("AnimationPlayer", true, false) as AnimationPlayer
+		if ap != null and ap.has_animation(STANCE_SOURCE_CLIP):
+			_stance_clip_cache = ap.get_animation(STANCE_SOURCE_CLIP).duplicate() as Animation
+			_stance_clip_cache.loop_mode = Animation.LOOP_LINEAR
+		scene.free()
+		if _stance_clip_cache == null:
+			return null
+	var anim := _stance_clip_cache.duplicate() as Animation
+	for i in anim.get_track_count():
+		var path := String(anim.track_get_path(i))
+		if path.begins_with("Skeleton3D:"):
+			anim.track_set_path(i, NodePath(skeleton_path + ":" + path.get_slice(":", 1)))
+	return anim
 
 
 static func _load_wrap_clip(clip_name: StringName, scene: PackedScene) -> Animation:
