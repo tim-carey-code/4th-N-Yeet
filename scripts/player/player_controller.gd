@@ -202,6 +202,11 @@ var carrier_moves: CarrierMoves
 var last_wall_check := WallMoves.Check.NOT_A_WALL
 var _warned_missing_actions := false
 var _jump_was_held := false
+## Issue #438: Jump shares Space / A with switch_defender, so the press that hands
+## this body the stick must not also jump it. Set when the body becomes human
+## controlled with Jump already down; cleared once Jump is let go.
+var _was_human_controlled := true
+var _jump_locked := false
 var _wall_catch_was_held := false
 var _juke_was_held := 0
 var _spin_was_held := false
@@ -301,6 +306,15 @@ func physics_step(delta: float) -> void:
 	var jump_held := read_jump_input() if human_controlled else jump_command
 	var jump_pressed := gameplay_input.pressed(&"jump") if buffered else jump_held and not _jump_was_held
 	_jump_was_held = jump_held
+	if human_controlled and not _was_human_controlled and jump_held:
+		_jump_locked = true
+	elif not jump_held:
+		_jump_locked = false
+	_was_human_controlled = human_controlled
+	# A live play's buffered press is dropped by Match when the switch happens, so
+	# the lock covers the pre-snap defender cycle, which reads the raw button.
+	if _jump_locked and not buffered:
+		jump_pressed = false
 	var swat_held := read_swat_input() if human_controlled else swat_command
 	var swat_pressed := gameplay_input.action == &"swat" if buffered else swat_held and not _swat_was_held
 	_swat_was_held = swat_held

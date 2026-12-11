@@ -1464,8 +1464,11 @@ func _update_human_control() -> void:
 		if is_audible_open():
 			human_control.apply(null, roster)
 			return
+		var before_cycle := human_control.current
 		if switch or human_control.current == null:
 			human_control.cycle(roster)
+		if switch and human_control.current != before_cycle:
+			_gameplay_input.consume(&"jump")
 		human_control.apply(human_control.current, roster)
 		return
 	if _phase != Phase.LIVE:
@@ -1476,7 +1479,12 @@ func _update_human_control() -> void:
 	# On a run play the QB and RB meet and trade the ball by themselves (#230).
 	human_control.handoff_pending = human_team == offense_team \
 			and offense_drivers[offense_team].handoff_pending()
+	var before := human_control.current
 	var chosen := human_control.choose(ball, roster, switch)
+	# Space is jump and switch_defender both: the press that switches must not also
+	# jump the new body (#438).
+	if switch and chosen != before:
+		_gameplay_input.consume(&"jump")
 	human_control.apply(chosen, roster)
 	_human_tackles(chosen)
 
