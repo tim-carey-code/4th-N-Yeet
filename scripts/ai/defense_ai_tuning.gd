@@ -21,6 +21,12 @@ extends Resource
 ## Man and zone defenders break on a pass in the air landing this close (yards)
 ## to them, once they read it (#264). GUESS, GDD silent: for the game designer.
 @export var coverage_ball_break_radius_yd: float = 0.0
+## Distance (yards) toward the thrower a converging defender aims to undercut
+## the pass lane when inside ball_attack_radius_yd (#417).
+@export var pass_undercut_yd: float = 0.0
+## Seconds before pass arrival when an AI defender within swat range leaps to
+## swat or pick the ball (#417).
+@export var swat_lead_s: float = 0.0
 ## A zone defender looks for receivers this close (yards) to his landmark.
 @export var zone_radius_yd: float = 0.0
 ## He hands a receiver off once the receiver is this far (yards) from the landmark.
@@ -75,7 +81,7 @@ func validate() -> PackedStringArray:
 		if float(get(key)) <= 0.0:
 			errors.append("%s must be positive" % key)
 	for key: String in ["reaction_delay_s", "man_trail_yd", "zone_depth_weight", "zone_closeness_weight",
-			"dive_closing_speed_max_yd_s", "missed_tackle_recover_s"]:
+			"dive_closing_speed_max_yd_s", "missed_tackle_recover_s", "pass_undercut_yd", "swat_lead_s"]:
 		if float(get(key)) < 0.0:
 			errors.append("%s must be 0 or more" % key)
 	if pump_fake_bite_chance < 0.0 or pump_fake_bite_chance > 1.0:

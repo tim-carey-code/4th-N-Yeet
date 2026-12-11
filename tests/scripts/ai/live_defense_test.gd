@@ -523,3 +523,35 @@ func test_the_old_offense_tackles_the_returner_when_close() -> void:
 	_step_drivers()
 	assert_int(_downs.size()).is_equal(1)
 	assert_object(_downs[0][0]).is_same(picker)
+
+
+func test_ai_defender_triggers_swat_in_final_flight_window() -> void:
+	_line_up(SLANT_FLAT, COVER_1, true)
+	var qb: PlayerController = _offense[&"QB"]
+	var wr: PlayerController = _offense[&"WR1"]
+	qb.global_position = LiveBallPort.yd_to_world(Vector2(0, LOS - 3.0), _arena)
+	wr.global_position = LiveBallPort.yd_to_world(Vector2(0, LOS + 18.0), _arena)
+	_ball.team = OFFENSE
+	_ball.attack_dir = 1
+	_ball.line_of_scrimmage_z = LiveBallPort.yd_to_world(Vector2(0, LOS), _arena).z
+	_ball.receivers_by_slot = [wr.get_catcher()]
+	_ball.give_to(qb)
+	_snap()
+	_run(1)
+	assert_bool(_ball.throw_to_slot(0, true)).is_true()
+	assert_float(_ball.flight_time_left()).is_greater(_defense_driver.tuning.swat_lead_s)
+
+	var landing := _ball.position_in(_ball.flight_time_left())
+	var defender: PlayerController = _defense[&"CB1"]
+	defender.ball = _ball
+	defender.global_position = landing + Vector3(0.5, 0.0, 0.0)
+	_defense_driver.step(STEP)
+	assert_bool(defender.swat_command).is_false()
+
+	_ball.advance(maxf(_ball.flight_time_left() - 0.15, 0.01))
+	_defense_driver.step(STEP)
+	assert_bool(defender.swat_command).is_true()
+
+	defender.global_position = landing + Vector3(10.0, 0.0, 0.0)
+	_defense_driver.step(STEP)
+	assert_bool(defender.swat_command).is_false()
