@@ -15,3 +15,12 @@
 | `art/concept/Boardwalk Bandits Uniform Collection-2.png` | Uniform concept sheet (Bandits) |
 | `art/concept/Neon Raccoon Boardwalk Arena.png` | Home arena concept art (Bandits) |
 | `art/concept/Athletic Character Turnaround Reference.png` | Base player character |
+
+## Derived HUD logos (#528)
+
+No new AI generation. `tools/art/make_hud_logos.py` cuts the white background off two of the logos above and scales them to 256 px for the scoreboard. They are crops of the chosen outputs, not new art.
+
+| HUD file | Made from |
+|---|---|
+| `assets/ui/logos/hud/bandits.png` | `assets/ui/logos/Mischievous Raccoon Football Emblem.png` (Bandits: secondary mark) |
+| `assets/ui/logos/hud/wreckers.png` | `assets/ui/logos/Riveted Molten Steel W Logo.png` (Wreckers: secondary mark) |

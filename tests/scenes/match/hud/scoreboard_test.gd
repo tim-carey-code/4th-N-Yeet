@@ -1,8 +1,11 @@
-# Tests for scenes/match/hud/scoreboard.gd (issue #27).
+# Tests for scenes/match/hud/scoreboard.gd (issue #27, redesigned in #528).
 extends GdUnitTestSuite
 
 const EventsScript := preload("res://scripts/autoload/events.gd")
 const Phase := MatchStateMachine.Phase
+const BANDITS := preload("res://data/teams/team_bandits.tres")
+const WRECKERS := preload("res://data/teams/team_wreckers.tres")
+const TEAM_COBRAS := preload("res://data/teams/team_cobras.tres")
 
 var _bus: Node
 var _clock: MatchClock
@@ -40,18 +43,18 @@ func _phase(p: int) -> void:
 
 
 func test_hidden_before_the_match() -> void:
-	assert_bool(_board.is_board_shown()).is_false()
-	assert_bool(_board.is_bug_shown()).is_false()
+	assert_bool(_board.is_bar_shown()).is_false()
+	assert_bool(_board.is_details_shown()).is_false()
 
 
-func test_full_board_between_plays_and_bug_during_live_play() -> void:
+func test_bar_always_shows_but_details_only_between_plays() -> void:
 	for p in [Phase.PLAY_CALL, Phase.PRE_SNAP, Phase.WHISTLE, Phase.QUARTER_END, Phase.GAME_END]:
 		_phase(p)
-		assert_bool(_board.is_board_shown()).is_true()
-		assert_bool(_board.is_bug_shown()).is_false()
+		assert_bool(_board.is_bar_shown()).is_true()
+		assert_bool(_board.is_details_shown()).is_true()
 	_phase(Phase.LIVE)
-	assert_bool(_board.is_board_shown()).is_false()
-	assert_bool(_board.is_bug_shown()).is_true()
+	assert_bool(_board.is_bar_shown()).is_true()
+	assert_bool(_board.is_details_shown()).is_false()
 
 
 func test_clocks_quarter_and_timeouts_come_from_the_match_clock() -> void:
@@ -120,18 +123,14 @@ func test_board_stops_listening_when_it_leaves_the_tree() -> void:
 	assert_str(_text(&"home_score")).is_equal("21")
 
 
-func test_score_bug_text() -> void:
-	_board.on_scored(0, 0, 7, 14, 3)
-	_board.model.set_clocks(2, 95.0, 40.0)
-	assert_str(_text(&"bug")).is_equal("HOME 14   AWAY 3   2nd 1:35")
-
-
 func test_every_label_text_is_translated() -> void:
 	_board.on_downs_changed(0, 1, 30.0, 40.0)
 	_board.poll_clock()
-	for label_name: StringName in [&"home_name", &"away_name", &"quarter", &"play_clock_title",
-			&"down_distance", &"ball_on", &"timeouts"]:
+	for label_name: StringName in [&"quarter", &"play_clock_title", &"down_distance", &"ball_on",
+			&"timeouts"]:
 		assert_bool(_text(label_name).contains("HUD_")).override_failure_message(_text(label_name)).is_false()
+	for team in 2:
+		assert_bool(_board.get_badge(team).tag_text().contains("HUD_")).is_false()
 
 
 func test_tuning_validates() -> void:
@@ -168,8 +167,9 @@ func test_board_fits_a_steam_deck_screen() -> void:
 	_board.model.set_timeouts(1, 3)
 	_board.model.set_clocks(5, 900.0, 40.0)
 	_board.apply_sizes(800.0)
-	var width := (_board.get_node(^"Board") as Control).get_combined_minimum_size().x
+	var width := (_board.get_node(^"Stack/Bar") as Control).get_combined_minimum_size().x
 	assert_float(width).is_less(1280.0 * 0.9)
+	assert_float((_board.get_node(^"Stack/Details") as Control).get_combined_minimum_size().x).is_less(1280.0 * 0.9)
 
 
 func _rules() -> MatchRules:
@@ -198,8 +198,6 @@ func test_first_to_hides_the_game_clock_and_shows_the_target() -> void:
 	_board.poll_clock()
 	assert_bool(_board.get_label(&"game_clock").visible).is_false()
 	assert_str(_text(&"quarter")).is_equal("FIRST TO 28")
-	# The score bug during live play has no clock either.
-	assert_str(_text(&"bug")).is_equal("HOME 0   AWAY 0   FIRST TO 28")
 	remove_child(r)
 	r.free()
 
@@ -211,6 +209,45 @@ func test_overtime_says_ot_and_hides_the_game_clock() -> void:
 	_board.poll_clock()
 	assert_str(_text(&"quarter")).is_equal("OT")
 	assert_bool(_board.get_label(&"game_clock").visible).is_false()
-	assert_str(_text(&"bug")).is_equal("HOME 0   AWAY 0   OT")
 	remove_child(r)
 	r.free()
+
+
+func test_without_teams_the_badges_say_home_and_away() -> void:
+	assert_str(_board.get_badge(0).tag_text()).is_equal("HOME")
+	assert_str(_board.get_badge(1).tag_text()).is_equal("AWAY")
+	assert_bool(_board.get_badge(0).shows_logo()).is_false()
+
+
+func test_teams_with_logos_show_their_logos() -> void:
+	var teams: Array[TeamUniforms] = [BANDITS, WRECKERS]
+	_board.set_teams(teams)
+	assert_bool(_board.get_badge(0).shows_logo()).is_true()
+	assert_bool(_board.get_badge(1).shows_logo()).is_true()
+	assert_str(_board.get_badge(0).tag_text()).is_empty()
+
+
+func test_a_team_without_a_logo_shows_its_tag_in_its_colour() -> void:
+	var teams: Array[TeamUniforms] = [TEAM_COBRAS, WRECKERS]
+	_board.set_teams(teams)
+	var badge := _board.get_badge(0)
+	assert_bool(badge.shows_logo()).is_false()
+	assert_str(badge.tag_text()).is_equal(TEAM_COBRAS.abbreviation)
+	assert_object(badge.plate_color()).is_equal(TEAM_COBRAS.home.primary)
+	assert_bool(_board.get_badge(1).shows_logo()).is_true()
+
+
+func test_both_logo_files_load_and_are_transparent() -> void:
+	for team: TeamUniforms in [BANDITS, WRECKERS]:
+		assert_object(team.logo).is_not_null()
+		var img := team.logo.get_image()
+		assert_int(img.get_pixel(0, 0).a8).is_equal(0)
+		assert_int(img.get_width()).is_equal(256)
+
+
+func test_bar_stays_up_during_live_play_with_the_live_score() -> void:
+	_phase(Phase.LIVE)
+	_board.on_scored(0, 0, 7, 14, 3)
+	assert_bool(_board.is_bar_shown()).is_true()
+	assert_str(_text(&"home_score")).is_equal("14")
+	assert_str(_text(&"away_score")).is_equal("3")

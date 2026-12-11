@@ -10,8 +10,12 @@ enum Shape { CIRCLE, SQUARE, TRIANGLE, DIAMOND, HEXAGON }
 @export_group("Text")
 ## Font size of the full scoreboard, in pixels at 720 p height.
 @export var scoreboard_font_size: int = 28
-## Font size of the small live-play score bug.
-@export var score_bug_font_size: int = 22
+## Font size of the two team scores on the scoreboard bar.
+@export var scoreboard_score_font_size: int = 34
+## Font size of the details row under the bar (ball on, play clock, timeouts).
+@export var scoreboard_detail_font_size: int = 22
+## Side of a team logo or badge on the scoreboard bar, in pixels at 720 p height.
+@export var scoreboard_logo_px: int = 56
 ## Font size of the button label in a receiver icon.
 @export var icon_font_size: int = 22
 ## Outline width around HUD text, in pixels.
@@ -105,7 +109,8 @@ func color_for(slot: int) -> Color:
 ## Problems with the values, one line each. Empty means valid.
 func validate() -> PackedStringArray:
 	var errors := PackedStringArray()
-	for key: String in ["scoreboard_font_size", "score_bug_font_size", "icon_font_size", "icon_size_px"]:
+	for key: String in ["scoreboard_font_size", "scoreboard_score_font_size", "scoreboard_detail_font_size",
+			"scoreboard_logo_px", "icon_font_size", "icon_size_px"]:
 		if int(get(key)) <= 0:
 			errors.append("%s must be positive" % key)
 	if panel_corner_px < 0 or panel_padding_px.x < 0 or panel_padding_px.y < 0 or label_gap_px < 0:

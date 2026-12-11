@@ -1,8 +1,9 @@
-[gd_resource type="Resource" script_class="TeamUniforms" load_steps=4 format=3]
+[gd_resource type="Resource" script_class="TeamUniforms" load_steps=5 format=3]
 
 [ext_resource type="Script" path="res://scripts/art/team_uniforms.gd" id="1_tu"]
 [ext_resource type="Resource" path="res://data/teams/uniform_bandits_home.tres" id="2_home"]
 [ext_resource type="Resource" path="res://data/teams/uniform_bandits_away.tres" id="3_away"]
+[ext_resource type="Texture2D" path="res://assets/ui/logos/hud/bandits.png" id="4_logo"]
 
 [resource]
 script = ExtResource("1_tu")
@@ -10,3 +11,4 @@ team_name = "Bandits"
 abbreviation = "BND"
 home = ExtResource("2_home")
 away = ExtResource("3_away")
+logo = ExtResource("4_logo")
