@@ -182,6 +182,17 @@ var taunt_command := false
 var ball: Ball = null
 ## True when this player is the play's QB (set by AIOffenseDriver.prepare()).
 var is_qb := false
+## The QB's dropback (issue #439), set each tick by AIOffenseDriver: its step count
+## (0 when he has none), how far along it is (0 to 1) and whether he is set in the
+## pocket. PlayerVisual poses the footwork and stance from these.
+var drop_steps := 0
+var drop_progress := 1.0
+var pocket_set := false
+## While true a human body follows move_command (the QB's auto drop) until the stick
+## is pushed past AUTO_MOVE_STICK_DEADZONE, which latches auto_move_cancelled.
+var auto_move := false
+var auto_move_cancelled := false
+const AUTO_MOVE_STICK_DEADZONE := 0.3
 ## The match's Tackle node, so PlayerVisual can animate tackles, strips and hit
 ## reactions (#288). Null outside a match.
 var tackle: Tackle = null
@@ -301,7 +312,15 @@ func _physics_process(delta: float) -> void:
 func physics_step(delta: float) -> void:
 	_since_wall_jump_s += delta
 	var before := movement.turbo
-	var dir := _with_catch_momentum(read_move_input() if human_controlled else move_command, delta)
+	var stick := read_move_input() if human_controlled else move_command
+	if human_controlled and auto_move:
+		# A human QB's auto drop (#439): any real stick push takes over for the play.
+		if stick.length() > AUTO_MOVE_STICK_DEADZONE:
+			auto_move = false
+			auto_move_cancelled = true
+		else:
+			stick = move_command
+	var dir := _with_catch_momentum(stick, delta)
 	var held := read_turbo_input() if human_controlled else turbo_command
 	var buffered := human_controlled and _live and gameplay_input != null
 	var jump_held := read_jump_input() if human_controlled else jump_command

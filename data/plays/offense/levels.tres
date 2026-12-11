@@ -48,4 +48,5 @@ display_name = "Levels"
 category = 1
 formation = ExtResource("2_lv_fm")
 assignments = Array[ExtResource("1_lv_pa")]([SubResource("Resource_lv_c"), SubResource("Resource_lv_g"), SubResource("Resource_lv_qb"), SubResource("Resource_lv_hb"), SubResource("Resource_lv_wr1"), SubResource("Resource_lv_sl"), SubResource("Resource_lv_wr2")])
+drop_steps = 5
 read_order = Array[StringName]([&"SL", &"WR1", &"WR2", &"HB"])

@@ -41,6 +41,7 @@ enum Action { NONE, DIVE, TACKLE, BIG_HIT, DIVE_TACKLE, STRIP, HIT_REACT, BIG_HI
 
 const DEFAULT_TUNING := preload("res://data/players/player_visual_tuning.tres")
 const DEFAULT_FLAIR := preload("res://data/players/flair_tuning.tres")
+const DEFAULT_DROP := preload("res://data/players/qb_drop_tuning.tres")
 const IDLE := &"Idle_A"
 const JOG := &"Jog"
 const SPRINT := &"Sprint"
@@ -50,6 +51,8 @@ const SCALE_PARAM := "parameters/time_scale/scale"
 @export var tuning: PlayerVisualTuning = DEFAULT_TUNING
 ## Style runs, taunts and celebrations (issue #394).
 @export var flair: FlairTuning = DEFAULT_FLAIR
+## The QB's dropback footwork and pocket stance (issue #439).
+@export var drop: QBDropTuning = DEFAULT_DROP
 ## The body this follows. Left empty, the parent node is used.
 @export var controller: PlayerController
 
@@ -119,6 +122,14 @@ var _action_pose := Transform3D.IDENTITY
 var carrier_motion: CarrierMotion
 ## Bone-level QB throwing motion (#418); null without a controller or clips.
 var throw_motion: ThrowMotion
+## QB dropback footwork (#439); null without a controller or clips.
+var dropback_motion: DropbackMotion
+## Pocket stance (#439): 0 to 1 eased in once the QB is set, the yaw it gives the
+## body (toward the throwing-arm sideline), and the yaw a throw's windup starts from.
+var _stance_blend := 0.0
+var _stance_yaw := 0.0
+var _stance_pose := Transform3D.IDENTITY
+var _throw_start_yaw := 0.0
 
 ## Line play (#393): lockup, shed and knockdown poses, composed in _write_transform().
 var _line_pose := Transform3D.IDENTITY
@@ -161,10 +172,12 @@ func _ready() -> void:
 	if controller != null:
 		carrier_motion = CarrierMotion.new(controller)
 		throw_motion = ThrowMotion.new()
+		dropback_motion = DropbackMotion.new()
 		var skeleton := find_child("Skeleton3D", true, false) as Skeleton3D
 		animation_tree.mixer_applied.connect(func() -> void:
 			carrier_motion.pose_bones(skeleton)
-			throw_motion.pose_bones(skeleton))
+			throw_motion.pose_bones(skeleton)
+			dropback_motion.pose_bones(skeleton))
 	apply(0.0, false, false)
 
 
@@ -200,6 +213,7 @@ func _physics_process(delta: float) -> void:
 	_watch_blocking()
 	_step_line(delta)
 	_step_throw(delta)
+	_step_dropback(delta)
 	_apply_wall_pose()
 	var down := controller.carrier_moves.state == CarrierMoves.State.DIVE
 	_step_action(delta, down)
@@ -208,7 +222,8 @@ func _physics_process(delta: float) -> void:
 		carrier_motion.step(delta)
 	var airborne := controller.is_airborne() or controller.is_wall_catching()
 	_refresh_style()
-	apply(controller.get_speed(), airborne, down)
+	# While the drop's footwork is posed in code the locomotion clip holds still (#439).
+	apply(0.0 if is_dropping_back() else controller.get_speed(), airborne, down)
 	# The wall run and action poses have their own lean, so run motion eases out.
 	step_motion(delta, controller.get_speed(), _yaw_rate(delta),
 			airborne or controller.is_wall_running(), down or is_in_action() or is_in_line_play() or is_in_flair())
@@ -622,6 +637,10 @@ func _is_me(thrower: Node3D) -> bool:
 
 func _on_throw_started(thrower: Node3D, windup_s: float) -> void:
 	if _is_me(thrower):
+		# The windup turns on from the stance's yaw, so the shoulder does not snap (#439).
+		_throw_start_yaw = _stance_yaw
+		_stance_blend = 0.0
+		_stance_yaw = 0.0
 		_windup_s = windup_s
 		_windup_age_s = 0.0
 		_release_age_s = INF
@@ -678,7 +697,7 @@ func _step_throw(delta: float) -> void:
 		_release_age_s += delta
 	var share := clampf(_windup_age_s / _windup_s, 0.0, 1.0) if is_winding_up() and _windup_s > 0.0 else 0.0
 	var left := controller.player_data != null and controller.player_data.dominant_hand == PlayerData.Hand.LEFT
-	_throw_pose = throw_pose(share, _release_age_s, left, tuning, _aim_yaw, _trick)
+	_throw_pose = throw_pose(share, _release_age_s, left, tuning, _aim_yaw, _trick, _throw_start_yaw)
 	if throw_motion != null:
 		throw_motion.step(is_winding_up(), share, _release_age_s, left, tuning, _trick)
 
@@ -693,7 +712,7 @@ func _step_throw(delta: float) -> void:
 ## chest and rolls hard, through-the-legs folds forward. Identity when idle. A
 ## left-handed thrower is the mirror image.
 static func throw_pose(windup_share: float, since_release_s: float, left_handed: bool,
-		t: PlayerVisualTuning, aim_yaw := 0.0, trick := Trick.NONE) -> Transform3D:
+		t: PlayerVisualTuning, aim_yaw := 0.0, trick := Trick.NONE, start_yaw := 0.0) -> Transform3D:
 	# Turn the non-dominant (front) shoulder toward the target, offset by throw_shoulder_offset_deg
 	# so whole-body yaw combines naturally with ThrowMotion's spine/head bone twist
 	# without over-twisting. Release squares the chest through toward aim_yaw (#418).
@@ -712,10 +731,11 @@ static func throw_pose(windup_share: float, since_release_s: float, left_handed:
 		var square := _smooth(u / 0.35)
 		var settle := _smooth((u - 0.35) / 0.65)
 		turn = lerp_angle(lerp_angle(shoulder_yaw, aim_yaw, square), 0.0, settle)
-	elif windup_share > 0.0:
+	elif windup_share > 0.0 or start_yaw != 0.0:
 		var plant := _smooth(windup_share / t.throw_plant_share)
 		var cock := _smooth((windup_share - t.throw_plant_share) / (1.0 - t.throw_plant_share))
-		turn = lerp_angle(0.0, shoulder_yaw, plant)
+		# A QB already set in his stance (#439) turns on from its yaw, not from square.
+		turn = lerp_angle(start_yaw, shoulder_yaw, plant)
 		match trick:
 			Trick.BEHIND_BACK:
 				lean = -deg_to_rad(t.throw_lean_back_deg) * 0.5 * cock
@@ -739,6 +759,37 @@ static func throw_pose(windup_share: float, since_release_s: float, left_handed:
 			* Basis(Vector3.UP, (turn - aim_yaw) + twist) * Basis(Vector3.BACK, roll)
 	var pivot := Vector3(0.0, t.pivot_height_m, 0.0)
 	return Transform3D(basis, pivot - basis * pivot)
+
+
+## True while the QB's drop footwork is posed: from the snap to the last step.
+func is_dropping_back() -> bool:
+	return controller != null and controller.drop_steps > 0 and controller.drop_progress < 1.0 \
+			and not is_winding_up() and not is_following_through()
+
+
+## Footwork and the pocket stance (#439). The stance eases in once the QB is set
+## and drops at once for a throw, whose windup carries on from its yaw.
+func _step_dropback(delta: float) -> void:
+	var left := controller.player_data != null and controller.player_data.dominant_hand == PlayerData.Hand.LEFT
+	if dropback_motion != null:
+		dropback_motion.step(delta, is_dropping_back(), controller.drop_steps, left, drop)
+	var set_now := controller.pocket_set and not is_winding_up() and not is_following_through()
+	if set_now:
+		_stance_blend = minf(_stance_blend + delta / maxf(drop.stance_in_s, 0.001), 1.0)
+	elif is_winding_up() or is_following_through():
+		_stance_blend = 0.0
+	else:
+		_stance_blend = maxf(_stance_blend - delta / maxf(drop.stance_out_s, 0.001), 0.0)
+	_stance_yaw = stance_yaw(_stance_blend, left, drop)
+	_stance_pose = Transform3D(Basis(Vector3.UP, _stance_yaw), Vector3.ZERO)
+
+
+## The chest's yaw in the pocket stance (#439): toward the throwing-arm sideline, so
+## a right-hander's chest faces the right sideline with his left shoulder upfield.
+## Facing +Z a positive turn swings toward the body's left, so a right-hander is
+## negative and a left-hander is the mirror.
+static func stance_yaw(blend: float, left_handed: bool, d: QBDropTuning) -> float:
+	return deg_to_rad(d.stance_yaw_deg) * (1.0 if left_handed else -1.0) * blend
 
 
 static func _smooth(x: float) -> float:
@@ -905,7 +956,7 @@ func _write_transform() -> void:
 	var motion := Transform3D(rotation_basis, pivot - rotation_basis * pivot + Vector3(0.0, bob_m, 0.0))
 	var carrier_pose := carrier_motion.body_transform(tuning.pivot_height_m) if carrier_motion != null \
 			else Transform3D.IDENTITY
-	transform = _wall_pose * _throw_pose * _action_pose * _line_pose * _flair_pose * carrier_pose * motion * _rest
+	transform = _wall_pose * _stance_pose * _throw_pose * _action_pose * _line_pose * _flair_pose * carrier_pose * motion * _rest
 
 
 func _build_tree() -> AnimationNodeBlendTree:
