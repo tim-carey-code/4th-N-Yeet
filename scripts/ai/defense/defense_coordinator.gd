@@ -263,7 +263,13 @@ func _try_tackles(offense: OffenseView, ctx: DefenseContext) -> void:
 			if outcome == Tackle.Outcome.NONE:
 				continue
 		else:
-			outcome = Tackle.resolve_contest(carrier, tackler, tackle_tuning, rng, attempt)
+			var nearby := 0
+			var radius_yd := tackle_tuning.gang_tackle_radius_m / ArenaData.YARDS_TO_METERS
+			if radius_yd > 0.0:
+				for other in brains:
+					if other != b and other.position_yd.distance_to(carrier_pos) <= radius_yd:
+						nearby += 1
+			outcome = Tackle.resolve_contest(carrier, tackler, tackle_tuning, rng, attempt, nearby)
 		tackle_log.append([b.role, attempt, outcome])
 		if Tackle.is_down_outcome(outcome):
 			status = Status.TACKLED

@@ -380,3 +380,15 @@ func test_the_ball_learns_which_teams_have_an_active_meter() -> void:
 	_fill(1)
 	_node.meter.activate(1)
 	assert_array(ball.yeet_active_teams).is_equal([false, true])
+
+
+func test_a_bank_pass_fills_the_catching_teams_meter() -> void:
+	var ball := (load("res://scenes/match/ball.tscn") as PackedScene).instantiate() as Ball
+	ball.events = _bus
+	add_child(ball)
+	_freeable.append(ball)
+	_node.bind_ball(ball)
+	var bonus := ball.pass_tuning.bank_pass_style_bonus
+	ball.bank_passed.emit(_rosters[0][0].get_catcher(), bonus)
+	assert_float(_node.meter.get_value(0)).is_equal_approx(bonus, 0.0001)
+	assert_float(_node.meter.get_value(1)).is_equal(0.0)
