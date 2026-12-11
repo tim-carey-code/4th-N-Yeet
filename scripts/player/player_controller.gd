@@ -389,6 +389,8 @@ func physics_step(delta: float) -> void:
 			and ball.state == Ball.State.HELD and is_instance_valid(ball.holder) \
 			and (ball.holder == self or ball.holder.get_parent() == self) \
 			and not ball.forward_passes_disabled and _is_behind_los_for_pocket()
+	var spin_angle := carrier_moves.spin_angle()
+	_base_facing_yaw = rotation.y - spin_angle
 	var has_target_yaw := false
 	var target_yaw := _base_facing_yaw
 	if pocket_locked:
@@ -416,7 +418,7 @@ func physics_step(delta: float) -> void:
 			_base_facing_yaw = lerp_angle(_base_facing_yaw, target_yaw, minf(1.0, turn_rate * delta))
 		else:
 			_base_facing_yaw = target_yaw
-	rotation.y = _base_facing_yaw + carrier_moves.spin_angle()
+	rotation.y = _base_facing_yaw + spin_angle
 	if movement.turbo != before:
 		turbo_changed.emit(movement.turbo)
 
