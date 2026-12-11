@@ -68,6 +68,8 @@ var _live := false
 var _down_this_play := false
 var _pin_carrier: Node3D = null
 var _pin_elapsed_s := 0.0
+var _armor_carrier: Node3D = null
+var _armor_charges_left := 0
 var _connected_bus: EventsBus = null
 
 
@@ -108,7 +110,7 @@ static func tackler_advantage(carrier: TackleParticipant, tackler: TacklePartici
 
 ## Outcome probabilities [BROKEN_TACKLE, STUMBLE, WRAP, BIG_HIT], summing to 1.0.
 static func outcome_probabilities(carrier: TackleParticipant, tackler: TackleParticipant,
-		t: TackleTuning, attempt: Attempt = Attempt.WRAP) -> Dictionary:
+		t: TackleTuning, attempt: Attempt = Attempt.WRAP, nearby_defenders: int = 0) -> Dictionary:
 	var adv := tackler_advantage(carrier, tackler, t)
 	var w_broken := maxf(0.0, t.broken_tackle_base - adv * t.broken_tackle_shift)
 	var w_stumble := maxf(0.0, t.stumble_base - adv * t.stumble_shift)
@@ -121,6 +123,8 @@ static func outcome_probabilities(carrier: TackleParticipant, tackler: TacklePar
 		Attempt.DIVE:
 			w_broken += t.dive_attempt_whiff_bonus
 			w_big *= t.dive_attempt_big_hit_scale
+	if nearby_defenders > 0 and t.gang_tackle_wrap_bonus > 0.0:
+		w_wrap += float(nearby_defenders) * t.gang_tackle_wrap_bonus
 	var total := w_broken + w_stumble + w_wrap + w_big
 	if total <= 0.0:
 		return {
@@ -139,8 +143,9 @@ static func outcome_probabilities(carrier: TackleParticipant, tackler: TacklePar
 
 ## Pure seeded contest resolution: picks BROKEN_TACKLE, STUMBLE, WRAP or BIG_HIT.
 static func resolve_contest(carrier: TackleParticipant, tackler: TackleParticipant,
-		t: TackleTuning, random: RandomNumberGenerator, attempt: Attempt = Attempt.WRAP) -> Outcome:
-	var probs := outcome_probabilities(carrier, tackler, t, attempt)
+		t: TackleTuning, random: RandomNumberGenerator, attempt: Attempt = Attempt.WRAP,
+		nearby_defenders: int = 0) -> Outcome:
+	var probs := outcome_probabilities(carrier, tackler, t, attempt, nearby_defenders)
 	var roll := random.randf()
 	var cursor: float = probs[Outcome.BROKEN_TACKLE]
 	if roll < cursor:
@@ -160,12 +165,34 @@ static func resolve_contest(carrier: TackleParticipant, tackler: TackleParticipa
 	return Outcome.BROKEN_TACKLE
 
 
+## Counts extra defenders (excluding tackler_node) within radius_m of carrier_node
+## in the XZ plane for multi-defender gang-tackle resolution (#459).
+static func count_nearby_defenders(carrier_node: Node3D, tackler_node: Node3D,
+		defenders: Array, radius_m: float) -> int:
+	if carrier_node == null or not is_instance_valid(carrier_node) or radius_m <= 0.0:
+		return 0
+	var r2 := radius_m * radius_m
+	var c_pos := carrier_node.global_position
+	var count := 0
+	for d: Variant in defenders:
+		if typeof(d) != TYPE_OBJECT or not is_instance_valid(d) or not (d is Node3D):
+			continue
+		var body := d as Node3D
+		if body == tackler_node or body == carrier_node:
+			continue
+		var dx := body.global_position.x - c_pos.x
+		var dz := body.global_position.z - c_pos.z
+		if dx * dx + dz * dz <= r2:
+			count += 1
+	return count
+
+
 ## Resolves a live tackle attempt. Emits tackle_resolved, and on WRAP or BIG_HIT
 ## marks the carrier down and requests the whistle via Events.match_play_ended.
 ## Returns Outcome.NONE if the play is not LIVE or already whistled down.
 func attempt_tackle(carrier_node: Node3D, carrier: TackleParticipant,
 		tackler_node: Node3D, tackler: TackleParticipant,
-		attempt: Attempt = Attempt.WRAP) -> Outcome:
+		attempt: Attempt = Attempt.WRAP, nearby_defenders: int = 0) -> Outcome:
 	if not _live or _down_this_play or tuning == null:
 		return Outcome.NONE
 	if blocking != null and blocking.blocks_tackle(tackler_node, carrier_node):
@@ -178,6 +205,9 @@ func attempt_tackle(carrier_node: Node3D, carrier: TackleParticipant,
 	tackle_attempted.emit(carrier_node, tackler_node, attempt)
 	var outcome := Outcome.BROKEN_TACKLE
 	var carrier_team := _team_of(carrier_node)
+	if _armor_carrier != carrier_node:
+		_armor_carrier = carrier_node
+		_armor_charges_left = tuning.yeet_armor_charges
 	# The cash-in boost goes on a copy: callers reuse one TackleParticipant for
 	# every defender who tries, so boosting the caller's object would compound.
 	var contest_carrier := carrier
@@ -186,11 +216,20 @@ func attempt_tackle(carrier_node: Node3D, carrier: TackleParticipant,
 				minf(carrier.break_tackle * yeet.rating_scale(carrier_team), 100.0),
 				carrier.strength, carrier.tackling, carrier.hit_power)
 	if not _evaded_by_move(carrier_node, tackler_node, attempt, contest_carrier, tackler):
-		outcome = resolve_contest(contest_carrier, tackler, tuning, rng, attempt)
-		# The cash-in's unstoppable move is only spent on a tackle that would
-		# have brought the carrier down, never on one a move already beat.
-		if is_down_outcome(outcome) and yeet != null and yeet.consume_unstoppable(carrier_team):
+		var gang_bypass := nearby_defenders > 0 and tuning.gang_tackle_bypass_armor
+		if not gang_bypass and _has_yeet_armor(carrier_node, carrier_team):
+			_armor_charges_left -= 1
+			if yeet != null:
+				yeet.consume_unstoppable(carrier_team)
+			_knock_back_defender(carrier_node, tackler_node)
 			outcome = Outcome.BROKEN_TACKLE
+		else:
+			outcome = resolve_contest(contest_carrier, tackler, tuning, rng, attempt, nearby_defenders)
+			# The cash-in's unstoppable move is only spent on a tackle that would
+			# have brought the carrier down, never on one a move already beat.
+			if not gang_bypass and is_down_outcome(outcome) and yeet != null \
+					and yeet.consume_unstoppable(carrier_team):
+				outcome = Outcome.BROKEN_TACKLE
 	if is_down_outcome(outcome) and outcome != Outcome.WALL_PIN \
 			and fumble_rng.randf() < minf(fumble_chance(outcome, attempt, tuning, _turbo_of(carrier_node),
 					_is_in_style_move(carrier_node), _is_taunting(carrier_node)) * fumble_scale, 1.0):
@@ -369,6 +408,37 @@ func _toss(carrier_node: Node3D, tackler_node: Node3D, t: CarrierMoveTuning) -> 
 	tackler_tossed.emit(carrier_node, tackler_node)
 
 
+func _has_yeet_armor(carrier_node: Node3D, carrier_team: int) -> bool:
+	if not tuning.yeet_auto_break_first or _armor_charges_left <= 0:
+		return false
+	if yeet == null or not yeet.is_active(carrier_team):
+		return false
+	return _is_human_controlled(carrier_node)
+
+
+static func _is_human_controlled(node: Variant) -> bool:
+	return typeof(node) == TYPE_OBJECT and is_instance_valid(node) \
+			and (node as Object).get(&"human_controlled") == true
+
+
+## Yeet Mode first-tackle armor bounces the defender back (#459).
+func _knock_back_defender(carrier_node: Node3D, tackler_node: Node3D) -> void:
+	if tuning.yeet_armor_knockback_mps <= 0.0 or tackler_node == null \
+			or not is_instance_valid(tackler_node) or not tackler_node.has_method(&"apply_knockback"):
+		return
+	var wall := tackler_node.get(&"wall_moves") as WallMoves
+	if wall != null and wall.state != WallMoves.State.NONE:
+		return
+	var away := Vector3.ZERO
+	if carrier_node != null and is_instance_valid(carrier_node):
+		away = tackler_node.global_position - carrier_node.global_position
+	away.y = 0.0
+	if away.length_squared() < 0.0001:
+		away = carrier_node.global_basis.x if carrier_node != null and is_instance_valid(carrier_node) else Vector3.BACK
+	var v := away.normalized() * tuning.yeet_armor_knockback_mps
+	tackler_node.call(&"apply_knockback", v)
+
+
 ## A big hit sends the carrier flying along the hit (issue #277): away from the
 ## tackler on the flat, with a small upward pop.
 func _knock_back(carrier_node: Node3D, tackler_node: Node3D) -> void:
@@ -419,8 +489,12 @@ func _on_phase_changed(phase: int, _previous: int, _is_try: bool) -> void:
 	_live = phase == MatchStateMachine.Phase.LIVE
 	if phase == MatchStateMachine.Phase.PRE_SNAP or phase == MatchStateMachine.Phase.LIVE:
 		_down_this_play = false
+		_armor_carrier = null
+		_armor_charges_left = 0
 		break_wall_pin()
 	elif not _live:
+		_armor_carrier = null
+		_armor_charges_left = 0
 		break_wall_pin()
 
 
