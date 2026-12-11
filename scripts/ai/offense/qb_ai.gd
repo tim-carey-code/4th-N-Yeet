@@ -148,7 +148,13 @@ func step_qb(delta: float, ctx: OffenseContext, tuning: OffenseAITuning) -> Deci
 		var hot_target := _find_open_remaining_read(ctx, tuning)
 		if hot_target != &"" and _passes_read_check(ctx, tuning):
 			return _commit_throw(hot_target, ctx, tuning)
-		if not _roll_done and drop_complete:
+		var blitzing := _pressure_rusher_count(ctx, tuning) >= 2
+		if blitzing:
+			# Against a blitz, get the ball out to a hot checkdown instead of rolling out (#432).
+			var blitz_hot := _best_reachable_read(ctx, tuning, tuning.qb_checkdown_separation_yd, 0)
+			if blitz_hot != &"" and _passes_read_check(ctx, tuning):
+				return _commit_throw(blitz_hot, ctx, tuning)
+		if not blitzing and not _roll_done and drop_complete:
 			_try_start_rollout(ctx, tuning)
 		if _rolling and _rollout_should_end(delta, ctx, tuning):
 			_rolling = false
@@ -186,6 +192,13 @@ func step_qb(delta: float, ctx: OffenseContext, tuning: OffenseAITuning) -> Deci
 			if _passes_read_check(ctx, tuning):
 				return _commit_throw(candidate, ctx, tuning)
 			_read_missed_open = true
+		# When defenders drop deep (All-Pro/Legend pocket awareness) and everyone is
+		# blanketed after the first read, take the open running lane instead of waiting.
+		if not _rolling and tuning.qb_pocket_move_share >= 0.7 and current_read_index >= 1 \
+				and ctx.elapsed_s >= tuning.qb_min_pocket_time_s \
+				and _best_reachable_read(ctx, tuning, tuning.qb_checkdown_separation_yd, current_read_index) == &"" \
+				and has_scramble_lane(ctx, tuning):
+			return _commit_scramble()
 		read_timer_s += delta
 		_step_pocket(delta, ctx, tuning)
 		if read_timer_s >= tuning.qb_read_window_s:
@@ -241,9 +254,21 @@ func _step_pocket(delta: float, ctx: OffenseContext, tuning: OffenseAITuning) ->
 		velocity_yd = Vector2.ZERO
 
 
+## Counts defenders threatening the pocket within 1.5x the pressure radius.
+func _pressure_rusher_count(ctx: OffenseContext, tuning: OffenseAITuning) -> int:
+	var radius := tuning.qb_pressure_radius_yd * 1.5
+	var count := 0
+	for d: Vector2 in ctx.defender_positions:
+		if position_yd.distance_to(d) <= radius:
+			count += 1
+	return count
+
+
 ## Starts a rollout on the first pressure of the play, if the dice, the lane and the depth allow.
 func _try_start_rollout(ctx: OffenseContext, tuning: OffenseAITuning) -> void:
 	_roll_done = true
+	if _pressure_rusher_count(ctx, tuning) >= 2:
+		return
 	if tuning.qb_rollout_chance <= 0.0 or ctx.rng == null or ctx.rng.randf() >= tuning.qb_rollout_chance:
 		return
 	if _depth_behind_line(ctx) < tuning.qb_rollout_min_depth_yd:

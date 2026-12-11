@@ -268,3 +268,41 @@ func test_rollout_expiry_does_not_reset_read_index_to_zero() -> void:
 	assert_bool(qb.is_rolling_out()).is_false()
 	assert_int(qb.current_read_index).is_equal(qb.read_order.size())
 	assert_int(dec).is_equal(QBAI.Decision.SCRAMBLE)
+
+
+func test_against_blitz_throws_quick_checkdown_instead_of_rolling_out() -> void:
+	var t := _tuning()
+	t.qb_rollout_chance = 1.0
+	var ctx := _ctx()
+	# WR1 covered tightly; SL has checkdown separation (>= qb_checkdown_separation_yd, < qb_open_separation_yd).
+	var checkdown_gap := t.qb_checkdown_separation_yd + 0.3
+	ctx.offense_positions = {&"WR1": Vector2(-12.0, 28.0), &"SL": Vector2(10.0, 24.0)}
+	ctx.defender_positions = [
+		Vector2(-1.5, 15.0),
+		Vector2(1.5, 15.5),
+		Vector2(-12.0, 28.3),
+		Vector2(10.0 + checkdown_gap, 24.0),
+	]
+	var qb := _qb(t)
+	var dec := qb.step_qb(STEP, ctx, t)
+	assert_bool(qb.is_rolling_out()).is_false()
+	assert_int(dec).is_equal(QBAI.Decision.THROW)
+	assert_str(String(qb.target_role)).is_equal("SL")
+
+
+func test_against_deep_coverage_legend_qb_scrambles_into_open_lane() -> void:
+	var t := _tuning()
+	t.qb_pocket_move_share = 1.0
+	t.qb_rollout_chance = 0.0
+	var ctx := _ctx()
+	_covered(ctx)
+	ctx.defender_positions = [Vector2(-12.0, 28.3), Vector2(10.0, 26.3)]
+	var qb := _qb(t)
+	qb.read_order = [&"WR1", &"SL", &"TE"]
+	ctx.offense_positions[&"TE"] = Vector2(4.0, 25.0)
+	ctx.defender_positions.append(Vector2(4.0, 25.3))
+	# Advance onto the second read past qb_min_pocket_time_s with a wide-open rush lane.
+	qb.current_read_index = 1
+	ctx.elapsed_s = t.qb_min_pocket_time_s + 0.1
+	var dec := qb.step_qb(STEP, ctx, t)
+	assert_int(dec).is_equal(QBAI.Decision.SCRAMBLE)
