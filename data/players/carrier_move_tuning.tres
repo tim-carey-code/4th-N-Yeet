@@ -50,4 +50,7 @@ taunt_duration_s = 0.6
 taunt_cooldown_s = 1.5
 taunt_speed_cost = 0.15
 taunt_hold_delay_s = 0.15
+ankle_breaker_speed_scale = 1.15
+ankle_breaker_duration_s = 0.6
+ankle_breaker_turbo_refund = 0.2
 rating_chance_shift = 0.0

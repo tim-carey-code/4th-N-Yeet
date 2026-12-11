@@ -44,6 +44,13 @@ func test_empty_tuning_is_invalid() -> void:
 	assert_array(Array(CarrierMoveTuning.new().validate())).is_not_empty()
 
 
+func test_bad_ankle_breaker_values_are_reported() -> void:
+	_tuning.ankle_breaker_speed_scale = 0.9
+	_tuning.ankle_breaker_duration_s = -1.0
+	_tuning.ankle_breaker_turbo_refund = 1.5
+	assert_int(_tuning.validate().size()).is_equal(3)
+
+
 func test_bad_chance_is_invalid() -> void:
 	_tuning.juke_evade_chance = 1.5
 	assert_array(Array(_tuning.validate())).is_not_empty()

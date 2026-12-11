@@ -232,6 +232,20 @@ func test_wall_jump_adds_extra_height_from_data() -> void:
 	assert_float(_player.global_position.y).is_less(0.05)
 
 
+func test_a_wall_jump_refunds_turbo_and_never_past_full() -> void:
+	await _setup(0.8, 0.0, _toward_left(20.0), ArenaData.WallSurface.CONCRETE)
+	_player.movement.turbo = 0.5
+	var heard := []
+	_player.turbo_changed.connect(func(f: float) -> void: heard.append(f))
+	_press_jump()
+	_player.jump_command = false
+	_step(0.1)
+	_press_jump()
+	assert_float(_player.movement.turbo).is_greater_equal(0.5 + _player.wall_tuning.wall_jump_turbo_refund - 0.05)
+	assert_bool(heard.is_empty()).is_false()
+	assert_float(_player.movement.turbo).is_less_equal(1.0)
+
+
 func test_holding_jump_does_not_wall_jump() -> void:
 	await _setup(0.8, 0.0, _toward_left(20.0), ArenaData.WallSurface.CONCRETE)
 	var jumped := [0]

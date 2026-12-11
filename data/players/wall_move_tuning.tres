@@ -14,6 +14,7 @@ standing_jump_height_m = 0.5
 wall_jump_extra_height_m = 0.45
 wall_jump_angle_deg = 45.0
 wall_jump_speed_scale = 0.5
+wall_jump_turbo_refund = 0.1
 fence_bounce = 0.5
 fence_min_bounce_speed_mps = 1.0
 wall_catch_reach_bonus_m = 1.2

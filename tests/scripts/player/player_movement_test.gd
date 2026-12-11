@@ -20,6 +20,37 @@ func _run(direction: Vector3, turbo: bool, seconds: float) -> void:
 		_move.step(direction, turbo, DT)
 
 
+func test_a_burst_raises_top_speed_then_ends() -> void:
+	_move.start_burst(1.2, 0.5)
+	_run(DOWNFIELD, false, 1.0 + _tuning.time_to_top_speed_s)
+	assert_float(_move.burst_scale()).is_equal(1.0)
+	assert_float(_move.get_speed()).is_equal_approx(_tuning.top_speed_mps, 0.01)
+	var fast := PlayerMovement.new(_tuning)
+	fast.start_burst(1.2, 10.0)
+	for i in roundi(_tuning.time_to_top_speed_s * 2.0 / DT):
+		fast.step(DOWNFIELD, false, DT)
+	assert_float(fast.get_speed()).is_equal_approx(_tuning.top_speed_mps * 1.2, 0.05)
+
+
+func test_a_burst_of_no_scale_or_time_is_ignored_and_reset_clears_it() -> void:
+	_move.start_burst(1.0, 1.0)
+	_move.start_burst(1.2, 0.0)
+	assert_float(_move.burst_scale()).is_equal(1.0)
+	_move.start_burst(1.2, 1.0)
+	assert_float(_move.burst_scale()).is_equal(1.2)
+	_move.reset_burst()
+	assert_float(_move.burst_scale()).is_equal(1.0)
+	assert_float(_move.burst_time_left()).is_equal(0.0)
+
+
+func test_add_turbo_clamps_and_reports_what_it_added() -> void:
+	_move.turbo = 0.5
+	assert_float(_move.add_turbo(0.2)).is_equal_approx(0.2, 0.0001)
+	assert_float(_move.add_turbo(0.9)).is_equal_approx(0.3, 0.0001)
+	assert_float(_move.turbo).is_equal(1.0)
+	assert_float(_move.add_turbo(0.1)).is_equal(0.0)
+
+
 func test_reaches_top_speed_in_time_from_data() -> void:
 	_run(DOWNFIELD, false, _tuning.time_to_top_speed_s)
 	assert_float(_move.get_speed()).is_equal_approx(_tuning.top_speed_mps, 0.01)
