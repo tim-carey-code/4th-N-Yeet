@@ -193,6 +193,8 @@ var pocket_set := false
 var auto_move := false
 var auto_move_cancelled := false
 const AUTO_MOVE_STICK_DEADZONE := 0.3
+## True while this player's team has Yeet Mode active (set by MatchYeetMeter, #450).
+var yeet_active := false
 ## The match's Tackle node, so PlayerVisual can animate tackles, strips and hit
 ## reactions (#288). Null outside a match.
 var tackle: Tackle = null

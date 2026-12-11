@@ -23,6 +23,14 @@ const PASS_CATEGORIES: Array[Play.Category] = [Play.Category.SHORT, Play.Categor
 ## Designed toss/pitch run play (#384): the carrier swings wide immediately on
 ## snap and the QB pitches a high-accuracy toss lateral instead of a close handoff.
 @export var is_toss_play: bool = false
+## Deep-coverage defense (e.g. Cover 2 Sink, Prevent) for deep-pass / late-lead situations (#463).
+@export var is_deep_coverage: bool = false
+## Spy / contain defense (e.g. QB Spy) for QB scramble / pass spam (#463).
+@export var is_spy_contain: bool = false
+## Heavy box / goal-line look (e.g. Goal Line) for run-spam countering (#463).
+@export var is_box_look: bool = false
+## Designed QB run / scramble offense play (e.g. QB Draw) for spy tendency tracking (#463).
+@export var is_qb_run: bool = false
 @export var read_order: Array[StringName] = []
 ## The QB's dropback (issue #439): 3 (quick), 5 (short/medium) or 7 (deep) steps, whose
 ## depth and cadence come from QBDropTuning. 0 keeps the QB's authored waypoints.

@@ -13,8 +13,9 @@
 # stand tier (shared materials), one MultiMesh for the whole crowd (358-tri fan,
 # #219: about 470k tris for 1,304 fans in 7v7, no shadows), one MultiMesh
 # per wall for panels, 4 floodlight tower meshes (one draw each, 4,950 triangles,
-# #217), 2 jumbotrons of 2 meshes (#218), one MultiMesh for every container (#220).
-# About 57 draw calls and 4 lights.
+# #217), 2 jumbotrons of 2 meshes (#218), one MultiMesh for every container (#220), and the boardwalk buildings and props
+# (#448, ArenaBoardwalk: 10 models, 4 decks and one MultiMesh of string-light bulbs,
+# about 44k triangles, no lights). About 90 draw calls and 4 lights.
 #
 # Every number marked GUESS is a tuning value the GDD does not give, for the game
 # designer and Art Director to adjust by eye.
@@ -84,9 +85,7 @@ const CROWD_COLORS: Array[Color] = [
 	Color(0.55, 0.3, 0.2), Color(0.25, 0.4, 0.5), Color(0.6, 0.55, 0.45), Color(0.35, 0.35, 0.4),
 	Color(0.5, 0.2, 0.25), Color(0.3, 0.45, 0.3), Color(0.7, 0.65, 0.55),
 ]
-const END_ZONE_STRIPE_COLOR := Color(0.09, 0.24, 0.42)
 const END_ZONE_BORDER_COLOR := Color(0.85, 0.85, 0.85)
-const MIDFIELD_COLOR := Color(0.12, 0.34, 0.18)
 const POLE_COLOR := Color(0.3, 0.32, 0.35)
 
 ## Shipping containers behind the side stands (issue #220). The mesh is 6 m long
@@ -142,6 +141,7 @@ func _build() -> void:
 	_build_towers()
 	_build_jumbotrons()
 	_build_containers()
+	_build_boardwalk()
 
 
 ## Half the playing area (wall to wall) in X and Z.
@@ -335,32 +335,14 @@ func _build_paint() -> void:
 	var field_w := _arena.field_width_m()
 	var ez := ArenaData.yd_to_m(_arena.end_zone_depth_yd)
 	var half_field := _arena.field_length_m() / 2.0
-	# End zones: alternating bands running across the zone, plus a border, scaled
-	# to the zone depth (one band per two yards).
-	var bands := maxi(2, int(_arena.end_zone_depth_yd / 2.0))
-	var band_w := ez / bands
+	# End-zone and midfield paint now come from the field's own textures and
+	# decals (FieldSurface, #445); only the white back border is drawn here.
 	for sign_z: float in [-1.0, 1.0]:
 		var z0 := sign_z * (half_field + ez / 2.0)
 		var tag := "Home" if sign_z < 0.0 else "Away"
-		for b in bands:
-			if b % 2 == 1:
-				continue
-			var z := sign_z * (half_field + (b + 0.5) * band_w)
-			_plane(paint, "%sEndZoneBand%d" % [tag, b], Vector2(field_w, band_w), Vector3(0, PAINT_Y, z), END_ZONE_STRIPE_COLOR)
 		var border := Field.LINE_WIDTH_M * 1.5
 		var inset := border * 2.0
 		_plane(paint, "%sEndZoneBack" % tag, Vector2(field_w - 2.0 * inset, border), Vector3(0, PAINT_Y * 1.5, z0 + sign_z * (ez / 2.0 - inset)), END_ZONE_BORDER_COLOR)
-	# Midfield disc: sized from the field width, no yardage assumed.
-	var disc := CylinderMesh.new()
-	disc.top_radius = field_w / 6.0
-	disc.bottom_radius = disc.top_radius
-	disc.height = 0.002
-	var node := MeshInstance3D.new()
-	node.name = "MidfieldDisc"
-	node.mesh = disc
-	node.position = Vector3(0, PAINT_Y, 0)
-	node.material_override = _unshaded(MIDFIELD_COLOR)
-	paint.add_child(node)
 	# Dark strip along the foot of each wall, on the apron, to frame the field.
 	var half := _half()
 	var strip := 0.5
@@ -450,6 +432,15 @@ func _board_texture() -> GradientTexture2D:
 	t.width = 64
 	t.height = 32
 	return t
+
+
+# ---- boardwalk buildings and props -----------------------------------------
+
+## The warehouse, arcade, hot dog stand, ticket booth and cabinet behind the end
+## stands (issue #448), built by ArenaBoardwalk.
+func _build_boardwalk() -> void:
+	var width := minf(BOARD_MAX_WIDTH_M, _half().x * 2.0 * BOARD_WIDTH_FRACTION)
+	add_child(ArenaBoardwalk.create(_half(), stands_extent_m(), width, stands_height_m()))
 
 
 # ---- shipping containers ----------------------------------------------------

@@ -356,3 +356,14 @@ func test_wall_mask_hits_walls_only() -> void:
 	# Straight down, the mask ignores the ground.
 	var down := PhysicsRayQueryParameters3D.create(Vector3(0, 5, 0), Vector3(0, -5, 0), Field.WALL_COLLISION_MASK)
 	assert_dict(_field.get_world_3d().direct_space_state.intersect_ray(down)).is_empty()
+
+
+func test_field_surface_decals_do_not_change_arena_size() -> void:
+	var arena: ArenaData = Field.DEFAULT_ARENA
+	var decals := FieldSurface.build_decals(arena)
+	assert_object(decals.get_node_or_null("RaccoonLogo")).is_not_null()
+	assert_int(decals.get_child_count()).is_greater(1)
+	for d in decals.get_children():
+		assert_float(absf(d.position.x)).is_less(arena.total_width_m() / 2.0)
+		assert_float(absf(d.position.z)).is_less(arena.total_length_m() / 2.0)
+	decals.free()

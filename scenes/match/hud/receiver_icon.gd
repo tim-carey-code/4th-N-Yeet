@@ -11,10 +11,23 @@ var font_size := 22
 var outline_color := Color.BLACK
 var text_color := Color.WHITE
 var outline_px := 3
+## PassWindow flags (#479) and the tuning that colors them. 0: no cue.
+var window := 0
+var cues: HudTuning = null
 
 
 func _init() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+
+## Sets the pass window cues (#479): PassWindow flags, and the tuning for their
+## colors. Redraws only when the flags change.
+func set_window(flags: int, p_cues: HudTuning) -> void:
+	cues = p_cues
+	if flags == window:
+		return
+	window = flags
+	queue_redraw()
 
 
 ## Sets what the icon shows; redraws only when something changed.
@@ -38,20 +51,63 @@ func configure(p_shape: int, p_color: Color, p_text: String, size_px: float, p_f
 func _draw() -> void:
 	var c := size / 2.0
 	var r := minf(size.x, size.y) / 2.0 - outline_px
+	var fill := color
+	if window & PassWindow.OUT_OF_RANGE:
+		# Out of range: grey, and thinner outline cues below stay faint.
+		var grey := fill.get_luminance()
+		fill = Color(grey, grey, grey, fill.a)
+	if cues != null and window & PassWindow.COVERED:
+		fill = fill.lerp(cues.covered_color, 0.55)
+	if cues != null and window & PassWindow.OPEN:
+		# A bright halo outside the icon: open is a bigger, glowing icon.
+		draw_arc(c, r + outline_px * 1.8, 0.0, TAU, 40, cues.open_color, outline_px * 1.6, true)
 	if shape == HudTuning.Shape.CIRCLE:
-		draw_circle(c, r, color)
+		draw_circle(c, r, fill)
 		draw_arc(c, r, 0.0, TAU, 32, outline_color, outline_px, true)
 	else:
 		var pts := points(shape, c, r)
-		draw_colored_polygon(pts, color)
+		draw_colored_polygon(pts, fill)
 		var ring := pts.duplicate()
 		ring.append(pts[0])
 		draw_polyline(ring, outline_color, outline_px, true)
+	if cues != null:
+		_draw_cues(c, r)
 	var font := get_theme_default_font()
 	var w := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
 	var at := c + Vector2(-w / 2.0, font_size * 0.35)
 	draw_string_outline(font, at, text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, outline_px * 2, outline_color)
 	draw_string(font, at, text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, text_color)
+
+
+## The shape cues: each one says its state without color, so none is color-only.
+## Out of range: a dashed ring. Wall window: a brick bar under the icon. Covered:
+## a "!" badge in the top corner.
+func _draw_cues(c: Vector2, r: float) -> void:
+	if window & PassWindow.OUT_OF_RANGE:
+		var dashes := 10
+		for i in dashes:
+			var a0 := TAU * float(i) / dashes
+			draw_arc(c, r + outline_px, a0, a0 + TAU / dashes * 0.5, 4, outline_color, outline_px * 0.8, true)
+	if window & PassWindow.WALL:
+		var half := r * 0.8
+		var y := size.y - outline_px * 1.5
+		draw_rect(Rect2(c.x - half, y - outline_px * 1.4, half * 2.0, outline_px * 2.2), outline_color)
+		draw_rect(Rect2(c.x - half + 1.0, y - outline_px * 1.4 + 1.0, half * 2.0 - 2.0, outline_px * 2.2 - 2.0), cues.wall_color)
+		# Brick joints.
+		for i in 3:
+			var x := c.x - half + half * 2.0 * (i + 1) / 4.0
+			draw_line(Vector2(x, y - outline_px * 1.4), Vector2(x, y + outline_px * 0.8), outline_color, 1.0)
+	if window & PassWindow.COVERED:
+		var badge := Vector2(size.x - r * 0.35, r * 0.4)
+		var br := maxf(r * 0.38, 6.0)
+		var tri := PackedVector2Array([badge + Vector2(0, -br), badge + Vector2(br, br * 0.8), badge + Vector2(-br, br * 0.8)])
+		draw_colored_polygon(tri, cues.covered_color)
+		var ring := tri.duplicate()
+		ring.append(tri[0])
+		draw_polyline(ring, outline_color, maxf(1.0, outline_px * 0.6), true)
+		var font := get_theme_default_font()
+		var bf := maxi(9, roundi(br * 1.1))
+		draw_string(font, badge + Vector2(-bf * 0.18, bf * 0.4), "!", HORIZONTAL_ALIGNMENT_LEFT, -1, bf, outline_color)
 
 
 ## Corner points for a shape around center with radius r (CIRCLE gives none).

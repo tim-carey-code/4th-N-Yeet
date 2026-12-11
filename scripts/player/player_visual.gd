@@ -144,6 +144,8 @@ var _shed_side := 1.0
 var _down_age_s := -1.0
 var _getup_age_s := -1.0
 var _watched_blocking: Blocking = null
+## Shadow/afterimage trail behind running user-controlled players in Yeet Mode (#450).
+var yeet_trail: YeetTrail = null
 
 
 func _ready() -> void:
@@ -157,6 +159,10 @@ func _ready() -> void:
 		controller.wall_jumped.connect(_on_wall_jumped)
 		controller.taunted.connect(_on_taunted)
 		controller.celebrated.connect(_on_celebrated)
+	yeet_trail = YeetTrail.new()
+	yeet_trail.name = "YeetTrail"
+	add_child(yeet_trail)
+	yeet_trail.bind_events(controller.events if controller != null else null)
 	for e in flair.validate():
 		push_error("PlayerVisual: invalid flair tuning: %s" % e)
 	animation_player = find_child("AnimationPlayer", true, false) as AnimationPlayer
@@ -202,6 +208,8 @@ func _exit_tree() -> void:
 	if is_instance_valid(_watched_blocking):
 		_watched_blocking.shed_move.disconnect(_on_shed_move)
 	_watched_blocking = null
+	if yeet_trail != null and is_instance_valid(yeet_trail):
+		yeet_trail.clear()
 
 
 func _physics_process(delta: float) -> void:
@@ -227,6 +235,14 @@ func _physics_process(delta: float) -> void:
 	# The wall run and action poses have their own lean, so run motion eases out.
 	step_motion(delta, controller.get_speed(), _yaw_rate(delta),
 			airborne or controller.is_wall_running(), down or is_in_action() or is_in_line_play() or is_in_flair())
+	if yeet_trail != null and is_instance_valid(yeet_trail):
+		yeet_trail.bind_events(controller.events)
+		yeet_trail.step(delta, controller, tuning)
+
+
+## Active Yeet Mode afterimage ghost count, for tests (#450).
+func yeet_trail_ghost_count() -> int:
+	return yeet_trail.ghost_count() if yeet_trail != null and is_instance_valid(yeet_trail) else 0
 
 
 ## Follows the controller's ball for its throw signals (the ball is handed to the

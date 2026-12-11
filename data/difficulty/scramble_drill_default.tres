@@ -1,0 +1,19 @@
+[gd_resource type="Resource" script_class="ScrambleDrillTuning" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/ai/offense/scramble_drill_tuning.gd" id="1_drill"]
+
+[resource]
+script = ExtResource("1_drill")
+enabled = true
+reach_yd = 6.0
+candidate_count = 12
+defender_clearance_yd = 2.5
+sideline_margin_yd = 2.0
+deep_depth_yd = 8.0
+qb_tether_yd = 10.0
+reaction_s = 0.35
+awareness_scale = 0.8
+qb_move_weight = 1.0
+open_weight = 1.0
+sideline_weight = 0.6
+arrival_yd = 0.6

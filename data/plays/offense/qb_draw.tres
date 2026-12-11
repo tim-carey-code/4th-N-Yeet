@@ -50,5 +50,6 @@ waypoints_yd = PackedVector2Array()
 script = ExtResource("3_pl4ys")
 display_name = "QB Draw"
 category = 0
+is_qb_run = true
 formation = ExtResource("2_gs4qb")
 assignments = Array[ExtResource("1_qb4dr")]([SubResource("Resource_qb4d1"), SubResource("Resource_qb4d2"), SubResource("Resource_qb4d3"), SubResource("Resource_qb4d4"), SubResource("Resource_qb4d5"), SubResource("Resource_qb4d6"), SubResource("Resource_qb4d7")])

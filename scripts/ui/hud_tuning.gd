@@ -42,6 +42,24 @@ enum Shape { CIRCLE, SQUARE, TRIANGLE, DIAMOND, HEXAGON }
 ## Color per roster slot. Extra slots reuse from the start.
 @export var icon_colors: PackedColorArray = PackedColorArray()
 
+@export_group("Pass windows (issue #479)")
+## A receiver with no defender this close (meters) is wide open. GUESS, for the
+## game designer.
+@export var open_separation_m: float = 4.0
+## Two or more defenders within this many meters of a receiver double-cover him.
+@export var double_cover_radius_m: float = 3.0
+## Pulse rate (Hz) and size (1 = none) of an open receiver's icon.
+@export var open_pulse_hz: float = 2.0
+@export var open_pulse_scale: float = 1.25
+## A double-covered icon blinks between full and this opacity at this rate (Hz).
+@export var covered_blink_hz: float = 4.0
+@export_range(0.0, 1.0) var covered_blink_alpha: float = 0.6
+## Opacity of an icon beyond the QB's throw range, which is also drawn grey.
+@export_range(0.0, 1.0) var out_of_range_alpha: float = 0.45
+@export var open_color: Color = Color(1.0, 0.95, 0.4)
+@export var wall_color: Color = Color(0.3, 0.9, 1.0)
+@export var covered_color: Color = Color(1.0, 0.2, 0.2)
+
 @export_group("Yeet Meter")
 ## Meter bar width and height, in pixels at 720 p height.
 @export var yeet_bar_size_px: Vector2i = Vector2i(180, 18)
@@ -56,6 +74,18 @@ enum Shape { CIRCLE, SQUARE, TRIANGLE, DIAMOND, HEXAGON }
 
 ## Screen height the pixel sizes are tuned for. Sizes scale with the window.
 const REFERENCE_HEIGHT_PX := 720.0
+
+
+## Problems with the pass window values, one line each.
+func validate_pass_windows() -> PackedStringArray:
+	var errors := PackedStringArray()
+	if open_separation_m <= 0.0 or double_cover_radius_m <= 0.0:
+		errors.append("open separation and double-cover radius must be positive")
+	if open_pulse_hz <= 0.0 or covered_blink_hz <= 0.0:
+		errors.append("pulse and blink rates must be positive")
+	if open_pulse_scale < 1.0:
+		errors.append("open pulse scale must be at least 1")
+	return errors
 
 
 ## Shape for a roster slot.
@@ -82,6 +112,7 @@ func validate() -> PackedStringArray:
 		errors.append("yeet_bar_size_px and yeet_font_size must be positive")
 	if play_clock_warning_sec < 0.0:
 		errors.append("play_clock_warning_sec must be 0 or more")
+	errors.append_array(validate_pass_windows())
 	if icon_height_m <= 0.0:
 		errors.append("icon_height_m must be positive")
 	if icon_shapes.is_empty() or icon_colors.is_empty():
