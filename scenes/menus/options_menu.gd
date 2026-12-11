@@ -56,6 +56,7 @@ const GAMEPLAY_ROWS: Array[Dictionary] = [
 	{"key": &"mercy_rule", "title": &"HUD_OPT_MERCY_RULE"},
 	{"key": &"auto_switch", "title": &"HUD_OPT_AUTO_SWITCH"},
 	{"key": &"screen_shake", "title": &"HUD_OPT_SCREEN_SHAKE"},
+	{"key": &"hit_cam", "title": &"HUD_OPT_HIT_CAM"},
 ]
 ## The Video tab. `section` says which GameSettings section a row edits.
 const VIDEO_ROWS: Array[Dictionary] = [
@@ -401,7 +402,7 @@ func apply_sizes(screen_height: float) -> void:
 		(_slider_names[vkey] as Label).custom_minimum_size.x = btn_min_x_for_labels(k)
 		(_slider_values[vkey] as Label).custom_minimum_size.x = small_px * 3.2
 		(_sliders[vkey] as HSlider).custom_minimum_size = Vector2(tuning.button_min_size_px.x * k * 2.2, small_px * 1.6)
-	_vbox.add_theme_constant_override(&"separation", roundi(tuning.content_gap_px * k * 0.65))
+	_vbox.add_theme_constant_override(&"separation", roundi(tuning.content_gap_px * k * 0.5))
 	var corner := roundi(tuning.panel_corner_px * k)
 	var btn_min := Vector2(tuning.button_min_size_px.x * k * 3.4, tuning.button_min_size_px.y * k)
 	var tab_min := Vector2(tuning.button_min_size_px.x * k * 1.35, tuning.button_min_size_px.y * k * 0.64)

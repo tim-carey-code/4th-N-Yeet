@@ -1213,7 +1213,9 @@ func test_yeet_trail_spawns_behind_running_human_and_caps_at_max_ghosts() -> voi
 	assert_int(visual.yeet_trail_ghost_count()).is_greater(0)
 	assert_int(visual.yeet_trail_ghost_count()).is_less_equal(_tuning.yeet_trail_max_ghosts)
 	# Ghosts stay behind the runner in world space (top_level = true).
-	var first_ghost: MeshInstance3D = visual.yeet_trail._ghosts[0]["mesh"]
+	var first_meshes: Array = visual.yeet_trail._ghosts[0]["meshes"]
+	assert_array(first_meshes).is_not_empty()
+	var first_ghost: MeshInstance3D = first_meshes[0]
 	assert_bool(first_ghost.top_level).is_true()
 	assert_float(first_ghost.global_position.z).is_less(body.global_position.z)
 

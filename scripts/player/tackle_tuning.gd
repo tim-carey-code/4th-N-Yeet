@@ -98,6 +98,20 @@ extends Resource
 ## When true, a gang tackle (2+ defenders) overwhelms Yeet Mode first-tackle armor.
 @export var gang_tackle_bypass_armor: bool = false
 
+## Wall-slam tackles (issue #475): a tackle that drives the carrier into a
+## sideline wall. Guesses for the game-designer.
+## Turns wall slams on.
+@export var wall_slam_enabled: bool = false
+## The carrier must be within this many meters of a sideline wall.
+@export var wall_slam_proximity_m: float = 0.0
+## The tackler must be moving at least this fast, in m/s, toward the wall.
+@export var wall_slam_min_closing_mps: float = 0.0
+## Multiplies the fumble chance of a wall-slam tackle (1 changes nothing).
+@export var wall_slam_fumble_multiplier: float = 1.0
+## How much the tackler's hit power moves that multiplier: at hit power 100 it
+## grows by this share of itself, at 0 it shrinks by it (0 ignores hit power).
+@export var wall_slam_hit_power_scale: float = 0.0
+
 
 ## Problems with these values, one line each. Empty means valid.
 func validate() -> PackedStringArray:
@@ -126,6 +140,16 @@ func validate() -> PackedStringArray:
 			yeet_armor_knockback_mps, gang_tackle_wrap_bonus, gang_tackle_radius_m]:
 		if s < 0.0:
 			errors.append("shift and attempt modifiers cannot be negative")
+	if not is_finite(wall_slam_proximity_m) or wall_slam_proximity_m < 0.0 \
+			or not is_finite(wall_slam_min_closing_mps) or wall_slam_min_closing_mps < 0.0:
+		errors.append("wall slam proximity and closing speed must be finite and nonnegative")
+	if wall_slam_enabled and wall_slam_proximity_m <= 0.0:
+		errors.append("wall slam proximity must be positive while wall slams are on")
+	if not is_finite(wall_slam_fumble_multiplier) or wall_slam_fumble_multiplier < 1.0:
+		errors.append("wall slam fumble multiplier must be at least 1")
+	if not is_finite(wall_slam_hit_power_scale) or wall_slam_hit_power_scale < 0.0 \
+			or wall_slam_hit_power_scale > 1.0:
+		errors.append("wall slam hit power scale must be between 0 and 1")
 	if yeet_armor_charges < 0:
 		errors.append("yeet armor charges cannot be negative")
 	for c: float in [wrap_fumble_chance, big_hit_fumble_chance, big_hit_attempt_fumble_bonus,

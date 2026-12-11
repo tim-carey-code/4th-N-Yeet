@@ -565,3 +565,111 @@ func test_gang_tackle_does_not_disable_cpu_unstoppable() -> void:
 	assert_int(_tackle.attempt_tackle(cpu_carrier, _even_carrier(), tackler, _even_tackler(),
 			Tackle.Attempt.WRAP, 1)).is_equal(Tackle.Outcome.BROKEN_TACKLE)
 	assert_int(tackler.knockback_count).is_equal(0)
+
+
+# --- Wall-slam tackles (issue #475) ---
+
+const ARENA_PATH := "res://data/arenas/capsule_7v7.tres"
+
+
+func _half_width() -> float:
+	return (load(ARENA_PATH) as ArenaData).total_width_m() / 2.0
+
+
+func test_wall_slam_side_needs_the_wall_the_push_and_the_speed() -> void:
+	var t := _tackle.tuning
+	var hw := _half_width()
+	var near := hw - t.wall_slam_proximity_m * 0.5
+	var fast := t.wall_slam_min_closing_mps + 1.0
+	# Against the +x wall, tackler on the field side.
+	assert_int(Tackle.wall_slam_side(Vector3(near, 0, 0), Vector3(near - 1.0, 0, 0), fast, hw, t)) \
+			.is_equal(ArenaData.Wall.LEFT_SIDE)
+	# The mirror image on the -x wall.
+	assert_int(Tackle.wall_slam_side(Vector3(-near, 0, 0), Vector3(-near + 1.0, 0, 0), fast, hw, t)) \
+			.is_equal(ArenaData.Wall.RIGHT_SIDE)
+	# Open field.
+	assert_int(Tackle.wall_slam_side(Vector3(0, 0, 0), Vector3(-1.0, 0, 0), fast, hw, t)).is_equal(-1)
+	# Too far from the wall.
+	assert_int(Tackle.wall_slam_side(Vector3(hw - t.wall_slam_proximity_m - 0.5, 0, 0),
+			Vector3(hw - 4.0, 0, 0), fast, hw, t)).is_equal(-1)
+	# The tackler is between the carrier and the wall: he pushes away from it.
+	assert_int(Tackle.wall_slam_side(Vector3(near, 0, 0), Vector3(near + 0.3, 0, 0), fast, hw, t)).is_equal(-1)
+	# Too slow.
+	assert_int(Tackle.wall_slam_side(Vector3(near, 0, 0), Vector3(near - 1.0, 0, 0),
+			t.wall_slam_min_closing_mps - 0.1, hw, t)).is_equal(-1)
+	# Switched off.
+	t.wall_slam_enabled = false
+	assert_int(Tackle.wall_slam_side(Vector3(near, 0, 0), Vector3(near - 1.0, 0, 0), fast, hw, t)).is_equal(-1)
+
+
+func test_wall_slam_fumble_scale_follows_hit_power_and_never_drops_below_one() -> void:
+	var t := _tackle.tuning
+	assert_float(Tackle.wall_slam_fumble_scale(50.0, t)).is_equal_approx(t.wall_slam_fumble_multiplier, 0.0001)
+	assert_float(Tackle.wall_slam_fumble_scale(100.0, t)).is_greater(Tackle.wall_slam_fumble_scale(50.0, t))
+	assert_float(Tackle.wall_slam_fumble_scale(0.0, t)).is_less(Tackle.wall_slam_fumble_scale(50.0, t))
+	t.wall_slam_fumble_multiplier = 1.0
+	t.wall_slam_hit_power_scale = 1.0
+	assert_float(Tackle.wall_slam_fumble_scale(0.0, t)).is_equal(1.0)
+
+
+func test_wall_slam_tuning_is_valid_and_bad_values_are_reported() -> void:
+	var t := _tackle.tuning
+	assert_array(Array(t.validate())).is_empty()
+	assert_bool(t.wall_slam_enabled).is_true()
+	t.wall_slam_proximity_m = 0.0
+	t.wall_slam_fumble_multiplier = 0.5
+	t.wall_slam_hit_power_scale = 2.0
+	t.wall_slam_min_closing_mps = -1.0
+	assert_int(t.validate().size()).is_equal(4)
+
+
+func _slam_setup(carrier_x: float, tackler_x: float) -> Array:
+	var slams: Array = []
+	_tackle.arena = load(ARENA_PATH)
+	_tackle.wall_slam_tackle.connect(func(c: Node3D, t: Node3D, w: int) -> void: slams.append([c, t, w]))
+	_force_only(Tackle.Outcome.WRAP)
+	_tackle.tuning.wrap_fumble_chance = 0.5
+	_carrier.global_position = Vector3(carrier_x, 0, 0)
+	_defender.global_position = Vector3(tackler_x, 0, 0)
+	_start_live_play()
+	return slams
+
+
+func _fast_tackler() -> TackleParticipant:
+	return TackleParticipant.create(95.0, _tackle.tuning.wall_slam_min_closing_mps + 2.0, 50.0, 50.0, 70.0, 50.0)
+
+
+func test_a_tackle_into_the_sideline_wall_emits_the_signal_and_fumbles() -> void:
+	var hw := _half_width()
+	var slams := _slam_setup(hw - 0.5, hw - 1.5)
+	# 0.5 x 2.0 = 1.0: the slam makes the fumble certain.
+	var outcome := _tackle.attempt_tackle(_carrier, _even_carrier(), _defender, _fast_tackler())
+	assert_array(slams).has_size(1)
+	assert_object(slams[0][0]).is_same(_carrier)
+	assert_object(slams[0][1]).is_same(_defender)
+	assert_int(slams[0][2]).is_equal(ArenaData.Wall.LEFT_SIDE)
+	assert_int(outcome).is_equal(Tackle.Outcome.FUMBLE)
+
+
+func test_a_tackle_in_the_open_field_is_not_a_wall_slam() -> void:
+	var slams := _slam_setup(0.0, -1.0)
+	_tackle.tuning.wrap_fumble_chance = 0.0
+	var outcome := _tackle.attempt_tackle(_carrier, _even_carrier(), _defender, _fast_tackler())
+	assert_array(slams).is_empty()
+	assert_int(outcome).is_equal(Tackle.Outcome.WRAP)
+
+
+func test_a_missed_tackle_at_the_wall_is_not_a_wall_slam() -> void:
+	var hw := _half_width()
+	var slams := _slam_setup(hw - 0.5, hw - 1.5)
+	_force_only(Tackle.Outcome.BROKEN_TACKLE)
+	_tackle.attempt_tackle(_carrier, _even_carrier(), _defender, _fast_tackler())
+	assert_array(slams).is_empty()
+
+
+func test_no_arena_means_no_wall_slam() -> void:
+	var hw := _half_width()
+	var slams := _slam_setup(hw - 0.5, hw - 1.5)
+	_tackle.arena = null
+	_tackle.attempt_tackle(_carrier, _even_carrier(), _defender, _fast_tackler())
+	assert_array(slams).is_empty()
