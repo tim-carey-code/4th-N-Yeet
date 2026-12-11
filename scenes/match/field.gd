@@ -86,6 +86,7 @@ func build() -> bool:
 	_build_walls()
 	if dressing_enabled:
 		_built.add_child(ArenaDressing.create(arena))
+		_built.add_child(ArenaSkyline.create(arena))
 	return true
 
 
@@ -166,9 +167,14 @@ func _build_ground() -> void:
 	var ez := ArenaData.yd_to_m(arena.end_zone_depth_yd)
 	var half_field := arena.field_length_m() / 2.0
 	_plane(body, "Apron", Vector2(w, l), Vector3.ZERO, APRON_COLOR)
-	_plane(body, "Turf", Vector2(field_w, l), Vector3(0, 0.002, 0), TURF_COLOR)
-	_plane(body, "HomeEndZone", Vector2(field_w, ez), Vector3(0, 0.004, -half_field - ez / 2.0), END_ZONE_COLOR)
-	_plane(body, "AwayEndZone", Vector2(field_w, ez), Vector3(0, 0.004, half_field + ez / 2.0), END_ZONE_COLOR)
+	# Neon Raccoon look (#445): textured turf and end zones, then logo and graffiti decals.
+	var turf := _plane(body, "Turf", Vector2(field_w, l), Vector3(0, 0.002, 0), TURF_COLOR)
+	turf.material_override = FieldSurface.turf_material(Vector2(field_w, l))
+	for ez_z: float in [-half_field - ez / 2.0, half_field + ez / 2.0]:
+		var zone := _plane(body, "HomeEndZone" if ez_z < 0.0 else "AwayEndZone",
+			Vector2(field_w, ez), Vector3(0, 0.004, ez_z), END_ZONE_COLOR)
+		zone.material_override = FieldSurface.end_zone_material(Vector2(field_w, ez))
+	body.add_child(FieldSurface.build_decals(arena))
 
 
 func _build_lines() -> void:

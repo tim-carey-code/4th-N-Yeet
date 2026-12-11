@@ -518,6 +518,10 @@ func test_run_drive_tuning_validates_and_catches_negative() -> void:
 
 
 func test_run_block_sustained_drive_pushes_defender_back_without_breaking_hold() -> void:
+	# These bodies have no collision shapes, so nothing stops the blocker walking
+	# through the defender. How far he got depended on the real frame time (move_and_slide
+	# outside a physics frame), so on a slow runner he overshot release_range_m and the
+	# hold broke. Keep him behind the defender, as the capsules would in a match.
 	var t := _run_tuning(0.0)
 	var blocker := _body(0.0)
 	var defender := _body(CONTACT_M + 0.1)
