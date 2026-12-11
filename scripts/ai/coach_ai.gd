@@ -64,40 +64,72 @@ func tendency_share(category: Play.Category) -> float:
 	return float(count) / float(_opponent_history.size())
 
 
+## Scale factor (0.0 on Rookie, ~0.5 on Pro, 1.0+ on All-Pro/Legend)
+## derived from tendency_window relative to tendency_scale_reference.
+func tendency_window_scale() -> float:
+	if tuning == null or tuning.tendency_window <= 0 or tuning.tendency_scale_reference <= 0:
+		return 0.0
+	return clampf(float(tuning.tendency_window) / float(tuning.tendency_scale_reference), 0.0, 1.5)
+
+
 ## Deterministic situational fit score for a play (before counter/random weights).
 func situation_fit(play: Play, sit: CoachSituation) -> float:
 	if play == null or sit == null or tuning == null:
 		return 0.0
 	if play.is_offense():
-		return _offense_situation_fit(play.category, sit)
-	return _defense_situation_fit(play.category, sit)
+		return _offense_situation_fit(play, sit)
+	return _defense_situation_fit(play, sit)
 
 
-## Counter value of this play against tracked opponent tendencies.
+## Counter value of this play against tracked opponent tendencies,
+## scaled by tendency_window_scale() (0 on Rookie, mild on Pro, sharp on All-Pro/Legend).
 func counter_score(play: Play) -> float:
 	if play == null or tuning == null or _opponent_history.is_empty():
 		return 0.0
+	var scale := tendency_window_scale()
+	if scale <= 0.0:
+		return 0.0
 	var sec := tuning.secondary_counter_scale
+	var base := 0.0
 	match play.category:
 		# Defense countering offense tendencies.
 		Play.Category.MAN:
-			return tendency_share(Play.Category.SHORT) + sec * tendency_share(Play.Category.RUN)
+			base = tendency_share(Play.Category.SHORT) + sec * tendency_share(Play.Category.RUN)
 		Play.Category.ZONE:
-			return tendency_share(Play.Category.DEEP) + tendency_share(Play.Category.TRICK)
+			base = tendency_share(Play.Category.DEEP) + tendency_share(Play.Category.TRICK)
 		Play.Category.BLITZ:
-			return tendency_share(Play.Category.RUN) + sec * tendency_share(Play.Category.DEEP)
+			base = tendency_share(Play.Category.RUN) + sec * tendency_share(Play.Category.DEEP)
 		Play.Category.SPECIAL:
-			return tendency_share(Play.Category.DEEP)
+			base = tendency_share(Play.Category.DEEP)
 		# Offense countering defense tendencies.
 		Play.Category.RUN:
-			return tendency_share(Play.Category.ZONE) + tendency_share(Play.Category.SPECIAL)
+			base = tendency_share(Play.Category.ZONE) + tendency_share(Play.Category.SPECIAL)
 		Play.Category.SHORT:
-			return tendency_share(Play.Category.BLITZ) + sec * tendency_share(Play.Category.MAN)
+			base = tendency_share(Play.Category.BLITZ) + sec * tendency_share(Play.Category.MAN)
 		Play.Category.DEEP:
-			return tendency_share(Play.Category.MAN) + sec * tendency_share(Play.Category.BLITZ)
+			base = tendency_share(Play.Category.MAN) + sec * tendency_share(Play.Category.BLITZ)
 		Play.Category.TRICK:
-			return tendency_share(Play.Category.BLITZ) + tendency_share(Play.Category.MAN)
-	return 0.0
+			base = tendency_share(Play.Category.BLITZ) + tendency_share(Play.Category.MAN)
+	base += _play_specific_counter_bonus(play)
+	return base * scale
+
+
+func _play_specific_counter_bonus(play: Play) -> float:
+	if play.is_offense():
+		return 0.0
+	var bonus := 0.0
+	if play.wall_play:
+		bonus += memory.wall_play_share() * tuning.wall_counter_bonus
+	if play.category == Play.Category.ZONE and _is_deep_coverage_play(play):
+		bonus += tendency_share(Play.Category.DEEP) * tuning.deep_coverage_counter_bonus
+	if _is_spy_play(play):
+		var scramble_or_pass := clampf(
+				memory.qb_run_share() + 0.5 * (tendency_share(Play.Category.SHORT) + tendency_share(Play.Category.DEEP)),
+				0.0, 1.0)
+		bonus += scramble_or_pass * tuning.spy_counter_bonus
+	if play.category == Play.Category.BLITZ or _is_box_look_play(play):
+		bonus += tendency_share(Play.Category.RUN) * tuning.run_box_counter_bonus
+	return bonus
 
 
 ## Deterministic weighted score: situation_fit * situation_weight +
@@ -152,7 +184,8 @@ func pick_try_type(sit: CoachSituation, rng: RandomNumberGenerator = null) -> Tr
 		return TryChoice.RUN
 	var pass_chance := tuning.try_pass_base_chance
 	var late := sit.quarter >= tuning.late_quarter and sit.time_remaining_s <= tuning.late_clock_s
-	if late and sit.score_diff <= 0:
+	var trailing_big := sit.score_diff <= -tuning.trail_aggressively_margin
+	if (late and sit.score_diff <= 0) or trailing_big:
 		pass_chance = tuning.try_pass_late_trailing_chance
 	elif late and sit.score_diff >= tuning.protect_lead_margin:
 		pass_chance = tuning.try_pass_late_leading_chance
@@ -188,7 +221,8 @@ func check_audible(current_play: Play, playbook: Array[Play], sit: CoachSituatio
 	return current_play
 
 
-func _offense_situation_fit(cat: Play.Category, sit: CoachSituation) -> float:
+func _offense_situation_fit(play: Play, sit: CoachSituation) -> float:
+	var cat := play.category
 	var score := 0.0
 	var is_short := sit.yards_to_go <= tuning.short_yardage_yd
 	var is_long := sit.down >= tuning.passing_down and sit.yards_to_go >= tuning.long_yardage_yd
@@ -198,11 +232,16 @@ func _offense_situation_fit(cat: Play.Category, sit: CoachSituation) -> float:
 	var protecting := late_game and sit.score_diff >= tuning.protect_lead_margin
 	var trailing_late := late_game and sit.score_diff < 0
 	var trailing_big := sit.score_diff <= -tuning.trail_aggressively_margin
+	var desperation := trailing_late or trailing_big
 
 	if cat == Play.Category.TRICK:
 		score -= tuning.rare_category_penalty
-		if trailing_big or (sit.down >= tuning.fourth_down and is_long):
+		if desperation:
+			score += tuning.primary_fit_bonus + tuning.desperation_trick_bonus
+		elif sit.down >= tuning.fourth_down and is_long:
 			score += tuning.primary_fit_bonus
+		if sit.down >= tuning.fourth_down and desperation:
+			score += tuning.fourth_down_desperation_bonus
 		if protecting or backed_up:
 			score -= tuning.mismatch_penalty
 		return score
@@ -216,7 +255,7 @@ func _offense_situation_fit(cat: Play.Category, sit: CoachSituation) -> float:
 
 	if protecting:
 		if cat == Play.Category.RUN:
-			score += tuning.primary_fit_bonus
+			score += tuning.primary_fit_bonus + tuning.protect_lead_run_bonus
 		elif cat == Play.Category.SHORT:
 			score += tuning.secondary_fit_bonus
 		elif cat == Play.Category.DEEP:
@@ -252,13 +291,17 @@ func _offense_situation_fit(cat: Play.Category, sit: CoachSituation) -> float:
 	if backed_up and (cat == Play.Category.RUN or cat == Play.Category.SHORT):
 		score += tuning.secondary_fit_bonus
 
-	if trailing_late or trailing_big:
+	if desperation:
 		if cat == Play.Category.DEEP:
-			score += tuning.primary_fit_bonus
+			score += tuning.primary_fit_bonus + tuning.desperation_deep_bonus
 		elif cat == Play.Category.SHORT:
 			score += tuning.secondary_fit_bonus
 		elif cat == Play.Category.RUN:
 			score -= tuning.mismatch_penalty
+		if play.wall_play:
+			score += tuning.desperation_wall_bonus
+		if sit.down >= tuning.fourth_down and (cat == Play.Category.DEEP or cat == Play.Category.SHORT):
+			score += tuning.fourth_down_desperation_bonus
 
 	if sit.down >= tuning.fourth_down and cat == Play.Category.SHORT:
 		score += tuning.secondary_fit_bonus
@@ -266,7 +309,8 @@ func _offense_situation_fit(cat: Play.Category, sit: CoachSituation) -> float:
 	return score
 
 
-func _defense_situation_fit(cat: Play.Category, sit: CoachSituation) -> float:
+func _defense_situation_fit(play: Play, sit: CoachSituation) -> float:
+	var cat := play.category
 	var score := 0.0
 	var is_short := sit.yards_to_go <= tuning.short_yardage_yd
 	var is_long := sit.down >= tuning.passing_down and sit.yards_to_go >= tuning.long_yardage_yd
@@ -279,10 +323,12 @@ func _defense_situation_fit(cat: Play.Category, sit: CoachSituation) -> float:
 		score -= tuning.rare_category_penalty
 
 	if protecting:
-		if cat == Play.Category.SPECIAL:
-			score += tuning.primary_fit_bonus + tuning.rare_category_penalty
-		elif cat == Play.Category.ZONE:
-			score += tuning.secondary_fit_bonus
+		if cat == Play.Category.ZONE:
+			score += tuning.primary_fit_bonus
+			if _is_deep_coverage_play(play):
+				score += tuning.protect_lead_coverage_bonus
+		elif cat == Play.Category.SPECIAL:
+			score += tuning.secondary_fit_bonus + tuning.rare_category_penalty
 		elif cat == Play.Category.BLITZ:
 			score -= tuning.mismatch_penalty
 		return score
@@ -336,3 +382,23 @@ func _best_in_category(playbook: Array[Play], category: Play.Category, sit: Coac
 			best_score = s
 			best = play
 	return best
+
+
+static func _name_has_any(play: Play, keywords: PackedStringArray) -> bool:
+	var lower := play.display_name.to_lower()
+	for kw: String in keywords:
+		if lower.contains(kw):
+			return true
+	return false
+
+
+static func _is_deep_coverage_play(play: Play) -> bool:
+	return _name_has_any(play, PackedStringArray(["prevent", "cover 2", "cover_2"]))
+
+
+static func _is_spy_play(play: Play) -> bool:
+	return _name_has_any(play, PackedStringArray(["spy", "contain"]))
+
+
+static func _is_box_look_play(play: Play) -> bool:
+	return _name_has_any(play, PackedStringArray(["goal line", "goal_line", "box"]))

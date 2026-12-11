@@ -33,6 +33,13 @@ func _play_of_category(plays: Array[Play], cat: Play.Category) -> Play:
 	return null
 
 
+func _play_named(plays: Array[Play], name_str: String) -> Play:
+	for p: Play in plays:
+		if p.display_name == name_str:
+			return p
+	return null
+
+
 func _sit(down: int = 1, to_go: float = 10.0, to_goal: float = 50.0,
 		from_own: float = 30.0, score_diff: int = 0, clock_s: float = 180.0,
 		quarter: int = 1) -> CoachSituation:
@@ -313,3 +320,120 @@ func test_works_for_11v11_playbook_without_assuming_7v7() -> void:
 	var long_sit := _sit(3, 15.0, 70.0, 30.0)
 	assert_object(CoachAI.coach_pick(book, short_sit)).is_equal(p_run)
 	assert_object(CoachAI.coach_pick(book, long_sit)).is_equal(p_deep)
+
+
+func test_tendency_countering_deep_wall_run_and_scramble_spam() -> void:
+	var off_plays := _load_plays(OFFENSE_DIR)
+	var def_plays := _load_plays(DEFENSE_DIR)
+	var neutral := _sit(1, 5.0, 45.0, 35.0)
+
+	# Deep pass spam -> Cover 2 Sink / Prevent outscore Cover 3 and MAN.
+	var deep_coach := CoachAI.new(_tuning())
+	var four_verts := _play_named(off_plays, "Four Verts")
+	for i in 5:
+		deep_coach.record_opponent_call(four_verts)
+	var cover_2_sink := _play_named(def_plays, "Cover 2 Sink")
+	var prevent := _play_named(def_plays, "Prevent")
+	var cover_3 := _play_named(def_plays, "Cover 3")
+	var cover_1 := _play_named(def_plays, "Cover 1 Man")
+	assert_float(deep_coach.score_play(cover_2_sink, neutral)).is_greater(deep_coach.score_play(cover_3, neutral))
+	assert_float(deep_coach.score_play(prevent, neutral)).is_greater(deep_coach.score_play(cover_1, neutral))
+
+	# Wall-play spam -> Wall Trap outscores Cover 3 and Cover 1 Man.
+	var wall_coach := CoachAI.new(_tuning())
+	var wall_fade := _play_named(off_plays, "Wall Fade")
+	for i in 5:
+		wall_coach.record_opponent_call(wall_fade)
+	var wall_trap := _play_named(def_plays, "Wall Trap")
+	assert_float(wall_coach.memory.wall_play_share()).is_equal_approx(1.0, 0.001)
+	assert_float(wall_coach.score_play(wall_trap, neutral)).is_greater(wall_coach.score_play(cover_3, neutral))
+	assert_float(wall_coach.score_play(wall_trap, neutral)).is_greater(wall_coach.score_play(cover_1, neutral))
+
+	# Run spam -> BLITZ / Goal Line box look outscore ZONE and SPECIAL.
+	var run_coach := CoachAI.new(_tuning())
+	var inside_zone := _play_named(off_plays, "Inside Zone")
+	for i in 5:
+		run_coach.record_opponent_call(inside_zone)
+	var blitz := _play_of_category(def_plays, Play.Category.BLITZ)
+	var goal_line := _play_named(def_plays, "Goal Line")
+	var qb_spy := _play_named(def_plays, "QB Spy")
+	assert_float(run_coach.score_play(blitz, neutral)).is_greater(run_coach.score_play(cover_3, neutral))
+	assert_float(run_coach.score_play(goal_line, neutral)).is_greater(run_coach.score_play(qb_spy, neutral))
+
+	# QB scramble / draw spam -> QB Spy is boosted above baseline.
+	var spy_coach := CoachAI.new(_tuning())
+	var base_spy := spy_coach.score_play(qb_spy, neutral)
+	var qb_draw := _play_named(off_plays, "QB Draw")
+	for i in 5:
+		spy_coach.record_opponent_call(qb_draw)
+	assert_float(spy_coach.memory.qb_run_share()).is_equal_approx(1.0, 0.001)
+	assert_float(spy_coach.score_play(qb_spy, neutral)).is_greater(base_spy)
+
+
+func test_tendency_counter_scales_from_rookie_to_pro_to_all_pro() -> void:
+	var off_plays := _load_plays(OFFENSE_DIR)
+	var def_plays := _load_plays(DEFENSE_DIR)
+	var wall_fade := _play_named(off_plays, "Wall Fade")
+	var wall_trap := _play_named(def_plays, "Wall Trap")
+	var neutral := _sit(1, 5.0, 45.0, 35.0)
+
+	var rookie_t := _tuning()
+	rookie_t.tendency_window = 0
+	var rookie := CoachAI.new(rookie_t)
+
+	var pro_t := _tuning()
+	pro_t.tendency_window = 5
+	var pro := CoachAI.new(pro_t)
+
+	var all_pro_t := _tuning()
+	all_pro_t.tendency_window = 10
+	var all_pro := CoachAI.new(all_pro_t)
+
+	for coach: CoachAI in [rookie, pro, all_pro]:
+		for i in 5:
+			coach.record_opponent_call(wall_fade)
+
+	assert_float(rookie.counter_score(wall_trap)).is_equal(0.0)
+	assert_float(pro.counter_score(wall_trap)).is_greater(rookie.counter_score(wall_trap))
+	assert_float(all_pro.counter_score(wall_trap)).is_greater(pro.counter_score(wall_trap))
+
+
+func test_trailing_desperation_boosts_trick_deep_wall_fourth_down_and_two_pt() -> void:
+	var off_plays := _load_plays(OFFENSE_DIR)
+	var coach := CoachAI.new(_tuning())
+	var run_play := _play_of_category(off_plays, Play.Category.RUN)
+	var deep_play := _play_named(off_plays, "Four Verts")
+	var wall_fade := _play_named(off_plays, "Wall Fade")
+	var trick_play := _play_of_category(off_plays, Play.Category.TRICK)
+
+	var neutral := _sit(2, 6.0, 50.0, 30.0, 0, 180.0, 2)
+	var late_trailing := _sit(4, 10.0, 55.0, 25.0, -7, 35.0, 4)
+
+	assert_float(coach.score_play(trick_play, late_trailing)).is_greater(coach.score_play(trick_play, neutral))
+	assert_float(coach.score_play(wall_fade, late_trailing)).is_greater(coach.score_play(deep_play, late_trailing))
+	assert_float(coach.score_play(deep_play, late_trailing)).is_greater(coach.score_play(run_play, late_trailing))
+
+	# Trailing big triggers aggressive 2-pt pass try even outside final minute.
+	var big_deficit_try := _sit(1, 5.0, 5.0, 75.0, -coach.tuning.trail_aggressively_margin, 300.0, 3)
+	big_deficit_try.is_try = true
+	assert_int(coach.pick_try_type(big_deficit_try)).is_equal(CoachAI.TryChoice.PASS)
+
+
+func test_late_lead_clock_control_favors_run_and_safe_coverage() -> void:
+	var off_plays := _load_plays(OFFENSE_DIR)
+	var def_plays := _load_plays(DEFENSE_DIR)
+	var coach := CoachAI.new(_tuning())
+
+	var protect := _sit(1, 10.0, 45.0, 35.0, coach.tuning.protect_lead_margin, 30.0, 4)
+	var run_play := _play_of_category(off_plays, Play.Category.RUN)
+	var short_play := _play_of_category(off_plays, Play.Category.SHORT)
+	var deep_play := _play_of_category(off_plays, Play.Category.DEEP)
+	assert_float(coach.score_play(run_play, protect)).is_greater(coach.score_play(short_play, protect))
+	assert_float(coach.score_play(run_play, protect)).is_greater(coach.score_play(deep_play, protect))
+
+	var prevent := _play_named(def_plays, "Prevent")
+	var cover_2_sink := _play_named(def_plays, "Cover 2 Sink")
+	var wall_trap := _play_named(def_plays, "Wall Trap")
+	var blitz := _play_of_category(def_plays, Play.Category.BLITZ)
+	assert_float(coach.score_play(prevent, protect)).is_greater(coach.score_play(wall_trap, protect))
+	assert_float(coach.score_play(cover_2_sink, protect)).is_greater(coach.score_play(blitz, protect))
