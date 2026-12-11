@@ -12,6 +12,10 @@ extends RefCounted
 var _opp_plays: Array[StringName] = []
 ## Recent opponent categories paired with _opp_plays.
 var _opp_categories: Array[Play.Category] = []
+## Recent opponent wall-play flags paired with _opp_plays.
+var _opp_wall_plays: Array[bool] = []
+## Recent opponent QB-run/scramble flags paired with _opp_plays.
+var _opp_qb_runs: Array[bool] = []
 ## Recent own play ids (bounded by window_size).
 var _own_plays: Array[StringName] = []
 ## play_id -> {calls: int, total_score: float} for own play efficiency.
@@ -21,6 +25,8 @@ var _own_stats: Dictionary = {}
 func reset() -> void:
 	_opp_plays.clear()
 	_opp_categories.clear()
+	_opp_wall_plays.clear()
+	_opp_qb_runs.clear()
 	_own_plays.clear()
 	_own_stats.clear()
 
@@ -31,9 +37,13 @@ func record_opponent_play(play: Play, window_size: int) -> void:
 	var id := _play_id(play)
 	_opp_plays.append(id)
 	_opp_categories.append(play.category)
+	_opp_wall_plays.append(play.wall_play)
+	_opp_qb_runs.append(play.is_qb_run)
 	while _opp_plays.size() > window_size:
 		_opp_plays.pop_front()
 		_opp_categories.pop_front()
+		_opp_wall_plays.pop_front()
+		_opp_qb_runs.pop_front()
 
 
 ## Records an own play's outcome. For offense, pass yards gained (turnover adds
@@ -76,6 +86,28 @@ func opponent_spam_score(category: Play.Category) -> float:
 	return clampf(float(max_repeat - 1) / float(maxi(_opp_plays.size() - 1, 1)), 0.0, 1.0)
 
 
+## Share (0.0 to 1.0) of recent opponent calls that were wall plays.
+func wall_play_share() -> float:
+	if _opp_wall_plays.is_empty():
+		return 0.0
+	var count := 0
+	for is_wall: bool in _opp_wall_plays:
+		if is_wall:
+			count += 1
+	return float(count) / float(_opp_wall_plays.size())
+
+
+## Share (0.0 to 1.0) of recent opponent calls that were QB run/scramble plays.
+func qb_run_share() -> float:
+	if _opp_qb_runs.is_empty():
+		return 0.0
+	var count := 0
+	for is_qb_run: bool in _opp_qb_runs:
+		if is_qb_run:
+			count += 1
+	return float(count) / float(_opp_qb_runs.size())
+
+
 ## Average efficiency of calling `play` so far, clamped to [-1.0, 1.0]. 0 if unseen.
 func own_efficiency(play: Play) -> float:
 	if play == null:
@@ -114,6 +146,11 @@ func adjustment_for(play: Play, spam_bonus_scale: float, repeat_penalty_scale: f
 
 
 func _spam_counter(play: Play) -> float:
+	if play.wall_play and not play.is_offense():
+		return maxf(opponent_spam_score(Play.Category.DEEP), wall_play_share())
+	if not play.is_offense() and play.is_spy_contain:
+		return maxf(opponent_spam_score(Play.Category.DEEP),
+				maxf(opponent_spam_score(Play.Category.SHORT), qb_run_share()))
 	match play.category:
 		Play.Category.MAN:
 			return opponent_spam_score(Play.Category.SHORT)

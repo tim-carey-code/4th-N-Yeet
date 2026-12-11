@@ -862,6 +862,7 @@ func _build() -> void:
 			add_child(layer)
 			picker = PICKER_SCENE.instantiate() as PlayPicker
 			picker.events = events
+			picker.rng.seed = seed_value * 31 + 7
 			layer.add_child(picker)
 			picker.play_selected.connect(_on_play_selected)
 			picker.play_focused.connect(_on_play_focused)
@@ -1567,6 +1568,7 @@ func _situation(team_with_ball: int, los_team_yd: float, for_defense := false) -
 	sit.time_remaining_s = clock.get_game_clock_sec()
 	sit.quarter = clock.get_quarter()
 	sit.is_try = _is_try
+	sit.yeet_mode_active = yeet_meter != null and yeet_meter.meter != null and yeet_meter.meter.is_active(us)
 	return sit
 
 
