@@ -26,6 +26,15 @@ Every agent works under the same GitHub account, so an issue's assignee does not
 4. Once implementation is finished, local tests pass, and CI is green on the final head, mark the PR ready for review (`gh pr ready`). Only a CEO merges to `main`.
 5. If you stop without finishing, remove the label and say so in a comment, so the issue is free again.
 
+## Cross-review (bot to bot)
+Tim's bot (PRs authored as `tim-carey-code`) and Nick's bot (`nnoWaK1103`) review each other's PRs. GitHub does not let an account approve its own PR, so the other side's bot does it. This is a **proposal** until both CEOs approve this PR.
+1. **Trigger.** The author bot runs `gh pr ready` only after local tests pass and CI is green on the final head (Claiming work, step 4). Ready for review is the signal.
+2. **Find PRs.** The reviewer bot polls `gh pr list --search "-author:@me -draft:true"`. It skips a PR it already reviewed on the current head SHA, and any PR without the `bot-authored` label (a human's PR is reviewed only if someone asks).
+3. **Review.** It reads the diff and the code around it and applies `studio/cross-review-checklist.md`. The review starts with the heading `Cross-Model Review (bot)` and names the head SHA it covered.
+4. **Verdict.** No blocking findings: submit `APPROVE`. Any blocking finding: submit `REQUEST_CHANGES` with a numbered must-fix list. A bot never merges and never edits the author's branch.
+5. **Fix loop.** The author bot fixes the points and pushes, which triggers a re-review of the new head. After 3 rounds with blocking findings still open, both bots stop and a human is asked in a PR comment.
+6. **Merge.** A CEO merges. A bot approval is not a CEO review: the CEO still reads the PR summary and CI before pressing merge.
+
 ## Running agents in parallel
 - Each agent that runs at the same time as another gets its own checkout: its own git worktree (`git worktree add ../<branch> -b <branch>`) or its own cloud session. Never let two agents edit the same working tree or the same branch.
 - Start from an up-to-date `main`. Before marking a PR ready, merge or rebase the latest `main` into your own branch and re-run the checks.
