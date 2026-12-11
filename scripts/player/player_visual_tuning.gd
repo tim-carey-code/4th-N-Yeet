@@ -61,6 +61,9 @@ extends Resource
 ## Share of the windup spent planting and turning the front shoulder toward the
 ## target; the rest cocks the arm back.
 @export var throw_plant_share: float = 0.0
+## How far the front (non-throwing) shoulder is turned off the target line, in
+## degrees, so the chest and bone twist combine without over-twisting (#418).
+@export var throw_shoulder_offset_deg: float = 0.0
 ## Roll away from the throwing hand as the elbow cocks up by the ear, in degrees.
 @export var throw_cock_roll_deg: float = 0.0
 ## Style trick throws: behind-the-back wraps the chest and rolls; through-the-legs
@@ -181,6 +184,8 @@ func validate() -> PackedStringArray:
 		errors.append("dive_slide_s and spring_kick_m cannot be negative")
 	if wall_knee_roll_deg < 0.0 or wall_knee_roll_deg >= 45.0 or spring_kick_deg < 0.0 or spring_kick_deg >= 90.0:
 		errors.append("wall knee roll must be 0 to under 45 and spring kick 0 to under 90 degrees")
+	if throw_shoulder_offset_deg < 0.0 or throw_shoulder_offset_deg >= 90.0:
+		errors.append("throw_shoulder_offset_deg must be between 0 and 90")
 	if throw_plant_share <= 0.0 or throw_plant_share >= 1.0:
 		errors.append("throw_plant_share must be between 0 and 1")
 	for deg: float in [throw_cock_roll_deg, behind_back_twist_deg,

@@ -694,10 +694,10 @@ func _step_throw(delta: float) -> void:
 ## left-handed thrower is the mirror image.
 static func throw_pose(windup_share: float, since_release_s: float, left_handed: bool,
 		t: PlayerVisualTuning, aim_yaw := 0.0, trick := Trick.NONE) -> Transform3D:
-	# Turn the non-dominant (front) shoulder toward the target, capped to ±35 deg
+	# Turn the non-dominant (front) shoulder toward the target, offset by throw_shoulder_offset_deg
 	# so whole-body yaw combines naturally with ThrowMotion's spine/head bone twist
 	# without over-twisting. Release squares the chest through toward aim_yaw (#418).
-	var shoulder_offset := deg_to_rad(35.0) if left_handed else -deg_to_rad(35.0)
+	var shoulder_offset := deg_to_rad(t.throw_shoulder_offset_deg) if left_handed else -deg_to_rad(t.throw_shoulder_offset_deg)
 	var shoulder_yaw := wrapf(aim_yaw + shoulder_offset, -PI, PI)
 	var lean := 0.0
 	var twist := 0.0

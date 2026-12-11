@@ -7,6 +7,9 @@
 class_name ThrowMotion
 extends RefCounted
 
+const DEFAULT_TUNING := preload("res://data/players/throw_motion_tuning.tres")
+
+var tuning: ThrowMotionTuning = DEFAULT_TUNING
 var _active := false
 var _chest_deg := Vector3.ZERO
 var _head_deg := Vector3.ZERO
@@ -36,53 +39,32 @@ func step(active_windup: bool, windup_share: float, since_release_s: float,
 
 	if since_release_s < t.throw_follow_s:
 		var u := clampf(since_release_s / t.throw_follow_s, 0.0, 1.0)
-		var whip := _smooth(u / 0.35)
-		var fade := 1.0 - _smooth((u - 0.35) / 0.65)
-		chest = Vector3(14.0, 22.0, 0.0) * fade
-		head = Vector3(-6.0, 10.0, 0.0) * fade
-		throw_arm = _blend_dir(Vector3(0.35, -0.35, 0.87), Vector3(0.55, -0.72, 0.42), whip) * fade
-		throw_forearm = _blend_dir(Vector3(0.35, -0.25, 0.90), Vector3(0.60, -0.68, 0.42), whip) * fade
-		off_arm = Vector3(0.35, -0.75, -0.55).normalized() * fade
-		off_forearm = Vector3(0.20, -0.20, 0.96).normalized() * fade
+		var whip := _smooth(u / tuning.follow_whip_share)
+		var fade := 1.0 - _smooth((u - tuning.follow_whip_share) / (1.0 - tuning.follow_whip_share))
+		var start := tuning.follow_start
+		var end := tuning.follow_end
+		chest = start.chest_deg * fade
+		head = start.head_deg * fade
+		throw_arm = _blend_dir(start.throw_arm, end.throw_arm, whip) * fade
+		throw_forearm = _blend_dir(start.throw_forearm, end.throw_forearm, whip) * fade
+		off_arm = start.off_arm.normalized() * fade
+		off_forearm = start.off_forearm.normalized() * fade
 	else:
 		var plant := _smooth(windup_share / t.throw_plant_share)
 		var cock := _smooth((windup_share - t.throw_plant_share) / (1.0 - t.throw_plant_share))
-		# Plant / two-hand set: both hands brought toward chest/ball, head turned to target.
-		var plant_chest := Vector3(6.0, 0.0, 0.0)
-		var plant_head := Vector3(0.0, 55.0, 0.0)
-		var plant_throw_arm := Vector3(-0.25, -0.55, 0.80).normalized()
-		var plant_throw_forearm := Vector3(0.45, 0.65, 0.60).normalized()
-		var plant_off_arm := Vector3(0.25, -0.55, 0.80).normalized()
-		var plant_off_forearm := Vector3(-0.50, 0.60, 0.62).normalized()
-
+		var from := tuning.plant
 		# Cock-back: throwing arm pulls back & elbow high by ear, off-arm points at target.
-		var cock_chest := Vector3(-8.0, -18.0, -6.0)
-		var cock_head := Vector3(0.0, 75.0, 0.0)
-		var cock_throw_arm := Vector3(-0.82, 0.45, -0.35).normalized()
-		var cock_throw_forearm := Vector3(-0.25, 0.92, 0.28).normalized()
-		var cock_off_arm := Vector3(0.95, 0.15, 0.25).normalized()
-		var cock_off_forearm := Vector3(0.96, 0.10, 0.25).normalized()
+		var to := tuning.cock
 		if trick == PlayerVisual.Trick.BEHIND_BACK:
-			cock_chest = Vector3(10.0, -40.0, -12.0)
-			cock_head = Vector3(0.0, 65.0, 0.0)
-			cock_throw_arm = Vector3(0.25, -0.45, -0.86).normalized()
-			cock_throw_forearm = Vector3(0.85, -0.15, -0.50).normalized()
-			cock_off_arm = Vector3(0.70, 0.25, 0.67).normalized()
-			cock_off_forearm = Vector3(0.60, 0.25, 0.76).normalized()
+			to = tuning.cock_behind_back
 		elif trick == PlayerVisual.Trick.THROUGH_LEGS:
-			cock_chest = Vector3(32.0, -10.0, 0.0)
-			cock_head = Vector3(-20.0, 50.0, 0.0)
-			cock_throw_arm = Vector3(0.15, -0.92, -0.36).normalized()
-			cock_throw_forearm = Vector3(0.20, -0.70, -0.68).normalized()
-			cock_off_arm = Vector3(0.65, -0.40, 0.64).normalized()
-			cock_off_forearm = Vector3(0.45, -0.20, 0.87).normalized()
-
-		chest = plant_chest.lerp(cock_chest, cock) * plant
-		head = plant_head.lerp(cock_head, cock) * plant
-		throw_arm = _blend_dir(plant_throw_arm, cock_throw_arm, cock) * plant
-		throw_forearm = _blend_dir(plant_throw_forearm, cock_throw_forearm, cock) * plant
-		off_arm = _blend_dir(plant_off_arm, cock_off_arm, cock) * plant
-		off_forearm = _blend_dir(plant_off_forearm, cock_off_forearm, cock) * plant
+			to = tuning.cock_through_legs
+		chest = from.chest_deg.lerp(to.chest_deg, cock) * plant
+		head = from.head_deg.lerp(to.head_deg, cock) * plant
+		throw_arm = _blend_dir(from.throw_arm.normalized(), to.throw_arm.normalized(), cock) * plant
+		throw_forearm = _blend_dir(from.throw_forearm.normalized(), to.throw_forearm.normalized(), cock) * plant
+		off_arm = _blend_dir(from.off_arm.normalized(), to.off_arm.normalized(), cock) * plant
+		off_forearm = _blend_dir(from.off_forearm.normalized(), to.off_forearm.normalized(), cock) * plant
 
 	if left_handed:
 		_chest_deg = Vector3(chest.x, -chest.y, -chest.z)

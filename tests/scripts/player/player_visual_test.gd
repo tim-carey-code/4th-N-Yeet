@@ -999,6 +999,107 @@ func test_human_qb_lateral_scramble_behind_los_faces_run_direction() -> void:
 	assert_float(absf(wrapf(body.rotation.y - expected_yaw, -PI, PI))).is_less(0.05)
 
 
+## A human QB dropping back, straight or diagonal, with or without turbo pressed,
+## keeps facing upfield (#418). The turbo bar is not the button: a non-empty bar
+## must not release the lock.
+func test_human_qb_dropback_keeps_facing_upfield_with_and_without_turbo() -> void:
+	var cases := [
+		[[&"move_down"], false],
+		[[&"move_down"], true],
+		[[&"move_down", &"move_right"], false],
+		[[&"move_down", &"move_right"], true],
+	]
+	for c: Array in cases:
+		var bus: Node = auto_free((load("res://scripts/autoload/events.gd") as GDScript).new())
+		var ball := auto_free((load("res://scenes/match/ball.tscn") as PackedScene).instantiate()) as Ball
+		ball.events = bus
+		ball.team = 0
+		ball.human_team = 0
+		ball.arena = load("res://data/arenas/capsule_7v7.tres")
+		add_child(ball)
+		ball.set_physics_process(false)
+		ball.set_process(false)
+		var body := _player()
+		body.human_controlled = true
+		body.is_qb = true
+		body.ball = ball
+		var catcher := BallCatcher.new()
+		catcher.team = 0
+		body.add_child(catcher)
+		ball.attack_dir = 1
+		ball.line_of_scrimmage_z = 0.0
+		body.global_position = Vector3(0.0, 0.0, -5.0)
+		bus.match_phase_changed.emit(MatchStateMachine.Phase.PRE_SNAP, MatchStateMachine.Phase.PLAY_CALL, false)
+		ball.give_to(catcher)
+		bus.match_phase_changed.emit(MatchStateMachine.Phase.LIVE, MatchStateMachine.Phase.PRE_SNAP, false)
+		assert_float(body.get_turbo()).is_greater(0.0)
+		for action: StringName in c[0]:
+			Input.action_press(action)
+		if c[1]:
+			Input.action_press(&"turbo")
+		for i in 25:
+			body.physics_step(FRAME)
+		for action: StringName in c[0]:
+			Input.action_release(action)
+		Input.action_release(&"turbo")
+		assert_float(body.velocity.z).is_less(-PlayerController.FACING_MIN_MPS)
+		assert_float(absf(wrapf(body.rotation.y, -PI, PI))).is_less(0.01)
+
+
+## Turbo pressed and running forward past the angle does turn him to face his run.
+func test_human_qb_turbo_run_upfield_diagonal_faces_run_direction() -> void:
+	var bus: Node = auto_free((load("res://scripts/autoload/events.gd") as GDScript).new())
+	var ball := auto_free((load("res://scenes/match/ball.tscn") as PackedScene).instantiate()) as Ball
+	ball.events = bus
+	ball.team = 0
+	ball.human_team = 0
+	ball.arena = load("res://data/arenas/capsule_7v7.tres")
+	add_child(ball)
+	ball.set_physics_process(false)
+	ball.set_process(false)
+	var body := _player()
+	body.human_controlled = true
+	body.is_qb = true
+	body.ball = ball
+	var catcher := BallCatcher.new()
+	catcher.team = 0
+	body.add_child(catcher)
+	ball.attack_dir = 1
+	ball.line_of_scrimmage_z = 0.0
+	body.global_position = Vector3(0.0, 0.0, -5.0)
+	bus.match_phase_changed.emit(MatchStateMachine.Phase.PRE_SNAP, MatchStateMachine.Phase.PLAY_CALL, false)
+	ball.give_to(catcher)
+	bus.match_phase_changed.emit(MatchStateMachine.Phase.LIVE, MatchStateMachine.Phase.PRE_SNAP, false)
+	Input.action_press(&"move_up")
+	Input.action_press(&"move_right")
+	Input.action_press(&"turbo")
+	for i in 10:
+		body.physics_step(FRAME)
+	Input.action_release(&"move_up")
+	Input.action_release(&"move_right")
+	Input.action_release(&"turbo")
+	var flat := Vector3(body.velocity.x, 0.0, body.velocity.z)
+	assert_float(flat.length()).is_greater(PlayerController.FACING_MIN_MPS)
+	assert_float(absf(wrapf(body.rotation.y - atan2(flat.x, flat.z), -PI, PI))).is_less(0.05)
+
+
+func test_throw_motion_tuning_data_is_valid_and_bad_values_are_caught() -> void:
+	var t := ThrowMotion.DEFAULT_TUNING
+	assert_array(t.validate()).is_empty()
+	assert_float(t.follow_whip_share).is_greater(0.0)
+	assert_array(_tuning.validate()).is_empty()
+	assert_float(_tuning.throw_shoulder_offset_deg).is_greater(0.0)
+	var bad := t.duplicate() as ThrowMotionTuning
+	bad.cock = null
+	bad.follow_whip_share = 0.0
+	assert_int(bad.validate().size()).is_equal(2)
+	var move := load("res://data/players/movement_tuning.tres") as MovementTuning
+	assert_array(move.validate()).is_empty()
+	var bad_move := move.duplicate() as MovementTuning
+	bad_move.pocket_scramble_side_sin = 0.0
+	assert_int(bad_move.validate().size()).is_equal(1)
+
+
 func test_non_dominant_shoulder_points_at_target_and_squares_on_release() -> void:
 	for left_handed: bool in [false, true]:
 		for yaw_deg: float in [0.0, 35.0, -40.0]:

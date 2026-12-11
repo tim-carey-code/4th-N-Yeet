@@ -104,6 +104,10 @@ signal carrier_move_refused(reason: int)
 signal fence_bounced(impact_mps: float)
 
 const EventsBus := preload("res://scripts/autoload/events.gd")
+## A QB whose run is less upfield than this (dot with upfield, a little under 0 so a
+## pure sideways run is not read as backwards) is dropping back. Geometry tolerance,
+## not tuning.
+const POCKET_BACKWARD_DOT := -0.01
 const DEFAULT_TUNING := preload("res://data/players/movement_tuning.tres")
 const DEFAULT_RATING_MAPPING := preload("res://data/players/rating_mapping.tres")
 const DEFAULT_WALL_TUNING := preload("res://data/players/wall_move_tuning.tres")
@@ -384,9 +388,13 @@ func physics_step(delta: float) -> void:
 	if pocket_locked:
 		var upfield := LiveBallPort.yd_dir_to_world(Vector2(0.0, float(ball.attack_dir)))
 		var flat_dir := flat_now.normalized() if flat_now.length() >= FACING_MIN_MPS else Vector3.ZERO
+		# Running backwards (the dropback) never releases the lock, turbo or not;
+		# only a run sideways or forward past the tuned angles does.
+		var upfield_dot := flat_dir.dot(upfield)
 		var scrambling := human_controlled and flat_now.length() >= FACING_MIN_MPS \
-				and (absf(flat_dir.cross(upfield).y) > 0.707 \
-				or (movement.turbo and flat_dir.dot(upfield) < 0.707))
+				and upfield_dot > POCKET_BACKWARD_DOT \
+				and (absf(flat_dir.cross(upfield).y) > tuning.pocket_scramble_side_sin \
+				or (held and upfield_dot < tuning.pocket_scramble_turbo_cos))
 		if scrambling:
 			rotation.y = atan2(flat_now.x, flat_now.z)
 		else:
