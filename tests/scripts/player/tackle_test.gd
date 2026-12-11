@@ -531,3 +531,37 @@ func test_gang_tackle_overwhelms_yeet_first_tackle_armor() -> void:
 	assert_int(outcome).is_equal(Tackle.Outcome.WRAP)
 	assert_int(tackler.knockback_count).is_equal(0)
 	assert_int(_whistles).is_equal(1)
+
+
+func test_yeet_armor_not_spent_when_tackle_would_miss() -> void:
+	_setup_yeet_for_team(0)
+	_tackle.tuning.wrap_fumble_chance = 0.0
+	var carrier := _fake_body(0, true, Vector3.ZERO)
+	var tackler := _fake_body(1, false, Vector3(1.0, 0.0, 0.0))
+	_start_live_play()
+	# 1st tackle would miss anyway (STUMBLE): armor charge is NOT spent and no knockback.
+	_force_only(Tackle.Outcome.STUMBLE)
+	assert_int(_tackle.attempt_tackle(carrier, _even_carrier(), tackler, _even_tackler())) \
+			.is_equal(Tackle.Outcome.STUMBLE)
+	assert_int(tackler.knockback_count).is_equal(0)
+	# Next tackle would bring carrier down (WRAP): armor charge IS spent now.
+	_force_only(Tackle.Outcome.WRAP)
+	assert_int(_tackle.attempt_tackle(carrier, _even_carrier(), tackler, _even_tackler())) \
+			.is_equal(Tackle.Outcome.BROKEN_TACKLE)
+	assert_int(tackler.knockback_count).is_equal(1)
+	# Subsequent down tackle on same play brings carrier down.
+	assert_int(_tackle.attempt_tackle(carrier, _even_carrier(), tackler, _even_tackler())) \
+			.is_equal(Tackle.Outcome.WRAP)
+
+
+func test_gang_tackle_does_not_disable_cpu_unstoppable() -> void:
+	_setup_yeet_for_team(0)
+	_force_only(Tackle.Outcome.WRAP)
+	_tackle.tuning.wrap_fumble_chance = 0.0
+	var cpu_carrier := _fake_body(0, false, Vector3.ZERO)
+	var tackler := _fake_body(1, false, Vector3(1.0, 0.0, 0.0))
+	_start_live_play()
+	# Even with nearby_defenders = 1, CPU unstoppable is NOT disabled by gang_tackle_bypass_armor.
+	assert_int(_tackle.attempt_tackle(cpu_carrier, _even_carrier(), tackler, _even_tackler(),
+			Tackle.Attempt.WRAP, 1)).is_equal(Tackle.Outcome.BROKEN_TACKLE)
+	assert_int(tackler.knockback_count).is_equal(0)

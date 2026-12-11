@@ -216,19 +216,15 @@ func attempt_tackle(carrier_node: Node3D, carrier: TackleParticipant,
 				minf(carrier.break_tackle * yeet.rating_scale(carrier_team), 100.0),
 				carrier.strength, carrier.tackling, carrier.hit_power)
 	if not _evaded_by_move(carrier_node, tackler_node, attempt, contest_carrier, tackler):
-		var gang_bypass := nearby_defenders > 0 and tuning.gang_tackle_bypass_armor
-		if not gang_bypass and _has_yeet_armor(carrier_node, carrier_team):
-			_armor_charges_left -= 1
-			if yeet != null:
-				yeet.consume_unstoppable(carrier_team)
-			_knock_back_defender(carrier_node, tackler_node)
-			outcome = Outcome.BROKEN_TACKLE
-		else:
-			outcome = resolve_contest(contest_carrier, tackler, tuning, rng, attempt, nearby_defenders)
-			# The cash-in's unstoppable move is only spent on a tackle that would
-			# have brought the carrier down, never on one a move already beat.
-			if not gang_bypass and is_down_outcome(outcome) and yeet != null \
-					and yeet.consume_unstoppable(carrier_team):
+		outcome = resolve_contest(contest_carrier, tackler, tuning, rng, attempt, nearby_defenders)
+		if is_down_outcome(outcome):
+			var gang_bypass := nearby_defenders > 0 and tuning.gang_tackle_bypass_armor
+			if _is_human_controlled(carrier_node) and tuning.yeet_auto_break_first:
+				if not gang_bypass and _has_yeet_armor(carrier_node, carrier_team):
+					_armor_charges_left -= 1
+					_knock_back_defender(carrier_node, tackler_node)
+					outcome = Outcome.BROKEN_TACKLE
+			elif yeet != null and yeet.consume_unstoppable(carrier_team):
 				outcome = Outcome.BROKEN_TACKLE
 	if is_down_outcome(outcome) and outcome != Outcome.WALL_PIN \
 			and fumble_rng.randf() < minf(fumble_chance(outcome, attempt, tuning, _turbo_of(carrier_node),
