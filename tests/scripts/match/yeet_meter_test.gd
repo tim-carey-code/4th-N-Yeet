@@ -62,6 +62,35 @@ func test_a_style_move_fills_faster() -> void:
 	assert_float(styled).is_equal_approx(plain * _tuning.style_fill_multiplier, 0.0001)
 
 
+func test_combo_multiplier_grows_by_the_step_and_caps() -> void:
+	_tuning.combo_fill_step = 0.25
+	_tuning.combo_fill_max_multiplier = 2.0
+	assert_float(_meter.combo_multiplier(0)).is_equal(1.0)
+	assert_float(_meter.combo_multiplier(1)).is_equal(1.0)
+	assert_float(_meter.combo_multiplier(2)).is_equal_approx(1.25, 0.0001)
+	assert_float(_meter.combo_multiplier(3)).is_equal_approx(1.5, 0.0001)
+	assert_float(_meter.combo_multiplier(50)).is_equal_approx(2.0, 0.0001)
+
+
+func test_a_chained_move_fills_faster_and_stacks_with_style() -> void:
+	var plain := _meter.add_event(0, Event.MOVE_BEAT_TACKLE)
+	var chained := _meter.add_event(1, Event.MOVE_BEAT_TACKLE, false, 3)
+	var both := YeetMeter.new(_tuning).add_event(0, Event.MOVE_BEAT_TACKLE, true, 3)
+	assert_float(chained).is_equal_approx(plain * _meter.combo_multiplier(3), 0.0001)
+	assert_float(both).is_equal_approx(chained * _tuning.style_fill_multiplier, 0.0001)
+
+
+func test_combo_step_zero_turns_the_bonus_off() -> void:
+	_tuning.combo_fill_step = 0.0
+	assert_float(_meter.combo_multiplier(5)).is_equal(1.0)
+
+
+func test_bad_combo_tuning_is_reported() -> void:
+	_tuning.combo_fill_step = -0.1
+	_tuning.combo_fill_max_multiplier = 0.5
+	assert_int(_tuning.validate().size()).is_equal(2)
+
+
 func test_the_meter_caps_at_full_and_reports_what_it_added() -> void:
 	_meter.add_points(0, 90.0)
 	assert_float(_meter.add_points(0, 50.0)).is_equal_approx(10.0, 0.0001)

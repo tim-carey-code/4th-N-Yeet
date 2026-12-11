@@ -94,16 +94,28 @@ func fill_for(event: int) -> float:
 
 
 ## A big play by a team. Returns the points added (0 when off, capped, or an
-## unknown team or event). A style move pays style_fill_multiplier times.
-func add_event(team: int, event: int, style := false) -> float:
+## unknown team or event). A style move pays style_fill_multiplier times, and a
+## move chained with others on the carry (combo, from CarrierMoves.combo_count)
+## pays combo_multiplier(combo) times on top of that.
+func add_event(team: int, event: int, style := false, combo := 1) -> float:
 	if not enabled or not _valid(team):
 		return 0.0
 	if event == Event.TAUNT:
 		if _taunts_this_play[team] >= tuning.max_taunts_per_play:
 			return 0.0
 		_taunts_this_play[team] += 1
-	var amount := fill_for(event) * (tuning.style_fill_multiplier if style else 1.0)
+	var amount := fill_for(event) * (tuning.style_fill_multiplier if style else 1.0) \
+			* combo_multiplier(combo)
 	return add_points(team, amount)
+
+
+## The fill multiplier for the nth move chained on one carry: 1 for the first
+## (or no combo), then combo_fill_step more for each move after it, up to
+## combo_fill_max_multiplier.
+func combo_multiplier(combo: int) -> float:
+	if combo <= 1:
+		return 1.0
+	return clampf(1.0 + tuning.combo_fill_step * float(combo - 1), 1.0, tuning.combo_fill_max_multiplier)
 
 
 ## Adds raw points, capped at the max. Returns what was really added.

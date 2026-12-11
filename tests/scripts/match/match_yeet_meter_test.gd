@@ -370,6 +370,21 @@ func test_a_styled_move_that_beats_a_tackler_pays_the_style_multiplier() -> void
 			_node.tuning.fill_move_beat_tackle * _node.tuning.style_fill_multiplier, 0.0001)
 
 
+func test_a_chained_move_that_beats_a_tackler_fills_more_than_a_lone_move() -> void:
+	var lone: PlayerController = _rosters[0][0]
+	lone.carrier_moves.start_spin(Vector3(0, 0, 8))
+	_tackle.move_beat_tackle.emit(lone, _rosters[1][0], CarrierMoves.State.SPIN)
+	var lone_fill := _node.meter.get_value(0)
+	var chained: PlayerController = _rosters[1][0]
+	chained.carrier_moves.start_juke(1, Vector3(0, 0, 8))
+	chained.carrier_moves.start_spin(Vector3(0, 0, 8))
+	chained.carrier_moves.start_spin(Vector3(0, 0, 8))
+	assert_int(chained.carrier_moves.combo_count).is_equal(3)
+	_tackle.move_beat_tackle.emit(chained, _rosters[0][0], CarrierMoves.State.SPIN)
+	assert_float(_node.meter.get_value(1)).is_equal_approx(
+			lone_fill * _node.meter.combo_multiplier(3), 0.0001)
+
+
 func test_the_ball_learns_which_teams_have_an_active_meter() -> void:
 	var ball := (load("res://scenes/match/ball.tscn") as PackedScene).instantiate() as Ball
 	ball.events = _bus
