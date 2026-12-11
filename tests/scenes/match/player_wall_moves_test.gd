@@ -232,6 +232,20 @@ func test_wall_jump_adds_extra_height_from_data() -> void:
 	assert_float(_player.global_position.y).is_less(0.05)
 
 
+func test_a_wall_jump_refunds_turbo_and_never_past_full() -> void:
+	await _setup(0.8, 0.0, _toward_left(20.0), ArenaData.WallSurface.CONCRETE)
+	_player.movement.turbo = 0.5
+	var heard := []
+	_player.turbo_changed.connect(func(f: float) -> void: heard.append(f))
+	_press_jump()
+	_player.jump_command = false
+	_step(0.1)
+	_press_jump()
+	assert_float(_player.movement.turbo).is_greater_equal(0.5 + _player.wall_tuning.wall_jump_turbo_refund - 0.05)
+	assert_bool(heard.is_empty()).is_false()
+	assert_float(_player.movement.turbo).is_less_equal(1.0)
+
+
 func test_holding_jump_does_not_wall_jump() -> void:
 	await _setup(0.8, 0.0, _toward_left(20.0), ArenaData.WallSurface.CONCRETE)
 	var jumped := [0]
@@ -358,7 +372,9 @@ func test_wide_departure_still_starts_a_wall_run() -> void:
 
 
 func test_turbo_jump_springs_off_the_wall_by_itself() -> void:
-	await _setup(1.5, 0.0, _toward_left(20.0), ArenaData.WallSurface.CONCRETE)
+	var wt_data: WallMoveTuning = load("res://data/players/wall_move_tuning.tres")
+	var mid_gap := BODY_RADIUS + (wt_data.wall_reach_m + wt_data.wall_assist_reach_m) * 0.5
+	await _setup(mid_gap, 0.0, _toward_left(20.0), ArenaData.WallSurface.CONCRETE)
 	var wt := _player.wall_tuning
 	# Past the normal reach, inside the assist reach.
 	assert_float(_gap_to_left_wall()).is_greater(BODY_RADIUS + wt.wall_reach_m)
@@ -387,7 +403,9 @@ func test_turbo_jump_works_running_straight_at_the_wall() -> void:
 
 
 func test_buffered_human_turbo_jump_can_use_the_assisted_reach() -> void:
-	await _setup(1.5, 0.0, _toward_left(20.0), ArenaData.WallSurface.CONCRETE)
+	var wt_data: WallMoveTuning = load("res://data/players/wall_move_tuning.tres")
+	var mid_gap := BODY_RADIUS + (wt_data.wall_reach_m + wt_data.wall_assist_reach_m) * 0.5
+	await _setup(mid_gap, 0.0, _toward_left(20.0), ArenaData.WallSurface.CONCRETE)
 	assert_float(_gap_to_left_wall()).is_greater(BODY_RADIUS + _player.wall_tuning.wall_reach_m)
 	var input := _press_buffered_jump(true)
 	assert_bool(_player.is_wall_running()).is_true()
@@ -395,7 +413,9 @@ func test_buffered_human_turbo_jump_can_use_the_assisted_reach() -> void:
 
 
 func test_plain_jump_does_not_reach_as_far_as_turbo_jump() -> void:
-	await _setup(1.5, 0.0, _toward_left(20.0), ArenaData.WallSurface.CONCRETE)
+	var wt_data: WallMoveTuning = load("res://data/players/wall_move_tuning.tres")
+	var mid_gap := BODY_RADIUS + (wt_data.wall_reach_m + wt_data.wall_assist_reach_m) * 0.5
+	await _setup(mid_gap, 0.0, _toward_left(20.0), ArenaData.WallSurface.CONCRETE)
 	_player.carrier_moves_need_ball = false
 	_press_jump()
 	assert_bool(_player.is_wall_running()).is_false()

@@ -8,6 +8,8 @@ class_name DefenseCoordinator
 extends RefCounted
 
 enum Status { PRE_SNAP, LIVE, TACKLED }
+## The attempt value a strip is logged with in tackle_log (the Tackle.Attempt values are 0 to 2).
+const STRIP_ATTEMPT := 99
 
 const DEFAULT_TACKLE_TUNING := preload("res://data/rules/tackle_tuning.tres")
 
@@ -35,6 +37,13 @@ var tackle_log: Array = []
 ## attempt: Tackle.Attempt) -> Tackle.Outcome. Return Outcome.NONE when no
 ## attempt was made (the defender is human-controlled, the play isn't live).
 var tackle_resolver: Callable = Callable()
+## Live play (#464): resolves a strip attempt on the live Tackle node. Called as
+## (defender_role, carrier: TackleParticipant, tackler: TackleParticipant) ->
+## Tackle.Outcome (NONE when no attempt was made). With none set (the headless
+## sim, which has no fumbles) defenders never strip.
+var strip_resolver: Callable = Callable()
+## Which sidelines allow wall moves, as the sign of x in field yards (#464).
+var wall_run_sides: Array[int] = []
 
 var _ctx := DefenseContext.new()
 var _last_carrier: StringName = &""
@@ -68,6 +77,7 @@ func setup(p_play: Play, p_arena: ArenaData, p_tuning: DefenseAITuning,
 	_last_is_run = false
 	_last_in_flight = false
 	_ctx = DefenseContext.new()
+	wall_run_sides = wall_run_sides_of(p_arena)
 	status = Status.PRE_SNAP
 	# The defense's formation space points back toward its own goal.
 	var dir := -offense_attack_dir
@@ -169,6 +179,19 @@ func snap() -> void:
 		b.state = PlayerBrain.State.ASSIGNMENT
 
 
+## The sidelines that allow wall moves (#464), as the sign of x in field yards:
+## field +x is the right sideline (the Field scene's -X), field -x the left.
+static func wall_run_sides_of(a: ArenaData) -> Array[int]:
+	var sides: Array[int] = []
+	if a == null or a.wall_surfaces.size() != ArenaData.Wall.size():
+		return sides
+	if Field.surface_allows_wall_moves(a.wall_surfaces[ArenaData.Wall.RIGHT_SIDE]):
+		sides.append(1)
+	if Field.surface_allows_wall_moves(a.wall_surfaces[ArenaData.Wall.LEFT_SIDE]):
+		sides.append(-1)
+	return sides
+
+
 ## Where each defender is, in slot order (what OffenseCoordinator.step() takes).
 func defender_positions() -> Array[Vector2]:
 	var out: Array[Vector2] = []
@@ -213,9 +236,13 @@ func step_view(delta: float, offense: OffenseView) -> Status:
 ## close, a big hit when he has the edge and the hitting rating, else a wrap.
 ## Returns -1 when the carrier is out of reach.
 static func choose_tackle(distance_yd: float, closing_speed_yd_s: float, advantage: float,
-		hit_power: float, t: DefenseAITuning) -> int:
+		hit_power: float, t: DefenseAITuning, carrier_vulnerable := false) -> int:
 	if distance_yd <= t.wrap_range_yd:
-		if advantage >= t.big_hit_min_advantage and hit_power >= t.big_hit_min_rating:
+		var needed := t.big_hit_min_advantage
+		# Hunting (#464): a hard hitter lines up a tired, taunting or style-running carrier.
+		if carrier_vulnerable and hit_power >= t.hunt_min_hit_power:
+			needed -= t.hunt_advantage_drop * t.hunt_level
+		if advantage >= needed and hit_power >= t.big_hit_min_rating:
 			return Tackle.Attempt.BIG_HIT
 		return Tackle.Attempt.WRAP
 	if distance_yd <= t.dive_range_yd and closing_speed_yd_s <= t.dive_closing_speed_max_yd_s:
@@ -252,9 +279,15 @@ func _try_tackles(offense: OffenseView, ctx: DefenseContext) -> void:
 		tackler.speed_mps = b.velocity_yd.length() * ArenaData.YARDS_TO_METERS
 		tackler.tackling = b.tackling
 		tackler.hit_power = b.hit_power
+		if _wants_strip(b, dist, closing, carrier_pos, carrier_vel, to_carrier, ctx):
+			b.strip_cooldown_left_s = tuning.strip_cooldown_s
+			var strip := strip_resolver.call(b.role, carrier, tackler) as Tackle.Outcome
+			if strip != Tackle.Outcome.NONE:
+				tackle_log.append([b.role, STRIP_ATTEMPT, strip])
+				continue
 		var adv := Tackle.tackler_advantage(carrier, tackler, tackle_tuning)
 		var attempt: int = Tackle.Attempt.WRAP if (b.recover_s > 0.0 and point_blank) \
-			else choose_tackle(dist, closing, adv, b.hit_power, tuning)
+			else choose_tackle(dist, closing, adv, b.hit_power, tuning, _carrier_vulnerable(ctx))
 		if attempt < 0:
 			continue
 		var outcome: Tackle.Outcome
@@ -263,7 +296,13 @@ func _try_tackles(offense: OffenseView, ctx: DefenseContext) -> void:
 			if outcome == Tackle.Outcome.NONE:
 				continue
 		else:
-			outcome = Tackle.resolve_contest(carrier, tackler, tackle_tuning, rng, attempt)
+			var nearby := 0
+			var radius_yd := tackle_tuning.gang_tackle_radius_m / ArenaData.YARDS_TO_METERS
+			if radius_yd > 0.0:
+				for other in brains:
+					if other != b and other.position_yd.distance_to(carrier_pos) <= radius_yd:
+						nearby += 1
+			outcome = Tackle.resolve_contest(carrier, tackler, tackle_tuning, rng, attempt, nearby)
 		tackle_log.append([b.role, attempt, outcome])
 		if Tackle.is_down_outcome(outcome):
 			status = Status.TACKLED
@@ -274,6 +313,27 @@ func _try_tackles(offense: OffenseView, ctx: DefenseContext) -> void:
 		b.recover_s = tuning.missed_tackle_recover_s
 		if point_blank:
 			b.contact_grace_s = tuning.contact_grace_s
+
+
+## A tired, taunting or style-running carrier (#464): the hunt's target.
+func _carrier_vulnerable(ctx: DefenseContext) -> bool:
+	return tuning.hunt_level > 0.0 and (ctx.carrier_taunting or ctx.carrier_styling \
+			or ctx.carrier_turbo <= tuning.hunt_tired_turbo)
+
+
+## Whether this defender goes for the ball now (#464): hunting is on, there is a
+## live strip resolver, he is off cooldown and right behind a carrier who is
+## running away from him, closing no faster than strip_max_closing_yd_s. He
+## rolls strip_attempts_per_s (times the level) on the seeded rng.
+func _wants_strip(b: DefenderAI, dist: float, closing: float, carrier_pos: Vector2,
+		carrier_vel: Vector2, to_carrier: Vector2, ctx: DefenseContext) -> bool:
+	if tuning.hunt_level <= 0.0 or not strip_resolver.is_valid() or b.strip_cooldown_left_s > 0.0:
+		return false
+	if dist > tuning.strip_range_yd or dist <= 1e-6 or closing > tuning.strip_max_closing_yd_s:
+		return false
+	if carrier_vel.dot(to_carrier / dist) <= 0.0 or b.hit_power < tuning.hunt_min_hit_power:
+		return false
+	return rng.randf() < tuning.strip_attempts_per_s * tuning.hunt_level * ctx.step_s
 
 
 func _build_context(delta: float, offense: OffenseView) -> DefenseContext:
@@ -293,6 +353,11 @@ func _build_context(delta: float, offense: OffenseView) -> DefenseContext:
 	ctx.ball_in_flight = offense.ball_in_flight
 	ctx.ball_landing_yd = offense.ball_landing_yd
 	ctx.ball_target_role = offense.ball_target_role
+	ctx.carrier_turbo = offense.carrier_turbo
+	ctx.carrier_taunting = offense.carrier_taunting
+	ctx.carrier_styling = offense.carrier_styling
+	ctx.qb_scrambling = offense.qb_scrambling
+	ctx.wall_run_sides = wall_run_sides
 	if ctx.ball_in_flight and not _last_in_flight:
 		ctx.ball_thrown_s = elapsed_s
 	_last_in_flight = ctx.ball_in_flight

@@ -23,6 +23,9 @@ extends Resource
 ## Least seconds between two plays of the same move or wall cue from MatchSfx
 ## (juke, spin, dive, hurdle, wall jump, fence bounce, move-beat tackle).
 @export_range(0.0, 5.0) var move_cue_cooldown_sec: float = 0.12
+## Least seconds between two plays of the same contact cue (stumble, whiff) from
+## MatchSfx (#471), so a pile-up of grabs is not a burst. A guess for the Audio Designer.
+@export_range(0.0, 5.0) var contact_cue_cooldown_sec: float = 0.15
 
 ## Crowd reactions (MatchCrowd, issue #249). First guesses for the Audio Designer.
 ## Least seconds between two plays of the same reaction (cheer, gasp, boo).

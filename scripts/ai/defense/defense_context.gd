@@ -30,6 +30,15 @@ var run_started_s: float = 0.0
 var ball_in_flight: bool = false
 var ball_landing_yd: Vector2 = Vector2.ZERO
 var ball_target_role: StringName = &""
+## The carrier's state (#464), copied from the OffenseView.
+var carrier_turbo: float = 1.0
+var carrier_taunting: bool = false
+var carrier_styling: bool = false
+## True when the QB has left the pocket with the ball (#464).
+var qb_scrambling: bool = false
+## Which sidelines allow wall moves, as the sign of x in field yards (#464):
+## +1 for the right sideline, -1 for the left. Empty means none do.
+var wall_run_sides: Array[int] = []
 ## When the pass in the air was thrown, in the same seconds as time_s (#264).
 var ball_thrown_s: float = 0.0
 var rng: RandomNumberGenerator = null

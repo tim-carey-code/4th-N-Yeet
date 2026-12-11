@@ -19,6 +19,10 @@ var speed_scale := 1.0
 var hold_scale := 1.0
 
 var _turbo_active := false
+## Ankle-breaker burst (#460): a short speed-up after a juke or spin beats a
+## tackler. Its own factor, so it never fights the Yeet speed_scale.
+var _burst_scale := 1.0
+var _burst_left_s := 0.0
 
 
 func _init(p_tuning: MovementTuning = null) -> void:
@@ -33,7 +37,8 @@ func step(direction: Vector3, turbo_held: bool, delta: float) -> Vector3:
 	direction = direction.limit_length(1.0)
 	var amount := direction.length()
 	_turbo_active = turbo_held and turbo > 0.0 and amount > 0.0
-	var target_speed := tuning.top_speed_mps * speed_scale * amount
+	var burst := burst_scale()
+	var target_speed := tuning.top_speed_mps * speed_scale * burst * amount
 	if _turbo_active:
 		target_speed *= tuning.turbo_multiplier
 	if amount <= 0.0:
@@ -41,11 +46,12 @@ func step(direction: Vector3, turbo_held: bool, delta: float) -> Vector3:
 	else:
 		velocity = _steer(direction / amount, target_speed, delta)
 	if hold_scale < 1.0:
-		var cap := tuning.top_speed_mps * speed_scale * hold_scale
+		var cap := tuning.top_speed_mps * speed_scale * burst * hold_scale
 		if _turbo_active:
 			cap *= tuning.turbo_multiplier
 		velocity = velocity.limit_length(cap)
 	_update_turbo(delta)
+	_burst_left_s = maxf(_burst_left_s - delta, 0.0)
 	return velocity
 
 
@@ -90,6 +96,38 @@ func is_turbo_active() -> bool:
 ## Fills the turbo bar (between plays, docs/gdd/05).
 func refill_turbo() -> void:
 	turbo = 1.0
+
+
+## Adds to the turbo bar, clamped to 0..1. Returns what was really added (#460).
+func add_turbo(amount: float) -> float:
+	var before := turbo
+	turbo = clampf(turbo + amount, 0.0, 1.0)
+	return turbo - before
+
+
+## Speeds the player up by scale for duration_s seconds (#460). A new burst
+## replaces a running one.
+func start_burst(scale: float, duration_s: float) -> void:
+	if scale <= 1.0 or duration_s <= 0.0:
+		return
+	_burst_scale = scale
+	_burst_left_s = duration_s
+
+
+## The speed factor of the running burst: 1.0 when there is none.
+func burst_scale() -> float:
+	return _burst_scale if _burst_left_s > 0.0 else 1.0
+
+
+## Seconds left on the burst.
+func burst_time_left() -> float:
+	return _burst_left_s
+
+
+## Ends any burst now (a new play).
+func reset_burst() -> void:
+	_burst_scale = 1.0
+	_burst_left_s = 0.0
 
 
 ## Takes on a velocity the body really moved at (after walls stop it), so the

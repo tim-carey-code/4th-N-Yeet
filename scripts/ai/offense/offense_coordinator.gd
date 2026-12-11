@@ -57,10 +57,14 @@ var carry_role: StringName = &""
 var mesh_point_yd: Vector2 = Vector2.ZERO
 ## Set before setup(): a human plays the QB on pass plays (#28).
 var human_qb := false
+## The QB's 3 / 5 / 7-step drop depths and pace (issue #439).
+var drop_tuning: QBDropTuning = preload("res://data/players/qb_drop_tuning.tres")
 ## Set before setup(): a run try, so the QB never throws (it scrambles instead).
 var passes_disabled := false
 ## Set before setup(): a try or the last down, so the QB never throws it away (#234).
 var must_complete := false
+## True when the ball carrier is actively style-running, taunting, or in a style move (#481).
+var carrier_is_styling: bool = false
 ## The football (HarnessBall unless set_port() gave another).
 var port: BallPort = null
 ## Read-only copies of the port's state, refreshed every step (for the brains,
@@ -118,6 +122,14 @@ func setup(p_play: Play, p_arena: ArenaData, p_tuning: OffenseAITuning,
 		match a.kind:
 			PlayAssignment.Kind.QB_DROP:
 				var q := QBAI.new()
+				if play.drop_steps > 0:
+					# A 3 / 5 / 7-step drop (#439): its depth and pace come from the tuning.
+					field_waypoints = PackedVector2Array()
+					var depth := play.drop_depth_yd if play.drop_depth_yd > 0.0 else drop_tuning.depth_yd(play.drop_steps)
+					for pt: Vector2 in play.drop_waypoints_in_formation_space(slot.role, depth):
+						field_waypoints.append(Formation.to_field(pt, los_yd, attack_dir, ball_x_yd))
+					q.drop_steps = play.drop_steps
+					q.drop_speed_yd_s = drop_tuning.drop_speed_yd_s
 				q.drop_waypoints_yd = field_waypoints
 				q.read_order = play.read_order.duplicate()
 				q.handoff_role = carry_role
@@ -336,10 +348,12 @@ func _build_context(defender_positions: Array[Vector2]) -> OffenseContext:
 	ctx.qb_position_yd = qb.position_yd if qb != null else Vector2(ball_x_yd, los_yd)
 	ctx.qb_role = qb.role if qb != null else &""
 	ctx.qb_throw_power = port.throw_power()
+	ctx.qb_scrambling = status == PlayStatus.QB_SCRAMBLING
 	ctx.defender_positions = defender_positions
 	ctx.rng = rng
 	ctx.passes_disabled = passes_disabled or port.has_crossed_los()
 	ctx.is_run_play = play != null and play.category == Play.Category.RUN
+	ctx.carrier_is_styling = carrier_is_styling
 	ctx.must_complete = must_complete
 	ctx.claimed_rushers.clear()
 	ctx.offense_positions.clear()

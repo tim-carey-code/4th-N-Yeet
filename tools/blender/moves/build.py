@@ -1,0 +1,39 @@
+"""Build one or more batch 2 clips (issue #497).
+
+    python tools/blender/moves/build.py base_player.glb out_dir [--render] [--clips a,b]
+    blender --background --python tools/blender/moves/build.py -- base_player.glb out_dir ...
+"""
+import json, os, sys
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import bpy
+import keyrig, clips, preview
+
+argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else sys.argv[1:]
+base, out = argv[0], argv[1]
+do_render = "--render" in argv
+names = list(clips.CLIPS)
+if "--clips" in argv:
+    names = argv[argv.index("--clips") + 1].split(",")
+os.makedirs(out, exist_ok=True)
+summary = {}
+for name in names:
+    spec = clips.CLIPS[name]()
+    arm = keyrig.load_base(base)
+    rig = keyrig.Rig(arm)
+    act, frames = keyrig.bake(rig, spec["action"], spec["keys"], spec["duration"], spec["loop"])
+    keyrig.strip_other_actions(act)
+    # lowest point of the feet over the clip (sinking check)
+    low = 9.0
+    for f in range(frames + 1):
+        bpy.context.scene.frame_set(f)
+        for b in ("LeftToes", "RightToes", "LeftFoot", "RightFoot", "ball_leaf_l", "ball_leaf_r"):
+            low = min(low, (arm.matrix_world @ arm.pose.bones[b].head).z)
+    keyrig.export(arm, os.path.join(out, name + ".glb"))
+    summary[name] = dict(action=spec["action"], frames=frames, seconds=round(frames / keyrig.FPS, 3),
+                         loop=spec["loop"], marks=spec["marks"], lowest_joint_z=round(low, 3))
+    if do_render:
+        cam = preview.setup()
+        preview.render_frames(cam, os.path.join(out, "frames", name), list(range(frames + 1)),
+                               views=tuple(argv[argv.index("--views") + 1].split(",")) if "--views" in argv else ("side", "q34", "front"))
+    print("BUILT", name, json.dumps(summary[name]))
+json.dump(summary, open(os.path.join(out, "summary_%s.json" % "_".join(names) if len(names) < 3 else os.path.join(out, "summary.json")), "w"), indent=1)

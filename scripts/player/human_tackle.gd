@@ -18,7 +18,7 @@ func advance(delta: float) -> void:
 ## One press. Returns the outcome, or Tackle.Outcome.NONE when nothing was
 ## tried (not ready, carrier out of reach, not a live play).
 func attempt(tackler: PlayerController, carrier: PlayerController, tackle: Tackle,
-		tuning: DefenseAITuning, dive: bool, big_hit: bool) -> Tackle.Outcome:
+		tuning: DefenseAITuning, dive: bool, big_hit: bool, nearby_defenders: int = 0) -> Tackle.Outcome:
 	if recover_s > 0.0 or tackler == null or carrier == null or tackle == null:
 		return Tackle.Outcome.NONE
 	var dist_yd := Vector2(tackler.global_position.x - carrier.global_position.x,
@@ -40,7 +40,7 @@ func attempt(tackler: PlayerController, carrier: PlayerController, tackle: Tackl
 	var t := TackleParticipant.new()
 	t.mass_kg = tuning.default_mass_kg
 	t.speed_mps = tackler.velocity.length()
-	var outcome := tackle.attempt_tackle(carrier, c, tackler, t, kind)
+	var outcome := tackle.attempt_tackle(carrier, c, tackler, t, kind, nearby_defenders)
 	if outcome != Tackle.Outcome.NONE and outcome != Tackle.Outcome.FUMBLE \
 			and not Tackle.is_down_outcome(outcome):
 		recover_s = tuning.missed_tackle_recover_s

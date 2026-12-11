@@ -53,6 +53,30 @@ extends Resource
 ## walls so a lead pass never aims out of the stadium. A guess for the
 ## game-designer.
 @export var stick_lead_wall_inset_m: float = 1.0
+## Bank pass (#458): fraction of normal speed retained when bouncing off a wall
+## (0.1 to 1.0).
+@export var bank_pass_restitution: float = 0.0
+## Bank pass (#458): style points awarded when a banked pass is caught.
+@export var bank_pass_style_bonus: float = 0.0
+## Bank pass (#458): maximum distance from the thrower to a wall-move-enabled
+## sideline wall to attempt a bank pass, in meters.
+@export var bank_pass_max_wall_dist_m: float = 0.0
+
+## Tipped passes (#476): an incomplete pass that a leaping defender gets a hand
+## on stays alive as a short deflected arc that anyone can catch or intercept.
+## Turns tips on.
+@export var tip_enabled: bool = false
+## Chance that an incomplete pass a leaping defender could reach is tipped (0 to 1).
+@export var tip_chance: float = 0.0
+## Launch speed of the deflected ball, in m/s.
+@export var tip_pop_speed_mps: float = 0.0
+## Share of that speed that goes straight up (0 to 1): the rest carries on the
+## pass's own direction.
+@export var tip_up_share: float = 0.0
+## The tip turns the ball up to this many degrees either side of the pass's direction.
+@export_range(0.0, 90.0) var tip_deflect_deg: float = 0.0
+## Multiplies the receiver's catch chance on a tipped ball (1 changes nothing).
+@export var tip_catch_scale: float = 1.0
 
 
 ## Gravity acting on the ball, in m/s^2.
@@ -92,4 +116,23 @@ func validate() -> PackedStringArray:
 		errors.append("stick_lead_max_m cannot be negative")
 	if stick_lead_wall_inset_m < 0.0:
 		errors.append("stick_lead_wall_inset_m cannot be negative")
+	if not is_finite(bank_pass_restitution) or (bank_pass_restitution != 0.0 \
+			and (bank_pass_restitution < 0.1 or bank_pass_restitution > 1.0)):
+		errors.append("bank_pass_restitution must be 0.0 (off) or between 0.1 and 1.0")
+	if not is_finite(bank_pass_style_bonus) or bank_pass_style_bonus < 0.0:
+		errors.append("bank_pass_style_bonus cannot be negative")
+	if not is_finite(bank_pass_max_wall_dist_m) or bank_pass_max_wall_dist_m < 0.0:
+		errors.append("bank_pass_max_wall_dist_m cannot be negative")
+	if not is_finite(tip_chance) or tip_chance < 0.0 or tip_chance > 1.0:
+		errors.append("tip_chance must be between 0 and 1")
+	if not is_finite(tip_pop_speed_mps) or tip_pop_speed_mps < 0.0 \
+			or (tip_enabled and tip_pop_speed_mps <= 0.0):
+		errors.append("tip_pop_speed_mps must be finite, nonnegative and positive while tips are on")
+	if not is_finite(tip_up_share) or tip_up_share < 0.0 or tip_up_share > 1.0 \
+			or (tip_enabled and tip_up_share <= 0.0):
+		errors.append("tip_up_share must be between 0 and 1, and above 0 while tips are on")
+	if not is_finite(tip_deflect_deg) or tip_deflect_deg < 0.0 or tip_deflect_deg > 90.0:
+		errors.append("tip_deflect_deg must be between 0 and 90")
+	if not is_finite(tip_catch_scale) or tip_catch_scale <= 0.0:
+		errors.append("tip_catch_scale must be finite and positive")
 	return errors

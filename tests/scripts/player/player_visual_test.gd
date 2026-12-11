@@ -394,6 +394,27 @@ func test_the_model_winds_up_and_drops_the_pose_on_a_cancel() -> void:
 	assert_bool(visual.is_following_through()).is_true()
 
 
+func test_a_cancelled_throw_from_the_stance_does_not_leave_the_body_turned() -> void:
+	# Issue #439: a windup started from the pocket stance remembers its yaw. A sack
+	# cancels the throw, and the body must go back to square, not stay at that yaw.
+	var body := _player()
+	var ball := auto_free(Ball.new()) as Ball
+	add_child(ball)
+	body.ball = ball
+	var visual := _visual(body)
+	visual._physics_process(1.0 / 60.0)
+	visual._stance_yaw = -deg_to_rad(65.0)
+	ball.throw_started.emit(body, 0.26)
+	for i in 4:
+		visual._physics_process(1.0 / 60.0)
+	assert_bool(visual._throw_pose.is_equal_approx(Transform3D.IDENTITY)).is_false()
+	ball.throw_cancelled.emit(body)
+	visual._physics_process(1.0 / 60.0)
+	visual._physics_process(1.0 / 60.0)
+	assert_bool(visual._throw_pose.is_equal_approx(Transform3D.IDENTITY)).is_true()
+	assert_float(visual._throw_start_yaw).is_equal(0.0)
+
+
 # --- Action poses: dive, tackle/big-hit, strip, hit-react (#288) ---
 
 func test_dive_pose_lays_the_player_forward_and_recovers_to_locomotion() -> void:
@@ -1174,3 +1195,121 @@ func test_throw_motion_mirrors_for_left_handed_and_distinct_trick_poses() -> voi
 	assert_float(btb_arm.distance_to(r_arm)).is_greater(0.5)
 	assert_float(motion._right_arm.distance_to(r_arm)).is_greater(0.5)
 	assert_float(motion._chest_deg.distance_to(btb_chest)).is_greater(10.0)
+
+
+# --- Yeet Mode shadow / afterimage trail (issue #450) ---
+
+func test_yeet_trail_tuning_validation() -> void:
+	var bad_interval := _tuning.duplicate() as PlayerVisualTuning
+	bad_interval.yeet_trail_interval_s = 0.0
+	assert_array(Array(bad_interval.validate())).is_not_empty()
+	var bad_life := _tuning.duplicate() as PlayerVisualTuning
+	bad_life.yeet_trail_lifetime_s = 0.0
+	assert_array(Array(bad_life.validate())).is_not_empty()
+	var bad_speed := _tuning.duplicate() as PlayerVisualTuning
+	bad_speed.yeet_trail_min_speed_mps = -1.0
+	assert_array(Array(bad_speed.validate())).is_not_empty()
+	var bad_max := _tuning.duplicate() as PlayerVisualTuning
+	bad_max.yeet_trail_max_ghosts = 0
+	assert_array(Array(bad_max.validate())).is_not_empty()
+	var bad_alpha := _tuning.duplicate() as PlayerVisualTuning
+	bad_alpha.yeet_trail_alpha = 1.5
+	assert_array(Array(bad_alpha.validate())).is_not_empty()
+
+
+func test_yeet_trail_spawns_behind_running_human_and_caps_at_max_ghosts() -> void:
+	var body := _player()
+	var visual := _visual(body)
+	body.human_controlled = true
+	body.yeet_active = true
+	body.movement.velocity = Vector3(0.0, 0.0, 7.0)
+
+	# Run long enough to exceed yeet_trail_max_ghosts spawns.
+	var steps := ceili((_tuning.yeet_trail_interval_s * (_tuning.yeet_trail_max_ghosts + 4)) / FRAME)
+	for i in steps:
+		body.global_position += Vector3(0.0, 0.0, 7.0 * FRAME)
+		visual._physics_process(FRAME)
+		assert_int(visual.yeet_trail_ghost_count()).is_less_equal(_tuning.yeet_trail_max_ghosts)
+
+	assert_int(visual.yeet_trail_ghost_count()).is_greater(0)
+	assert_int(visual.yeet_trail_ghost_count()).is_less_equal(_tuning.yeet_trail_max_ghosts)
+	# Ghosts stay behind the runner in world space (top_level = true).
+	var first_meshes: Array = visual.yeet_trail._ghosts[0]["meshes"]
+	assert_array(first_meshes).is_not_empty()
+	var first_ghost: MeshInstance3D = first_meshes[0]
+	assert_bool(first_ghost.top_level).is_true()
+	assert_float(first_ghost.global_position.z).is_less(body.global_position.z)
+
+
+func test_yeet_trail_does_not_spawn_for_ai_non_yeet_or_stationary_players() -> void:
+	var body := _player()
+	var visual := _visual(body)
+
+	# AI player in Yeet Mode while running -> no ghosts.
+	body.human_controlled = false
+	body.yeet_active = true
+	body.movement.velocity = Vector3(0.0, 0.0, 7.0)
+	for i in 20:
+		visual._physics_process(FRAME)
+	assert_int(visual.yeet_trail_ghost_count()).is_equal(0)
+
+	# Human player NOT in Yeet Mode while running -> no ghosts.
+	body.human_controlled = true
+	body.yeet_active = false
+	for i in 20:
+		visual._physics_process(FRAME)
+	assert_int(visual.yeet_trail_ghost_count()).is_equal(0)
+
+	# Human player in Yeet Mode below min speed -> no ghosts.
+	body.yeet_active = true
+	body.movement.velocity = Vector3(0.0, 0.0, _tuning.yeet_trail_min_speed_mps * 0.5)
+	for i in 20:
+		visual._physics_process(FRAME)
+	assert_int(visual.yeet_trail_ghost_count()).is_equal(0)
+
+
+func test_yeet_trail_fades_out_over_lifetime_and_clears_when_yeet_ends_or_whistle() -> void:
+	var events_script := preload("res://scripts/autoload/events.gd")
+	var bus: Node = events_script.new()
+	var body := _player()
+	body.events = bus
+	var visual := _visual(body)
+	body.human_controlled = true
+	body.yeet_active = true
+	body.movement.velocity = Vector3(0.0, 0.0, 7.0)
+
+	# Spawn at least one ghost.
+	for i in ceili((_tuning.yeet_trail_interval_s * 2.0) / FRAME):
+		visual._physics_process(FRAME)
+	assert_int(visual.yeet_trail_ghost_count()).is_greater(0)
+
+	# Stop moving and step partway through lifetime: alpha decreases, ghosts still exist.
+	body.movement.velocity = Vector3.ZERO
+	visual._physics_process(_tuning.yeet_trail_lifetime_s * 0.5)
+	if visual.yeet_trail_ghost_count() > 0:
+		var mat: StandardMaterial3D = visual.yeet_trail._ghosts[0]["material"]
+		assert_float(mat.albedo_color.a).is_less(_tuning.yeet_trail_alpha)
+
+	# Step past full lifetime: all ghosts fade out and free themselves.
+	visual._physics_process(_tuning.yeet_trail_lifetime_s + 0.05)
+	assert_int(visual.yeet_trail_ghost_count()).is_equal(0)
+
+	# Spawn again and verify yeet_active = false clears immediately.
+	body.movement.velocity = Vector3(0.0, 0.0, 7.0)
+	for i in ceili((_tuning.yeet_trail_interval_s * 2.0) / FRAME):
+		visual._physics_process(FRAME)
+	assert_int(visual.yeet_trail_ghost_count()).is_greater(0)
+	body.yeet_active = false
+	visual._physics_process(FRAME)
+	assert_int(visual.yeet_trail_ghost_count()).is_equal(0)
+
+	# Spawn again and verify WHISTLE phase clears ghosts immediately.
+	body.yeet_active = true
+	for i in ceili((_tuning.yeet_trail_interval_s * 2.0) / FRAME):
+		visual._physics_process(FRAME)
+	assert_int(visual.yeet_trail_ghost_count()).is_greater(0)
+	bus.match_phase_changed.emit(MatchStateMachine.Phase.WHISTLE, MatchStateMachine.Phase.LIVE, false)
+	assert_int(visual.yeet_trail_ghost_count()).is_equal(0)
+
+	visual.yeet_trail._disconnect_bus()
+	bus.free()

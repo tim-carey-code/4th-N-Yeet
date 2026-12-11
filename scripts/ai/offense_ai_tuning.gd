@@ -61,6 +61,8 @@ extends Resource
 @export var blocker_anchor_weight: float = 0.0
 ## Rusher danger score weight for distance to the blocker.
 @export var blocker_self_weight: float = 0.0
+## Escort-blocking (#481) weight for distance from the blocker to the pursuing defender.
+@export var escort_pursuit_blocker_weight: float = 0.0
 ## How far (yards) in front of the protected player an idle blocker waits.
 @export var blocker_guard_depth_yd: float = 0.0
 ## Where a blocker meets a rusher, as a share of the engage distance toward
@@ -115,6 +117,10 @@ extends Resource
 @export var carrier_move_spin_weight: float = 0.0
 @export var carrier_move_truck_weight: float = 0.0
 
+@export_group("Scramble drill (issue #474)")
+## How receivers get open once a route is over or the QB scrambles. Null is off.
+@export var scramble_drill: ScrambleDrillTuning = null
+
 @export_group("Default ratings")
 ## Ratings (0 to 100) for players with none of their own until player data (#8)
 ## arrives. setup() can override them per role.
@@ -151,6 +157,8 @@ func validate() -> PackedStringArray:
 			"handoff_approach_factor"]:
 		if float(get(key)) <= 0.0:
 			errors.append("%s must be positive" % key)
+	if scramble_drill != null:
+		errors.append_array(scramble_drill.validate())
 	if carrier_path_avoid_blend < 0.0:
 		errors.append("carrier_path_avoid_blend must be 0 or more")
 	for key: String in ["default_awareness", "default_catching", "default_defender_catching"]:
@@ -171,6 +179,8 @@ func validate() -> PackedStringArray:
 		errors.append("a QB rollout needs a positive lane and maximum time")
 	if blocker_zone_radius_yd <= 0.0 or blocker_engage_distance_yd <= 0.0:
 		errors.append("blocker zone and engage distances must be positive")
+	if escort_pursuit_blocker_weight < 0.0:
+		errors.append("escort_pursuit_blocker_weight cannot be negative")
 	if carrier_goal_pull <= 0.0 or carrier_defender_repulsion < 0.0 or carrier_defender_range_yd <= 0.0:
 		errors.append("carrier potential field parameters must be valid")
 	if carrier_wall_margin_yd <= 0.0 or carrier_wall_repulsion < 0.0:

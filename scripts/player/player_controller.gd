@@ -77,6 +77,8 @@ signal wall_catch_landed
 signal juked(side: int)
 ## A spin started.
 signal spun
+## A juke or spin beat a tackler: the burst and turbo refund started (#460).
+signal ankle_broken
 ## A dive started.
 signal dove
 ## The carrier landed from a dive; the play is over.
@@ -182,6 +184,19 @@ var taunt_command := false
 var ball: Ball = null
 ## True when this player is the play's QB (set by AIOffenseDriver.prepare()).
 var is_qb := false
+## The QB's dropback (issue #439), set each tick by AIOffenseDriver: its step count
+## (0 when he has none), how far along it is (0 to 1) and whether he is set in the
+## pocket. PlayerVisual poses the footwork and stance from these.
+var drop_steps := 0
+var drop_progress := 1.0
+var pocket_set := false
+## While true a human body follows move_command (the QB's auto drop) until the stick
+## is pushed past AUTO_MOVE_STICK_DEADZONE, which latches auto_move_cancelled.
+var auto_move := false
+var auto_move_cancelled := false
+const AUTO_MOVE_STICK_DEADZONE := 0.3
+## True while this player's team has Yeet Mode active (set by MatchYeetMeter, #450).
+var yeet_active := false
 ## The match's Tackle node, so PlayerVisual can animate tackles, strips and hit
 ## reactions (#288). Null outside a match.
 var tackle: Tackle = null
@@ -208,6 +223,11 @@ var carrier_moves: CarrierMoves
 var last_wall_check := WallMoves.Check.NOT_A_WALL
 var _warned_missing_actions := false
 var _jump_was_held := false
+## Issue #438: Jump shares Space / A with switch_defender, so the press that hands
+## this body the stick must not also jump it. Set when the body becomes human
+## controlled with Jump already down; cleared once Jump is let go.
+var _was_human_controlled := true
+var _jump_locked := false
 var _wall_catch_was_held := false
 var _juke_was_held := 0
 var _spin_was_held := false
@@ -301,12 +321,29 @@ func _physics_process(delta: float) -> void:
 func physics_step(delta: float) -> void:
 	_since_wall_jump_s += delta
 	var before := movement.turbo
-	var dir := _with_catch_momentum(read_move_input() if human_controlled else move_command, delta)
+	var stick := read_move_input() if human_controlled else move_command
+	if human_controlled and auto_move:
+		# A human QB's auto drop (#439): any real stick push takes over for the play.
+		if stick.length() > AUTO_MOVE_STICK_DEADZONE:
+			auto_move = false
+			auto_move_cancelled = true
+		else:
+			stick = move_command
+	var dir := _with_catch_momentum(stick, delta)
 	var held := read_turbo_input() if human_controlled else turbo_command
 	var buffered := human_controlled and _live and gameplay_input != null
 	var jump_held := read_jump_input() if human_controlled else jump_command
 	var jump_pressed := gameplay_input.pressed(&"jump") if buffered else jump_held and not _jump_was_held
 	_jump_was_held = jump_held
+	if human_controlled and not _was_human_controlled and jump_held:
+		_jump_locked = true
+	elif not jump_held:
+		_jump_locked = false
+	_was_human_controlled = human_controlled
+	# A live play's buffered press is dropped by Match when the switch happens, so
+	# the lock covers the pre-snap defender cycle, which reads the raw button.
+	if _jump_locked and not buffered:
+		jump_pressed = false
 	var swat_held := read_swat_input() if human_controlled else swat_command
 	var swat_pressed := gameplay_input.action == &"swat" if buffered else swat_held and not _swat_was_held
 	_swat_was_held = swat_held
@@ -619,6 +656,14 @@ func is_turbo_active() -> bool:
 	return movement.is_turbo_active()
 
 
+## A juke or spin beat a tackler (#460): a short speed burst and a turbo refund.
+func reward_ankle_breaker() -> void:
+	movement.start_burst(carrier_tuning.ankle_breaker_speed_scale, carrier_tuning.ankle_breaker_duration_s)
+	if movement.add_turbo(carrier_tuning.ankle_breaker_turbo_refund) > 0.0:
+		turbo_changed.emit(movement.turbo)
+	ankle_broken.emit()
+
+
 func refill_turbo() -> void:
 	if movement.turbo != 1.0:
 		movement.refill_turbo()
@@ -643,6 +688,7 @@ func _on_match_phase_changed(phase: int, _previous: int, _is_try: bool) -> void:
 		carrier_moves.reset()
 		_carry_left_s = 0.0
 		_recover_left_s = 0.0
+		movement.reset_burst()
 	if phase == MatchStateMachine.Phase.PLAY_CALL:
 		refill_turbo()
 
@@ -918,6 +964,8 @@ func _start_wall_jump_flight() -> void:
 	_wall_jump_airborne = true
 	_assisted_wall_run = false
 	_since_wall_jump_s = 0.0
+	if movement.add_turbo(wall_tuning.wall_jump_turbo_refund) > 0.0:
+		turbo_changed.emit(movement.turbo)
 	wall_jumped.emit()
 
 
