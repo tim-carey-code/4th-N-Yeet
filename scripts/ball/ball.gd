@@ -570,8 +570,19 @@ func _nearest_bank_wall_x(from_pos: Vector3) -> float:
 		var wall_x: float = entry[0]
 		var wall_idx: int = entry[1]
 		if arena.wall_surfaces.size() == ArenaData.Wall.size() \
-				and arena.wall_surfaces[wall_idx] == ArenaData.WallSurface.CHAINLINK:
+				and not Field.surface_allows_wall_moves(arena.wall_surfaces[wall_idx]):
 			continue
+		if is_inside_tree() and get_world_3d() != null:
+			var space := get_world_3d().direct_space_state
+			if space != null:
+				var probe_y := maxf(from_pos.y, 0.5)
+				var query := PhysicsRayQueryParameters3D.create(
+						Vector3(from_pos.x, probe_y, from_pos.z),
+						Vector3(wall_x + signf(wall_x) * 0.5, probe_y, from_pos.z),
+						Field.WALL_COLLISION_MASK)
+				var hit := space.intersect_ray(query)
+				if not hit.is_empty() and not Field.allows_wall_moves(hit["collider"]):
+					continue
 		var dist := absf(wall_x - from_pos.x)
 		if dist <= max_dist and dist < best_dist:
 			best_dist = dist

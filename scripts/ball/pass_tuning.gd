@@ -85,8 +85,9 @@ func validate() -> PackedStringArray:
 		errors.append("stick_lead_max_m cannot be negative")
 	if stick_lead_wall_inset_m < 0.0:
 		errors.append("stick_lead_wall_inset_m cannot be negative")
-	if not is_finite(bank_pass_restitution) or bank_pass_restitution < 0.1 or bank_pass_restitution > 1.0:
-		errors.append("bank_pass_restitution must be between 0.1 and 1.0")
+	if not is_finite(bank_pass_restitution) or (bank_pass_restitution != 0.0 \
+			and (bank_pass_restitution < 0.1 or bank_pass_restitution > 1.0)):
+		errors.append("bank_pass_restitution must be 0.0 (off) or between 0.1 and 1.0")
 	if not is_finite(bank_pass_style_bonus) or bank_pass_style_bonus < 0.0:
 		errors.append("bank_pass_style_bonus cannot be negative")
 	if not is_finite(bank_pass_max_wall_dist_m) or bank_pass_max_wall_dist_m < 0.0:

@@ -81,10 +81,12 @@ func test_pass_tuning_loads_and_validates_bank_pass_fields() -> void:
 	assert_float(t.bank_pass_max_wall_dist_m).is_equal_approx(8.0, 0.0001)
 	assert_array(Array(t.validate())).is_empty()
 
+	t.bank_pass_restitution = 0.0
+	assert_array(Array(t.validate())).is_empty()
 	t.bank_pass_restitution = 0.05
-	assert_array(Array(t.validate())).contains("bank_pass_restitution must be between 0.1 and 1.0")
+	assert_array(Array(t.validate())).contains("bank_pass_restitution must be 0.0 (off) or between 0.1 and 1.0")
 	t.bank_pass_restitution = 1.1
-	assert_array(Array(t.validate())).contains("bank_pass_restitution must be between 0.1 and 1.0")
+	assert_array(Array(t.validate())).contains("bank_pass_restitution must be 0.0 (off) or between 0.1 and 1.0")
 	t.bank_pass_restitution = 0.85
 
 	t.bank_pass_style_bonus = -1.0
