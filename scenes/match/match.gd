@@ -1501,9 +1501,13 @@ func _human_tackles(chosen: PlayerController) -> void:
 	var carrier := ball.holder as PlayerController
 	if carrier == null:
 		carrier = ball.holder.get_parent() as PlayerController
+	var nearby := 0
+	if action != &"strip" and tackle != null and tackle.tuning != null and human_team >= 0 and human_team < rosters.size():
+		nearby = Tackle.count_nearby_defenders(carrier, chosen, rosters[human_team],
+				tackle.tuning.gang_tackle_radius_m)
 	var outcome := human_tackle.strip(chosen, carrier, tackle, setup.defense_ai) if action == &"strip" \
 			else human_tackle.attempt(chosen, carrier, tackle, setup.defense_ai,
-					action == &"dive_tackle", _gameplay_input.turbo)
+					action == &"dive_tackle", _gameplay_input.turbo, nearby)
 	if outcome != Tackle.Outcome.NONE:
 		_gameplay_input.clear()
 
