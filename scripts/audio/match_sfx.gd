@@ -28,6 +28,8 @@ var _phase: int = Phase.NONE
 var _last_play_clock_second := -1
 
 var _next_ok_s := {}
+## A move beat just reported this contest; the whiff cue stays quiet for it.
+var _move_beat_this_contest := false
 
 
 func _ready() -> void:
@@ -77,8 +79,11 @@ func bind_ball(ball: Ball) -> void:
 
 func bind_tackle(tackle: Tackle) -> void:
 	tackle.carrier_down.connect(_on_carrier_down)
+	tackle.hit_landed.connect(_on_hit_landed)
+	tackle.tackle_resolved.connect(_on_tackle_resolved)
 	tackle.wall_pinned.connect(func(_carrier: Node3D, _defender: Node3D) -> void: _cue(&"wall_hit"))
 	tackle.move_beat_tackle.connect(func(_carrier: Node3D, _tackler: Node3D, _move: int) -> void:
+		_move_beat_this_contest = true
 		_cue_limited(&"move_beat", tuning.move_cue_cooldown_sec))
 
 
@@ -122,8 +127,43 @@ func _on_scored(_team: int, _kind: int, _points: int, _score_0: int, _score_1: i
 	_cue(&"score_sting")
 
 
+## The cue for each hit tier (#471). SOLID and HEAVY are the two cues that were
+## here before; the monster hit adds a low thud layer (HIT_LAYERS).
+const HIT_CUES := {
+	HitTier.Tier.LIGHT: &"tackle_light",
+	HitTier.Tier.SOLID: &"tackle",
+	HitTier.Tier.HEAVY: &"big_hit",
+	HitTier.Tier.MONSTER: &"big_hit_monster",
+}
+const HIT_LAYERS := {HitTier.Tier.MONSTER: &"hit_thud"}
+
+
+## A wrap or big hit puts the carrier down: the cue (and any layer) for its tier.
+func _on_hit_landed(_carrier: Node3D, _tackler: Node3D, _outcome: int, tier: int,
+		_closing_speed_mps: float) -> void:
+	_cue(HIT_CUES.get(tier, &"tackle"))
+	if HIT_LAYERS.has(tier):
+		_cue(HIT_LAYERS[tier])
+
+
+## A wall pin downs the carrier with no hit tier; wraps and big hits sound from
+## hit_landed.
 func _on_carrier_down(_carrier: Node3D, outcome: int) -> void:
-	_cue(&"big_hit" if outcome == Tackle.Outcome.BIG_HIT else &"tackle")
+	if outcome == Tackle.Outcome.WALL_PIN:
+		_cue(&"tackle")
+
+
+## A grab that did not bring the carrier down: a stumble scuff, or a whiff swish
+## (unless a carrier move already made the move-beat cue for it).
+func _on_tackle_resolved(_carrier: Node3D, _tackler: Node3D, outcome: int) -> void:
+	var beat := _move_beat_this_contest
+	_move_beat_this_contest = false
+	match outcome:
+		Tackle.Outcome.STUMBLE:
+			_cue_limited(&"stumble", tuning.contact_cue_cooldown_sec)
+		Tackle.Outcome.BROKEN_TACKLE:
+			if not beat:
+				_cue_limited(&"tackle_whiff", tuning.contact_cue_cooldown_sec)
 
 
 func _cue(cue_id: StringName) -> void:

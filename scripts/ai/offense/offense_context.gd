@@ -29,6 +29,8 @@ var qb_position_yd: Vector2 = Vector2.ZERO
 var qb_role: StringName = &""
 ## Negative uses the pass tuning's default rating.
 var qb_throw_power := -1
+## True while the QB has taken the ball and is scrambling out of the pocket (#474).
+var qb_scrambling: bool = false
 
 ## Current field positions of offensive teammates, keyed by role.
 var offense_positions: Dictionary[StringName, Vector2] = {}
