@@ -3,7 +3,7 @@
 This is 4th N Yeet, a 3D arcade football game in Godot 4.7 (GDScript). Read `docs/gdd/` for the design and `docs/decisions/` for settled choices before changing a rule.
 
 ## Who decides
-- Two co-CEOs: Tim (`tim-carey-code`) and Nick (`nnoWaK1103`). Agents are never a CEO. Only a CEO merges to `main`.
+- Two co-CEOs: Tim (`tim-carey-code`) and Nick (`nnoWaK1103`). Agents are never a CEO. Only a CEO merges to `main`, or a bot a CEO has explicitly told to merge that PR (see Cross-review).
 - Creative approvals (art, logos, animation feel, audio): either CEO.
 - Technical approvals (architecture, builds, Steam): either CEO.
 - Anything big (milestone scope, team names, store page, release, money, legal): both CEOs.
@@ -23,17 +23,17 @@ Every agent works under the same GitHub account, so an issue's assignee does not
 1. Check the issue is free: no `in-progress` label, no linked or open PR that names it, and no remote branch containing its number (`git ls-remote --heads origin '*<issue#>*'`). If any of these exist, stop: someone has it.
 2. Add the `in-progress` label and post a claim comment: `Claimed by <role> on branch <branch>`.
 3. Push your first commit early and open a **draft** PR with `Closes #<issue#>`. The draft PR is the lock.
-4. Once implementation is finished, local tests pass, and CI is green on the final head, mark the PR ready for review (`gh pr ready`). Only a CEO merges to `main`.
+4. Once implementation is finished, local tests pass, and CI is green on the final head, mark the PR ready for review (`gh pr ready`). Only a CEO merges to `main`, or a bot a CEO explicitly told to.
 5. If you stop without finishing, remove the label and say so in a comment, so the issue is free again.
 
 ## Cross-review (bot to bot)
 Tim's bot (PRs authored as `tim-carey-code`) and Nick's bot (`nnoWaK1103`) review each other's PRs. GitHub does not let an account approve its own PR, so the other side's bot does it. This is a **proposal** until both CEOs approve this PR.
 1. **Trigger.** The author bot runs `gh pr ready` only after local tests pass and CI is green on the final head (Claiming work, step 4). Ready for review is the signal.
-2. **Find PRs.** The reviewer bot polls `gh pr list --search "-author:@me -draft:true"`. It skips a PR it already reviewed on the current head SHA, and any PR without the `bot-authored` label (a human's PR is reviewed only if someone asks).
+2. **Find PRs.** The reviewer bot polls `gh pr list --search "-author:@me -draft:true"`. It skips a PR it already reviewed on the current head SHA. No label is needed: every ready PR from the other account is reviewed, human-written or bot-written.
 3. **Review.** It reads the diff and the code around it and applies `studio/cross-review-checklist.md`. The review starts with the heading `Cross-Model Review (bot)` and names the head SHA it covered.
-4. **Verdict.** No blocking findings: submit `APPROVE`. Any blocking finding: submit `REQUEST_CHANGES` with a numbered must-fix list. A bot never merges and never edits the author's branch.
+4. **Verdict.** No blocking findings: submit `APPROVE`. Any blocking finding: submit `REQUEST_CHANGES` with a numbered must-fix list. A bot never edits the author's branch.
 5. **Fix loop.** The author bot fixes the points and pushes, which triggers a re-review of the new head. After 3 rounds with blocking findings still open, both bots stop and a human is asked in a PR comment.
-6. **Merge.** A CEO merges. A bot approval is not a CEO review: the CEO still reads the PR summary and CI before pressing merge.
+6. **Merge.** Only Tim or Nick merges, nobody else. The one exception is a bot that a CEO explicitly tells to merge a specific PR, in this repo's PR or in the bot's thread. A bot's own approval, a passing review or a green CI is never that instruction. Bots never merge on their own initiative, and never bypass the ruleset or CI.
 
 ## Running agents in parallel
 - Each agent that runs at the same time as another gets its own checkout: its own git worktree (`git worktree add ../<branch> -b <branch>`) or its own cloud session. Never let two agents edit the same working tree or the same branch.
@@ -82,14 +82,15 @@ Beyond your role file's "Must ask a human before" list, every agent stops and as
 - Never use NFL, EA or real team names, logos, playbook names or player likenesses anywhere in the repo.
 - Never add a gameplay advantage to a paid item. Paid items are cosmetic only (see `docs/gdd/16-business-model-free-to-play-cosmetics-only.md`).
 - Never add online multiplayer. Single-player only.
-- Never push to `main` or merge a PR. Never bypass hooks or CI checks.
+- Never push to `main`. Never merge a PR unless a CEO explicitly told you to merge that PR. Never bypass hooks or CI checks.
 
 ## Definition of done
 - Code runs in the editor with no errors or warnings.
 - Tests pass locally and in CI.
 - Deck-readiness check for UI or performance changes, on a desktop: run at 1280x800 (16:10) with the Steam Deck video preset, play it controller only, and check the smallest text is at least 9 px tall (`docs/gdd/15-platforms-and-release.md`). Use the native Linux build, and also the Windows build under Proton once export builds exist. Agents check layout and text size with screenshots at 1280x800; a CEO does the controller-only pass.
 - This is **not** a real Steam Deck test. A Deck exists (borrowed) but can only be tested by hand now and then; Xbox, PS4 and PS5 controllers can be tested any time. Deck performance and the Verified checklist stay a periodic manual check, and this desktop check stays the gate. Never tick or claim a Deck test.
-- A CEO has reviewed and merged.
+- Reviewed and approved: a CEO, or the other account's bot through cross-review (no blocking findings, `APPROVE` on the final head).
+- Merged by a CEO, or by a bot a CEO explicitly told to merge that PR.
 
 ## Role files
 Each agent's scope and sign-off rules are in `studio/agents/`.

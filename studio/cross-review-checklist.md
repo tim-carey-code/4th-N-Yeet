@@ -17,7 +17,7 @@ Start the review with `Cross-Model Review (bot)` and the head SHA reviewed.
 Style, naming, small refactors, wording.
 
 ## Verdict text
-- No blocking findings: `APPROVE`, with "No blocking findings on <sha>. A CEO still decides the merge."
+- No blocking findings: `APPROVE`, with "No blocking findings on <sha>. Merging is up to a CEO."
 - Otherwise: `REQUEST_CHANGES`, numbered must-fix list with `file:line`.
 - Always list "Needs a CEO" items (autoloads, state machine, Godot version, rule changes, approval gates in GDD 02). Never decide them.
 - Round 4 and beyond: do not review again; comment that a human is needed.
