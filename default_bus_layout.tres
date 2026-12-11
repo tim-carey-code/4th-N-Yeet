@@ -1,4 +1,4 @@
-[gd_resource type="AudioBusLayout" format=3 uid="uid://bwqn8qyyyy5ut"]
+[gd_resource type="AudioBusLayout" format=3]
 
 [sub_resource type="AudioEffectHardLimiter" id="AudioEffectHardLimiter_1"]
 ceiling_db = -1.0
