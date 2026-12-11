@@ -61,6 +61,8 @@ func validate() -> PackedStringArray:
 		errors.append("spiral spin rate cannot be negative")
 	if throw_windup_s < 0.0 or throw_windup_s > 1.0:
 		errors.append("throw windup must be between 0 and 1 second")
+	if throw_windup_set_s < 0.0 or throw_windup_set_s > 1.0:
+		errors.append("set-stance throw windup must be between 0 and 1 second")
 	if carry_grip_m < 0.0 or not carry_offset_m.is_finite() or carry_offset_m.x <= 0.0:
 		errors.append("carry grip and offset must put the ball on the holder's side")
 	if carry_ready_angle_deg < 0.0 or carry_ready_angle_deg > 90.0:
@@ -80,6 +82,8 @@ func validate() -> PackedStringArray:
 ## that time cancels the throw. 0 releases at once. GUESS: GDD silent, for the
 ## game designer (0.12 to 0.18 s reads as snappy).
 @export var throw_windup_s: float = 0.0
+## The windup from a set stance after a QB dropback (issue #439); 0 uses throw_windup_s.
+@export var throw_windup_set_s: float = 0.0
 
 @export_group("Held ball visual")
 ## Offset from the hand bone toward the fingers, in meters.

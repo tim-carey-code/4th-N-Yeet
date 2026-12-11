@@ -61,6 +61,9 @@ var defense_tuning: DefenseAITuning = null
 ## The live tackle resolver, for tackles after this team loses the ball (#229).
 var tackle: Tackle = null
 
+## A QB moving faster than this is not set in the pocket (issue #439).
+const POCKET_SET_MAX_MPS := 1.5
+
 var _scramble := TurnoverScramble.new()
 ## True from the snap until the play is whistled.
 var _live := false
@@ -101,6 +104,7 @@ func deactivate(p_ball: Ball = null, p_team: int = -1) -> void:
 		team = p_team
 	if coordinator != null:
 		coordinator.end_play()
+	_clear_qb_drop()
 	_stop_bodies()
 	for role: StringName in players:
 		if is_instance_valid(players[role]):
@@ -166,6 +170,7 @@ func prepare() -> bool:
 		for role: StringName in players:
 			if is_instance_valid(players[role]):
 				players[role].is_qb = role == coord.qb.role
+				players[role].auto_move_cancelled = false
 		var qb_body := catchers[coord.qb.role].get_parent() as Node3D
 		ball.give_to(qb_body if qb_body != null else catchers[coord.qb.role])
 	else:
@@ -216,10 +221,12 @@ func step(delta: float) -> void:
 	if _live and _scramble.is_active(ball) and is_inside_tree():
 		# The coordinator above still tracked what the ball did (its status);
 		# the bodies now follow the scramble instead of the play's script.
+		_clear_qb_drop()
 		_clear_handoff_turbo()
 		_run_scramble(delta)
 		return
 	if coordinator == null or coordinator.status in OffenseCoordinator.TERMINAL:
+		_clear_qb_drop()
 		_stop_bodies()
 	else:
 		for role: StringName in coordinator.brains:
@@ -230,9 +237,41 @@ func step(delta: float) -> void:
 			var amount := brain.velocity_yd.length() / brain.speed_yd_s if brain.speed_yd_s > 0.0 else 0.0
 			var dir := brain.velocity_yd.normalized() * minf(amount, 1.0)
 			body.move_command = LiveBallPort.yd_dir_to_world(dir)
+		_sync_qb_drop()
 		_step_handoff_turbo()
 	carrier_decision.step(delta, ball)
 	_step_carrier_moves(delta)
+
+
+## The QB's drop state for his body (issue #439): the step count and progress for
+## the footwork, whether he is set for the stance, and a human QB's auto drop. A
+## stick push or a throw windup ends a human QB's drop.
+func _sync_qb_drop() -> void:
+	var qb := coordinator.qb
+	var body: PlayerController = players.get(qb.role) if qb != null else null
+	if body == null or not is_instance_valid(body):
+		return
+	if qb.human and (body.auto_move_cancelled or ball.is_winding_up()):
+		qb.cancel_drop()
+	var holding := ball.state == Ball.State.HELD and ball.holding_team() == team \
+			and is_instance_valid(ball.holder) and (ball.holder == body or ball.holder.get_parent() == body)
+	body.drop_steps = qb.drop_steps
+	body.drop_progress = qb.drop_progress()
+	body.pocket_set = holding and qb.is_set() and body.get_speed() < POCKET_SET_MAX_MPS
+	body.auto_move = qb.human and qb.is_dropping() and not body.auto_move_cancelled
+
+
+## The play is over: the QB's body forgets the drop.
+func _clear_qb_drop() -> void:
+	if coordinator == null or coordinator.qb == null:
+		return
+	var body: PlayerController = players.get(coordinator.qb.role)
+	if body != null and is_instance_valid(body):
+		body.drop_steps = 0
+		body.drop_progress = 1.0
+		body.pocket_set = false
+		body.auto_move = false
+		body.auto_move_cancelled = false
 
 
 ## Run play (#382): the back sprints on turbo from the snap until the handoff, so

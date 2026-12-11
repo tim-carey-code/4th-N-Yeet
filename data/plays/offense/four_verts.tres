@@ -48,4 +48,5 @@ display_name = "Four Verts"
 category = 2
 formation = ExtResource("2_5u8o5")
 assignments = Array[ExtResource("1_tia7y")]([SubResource("Resource_2vlny"), SubResource("Resource_4uqvp"), SubResource("Resource_5raid"), SubResource("Resource_30g8q"), SubResource("Resource_7fqne"), SubResource("Resource_8wp5t"), SubResource("Resource_rqfw3")])
+drop_steps = 7
 read_order = Array[StringName]([&"SL", &"HB", &"WR1", &"WR2"])

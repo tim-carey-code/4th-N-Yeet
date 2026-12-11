@@ -437,15 +437,27 @@ func _begin_throw(req: Dictionary) -> bool:
 	var plan := _plan_throw(req)
 	if plan.is_empty():
 		return false
-	if tuning.throw_windup_s <= 0.0:
+	var windup_s := tuning.throw_windup_s
+	if windup_s > 0.0 and tuning.throw_windup_set_s > 0.0 and _holder_pocket_set():
+		# Set in the pocket after his drop (#439): a quick release from the stance.
+		windup_s = minf(windup_s, tuning.throw_windup_set_s)
+	if windup_s <= 0.0:
 		_release_throw(req, plan)
 		return true
 	_windup_req = req
 	_windup_plan = plan
-	_windup_left_s = tuning.throw_windup_s
-	throw_started.emit(holder, tuning.throw_windup_s)
+	_windup_left_s = windup_s
+	throw_started.emit(holder, windup_s)
 	throw_aimed.emit(holder, _aim_of(plan), _style_held())
 	return true
+
+
+## True when the holder is a QB set in the pocket after his dropback (issue #439).
+func _holder_pocket_set() -> bool:
+	if holder == null or not is_instance_valid(holder):
+		return false
+	var body: Object = holder if holder.has_method(&"read_move_input") else holder.get_parent()
+	return body != null and is_instance_valid(body) and body.get(&"pocket_set") == true
 
 
 ## The flat direction from the holder toward where this plan lands.

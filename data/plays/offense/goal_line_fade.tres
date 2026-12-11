@@ -49,4 +49,6 @@ display_name = "Goal Line Fade"
 category = 1
 formation = ExtResource("2_bu4gl")
 assignments = Array[ExtResource("1_gl4fa")]([SubResource("Resource_gl4f1"), SubResource("Resource_gl4f2"), SubResource("Resource_gl4f3"), SubResource("Resource_gl4f4"), SubResource("Resource_gl4f5"), SubResource("Resource_gl4f6"), SubResource("Resource_gl4f7")])
+drop_steps = 3
+drop_depth_yd = 1.5
 read_order = Array[StringName]([&"WR1", &"SL", &"WR2"])
