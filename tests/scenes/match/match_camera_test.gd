@@ -250,3 +250,147 @@ func test_tuning_rejects_bad_distance_scales() -> void:
 	t.close_scale = 1.2
 	t.wide_scale = 0.9
 	assert_int(t.validate().size()).is_equal(2)
+
+
+func test_fov_punch_narrows_the_view_at_once_and_comes_back() -> void:
+	var cam := _make_camera()
+	var base := cam.fov
+	cam.set_fov_punch(6.0)
+	assert_float(cam.fov).is_equal_approx(base - 6.0, 0.001)
+	# The follow smoothing keeps heading for the narrowed value, not the old one.
+	cam.step_camera(DT)
+	assert_float(cam.fov).is_equal_approx(base - 6.0, 0.001)
+	cam.set_fov_punch(0.0)
+	assert_float(cam.fov).is_equal_approx(base, 0.001)
+	cam.set_fov_punch(-3.0)
+	assert_float(cam.fov_punch_deg).is_equal(0.0)
+
+
+func test_fov_punch_of_zero_leaves_the_fov_alone() -> void:
+	var cam := _make_camera()
+	cam.fov = 66.0
+	cam.set_fov_punch(0.0)
+	assert_float(cam.fov).is_equal(66.0)
+
+
+# --- Wall-play swing (issue #522) ---
+
+const PLAYER_SCENE := preload("res://scenes/match/player_capsule.tscn")
+const WALL_NORMAL := Vector3(-1.0, 0.0, 0.0)
+
+
+func _swing_camera(strength := 1.0) -> MatchCamera:
+	var cam := _make_camera()
+	cam.tuning = (load(TUNING_PATH) as CameraTuning).duplicate() as CameraTuning
+	cam.tuning.wall_swing_strength = strength
+	var focus := _add(Node3D.new()) as Node3D
+	focus.global_position = Vector3(10.0, 0.0, 4.0)
+	cam.setup(null, cam.arena, 1, focus)
+	return cam
+
+
+func _run_swing(cam: MatchCamera, seconds: float, active: bool, normal := WALL_NORMAL) -> void:
+	for i in roundi(seconds / DT):
+		cam.step_wall_swing(DT, active, normal)
+
+
+func test_swing_tuning_validates_and_rejects_bad_values() -> void:
+	var t := (load(TUNING_PATH) as CameraTuning).duplicate() as CameraTuning
+	assert_array(Array(t.validate())).is_empty()
+	t.wall_swing_strength = 1.5
+	assert_bool(t.validate().is_empty()).is_false()
+	t.wall_swing_strength = 1.0
+	t.wall_swing_in_s = 0.0
+	assert_bool(t.validate().is_empty()).is_false()
+	t.wall_swing_in_s = 0.35
+	t.wall_swing_side_m = -1.0
+	assert_bool(t.validate().is_empty()).is_false()
+
+
+func test_swing_eases_in_and_out_over_the_tuned_times() -> void:
+	var cam := _swing_camera()
+	_run_swing(cam, cam.tuning.wall_swing_in_s * 0.5, true)
+	assert_float(cam.wall_swing_amount()).is_equal_approx(0.5, 0.05)
+	_run_swing(cam, cam.tuning.wall_swing_in_s, true)
+	assert_float(cam.wall_swing_amount()).is_equal(1.0)
+	_run_swing(cam, cam.tuning.wall_swing_out_s * 0.5, false)
+	assert_float(cam.wall_swing_amount()).is_equal_approx(0.5, 0.05)
+	_run_swing(cam, cam.tuning.wall_swing_out_s, false)
+	assert_float(cam.wall_swing_amount()).is_equal(0.0)
+
+
+func test_full_swing_puts_the_camera_on_the_field_side_looking_along_the_wall() -> void:
+	var cam := _swing_camera()
+	var normal_pos := cam.desired_position()
+	_run_swing(cam, cam.tuning.wall_swing_in_s + 0.1, true)
+	var swung := cam.desired_position()
+	# The wall normal points out of the wall toward the field (-X here).
+	# The swing distances scale with the camera distance option, like the normal shot.
+	var k := cam.distance_scale()
+	assert_vector(swung).is_equal_approx(Vector3(10.0 - cam.tuning.wall_swing_side_m * k,
+			cam.tuning.wall_swing_height_m * k, 4.0 - cam.tuning.wall_swing_back_m * k), Vector3(0.01, 0.01, 0.01))
+	assert_float(swung.distance_to(normal_pos)).is_greater(3.0)
+
+
+func test_swing_is_off_at_zero_strength() -> void:
+	var cam := _swing_camera(0.0)
+	var normal_pos := cam.desired_position()
+	_run_swing(cam, 1.0, true)
+	assert_float(cam.wall_swing_amount()).is_equal(0.0)
+	assert_bool(cam.desired_position().is_equal_approx(normal_pos)).is_true()
+
+
+func test_swing_never_leaves_the_arena() -> void:
+	for arena_path: String in [ARENA_7V7, ARENA_11V11]:
+		var cam := _make_camera(arena_path)
+		cam.tuning = (load(TUNING_PATH) as CameraTuning).duplicate() as CameraTuning
+		var focus := _add(Node3D.new()) as Node3D
+		var half_w := cam.arena.total_width_m() / 2.0
+		focus.global_position = Vector3(half_w - 0.5, 0.0, 0.0)
+		cam.setup(null, cam.arena, 1, focus)
+		# A normal pointing the wrong way would put the camera outside the wall.
+		_run_swing(cam, cam.tuning.wall_swing_in_s + 0.1, true, Vector3(1.0, 0.0, 0.0))
+		assert_float(absf(cam.desired_position().x)).is_less_equal(half_w - cam.tuning.wall_margin_m + 0.001)
+
+
+func test_swing_keeps_the_last_normal_to_swing_back_out() -> void:
+	var cam := _swing_camera()
+	_run_swing(cam, cam.tuning.wall_swing_in_s + 0.1, true)
+	_run_swing(cam, cam.tuning.wall_swing_out_s * 0.5, false, Vector3.ZERO)
+	var halfway := cam.desired_position()
+	assert_float(halfway.x).is_less(10.0)
+	assert_float(halfway.x).is_greater(10.0 - cam.tuning.wall_swing_side_m)
+
+
+func test_snap_to_target_resets_the_swing() -> void:
+	var cam := _swing_camera()
+	_run_swing(cam, cam.tuning.wall_swing_in_s + 0.1, true)
+	cam.snap_to_target()
+	assert_float(cam.wall_swing_amount()).is_equal(0.0)
+
+
+func test_a_wall_running_carrier_swings_the_camera_and_landing_swings_it_back() -> void:
+	var cam := _make_camera()
+	var ball := BALL_SCENE.instantiate() as Ball
+	ball.set_physics_process(false)
+	ball.set_process(false)
+	_add(ball)
+	var player := PLAYER_SCENE.instantiate() as PlayerController
+	player.set_physics_process(false)
+	player.human_controlled = false
+	_add(player)
+	player.global_position = Vector3(10.0, 0.0, 4.0)
+	ball.attack_dir = 1
+	ball.give_to(player)
+	cam.setup(ball, cam.arena, 1)
+	cam.step_camera(DT)
+	assert_float(cam.wall_swing_amount()).is_equal(0.0)
+	player.wall_moves.state = WallMoves.State.WALL_RUN
+	player.wall_moves.wall_normal = WALL_NORMAL
+	for i in 30:
+		cam.step_camera(DT)
+	assert_float(cam.wall_swing_amount()).is_greater(0.5)
+	player.wall_moves.state = WallMoves.State.NONE
+	for i in 90:
+		cam.step_camera(DT)
+	assert_float(cam.wall_swing_amount()).is_equal(0.0)

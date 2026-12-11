@@ -672,3 +672,30 @@ func test_ai_defense_driver_passes_nearby_defenders_on_gang_tackle() -> void:
 	_defense_driver.step(STEP)
 	# Gang tackle (2 defenders within gang_tackle_radius_m) bypasses Yeet armor and downs QB.
 	assert_int(_downs.size()).is_equal(1)
+
+
+func test_the_live_view_carries_the_carriers_turbo_and_the_driver_can_strip_him() -> void:
+	_line_up(SLANT_FLAT, COVER_3, true)
+	var qb: PlayerController = _offense[&"QB"]
+	_ball.team = OFFENSE
+	_ball.attack_dir = 1
+	_ball.give_to(qb)
+	_snap()
+	_run(1)
+	# Full Turbo, not taunting or styling: the view's defaults.
+	assert_float(_defense_driver.view.carrier_turbo).is_equal(1.0)
+	assert_bool(_defense_driver.view.carrier_taunting).is_false()
+	assert_bool(_defense_driver.view.carrier_styling).is_false()
+	# Out of Turbo shows up as a tired carrier.
+	qb.movement.turbo = 0.1
+	_run(1)
+	assert_float(_defense_driver.view.carrier_turbo).is_equal_approx(0.1, 0.01)
+	# The strip goes to the live Tackle node; with no live play on a bare tackle it makes no attempt.
+	var carrier := TackleParticipant.create(95.0, 8.0, 50.0, 50.0, 50.0, 50.0)
+	var tackler := TackleParticipant.create(95.0, 8.0, 50.0, 50.0, 70.0, 70.0)
+	var role: StringName = _defense.keys()[0]
+	var outcome := _defense_driver._resolve_strip(role, carrier, tackler)
+	assert_bool(outcome == Tackle.Outcome.NONE or outcome == Tackle.Outcome.BROKEN_TACKLE \
+			or outcome == Tackle.Outcome.FUMBLE).is_true()
+	_defense_driver.tackle = null
+	assert_int(_defense_driver._resolve_strip(role, carrier, tackler)).is_equal(Tackle.Outcome.NONE)

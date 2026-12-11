@@ -13,6 +13,7 @@ func before_test() -> void:
 	_tuning = (load("res://data/rules/yeet_meter_tuning.tres") as YeetMeterTuning).duplicate()
 	_meter = YeetMeter.new(_tuning)
 	_meter.activated.connect(func(t: int) -> void: _log.append(["activated", t]))
+	_meter.super_activated.connect(func(t: int) -> void: _log.append(["super_activated", t]))
 	_meter.ended.connect(func(t: int) -> void: _log.append(["ended", t]))
 
 
@@ -42,7 +43,7 @@ func test_every_event_fills_by_its_tuned_amount() -> void:
 		Event.FORCED_FUMBLE: _tuning.fill_forced_fumble,
 		Event.INTERCEPTION: _tuning.fill_interception, Event.SACK: _tuning.fill_sack,
 		Event.WALL_JUKE: _tuning.fill_wall_juke, Event.LATERAL: _tuning.fill_lateral,
-		Event.TAUNT: _tuning.fill_taunt}
+		Event.TAUNT: _tuning.fill_taunt, Event.WALL_SLAM: _tuning.fill_wall_slam}
 	for event: int in expected:
 		var m := YeetMeter.new(_tuning)
 		assert_float(m.add_event(0, event)).is_equal_approx(expected[event], 0.0001)
@@ -62,11 +63,43 @@ func test_a_style_move_fills_faster() -> void:
 	assert_float(styled).is_equal_approx(plain * _tuning.style_fill_multiplier, 0.0001)
 
 
+func test_combo_multiplier_grows_by_the_step_and_caps() -> void:
+	_tuning.combo_fill_step = 0.25
+	_tuning.combo_fill_max_multiplier = 2.0
+	assert_float(_meter.combo_multiplier(0)).is_equal(1.0)
+	assert_float(_meter.combo_multiplier(1)).is_equal(1.0)
+	assert_float(_meter.combo_multiplier(2)).is_equal_approx(1.25, 0.0001)
+	assert_float(_meter.combo_multiplier(3)).is_equal_approx(1.5, 0.0001)
+	assert_float(_meter.combo_multiplier(50)).is_equal_approx(2.0, 0.0001)
+
+
+func test_a_chained_move_fills_faster_and_stacks_with_style() -> void:
+	var plain := _meter.add_event(0, Event.MOVE_BEAT_TACKLE)
+	var chained := _meter.add_event(1, Event.MOVE_BEAT_TACKLE, false, 3)
+	var both := YeetMeter.new(_tuning).add_event(0, Event.MOVE_BEAT_TACKLE, true, 3)
+	assert_float(chained).is_equal_approx(plain * _meter.combo_multiplier(3), 0.0001)
+	assert_float(both).is_equal_approx(chained * _tuning.style_fill_multiplier, 0.0001)
+
+
+func test_combo_step_zero_turns_the_bonus_off() -> void:
+	_tuning.combo_fill_step = 0.0
+	assert_float(_meter.combo_multiplier(5)).is_equal(1.0)
+
+
+func test_bad_combo_tuning_is_reported() -> void:
+	_tuning.combo_fill_step = -0.1
+	_tuning.combo_fill_max_multiplier = 0.5
+	assert_int(_tuning.validate().size()).is_equal(2)
+
+
 func test_the_meter_caps_at_full_and_reports_what_it_added() -> void:
-	_meter.add_points(0, 90.0)
+	_meter.add_points(0, 190.0)
 	assert_float(_meter.add_points(0, 50.0)).is_equal_approx(10.0, 0.0001)
-	assert_float(_meter.get_value(0)).is_equal(_tuning.max_value)
+	assert_float(_meter.get_value(0)).is_equal(_meter.max_cap())
 	assert_float(_meter.add_points(0, 50.0)).is_equal(0.0)
+	_tuning.tier2_enabled = false
+	assert_float(_meter.add_points(1, 150.0)).is_equal_approx(_tuning.max_value, 0.0001)
+	assert_float(_meter.get_value(1)).is_equal(_tuning.max_value)
 
 
 func test_unknown_teams_and_events_do_nothing() -> void:
@@ -80,7 +113,7 @@ func test_unknown_teams_and_events_do_nothing() -> void:
 func test_changed_fires_on_a_fill_but_not_on_a_capped_one() -> void:
 	var changes := [0]
 	_meter.changed.connect(func(_t: int) -> void: changes[0] += 1)
-	_meter.add_points(0, 100.0)
+	_meter.add_points(0, _meter.max_cap())
 	_meter.add_points(0, 5.0)
 	assert_int(changes[0]).is_equal(1)
 
@@ -298,3 +331,76 @@ func test_match_yeet_meter_boosts_human_controlled_player_and_tracks_control_swi
 	p0.free()
 	p1.free()
 	bus.free()
+
+
+func test_tier2_safe_script_defaults_keep_tier2_disabled() -> void:
+	var defaults := YeetMeterTuning.new()
+	assert_bool(defaults.tier2_enabled).is_false()
+	assert_array(Array(defaults.validate())).is_empty()
+	var m := YeetMeter.new(defaults)
+	assert_float(m.max_cap()).is_equal(defaults.max_value)
+	m.add_points(0, 200.0)
+	assert_float(m.get_value(0)).is_equal(defaults.max_value)
+
+
+func test_tier2_validation_catches_invalid_values() -> void:
+	var bad := _tuning.duplicate() as YeetMeterTuning
+	bad.tier2_max_multiplier = 1.0
+	bad.tier2_rating_bonus = -0.1
+	bad.tier2_human_speed_bonus = 1.5
+	bad.tier2_max_active_plays = 0
+	bad.tier2_turnover_drain_share = 1.2
+	bad.tier2_turnover_opponent_bonus = -5.0
+	assert_int(bad.validate().size()).is_equal(6)
+
+
+func test_holding_past_100_reaches_tier2_and_activates_super_yeet() -> void:
+	_meter.set_offense(0)
+	_fill(0)
+	assert_bool(_meter.is_ready(0)).is_true()
+	assert_bool(_meter.is_tier2_ready(0)).is_false()
+	assert_bool(_meter.is_overcharged(0)).is_false()
+
+	_meter.add_points(0, 50.0)
+	assert_bool(_meter.is_overcharged(0)).is_true()
+	assert_bool(_meter.is_tier2_ready(0)).is_false()
+	assert_float(_meter.get_fraction(0)).is_equal_approx(1.5, 0.0001)
+
+	_meter.add_points(0, 50.0)
+	assert_bool(_meter.is_tier2_ready(0)).is_true()
+	assert_bool(_meter.activate(0)).is_true()
+	assert_bool(_meter.is_super_active(0)).is_true()
+	assert_float(_meter.rating_scale(0)).is_equal_approx(1.0 + _tuning.tier2_rating_bonus, 0.0001)
+	assert_float(_meter.human_speed_scale(0)).is_equal_approx(1.0 + _tuning.tier2_human_speed_bonus, 0.0001)
+	assert_array(_log).is_equal([["activated", 0], ["super_activated", 0]])
+
+	# Super Yeet lasts tier2_max_active_plays (12), longer than Tier 1 (8).
+	for i in _tuning.max_active_plays:
+		_meter.end_play()
+	assert_bool(_meter.is_super_active(0)).is_true()
+	for i in _tuning.tier2_max_active_plays - _tuning.max_active_plays:
+		_meter.end_play()
+	assert_bool(_meter.is_active(0)).is_false()
+	assert_bool(_meter.is_super_active(0)).is_false()
+
+
+func test_activating_between_100_and_200_triggers_standard_tier1_yeet() -> void:
+	_meter.add_points(0, 150.0)
+	assert_bool(_meter.activate(0)).is_true()
+	assert_bool(_meter.is_active(0)).is_true()
+	assert_bool(_meter.is_super_active(0)).is_false()
+	assert_float(_meter.rating_scale(0)).is_equal_approx(1.0 + _tuning.rating_bonus, 0.0001)
+	assert_array(_log).is_equal([["activated", 0]])
+
+
+func test_turnover_drains_tier2_overcharge_and_awards_opponent_bonus() -> void:
+	_meter.add_points(0, 160.0)
+	var drained := _meter.on_turnover(0)
+	assert_float(drained).is_equal_approx(60.0, 0.0001)
+	assert_float(_meter.get_value(0)).is_equal_approx(_tuning.max_value, 0.0001)
+	assert_float(_meter.get_value(1)).is_equal_approx(_tuning.tier2_turnover_opponent_bonus, 0.0001)
+
+	# No drain or opponent bonus when not overcharged (<= 100%).
+	var before_opp := _meter.get_value(1)
+	assert_float(_meter.on_turnover(0)).is_equal(0.0)
+	assert_float(_meter.get_value(1)).is_equal_approx(before_opp, 0.0001)

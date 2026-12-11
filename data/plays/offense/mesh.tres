@@ -48,4 +48,5 @@ display_name = "Mesh"
 category = 1
 formation = ExtResource("2_gs4me")
 assignments = Array[ExtResource("1_me5hm")]([SubResource("Resource_me5h1"), SubResource("Resource_me5h2"), SubResource("Resource_me5h3"), SubResource("Resource_me5h4"), SubResource("Resource_me5h5"), SubResource("Resource_me5h6"), SubResource("Resource_me5h7")])
+drop_steps = 3
 read_order = Array[StringName]([&"WR1", &"SL", &"WR2", &"HB"])

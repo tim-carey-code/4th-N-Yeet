@@ -48,4 +48,5 @@ display_name = "HB Screen"
 category = 1
 formation = ExtResource("2_nqv3a")
 assignments = Array[ExtResource("1_jc6wm")]([SubResource("Resource_142ru"), SubResource("Resource_t0a6n"), SubResource("Resource_u0hq1"), SubResource("Resource_0mxug"), SubResource("Resource_7lwym"), SubResource("Resource_wwcql"), SubResource("Resource_ku03s")])
+drop_steps = 3
 read_order = Array[StringName]([&"HB", &"WR1", &"SL"])

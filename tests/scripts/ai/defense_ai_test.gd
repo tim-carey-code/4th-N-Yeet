@@ -836,3 +836,199 @@ func test_defense_ai_tuning_rejects_negative_undercut_or_swat_lead() -> void:
 		var bad := _tuning()
 		bad.set(key, -0.1)
 		assert_array(Array(bad.validate())).is_not_empty()
+
+
+# --- Playmaking: hunt, strip, contain, wall cutoff (issue #464) ---
+
+func _hunting_tuning() -> DefenseAITuning:
+	var t := _tuning()
+	t.hunt_level = 1.0
+	return t
+
+
+func test_playmaking_tuning_is_valid_off_by_default_in_the_script_and_bad_values_are_reported() -> void:
+	assert_array(Array(_tuning().validate())).is_empty()
+	var raw := DefenseAITuning.new()
+	assert_float(raw.hunt_level).is_equal(0.0)
+	assert_float(raw.contain_level).is_equal(0.0)
+	assert_float(raw.wall_cutoff_level).is_equal(0.0)
+	var t := _tuning()
+	t.hunt_level = 1.5
+	t.contain_level = 1.0
+	t.contain_outside_yd = 0.0
+	t.strip_range_yd = -1.0
+	# Hunt level out of range, no outside distance, and a negative strip range (which also
+	# leaves hunting with no strip range).
+	assert_int(t.validate().size()).is_equal(4)
+
+
+func test_a_hard_hitter_lines_up_a_tired_taunting_or_styling_carrier_with_less_advantage() -> void:
+	var t := _hunting_tuning()
+	var near := t.wrap_range_yd * 0.5
+	# Not enough advantage for a big hit normally...
+	var adv := t.big_hit_min_advantage - t.hunt_advantage_drop * 0.5
+	assert_int(DefenseCoordinator.choose_tackle(near, 5.0, adv, 90.0, t, false)).is_equal(Tackle.Attempt.WRAP)
+	# ...but enough against a vulnerable carrier.
+	assert_int(DefenseCoordinator.choose_tackle(near, 5.0, adv, 90.0, t, true)).is_equal(Tackle.Attempt.BIG_HIT)
+	# A soft hitter does not hunt, and level 0 changes nothing.
+	assert_int(DefenseCoordinator.choose_tackle(near, 5.0, adv, t.hunt_min_hit_power - 5.0, t, true)).is_equal(Tackle.Attempt.WRAP)
+	t.hunt_level = 0.0
+	assert_int(DefenseCoordinator.choose_tackle(near, 5.0, adv, 90.0, t, true)).is_equal(Tackle.Attempt.WRAP)
+
+
+func _coordinator(t: DefenseAITuning, seed_value := 3) -> DefenseCoordinator:
+	var arena: ArenaData = load(ARENA_7V7)
+	var play: Play = load("res://data/plays/defense/cover_3.tres")
+	var coord := DefenseCoordinator.new()
+	assert_bool(coord.setup(play, arena, t, 25.0, 1, 0.0, seed_value)).is_true()
+	return coord
+
+
+func _chase_view(carrier: Vector2, vel: Vector2) -> OffenseView:
+	var v := OffenseView.new()
+	v.positions = {&"QB": Vector2(0, 20), &"WR1": carrier}
+	v.velocities = {&"QB": Vector2.ZERO, &"WR1": vel}
+	v.eligible_roles = [&"WR1"]
+	v.qb_role = &"QB"
+	v.carrier_role = &"WR1"
+	return v
+
+
+func test_a_defender_right_behind_a_running_carrier_strips_when_hunting_and_not_otherwise() -> void:
+	var strips := [0]
+	var t := _hunting_tuning()
+	t.strip_attempts_per_s = 1000.0  # certain on any step he is allowed
+	var coord := _coordinator(t)
+	coord.strip_resolver = func(_role: StringName, _c: TackleParticipant, _d: TackleParticipant) -> Tackle.Outcome:
+		strips[0] += 1
+		return Tackle.Outcome.BROKEN_TACKLE
+	coord.snap()
+	# Put one defender 1 yard behind a carrier running straight away from him.
+	var d := coord.brains[0]
+	d.position_yd = Vector2(0, 30)
+	d.hit_power = 90.0
+	coord.step_view(STEP, _chase_view(Vector2(0, 31), Vector2(0, 8)))
+	assert_int(strips[0]).is_equal(1)
+	assert_float(d.strip_cooldown_left_s).is_equal(t.strip_cooldown_s)
+	# On cooldown, he does not strip again.
+	coord.step_view(STEP, _chase_view(Vector2(0, 31), Vector2(0, 8)))
+	assert_int(strips[0]).is_equal(1)
+	# Level 0: never.
+	var off := _tuning()
+	var coord2 := _coordinator(off)
+	coord2.strip_resolver = coord.strip_resolver
+	coord2.snap()
+	coord2.brains[0].position_yd = Vector2(0, 30)
+	coord2.step_view(STEP, _chase_view(Vector2(0, 31), Vector2(0, 8)))
+	assert_int(strips[0]).is_equal(1)
+
+
+func test_no_strip_in_the_headless_sim_or_from_in_front_or_a_soft_hitter() -> void:
+	var t := _hunting_tuning()
+	t.strip_attempts_per_s = 1000.0
+	# No resolver set (the sim): never.
+	var sim := _coordinator(t)
+	sim.snap()
+	sim.brains[0].position_yd = Vector2(0, 30)
+	sim.brains[0].hit_power = 90.0
+	sim.step_view(STEP, _chase_view(Vector2(0, 31), Vector2(0, 8)))
+	assert_array(sim.tackle_log.filter(func(e: Array) -> bool: return e[1] == DefenseCoordinator.STRIP_ATTEMPT)).is_empty()
+	var strips := [0]
+	var live := _coordinator(t)
+	live.strip_resolver = func(_r: StringName, _c: TackleParticipant, _d: TackleParticipant) -> Tackle.Outcome:
+		strips[0] += 1
+		return Tackle.Outcome.BROKEN_TACKLE
+	live.snap()
+	# He is in front of a carrier running toward him: no strip.
+	live.brains[0].position_yd = Vector2(0, 30)
+	live.brains[0].hit_power = 90.0
+	live.step_view(STEP, _chase_view(Vector2(0, 31), Vector2(0, -8)))
+	assert_int(strips[0]).is_equal(0)
+	# Behind but too soft a hitter: no strip.
+	live.brains[0].position_yd = Vector2(0, 30)
+	live.brains[0].hit_power = t.hunt_min_hit_power - 10.0
+	live.step_view(STEP, _chase_view(Vector2(0, 31), Vector2(0, 8)))
+	assert_int(strips[0]).is_equal(0)
+
+
+func _scramble_ctx(qb: Vector2) -> DefenseContext:
+	var ctx := _ctx({&"QB": qb})
+	ctx.carrier_role = &"QB"
+	ctx.is_run = true
+	ctx.qb_scrambling = true
+	ctx.run_started_s = -10.0
+	ctx.time_s = 0.0
+	ctx.offense_velocities[&"QB"] = Vector2(5.0, 0.0)
+	ctx.tracks[&"QB"] = DelayedTrack.new()
+	ctx.tracks[&"QB"].push(0.0, qb)
+	return ctx
+
+
+func test_an_edge_defender_holds_outside_a_scrambling_qb_instead_of_collapsing() -> void:
+	var t := _tuning()
+	t.contain_level = 1.0
+	var plain := _tuning()
+	plain.contain_level = 0.0
+	var ctx := _scramble_ctx(Vector2(2.0, 27.0))
+	var edge := _defender(ZoneAI, Vector2(9.0, 28.0))
+	var held := edge.pursuit_target(ctx, t)
+	var collapsed := edge.pursuit_target(ctx, plain)
+	assert_float(held.x).is_greater(collapsed.x + t.contain_outside_yd * 0.9)
+	# An inside defender is not an edge defender, and a man defender never contains.
+	var inside := _defender(ZoneAI, Vector2(1.0, 28.0))
+	assert_vector(inside.pursuit_target(ctx, t)).is_equal(inside.pursuit_target(ctx, plain))
+	var man := _defender(ManCoverageAI, Vector2(9.0, 28.0))
+	assert_vector(man.pursuit_target(ctx, t)).is_equal(man.pursuit_target(ctx, plain))
+	# The left edge holds toward the left.
+	var left := _defender(ZoneAI, Vector2(-9.0, 28.0))
+	assert_float(left.pursuit_target(ctx, t).x).is_less(left.pursuit_target(ctx, plain).x - t.contain_outside_yd * 0.9)
+
+
+func test_containment_ends_once_the_qb_is_well_past_the_line_or_is_not_scrambling() -> void:
+	var t := _tuning()
+	t.contain_level = 1.0
+	var plain := _tuning()
+	plain.contain_level = 0.0
+	var edge := _defender(ZoneAI, Vector2(9.0, 40.0))
+	var deep := _scramble_ctx(Vector2(2.0, 25.0 + t.contain_release_depth_yd + 2.0))
+	assert_vector(edge.pursuit_target(deep, t)).is_equal(edge.pursuit_target(deep, plain))
+	var handoff := _scramble_ctx(Vector2(2.0, 27.0))
+	handoff.qb_scrambling = false
+	assert_vector(edge.pursuit_target(handoff, t)).is_equal(edge.pursuit_target(handoff, plain))
+
+
+func test_pursuit_cuts_off_a_wall_run_entry_only_on_a_sideline_that_allows_it() -> void:
+	var t := _tuning()
+	t.wall_cutoff_level = 1.0
+	var plain := _tuning()
+	plain.wall_cutoff_level = 0.0
+	var ctx := _ctx({&"QB": Vector2(0, 20), &"WR1": Vector2(ctx_half_width() - 1.0, 40.0)})
+	ctx.carrier_role = &"WR1"
+	ctx.is_run = true
+	ctx.run_started_s = -10.0
+	ctx.tracks[&"WR1"] = DelayedTrack.new()
+	ctx.tracks[&"WR1"].push(0.0, Vector2(ctx_half_width() - 1.0, 40.0))
+	var d := _defender(ZoneAI, Vector2(ctx_half_width() - 6.0, 36.0))
+	# No wall-run sideline: unchanged.
+	assert_vector(d.pursuit_target(ctx, t)).is_equal(d.pursuit_target(ctx, plain))
+	# The right sideline allows wall moves: he aims toward it.
+	ctx.wall_run_sides = [1]
+	assert_float(d.pursuit_target(ctx, t).x).is_greater(d.pursuit_target(ctx, plain).x)
+	# A carrier in the middle of the field is not near any wall.
+	ctx.offense_positions[&"WR1"] = Vector2(0, 40)
+	assert_vector(d.pursuit_target(ctx, t)).is_equal(d.pursuit_target(ctx, plain))
+
+
+func ctx_half_width() -> float:
+	return 21.0
+
+
+func test_wall_run_sides_follow_the_arena_walls() -> void:
+	var arena: ArenaData = load(ARENA_7V7)
+	var sides := DefenseCoordinator.wall_run_sides_of(arena)
+	for side: int in sides:
+		assert_bool(side == 1 or side == -1).is_true()
+	var chain := arena.duplicate() as ArenaData
+	chain.wall_surfaces = PackedInt32Array([0, 0, ArenaData.WallSurface.CHAINLINK, ArenaData.WallSurface.CONCRETE])
+	assert_array(DefenseCoordinator.wall_run_sides_of(chain)).contains_exactly([1])
+	assert_array(DefenseCoordinator.wall_run_sides_of(null)).is_empty()

@@ -20,6 +20,11 @@ extends Resource
 ## Weather for the match (#378): footing, fumbles, catches, wind and light. Null is
 ## clear weather, which changes nothing.
 @export var weather: WeatherPreset
+## Optional Arcade Catch-Up / comeback pacing rule (#480). Off by default in
+## competitive/sim settings.
+@export var arcade_catch_up: bool = false
+## Tuning for Arcade Catch-Up (#480). Null falls back to data/rules/catch_up_tuning.tres.
+@export var catch_up_tuning: CatchUpTuning
 
 @export_group("Pacing (guesses, GDD silent)")
 ## Seconds the teams stand on the line in PRE_SNAP before the AI snaps.
@@ -27,6 +32,9 @@ extends Resource
 ## Seconds the next play call waits after a touchdown while the scorer and his
 ## teammates celebrate (issue #394). 0 skips the celebration. A guess.
 @export var touchdown_celebration_s: float = 0.0
+## Seconds the next play call waits after a tackle while both the tackled
+## carrier and tackler stay visibly on the turf (issue #421). 0 skips the hold.
+@export var tackle_down_hold_s: float = 0.0
 ## Seconds a quarter or half break lasts before play goes on.
 @export var period_break_s: float = 0.0
 ## A live play that runs this long is whistled dead where the ball is (a safety
@@ -94,6 +102,9 @@ func validate() -> PackedStringArray:
 	if difficulty_levels != null:
 		for e in difficulty_levels.validate():
 			errors.append("difficulty: %s" % e)
+	if catch_up_tuning != null:
+		for e in catch_up_tuning.validate():
+			errors.append("catch_up: %s" % e)
 	if offense_playbook.is_empty() or defense_playbook.is_empty():
 		errors.append("empty playbook")
 	for p in offense_playbook:
@@ -110,6 +121,8 @@ func validate() -> PackedStringArray:
 					p.formation.slots.size(), team_config.players_on_field])
 	if touchdown_celebration_s < 0.0:
 		errors.append("touchdown_celebration_s cannot be negative")
+	if tackle_down_hold_s < 0.0:
+		errors.append("tackle_down_hold_s cannot be negative")
 	if pre_snap_s < 0.0 or period_break_s < 0.0 or max_play_s <= 0.0:
 		errors.append("bad pacing values")
 	if home_team == null or visitor_team == null or home_team.home == null \

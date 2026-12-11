@@ -11,6 +11,7 @@ const EXHIBITION_SCENE := preload("res://scenes/menus/exhibition_menu.tscn")
 const TUTORIAL_SCENE := preload("res://scenes/tutorial/tutorial.tscn")
 const MAIN_MENU_PATH := "res://scenes/menus/main_menu.tscn"
 const FRANCHISE_PATH := "res://scenes/menus/franchise_menu.tscn"
+const SANDBOX_LAB_PATH := "res://scenes/dev/sandbox_lab.tscn"
 const OPTIONS_SCENE := preload("res://scenes/menus/options_menu.tscn")
 const DEFAULT_MATCH_SETUP := preload("res://data/match/capsule_match.tres")
 const PRACTICE_MODE := preload("res://data/rules/mode_practice.tres")
@@ -28,6 +29,8 @@ var launch_handler: Callable = Callable()
 var tutorial_handler: Callable = Callable()
 ## Called instead of switching to the Franchise screens (tests).
 var franchise_handler: Callable = Callable()
+## Called instead of switching to the Dev Sandbox Lab (tests).
+var dev_lab_handler: Callable = Callable()
 ## Called instead of quitting (tests).
 var quit_handler: Callable = Callable()
 
@@ -44,6 +47,7 @@ var _franchise_btn: Button
 var _continue_btn: Button
 var _tutorial_btn: Button
 var _settings_btn: Button
+var _dev_lab_btn: Button
 var _quit_btn: Button
 var _continue_summary: Dictionary
 var _franchise_session: FranchiseSession
@@ -81,6 +85,8 @@ func _ready() -> void:
 	_continue_btn.visible = not _continue_summary.is_empty()
 	_tutorial_btn = _add_button(_open_tutorial)
 	_settings_btn = _add_button(_open_options)
+	_dev_lab_btn = _add_button(_open_dev_lab)
+	_dev_lab_btn.visible = OS.is_debug_build()
 	_quit_btn = _add_button(_quit)
 
 	exhibition = EXHIBITION_SCENE.instantiate() as ExhibitionMenu
@@ -140,6 +146,10 @@ func get_tutorial_button() -> Button:
 
 func get_settings_button() -> Button:
 	return _settings_btn
+
+
+func get_dev_lab_button() -> Button:
+	return _dev_lab_btn
 
 
 func get_quit_button() -> Button:
@@ -252,6 +262,18 @@ func _open_options() -> void:
 	options.open()
 
 
+## Opens the Dev Sandbox Lab (debug builds only).
+func open_dev_lab() -> void:
+	if dev_lab_handler.is_valid():
+		dev_lab_handler.call()
+		return
+	get_tree().change_scene_to_file.call_deferred(SANDBOX_LAB_PATH)
+
+
+func _open_dev_lab() -> void:
+	open_dev_lab()
+
+
 func _quit() -> void:
 	if quit_handler.is_valid():
 		quit_handler.call()
@@ -297,6 +319,7 @@ func _refresh_text() -> void:
 			"season": _continue_summary["season"], "record": record})
 	_tutorial_btn.text = String(TranslationServer.translate(&"TUT_MENU_ENTRY"))
 	_settings_btn.text = String(TranslationServer.translate(&"HUD_MENU_MAIN_SETTINGS"))
+	_dev_lab_btn.text = String(TranslationServer.translate(&"HUD_MENU_MAIN_DEV_LAB"))
 	_quit_btn.text = String(TranslationServer.translate(&"HUD_MENU_MAIN_QUIT"))
 
 
@@ -305,6 +328,6 @@ func _apply_sizes() -> void:
 	_title.add_theme_font_size_override(&"font_size", maxi(tuning.min_font_px, roundi(tuning.headline_font_size * 1.6 * k)))
 	_buttons.add_theme_constant_override(&"separation", roundi(tuning.content_gap_px * k))
 	for btn: Button in [_exhibition_btn, _quick_play_btn, _practice_btn, _mini_games_btn,
-			_franchise_btn, _continue_btn, _tutorial_btn, _settings_btn, _quit_btn]:
+			_franchise_btn, _continue_btn, _tutorial_btn, _settings_btn, _dev_lab_btn, _quit_btn]:
 		btn.custom_minimum_size = Vector2(tuning.button_min_size_px.x * 2.4 * k, tuning.button_min_size_px.y * k)
 		btn.add_theme_font_size_override(&"font_size", maxi(tuning.min_font_px, roundi(tuning.button_font_size * k)))

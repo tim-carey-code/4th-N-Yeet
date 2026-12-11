@@ -5,8 +5,9 @@ extends Node
 ## announces the meter on Events (yeet_meter_changed, _activated, _ended).
 ##
 ## Fills: touchdowns (Events.match_scored), wall catches and interceptions (the
-## Ball), big hits, forced fumbles and moves that beat a tackler (the Tackle),
-## each credited to the team that made the play, and sacks (the SackDetector,
+## Ball; a completed style pass too, #461), big hits, forced fumbles and moves that beat a tackler (the Tackle),
+## each credited to the team that made the play (a move chained with others on
+## the carry fills more, see YeetMeter.combo_multiplier), and sacks (the SackDetector,
 ## #226) credited to the sacker's team.
 ##
 ## Cashing in: the human presses the yeet button (the `yeet` action of their
@@ -24,6 +25,7 @@ const Phase := MatchStateMachine.Phase
 ## The bus to use. Null means the Events autoload; tests pass their own.
 var events: EventsBus = null
 var tuning: YeetMeterTuning = preload("res://data/rules/yeet_meter_tuning.tres")
+var style_rules: StyleAwardRules = preload("res://data/rules/style_award_rules.tres")
 ## The team a human plays, or -1 for none. Humans cash in by button, CPUs by themselves.
 var human_team := -1
 ## The InputService slot of that human.
@@ -37,13 +39,25 @@ var _tackle: Tackle = null
 var _sacks: SackDetector = null
 var _phase: int = Phase.NONE
 var _connected_bus: EventsBus = null
+var _laterals_this_play: Array[int] = []
+var _style_run_awarded_this_play: Array[float] = []
+var _taunts_this_play: Array[int] = []
+var _last_offense := -1
+var _last_down := 0
+var _turnover_or_score_this_play := false
 
 
 func _ready() -> void:
 	for e in tuning.validate():
 		push_error("yeet_meter_tuning: %s" % e)
+	if style_rules == null:
+		push_error("style_award_rules: missing")
+	else:
+		for e in style_rules.validate():
+			push_error("style_award_rules: %s" % e)
 	if meter == null:
 		meter = YeetMeter.new(tuning)
+	_reset_play_style_tracking()
 	meter.changed.connect(_on_meter_changed)
 	meter.activated.connect(_on_activated)
 	meter.ended.connect(_on_ended)
@@ -62,8 +76,9 @@ func _exit_tree() -> void:
 		_connected_bus = null
 
 
-func _physics_process(_delta: float) -> void:
+func _physics_process(delta: float) -> void:
 	_sync_active_speed_scales()
+	_tick_style_runs(delta)
 	if human_team < 0 or (_phase != Phase.PRE_SNAP and _phase != Phase.LIVE):
 		return
 	var action := InputService.action_name(human_slot, &"yeet")
@@ -90,6 +105,8 @@ func bind_ball(ball: Ball) -> void:
 	ball.bank_passed.connect(_on_bank_passed)
 	ball.intercepted.connect(_on_intercepted)
 	ball.lateral_caught.connect(_on_lateral_caught)
+	ball.style_passed.connect(_on_style_passed)
+	ball.recovered.connect(_on_ball_recovered)
 
 
 ## Sacks fill the sacker's team's meter (#226).
@@ -112,6 +129,8 @@ func bind_tackle(tackle: Tackle) -> void:
 	tackle.forced_fumble.connect(_on_forced_fumble)
 	tackle.move_beat_tackle.connect(_on_move_beat_tackle)
 	tackle.wall_iframes_beat_tackle.connect(_on_wall_iframes_beat_tackle)
+	tackle.wall_pinned.connect(_on_wall_pinned)
+	tackle.wall_slam_tackle.connect(_on_wall_slam_tackle)
 
 
 ## Lets go of the ball, rosters and tackle (they may outlive this node).
@@ -122,12 +141,19 @@ func _unbind() -> void:
 		_ball.bank_passed.disconnect(_on_bank_passed)
 		_ball.intercepted.disconnect(_on_intercepted)
 		_ball.lateral_caught.disconnect(_on_lateral_caught)
+		_ball.style_passed.disconnect(_on_style_passed)
+		if _ball.recovered.is_connected(_on_ball_recovered):
+			_ball.recovered.disconnect(_on_ball_recovered)
 	_ball = null
 	if _tackle != null and is_instance_valid(_tackle):
 		_tackle.carrier_down.disconnect(_on_carrier_down)
 		_tackle.forced_fumble.disconnect(_on_forced_fumble)
 		_tackle.move_beat_tackle.disconnect(_on_move_beat_tackle)
 		_tackle.wall_iframes_beat_tackle.disconnect(_on_wall_iframes_beat_tackle)
+		if _tackle.wall_pinned.is_connected(_on_wall_pinned):
+			_tackle.wall_pinned.disconnect(_on_wall_pinned)
+		if _tackle.wall_slam_tackle.is_connected(_on_wall_slam_tackle):
+			_tackle.wall_slam_tackle.disconnect(_on_wall_slam_tackle)
 		_tackle.yeet = null
 		_tackle.team_of = Callable()
 	_tackle = null
@@ -145,24 +171,73 @@ func _on_wall_caught(catcher: BallCatcher) -> void:
 func _on_bank_passed(catcher: BallCatcher, style_bonus: float) -> void:
 	if catcher == null:
 		return
-	meter.add_points(catcher.team, style_bonus)
+	if style_rules != null and style_rules.bank_pass > 0.0:
+		add_bank_pass(catcher.team)
+	else:
+		meter.add_points(catcher.team, style_bonus)
 
 
 func _on_intercepted(catcher: BallCatcher) -> void:
 	if catcher == null:
 		return
+	_turnover_or_score_this_play = true
+	var offense_team := _turnover_offense_team(catcher.team)
+	if offense_team >= 0:
+		meter.on_turnover(offense_team)
 	meter.add_event(catcher.team, YeetMeter.Event.INTERCEPTION)
+
+
+func _on_ball_recovered(catcher: BallCatcher, by_defense: bool) -> void:
+	if by_defense:
+		_turnover_or_score_this_play = true
+	if not by_defense or catcher == null:
+		return
+	var offense_team := _turnover_offense_team(catcher.team)
+	if offense_team >= 0:
+		meter.on_turnover(offense_team)
+
+
+func _turnover_offense_team(defender_team: int) -> int:
+	var offense := meter.get_offense()
+	if offense >= 0 and offense != defender_team:
+		return offense
+	if defender_team >= 0 and defender_team < meter.team_count() and meter.team_count() == 2:
+		return 1 - defender_team
+	return -1
 
 
 func _on_lateral_caught(catcher: BallCatcher) -> void:
 	if catcher == null:
 		return
 	meter.add_event(catcher.team, YeetMeter.Event.LATERAL)
+	_ensure_play_style_capacity(catcher.team)
+	if catcher.team >= 0 and catcher.team < _laterals_this_play.size():
+		_laterals_this_play[catcher.team] += 1
+		if _laterals_this_play[catcher.team] >= 2:
+			award_style(catcher.team, StyleAwardRules.Award.LATERAL_CHAIN_BONUS)
+
+
+## A completed style pass (#461): the catcher's team, paid via StyleAwardRules.
+func _on_style_passed(catcher: BallCatcher, style_bonus: float) -> void:
+	if catcher == null:
+		return
+	if style_rules != null and style_rules.style_pass > 0.0:
+		add_style_pass(catcher.team)
+	elif style_bonus > 0.0:
+		meter.add_points(catcher.team, style_bonus)
 
 
 func _on_taunt_completed(player: PlayerController) -> void:
 	var team := team_of(player)
-	if team >= 0:
+	if team < 0:
+		return
+	if style_rules != null:
+		_ensure_play_style_capacity(team)
+		if _taunts_this_play[team] >= tuning.max_taunts_per_play:
+			return
+		_taunts_this_play[team] += 1
+		award_style(team, StyleAwardRules.Award.TAUNT_COMPLETED)
+	else:
 		meter.add_event(team, YeetMeter.Event.TAUNT)
 
 
@@ -193,19 +268,70 @@ func _on_move_beat_tackle(carrier: Node3D, _tackler: Node3D, move: int) -> void:
 	if event >= 0:
 		var moves: CarrierMoves = carrier.get("carrier_moves") as CarrierMoves if is_instance_valid(carrier) else null
 		var styled := moves != null and moves.is_style_evade()
-		meter.add_event(team_of(carrier), event, styled)
+		var combo := moves.combo_count if moves != null else 1
+		if styled and style_rules != null:
+			meter.add_points(team_of(carrier),
+					meter.fill_for(event) * style_rules.style_move_multiplier * meter.combo_multiplier(combo))
+		else:
+			meter.add_event(team_of(carrier), event, styled, combo)
 
 
 ## A wall jump's i-frames made a tackler whiff (#277): the carrier's team.
 func _on_wall_iframes_beat_tackle(carrier: Node3D, _tackler: Node3D) -> void:
 	var team := team_of(carrier)
 	if team >= 0:
-		meter.add_event(team, YeetMeter.Event.WALL_JUKE, true)
+		if style_rules != null:
+			meter.add_points(team, style_rules.wall_juke * style_rules.style_move_multiplier)
+		else:
+			meter.add_event(team, YeetMeter.Event.WALL_JUKE, true)
+
+
+## A tackle drove the carrier into a sideline wall (#475): the tackler's team,
+## paid as a style play.
+func _on_wall_slam_tackle(_carrier: Node3D, tackler: Node3D, _wall: int) -> void:
+	var team := team_of(tackler)
+	if team >= 0:
+		if style_rules != null:
+			meter.add_points(team, style_rules.wall_slam * style_rules.style_move_multiplier)
+		else:
+			meter.add_event(team, YeetMeter.Event.WALL_SLAM, true)
 
 
 ## A pass rusher took the QB down (#226).
 func add_sack(team: int) -> void:
 	meter.add_event(team, YeetMeter.Event.SACK)
+
+
+## Awards style points from StyleAwardRules for the given Award enum (#481).
+func award_style(team: int, award: int) -> float:
+	if style_rules == null or meter == null:
+		return 0.0
+	var points := style_rules.award_for(award)
+	if points <= 0.0:
+		return 0.0
+	return meter.add_points(team, points)
+
+
+func add_fourth_down_stop(team: int) -> float:
+	return award_style(team, StyleAwardRules.Award.FOURTH_DOWN_STOP)
+
+
+func add_bank_pass(team: int) -> float:
+	return award_style(team, StyleAwardRules.Award.BANK_PASS)
+
+
+func add_style_pass(team: int) -> float:
+	return award_style(team, StyleAwardRules.Award.STYLE_PASS)
+
+
+func add_wall_slam(team: int) -> float:
+	return award_style(team, StyleAwardRules.Award.WALL_SLAM)
+
+
+func _on_wall_pinned(_carrier: Node3D, defender: Node3D) -> void:
+	var team := team_of(defender)
+	if team >= 0:
+		add_wall_slam(team)
 
 
 ## The team of a player body (its BallCatcher's team), or -1.
@@ -233,11 +359,17 @@ static func _event_for_move(move: int) -> int:
 
 
 func _on_scored(team: int, kind: int, _points: int, _score_0: int, _score_1: int) -> void:
+	_turnover_or_score_this_play = true
 	if kind == MatchScore.Kind.TOUCHDOWN:
 		meter.add_event(team, YeetMeter.Event.TOUCHDOWN)
 
 
-func _on_downs_changed(offense: int, _down: int, _spot_yd: float, _line_to_gain_yd: float) -> void:
+func _on_downs_changed(offense: int, down: int, _spot_yd: float, _line_to_gain_yd: float) -> void:
+	if _last_offense >= 0 and offense != _last_offense and _last_down == 4 \
+			and not _turnover_or_score_this_play:
+		add_fourth_down_stop(offense)
+	_last_offense = offense
+	_last_down = down
 	meter.set_offense(offense)
 
 
@@ -245,7 +377,9 @@ func _on_phase_changed(phase: int, previous: int, _is_try: bool) -> void:
 	_phase = phase
 	if phase == Phase.PLAY_CALL and previous != Phase.NONE:
 		meter.end_play()
+		_reset_play_style_tracking()
 	elif phase == Phase.PRE_SNAP:
+		_reset_play_style_tracking()
 		for team in meter.team_count():
 			if team != human_team:
 				meter.activate(team)
@@ -300,6 +434,49 @@ func _sync_active_speed_scales() -> void:
 				continue
 			player.yeet_active = true
 			player.movement.speed_scale = human_scale if player.human_controlled else scale
+
+
+func _tick_style_runs(delta: float) -> void:
+	if _phase != Phase.LIVE or delta <= 0.0 or style_rules == null or meter == null:
+		return
+	if style_rules.style_run_per_second <= 0.0:
+		return
+	for team in _rosters.size():
+		_ensure_play_style_capacity(team)
+		for body: Variant in _rosters[team]:
+			var player := body as PlayerController
+			if player == null or not is_instance_valid(player) or not player.is_style_running():
+				continue
+			var cap := style_rules.style_run_max_per_play
+			var remaining := (cap - _style_run_awarded_this_play[team]) if cap > 0.0 else INF
+			var pts := minf(style_rules.style_run_per_second * delta, maxf(remaining, 0.0))
+			if pts > 0.0:
+				var added := meter.add_points(team, pts)
+				_style_run_awarded_this_play[team] += added
+			break
+
+
+func _reset_play_style_tracking() -> void:
+	var count := meter.team_count() if meter != null else 2
+	_laterals_this_play.resize(count)
+	_style_run_awarded_this_play.resize(count)
+	_taunts_this_play.resize(count)
+	for i in count:
+		_laterals_this_play[i] = 0
+		_style_run_awarded_this_play[i] = 0.0
+		_taunts_this_play[i] = 0
+	_turnover_or_score_this_play = false
+
+
+func _ensure_play_style_capacity(team: int) -> void:
+	if team < 0:
+		return
+	while _laterals_this_play.size() <= team:
+		_laterals_this_play.append(0)
+	while _style_run_awarded_this_play.size() <= team:
+		_style_run_awarded_this_play.append(0.0)
+	while _taunts_this_play.size() <= team:
+		_taunts_this_play.append(0)
 
 
 func _bus() -> EventsBus:

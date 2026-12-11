@@ -90,6 +90,8 @@ var rng := RandomNumberGenerator.new()
 var shed_rng := RandomNumberGenerator.new()
 ## The defense's Yeet Meter: an active meter makes a Power move likelier (#393).
 var yeet: YeetMeter = null
+## Tackle resolver (#514): hurdled defenders stay down / slowed through _apply_scales.
+var tackle: Tackle = null
 ## Blockers on the ground after a Power move, by instance id: {body, left_s}.
 var _downed: Dictionary = {}
 var _live := false
@@ -177,9 +179,39 @@ func step_match(delta: float) -> void:
 	step(delta, blockers, defenders, ball.global_position, carrier)
 
 
+## True when the ball carrier is actively style-running, taunting, or doing a style move (#481).
+static func is_carrier_styling(carrier: PlayerController) -> bool:
+	if carrier == null or not is_instance_valid(carrier):
+		return false
+	if carrier.is_style_running():
+		return true
+	if carrier.carrier_moves != null:
+		return carrier.carrier_moves.is_in_style_move() or carrier.carrier_moves.is_taunting()
+	return false
+
+
+## Picks the closest valid pursuit defender to carrier for an escort blocker (#481).
+static func pick_escort_defender(blocker: PlayerController, defenders: Array[PlayerController],
+		carrier: PlayerController) -> PlayerController:
+	var best: PlayerController = null
+	var best_dist := INF
+	var ref: Node3D = carrier if is_instance_valid(carrier) else blocker
+	if ref == null or not is_instance_valid(ref):
+		return null
+	for d: PlayerController in defenders:
+		if not is_instance_valid(d) or d == carrier or d == blocker:
+			continue
+		var dist := _flat_distance(ref, d)
+		if dist < best_dist:
+			best_dist = dist
+			best = d
+	return best
+
+
 ## The bodies of this team whose job this play is to block: those run by a
 ## BlockerAI brain in the team's active offense driver, plus receivers who pivoted
-## to downfield blocking (#256) and are not human-controlled. Empty without one.
+## to downfield blocking (#256) and are not human-controlled. During a carrier
+## style run (#481), any non-carrier AI teammate can escort-block.
 func play_blockers(team: int) -> Array[PlayerController]:
 	var out: Array[PlayerController] = []
 	if team < 0 or team >= offense_drivers.size():
@@ -187,12 +219,18 @@ func play_blockers(team: int) -> Array[PlayerController]:
 	var driver := offense_drivers[team] as AIOffenseDriver
 	if driver == null or not driver.active or driver.coordinator == null:
 		return out
+	var carrier := _carrier() if ball != null and is_instance_valid(ball) and ball.team == team else null
+	var escorting := is_carrier_styling(carrier)
 	for role: StringName in driver.coordinator.brains:
 		var brain: PlayerBrain = driver.coordinator.brains[role]
 		var receiver := brain as ReceiverAI
-		if brain is BlockerAI or (receiver != null and receiver.pivoted_to_block):
-			var body: PlayerController = driver.players.get(role)
-			if body != null and is_instance_valid(body) and not (receiver != null and body.human_controlled):
+		var body: PlayerController = driver.players.get(role)
+		if body == null or not is_instance_valid(body) or body == carrier:
+			continue
+		if escorting and not body.human_controlled:
+			out.append(body)
+		elif brain is BlockerAI or (receiver != null and receiver.pivoted_to_block):
+			if not (receiver != null and body.human_controlled):
 				out.append(body)
 	return out
 
@@ -297,7 +335,10 @@ func _start_new(blockers: Array[PlayerController], defenders: Array[PlayerContro
 	var busy_blockers := {}
 	for id: int in engagements:
 		busy_blockers[(engagements[id] as Engagement).blocker.get_instance_id()] = true
-	# Every legal pair, nearest first, so the closest contacts lock up first.
+	var escorting := is_carrier_styling(carrier)
+	# Every legal pair: during a style run, prioritize defenders closest to the
+	# carrier (pursuit threats) and allow peel-back escort blocks; otherwise nearest
+	# in-front contacts lock up first.
 	var pairs: Array = []
 	for b in blockers:
 		if not is_instance_valid(b) or b == carrier or busy_blockers.has(b.get_instance_id()) \
@@ -309,13 +350,19 @@ func _start_new(blockers: Array[PlayerController], defenders: Array[PlayerContro
 					or _pair_cooldown.has(_pair_key(b, d)):
 				continue
 			var dist := _flat_distance(b, d)
-			if dist > tuning.engage_range_m or not _in_front(b, d, anchor):
+			if dist > tuning.engage_range_m:
 				continue
-			pairs.append([dist, b, d])
-	pairs.sort_custom(func(a: Array, c: Array) -> bool: return a[0] < c[0])
+			if not escorting and not _in_front(b, d, anchor):
+				continue
+			var priority := _flat_distance(carrier, d) if escorting else dist
+			pairs.append([priority, dist, b, d])
+	pairs.sort_custom(func(a: Array, c: Array) -> bool:
+		if not is_equal_approx(a[0], c[0]):
+			return a[0] < c[0]
+		return a[1] < c[1])
 	for p: Array in pairs:
-		var b: PlayerController = p[1]
-		var d: PlayerController = p[2]
+		var b: PlayerController = p[2]
+		var d: PlayerController = p[3]
 		if busy_blockers.has(b.get_instance_id()) or engagements.has(d.get_instance_id()):
 			continue
 		var e := Engagement.new()
@@ -353,6 +400,11 @@ func _apply_scales(blockers: Array[PlayerController], defenders: Array[PlayerCon
 		var downed_body = _downed[id]["body"]
 		if is_instance_valid(downed_body) and downed_body.movement != null:
 			downed_body.movement.hold_scale = tuning.downed_speed_scale
+	# A tackler knocked down by a hurdle stays down / slowed while getting up (#514).
+	if tackle != null and is_instance_valid(tackle):
+		for d in defenders:
+			if is_instance_valid(d) and d.movement != null and tackle.is_getting_up_from_hurdle(d):
+				d.movement.hold_scale = minf(d.movement.hold_scale, tackle.hurdle_hold_scale(d))
 
 
 func _end(id: int, shed: bool, announce := true) -> void:
@@ -362,7 +414,10 @@ func _end(id: int, shed: bool, announce := true) -> void:
 		return
 	for body in [e.blocker, e.defender]:
 		if is_instance_valid(body) and body.movement != null:
-			body.movement.hold_scale = 1.0
+			if tackle != null and is_instance_valid(tackle) and tackle.is_getting_up_from_hurdle(body):
+				body.movement.hold_scale = tackle.hurdle_hold_scale(body)
+			else:
+				body.movement.hold_scale = 1.0
 	if shed:
 		if run_play:
 			_defender_cooldown[id] = tuning.run_shed_cooldown_s

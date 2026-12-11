@@ -38,8 +38,17 @@ var distance: Distance = Distance.STANDARD
 ## Set it before the camera enters the tree.
 var settings: Node = null
 
+## Degrees the field of view is narrowed for a hit-cam punch-in (#472). Set by
+## MatchJuice every frame while a punch-in runs, through set_fov_punch().
+var fov_punch_deg: float = 0.0
+
 var _look_target: Vector3 = Vector3.ZERO
 var _initialized: bool = false
+## Wall-play swing (#522): 0 is the normal shot, 1 the side view along the wall.
+var _wall_swing: float = 0.0
+## The last wall's normal (flat, pointing out of the wall toward the field), kept
+## so the camera can swing back out smoothly after the play ends.
+var _wall_normal: Vector3 = Vector3.ZERO
 
 
 func _ready() -> void:
@@ -101,6 +110,18 @@ func set_view_offset(offset: Vector2) -> void:
 	v_offset = offset.y
 
 
+## Narrows the field of view by `degrees` (0 puts it back), for the hit-cam
+## punch-in (#472). Takes effect at once: the follow smoothing runs on scaled
+## time, so it would lag behind a slow-mo. Never touches the camera's position.
+func set_fov_punch(degrees: float) -> void:
+	var punch := maxf(degrees, 0.0)
+	if is_equal_approx(punch, fov_punch_deg):
+		return
+	fov_punch_deg = punch
+	if tuning != null:
+		fov = desired_fov()
+
+
 ## Switches the play-call shot on or off. Turning it on cuts straight to the shot;
 ## turning it off lets step_camera ease back to the follow framing.
 func set_play_call_shot(on: bool) -> void:
@@ -114,6 +135,7 @@ func snap_to_target() -> void:
 	if tuning == null:
 		return
 	fov = desired_fov()
+	_wall_swing = 0.0
 	_look_target = desired_look_target()
 	global_position = desired_position()
 	_aim_at(_look_target)
@@ -127,6 +149,7 @@ func step_camera(delta: float) -> void:
 	if not _initialized:
 		snap_to_target()
 		return
+	_update_wall_swing(delta)
 	var target_pos := desired_position()
 	var target_look := desired_look_target()
 	var pos_alpha := 1.0 - exp(-tuning.position_smooth_hz * delta)
@@ -135,6 +158,54 @@ func step_camera(delta: float) -> void:
 	global_position = clamp_to_arena(global_position.lerp(target_pos, pos_alpha))
 	_look_target = _look_target.lerp(target_look, look_alpha)
 	_aim_at(_look_target)
+
+
+## How far the shot is swung to the side view right now, 0 to 1.
+func wall_swing_amount() -> float:
+	return _wall_swing
+
+
+## Eases the swing toward the side view while `active` (the carrier is wall running
+## or wall jumping), and back out when not. `normal` is the wall's flat normal. Public
+## so tests can drive it; step_camera feeds it from the ball carrier.
+func step_wall_swing(delta: float, active: bool, normal: Vector3) -> void:
+	if tuning == null or delta <= 0.0:
+		return
+	if active and normal.length_squared() > 0.0001:
+		_wall_normal = Vector3(normal.x, 0.0, normal.z).normalized()
+	if tuning.wall_swing_strength <= 0.0:
+		_wall_swing = 0.0
+		return
+	var goal := 1.0 if active else 0.0
+	var seconds := tuning.wall_swing_in_s if goal > _wall_swing else tuning.wall_swing_out_s
+	if seconds <= 0.0:
+		_wall_swing = goal
+	else:
+		_wall_swing = move_toward(_wall_swing, goal, delta / seconds)
+
+
+## Feeds the swing from the ball carrier's body: wall running, or in the air from a
+## wall jump. Nobody carrying (a pass in flight, a loose ball) swings back out.
+func _update_wall_swing(delta: float) -> void:
+	var body := _carrier_body()
+	var active := false
+	var normal := Vector3.ZERO
+	if body != null and body.wall_moves != null:
+		active = body.is_wall_running() or body.is_wall_jump_airborne()
+		normal = body.wall_moves.wall_normal
+	step_wall_swing(delta, active, normal)
+
+
+## The player body holding the ball, or null.
+func _carrier_body() -> PlayerController:
+	if ball == null or not is_instance_valid(ball) or ball.state != Ball.State.HELD:
+		return null
+	var holder: Variant = ball.holder
+	if holder == null or not is_instance_valid(holder):
+		return null
+	if holder is PlayerController:
+		return holder as PlayerController
+	return (holder as Node).get_parent() as PlayerController if holder is Node else null
 
 
 ## True when the ball is actively flying or loose on the turf.
@@ -166,7 +237,7 @@ func focus_position() -> Vector3:
 func desired_fov() -> float:
 	if tuning == null:
 		return fov
-	return tuning.play_call_fov_deg if play_call_shot else tuning.fov_deg
+	return (tuning.play_call_fov_deg if play_call_shot else tuning.fov_deg) - fov_punch_deg
 
 
 ## Desired camera world position before smoothing, clamped inside arena walls.
@@ -194,6 +265,12 @@ func desired_position() -> Vector3:
 	var k := distance_scale()
 	var raw := Vector3(focus.x, maxf((height + extra_lift) * k, tuning.min_height_m),
 			focus.z - dir * (back + extra_back) * k)
+	var swing := smoothstep(0.0, 1.0, _wall_swing) * tuning.wall_swing_strength
+	if swing > 0.0 and _wall_normal.length_squared() > 0.0001:
+		var side := Vector3(focus.x + _wall_normal.x * tuning.wall_swing_side_m * k,
+				maxf(tuning.wall_swing_height_m * k, tuning.min_height_m),
+				focus.z - dir * tuning.wall_swing_back_m * k)
+		raw = raw.lerp(side, swing)
 	return clamp_to_arena(raw)
 
 

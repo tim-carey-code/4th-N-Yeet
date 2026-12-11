@@ -1,0 +1,61 @@
+# Key poses and timing for tackle animations (issue #421): #508 Blender wrap
+# clip timing, plus procedural fallback poses for Dive and Big Hit takedowns
+# until they have clips. Looks only. Every value is a guess to tune by eye in
+# scenes/match/contact_moves_demo.tscn and live matches.
+class_name TackleMotionTuning
+extends Resource
+
+## Seconds to ease between procedural poses, and back to standing/running after a whiff.
+@export var blend_in_s: float = 0.0
+@export var blend_out_s: float = 0.0
+## Safety timeout if a tackle attempt never receives a down resolution.
+@export var engage_timeout_s: float = 0.0
+## Brief follow-through duration on a broken tackle / whiff before easing out.
+@export var recover_s: float = 0.0
+
+@export_group("Wrap Clip (#508)")
+## Length of the paired Blender wrap clips (tackle_wrap_defender / tackle_wrap_carrier).
+@export var wrap_clip_s: float = 0.0
+
+@export_group("Tackler — Dive")
+## Head-first horizontal extension with arms outstretched toward the legs.
+@export var tackler_dive_engage: CarrierPose
+## Flat on the turf with arms outstretched after landing.
+@export var tackler_dive_down: CarrierPose
+@export var tackler_dive_fall_s: float = 0.0
+
+@export_group("Tackler — Big Hit")
+## Lowered shoulder impact driving through the carrier.
+@export var tackler_big_hit_engage: CarrierPose
+## Dropped / sliding onto the turf after driving through contact.
+@export var tackler_big_hit_down: CarrierPose
+@export var tackler_big_hit_fall_s: float = 0.0
+
+@export_group("Carrier — Big Hit Knockdown")
+## Violent backward impact snap when hit by a BIG_HIT.
+@export var carrier_big_hit_impact: CarrierPose
+## Knocked straight back and flat on the turf.
+@export var carrier_big_hit_down: CarrierPose
+@export var carrier_big_hit_fall_s: float = 0.0
+
+
+## Problems with these values, one line each. Empty means valid.
+func validate() -> PackedStringArray:
+	var errors := PackedStringArray()
+	for key: String in [
+			"tackler_dive_engage", "tackler_dive_down",
+			"tackler_big_hit_engage", "tackler_big_hit_down",
+			"carrier_big_hit_impact", "carrier_big_hit_down"]:
+		var pose := get(key) as CarrierPose
+		if pose == null:
+			errors.append("%s is missing" % key)
+			continue
+		for e in pose.validate():
+			errors.append("%s: %s" % [key, e])
+	for key: String in [
+			"blend_in_s", "blend_out_s", "engage_timeout_s", "recover_s",
+			"wrap_clip_s", "tackler_dive_fall_s", "tackler_big_hit_fall_s",
+			"carrier_big_hit_fall_s"]:
+		if float(get(key)) <= 0.0:
+			errors.append("%s must be above 0" % key)
+	return errors
