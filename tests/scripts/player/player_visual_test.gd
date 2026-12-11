@@ -394,6 +394,27 @@ func test_the_model_winds_up_and_drops_the_pose_on_a_cancel() -> void:
 	assert_bool(visual.is_following_through()).is_true()
 
 
+func test_a_cancelled_throw_from_the_stance_does_not_leave_the_body_turned() -> void:
+	# Issue #439: a windup started from the pocket stance remembers its yaw. A sack
+	# cancels the throw, and the body must go back to square, not stay at that yaw.
+	var body := _player()
+	var ball := auto_free(Ball.new()) as Ball
+	add_child(ball)
+	body.ball = ball
+	var visual := _visual(body)
+	visual._physics_process(1.0 / 60.0)
+	visual._stance_yaw = -deg_to_rad(65.0)
+	ball.throw_started.emit(body, 0.26)
+	for i in 4:
+		visual._physics_process(1.0 / 60.0)
+	assert_bool(visual._throw_pose.is_equal_approx(Transform3D.IDENTITY)).is_false()
+	ball.throw_cancelled.emit(body)
+	visual._physics_process(1.0 / 60.0)
+	visual._physics_process(1.0 / 60.0)
+	assert_bool(visual._throw_pose.is_equal_approx(Transform3D.IDENTITY)).is_true()
+	assert_float(visual._throw_start_yaw).is_equal(0.0)
+
+
 # --- Action poses: dive, tackle/big-hit, strip, hit-react (#288) ---
 
 func test_dive_pose_lays_the_player_forward_and_recovers_to_locomotion() -> void:
