@@ -153,7 +153,7 @@ func test_the_report_has_every_section_and_is_written() -> void:
 
 
 func test_play_flags_are_consistent() -> void:
-	var c := _config(4)
+	var c := _config(8)
 	var r := _run(c)
 	var counts := {"sack": 0, "complete": 0, "success": 0, "turnover_on_downs": 0}
 	for p in r.plays:
@@ -174,7 +174,7 @@ func test_play_flags_are_consistent() -> void:
 		if p["takeaway"] or p["safety"]:
 			assert_bool(p["success"]).is_false()
 	for k in counts:
-		assert_int(counts[k]).override_failure_message("no %s in 4 games" % k).is_greater(0)
+		assert_int(counts[k]).override_failure_message("no %s in 8 games" % k).is_greater(0)
 
 
 func test_tries_snap_from_the_rules_run_or_pass_spot() -> void:
