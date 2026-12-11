@@ -87,6 +87,7 @@ func bind_rosters(rosters: Array) -> void:
 func bind_ball(ball: Ball) -> void:
 	_ball = ball
 	ball.wall_caught.connect(_on_wall_caught)
+	ball.bank_passed.connect(_on_bank_passed)
 	ball.intercepted.connect(_on_intercepted)
 	ball.lateral_caught.connect(_on_lateral_caught)
 
@@ -118,6 +119,7 @@ func _unbind() -> void:
 	_unbind_rosters()
 	if _ball != null and is_instance_valid(_ball):
 		_ball.wall_caught.disconnect(_on_wall_caught)
+		_ball.bank_passed.disconnect(_on_bank_passed)
 		_ball.intercepted.disconnect(_on_intercepted)
 		_ball.lateral_caught.disconnect(_on_lateral_caught)
 	_ball = null
@@ -138,6 +140,12 @@ func _on_wall_caught(catcher: BallCatcher) -> void:
 	if catcher == null:
 		return
 	meter.add_event(catcher.team, YeetMeter.Event.WALL_CATCH)
+
+
+func _on_bank_passed(catcher: BallCatcher, style_bonus: float) -> void:
+	if catcher == null:
+		return
+	meter.add_points(catcher.team, style_bonus)
 
 
 func _on_intercepted(catcher: BallCatcher) -> void:
