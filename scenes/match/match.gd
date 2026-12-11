@@ -862,6 +862,7 @@ func _build() -> void:
 			add_child(layer)
 			picker = PICKER_SCENE.instantiate() as PlayPicker
 			picker.events = events
+			picker.rng.seed = seed_value * 31 + 7
 			layer.add_child(picker)
 			picker.play_selected.connect(_on_play_selected)
 			picker.play_focused.connect(_on_play_focused)
