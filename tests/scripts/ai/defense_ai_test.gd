@@ -768,3 +768,24 @@ func test_delayed_track_returns_where_a_player_was() -> void:
 	# Old samples are dropped, but one full-delay sample is kept.
 	assert_vector(track.at(2.5)).is_equal(Vector2(25, 0))
 	assert_vector(track.at(0.0)).is_equal(Vector2(24, 0))
+
+
+# --- Pass undercutting & swat tuning (#417) ---
+
+func test_defender_undercuts_pass_toward_qb_inside_attack_range() -> void:
+	var t := _tuning()
+	var ctx := _ctx({&"QB": Vector2(0, 20), &"WR1": Vector2(0, 45)})
+	var m := _defender(ManCoverageAI, Vector2(0, 47)) as ManCoverageAI
+	m.target_role = &"WR1"
+	_in_flight(ctx, Vector2(0, 45), &"WR1")
+	m.step_defender(STEP, ctx, t)
+	assert_int(m.state).is_equal(PlayerBrain.State.REACT_TO_BALL)
+	assert_float(m.aim_yd.y).is_equal_approx(45.0 - t.pass_undercut_yd, 0.01)
+	assert_float(m.aim_yd.x).is_equal_approx(0.0, 0.01)
+
+
+func test_defense_ai_tuning_rejects_negative_undercut_or_swat_lead() -> void:
+	for key: String in ["pass_undercut_yd", "swat_lead_s"]:
+		var bad := _tuning()
+		bad.set(key, -0.1)
+		assert_array(Array(bad.validate())).is_not_empty()

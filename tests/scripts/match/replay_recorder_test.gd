@@ -5,6 +5,9 @@ extends GdUnitTestSuite
 const MATCH_SCENE := preload("res://scenes/match/match.tscn")
 const EventsScript := preload("res://scripts/autoload/events.gd")
 const STEP := 1.0 / 60.0
+## Frames to wait for a CPU play to end. Which play the seed calls changes with the
+## playbook, and a play that is never tackled still ends at max_play_s (20 s, 1200 frames).
+const PLAY_END_FRAMES := 1500
 const Phase := MatchStateMachine.Phase
 
 var _bus: Node
@@ -154,7 +157,7 @@ func test_a_match_records_live_play_and_keeps_the_last_play_through_the_whistle(
 	assert_int(first.size()).is_greater(15)
 	# The play ends (the match moves on past the whistle within a frame or two);
 	# its clip stays as the current one and nothing more is recorded.
-	for i in 600:
+	for i in PLAY_END_FRAMES:
 		if not recorder.is_recording():
 			break
 		_match.step(STEP)
