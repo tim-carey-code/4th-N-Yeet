@@ -204,7 +204,7 @@ var _rng := RandomNumberGenerator.new()
 ## The catcher of a wall catch that `caught` is about to report (#232).
 var _wall_catcher: BallCatcher = null
 var _mini_game_wall_catch := false
-var _practice_spot_yd := 25.0
+var _practice_spot_yd := 0.0
 var _phase: int = Phase.NONE
 var _is_try := false
 var _phase_time := 0.0
@@ -372,22 +372,35 @@ func _physics_process(delta: float) -> void:
 		_tick(delta)
 
 
+func _practice_action(action: StringName) -> StringName:
+	var slot := human_slot if human_slot >= 0 else 0
+	var slotted := InputService.action_name(slot, action)
+	return slotted if InputMap.has_action(slotted) else action
+
+
+func _practice_spot_step_yd() -> float:
+	if match_mode != null and match_mode.practice_spot_step_yd > 0.0:
+		return match_mode.practice_spot_step_yd
+	return 0.0
+
+
 func _unhandled_input(event: InputEvent) -> void:
 	if not is_practice_mode() or _game_paused or _phase == Phase.NONE or _phase == Phase.GAME_END:
 		return
-	if event is InputEventKey and event.pressed and not event.echo:
-		var key_event := event as InputEventKey
-		match key_event.keycode:
-			KEY_R:
-				practice_reset_play(true)
-			KEY_P:
-				practice_reset_play(false)
-			KEY_Q:
-				practice_swap_sides()
-			KEY_BRACKETLEFT:
-				practice_nudge_spot(-5.0)
-			KEY_BRACKETRIGHT:
-				practice_nudge_spot(5.0)
+	if event.is_action_pressed(_practice_action(&"practice_reset")):
+		practice_reset_play(true)
+	elif event.is_action_pressed(_practice_action(&"practice_new_play")):
+		practice_reset_play(false)
+	elif event.is_action_pressed(_practice_action(&"practice_swap_sides")):
+		practice_swap_sides()
+	elif event.is_action_pressed(_practice_action(&"practice_spot_back")):
+		var step_yd := _practice_spot_step_yd()
+		if step_yd > 0.0:
+			practice_nudge_spot(-step_yd)
+	elif event.is_action_pressed(_practice_action(&"practice_spot_forward")):
+		var step_yd := _practice_spot_step_yd()
+		if step_yd > 0.0:
+			practice_nudge_spot(step_yd)
 
 
 ## Route arrows (#276): only the human's own offense sees them, only before the
@@ -680,7 +693,8 @@ func _build() -> void:
 	if match_mode != null:
 		rules.infinite_downs = match_mode.infinite_downs
 		if match_mode.kind == MatchMode.Kind.PRACTICE:
-			_practice_spot_yd = setup.rules.drive_start_yd if setup.rules != null else 25.0
+			_practice_spot_yd = match_mode.practice_default_spot_yd \
+					if match_mode.practice_default_spot_yd > 0.0 else setup.rules.drive_start_yd
 			rules.first_offense = human_team if human_team >= 0 else 0
 			rules.fixed_spot_yd = _practice_spot_yd
 		elif match_mode.kind == MatchMode.Kind.MINI_GAME and match_mode.mini_game != null:
@@ -689,7 +703,6 @@ func _build() -> void:
 			rules.first_offense = human if mg.human_on_offense else (1 - human)
 			rules.fixed_spot_yd = mg.start_spot_yd
 			mini_game_session = MiniGameSession.new(mg)
-			mini_game_session.start()
 	add_child(rules)
 	state_machine.rules = rules
 	if auto_run and (match_mode == null or match_mode.kind == MatchMode.Kind.STANDARD):
@@ -964,6 +977,8 @@ func _build() -> void:
 			add_child(mode_layer)
 			practice_hud = PracticeHud.new()
 			practice_hud.name = "PracticeHud"
+			practice_hud.events = events
+			practice_hud.spot_step_yd = _practice_spot_step_yd()
 			mode_layer.add_child(practice_hud)
 			practice_hud.reset_play_requested.connect(practice_reset_play)
 			practice_hud.nudge_spot_requested.connect(practice_nudge_spot)

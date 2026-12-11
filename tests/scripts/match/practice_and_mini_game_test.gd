@@ -157,3 +157,37 @@ func test_mini_game_timed_round_ends_and_shows_summary() -> void:
 	assert_int(m.get_phase()).is_equal(Phase.GAME_END)
 	assert_int(finished_calls[0]).is_equal(1)
 	assert_bool(m.mini_game_hud.is_summary_visible()).is_true()
+
+
+func test_practice_hud_buttons_are_focusable_and_use_input_actions() -> void:
+	var mode := PRACTICE_MODE.duplicate() as MatchMode
+	mode.practice_spot_step_yd = 10.0
+	var m := _spawn_match(mode, true)
+	await get_tree().process_frame
+	for btn: Button in [
+		m.practice_hud.get_reset_button(),
+		m.practice_hud.get_new_play_button(),
+		m.practice_hud.get_spot_back_button(),
+		m.practice_hud.get_spot_fwd_button(),
+		m.practice_hud.get_swap_button(),
+	]:
+		assert_int(btn.focus_mode).is_equal(Control.FOCUS_ALL)
+		assert_bool(btn.text.contains("{button}")).is_false()
+		assert_bool(btn.text.contains("{step}")).is_false()
+	assert_str(m.practice_hud.get_spot_fwd_button().text).contains("+10 YD")
+
+	m.start()
+	m.step(0.016)
+	m.picker.play_selected.emit(m.setup.offense_playbook[0], false, -1)
+	var before_spot := m.rules.get_spot_yd()
+	var fwd := InputEventAction.new()
+	fwd.action = &"practice_spot_forward"
+	fwd.pressed = true
+	m._unhandled_input(fwd)
+	assert_float(m.rules.get_spot_yd()).is_equal_approx(before_spot + 10.0, 0.001)
+	var swap := InputEventAction.new()
+	swap.action = &"practice_swap_sides"
+	swap.pressed = true
+	var prev_off := m.offense_team
+	m._unhandled_input(swap)
+	assert_int(m.offense_team).is_equal(1 - prev_off)

@@ -10,3 +10,5 @@ description_key = &"HUD_PRACTICE_DESC"
 kind = 1
 untimed = true
 infinite_downs = true
+practice_default_spot_yd = 25.0
+practice_spot_step_yd = 5.0

@@ -13,6 +13,10 @@ enum Kind { STANDARD, PRACTICE, MINI_GAME }
 @export var untimed: bool = false
 ## Keeps possession and resets to 1st down after turnovers or 4th down stops.
 @export var infinite_downs: bool = false
+## Default ball spot (yards from own goal line) for PRACTICE mode.
+@export var practice_default_spot_yd: float = 0.0
+## Yard step for spot-nudge controls in PRACTICE mode.
+@export var practice_spot_step_yd: float = 0.0
 ## Rule resource when kind == MINI_GAME.
 @export var mini_game: MiniGameRule = null
 
@@ -23,6 +27,11 @@ func validate() -> PackedStringArray:
 		errors.append("match mode id is empty")
 	if not Kind.values().has(kind):
 		errors.append("invalid match mode kind")
+	if kind == Kind.PRACTICE:
+		if practice_default_spot_yd <= 0.0:
+			errors.append("PRACTICE mode requires positive practice_default_spot_yd")
+		if practice_spot_step_yd <= 0.0:
+			errors.append("PRACTICE mode requires positive practice_spot_step_yd")
 	if kind == Kind.MINI_GAME:
 		if mini_game == null:
 			errors.append("MINI_GAME mode requires a mini_game rule")

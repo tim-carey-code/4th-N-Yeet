@@ -7,9 +7,14 @@ signal reset_play_requested(keep_plays: bool)
 signal nudge_spot_requested(delta_yd: float)
 signal swap_sides_requested
 
+const EventsBus := preload("res://scripts/autoload/events.gd")
 const DEFAULT_TUNING := preload("res://data/ui/end_of_game_tuning.tres")
 
 @export var tuning: EndOfGameTuning = DEFAULT_TUNING
+## Yard step emitted by the Spot -/+ buttons (set from MatchMode.practice_spot_step_yd).
+@export var spot_step_yd: float = 0.0
+## Bus to listen on for binding/device changes; null uses the Events autoload.
+var events: EventsBus = null
 
 var _panel: PanelContainer
 var _status_label: Label
@@ -18,8 +23,25 @@ var _new_play_btn: Button
 var _spot_back_btn: Button
 var _spot_fwd_btn: Button
 var _swap_btn: Button
-var _spot_yd: float = 25.0
+var _spot_yd: float = 0.0
 var _human_on_offense: bool = true
+var _connected_bus: EventsBus = null
+
+
+func _enter_tree() -> void:
+	_connected_bus = events if events != null else Events
+	if _connected_bus != null:
+		_connected_bus.input_binding_changed.connect(_on_input_changed)
+		_connected_bus.input_device_changed.connect(_on_device_changed)
+
+
+func _exit_tree() -> void:
+	if _connected_bus != null:
+		if _connected_bus.input_binding_changed.is_connected(_on_input_changed):
+			_connected_bus.input_binding_changed.disconnect(_on_input_changed)
+		if _connected_bus.input_device_changed.is_connected(_on_device_changed):
+			_connected_bus.input_device_changed.disconnect(_on_device_changed)
+		_connected_bus = null
 
 
 func _ready() -> void:
@@ -85,15 +107,15 @@ func _build() -> void:
 	vbox.add_child(row)
 	_reset_btn = _make_btn(row, func() -> void: reset_play_requested.emit(true))
 	_new_play_btn = _make_btn(row, func() -> void: reset_play_requested.emit(false))
-	_spot_back_btn = _make_btn(row, func() -> void: nudge_spot_requested.emit(-5.0))
-	_spot_fwd_btn = _make_btn(row, func() -> void: nudge_spot_requested.emit(5.0))
+	_spot_back_btn = _make_btn(row, func() -> void: nudge_spot_requested.emit(-spot_step_yd))
+	_spot_fwd_btn = _make_btn(row, func() -> void: nudge_spot_requested.emit(spot_step_yd))
 	_swap_btn = _make_btn(row, func() -> void: swap_sides_requested.emit())
 
 
 func _make_btn(parent: Container, on_pressed: Callable) -> Button:
 	var btn := Button.new()
 	btn.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
-	btn.focus_mode = Control.FOCUS_NONE
+	btn.focus_mode = Control.FOCUS_ALL
 	var normal := StyleBoxFlat.new()
 	normal.bg_color = tuning.button_color
 	normal.set_content_margin_all(6)
@@ -102,11 +124,29 @@ func _make_btn(parent: Container, on_pressed: Callable) -> Button:
 	focused.set_content_margin_all(6)
 	btn.add_theme_stylebox_override(&"normal", normal)
 	btn.add_theme_stylebox_override(&"hover", focused)
+	btn.add_theme_stylebox_override(&"focus", focused)
 	btn.add_theme_stylebox_override(&"pressed", focused)
 	btn.add_theme_color_override(&"font_color", tuning.text_color)
 	btn.pressed.connect(on_pressed)
 	parent.add_child(btn)
 	return btn
+
+
+func _on_input_changed(_action: StringName) -> void:
+	_refresh_texts()
+
+
+func _on_device_changed(_device_type: StringName) -> void:
+	_refresh_texts()
+
+
+func _prompt_for(action: StringName) -> String:
+	var service := get_node_or_null(^"/root/InputService")
+	if service != null and service.has_method(&"get_prompt_label"):
+		var label: String = service.get_prompt_label(action)
+		if label != "":
+			return label
+	return String(action)
 
 
 func _refresh_texts() -> void:
@@ -117,11 +157,18 @@ func _refresh_texts() -> void:
 		"side": tr(side_key),
 		"yard": roundi(_spot_yd),
 	})
-	_reset_btn.text = String(tr(&"HUD_PRACTICE_RESET"))
-	_new_play_btn.text = String(tr(&"HUD_PRACTICE_NEW_PLAY"))
-	_spot_back_btn.text = String(tr(&"HUD_PRACTICE_SPOT_BACK"))
-	_spot_fwd_btn.text = String(tr(&"HUD_PRACTICE_SPOT_FWD"))
-	_swap_btn.text = String(tr(&"HUD_PRACTICE_SWAP"))
+	var step_int := roundi(spot_step_yd)
+	_reset_btn.text = String(tr(&"HUD_PRACTICE_RESET")).format({"button": _prompt_for(&"practice_reset")})
+	_new_play_btn.text = String(tr(&"HUD_PRACTICE_NEW_PLAY")).format({"button": _prompt_for(&"practice_new_play")})
+	_spot_back_btn.text = String(tr(&"HUD_PRACTICE_SPOT_BACK")).format({
+		"step": step_int,
+		"button": _prompt_for(&"practice_spot_back"),
+	})
+	_spot_fwd_btn.text = String(tr(&"HUD_PRACTICE_SPOT_FWD")).format({
+		"step": step_int,
+		"button": _prompt_for(&"practice_spot_forward"),
+	})
+	_swap_btn.text = String(tr(&"HUD_PRACTICE_SWAP")).format({"button": _prompt_for(&"practice_swap_sides")})
 
 
 func _apply_sizes() -> void:

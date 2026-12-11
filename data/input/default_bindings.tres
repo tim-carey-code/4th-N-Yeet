@@ -124,5 +124,25 @@ actions = Dictionary[StringName, Dictionary]({
 &"pause": {
 "controller": PackedStringArray("joy_button:start"),
 "keyboard": PackedStringArray("key:Escape")
+},
+&"practice_reset": {
+"controller": PackedStringArray("joy_button:dpad_up"),
+"keyboard": PackedStringArray("key:R")
+},
+&"practice_new_play": {
+"controller": PackedStringArray("joy_button:dpad_down"),
+"keyboard": PackedStringArray("key:P")
+},
+&"practice_swap_sides": {
+"controller": PackedStringArray("joy_button:back"),
+"keyboard": PackedStringArray("key:Q")
+},
+&"practice_spot_back": {
+"controller": PackedStringArray("joy_button:dpad_left"),
+"keyboard": PackedStringArray("key:BracketLeft")
+},
+&"practice_spot_forward": {
+"controller": PackedStringArray("joy_button:dpad_right"),
+"keyboard": PackedStringArray("key:BracketRight")
 }
 })
