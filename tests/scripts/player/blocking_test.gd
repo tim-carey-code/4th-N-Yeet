@@ -529,6 +529,8 @@ func test_run_block_sustained_drive_pushes_defender_back_without_breaking_hold()
 		_blocking.step(STEP, blockers, defenders, Vector3(0, 0, -20))
 		blocker.physics_step(STEP)
 		blocker.global_position.y = 0.0
+		# Bare test bodies have no collision shapes; keep the blocker behind the defender's capsule.
+		blocker.global_position.z = minf(blocker.global_position.z, defender.global_position.z - CONTACT_M)
 	assert_bool(_blocking.is_held(defender)).is_true()
 	assert_float(defender.global_position.z - start_z).is_greater(0.3)
 

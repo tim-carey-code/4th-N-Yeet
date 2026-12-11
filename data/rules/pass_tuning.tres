@@ -6,7 +6,7 @@
 script = ExtResource("1_pass")
 lob_speed = 16.0
 lob_min_apex_m = 4.5
-bullet_speed = 24.0
+bullet_speed = 30.0
 gravity_scale = 1.15
 max_flight_time = 5.0
 lead_iterations = 6
