@@ -394,8 +394,17 @@ func test_tendency_counter_scales_from_rookie_to_pro_to_all_pro() -> void:
 			coach.record_opponent_call(wall_fade)
 
 	assert_float(rookie.counter_score(wall_trap)).is_equal(0.0)
+	assert_float(pro.tendency_window_scale()).is_equal_approx(1.0, 0.001)
+	assert_float(all_pro.tendency_window_scale()).is_greater(pro.tendency_window_scale())
 	assert_float(pro.counter_score(wall_trap)).is_greater(rookie.counter_score(wall_trap))
 	assert_float(all_pro.counter_score(wall_trap)).is_greater(pro.counter_score(wall_trap))
+
+	# tendency_scale_reference = 0 is valid and treats positive tendency_window as unscaled (1.0).
+	var unscaled_t := _tuning()
+	unscaled_t.tendency_scale_reference = 0
+	assert_array(Array(unscaled_t.validate())).is_empty()
+	var unscaled := CoachAI.new(unscaled_t)
+	assert_float(unscaled.tendency_window_scale()).is_equal_approx(1.0, 0.001)
 
 
 func test_trailing_desperation_boosts_trick_deep_wall_fourth_down_and_two_pt() -> void:
@@ -417,6 +426,16 @@ func test_trailing_desperation_boosts_trick_deep_wall_fourth_down_and_two_pt() -
 	var big_deficit_try := _sit(1, 5.0, 5.0, 75.0, -coach.tuning.trail_aggressively_margin, 300.0, 3)
 	big_deficit_try.is_try = true
 	assert_int(coach.pick_try_type(big_deficit_try)).is_equal(CoachAI.TryChoice.PASS)
+
+	# Yeet Mode active boosts trick/deep/wall and 2-pt pass try even when tied early.
+	var yeet_sit := _sit(2, 6.0, 50.0, 30.0, 0, 180.0, 2)
+	yeet_sit.yeet_mode_active = true
+	assert_float(coach.score_play(trick_play, yeet_sit)).is_greater(coach.score_play(trick_play, neutral))
+	assert_float(coach.score_play(wall_fade, yeet_sit)).is_greater(coach.score_play(wall_fade, neutral))
+	var yeet_try := _sit(1, 5.0, 5.0, 75.0, 4, 180.0, 2)
+	yeet_try.is_try = true
+	yeet_try.yeet_mode_active = true
+	assert_int(coach.pick_try_type(yeet_try)).is_equal(CoachAI.TryChoice.PASS)
 
 
 func test_late_lead_clock_control_favors_run_and_safe_coverage() -> void:

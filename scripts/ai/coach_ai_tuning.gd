@@ -114,8 +114,8 @@ func validate() -> PackedStringArray:
 		errors.append("At least one of situation_weight or counter_weight must be positive")
 	if tendency_window < 0:
 		errors.append("tendency_window cannot be negative")
-	if tendency_scale_reference <= 0:
-		errors.append("tendency_scale_reference must be positive")
+	if tendency_scale_reference < 0:
+		errors.append("tendency_scale_reference cannot be negative")
 	if secondary_counter_scale < 0.0 or secondary_counter_scale > 1.0:
 		errors.append("secondary_counter_scale must be between 0 and 1")
 	if memory_weight < 0.0 or spam_counter_scale < 0.0 or repeat_penalty_scale < 0.0:

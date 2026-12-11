@@ -64,12 +64,15 @@ func tendency_share(category: Play.Category) -> float:
 	return float(count) / float(_opponent_history.size())
 
 
-## Scale factor (0.0 on Rookie, ~0.5 on Pro, 1.0+ on All-Pro/Legend)
+## Scale factor (0.0 on Rookie, 1.0 on Pro baseline, 2.0 on All-Pro/Legend)
 ## derived from tendency_window relative to tendency_scale_reference.
+## When tendency_scale_reference <= 0, positive tendency_window defaults to 1.0 (unscaled).
 func tendency_window_scale() -> float:
-	if tuning == null or tuning.tendency_window <= 0 or tuning.tendency_scale_reference <= 0:
+	if tuning == null or tuning.tendency_window <= 0:
 		return 0.0
-	return clampf(float(tuning.tendency_window) / float(tuning.tendency_scale_reference), 0.0, 1.5)
+	if tuning.tendency_scale_reference <= 0:
+		return 1.0
+	return clampf(float(tuning.tendency_window) / float(tuning.tendency_scale_reference), 0.0, 2.0)
 
 
 ## Deterministic situational fit score for a play (before counter/random weights).
@@ -120,14 +123,14 @@ func _play_specific_counter_bonus(play: Play) -> float:
 	var bonus := 0.0
 	if play.wall_play:
 		bonus += memory.wall_play_share() * tuning.wall_counter_bonus
-	if play.category == Play.Category.ZONE and _is_deep_coverage_play(play):
+	if play.category == Play.Category.ZONE and play.is_deep_coverage:
 		bonus += tendency_share(Play.Category.DEEP) * tuning.deep_coverage_counter_bonus
-	if _is_spy_play(play):
+	if play.is_spy_contain:
 		var scramble_or_pass := clampf(
 				memory.qb_run_share() + 0.5 * (tendency_share(Play.Category.SHORT) + tendency_share(Play.Category.DEEP)),
 				0.0, 1.0)
 		bonus += scramble_or_pass * tuning.spy_counter_bonus
-	if play.category == Play.Category.BLITZ or _is_box_look_play(play):
+	if play.category == Play.Category.BLITZ or play.is_box_look:
 		bonus += tendency_share(Play.Category.RUN) * tuning.run_box_counter_bonus
 	return bonus
 
@@ -185,7 +188,7 @@ func pick_try_type(sit: CoachSituation, rng: RandomNumberGenerator = null) -> Tr
 	var pass_chance := tuning.try_pass_base_chance
 	var late := sit.quarter >= tuning.late_quarter and sit.time_remaining_s <= tuning.late_clock_s
 	var trailing_big := sit.score_diff <= -tuning.trail_aggressively_margin
-	if (late and sit.score_diff <= 0) or trailing_big:
+	if (late and sit.score_diff <= 0) or trailing_big or sit.yeet_mode_active:
 		pass_chance = tuning.try_pass_late_trailing_chance
 	elif late and sit.score_diff >= tuning.protect_lead_margin:
 		pass_chance = tuning.try_pass_late_leading_chance
@@ -232,7 +235,7 @@ func _offense_situation_fit(play: Play, sit: CoachSituation) -> float:
 	var protecting := late_game and sit.score_diff >= tuning.protect_lead_margin
 	var trailing_late := late_game and sit.score_diff < 0
 	var trailing_big := sit.score_diff <= -tuning.trail_aggressively_margin
-	var desperation := trailing_late or trailing_big
+	var desperation := trailing_late or trailing_big or sit.yeet_mode_active
 
 	if cat == Play.Category.TRICK:
 		score -= tuning.rare_category_penalty
@@ -325,7 +328,7 @@ func _defense_situation_fit(play: Play, sit: CoachSituation) -> float:
 	if protecting:
 		if cat == Play.Category.ZONE:
 			score += tuning.primary_fit_bonus
-			if _is_deep_coverage_play(play):
+			if play.is_deep_coverage:
 				score += tuning.protect_lead_coverage_bonus
 		elif cat == Play.Category.SPECIAL:
 			score += tuning.secondary_fit_bonus + tuning.rare_category_penalty
@@ -382,23 +385,3 @@ func _best_in_category(playbook: Array[Play], category: Play.Category, sit: Coac
 			best_score = s
 			best = play
 	return best
-
-
-static func _name_has_any(play: Play, keywords: PackedStringArray) -> bool:
-	var lower := play.display_name.to_lower()
-	for kw: String in keywords:
-		if lower.contains(kw):
-			return true
-	return false
-
-
-static func _is_deep_coverage_play(play: Play) -> bool:
-	return _name_has_any(play, PackedStringArray(["prevent", "cover 2", "cover_2"]))
-
-
-static func _is_spy_play(play: Play) -> bool:
-	return _name_has_any(play, PackedStringArray(["spy", "contain"]))
-
-
-static func _is_box_look_play(play: Play) -> bool:
-	return _name_has_any(play, PackedStringArray(["goal line", "goal_line", "box"]))

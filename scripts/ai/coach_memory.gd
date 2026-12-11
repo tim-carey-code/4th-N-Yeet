@@ -38,7 +38,7 @@ func record_opponent_play(play: Play, window_size: int) -> void:
 	_opp_plays.append(id)
 	_opp_categories.append(play.category)
 	_opp_wall_plays.append(play.wall_play)
-	_opp_qb_runs.append(play.category == Play.Category.RUN and _is_qb_run_name(play.display_name))
+	_opp_qb_runs.append(play.is_qb_run)
 	while _opp_plays.size() > window_size:
 		_opp_plays.pop_front()
 		_opp_categories.pop_front()
@@ -148,7 +148,7 @@ func adjustment_for(play: Play, spam_bonus_scale: float, repeat_penalty_scale: f
 func _spam_counter(play: Play) -> float:
 	if play.wall_play and not play.is_offense():
 		return maxf(opponent_spam_score(Play.Category.DEEP), wall_play_share())
-	if not play.is_offense() and _is_spy_name(play.display_name):
+	if not play.is_offense() and play.is_spy_contain:
 		return maxf(opponent_spam_score(Play.Category.DEEP),
 				maxf(opponent_spam_score(Play.Category.SHORT), qb_run_share()))
 	match play.category:
@@ -169,16 +169,6 @@ func _spam_counter(play: Play) -> float:
 		Play.Category.TRICK:
 			return maxf(opponent_spam_score(Play.Category.BLITZ), opponent_spam_score(Play.Category.MAN))
 	return 0.0
-
-
-static func _is_qb_run_name(name_str: String) -> bool:
-	var lower := name_str.to_lower()
-	return lower.contains("qb") or lower.contains("scramble")
-
-
-static func _is_spy_name(name_str: String) -> bool:
-	var lower := name_str.to_lower()
-	return lower.contains("spy") or lower.contains("contain")
 
 
 static func _play_id(play: Play) -> StringName:

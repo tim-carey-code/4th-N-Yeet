@@ -56,5 +56,6 @@ zone_landmark_yd = Vector2(6, 20)
 script = ExtResource("3_72278")
 display_name = "Prevent"
 category = 5
+is_deep_coverage = true
 formation = ExtResource("2_gigcp")
 assignments = Array[ExtResource("1_oelq6")]([SubResource("Resource_lyo0n"), SubResource("Resource_5sj44"), SubResource("Resource_7iyjg"), SubResource("Resource_0sum4"), SubResource("Resource_0ml4m"), SubResource("Resource_78lpc"), SubResource("Resource_o2koy")])

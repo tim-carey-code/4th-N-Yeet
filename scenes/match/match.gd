@@ -1563,6 +1563,7 @@ func _situation(team_with_ball: int, los_team_yd: float, for_defense := false) -
 	sit.time_remaining_s = clock.get_game_clock_sec()
 	sit.quarter = clock.get_quarter()
 	sit.is_try = _is_try
+	sit.yeet_mode_active = yeet_meter != null and yeet_meter.meter != null and yeet_meter.meter.is_active(us)
 	return sit
 
 
