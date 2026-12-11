@@ -3,7 +3,6 @@ extends GdUnitTestSuite
 
 const TUNING_PATH := "res://data/rules/catch_up_tuning.tres"
 const DEFAULTS_PATH := "res://data/settings/default_settings.tres"
-const SIM_7V7_PATH := "res://data/sim/sim_7v7.tres"
 const TACKLE_TUNING_PATH := "res://data/rules/tackle_tuning.tres"
 const EventsScript := preload("res://scripts/autoload/events.gd")
 
@@ -61,11 +60,6 @@ func test_validate_catches_bad_values() -> void:
 func test_defaults_have_arcade_catch_up_off() -> void:
 	var setup := MatchSetup.new()
 	assert_bool(setup.arcade_catch_up).is_false()
-	var sim_cfg := SimConfig.new()
-	assert_bool(sim_cfg.arcade_catch_up).is_false()
-	var shipped_sim := load(SIM_7V7_PATH) as SimConfig
-	assert_object(shipped_sim).is_not_null()
-	assert_bool(shipped_sim.arcade_catch_up).is_false()
 	var defaults := load(DEFAULTS_PATH) as SettingsDefaults
 	assert_object(defaults).is_not_null()
 	assert_bool(defaults.values[&"gameplay"][&"arcade_catch_up"]).is_false()

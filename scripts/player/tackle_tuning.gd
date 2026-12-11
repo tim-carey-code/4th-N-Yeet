@@ -82,6 +82,22 @@ extends Resource
 ## Extra seconds the stripper is out of the play after a miss.
 @export var strip_miss_recover_s: float = 0.0
 
+## Yeet Mode first-tackle armor (issue #459): user-controlled carrier in Yeet
+## Mode automatically breaks the first non-gang tackle each play/carry.
+@export var yeet_auto_break_first: bool = false
+## Number of auto-break armor charges per carry/play while Yeet Mode is active.
+@export var yeet_armor_charges: int = 0
+## Flat knockback speed, in m/s, applied to the bounced defender on armor break.
+@export var yeet_armor_knockback_mps: float = 0.0
+
+## Multi-defender gang tackles (issue #459).
+## Extra WRAP weight added per nearby teammate within gang_tackle_radius_m.
+@export var gang_tackle_wrap_bonus: float = 0.0
+## Radius around the carrier, in meters, to count nearby assisting defenders.
+@export var gang_tackle_radius_m: float = 0.0
+## When true, a gang tackle (2+ defenders) overwhelms Yeet Mode first-tackle armor.
+@export var gang_tackle_bypass_armor: bool = false
+
 
 ## Problems with these values, one line each. Empty means valid.
 func validate() -> PackedStringArray:
@@ -106,9 +122,12 @@ func validate() -> PackedStringArray:
 			dive_attempt_whiff_bonus, dive_attempt_big_hit_scale,
 			strip_advantage_shift, strip_cooldown_s, strip_miss_recover_s,
 			fumble_pop_mps, strip_range_yd, big_hit_knockback_mps,
-			big_hit_knockback_pop_mps, wall_jump_iframe_s]:
+			big_hit_knockback_pop_mps, wall_jump_iframe_s,
+			yeet_armor_knockback_mps, gang_tackle_wrap_bonus, gang_tackle_radius_m]:
 		if s < 0.0:
 			errors.append("shift and attempt modifiers cannot be negative")
+	if yeet_armor_charges < 0:
+		errors.append("yeet armor charges cannot be negative")
 	for c: float in [wrap_fumble_chance, big_hit_fumble_chance, big_hit_attempt_fumble_bonus,
 			fumble_carry_share, strip_base_chance, low_turbo_threshold,
 			low_turbo_fumble_bonus]:

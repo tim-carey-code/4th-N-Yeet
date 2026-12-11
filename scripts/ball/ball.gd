@@ -82,6 +82,11 @@ signal thrown_away(landing: Vector3)
 ## his hand; `style_bonus` is pass_tuning.wall_throw_style_bonus, for the Yeet
 ## Meter, SFX and announcer.
 signal wall_thrown(receiver: BallCatcher, style_bonus: float)
+## A banked pass struck a sideline wall (#458), at world position `at`.
+signal bank_bounced(at: Vector3)
+## A banked pass was caught by the throwing team (#458); `style_bonus` is
+## pass_tuning.bank_pass_style_bonus, for the Yeet Meter.
+signal bank_passed(catcher: BallCatcher, style_bonus: float)
 
 ## The QB started a throw and is winding up (#263): the ball leaves his hand
 ## windup_s seconds from now. For his throw animation and the defense's cue.
@@ -151,6 +156,11 @@ var _velocity := Vector3.ZERO
 var _gravity := 0.0
 var _flight_time := 0.0
 var _t := 0.0
+var _bank_active := false
+var _bank_bounced := false
+var _bounce_point := Vector3.ZERO
+var _bounce_time := 0.0
+var _post_bounce_velocity := Vector3.ZERO
 var _press_slot := -1
 ## Game seconds the pass button has been held (#145): counted in advance(), which
 ## stops while the tree is paused, so a pause never counts as hold time.
@@ -208,6 +218,8 @@ func give_to(new_holder: Node3D) -> void:
 	_press_slot = -1
 	_pump_fake_left_s = 0.0
 	_flight_target = null
+	_bank_active = false
+	_bank_bounced = false
 	_set_loose(false)
 	_reset_visual_spin()
 	holder = new_holder
@@ -370,11 +382,11 @@ static func is_lob_press(duration_s: float, t: BallTuning) -> bool:
 ## pass_tuning.stick_lead_max_m, kept inside the walls. Zero (AI, neutral stick)
 ## is the plain throw. Returns false, and changes nothing, if the throw isn't
 ## allowed or can't reach them.
-func throw_to_slot(slot: int, is_lob: bool, allow_underthrow := true, lead_dir := Vector3.ZERO) -> bool:
+func throw_to_slot(slot: int, is_lob: bool, allow_underthrow := true, lead_dir := Vector3.ZERO, bank := false) -> bool:
 	if not can_throw():
 		return false
 	return _begin_throw({"kind": Throw.SLOT, "slot": slot, "is_lob": is_lob,
-			"allow_underthrow": allow_underthrow, "lead_dir": lead_dir})
+			"allow_underthrow": allow_underthrow, "lead_dir": lead_dir, "bank": bank})
 
 
 ## The wall throw (#172, docs/gdd/05): the forward pass thrown while the QB
@@ -491,15 +503,23 @@ func _plan_throw(req: Dictionary) -> Dictionary:
 				pass_tuning.max_range_m(holder_throw_power()), true)
 	else:
 		var is_lob: bool = req["is_lob"]
-		solution = PassSolver.throw_to(from, aim, receiver.get_velocity(), pass_tuning, is_lob,
-				pass_tuning.max_range_m(holder_throw_power()), req["allow_underthrow"])
-		var plain_target := solution.target
-		if solution.valid:
-			solution = _led(solution, from, aim, receiver.get_velocity(), is_lob,
-					req["lead_dir"], req["allow_underthrow"])
-		if solution.valid and weather != null:
-			solution = _windblown(solution, plain_target, from, aim, receiver.get_velocity(),
-					is_lob, req["allow_underthrow"])
+		if req.get("bank", false):
+			var bank_wall_x := _nearest_bank_wall_x(from)
+			if not is_nan(bank_wall_x):
+				var bank_sol := PassSolver.solve_bank_pass(from, aim, receiver.get_velocity(),
+						bank_wall_x, pass_tuning.bullet_speed, pass_tuning, holder_throw_power())
+				if bank_sol.valid and (arena == null or absf(bank_sol.bounce_point.z) <= arena.total_length_m() / 2.0 - arena.corner_no_wall_moves_m):
+					solution = bank_sol
+		if solution == null or not solution.valid:
+			solution = PassSolver.throw_to(from, aim, receiver.get_velocity(), pass_tuning, is_lob,
+					pass_tuning.max_range_m(holder_throw_power()), req["allow_underthrow"])
+			var plain_target := solution.target
+			if solution.valid:
+				solution = _led(solution, from, aim, receiver.get_velocity(), is_lob,
+						req["lead_dir"], req["allow_underthrow"])
+			if solution.valid and weather != null:
+				solution = _windblown(solution, plain_target, from, aim, receiver.get_velocity(),
+						is_lob, req["allow_underthrow"])
 	if not solution.valid:
 		return {}
 	return {"from": from, "solution": solution, "receiver": receiver, "landing": Vector3.ZERO}
@@ -519,6 +539,12 @@ func _release_throw(req: Dictionary, plan: Dictionary) -> void:
 	# one. Laterals (#31) get their own path that doesn't use it up.
 	_forward_pass_thrown = true
 	_start_flight(from, solution.velocity, pass_tuning.ball_gravity(), solution.flight_time, receiver)
+	if solution.is_bank:
+		_bank_active = true
+		_bank_bounced = false
+		_bounce_point = solution.bounce_point
+		_bounce_time = solution.bounce_time
+		_post_bounce_velocity = solution.post_bounce_velocity
 	state = State.IN_FLIGHT
 	# `thrown` first so the AI, incoming-pass wiring and SFX see a normal pass,
 	# then the wall-throw extra (same dual-signal pattern as caught/wall_caught).
@@ -526,8 +552,45 @@ func _release_throw(req: Dictionary, plan: Dictionary) -> void:
 		thrown.emit(receiver, true)
 		wall_thrown.emit(receiver, pass_tuning.wall_throw_style_bonus)
 	else:
-		thrown.emit(receiver, req["is_lob"])
+		thrown.emit(receiver, false if solution.is_bank else req["is_lob"])
 	throw_released.emit(thrower)
+
+
+## X coordinate of the nearest wall-move-enabled sideline wall within
+## pass_tuning.bank_pass_max_wall_dist_m, or NAN if none is reachable (#458).
+func _nearest_bank_wall_x(from_pos: Vector3) -> float:
+	if arena == null or pass_tuning == null or pass_tuning.bank_pass_max_wall_dist_m <= 0.0:
+		return NAN
+	var half_w := arena.total_width_m() / 2.0
+	var max_dist := pass_tuning.bank_pass_max_wall_dist_m
+	var best_x := NAN
+	var best_dist := INF
+	var candidates := [
+		[half_w, ArenaData.Wall.LEFT_SIDE],
+		[-half_w, ArenaData.Wall.RIGHT_SIDE],
+	]
+	for entry: Array in candidates:
+		var wall_x: float = entry[0]
+		var wall_idx: int = entry[1]
+		if arena.wall_surfaces.size() == ArenaData.Wall.size() \
+				and not Field.surface_allows_wall_moves(arena.wall_surfaces[wall_idx]):
+			continue
+		if is_inside_tree() and get_world_3d() != null:
+			var space := get_world_3d().direct_space_state
+			if space != null:
+				var probe_y := maxf(from_pos.y, 0.5)
+				var query := PhysicsRayQueryParameters3D.create(
+						Vector3(from_pos.x, probe_y, from_pos.z),
+						Vector3(wall_x + signf(wall_x) * 0.5, probe_y, from_pos.z),
+						Field.WALL_COLLISION_MASK)
+				var hit := space.intersect_ray(query)
+				if not hit.is_empty() and not Field.allows_wall_moves(hit["collider"]):
+					continue
+		var dist := absf(wall_x - from_pos.x)
+		if dist <= max_dist and dist < best_dist:
+			best_dist = dist
+			best_x = wall_x
+	return best_x
 
 
 ## The current thrower's roster rating. A bare holder uses the tuning fallback.
@@ -718,7 +781,10 @@ func advance(delta: float) -> void:
 			_follow_holder()
 		State.IN_FLIGHT, State.LATERAL:
 			_t = minf(_t + delta, _flight_time)
-			global_position = PassSolver.position_at(_from, _velocity, _gravity, _t)
+			global_position = _flight_position_at(_t)
+			if state == State.IN_FLIGHT and _bank_active and not _bank_bounced and _t >= _bounce_time:
+				_bank_bounced = true
+				bank_bounced.emit(_bounce_point)
 			if state == State.IN_FLIGHT and _t < _flight_time and _try_wall_catch():
 				return
 			if state == State.LATERAL and _t < _flight_time and _try_tip_lateral():
@@ -750,7 +816,7 @@ func _process(_delta: float) -> void:
 	if _held_seconds() >= tuning.hold_threshold_s:
 		var slot := _press_slot
 		_press_slot = -1
-		throw_to_slot(slot, false, true, human_lead_dir())
+		throw_to_slot(slot, false, true, human_lead_dir(), _style_held())
 
 
 ## True while the local human can throw with the pass buttons.
@@ -827,7 +893,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			return
 		if event.is_action_released(action) and _press_slot == slot:
 			_press_slot = -1
-			if throw_to_slot(slot, is_lob_press(_held_seconds(), tuning), true, human_lead_dir()):
+			if throw_to_slot(slot, is_lob_press(_held_seconds(), tuning), true, human_lead_dir(), _style_held()):
 				get_viewport().set_input_as_handled()
 			return
 
@@ -878,12 +944,20 @@ func flight_target() -> BallCatcher:
 func position_in(seconds: float) -> Vector3:
 	if not is_in_flight():
 		return global_position
-	return PassSolver.position_at(_from, _velocity, _gravity, clampf(_t + seconds, 0.0, _flight_time))
+	return _flight_position_at(clampf(_t + seconds, 0.0, _flight_time))
+
+
+func _flight_position_at(t: float) -> Vector3:
+	if _bank_active and t > _bounce_time:
+		return PassSolver.position_at(_bounce_point, _post_bounce_velocity, _gravity, t - _bounce_time)
+	return PassSolver.position_at(_from, _velocity, _gravity, t)
 
 
 ## The ball's velocity as it comes down, valid from the catch on (the catch
 ## handlers read it for the in-stride check, #232).
 func arrival_velocity() -> Vector3:
+	if _bank_active and _t > _bounce_time:
+		return _post_bounce_velocity + Vector3.DOWN * _gravity * (_t - _bounce_time)
 	return _velocity + Vector3.DOWN * _gravity * _t
 
 
@@ -893,6 +967,9 @@ func flight_time_left() -> float:
 
 
 func _settle(outcome: Dictionary) -> void:
+	var was_bank := _bank_active
+	_bank_active = false
+	_bank_bounced = false
 	var catcher: BallCatcher = outcome["catcher"]
 	match outcome["result"]:
 		CatchResolver.Result.CATCH:
@@ -900,6 +977,8 @@ func _settle(outcome: Dictionary) -> void:
 			give_to(catcher)
 			if overhead:
 				wall_caught.emit(catcher)
+			if was_bank:
+				bank_passed.emit(catcher, pass_tuning.bank_pass_style_bonus)
 			caught.emit(catcher)
 		CatchResolver.Result.INTERCEPTION:
 			give_to(catcher)
@@ -982,6 +1061,8 @@ func _on_phase_changed(phase: int, _previous: int, _is_try: bool) -> void:
 	if not _live and state in [State.IN_FLIGHT, State.LATERAL, State.LOOSE]:
 		# The play ended some other way while the ball was in the air or loose.
 		_flight_target = null
+		_bank_active = false
+		_bank_bounced = false
 		_set_loose(false)
 		_reset_visual_spin()
 		state = State.DEAD
@@ -1045,6 +1126,8 @@ func _start_flight(from: Vector3, velocity: Vector3, gravity: float, flight_time
 	_gravity = gravity
 	_flight_time = flight_time
 	_flight_target = target
+	_bank_active = false
+	_bank_bounced = false
 	_t = 0.0
 	holder = null
 	global_position = from
