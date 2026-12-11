@@ -6,6 +6,7 @@
 script = ExtResource("1_r4fnq")
 values = Dictionary[StringName, Dictionary]({
 &"gameplay": {
+&"arcade_catch_up": false,
 &"auto_switch": true,
 &"comeback_assist": &"default",
 &"difficulty": &"pro",

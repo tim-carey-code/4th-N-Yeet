@@ -56,6 +56,7 @@ signal momentum_changed(value: float, tier: int)
 
 const EventsBus := preload("res://scripts/autoload/events.gd")
 const DEFAULT_SETUP := preload("res://data/match/capsule_match.tres")
+const DEFAULT_CATCH_UP := preload("res://data/rules/catch_up_tuning.tres")
 ## Teammates this close to a touchdown scorer join his celebration (issue #394).
 const TD_CHEER_RADIUS_M := 12.0
 const DEFAULT_PRE_SNAP := preload("res://data/match/pre_snap_tuning.tres")
@@ -307,6 +308,40 @@ func _update_comeback() -> void:
 	if nudge != _comeback_nudge:
 		_comeback_nudge = nudge
 		_apply_ratings(human_team, nudge)
+
+
+## Arcade Catch-Up (#480): optional comeback pacing rule, off by default.
+## Updates Tackle and Ball catch-up scales from current score deficit before each play.
+func _update_catch_up() -> void:
+	if ball == null or tackle == null or rules == null:
+		return
+	var enabled := _is_arcade_catch_up_enabled()
+	var cu_tuning: CatchUpTuning = setup.catch_up_tuning if setup.catch_up_tuning != null else DEFAULT_CATCH_UP
+	if not enabled or cu_tuning == null:
+		ball.catch_up_catch_scales = [1.0, 1.0]
+		tackle.catch_up_break_tackle_scales = [1.0, 1.0]
+		tackle.catch_up_offense_fumble_scales = [1.0, 1.0]
+		tackle.catch_up_defense_fumble_scales = [1.0, 1.0]
+		return
+	for t: int in [0, 1]:
+		var mods := cu_tuning.modifiers_for(true, rules.get_score(t), rules.get_score(1 - t))
+		var opp_mods := cu_tuning.modifiers_for(true, rules.get_score(1 - t), rules.get_score(t))
+		tackle.catch_up_break_tackle_scales[t] = float(mods["break_tackle_scale"])
+		tackle.catch_up_offense_fumble_scales[t] = float(mods["offense_fumble_scale"])
+		tackle.catch_up_defense_fumble_scales[t] = float(mods["defense_fumble_scale"])
+		ball.catch_up_catch_scales[t] = float(mods["offense_catch_scale"]) * float(opp_mods["defense_breakup_scale"])
+
+
+## Returns whether Arcade Catch-Up is active for this match.
+## When auto_run is true (live player match), GameSettings gameplay/arcade_catch_up
+## overrides setup.arcade_catch_up; when auto_run is false (tests/harness), setup wins.
+func _is_arcade_catch_up_enabled() -> bool:
+	var enabled := setup != null and setup.arcade_catch_up
+	if auto_run:
+		var settings := get_node_or_null(^"/root/GameSettings")
+		if settings != null and settings.has_setting(&"gameplay", &"arcade_catch_up"):
+			enabled = bool(settings.get_value(&"gameplay", &"arcade_catch_up"))
+	return enabled
 
 
 ## The difficulty export if set, else the player's option when auto_run, else
@@ -985,6 +1020,7 @@ func _on_phase_changed(phase: int, _previous: int, is_try: bool) -> void:
 		Phase.PLAY_CALL:
 			_calls_pending = true
 			_update_comeback()
+			_update_catch_up()
 			human_flipped = false
 			human_audibled = false
 		Phase.LIVE:

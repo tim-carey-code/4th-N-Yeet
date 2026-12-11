@@ -36,4 +36,7 @@ yeet_font_size = 18
 yeet_charge_color = Color(0.25, 0.75, 1, 1)
 yeet_ready_color = Color(1, 0.82, 0.1, 1)
 yeet_active_color = Color(1, 0.35, 0.15, 1)
+yeet_overcharge_color = Color(0.75, 0.35, 1, 1)
+yeet_super_ready_color = Color(1, 0.55, 0.95, 1)
+yeet_super_active_color = Color(1, 0.15, 0.55, 1)
 yeet_bottom_margin_frac = 0.025

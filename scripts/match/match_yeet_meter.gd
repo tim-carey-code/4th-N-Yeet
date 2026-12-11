@@ -178,12 +178,29 @@ func _on_intercepted(catcher: BallCatcher) -> void:
 	if catcher == null:
 		return
 	_turnover_or_score_this_play = true
+	var offense_team := _turnover_offense_team(catcher.team)
+	if offense_team >= 0:
+		meter.on_turnover(offense_team)
 	meter.add_event(catcher.team, YeetMeter.Event.INTERCEPTION)
 
 
-func _on_ball_recovered(_catcher: BallCatcher, by_defense: bool) -> void:
+func _on_ball_recovered(catcher: BallCatcher, by_defense: bool) -> void:
 	if by_defense:
 		_turnover_or_score_this_play = true
+	if not by_defense or catcher == null:
+		return
+	var offense_team := _turnover_offense_team(catcher.team)
+	if offense_team >= 0:
+		meter.on_turnover(offense_team)
+
+
+func _turnover_offense_team(defender_team: int) -> int:
+	var offense := meter.get_offense()
+	if offense >= 0 and offense != defender_team:
+		return offense
+	if defender_team >= 0 and defender_team < meter.team_count() and meter.team_count() == 2:
+		return 1 - defender_team
+	return -1
 
 
 func _on_lateral_caught(catcher: BallCatcher) -> void:
