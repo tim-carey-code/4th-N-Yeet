@@ -1,5 +1,5 @@
-# Tests for the full 7v7 shared core book (issue #132, GDD 06):
-# 16 offense and 11 defense plays, the counter-matrix categories, formation
+# Tests for the full 7v7 shared core book (issue #132, GDD 06, #422):
+# 19 offense and 11 defense plays, the counter-matrix categories, formation
 # coverage, and the wiring in data/match/capsule_match.tres.
 extends GdUnitTestSuite
 
@@ -12,6 +12,7 @@ const OFFENSE_BOOK: Array[String] = [
 	"Slant Flat", "Smash", "Mesh", "Curl Flat", "Four Verts", "Post Wheel",
 	"Wall Fade", "Inside Zone", "Toss Sweep", "QB Draw", "HB Screen",
 	"Hook and Lateral", "Flea Flicker", "Goal Line Fade", "Counter", "Power Wall",
+	"Levels", "Corner Post", "Jet Sweep",
 ]
 const DEFENSE_BOOK: Array[String] = [
 	"Cover 1 Man", "Cover 1 Robber", "Cover 2 Sink", "Cover 3", "Cover 0 All Out",
@@ -35,7 +36,7 @@ func _load_plays(dir_path: String) -> Array[Play]:
 	return plays
 
 
-func test_core_book_has_sixteen_offense_and_eleven_defense_plays() -> void:
+func test_core_book_has_nineteen_offense_and_eleven_defense_plays() -> void:
 	assert_int(_load_plays(OFFENSE_DIR).size()).is_equal(OFFENSE_BOOK.size())
 	assert_int(_load_plays(DEFENSE_DIR).size()).is_equal(DEFENSE_BOOK.size())
 

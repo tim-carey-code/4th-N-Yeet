@@ -12,6 +12,8 @@ var half_width_yd: float = 20.0
 var elapsed_s: float = 0.0
 ## True on a run try: forward passes are off, so the QB never throws or throws away.
 var passes_disabled: bool = false
+## True when the current play is a run play (Play.Category.RUN).
+var is_run_play: bool = false
 ## True on a try or the last down (#234): an incompletion fails the play, so the
 ## QB never throws the ball away.
 var must_complete: bool = false
@@ -37,6 +39,8 @@ var pass_tuning: PassTuning = null
 var ball_tuning: BallTuning = null
 ## Current field positions of all defenders.
 var defender_positions: Array[Vector2] = []
+## Defenders already claimed by a blocker this step, to spread blocks (#415).
+var claimed_rushers: Array[Vector2] = []
 ## Shared seeded RNG for repeatable AI decisions.
 var rng: RandomNumberGenerator = null
 
