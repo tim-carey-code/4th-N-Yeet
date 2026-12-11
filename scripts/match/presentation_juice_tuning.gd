@@ -6,16 +6,14 @@ class_name PresentationJuiceTuning
 extends Resource
 
 @export_group("Hit-stop")
-## Real seconds the game crawls on a big hit.
-@export var hit_stop_big_hit_sec: float = 0.08
+## Hit-stop seconds and shake per hit size live in data/match/hit_tier_tuning.tres
+## (issue #470).
 ## Real seconds the game crawls on a forced fumble.
 @export var hit_stop_fumble_sec: float = 0.1
 ## Engine.time_scale during a hit-stop (0 would freeze the physics step).
 @export_range(0.01, 1.0) var hit_stop_time_scale: float = 0.05
 
 @export_group("Camera shake")
-## Peak camera offset for a big hit, in meters.
-@export var shake_big_hit_m: float = 0.35
 ## Peak camera offset for a forced fumble, in meters.
 @export var shake_fumble_m: float = 0.5
 ## Peak camera offset for a touchdown, in meters.
@@ -55,11 +53,11 @@ const MIN_TIME_SCALE := 0.01
 ## Problems with this tuning data, one line each. Empty means valid.
 func validate() -> PackedStringArray:
 	var errors := PackedStringArray()
-	for key: String in ["hit_stop_big_hit_sec", "hit_stop_fumble_sec", "wall_slow_mo_sec",
+	for key: String in ["hit_stop_fumble_sec", "wall_slow_mo_sec",
 			"banner_sec", "shake_decay_per_sec", "shake_frequency_hz"]:
 		if float(get(key)) <= 0.0:
 			errors.append("%s must be positive" % key)
-	for key: String in ["shake_big_hit_m", "shake_fumble_m", "shake_touchdown_m", "wall_lean_m"]:
+	for key: String in ["shake_fumble_m", "shake_touchdown_m", "wall_lean_m"]:
 		if float(get(key)) < 0.0:
 			errors.append("%s cannot be negative" % key)
 	if hit_stop_time_scale < MIN_TIME_SCALE or hit_stop_time_scale > 1.0:

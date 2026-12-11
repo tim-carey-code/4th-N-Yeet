@@ -24,8 +24,10 @@ extends Node
 
 const EventsBus := preload("res://scripts/autoload/events.gd")
 const TUNING_PATH := "res://data/match/presentation_juice.tres"
+const HIT_TIER_TUNING_PATH := "res://data/match/hit_tier_tuning.tres"
 const SETTING_SECTION := &"gameplay"
 const SETTING_SHAKE := &"screen_shake"
+const SETTING_HIT_CAM := &"hit_cam"
 ## Banner priorities: a lower one never replaces a higher one still showing.
 const BANNER_PRIORITY := {
 	&"HUD_BANNER_TOUCHDOWN": 3,
@@ -39,6 +41,8 @@ const BANNER_PRIORITY := {
 ## The bus to listen on. Null means the Events autoload; tests pass their own.
 var events: EventsBus = null
 var tuning: PresentationJuiceTuning
+## Hit-stop and shake per hit size (#470).
+var hit_tiers: HitTierTuning
 var tuning_path: String = TUNING_PATH
 ## The settings store. Null means the GameSettings autoload (if there is one).
 var settings: Node = null
@@ -64,6 +68,10 @@ var _lean_target := 0.0
 var _lean := 0.0
 var _banner_end := 0.0
 var _banner_priority := 0
+## Hit cam (#472): when the punch-in began (real seconds, -1 for none) and the
+## plays started since the last slow-mo.
+var _punch_start := -1.0
+var _plays_since_hit_cam := 1000000
 
 
 func _ready() -> void:
@@ -71,6 +79,13 @@ func _ready() -> void:
 	if not now_sec.is_valid():
 		now_sec = func() -> float: return Time.get_ticks_usec() / 1000000.0
 	_last_tick = _now()
+	if hit_tiers == null:
+		hit_tiers = load(HIT_TIER_TUNING_PATH) as HitTierTuning
+		if hit_tiers == null:
+			push_error("MatchJuice: missing hit tier tuning at %s" % HIT_TIER_TUNING_PATH)
+			hit_tiers = HitTierTuning.new()
+		for problem in hit_tiers.validate():
+			push_error("MatchJuice: hit tier tuning: %s" % problem)
 	if settings == null:
 		settings = get_node_or_null(^"/root/GameSettings")
 	if tuning == null:
@@ -98,6 +113,8 @@ func _exit_tree() -> void:
 			_tackle.forced_fumble.disconnect(_on_forced_fumble)
 		if _tackle.carrier_down.is_connected(_on_carrier_down):
 			_tackle.carrier_down.disconnect(_on_carrier_down)
+		if _tackle.hit_landed.is_connected(_on_hit_landed):
+			_tackle.hit_landed.disconnect(_on_hit_landed)
 	if _sacks != null and is_instance_valid(_sacks) and _sacks.sacked.is_connected(_on_sacked):
 		_sacks.sacked.disconnect(_on_sacked)
 
@@ -116,6 +133,7 @@ func bind_tackle(tackle: Tackle) -> void:
 	_tackle = tackle
 	tackle.forced_fumble.connect(_on_forced_fumble)
 	tackle.carrier_down.connect(_on_carrier_down)
+	tackle.hit_landed.connect(_on_hit_landed)
 
 
 func bind_sacks(sacks: SackDetector) -> void:
@@ -131,8 +149,10 @@ func cancel_effects(keep_banner := false) -> void:
 	_lean = 0.0
 	_lean_target = 0.0
 	_lean_end = 0.0
+	_punch_start = -1.0
 	_apply_time_scale()
 	_apply_camera_offset(0.0)
+	_apply_fov_punch(0.0)
 	if not keep_banner:
 		_banner_end = 0.0
 		_banner_priority = 0
@@ -173,6 +193,7 @@ func tick() -> void:
 		_lean_target = 0.0
 	_lean = lerpf(_lean, _lean_target, 1.0 - exp(-10.0 * dt))
 	_apply_camera_offset(now)
+	_tick_punch_in(now)
 	if _banner_priority > 0 and now >= _banner_end:
 		_banner_priority = 0
 		if banner != null and is_instance_valid(banner):
@@ -195,7 +216,7 @@ func _on_phase_changed(phase: int, _previous: int, _is_try: bool) -> void:
 			_lean_target = 0.0
 			_apply_time_scale()
 		MatchStateMachine.Phase.LIVE:
-			pass
+			_plays_since_hit_cam = mini(_plays_since_hit_cam + 1, 1000000)
 		_:
 			# A new play call, a break or the end of the game: no motion effect
 			# carries over. The banner finishes its own few seconds.
@@ -223,23 +244,58 @@ func _on_forced_fumble(_carrier: Node3D, _tackler: Node3D, _velocity: Vector3) -
 func _on_carrier_down(_carrier: Node3D, outcome: int) -> void:
 	if outcome != Tackle.Outcome.BIG_HIT:
 		return
-	_add_time_effect(&"hit_stop_big_hit", tuning.hit_stop_time_scale, tuning.hit_stop_big_hit_sec)
-	_add_shake(tuning.shake_big_hit_m)
 	_show_banner(&"HUD_BANNER_BIG_HIT")
 
 
+## Every wrap and big hit gets hit-stop and shake scaled to its tier (#470).
+func _on_hit_landed(_carrier: Node3D, _tackler: Node3D, _outcome: int, tier: int,
+		_closing_speed_mps: float) -> void:
+	_hit_juice(tier)
+	_hit_cam(tier)
+
+
 func _on_sacked(_passer: Node3D, _tackler: Node3D, _loss_yd: float) -> void:
-	# Same id as a big hit's: a sack that is also a big hit stops time once.
-	_add_time_effect(&"hit_stop_big_hit", tuning.hit_stop_time_scale, tuning.hit_stop_big_hit_sec)
-	_add_shake(tuning.shake_big_hit_m)
+	# Same effect id as a hit's: a sack that is also a hit stops time once, at the
+	# longer of the two.
+	_hit_juice(hit_tiers.sack_tier)
 	_show_banner(&"HUD_BANNER_SACK")
 
 
-func _add_time_effect(id: StringName, scale: float, seconds: float) -> void:
+func _hit_juice(tier: int) -> void:
+	var i := clampi(tier, 0, HitTier.COUNT - 1)
+	_add_time_effect(&"hit_stop_hit", tuning.hit_stop_time_scale, hit_tiers.hit_stop_sec[i])
+	_add_shake(hit_tiers.shake_m[i])
+
+
+## The big-hit slow-mo and camera punch-in (#472): on the top tiers, when the
+## option is on and enough plays passed since the last one. The slow-mo starts
+## when the hit-stop ends, so the two read as one beat.
+func _hit_cam(tier: int) -> void:
+	if tier < hit_tiers.hit_cam_min_tier or not hit_cam_enabled() or _is_tree_paused():
+		return
+	if _plays_since_hit_cam < hit_tiers.hit_cam_cooldown_plays:
+		return
+	_plays_since_hit_cam = 0
+	var now := _now()
+	var hit_stop_sec: float = hit_tiers.hit_stop_sec[clampi(tier, 0, HitTier.COUNT - 1)]
+	_add_time_effect(&"hit_slow_mo", hit_tiers.slow_mo_scale, hit_tiers.slow_mo_sec, hit_stop_sec)
+	if camera != null and is_instance_valid(camera):
+		_punch_start = now
+
+
+## `delay` holds the effect back that many real seconds (the slow-mo waits for
+## the hit-stop); it still ends on its own clock, so it can never get stuck.
+func _add_time_effect(id: StringName, scale: float, seconds: float, delay := 0.0) -> void:
 	if _is_tree_paused():
 		return
+	var start := _now() + delay
+	var end := start + seconds
+	if _time_effects.has(id):
+		# Overlapping effects of one kind never shorten each other.
+		end = maxf(end, float(_time_effects[id]["end"]))
+		start = minf(start, float(_time_effects[id]["start"]))
 	_time_effects[id] = {"scale": maxf(scale, PresentationJuiceTuning.MIN_TIME_SCALE),
-			"end": _now() + seconds}
+			"start": start, "end": end}
 	_apply_time_scale()
 
 
@@ -263,19 +319,53 @@ func _show_banner(key: StringName) -> void:
 func _apply_time_scale() -> void:
 	if not drive_engine_time_scale:
 		return
-	var scale := 1.0
-	for effect: Dictionary in _time_effects.values():
-		scale = minf(scale, float(effect["scale"]))
+	var scale := wanted_time_scale()
 	if not is_equal_approx(Engine.time_scale, scale):
 		Engine.time_scale = scale
 
 
 ## Current time scale this node wants, for tests that do not drive the engine.
+## Effects that have not started yet (the slow-mo behind a hit-stop) do not count.
 func wanted_time_scale() -> float:
 	var scale := 1.0
+	var now := _now()
 	for effect: Dictionary in _time_effects.values():
-		scale = minf(scale, float(effect["scale"]))
+		if now >= float(effect["start"]):
+			scale = minf(scale, float(effect["scale"]))
 	return scale
+
+
+## Narrows the field of view: quick in, then an ease back out (quadratic).
+func _tick_punch_in(now: float) -> void:
+	if _punch_start < 0.0:
+		return
+	var t := now - _punch_start
+	var deg := 0.0
+	if t < hit_tiers.punch_in_in_sec:
+		deg = hit_tiers.punch_in_fov_deg * (t / hit_tiers.punch_in_in_sec)
+	elif t < hit_tiers.punch_in_in_sec + hit_tiers.punch_in_ease_sec:
+		var k := 1.0 - (t - hit_tiers.punch_in_in_sec) / hit_tiers.punch_in_ease_sec
+		deg = hit_tiers.punch_in_fov_deg * k * k
+	else:
+		_punch_start = -1.0
+	_apply_fov_punch(deg)
+
+
+func _apply_fov_punch(degrees: float) -> void:
+	if camera != null and is_instance_valid(camera):
+		camera.set_fov_punch(degrees)
+
+
+func hit_cam_enabled() -> bool:
+	if settings != null and settings.has_method("has_setting") \
+			and settings.has_setting(SETTING_SECTION, SETTING_HIT_CAM):
+		return bool(settings.get_value(SETTING_SECTION, SETTING_HIT_CAM))
+	return true
+
+
+## True while the camera punch-in runs (tests).
+func punch_in_active() -> bool:
+	return _punch_start >= 0.0
 
 
 func _apply_camera_offset(now: float) -> void:

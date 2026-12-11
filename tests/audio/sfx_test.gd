@@ -269,14 +269,21 @@ func test_match_sfx_ball_and_tackle_cues() -> void:
 	# A wall catch fires wall_caught and caught together: one catch sound only.
 	ball.wall_caught.emit(null)
 	ball.caught.emit(null)
-	tackle.carrier_down.emit(null, Tackle.Outcome.WRAP)
-	tackle.carrier_down.emit(null, Tackle.Outcome.BIG_HIT)
+	_hit(tackle, Tackle.Outcome.WRAP, HitTier.Tier.SOLID)
+	_hit(tackle, Tackle.Outcome.BIG_HIT, HitTier.Tier.HEAVY)
 	tackle.wall_pinned.emit(null, null)
-	assert_array(rec.log).is_equal(["throw", "catch", "catch", "tackle", "big_hit", "wall_hit"])
+	tackle.carrier_down.emit(null, Tackle.Outcome.WALL_PIN)
+	assert_array(rec.log).is_equal(["throw", "catch", "catch", "tackle", "big_hit", "wall_hit", "tackle"])
 	ball.free()
 	tackle.free()
 	sfx.free()
 	parts[1].free()
+
+
+## A hit as the Tackle reports it: hit_landed, then carrier_down.
+func _hit(tackle: Tackle, outcome: int, tier: int) -> void:
+	tackle.hit_landed.emit(null, null, outcome, tier, 10.0)
+	tackle.carrier_down.emit(null, outcome)
 
 
 func test_match_sfx_disconnects_events_on_exit() -> void:
@@ -474,3 +481,97 @@ func test_only_yeet_meter_activation_plays_cash_in() -> void:
 	assert_array(rec.log).is_equal(["yeet_cash_in"])
 	sfx.free()
 	bus.free()
+
+
+# --- Tackle tiers, stumble and whiff (#471) ---
+
+func test_tackle_tier_cues_are_in_the_catalog_and_get_louder_with_the_tier() -> void:
+	for cue_id: StringName in [&"tackle_light", &"big_hit_monster", &"hit_thud", &"stumble", &"tackle_whiff"]:
+		var cue := _catalog.find_cue(cue_id)
+		assert_object(cue).is_not_null()
+		assert_str(String(cue.bus)).is_equal("SFX")
+		assert_float((cue.stream as AudioStreamWAV).get_length()).is_less(MAX_CUE_SECONDS)
+		assert_float(_wav_info(cue.stream.resource_path)["peak"]).is_less_equal(MAX_WAV_PEAK)
+		assert_float(_wav_info(cue.stream.resource_path)["peak"]).is_greater_equal(MIN_WAV_PEAK)
+	var db := []
+	for tier in HitTier.COUNT:
+		db.append(_catalog.find_cue(MatchSfx.HIT_CUES[tier]).volume_db)
+	for i in HitTier.COUNT - 1:
+		assert_float(db[i + 1]).is_greater_equal(db[i])
+	# The contact cues fire often, so they stay quiet.
+	assert_float(_catalog.find_cue(&"stumble").volume_db).is_less_equal(-8.0)
+	assert_float(_catalog.find_cue(&"tackle_whiff").volume_db).is_less_equal(-8.0)
+
+
+func test_each_hit_tier_plays_its_own_cue_and_monster_adds_a_thud() -> void:
+	var p := _gameplay_parts()
+	var sfx: MatchSfx = p["sfx"]
+	var rec: Recorder = p["rec"]
+	var tackle := Tackle.new()
+	sfx.bind_tackle(tackle)
+	for tier in HitTier.COUNT:
+		rec.log.clear()
+		_hit(tackle, Tackle.Outcome.BIG_HIT, tier)
+		var expected: Array = [String(MatchSfx.HIT_CUES[tier])]
+		if tier == HitTier.Tier.MONSTER:
+			expected.append("hit_thud")
+		assert_array(rec.log).is_equal(expected)
+	rec.log.clear()
+	_hit(tackle, Tackle.Outcome.WRAP, HitTier.Tier.LIGHT)
+	assert_array(rec.log).is_equal(["tackle_light"])
+	tackle.free()
+	sfx.free()
+	p["bus"].free()
+
+
+func test_stumble_and_whiff_cues_are_rate_limited() -> void:
+	var p := _gameplay_parts()
+	var sfx: MatchSfx = p["sfx"]
+	var rec: Recorder = p["rec"]
+	var now: Array = p["now"]
+	var tackle := Tackle.new()
+	sfx.bind_tackle(tackle)
+	tackle.tackle_resolved.emit(null, null, Tackle.Outcome.STUMBLE)
+	tackle.tackle_resolved.emit(null, null, Tackle.Outcome.STUMBLE)
+	tackle.tackle_resolved.emit(null, null, Tackle.Outcome.BROKEN_TACKLE)
+	tackle.tackle_resolved.emit(null, null, Tackle.Outcome.BROKEN_TACKLE)
+	assert_array(rec.log).is_equal(["stumble", "tackle_whiff"])
+	now[0] += sfx.tuning.contact_cue_cooldown_sec + 0.01
+	tackle.tackle_resolved.emit(null, null, Tackle.Outcome.STUMBLE)
+	assert_array(rec.log).is_equal(["stumble", "tackle_whiff", "stumble"])
+	tackle.free()
+	sfx.free()
+	p["bus"].free()
+
+
+func test_a_whiff_a_carrier_move_caused_plays_only_the_move_beat_cue() -> void:
+	var p := _gameplay_parts()
+	var sfx: MatchSfx = p["sfx"]
+	var rec: Recorder = p["rec"]
+	var now: Array = p["now"]
+	var tackle := Tackle.new()
+	sfx.bind_tackle(tackle)
+	tackle.move_beat_tackle.emit(null, null, 0)
+	tackle.tackle_resolved.emit(null, null, Tackle.Outcome.BROKEN_TACKLE)
+	assert_array(rec.log).is_equal(["move_beat"])
+	# The next, plain whiff is heard.
+	now[0] += 1.0
+	tackle.tackle_resolved.emit(null, null, Tackle.Outcome.BROKEN_TACKLE)
+	assert_array(rec.log).is_equal(["move_beat", "tackle_whiff"])
+	tackle.free()
+	sfx.free()
+	p["bus"].free()
+
+
+func test_a_wrap_or_hit_does_not_play_a_contact_cue() -> void:
+	var p := _gameplay_parts()
+	var sfx: MatchSfx = p["sfx"]
+	var rec: Recorder = p["rec"]
+	var tackle := Tackle.new()
+	sfx.bind_tackle(tackle)
+	tackle.tackle_resolved.emit(null, null, Tackle.Outcome.WRAP)
+	tackle.tackle_resolved.emit(null, null, Tackle.Outcome.BIG_HIT)
+	assert_array(rec.log).is_empty()
+	tackle.free()
+	sfx.free()
+	p["bus"].free()
