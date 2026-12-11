@@ -132,3 +132,59 @@ func test_yeet_mode_toggle_and_main_menu_dev_lab_button() -> void:
 	menu.dev_lab_handler = func() -> void: opened[0] += 1
 	dev_btn.pressed.emit()
 	assert_int(opened[0]).is_equal(1)
+
+
+func test_panel_closed_by_default_and_ignores_ui_input() -> void:
+	var lab := _spawn_lab()
+	await get_tree().process_frame
+	assert_bool(lab.is_panel_open()).is_false()
+	assert_bool(lab.get_panel().visible).is_false()
+	assert_bool(lab.get_carrier().human_controlled).is_true()
+	for c: Control in [lab.get_action_dropdown(), lab.get_slow_mo_slider(), lab.get_infinite_turbo_toggle(), lab.get_play_button()]:
+		assert_int(c.focus_mode).is_equal(Control.FOCUS_NONE)
+	assert_object(get_viewport().gui_get_focus_owner()).is_null()
+
+	var dropdown := lab.get_action_dropdown()
+	var before_idx := dropdown.selected
+	var before_slow := lab.get_slow_mo_slider().value
+	var before_turbo := lab.get_infinite_turbo_toggle().button_pressed
+	for action in [&"ui_down", &"ui_right", &"ui_accept", &"ui_up", &"ui_left"]:
+		Input.action_press(action)
+		await get_tree().process_frame
+		Input.action_release(action)
+		await get_tree().process_frame
+	assert_int(dropdown.selected).is_equal(before_idx)
+	assert_float(lab.get_slow_mo_slider().value).is_equal(before_slow)
+	assert_bool(lab.get_infinite_turbo_toggle().button_pressed).is_equal(before_turbo)
+	assert_float(Engine.time_scale).is_equal_approx(1.0, 0.001)
+
+
+func test_panel_toggle_hands_input_between_panel_and_gameplay() -> void:
+	var lab := _spawn_lab()
+	await get_tree().process_frame
+	lab.set_panel_open(true)
+	assert_bool(lab.get_panel().visible).is_true()
+	assert_bool(lab.get_carrier().human_controlled).is_false()
+	assert_object(get_viewport().gui_get_focus_owner()).is_not_null()
+	assert_int(lab.get_slow_mo_slider().focus_mode).is_not_equal(Control.FOCUS_NONE)
+
+	lab.set_panel_open(false)
+	assert_bool(lab.get_panel().visible).is_false()
+	assert_bool(lab.get_carrier().human_controlled).is_true()
+	assert_object(get_viewport().gui_get_focus_owner()).is_null()
+	assert_int(lab.get_slow_mo_slider().focus_mode).is_equal(Control.FOCUS_NONE)
+
+
+func test_f1_and_back_button_toggle_panel() -> void:
+	var lab := _spawn_lab()
+	await get_tree().process_frame
+	var key := InputEventKey.new()
+	key.keycode = KEY_F1
+	key.pressed = true
+	lab._unhandled_input(key)
+	assert_bool(lab.is_panel_open()).is_true()
+	var pad := InputEventJoypadButton.new()
+	pad.button_index = JOY_BUTTON_BACK
+	pad.pressed = true
+	lab._unhandled_input(pad)
+	assert_bool(lab.is_panel_open()).is_false()

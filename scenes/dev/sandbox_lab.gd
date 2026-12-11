@@ -15,6 +15,7 @@ const TACKLER_SPAWN_CHARGING_M := 7.0
 const TACKLE_RANGE_M := 1.6
 const TACKLE_COOLDOWN_S := 1.5
 const THROW_WINDUP_S := 0.35
+const PANEL_HINT := "F1 / Back: dev panel"
 
 const CAM_MIN_DIST_M := 3.0
 const CAM_MAX_DIST_M := 22.0
@@ -83,6 +84,10 @@ var _yeet_mode_chk: CheckButton
 var _reset_btn: Button
 var _back_btn: Button
 var _status_label: Label
+var _panel: PanelContainer
+var _panel_hint: Label
+var _panel_open := false
+var _focus_modes: Dictionary = {}
 
 
 func _ready() -> void:
@@ -110,6 +115,7 @@ func _ready() -> void:
 	_arm_live_play()
 	_build_hud()
 	_populate_actions()
+	set_panel_open(false)
 	_update_camera(1.0)
 
 
@@ -118,6 +124,10 @@ func _exit_tree() -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if _is_panel_toggle(event):
+		set_panel_open(not _panel_open)
+		get_viewport().set_input_as_handled()
+		return
 	if event is InputEventMouseButton:
 		var mb := event as InputEventMouseButton
 		if mb.button_index == MOUSE_BUTTON_LEFT or mb.button_index == MOUSE_BUTTON_RIGHT:
@@ -159,6 +169,53 @@ func _physics_process(delta: float) -> void:
 				vis._on_throw_released(_carrier)
 
 	_step_tackler(delta)
+
+
+func is_panel_open() -> bool:
+	return _panel_open
+
+
+func get_panel() -> PanelContainer:
+	return _panel
+
+
+## Opens or closes the dev panel. Closed: hidden, no focus, no UI input, and the
+## carrier is driven by gameplay input. Open: the carrier ignores gameplay input
+## so the stick, d-pad and buttons only drive the panel.
+func set_panel_open(open: bool) -> void:
+	_panel_open = open
+	if _panel == null:
+		return
+	_panel.visible = open
+	if _panel_hint != null:
+		_panel_hint.visible = not open
+	if _carrier != null:
+		_carrier.human_controlled = not open
+		if open:
+			_carrier.move_command = Vector3.ZERO
+			_carrier.turbo_command = false
+	for c: Control in _focus_modes:
+		if is_instance_valid(c):
+			c.focus_mode = _focus_modes[c] if open else Control.FOCUS_NONE
+	if open:
+		if _action_dropdown != null:
+			_action_dropdown.grab_focus()
+	else:
+		var vp := get_viewport()
+		if vp != null:
+			var owner_ctrl := vp.gui_get_focus_owner()
+			if owner_ctrl != null:
+				owner_ctrl.release_focus()
+
+
+func _is_panel_toggle(event: InputEvent) -> bool:
+	if event is InputEventKey:
+		var k := event as InputEventKey
+		return k.pressed and not k.echo and k.keycode == KEY_F1
+	if event is InputEventJoypadButton:
+		var b := event as InputEventJoypadButton
+		return b.pressed and b.button_index == JOY_BUTTON_BACK
+	return false
 
 
 func get_action_dropdown() -> OptionButton:
@@ -458,6 +515,7 @@ func _build_hud() -> void:
 	panel.position = Vector2(12.0, 12.0)
 	panel.custom_minimum_size = Vector2(280.0, 0.0)
 	_hud.add_child(panel)
+	_panel = panel
 
 	var vbox := VBoxContainer.new()
 	vbox.add_theme_constant_override(&"separation", 6)
@@ -526,6 +584,22 @@ func _build_hud() -> void:
 	nav_row.add_child(_back_btn)
 
 	_status_label = Label.new()
-	_status_label.text = "WASD Move | Drag or Q/E Orbit | Wheel Zoom"
+	_status_label.text = "Panel open: gameplay input paused. F1 / Back closes it."
 	_status_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	vbox.add_child(_status_label)
+
+	_panel_hint = Label.new()
+	_panel_hint.name = "PanelHint"
+	_panel_hint.text = PANEL_HINT
+	_panel_hint.position = Vector2(12.0, 12.0)
+	_panel_hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_hud.add_child(_panel_hint)
+
+	_collect_focus_modes(panel)
+
+
+func _collect_focus_modes(node: Node) -> void:
+	if node is Control:
+		_focus_modes[node] = (node as Control).focus_mode
+	for child in node.get_children():
+		_collect_focus_modes(child)
