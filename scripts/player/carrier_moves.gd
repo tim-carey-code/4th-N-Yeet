@@ -377,6 +377,28 @@ func combo_time_left() -> float:
 	return _combo_left_s
 
 
+## Seconds left in the current move's own window (0.0 when none): the state's
+## tuning duration minus the time already stepped, the same window step()
+## ends the move at. The debug telemetry panel (#493) and tests read the live
+## window without reaching into privates.
+func move_time_left_s() -> float:
+	if state == State.NONE:
+		return 0.0
+	var duration := 0.0
+	match state:
+		State.JUKE:
+			duration = tuning.juke_duration_s
+		State.SPIN:
+			duration = tuning.spin_duration_s
+		State.DIVE:
+			duration = tuning.dive_duration_s
+		State.TAUNT:
+			duration = tuning.taunt_duration_s
+		_:
+			duration = _contact_duration()
+	return maxf(duration - _move_time, 0.0)
+
+
 ## How far to the side an offset (from the carrier to a defender, on the field
 ## plane) is of the carrier's run: 0 straight ahead or behind, 1 square to
 ## the side. 1.0 when the carrier has no heading yet.
