@@ -56,6 +56,16 @@ def world_delta_to_hips_location(armature, world_delta):
     return hips.bone.matrix_local.to_3x3().inverted() @ Vector(world_delta)
 
 
+def world_euler_to_bone_quat(armature, bone_name, deg_xyz):
+    """Convert a world/armature-space XYZ Euler rotation (degrees) to bone-local quaternion."""
+    pbone = armature.pose.bones[bone_name]
+    b_rest = pbone.bone.matrix_local.to_3x3()
+    rx, ry, rz = (math.radians(a) for a in deg_xyz)
+    r_world = Euler((rx, ry, rz), "XYZ").to_matrix()
+    r_local = b_rest.inverted() @ r_world @ b_rest
+    return r_local.to_quaternion()
+
+
 def key_pose(armature, frame, bone_rotations, world_hips_delta=(0.0, 0.0, 0.0)):
     bpy.context.scene.frame_set(frame)
     reset_pose(armature)
@@ -70,13 +80,13 @@ def key_pose(armature, frame, bone_rotations, world_hips_delta=(0.0, 0.0, 0.0)):
         if bone_name not in armature.pose.bones:
             raise KeyError(f"Bone '{bone_name}' not found in armature.pose.bones")
         pbone = armature.pose.bones[bone_name]
-        rx, ry, rz = (math.radians(a) for a in deg_xyz)
-        pbone.rotation_quaternion = Euler((rx, ry, rz), "XYZ").to_quaternion()
+        pbone.rotation_quaternion = world_euler_to_bone_quat(armature, bone_name, deg_xyz)
         pbone.keyframe_insert(data_path="rotation_quaternion", frame=frame)
 
 
 def build_defender_keyframes():
     # Character faces -Y in Blender Z-up; Hips rest Z is ~0.92 m.
+    # Grounded hip Z ~0.22 m -> world_hips_delta Z = -0.70 m.
     return [
         # Frame 0: ready stance
         (
@@ -91,58 +101,58 @@ def build_defender_keyframes():
                 "LeftLowerLeg": (35.0, 0.0, 0.0),
                 "RightUpperLeg": (-15.0, 0.0, -5.0),
                 "RightLowerLeg": (30.0, 0.0, 0.0),
-                "LeftUpperArm": (20.0, 0.0, 25.0),
-                "LeftLowerArm": (-45.0, 0.0, 0.0),
-                "RightUpperArm": (20.0, 0.0, -25.0),
-                "RightLowerArm": (-45.0, 0.0, 0.0),
+                "LeftUpperArm": (0.0, 55.0, -25.0),
+                "LeftLowerArm": (0.0, 0.0, -55.0),
+                "RightUpperArm": (0.0, -55.0, 25.0),
+                "RightLowerArm": (0.0, 0.0, 55.0),
             },
         ),
         # Frame 6: low tackle lunge (hips drop, torso forward, arms reaching forward & wide)
         (
             6,
-            (0.0, -0.15, -0.25),
+            (0.0, -0.12, -0.25),
             {
                 "Hips": (25.0, 0.0, 0.0),
-                "Spine": (25.0, 0.0, 0.0),
-                "Chest": (20.0, 0.0, 0.0),
+                "Spine": (22.0, 0.0, 0.0),
+                "Chest": (18.0, 0.0, 0.0),
                 "Neck": (-15.0, 0.0, 0.0),
                 "Head": (-20.0, 0.0, 0.0),
                 "LeftUpperLeg": (-55.0, 0.0, 10.0),
                 "LeftLowerLeg": (75.0, 0.0, 0.0),
                 "RightUpperLeg": (15.0, 0.0, -10.0),
                 "RightLowerLeg": (35.0, 0.0, 0.0),
-                "LeftUpperArm": (75.0, 0.0, 45.0),
-                "LeftLowerArm": (-15.0, 0.0, 0.0),
-                "RightUpperArm": (75.0, 0.0, -45.0),
-                "RightLowerArm": (-15.0, 0.0, 0.0),
+                "LeftUpperArm": (0.0, 10.0, -55.0),
+                "LeftLowerArm": (0.0, 0.0, -25.0),
+                "RightUpperArm": (0.0, -10.0, 55.0),
+                "RightLowerArm": (0.0, 0.0, 25.0),
             },
         ),
         # Frame 12: wrap-up (arms extended forward & clasping inward around carrier waist/ribs, head up)
         (
             12,
-            (0.0, -0.25, -0.22),
+            (0.0, -0.22, -0.22),
             {
                 "Hips": (20.0, 0.0, 0.0),
-                "Spine": (22.0, 0.0, 0.0),
-                "Chest": (18.0, 0.0, 0.0),
+                "Spine": (20.0, 0.0, 0.0),
+                "Chest": (15.0, 0.0, 0.0),
                 "Neck": (-18.0, 0.0, 0.0),
                 "Head": (-22.0, 0.0, 0.0),
                 "LeftUpperLeg": (-45.0, 0.0, 8.0),
                 "LeftLowerLeg": (65.0, 0.0, 0.0),
                 "RightUpperLeg": (-30.0, 0.0, -8.0),
                 "RightLowerLeg": (55.0, 0.0, 0.0),
-                "LeftUpperArm": (85.0, 0.0, 18.0),
-                "LeftLowerArm": (-55.0, -25.0, 0.0),
-                "RightUpperArm": (85.0, 0.0, -18.0),
-                "RightLowerArm": (-55.0, 25.0, 0.0),
+                "LeftUpperArm": (0.0, 10.0, -75.0),
+                "LeftLowerArm": (0.0, 0.0, -65.0),
+                "RightUpperArm": (0.0, -10.0, 75.0),
+                "RightLowerArm": (0.0, 0.0, 65.0),
             },
         ),
         # Frame 22: drive-to-ground (body pitches forward/down onto turf, knees bent)
         (
             22,
-            (0.0, -0.45, -0.72),
+            (0.0, -0.35, -0.64),
             {
-                "Hips": (65.0, 0.0, 0.0),
+                "Hips": (62.0, 0.0, 0.0),
                 "Spine": (15.0, 0.0, 0.0),
                 "Chest": (10.0, 0.0, 0.0),
                 "Head": (-20.0, 0.0, 0.0),
@@ -150,18 +160,18 @@ def build_defender_keyframes():
                 "LeftLowerLeg": (95.0, 0.0, 0.0),
                 "RightUpperLeg": (-50.0, 0.0, -12.0),
                 "RightLowerLeg": (90.0, 0.0, 0.0),
-                "LeftUpperArm": (85.0, 0.0, 12.0),
-                "LeftLowerArm": (-60.0, -25.0, 0.0),
-                "RightUpperArm": (85.0, 0.0, -12.0),
-                "RightLowerArm": (-60.0, 25.0, 0.0),
+                "LeftUpperArm": (0.0, 10.0, -75.0),
+                "LeftLowerArm": (0.0, 0.0, -70.0),
+                "RightUpperArm": (0.0, -10.0, 75.0),
+                "RightLowerArm": (0.0, 0.0, 70.0),
             },
         ),
-        # Frame 26: grounded hold (world Z ~0.15 m, zero sideways drift)
+        # Frame 26: grounded hold (world Z ~0.22 m, zero sideways drift)
         (
             26,
-            (0.0, -0.48, -0.77),
+            (0.0, -0.38, -0.70),
             {
-                "Hips": (72.0, 0.0, 0.0),
+                "Hips": (68.0, 0.0, 0.0),
                 "Spine": (12.0, 0.0, 0.0),
                 "Chest": (8.0, 0.0, 0.0),
                 "Head": (-18.0, 0.0, 0.0),
@@ -169,10 +179,10 @@ def build_defender_keyframes():
                 "LeftLowerLeg": (95.0, 0.0, 0.0),
                 "RightUpperLeg": (-50.0, 0.0, -12.0),
                 "RightLowerLeg": (90.0, 0.0, 0.0),
-                "LeftUpperArm": (80.0, 0.0, 12.0),
-                "LeftLowerArm": (-60.0, -25.0, 0.0),
-                "RightUpperArm": (80.0, 0.0, -12.0),
-                "RightLowerArm": (-60.0, 25.0, 0.0),
+                "LeftUpperArm": (0.0, 10.0, -75.0),
+                "LeftLowerArm": (0.0, 0.0, -70.0),
+                "RightUpperArm": (0.0, -10.0, 75.0),
+                "RightLowerArm": (0.0, 0.0, 70.0),
             },
         ),
     ]
@@ -180,7 +190,7 @@ def build_defender_keyframes():
 
 def build_carrier_keyframes():
     return [
-        # Frame 0: running/upright
+        # Frame 0: running/upright (arms tucked holding ball)
         (
             0,
             (0.0, 0.0, 0.0),
@@ -193,13 +203,13 @@ def build_carrier_keyframes():
                 "LeftLowerLeg": (45.0, 0.0, 0.0),
                 "RightUpperLeg": (20.0, 0.0, 0.0),
                 "RightLowerLeg": (25.0, 0.0, 0.0),
-                "LeftUpperArm": (30.0, 0.0, 15.0),
-                "LeftLowerArm": (-75.0, 0.0, 0.0),
-                "RightUpperArm": (35.0, 0.0, -15.0),
-                "RightLowerArm": (-85.0, 0.0, 0.0),
+                "LeftUpperArm": (0.0, 55.0, -35.0),
+                "LeftLowerArm": (0.0, 0.0, -90.0),
+                "RightUpperArm": (0.0, -55.0, 35.0),
+                "RightLowerArm": (0.0, 0.0, 90.0),
             },
         ),
-        # Frame 6: impact absorb (torso hunches, arms brace ball)
+        # Frame 6: impact absorb (torso hunches, arms brace ball across chest)
         (
             6,
             (0.0, 0.05, -0.10),
@@ -212,37 +222,37 @@ def build_carrier_keyframes():
                 "LeftLowerLeg": (55.0, 0.0, 0.0),
                 "RightUpperLeg": (-20.0, 0.0, -8.0),
                 "RightLowerLeg": (45.0, 0.0, 0.0),
-                "LeftUpperArm": (55.0, 0.0, -20.0),
-                "LeftLowerArm": (-105.0, 0.0, 0.0),
-                "RightUpperArm": (55.0, 0.0, 20.0),
-                "RightLowerArm": (-105.0, 0.0, 0.0),
+                "LeftUpperArm": (0.0, 50.0, -55.0),
+                "LeftLowerArm": (0.0, 0.0, -100.0),
+                "RightUpperArm": (0.0, -50.0, 55.0),
+                "RightLowerArm": (0.0, 0.0, 100.0),
             },
         ),
-        # Frame 12: struggle (twist/fight against wrap)
+        # Frame 12: struggle (twist/fight against wrap, arms tucked)
         (
             12,
             (0.0, 0.10, -0.15),
             {
-                "Hips": (-15.0, 15.0, 0.0),
-                "Spine": (18.0, -18.0, 5.0),
-                "Chest": (15.0, -12.0, 4.0),
-                "Head": (5.0, 12.0, 0.0),
+                "Hips": (-15.0, 0.0, 15.0),
+                "Spine": (18.0, 0.0, -18.0),
+                "Chest": (15.0, 0.0, -12.0),
+                "Head": (5.0, 0.0, 12.0),
                 "LeftUpperLeg": (-40.0, 0.0, 12.0),
                 "LeftLowerLeg": (60.0, 0.0, 0.0),
                 "RightUpperLeg": (10.0, 0.0, -10.0),
                 "RightLowerLeg": (40.0, 0.0, 0.0),
-                "LeftUpperArm": (60.0, 0.0, -18.0),
-                "LeftLowerArm": (-100.0, 0.0, 0.0),
-                "RightUpperArm": (45.0, 0.0, -30.0),
-                "RightLowerArm": (-70.0, 0.0, 0.0),
+                "LeftUpperArm": (0.0, 50.0, -55.0),
+                "LeftLowerArm": (0.0, 0.0, -100.0),
+                "RightUpperArm": (0.0, -50.0, 55.0),
+                "RightLowerArm": (0.0, 0.0, 100.0),
             },
         ),
         # Frame 22: dragged down to turf (falling backward in-line with tackle)
         (
             22,
-            (0.0, 0.35, -0.72),
+            (0.0, 0.30, -0.64),
             {
-                "Hips": (-75.0, 0.0, 0.0),
+                "Hips": (-72.0, 0.0, 0.0),
                 "Spine": (10.0, 0.0, 0.0),
                 "Chest": (12.0, 0.0, 0.0),
                 "Head": (18.0, 0.0, 0.0),
@@ -250,18 +260,18 @@ def build_carrier_keyframes():
                 "LeftLowerLeg": (45.0, 0.0, 0.0),
                 "RightUpperLeg": (-15.0, 0.0, -12.0),
                 "RightLowerLeg": (35.0, 0.0, 0.0),
-                "LeftUpperArm": (55.0, 0.0, -20.0),
-                "LeftLowerArm": (-105.0, 0.0, 0.0),
-                "RightUpperArm": (40.0, 0.0, -35.0),
-                "RightLowerArm": (-60.0, 0.0, 0.0),
+                "LeftUpperArm": (0.0, 50.0, -55.0),
+                "LeftLowerArm": (0.0, 0.0, -100.0),
+                "RightUpperArm": (0.0, -50.0, 55.0),
+                "RightLowerArm": (0.0, 0.0, 100.0),
             },
         ),
-        # Frame 26: grounded hold (flat on turf, world Z ~0.15 m, zero sideways drift)
+        # Frame 26: grounded hold (flat on turf, world Z ~0.22 m, zero sideways drift)
         (
             26,
-            (0.0, 0.38, -0.77),
+            (0.0, 0.35, -0.70),
             {
-                "Hips": (-85.0, 0.0, 0.0),
+                "Hips": (-82.0, 0.0, 0.0),
                 "Spine": (8.0, 0.0, 0.0),
                 "Chest": (10.0, 0.0, 0.0),
                 "Head": (15.0, 0.0, 0.0),
@@ -269,10 +279,10 @@ def build_carrier_keyframes():
                 "LeftLowerLeg": (40.0, 0.0, 0.0),
                 "RightUpperLeg": (-12.0, 0.0, -12.0),
                 "RightLowerLeg": (30.0, 0.0, 0.0),
-                "LeftUpperArm": (55.0, 0.0, -20.0),
-                "LeftLowerArm": (-105.0, 0.0, 0.0),
-                "RightUpperArm": (35.0, 0.0, -35.0),
-                "RightLowerArm": (-55.0, 0.0, 0.0),
+                "LeftUpperArm": (0.0, 50.0, -55.0),
+                "LeftLowerArm": (0.0, 0.0, -100.0),
+                "RightUpperArm": (0.0, -50.0, 55.0),
+                "RightLowerArm": (0.0, 0.0, 100.0),
             },
         ),
     ]
