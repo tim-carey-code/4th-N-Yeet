@@ -21,4 +21,5 @@ style_fill_multiplier = 1.5
 decay_per_idle_play = 4.0
 activation_share = 1.0
 rating_bonus = 0.1
+human_speed_bonus = 0.15
 max_active_plays = 8

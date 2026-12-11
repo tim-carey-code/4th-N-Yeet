@@ -226,3 +226,75 @@ func test_taunts_are_capped_per_play_and_reset_next_play() -> void:
 	assert_float(_meter.get_value(0)).is_equal_approx(_tuning.fill_taunt, 0.0001)
 	_meter.end_play()
 	assert_float(_meter.add_event(0, Event.TAUNT)).is_equal_approx(_tuning.fill_taunt, 0.0001)
+
+
+func test_human_speed_bonus_validation() -> void:
+	var low := _tuning.duplicate() as YeetMeterTuning
+	low.human_speed_bonus = -0.05
+	assert_array(Array(low.validate())).is_not_empty()
+	var high := _tuning.duplicate() as YeetMeterTuning
+	high.human_speed_bonus = 1.05
+	assert_array(Array(high.validate())).is_not_empty()
+	var zero := _tuning.duplicate() as YeetMeterTuning
+	zero.human_speed_bonus = 0.0
+	assert_array(Array(zero.validate())).is_empty()
+	assert_float(_tuning.human_speed_bonus).is_between(0.10, 0.20)
+
+
+func test_human_speed_scale_applies_only_while_active() -> void:
+	assert_float(_meter.human_speed_scale(0)).is_equal(1.0)
+	_fill(0)
+	_meter.activate(0)
+	assert_float(_meter.human_speed_scale(0)).is_equal_approx(1.0 + _tuning.human_speed_bonus, 0.0001)
+	assert_float(_meter.human_speed_scale(0)).is_equal_approx(1.15, 0.0001)
+	assert_float(_meter.human_speed_scale(1)).is_equal(1.0)
+	_meter.reset()
+	assert_float(_meter.human_speed_scale(0)).is_equal(1.0)
+
+
+func test_match_yeet_meter_boosts_human_controlled_player_and_tracks_control_switches() -> void:
+	var events_script := preload("res://scripts/autoload/events.gd")
+	var player_scene := preload("res://scenes/match/player_capsule.tscn")
+	var bus: Node = events_script.new()
+	var node := MatchYeetMeter.new()
+	node.events = bus
+	add_child(node)
+	var p0 := player_scene.instantiate() as PlayerController
+	var p1 := player_scene.instantiate() as PlayerController
+	p0.events = bus
+	p1.events = bus
+	p0.human_controlled = true
+	p1.human_controlled = false
+	add_child(p0)
+	add_child(p1)
+	node.bind_rosters([[p0, p1], []])
+
+	node.meter.set_offense(0)
+	node.meter.add_points(0, node.tuning.max_value)
+	node.meter.activate(0)
+	assert_bool(p0.yeet_active).is_true()
+	assert_bool(p1.yeet_active).is_true()
+	assert_float(p0.movement.speed_scale).is_equal_approx(1.15, 0.0001)
+	assert_float(p1.movement.speed_scale).is_equal_approx(1.10, 0.0001)
+
+	# Switch user control mid-play: speed_scale follows the newly controlled player.
+	p0.human_controlled = false
+	p1.human_controlled = true
+	node._physics_process(1.0 / 60.0)
+	assert_float(p0.movement.speed_scale).is_equal_approx(1.10, 0.0001)
+	assert_float(p1.movement.speed_scale).is_equal_approx(1.15, 0.0001)
+
+	# Ending Yeet Mode clears yeet_active and restores 1.0 speed_scale for everyone.
+	bus.match_downs_changed.emit(1, 1, 20.0, 30.0)
+	assert_bool(p0.yeet_active).is_false()
+	assert_bool(p1.yeet_active).is_false()
+	assert_float(p0.movement.speed_scale).is_equal(1.0)
+	assert_float(p1.movement.speed_scale).is_equal(1.0)
+
+	remove_child(node)
+	remove_child(p0)
+	remove_child(p1)
+	node.free()
+	p0.free()
+	p1.free()
+	bus.free()

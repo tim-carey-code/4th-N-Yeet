@@ -52,6 +52,8 @@ extends Resource
 @export_range(0.0, 1.0) var activation_share: float = 1.0
 ## Added to speed, break-tackle and catching while active (GDD 03: +10%).
 @export var rating_bonus: float = 0.10
+## Extra speed bonus for user-controlled players while Yeet Mode is active (#450).
+@export var human_speed_bonus: float = 0.0
 ## The cash-in lasts one possession (GDD 03). It also ends after this many
 ## plays, in case a possession never changes hands. Guess.
 @export var max_active_plays: int = 8
@@ -72,6 +74,8 @@ func validate() -> PackedStringArray:
 		errors.append("activation share must be above 0 and at most 1")
 	if rating_bonus < 0.0:
 		errors.append("rating bonus cannot be negative")
+	if human_speed_bonus < 0.0 or human_speed_bonus > 1.0:
+		errors.append("human speed bonus must be between 0 and 1")
 	if max_active_plays <= 0:
 		errors.append("max active plays must be positive")
 	if max_taunts_per_play <= 0:

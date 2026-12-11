@@ -182,6 +182,8 @@ var taunt_command := false
 var ball: Ball = null
 ## True when this player is the play's QB (set by AIOffenseDriver.prepare()).
 var is_qb := false
+## True while this player's team has Yeet Mode active (set by MatchYeetMeter, #450).
+var yeet_active := false
 ## The match's Tackle node, so PlayerVisual can animate tackles, strips and hit
 ## reactions (#288). Null outside a match.
 var tackle: Tackle = null
