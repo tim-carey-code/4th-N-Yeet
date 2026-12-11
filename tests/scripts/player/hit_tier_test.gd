@@ -77,6 +77,11 @@ func test_a_real_tackle_reports_the_tier() -> void:
 	tackle.tuning.stumble_base = 0.0
 	tackle.tuning.wrap_base = 1.0
 	tackle.tuning.big_hit_base = 0.0
+	# The carrier outweighs the tackler here, so the shifts would give broken tackle and
+	# stumble a random share of the roll (no hit_landed). Zero them: only WRAP can happen.
+	tackle.tuning.broken_tackle_shift = 0.0
+	tackle.tuning.stumble_shift = 0.0
+	tackle.tuning.big_hit_shift = 0.0
 	tackle.tuning.wrap_fumble_chance = 0.0
 	var got: Array = []
 	tackle.hit_landed.connect(func(_c: Node3D, _t2: Node3D, outcome: int, tier: int, closing: float) -> void:
