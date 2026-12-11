@@ -247,13 +247,100 @@ func test_a_human_defender_is_never_steered_and_never_auto_tackles() -> void:
 	_ball.team = OFFENSE
 	_ball.give_to(rb)
 	_snap()
-	# Run the carrier right through a defender.
+	# Carrier inside wrap_range_yd (1.2 yd ~= 1.10 m) but outside direct body overlap (0.70 m):
+	# human defender is never steered and never auto-tackles at range.
 	var target := _defense.values()[0] as PlayerController
-	rb.global_position = target.global_position
+	rb.global_position = target.global_position + Vector3(0.9, 0, 0)
 	_run(120)
 	assert_bool(_all_still(_defense)).is_true()
 	assert_array(_resolved).is_empty()
 	assert_int(_msm.get_phase()).is_equal(MatchStateMachine.Phase.LIVE)
+
+
+func _put_on_floor(p: PlayerController) -> void:
+	var floor_body := StaticBody3D.new()
+	var floor_shape := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = Vector3(200, 1, 200)
+	floor_shape.shape = box
+	floor_body.add_child(floor_shape)
+	floor_body.collision_layer = 1
+	floor_body.position = Vector3(0, -0.5, 0)
+	add_child(floor_body)
+	_nodes.append(floor_body)
+	var body_shape := CollisionShape3D.new()
+	var cap := CapsuleShape3D.new()
+	cap.radius = 0.35
+	cap.height = 1.85
+	body_shape.shape = cap
+	body_shape.position = Vector3(0, 0.925, 0)
+	p.add_child(body_shape)
+	p.collision_mask = 1
+	await get_tree().physics_frame
+	p.velocity.y = -1.0
+	p.physics_step(STEP)
+
+
+func test_human_defender_in_direct_body_overlap_triggers_point_blank_wrap() -> void:
+	_line_up(INSIDE_ZONE, COVER_3, true)
+	var rb: PlayerController = _offense[&"HB"]
+	for role: StringName in _defense:
+		_defense[role].human_controlled = true
+	var target := _defense.values()[0] as PlayerController
+	await _put_on_floor(target)
+	assert_bool(target.is_on_floor()).is_true()
+	_ball.team = OFFENSE
+	_ball.give_to(rb)
+	_snap()
+	# Carrier reaches realistic capsule contact (0.75 m ~= 0.82 yd <= human_overlap_yd 0.85 yd)
+	# with a human-controlled defender: triggers an automatic point-blank wrap.
+	rb.global_position = target.global_position + Vector3(0.75, 0, 0)
+	_run(5)
+	assert_bool(_all_still(_defense)).is_true()
+	assert_array(_resolved).is_not_empty()
+	assert_object(_resolved[0][1]).is_same(target)
+
+
+func test_human_defender_airborne_in_overlap_does_not_auto_tackle() -> void:
+	_line_up(INSIDE_ZONE, COVER_3, true)
+	var rb: PlayerController = _offense[&"HB"]
+	for role: StringName in _defense:
+		_defense[role].human_controlled = true
+	var target := _defense.values()[0] as PlayerController
+	await _put_on_floor(target)
+	target.apply_knockback(Vector3(0, 3.0, 0))
+	_ball.team = OFFENSE
+	_ball.give_to(rb)
+	_snap()
+	rb.global_position = target.global_position + Vector3(0.75, 0, 0)
+	_run(5)
+	assert_bool(_all_still(_defense)).is_true()
+	assert_array(_resolved).is_empty()
+	assert_int(_msm.get_phase()).is_equal(MatchStateMachine.Phase.LIVE)
+
+
+func test_ai_defender_in_recover_triggers_point_blank_wrap_with_real_bodies() -> void:
+	_line_up(INSIDE_ZONE, COVER_3, true)
+	var rb: PlayerController = _offense[&"HB"]
+	var target_role := _defense.keys()[0] as StringName
+	var target := _defense[target_role] as PlayerController
+	await _put_on_floor(target)
+	assert_bool(target.is_on_floor()).is_true()
+	_ball.team = OFFENSE
+	_ball.give_to(rb)
+	_snap()
+	for b in _defense_driver.coordinator.brains:
+		if b.role == target_role:
+			b.recover_s = 0.4
+		else:
+			_defense[b.role].global_position = Vector3(-50, 0, 50)
+	# Realistic capsule contact (0.75 m ~= 0.82 yd <= contact_overlap_yd 0.85 yd)
+	# must still trigger a point-blank WRAP even while the AI defender is in recover_s.
+	rb.global_position = target.global_position + Vector3(0.75, 0, 0)
+	_run(5)
+	assert_array(_resolved).is_not_empty()
+	assert_object(_resolved[0][1]).is_same(target)
+	assert_int(_defense_driver.coordinator.tackle_log[0][1]).is_equal(Tackle.Attempt.WRAP)
 
 
 # --- What the defense sees ---

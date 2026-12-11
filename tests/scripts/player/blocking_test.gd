@@ -43,6 +43,7 @@ func _body(z: float, x := 0.0) -> PlayerController:
 	var b := PlayerController.new()
 	b.events = _bus
 	b.human_controlled = false
+	b.set_physics_process(false)
 	add_child(b)
 	b.global_position = Vector3(x, 0, z)
 	_nodes.append(b)

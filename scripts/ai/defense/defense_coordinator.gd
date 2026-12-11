@@ -235,10 +235,13 @@ func _try_tackles(offense: OffenseView, ctx: DefenseContext) -> void:
 	carrier.break_tackle = tuning.carrier_break_tackle
 	carrier.strength = tuning.carrier_strength
 	for b in brains:
-		if b.recover_s > 0.0:
+		if b.contact_grace_s > 0.0:
 			continue
 		var to_carrier := carrier_pos - b.position_yd
 		var dist := to_carrier.length()
+		var point_blank := dist <= tuning.contact_overlap_yd
+		if b.recover_s > 0.0 and not point_blank:
+			continue
 		if dist > tuning.dive_range_yd:
 			continue
 		var closing := 0.0
@@ -250,7 +253,8 @@ func _try_tackles(offense: OffenseView, ctx: DefenseContext) -> void:
 		tackler.tackling = b.tackling
 		tackler.hit_power = b.hit_power
 		var adv := Tackle.tackler_advantage(carrier, tackler, tackle_tuning)
-		var attempt := choose_tackle(dist, closing, adv, b.hit_power, tuning)
+		var attempt: int = Tackle.Attempt.WRAP if (b.recover_s > 0.0 and point_blank) \
+			else choose_tackle(dist, closing, adv, b.hit_power, tuning)
 		if attempt < 0:
 			continue
 		var outcome: Tackle.Outcome
@@ -268,6 +272,8 @@ func _try_tackles(offense: OffenseView, ctx: DefenseContext) -> void:
 			tackle_outcome = outcome
 			return
 		b.recover_s = tuning.missed_tackle_recover_s
+		if point_blank:
+			b.contact_grace_s = tuning.contact_grace_s
 
 
 func _build_context(delta: float, offense: OffenseView) -> DefenseContext:
