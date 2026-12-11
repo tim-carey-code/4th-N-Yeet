@@ -18,6 +18,7 @@ var events: EventsBus = null
 
 var _fractions: Array[float] = [0.0, 0.0]
 var _active: Array[bool] = [false, false]
+var _super_active: Array[bool] = [false, false]
 var _box: VBoxContainer
 var _panel: PanelContainer
 var _rows: Array[Dictionary] = []
@@ -27,12 +28,16 @@ var _connected_bus: EventsBus = null
 func _enter_tree() -> void:
 	_connected_bus = events if events != null else Events
 	_connected_bus.yeet_meter_changed.connect(_on_meter_changed)
+	_connected_bus.yeet_meter_super_activated.connect(_on_super_activated)
+	_connected_bus.yeet_meter_ended.connect(_on_ended)
 	_connected_bus.input_binding_changed.connect(_on_binding_changed)
 
 
 func _exit_tree() -> void:
 	if _connected_bus != null:
 		_connected_bus.yeet_meter_changed.disconnect(_on_meter_changed)
+		_connected_bus.yeet_meter_super_activated.disconnect(_on_super_activated)
+		_connected_bus.yeet_meter_ended.disconnect(_on_ended)
 		_connected_bus.input_binding_changed.disconnect(_on_binding_changed)
 		_connected_bus = null
 
@@ -68,8 +73,26 @@ func get_panel() -> PanelContainer:
 func _on_meter_changed(team: int, value: float, is_active: bool) -> void:
 	if team < 0 or team >= TEAM_COUNT:
 		return
-	_fractions[team] = clampf(value, 0.0, 1.0)
+	_fractions[team] = clampf(value, 0.0, 2.0)
 	_active[team] = is_active
+	if not is_active:
+		_super_active[team] = false
+	refresh()
+
+
+func _on_super_activated(team: int) -> void:
+	if team < 0 or team >= TEAM_COUNT:
+		return
+	_active[team] = true
+	_super_active[team] = true
+	refresh()
+
+
+func _on_ended(team: int) -> void:
+	if team < 0 or team >= TEAM_COUNT:
+		return
+	_active[team] = false
+	_super_active[team] = false
 	refresh()
 
 
@@ -84,18 +107,29 @@ func refresh() -> void:
 	for team in TEAM_COUNT:
 		var row: Dictionary = _rows[team]
 		var fill := _fractions[team]
-		var full := not _active[team] and fill >= 1.0
 		(row["name"] as Label).text = tr(&"HUD_YEET_FMT").format({"team": tr(&"HUD_HOME" if team == 0 else &"HUD_AWAY")})
 		var bar := row["bar"] as ProgressBar
-		bar.value = fill * 100.0
+		bar.value = minf(fill, 1.0) * 100.0
 		var status := "%d%%" % roundi(fill * 100.0)
 		var color := tuning.yeet_charge_color
 		if _active[team]:
 			# The meter was spent on the cash-in: show the bar lit while it lasts.
 			bar.value = 100.0
-			status = tr(&"HUD_YEET_ACTIVE")
-			color = tuning.yeet_active_color
-		elif full:
+			if _super_active[team]:
+				status = tr(&"HUD_YEET_SUPER_ACTIVE")
+				color = tuning.yeet_super_active_color
+			else:
+				status = tr(&"HUD_YEET_ACTIVE")
+				color = tuning.yeet_active_color
+		elif fill >= 2.0:
+			bar.value = 100.0
+			status = tr(&"HUD_YEET_SUPER_READY_FMT").format({"button": _button_label()})
+			color = tuning.yeet_super_ready_color
+		elif fill > 1.0:
+			bar.value = (fill - 1.0) * 100.0
+			status = "%d%%" % roundi(fill * 100.0)
+			color = tuning.yeet_overcharge_color
+		elif fill >= 1.0:
 			status = tr(&"HUD_YEET_READY_FMT").format({"button": _button_label()})
 			color = tuning.yeet_ready_color
 		(row["status"] as Label).text = status

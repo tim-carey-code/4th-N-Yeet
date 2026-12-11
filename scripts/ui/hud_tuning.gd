@@ -51,6 +51,10 @@ enum Shape { CIRCLE, SQUARE, TRIANGLE, DIAMOND, HEXAGON }
 @export var yeet_charge_color: Color = Color(0.25, 0.75, 1.0)
 @export var yeet_ready_color: Color = Color(1.0, 0.82, 0.1)
 @export var yeet_active_color: Color = Color(1.0, 0.35, 0.15)
+## Tier-2 Super Yeet bar colors (#478): overcharging (>100%), ready (200%), active.
+@export var yeet_overcharge_color: Color = Color(0.75, 0.35, 1.0)
+@export var yeet_super_ready_color: Color = Color(1.0, 0.55, 0.95)
+@export var yeet_super_active_color: Color = Color(1.0, 0.15, 0.55)
 ## Space under the bottom edge of the screen kept clear, as a share of the screen height.
 @export_range(0.0, 0.2) var yeet_bottom_margin_frac: float = 0.025
 

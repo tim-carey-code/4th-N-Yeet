@@ -46,6 +46,7 @@ func _ready() -> void:
 		meter = YeetMeter.new(tuning)
 	meter.changed.connect(_on_meter_changed)
 	meter.activated.connect(_on_activated)
+	meter.super_activated.connect(_on_super_activated)
 	meter.ended.connect(_on_ended)
 	_connected_bus = _bus()
 	_connected_bus.match_scored.connect(_on_scored)
@@ -89,6 +90,7 @@ func bind_ball(ball: Ball) -> void:
 	ball.wall_caught.connect(_on_wall_caught)
 	ball.intercepted.connect(_on_intercepted)
 	ball.lateral_caught.connect(_on_lateral_caught)
+	ball.recovered.connect(_on_ball_recovered)
 
 
 ## Sacks fill the sacker's team's meter (#226).
@@ -120,6 +122,7 @@ func _unbind() -> void:
 		_ball.wall_caught.disconnect(_on_wall_caught)
 		_ball.intercepted.disconnect(_on_intercepted)
 		_ball.lateral_caught.disconnect(_on_lateral_caught)
+		_ball.recovered.disconnect(_on_ball_recovered)
 	_ball = null
 	if _tackle != null and is_instance_valid(_tackle):
 		_tackle.carrier_down.disconnect(_on_carrier_down)
@@ -143,7 +146,26 @@ func _on_wall_caught(catcher: BallCatcher) -> void:
 func _on_intercepted(catcher: BallCatcher) -> void:
 	if catcher == null:
 		return
+	var offense_team := _turnover_offense_team(catcher.team)
+	if offense_team >= 0:
+		meter.on_turnover(offense_team)
 	meter.add_event(catcher.team, YeetMeter.Event.INTERCEPTION)
+
+
+func _on_ball_recovered(catcher: BallCatcher, by_defense: bool) -> void:
+	if not by_defense or catcher == null:
+		return
+	var offense_team := _turnover_offense_team(catcher.team)
+	if offense_team >= 0:
+		meter.on_turnover(offense_team)
+
+
+func _turnover_offense_team(defender_team: int) -> int:
+	if meter._offense >= 0 and meter._offense != defender_team:
+		return meter._offense
+	if defender_team >= 0 and defender_team < meter.team_count() and meter.team_count() == 2:
+		return 1 - defender_team
+	return -1
 
 
 func _on_lateral_caught(catcher: BallCatcher) -> void:
@@ -250,6 +272,10 @@ func _on_meter_changed(team: int) -> void:
 func _on_activated(team: int) -> void:
 	_apply_boost(team)
 	_bus().yeet_meter_activated.emit(team)
+
+
+func _on_super_activated(team: int) -> void:
+	_bus().yeet_meter_super_activated.emit(team)
 
 
 func _on_ended(team: int) -> void:

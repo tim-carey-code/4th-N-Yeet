@@ -141,12 +141,16 @@ signal match_play_clock_expired(phase: int)
 # --- Yeet Meter (emitted by MatchYeetMeter, scripts/match/) ---
 
 ## A team's (0 or 1) Yeet Meter value or active state changed. value is 0.0 to
-## 1.0 of a full meter; is_active is true while its cash-in is on.
+## 1.0 of a full Tier-1 meter (up to 2.0 while overcharging Tier 2); is_active
+## is true while its cash-in is on.
 signal yeet_meter_changed(team: int, value: float, is_active: bool)
 
 ## A team cashed in a full Yeet Meter: its boost runs until the possession
 ## changes (or the tuning's play cap).
 signal yeet_meter_activated(team: int)
+
+## A team cashed in at Tier 2 (Super Yeet, #478). Emitted alongside yeet_meter_activated.
+signal yeet_meter_super_activated(team: int)
 
 ## A team's cash-in ended.
 signal yeet_meter_ended(team: int)
