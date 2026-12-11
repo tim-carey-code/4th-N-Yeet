@@ -31,6 +31,8 @@ const MAIN_MENU_PATH := "res://scenes/menus/main_menu.tscn"
 const FRANCHISE_PATH := "res://scenes/menus/franchise_menu.tscn"
 ## The stat table's text is this share of the body size (issue #380).
 const TABLE_FONT_SHARE := 0.8
+## Columns of the compact rating upgrade grid (#419).
+const UPGRADE_COLUMNS := 5
 const DRAFT_SORT_LABELS: Array[StringName] = [&"FR_DRAFT_SORT_OVERALL", &"FR_DRAFT_SORT_AGE",
 	&"FR_DRAFT_SORT_ARCHETYPE", &"FR_DRAFT_SORT_NAME"]
 
@@ -68,6 +70,8 @@ var _armed_new := -1
 var _pending_action := ""
 var _pending_index := -1
 var _pending_opener := ""
+## Game ID waiting on Quick Sim / Watch Game / Cancel (-1 if none).
+var _sim_choice_game_id := -1
 var _message := ""
 
 var _theme: Theme
@@ -115,6 +119,7 @@ func open_slots() -> void:
 	_draft_preview_id = -1
 	_armed_delete = -1
 	_armed_new = -1
+	_sim_choice_game_id = -1
 	refresh()
 
 
@@ -123,6 +128,7 @@ func continue_slot(slot: int) -> bool:
 		return false
 	view = View.HUB
 	tab = Tab.SCHEDULE
+	_sim_choice_game_id = -1
 	_message = ""
 	refresh()
 	return true
@@ -176,6 +182,7 @@ func start_new_run() -> bool:
 		return false
 	view = View.HUB
 	tab = Tab.DRAFT if session.state.active_draft() != null else Tab.SCHEDULE
+	_sim_choice_game_id = -1
 	_message = ""
 	refresh()
 	return true
@@ -185,6 +192,7 @@ func show_tab(p_tab: Tab) -> void:
 	var from_depth := tab == Tab.DEPTH
 	tab = p_tab
 	_pending_action = ""
+	_sim_choice_game_id = -1
 	_depth_selection = -1
 	if from_depth:
 		_message = ""
@@ -198,12 +206,22 @@ func show_tab(p_tab: Tab) -> void:
 ## Launches the match scene for the user's game. Returns the Match (null if
 ## the game isn't the user's).
 func play_game(game_id: int) -> Match:
+	return _launch_game(game_id, false)
+
+
+## Launches the match scene for the user's game in CPU vs. CPU spectator mode
+## (`human_team = -1`). Returns the Match (null if the game isn't the user's).
+func watch_game(game_id: int) -> Match:
+	return _launch_game(game_id, true)
+
+
+func _launch_game(game_id: int, watch: bool) -> Match:
 	var cfg := session.match_config(game_id)
 	if cfg.is_empty():
 		return null
 	var game := MATCH_SCENE.instantiate() as Match
 	game.setup = cfg["setup"]
-	game.human_team = cfg["human_team"]
+	game.human_team = -1 if watch else int(cfg["human_team"])
 	game.heat_d = cfg["heat_d"]
 	game.difficulty = StringName(session.state.difficulty_id)
 	var rosters: Array[TeamRoster] = []
@@ -478,9 +496,22 @@ func _build_hub_actions() -> void:
 			_button(_actions, "GoCut", _t(&"FR_ACT_CUT"), show_tab.bind(Tab.ROSTER))
 		FranchiseSession.Action.PLAY:
 			var g := session.next_user_game()
+			var gid := int(g["id"])
+			if _sim_choice_game_id == gid:
+				var prompt := _label(&"SimChoicePrompt")
+				prompt.text = _t(&"FR_SIM_CHOICE")
+				_actions.add_child(prompt)
+				_button(_actions, "QuickSim", _t(&"FR_QUICK_SIM"), func() -> void:
+					_sim_choice_game_id = -1
+					sim_user_game(gid))
+				_button(_actions, "WatchGame", _t(&"FR_WATCH_GAME"), func() -> void:
+					_sim_choice_game_id = -1
+					watch_game(gid))
+				_button(_actions, "SimCancel", _t(&"FR_CANCEL"), _close_sim_choice)
+				return
 			_button(_actions, "Play", _t(&"FR_ACT_PLAY").format({"game": _game_title(g).to_upper()}),
-				func() -> void: play_game(int(g["id"])))
-			_button(_actions, "SimMine", _t(&"FR_ACT_SIM_MINE"), sim_user_game.bind(int(g["id"])))
+				func() -> void: play_game(gid))
+			_button(_actions, "SimMine", _t(&"FR_ACT_SIM_MINE"), _open_sim_choice.bind(gid))
 		FranchiseSession.Action.SIM_OTHERS:
 			_button(_actions, "SimOthers", _t(&"FR_ACT_SIM_OTHERS"), sim_others)
 		FranchiseSession.Action.ADVANCE:
@@ -718,30 +749,37 @@ func _build_roster() -> void:
 		status.append(_t(&"FR_FINAL_SEASON"))
 	status.append(_t(&"FR_HAND_LEFT" if sel.dominant_hand == PlayerData.Hand.LEFT else &"FR_HAND_RIGHT"))
 	_text_line(" · ".join(status))
-	for group in RATING_GROUPS:
-		var header := _label(&"GroupHeader")
-		header.name = "Group_%s" % group["id"]
-		header.text = _t(&"FR_GROUP_%s" % String(group["id"]).to_upper())
-		header.add_theme_color_override(&"font_color", tuning.accent_color)
-		_content.add_child(header)
+	# The table above shows 15 ratings; the other few go in one line (#419), so
+	# the old grouped dump is gone.
+	var hidden := PackedStringArray()
+	for r in PlayerData.RATING_NAMES:
+		if not PlayerStatTable.shows_rating(r):
+			hidden.append(_t(&"FR_RATING_LINE").format({
+				"rating": _t(&"FR_RATING_%s" % String(r).to_upper()), "value": sel.get_rating(r)}))
+	_text_line(" · ".join(hidden))
+	# Raising a rating needs team points: the controls appear only while there are
+	# points to spend, in one compact grid, in the old group order.
+	if s.progress.unspent_points > 0:
 		var grid := GridContainer.new()
-		grid.name = "Ratings_%s" % group["id"]
-		grid.columns = 4
+		grid.name = "Upgrades"
+		grid.columns = UPGRADE_COLUMNS
+		grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		_content.add_child(grid)
-		for r in group["ratings"]:
-			var l := _label(&"Rating")
-			l.text = _t(&"FR_RATING_LINE").format({"rating": _t(&"FR_RATING_%s" % String(r).to_upper()),
-				"value": sel.get_rating(r)})
-			l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-			grid.add_child(l)
-			var cost := FranchiseProgression.raise_cost(sel.get_rating(r), s.tuning)
-			var raise := _button(grid, "Raise_%s" % r, _t(&"FR_RAISE").format({"cost": cost}),
-				func() -> void: _after_change(session.raise_rating(selected_player, r)))
-			raise.disabled = s.progress.unspent_points < cost \
-				or sel.get_rating(r) + 1 > FranchiseProgression.rating_ceiling(sel, s.tuning)
-	var respec := _button(_content, "Respec", _t(&"FR_RESPEC").format({"levels": s.tuning.respec_level_cost}),
-		_ask_confirm.bind("respec", selected_player, "Respec"))
-	respec.disabled = sel.spent_points <= 0 or s.progress.level - s.tuning.respec_level_cost < 1
+		for group in RATING_GROUPS:
+			for r in group["ratings"]:
+				var cost := FranchiseProgression.raise_cost(sel.get_rating(r), s.tuning)
+				var raise := _button(grid, "Raise_%s" % r, _t(&"FR_RAISE_RATING").format({
+						"rating": _t(&"FR_RATING_%s" % String(r).to_upper()), "value": sel.get_rating(r),
+						"cost": cost}), func() -> void: _after_change(session.raise_rating(selected_player, r)))
+				raise.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+				raise.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+				raise.disabled = s.progress.unspent_points < cost \
+					or sel.get_rating(r) + 1 > FranchiseProgression.rating_ceiling(sel, s.tuning)
+	# Respec only matters once points are spent on this player.
+	if sel.spent_points > 0:
+		var respec := _button(_content, "Respec", _t(&"FR_RESPEC").format({"levels": s.tuning.respec_level_cost}),
+			_ask_confirm.bind("respec", selected_player, "Respec"))
+		respec.disabled = s.progress.level - s.tuning.respec_level_cost < 1
 
 
 ## The Free Agents pool (issue #266): cut players, undrafted prospects and
@@ -933,10 +971,27 @@ func _build_confirm_row(s: FranchiseState) -> void:
 # --- Helpers ---
 
 func _after_change(changed: bool) -> void:
+	_sim_choice_game_id = -1
 	_message = ""
 	if changed and session.last_save_error != OK:
 		_message = _t(&"FR_MSG_SAVE_FAILED").format({"err": session.last_save_error})
 	refresh()
+
+
+func _open_sim_choice(game_id: int) -> void:
+	_sim_choice_game_id = game_id
+	refresh()
+	var quick := find_child("QuickSim", true, false) as Button
+	if quick != null and is_inside_tree():
+		quick.grab_focus()
+
+
+func _close_sim_choice() -> void:
+	_sim_choice_game_id = -1
+	refresh()
+	var sim_btn := find_child("SimMine", true, false) as Button
+	if sim_btn != null and is_inside_tree() and not sim_btn.disabled:
+		sim_btn.grab_focus()
 
 
 func _slot_text(summary: Dictionary) -> String:
@@ -1066,6 +1121,9 @@ func _stat_cells(parent: HBoxContainer, player: PlayerData, depth: bool, side: i
 			icon.color = color
 			icon.custom_minimum_size = Vector2(0.0, _table_font_px())
 			icon.tooltip_text = _t(StringName("FR_ARCH_%d" % player.archetype))
+			icon.tip_font_px = maxi(tuning.min_font_px, roundi(tuning.stats_font_size * _screen_scale()))
+			icon.tip_background = tuning.button_focus_color
+			icon.tip_text_color = tuning.text_color
 			cell = icon
 		else:
 			var label := Label.new()
@@ -1086,7 +1144,9 @@ func _stat_cells(parent: HBoxContainer, player: PlayerData, depth: bool, side: i
 				label.text = PlayerStatTable.cell_text(player, column, side)
 			cell = label
 		cell.name = String(id)
-		cell.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		# The archetype icon must see the mouse for its hover box (#419); PASS hands
+		# the click on to the row's button. Every other cell ignores the mouse.
+		cell.mouse_filter = Control.MOUSE_FILTER_PASS if cell is ArchetypeIcon else Control.MOUSE_FILTER_IGNORE
 		cell.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		cell.size_flags_stretch_ratio = column["ratio"]
 		parent.add_child(cell)

@@ -6,6 +6,9 @@ extends GdUnitTestSuite
 const MATCH_SCENE := preload("res://scenes/match/match.tscn")
 const EventsScript := preload("res://scripts/autoload/events.gd")
 const STEP := 1.0 / 60.0
+## Frames to wait for a CPU play to end. Which play the seed calls changes with the
+## playbook, and a play that is never tackled still ends at max_play_s (20 s, 1200 frames).
+const PLAY_END_FRAMES := 1500
 const Phase := MatchStateMachine.Phase
 
 var _bus: Node
@@ -72,7 +75,7 @@ func _two_plays_paused() -> Match:
 	assert_bool(_run_until_live()).is_true()
 	for i in 30:
 		_match.step(STEP)
-	for i in 600:
+	for i in PLAY_END_FRAMES:
 		if not _match.replay_recorder.is_recording():
 			break
 		_match.step(STEP)

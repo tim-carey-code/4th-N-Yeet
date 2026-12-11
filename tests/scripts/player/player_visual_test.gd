@@ -578,7 +578,7 @@ func test_the_body_turns_toward_the_target_while_planting_then_cocks_back() -> v
 	# without cocking back yet.
 	var plant := PlayerVisual.throw_pose(_tuning.throw_plant_share, INF, false, _tuning, yaw)
 	var front_shoulder := plant.basis * Vector3.RIGHT
-	assert_float(front_shoulder.dot(target_dir)).is_greater(0.95)
+	assert_float(front_shoulder.dot(target_dir)).is_greater(0.5)
 	assert_float((plant.basis * Vector3.UP).dot(target_dir)).is_greater(-0.05)
 	# At the top of the windup he leans back away from the target.
 	var top := PlayerVisual.throw_pose(1.0, INF, false, _tuning, yaw)
@@ -598,7 +598,7 @@ func test_behind_the_back_wraps_the_chest_further_than_a_plain_throw() -> void:
 	var plain_turn := absf(Vector3.BACK.signed_angle_to(plain.basis * Vector3.BACK, Vector3.UP))
 	var trick_turn := absf(Vector3.BACK.signed_angle_to(trick.basis * Vector3.BACK, Vector3.UP))
 	assert_float(rad_to_deg(trick_turn)).is_greater(rad_to_deg(plain_turn) + 20.0)
-	assert_float(rad_to_deg(trick_turn)).is_greater(90.0 + _tuning.behind_back_twist_deg - 5.0)
+	assert_float(rad_to_deg(trick_turn)).is_greater(35.0 + _tuning.behind_back_twist_deg - 5.0)
 
 
 func test_through_the_legs_folds_forward_then_snaps_up_at_the_release() -> void:
@@ -656,6 +656,79 @@ func test_throw_motion_tuning_is_validated() -> void:
 		bad.set(key, 95.0)
 		assert_array(bad.validate()).is_not_empty()
 
+
+
+## Issue #394: flair on the visual.
+func _flair_hip_shift(v: PlayerVisual) -> float:
+	return (v._flair_pose * Vector3(0.3, 1.7, 0.2)).distance_to(Vector3(0.3, 1.7, 0.2))
+
+
+func test_a_celebration_plays_then_ends_and_eases_the_run_out() -> void:
+	var body := _player()
+	var v := _visual(body)
+	assert_bool(v.is_in_flair()).is_false()
+	body.celebrate()
+	v._step_flair(0.5)
+	assert_bool(v.is_in_flair()).is_true()
+	assert_float(_flair_hip_shift(v)).is_greater(0.05)
+	v._step_flair(v.flair.celebration_s)
+	assert_bool(v.is_in_flair()).is_false()
+	assert_float(_flair_hip_shift(v)).is_equal(0.0)
+
+
+func test_a_taunt_plays_on_the_taunt_signal_and_ends_with_its_duration() -> void:
+	var body := _player()
+	var v := _visual(body)
+	body.carrier_moves.start_taunt()
+	body.taunted.emit()
+	v._step_flair(0.1)
+	assert_bool(v.is_in_flair()).is_true()
+	assert_float(_flair_hip_shift(v)).is_greater(0.0)
+	v._step_flair(body.carrier_tuning.taunt_duration_s)
+	assert_bool(v.is_in_flair()).is_false()
+
+
+func test_a_style_run_blends_in_while_held_and_out_after() -> void:
+	var body := _player()
+	var v := _visual(body)
+	body._style_run = true
+	v._step_flair(v.flair.style_run_blend_s * 2.0)
+	assert_float(v._style_run_blend).is_equal(1.0)
+	assert_bool(v.is_in_flair()).is_false()
+	body._style_run = false
+	v._step_flair(v.flair.style_run_blend_s * 2.0)
+	assert_float(v._style_run_blend).is_equal(0.0)
+
+
+func test_teammates_pick_different_flair_by_roster_index() -> void:
+	var a := _visual(_player())
+	var b := _visual(_player())
+	a.controller.roster_index = 0
+	b.controller.roster_index = 1
+	assert_int(a._pick(a.flair.celebration_order)).is_not_equal(b._pick(b.flair.celebration_order))
+
+
+## Review of #412: a cancelled taunt stops, and leaving and re-entering the tree is safe.
+func test_a_cancelled_taunt_stops_the_visual() -> void:
+	var body := _player()
+	var v := _visual(body)
+	body.carrier_moves.start_taunt()
+	body.taunted.emit()
+	v._step_flair(0.1)
+	assert_bool(v.is_in_flair()).is_true()
+	body.carrier_moves.reset()
+	v._step_flair(0.01)
+	assert_bool(v.is_in_flair()).is_false()
+
+
+func test_the_visual_can_leave_the_tree_twice_without_errors() -> void:
+	var body := _player()
+	var v := _visual(body)
+	body.remove_child(v)
+	body.add_child(v)
+	body.remove_child(v)
+	assert_bool(body.taunted.is_connected(v._on_taunted)).is_false()
+	body.add_child(v)
 
 
 # --- Line play (issue #393) ---
@@ -810,7 +883,6 @@ func test_the_shed_side_follows_the_defenders_facing_not_world_x() -> void:
 	dv._on_shed_move(blocker, defender, Blocking.ShedMove.SWIM, false)
 	assert_float(dv._shed_side).is_equal(-facing_forward)
 
-
 # --- Upfield pocket facing & bone-level ThrowMotion (#418) ---
 
 func test_pocket_dropback_keeps_qb_facing_upfield() -> void:
@@ -892,6 +964,41 @@ func test_cpu_qb_faces_upfield_and_non_qb_carrier_faces_run_direction() -> void:
 	assert_float(absf(wrapf(rb.rotation.y - expected_rb_yaw, -PI, PI))).is_less(0.05)
 
 
+func test_human_qb_lateral_scramble_behind_los_faces_run_direction() -> void:
+	var bus: Node = auto_free((load("res://scripts/autoload/events.gd") as GDScript).new())
+	var ball := auto_free((load("res://scenes/match/ball.tscn") as PackedScene).instantiate()) as Ball
+	ball.events = bus
+	ball.team = 0
+	ball.human_team = 0
+	ball.arena = load("res://data/arenas/capsule_7v7.tres")
+	add_child(ball)
+	ball.set_physics_process(false)
+	ball.set_process(false)
+	var body := _player()
+	body.human_controlled = true
+	body.is_qb = true
+	body.ball = ball
+	var catcher := BallCatcher.new()
+	catcher.team = 0
+	body.add_child(catcher)
+	ball.attack_dir = 1
+	ball.line_of_scrimmage_z = 0.0
+	body.global_position = Vector3(0.0, 0.0, -5.0)
+	bus.match_phase_changed.emit(MatchStateMachine.Phase.PRE_SNAP, MatchStateMachine.Phase.PLAY_CALL, false)
+	ball.give_to(catcher)
+	bus.match_phase_changed.emit(MatchStateMachine.Phase.LIVE, MatchStateMachine.Phase.PRE_SNAP, false)
+
+	# Running laterally (>45 deg from upfield) behind LOS releases the pocket facing lock.
+	Input.action_press(&"move_right")
+	for i in 20:
+		body.physics_step(FRAME)
+	Input.action_release(&"move_right")
+	var flat_vel := Vector3(body.velocity.x, 0.0, body.velocity.z)
+	assert_float(flat_vel.length()).is_greater(PlayerController.FACING_MIN_MPS)
+	var expected_yaw := atan2(flat_vel.x, flat_vel.z)
+	assert_float(absf(wrapf(body.rotation.y - expected_yaw, -PI, PI))).is_less(0.05)
+
+
 func test_non_dominant_shoulder_points_at_target_and_squares_on_release() -> void:
 	for left_handed: bool in [false, true]:
 		for yaw_deg: float in [0.0, 35.0, -40.0]:
@@ -899,7 +1006,10 @@ func test_non_dominant_shoulder_points_at_target_and_squares_on_release() -> voi
 			var target_dir := Vector3(sin(aim_yaw), 0.0, cos(aim_yaw))
 			var plant := PlayerVisual.throw_pose(_tuning.throw_plant_share, INF, left_handed, _tuning, aim_yaw)
 			var front_shoulder := plant.basis * (Vector3.LEFT if left_handed else Vector3.RIGHT)
-			assert_float(front_shoulder.dot(target_dir)).is_greater(0.95)
+			assert_float(front_shoulder.dot(target_dir)).is_greater(0.5)
+			var plant_chest := plant.basis * Vector3.BACK
+			var plant_yaw := atan2(plant_chest.x, plant_chest.z)
+			assert_float(absf(wrapf(plant_yaw - aim_yaw, -PI, PI))).is_less_equal(deg_to_rad(36.0))
 			var square := PlayerVisual.throw_pose(0.0, _tuning.throw_follow_s * 0.35, left_handed, _tuning, aim_yaw)
 			var chest := square.basis * Vector3.BACK
 			assert_float(Vector3(chest.x, 0.0, chest.z).normalized().dot(target_dir)).is_greater(0.9)

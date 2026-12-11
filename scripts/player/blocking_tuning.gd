@@ -60,6 +60,8 @@ extends Resource
 @export var run_reblock_cooldown_s: float = 0.0
 ## Seconds after a shed before ANY OTHER blocker can pick the defender up (run plays).
 @export var run_shed_cooldown_s: float = 0.0
+## Sustained speed (m/s) an actively driving blocker pushes a held defender back on a run play.
+@export var run_drive_mps: float = 0.0
 
 
 # Pass-rush sheds (issue #393). When a defender beats a block he does it with a
@@ -112,7 +114,7 @@ func validate() -> PackedStringArray:
 		if c < 0.0:
 			errors.append("cooldowns and tackle reach cannot be negative")
 	for c: float in [run_pushback_m, run_pushback_s, run_reblock_cooldown_s, run_shed_cooldown_s,
-			run_pushback_chance_per_point]:
+			run_pushback_chance_per_point, run_drive_mps]:
 		if c < 0.0:
 			errors.append("run pushback and cooldown values cannot be negative")
 	if run_pushback_min_chance < 0.0 or run_pushback_max_chance > 1.0 \

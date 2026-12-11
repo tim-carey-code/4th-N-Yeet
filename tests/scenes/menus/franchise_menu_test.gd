@@ -493,25 +493,123 @@ func test_roster_tab_raises_a_rating_and_respecs() -> void:
 	assert_int(loaded.state.progress.level).is_equal(2)
 
 
-func test_roster_groups_cover_every_rating_with_summary() -> void:
+func test_roster_drops_the_bottom_rating_dump_but_keeps_every_rating_reachable() -> void:
 	await _open()
 	_start_run()
 	var s := _menu.session.state
 	s.progress.unspent_points = 5
 	_menu.show_tab(FranchiseMenu.Tab.ROSTER)
-	var seen: Array[StringName] = []
+	# The grouped readout is gone.
 	for group in FranchiseMenu.RATING_GROUPS:
-		assert_object(_menu.find_child("Group_%s" % group["id"], true, false)).is_not_null()
-		for r in group["ratings"]:
-			seen.append(r)
-			assert_object(_menu.find_child("Raise_%s" % r, true, false)).is_not_null()
-	assert_array(seen).contains_exactly_in_any_order(PlayerData.RATING_NAMES)
+		assert_object(_menu.find_child("Group_%s" % group["id"], true, false)).is_null()
 	var texts := _texts()
-	assert_str(texts).contains("ATHLETIC")
-	assert_str(texts).contains("LINE & DEFENSE")
+	assert_str(texts).not_contains("ATHLETIC")
+	assert_str(texts).not_contains("LINE & DEFENSE")
+	# Every rating can still be raised, from one compact grid.
+	var grid := _menu.find_child("Upgrades", true, false) as GridContainer
+	assert_object(grid).is_not_null()
+	assert_int(grid.get_child_count()).is_equal(PlayerData.RATING_NAMES.size())
+	for r in PlayerData.RATING_NAMES:
+		assert_object(grid.get_node_or_null("Raise_%s" % r)).is_not_null()
+	# The ratings the table has no column for are listed once, in a single line.
+	for r in PlayerData.RATING_NAMES:
+		if not PlayerStatTable.shows_rating(r):
+			assert_str(texts).contains("%s %d" % [TranslationServer.translate(StringName("FR_RATING_%s" % String(r).to_upper())), s.roster[0].get_rating(r)])
 	assert_str(texts).contains("Unspent team points 5")
 	assert_str(texts).contains("Avg %d" % FranchiseSession.player_average(s.roster[0]))
 
+
+func test_upgrade_grid_and_respec_show_only_when_they_can_be_used() -> void:
+	await _open()
+	_start_run()
+	var s := _menu.session.state
+	s.progress.unspent_points = 0
+	_menu.show_tab(FranchiseMenu.Tab.ROSTER)
+	assert_object(_menu.find_child("Upgrades", true, false)).is_null()
+	assert_object(_menu.find_child("Respec", true, false)).is_null()
+	s.progress.unspent_points = 3
+	s.progress.level = 3
+	_menu.show_tab(FranchiseMenu.Tab.ROSTER)
+	assert_object(_menu.find_child("Upgrades", true, false)).is_not_null()
+	assert_object(_menu.find_child("Respec", true, false)).is_null()
+	_press("Raise_speed")
+	assert_object(_menu.find_child("Respec", true, false)).is_not_null()
+
+
+func test_upgrade_grid_fits_at_both_sizes_with_readable_buttons() -> void:
+	await _open()
+	_start_run()
+	_menu.session.state.progress.unspent_points = 9
+	for size in [Vector2i(1280, 800), Vector2i(1280, 720)]:
+		get_tree().root.size = size
+		await get_tree().process_frame
+		_menu.show_tab(FranchiseMenu.Tab.ROSTER)
+		await get_tree().process_frame
+		await get_tree().process_frame
+		var grid := _menu.find_child("Upgrades", true, false) as GridContainer
+		assert_bool(_menu.get_viewport_rect().size.x >= grid.get_global_rect().end.x).is_true()
+		for button: Button in grid.get_children():
+			assert_int(button.get_theme_font_size(&"font_size")).is_greater_equal(9)
+
+
+func test_archetype_icons_take_the_mouse_for_the_hover_box_and_pass_clicks_on() -> void:
+	await _open()
+	_start_run()
+	_finish_draft()
+	_menu.show_tab(FranchiseMenu.Tab.ROSTER)
+	var icon := _menu.find_child("Select0", true, false).get_node("Cells/type") as ArchetypeIcon
+	assert_int(icon.mouse_filter).is_equal(Control.MOUSE_FILTER_PASS)
+	assert_str(icon.tooltip_text).is_not_empty()
+	# The rest of the row's cells still ignore the mouse.
+	assert_int((_menu.find_child("Select0", true, false).get_node("Cells/spd") as Control).mouse_filter) \
+			.is_equal(Control.MOUSE_FILTER_IGNORE)
+	_menu.show_tab(FranchiseMenu.Tab.DEPTH)
+	var depth_icon := _menu.find_child("DepthSlot0", true, false).get_node("Cells/type") as ArchetypeIcon
+	assert_int(depth_icon.mouse_filter).is_equal(Control.MOUSE_FILTER_PASS)
+	assert_str(depth_icon.tooltip_text).is_not_empty()
+
+
+func test_the_hover_box_is_opaque_readable_and_names_the_archetype() -> void:
+	await _open()
+	_start_run()
+	_menu.show_tab(FranchiseMenu.Tab.ROSTER)
+	var icon := _menu.find_child("Select0", true, false).get_node("Cells/type") as ArchetypeIcon
+	var tip := icon._make_custom_tooltip(icon.tooltip_text) as PanelContainer
+	assert_object(tip).is_not_null()
+	var box := tip.get_theme_stylebox(&"panel") as StyleBoxFlat
+	assert_float(box.bg_color.a).is_equal(1.0)
+	var label := tip.get_child(0) as Label
+	assert_str(label.text).is_equal(icon.tooltip_text)
+	assert_str(label.text).is_equal(String(TranslationServer.translate(
+			StringName("FR_ARCH_%d" % _menu.session.state.roster[0].archetype))))
+	assert_int(label.get_theme_font_size(&"font_size")).is_greater_equal(9)
+	tip.free()
+	# A see-through background colour is forced opaque.
+	icon.tip_background = Color(1, 1, 1, 0.2)
+	var faint := icon._make_custom_tooltip("Anchor") as PanelContainer
+	assert_float((faint.get_theme_stylebox(&"panel") as StyleBoxFlat).bg_color.a).is_equal(1.0)
+	faint.free()
+
+
+func test_a_click_on_the_archetype_icon_still_selects_the_row() -> void:
+	await _open()
+	_start_run()
+	_finish_draft()
+	_menu.show_tab(FranchiseMenu.Tab.ROSTER)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	var row := _menu.find_child("Select1", true, false) as Button
+	var icon := row.get_node("Cells/type") as Control
+	var at := icon.get_global_rect().get_center()
+	for pressed in [true, false]:
+		var click := InputEventMouseButton.new()
+		click.button_index = MOUSE_BUTTON_LEFT
+		click.pressed = pressed
+		click.position = at
+		click.global_position = at
+		get_viewport().push_input(click)
+	await get_tree().process_frame
+	assert_int(_menu.selected_player).is_equal(1)
 
 
 func test_cut_waits_for_confirm_and_cancels_cleanly() -> void:
@@ -823,3 +921,76 @@ func test_playoffs_tab_draws_the_bracket_and_trophy_room_lists_seasons() -> void
 	_menu.refresh()
 	assert_str(_texts()).contains("Titles: 1")
 	assert_str(_texts()).contains("Season 1: 6-1-0")
+
+
+func test_sim_mine_opens_quick_sim_watch_game_and_cancel_choices() -> void:
+	await _open()
+	_start_run()
+	_finish_draft()
+	_menu.show_tab(FranchiseMenu.Tab.SCHEDULE)
+	var g := _menu.session.next_user_game()
+	_press("SimMine")
+	for btn_name in ["QuickSim", "WatchGame", "SimCancel"]:
+		var btn := _menu.find_child(btn_name, true, false) as Button
+		assert_object(btn).override_failure_message("missing %s" % btn_name).is_not_null()
+		assert_int(btn.focus_mode).is_equal(Control.FOCUS_ALL)
+	assert_bool((_menu.find_child("QuickSim", true, false) as Button).has_focus()).is_true()
+	for size in [Vector2i(1280, 800), Vector2i(1280, 720)]:
+		get_tree().root.size = size
+		await get_tree().process_frame
+		var viewport_rect := _menu.get_viewport_rect()
+		for btn_name in ["QuickSim", "WatchGame", "SimCancel"]:
+			var btn := _menu.find_child(btn_name, true, false) as Button
+			assert_int(btn.get_theme_font_size(&"font_size")).is_greater_equal(9)
+			assert_bool(viewport_rect.encloses(btn.get_global_rect())).is_true()
+	_press("SimCancel")
+	assert_object(_menu.find_child("QuickSim", true, false)).is_null()
+	assert_object(_menu.find_child("WatchGame", true, false)).is_null()
+	assert_object(_menu.find_child("SimCancel", true, false)).is_null()
+	assert_object(_menu.find_child("SimMine", true, false)).is_not_null()
+	assert_bool(bool(_menu.session.state.game(int(g["id"]))["played"])).is_false()
+
+
+func test_watch_game_launches_cpu_match_and_records_result() -> void:
+	await _open()
+	_start_run()
+	_finish_draft()
+	var launched: Array[Match] = []
+	_menu.launch_handler = func(m: Match) -> void: launched.append(m)
+	var g := _menu.session.next_user_game()
+	_press("SimMine")
+	_press("WatchGame")
+	assert_int(launched.size()).is_equal(1)
+	var m := launched[0]
+	assert_int(m.human_team).is_equal(-1)
+	assert_bool(m.allow_rematch).is_false()
+	assert_float(m.heat_d).is_equal_approx(_menu.session.state.heat_d(g), 0.0001)
+	assert_int(FranchiseMenu.resume_slot).is_equal(0)
+	assert_int(m.team_rosters.size()).is_equal(2)
+	assert_int(m.franchise_opponent_bonus).is_equal(_menu.session.state.opponent_rating_bonus(g))
+	assert_str(String(m.difficulty)).is_equal("pro")
+	m.events = auto_free(EventsScript.new())
+	m.auto_start = false
+	m.quarter_length_override_sec = 60.0
+	add_child(m)
+	auto_free(m)
+	await get_tree().process_frame
+	m.start()
+	m.events.match_phase_changed.emit(Phase.GAME_END, Phase.WHISTLE, false)
+	var played := _menu.session.state.game(int(g["id"]))
+	assert_bool(bool(played["played"])).is_true()
+	assert_bool(played.has("box")).is_true()
+	var loaded := FranchiseSession.new(_service)
+	loaded.load_run(0)
+	assert_bool(bool(loaded.state.game(int(g["id"]))["played"])).is_true()
+
+
+func test_quick_sim_resolves_user_game_immediately() -> void:
+	await _open()
+	_start_run()
+	_finish_draft()
+	var g := _menu.session.next_user_game()
+	_press("SimMine")
+	_press("QuickSim")
+	assert_object(_menu.find_child("QuickSim", true, false)).is_null()
+	assert_bool(bool(_menu.session.state.game(int(g["id"]))["played"])).is_true()

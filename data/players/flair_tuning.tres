@@ -1,0 +1,24 @@
+[gd_resource type="Resource" script_class="FlairTuning" format=3]
+
+[ext_resource type="Script" path="res://scripts/player/flair_tuning.gd" id="1_flair"]
+
+[resource]
+script = ExtResource("1_flair")
+style_run_order = Array[int]([0, 2, 1])
+style_run_blend_s = 0.18
+through_legs_pitch_deg = 38.0
+through_legs_drop_m = 0.16
+backwards_lean_deg = 12.0
+dance_sway_deg = 16.0
+dance_bob_m = 0.12
+taunt_order = Array[int]([0, 1, 2])
+high_step_bob_m = 0.16
+chest_thump_pitch_deg = 22.0
+ball_spin_turns = 1.0
+celebration_order = Array[int]([0, 1, 2])
+celebration_s = 2.0
+spike_pitch_deg = 55.0
+spike_drop_m = 0.3
+backflip_hop_m = 0.9
+arcade_pose_lean_deg = 24.0
+arcade_pose_roll_deg = 14.0

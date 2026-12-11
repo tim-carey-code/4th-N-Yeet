@@ -93,6 +93,9 @@ signal hurdled
 signal taunted
 ## An open-field taunt finished its full duration without being cancelled (#270).
 signal taunt_completed
+## A touchdown celebration starts on this body (issue #394). kind is the match's
+## pick (FlairPose.Celebration) or -1 to let the visual choose.
+signal celebrated(kind: int)
 ## A carrier move button was pressed but the move did not start; reason is a
 ## CarrierMoves.Check, or NOT_CARRYING (-1).
 signal carrier_move_refused(reason: int)
@@ -208,6 +211,8 @@ var _dive_was_held := false
 var _stiff_arm_was_held := false
 var _taunt_was_held := false
 var _style_hold_s := 0.0
+## Turbo + Style held on the run: a signature style run (issue #394).
+var _style_run := false
 var _taunt_fired_this_hold := false
 var _live := false
 ## True from a wall jump until landing (#172): the Ball asks for this so a
@@ -371,14 +376,22 @@ func physics_step(delta: float) -> void:
 	if wall_moves.state == WallMoves.State.NONE:
 		# A juke slides sideways: keep facing the run instead of turning (#391).
 		flat_now -= carrier_moves.last_extra
-	if wall_moves.state == WallMoves.State.NONE and is_qb \
+	var pocket_locked := wall_moves.state == WallMoves.State.NONE and is_qb \
 			and ball != null and is_instance_valid(ball) \
 			and ball.state == Ball.State.HELD and is_instance_valid(ball.holder) \
 			and (ball.holder == self or ball.holder.get_parent() == self) \
-			and not ball.forward_passes_disabled and _is_behind_los_for_pocket():
-		# Keep the QB facing upfield while in the pocket / dropping back (#418).
+			and not ball.forward_passes_disabled and _is_behind_los_for_pocket()
+	if pocket_locked:
 		var upfield := LiveBallPort.yd_dir_to_world(Vector2(0.0, float(ball.attack_dir)))
-		rotation.y = atan2(upfield.x, upfield.z)
+		var flat_dir := flat_now.normalized() if flat_now.length() >= FACING_MIN_MPS else Vector3.ZERO
+		var scrambling := human_controlled and flat_now.length() >= FACING_MIN_MPS \
+				and (absf(flat_dir.cross(upfield).y) > 0.707 \
+				or (movement.turbo and flat_dir.dot(upfield) < 0.707))
+		if scrambling:
+			rotation.y = atan2(flat_now.x, flat_now.z)
+		else:
+			# Keep the QB facing upfield while in the pocket / dropping back (#418).
+			rotation.y = atan2(upfield.x, upfield.z)
 	elif flat_now.length() >= FACING_MIN_MPS:
 		rotation.y = atan2(flat_now.x, flat_now.z)
 	rotation.y += carrier_moves.spin_angle()
@@ -618,11 +631,23 @@ func _bus() -> EventsBus:
 func _on_match_phase_changed(phase: int, _previous: int, _is_try: bool) -> void:
 	_live = phase == MatchStateMachine.Phase.LIVE
 	if not _live:
+		_style_run = false
 		carrier_moves.reset()
 		_carry_left_s = 0.0
 		_recover_left_s = 0.0
 	if phase == MatchStateMachine.Phase.PLAY_CALL:
 		refill_turbo()
+
+
+## True while he runs with Turbo and Style held: a signature style run (issue #394).
+## It carries the style-move fumble risk and no taunt.
+func is_style_running() -> bool:
+	return _style_run
+
+
+## Starts a touchdown celebration on this body (issue #394). The visual plays it.
+func celebrate(kind := -1) -> void:
+	celebrated.emit(kind)
 
 
 ## True while this body holds the ball (or moves work without one).
@@ -640,7 +665,7 @@ func is_carrier() -> bool:
 func _carrier_step(run: Vector3, delta: float, turbo_held: bool = false, style_held: bool = false) -> Vector3:
 	if human_controlled and _live and gameplay_input != null:
 		var out := _buffered_carrier_step(run, delta)
-		_step_bare_style_taunt(run.length(), delta, style_held)
+		_step_bare_style_taunt(run.length(), delta, style_held, turbo_held)
 		return out
 	var juke := read_juke_input() if human_controlled else juke_command
 	var spin := read_action_held(&"spin") if human_controlled else spin_command
@@ -683,17 +708,25 @@ func _carrier_step(run: Vector3, delta: float, turbo_held: bool = false, style_h
 			else:
 				carrier_move_refused.emit(check)
 	elif human_controlled:
-		_step_bare_style_taunt(run.length(), delta, style_held)
+		_step_bare_style_taunt(run.length(), delta, style_held, turbo_held)
 	return carrier_moves.step(run, delta)
 
 
 ## Holding bare LT/Ctrl past taunt_hold_delay_s without pressing another move
 ## starts an open-field taunt (#270), so LT + move never burns taunt cooldown.
-func _step_bare_style_taunt(speed_mps: float, delta: float, style_held: bool) -> void:
+func _step_bare_style_taunt(speed_mps: float, delta: float, style_held: bool,
+		turbo_held := false) -> void:
+	_style_run = false
 	if not style_held or not _live or not is_carrier() \
 			or (ball != null and is_instance_valid(ball) and ball.accepts_pass_input()):
 		_style_hold_s = 0.0
 		_taunt_fired_this_hold = false
+		return
+	# Turbo + Style on the run is a signature style run, not a taunt (issue #394).
+	if turbo_held and is_turbo_active() and carrier_moves.state == CarrierMoves.State.NONE:
+		_style_run = true
+		_style_hold_s = 0.0
+		_taunt_fired_this_hold = true
 		return
 	if _taunt_fired_this_hold or carrier_moves.state != CarrierMoves.State.NONE:
 		return

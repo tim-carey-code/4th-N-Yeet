@@ -42,6 +42,14 @@ const COLUMNS: Array[Dictionary] = [
 ]
 
 
+## True when a rating has a column in the table (so it needs no other readout).
+static func shows_rating(rating: StringName) -> bool:
+	for column in COLUMNS:
+		if rating_of(column) == rating:
+			return true
+	return false
+
+
 ## The columns to show: the shared ones, with the Depth Chart's role first and
 ## overall last when `depth` is true.
 static func columns(depth: bool) -> Array[Dictionary]:
