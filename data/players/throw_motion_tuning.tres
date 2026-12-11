@@ -1,0 +1,68 @@
+[gd_resource type="Resource" script_class="ThrowMotionTuning" load_steps=9 format=3]
+
+[ext_resource type="Script" path="res://scripts/player/throw_motion_tuning.gd" id="1_tuning"]
+[ext_resource type="Script" path="res://scripts/player/throw_pose.gd" id="2_pose"]
+
+[sub_resource type="Resource" id="Pose_plant"]
+script = ExtResource("2_pose")
+chest_deg = Vector3(6, 0, 0)
+head_deg = Vector3(0, 55, 0)
+throw_arm = Vector3(-0.25, -0.55, 0.8)
+throw_forearm = Vector3(0.45, 0.65, 0.6)
+off_arm = Vector3(0.25, -0.55, 0.8)
+off_forearm = Vector3(-0.5, 0.6, 0.62)
+
+[sub_resource type="Resource" id="Pose_cock"]
+script = ExtResource("2_pose")
+chest_deg = Vector3(-8, -18, -6)
+head_deg = Vector3(0, 75, 0)
+throw_arm = Vector3(-0.82, 0.45, -0.35)
+throw_forearm = Vector3(-0.25, 0.92, 0.28)
+off_arm = Vector3(0.95, 0.15, 0.25)
+off_forearm = Vector3(0.96, 0.1, 0.25)
+
+[sub_resource type="Resource" id="Pose_cock_behind_back"]
+script = ExtResource("2_pose")
+chest_deg = Vector3(10, -40, -12)
+head_deg = Vector3(0, 65, 0)
+throw_arm = Vector3(0.25, -0.45, -0.86)
+throw_forearm = Vector3(0.85, -0.15, -0.5)
+off_arm = Vector3(0.7, 0.25, 0.67)
+off_forearm = Vector3(0.6, 0.25, 0.76)
+
+[sub_resource type="Resource" id="Pose_cock_through_legs"]
+script = ExtResource("2_pose")
+chest_deg = Vector3(32, -10, 0)
+head_deg = Vector3(-20, 50, 0)
+throw_arm = Vector3(0.15, -0.92, -0.36)
+throw_forearm = Vector3(0.2, -0.7, -0.68)
+off_arm = Vector3(0.65, -0.4, 0.64)
+off_forearm = Vector3(0.45, -0.2, 0.87)
+
+[sub_resource type="Resource" id="Pose_follow_start"]
+script = ExtResource("2_pose")
+chest_deg = Vector3(14, 22, 0)
+head_deg = Vector3(-6, 10, 0)
+throw_arm = Vector3(0.35, -0.35, 0.87)
+throw_forearm = Vector3(0.35, -0.25, 0.9)
+off_arm = Vector3(0.35, -0.75, -0.55)
+off_forearm = Vector3(0.2, -0.2, 0.96)
+
+[sub_resource type="Resource" id="Pose_follow_end"]
+script = ExtResource("2_pose")
+chest_deg = Vector3(0, 0, 0)
+head_deg = Vector3(0, 0, 0)
+throw_arm = Vector3(0.55, -0.72, 0.42)
+throw_forearm = Vector3(0.6, -0.68, 0.42)
+off_arm = Vector3(0, 0, 0)
+off_forearm = Vector3(0, 0, 0)
+
+[resource]
+script = ExtResource("1_tuning")
+plant = SubResource("Pose_plant")
+cock = SubResource("Pose_cock")
+cock_behind_back = SubResource("Pose_cock_behind_back")
+cock_through_legs = SubResource("Pose_cock_through_legs")
+follow_start = SubResource("Pose_follow_start")
+follow_end = SubResource("Pose_follow_end")
+follow_whip_share = 0.35

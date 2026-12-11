@@ -104,6 +104,10 @@ signal carrier_move_refused(reason: int)
 signal fence_bounced(impact_mps: float)
 
 const EventsBus := preload("res://scripts/autoload/events.gd")
+## A QB whose run is less upfield than this (dot with upfield, a little under 0 so a
+## pure sideways run is not read as backwards) is dropping back. Geometry tolerance,
+## not tuning.
+const POCKET_BACKWARD_DOT := -0.01
 const DEFAULT_TUNING := preload("res://data/players/movement_tuning.tres")
 const DEFAULT_RATING_MAPPING := preload("res://data/players/rating_mapping.tres")
 const DEFAULT_WALL_TUNING := preload("res://data/players/wall_move_tuning.tres")
@@ -176,6 +180,8 @@ var taunt_command := false
 ## The ball, so the body knows when it is the carrier. Set by the match (the
 ## human body is set by HumanControl.apply()). Null: no carrier moves.
 var ball: Ball = null
+## True when this player is the play's QB (set by AIOffenseDriver.prepare()).
+var is_qb := false
 ## The match's Tackle node, so PlayerVisual can animate tackles, strips and hit
 ## reactions (#288). Null outside a match.
 var tackle: Tackle = null
@@ -374,11 +380,36 @@ func physics_step(delta: float) -> void:
 	if wall_moves.state == WallMoves.State.NONE:
 		# A juke slides sideways: keep facing the run instead of turning (#391).
 		flat_now -= carrier_moves.last_extra
-	if flat_now.length() >= FACING_MIN_MPS:
+	var pocket_locked := wall_moves.state == WallMoves.State.NONE and is_qb \
+			and ball != null and is_instance_valid(ball) \
+			and ball.state == Ball.State.HELD and is_instance_valid(ball.holder) \
+			and (ball.holder == self or ball.holder.get_parent() == self) \
+			and not ball.forward_passes_disabled and _is_behind_los_for_pocket()
+	if pocket_locked:
+		var upfield := LiveBallPort.yd_dir_to_world(Vector2(0.0, float(ball.attack_dir)))
+		var flat_dir := flat_now.normalized() if flat_now.length() >= FACING_MIN_MPS else Vector3.ZERO
+		# Running backwards (the dropback) never releases the lock, turbo or not;
+		# only a run sideways or forward past the tuned angles does.
+		var upfield_dot := flat_dir.dot(upfield)
+		var scrambling := human_controlled and flat_now.length() >= FACING_MIN_MPS \
+				and upfield_dot > POCKET_BACKWARD_DOT \
+				and (absf(flat_dir.cross(upfield).y) > tuning.pocket_scramble_side_sin \
+				or (held and upfield_dot < tuning.pocket_scramble_turbo_cos))
+		if scrambling:
+			rotation.y = atan2(flat_now.x, flat_now.z)
+		else:
+			# Keep the QB facing upfield while in the pocket / dropping back (#418).
+			rotation.y = atan2(upfield.x, upfield.z)
+	elif flat_now.length() >= FACING_MIN_MPS:
 		rotation.y = atan2(flat_now.x, flat_now.z)
 	rotation.y += carrier_moves.spin_angle()
 	if movement.turbo != before:
 		turbo_changed.emit(movement.turbo)
+
+
+func _is_behind_los_for_pocket() -> bool:
+	return (global_position.z - ball.line_of_scrimmage_z) * float(ball.attack_dir) <= 0.0 \
+			and not ball.has_crossed_los()
 
 
 ## Just caught the ball (#232). In stride, the run carries on: with the stick

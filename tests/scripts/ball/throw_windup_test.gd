@@ -67,8 +67,9 @@ func _kinds() -> Array:
 	return _log.map(func(e: Array) -> Variant: return e[0])
 
 
-func test_the_shipped_windup_is_short_and_snappy() -> void:
-	assert_float(_windup()).is_between(0.1, 0.2)
+func test_the_shipped_windup_is_deliberate() -> void:
+	assert_float(_windup()).is_greater_equal(0.35)
+	assert_float(_windup()).is_between(0.35, 0.45)
 	assert_array(Array(_ball.tuning.validate())).is_empty()
 
 
