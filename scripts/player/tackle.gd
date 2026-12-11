@@ -437,6 +437,9 @@ func _evaded_by_move(carrier_node: Node3D, tackler_node: Node3D, attempt: Attemp
 	var beaten := moves.evades(attempt, dist, rng, 50.0, moves.side_fraction(offset), mass_ratio)
 	if beaten:
 		move_beat_tackle.emit(carrier_node, tackler_node, move)
+		if (move == CarrierMoves.State.JUKE or move == CarrierMoves.State.SPIN) \
+				and carrier_node.has_method("reward_ankle_breaker"):
+			carrier_node.call("reward_ankle_breaker")
 		if move == CarrierMoves.State.STIFF_ARM and moves.is_in_style_move():
 			_toss(carrier_node, tackler_node, moves.tuning)
 	return beaten

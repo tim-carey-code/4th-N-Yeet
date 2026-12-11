@@ -77,6 +77,8 @@ signal wall_catch_landed
 signal juked(side: int)
 ## A spin started.
 signal spun
+## A juke or spin beat a tackler: the burst and turbo refund started (#460).
+signal ankle_broken
 ## A dive started.
 signal dove
 ## The carrier landed from a dive; the play is over.
@@ -621,6 +623,14 @@ func is_turbo_active() -> bool:
 	return movement.is_turbo_active()
 
 
+## A juke or spin beat a tackler (#460): a short speed burst and a turbo refund.
+func reward_ankle_breaker() -> void:
+	movement.start_burst(carrier_tuning.ankle_breaker_speed_scale, carrier_tuning.ankle_breaker_duration_s)
+	if movement.add_turbo(carrier_tuning.ankle_breaker_turbo_refund) > 0.0:
+		turbo_changed.emit(movement.turbo)
+	ankle_broken.emit()
+
+
 func refill_turbo() -> void:
 	if movement.turbo != 1.0:
 		movement.refill_turbo()
@@ -645,6 +655,7 @@ func _on_match_phase_changed(phase: int, _previous: int, _is_try: bool) -> void:
 		carrier_moves.reset()
 		_carry_left_s = 0.0
 		_recover_left_s = 0.0
+		movement.reset_burst()
 	if phase == MatchStateMachine.Phase.PLAY_CALL:
 		refill_turbo()
 
@@ -920,6 +931,8 @@ func _start_wall_jump_flight() -> void:
 	_wall_jump_airborne = true
 	_assisted_wall_run = false
 	_since_wall_jump_s = 0.0
+	if movement.add_turbo(wall_tuning.wall_jump_turbo_refund) > 0.0:
+		turbo_changed.emit(movement.turbo)
 	wall_jumped.emit()
 
 
