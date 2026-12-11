@@ -167,6 +167,23 @@ func test_a_human_defender_does_not_jump_on_the_switch_defender_key() -> void:
 	assert_bool(_player.is_airborne()).is_false()
 
 
+func test_a_body_handed_the_stick_with_jump_held_does_not_jump_until_a_fresh_press() -> void:
+	# Issue #438: the Space press that switches players must not also jump the new body.
+	_player.human_controlled = false
+	_step(0.2)
+	var jumped := [0]
+	_player.jumped.connect(func() -> void: jumped[0] += 1)
+	Input.action_press("jump")
+	_player.human_controlled = true
+	_step(0.2)
+	assert_int(jumped[0]).is_equal(0)
+	assert_bool(_player.is_airborne()).is_false()
+	Input.action_release("jump")
+	_step(0.1)
+	_tap("jump")
+	assert_int(jumped[0]).is_equal(1)
+
+
 func test_cannot_jump_in_the_air() -> void:
 	_step(0.2)
 	_tap("jump")
