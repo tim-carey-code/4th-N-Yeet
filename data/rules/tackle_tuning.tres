@@ -53,4 +53,7 @@ wall_slam_enabled = true
 wall_slam_proximity_m = 1.2
 wall_slam_min_closing_mps = 4.0
 wall_slam_fumble_multiplier = 2.0
+dive_tackle_cooldown_s = 1.5
+dive_recover_s = 0.85
+dive_recover_speed_scale = 0.45
 wall_slam_hit_power_scale = 0.4

@@ -121,6 +121,15 @@ extends Resource
 ## grows by this share of itself, at 0 it shrinks by it (0 ignores hit power).
 @export var wall_slam_hit_power_scale: float = 0.0
 
+## Dive tackle recovery & cooldown: a missed/broken dive tackle slows the
+## tackler down while getting up and puts dive tackles on cooldown.
+## Seconds before another dive tackle may be attempted after a miss.
+@export var dive_tackle_cooldown_s: float = 0.0
+## Seconds of movement speed debuff after a non-down dive tackle (0 disables).
+@export var dive_recover_s: float = 0.0
+## Share of top speed kept while recovering from a dive tackle (0 to 1).
+@export var dive_recover_speed_scale: float = 1.0
+
 
 ## Problems with these values, one line each. Empty means valid.
 func validate() -> PackedStringArray:
@@ -168,6 +177,11 @@ func validate() -> PackedStringArray:
 		errors.append("hurdle getup speed scale cannot be more than 1")
 	if hurdle_knockdown_s > 0.0 and hurdle_getup_s > 0.0 and hurdle_getup_speed_scale <= 0.0:
 		errors.append("a hurdle getup needs a positive getup speed scale")
+	for d: float in [dive_tackle_cooldown_s, dive_recover_s, dive_recover_speed_scale]:
+		if not is_finite(d) or d < 0.0:
+			errors.append("dive tackle cooldown and recovery values must be finite and not negative")
+	if dive_recover_speed_scale > 1.0:
+		errors.append("dive recover speed scale cannot be more than 1")
 	for c: float in [wrap_fumble_chance, big_hit_fumble_chance, big_hit_attempt_fumble_bonus,
 			fumble_carry_share, strip_base_chance, low_turbo_threshold,
 			low_turbo_fumble_bonus]:

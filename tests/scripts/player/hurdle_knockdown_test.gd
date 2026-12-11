@@ -136,6 +136,7 @@ func test_he_stays_down_then_gets_up_slowly_then_is_free() -> void:
 
 func test_off_by_default() -> void:
 	_tackle.tuning.hurdle_knockdown_s = 0.0
+	_tackle.tuning.dive_recover_s = 0.0
 	_hurdle_the_defender()
 	assert_bool(_tackle.is_getting_up_from_hurdle(_defender)).is_false()
 	assert_float(_defender.movement.hold_scale).is_equal(1.0)

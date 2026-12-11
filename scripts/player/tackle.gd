@@ -91,6 +91,8 @@ var arena: ArenaData = null
 ## hurdle_knockdown_s + hurdle_getup_s; he is flat on the turf until it drops to
 ## hurdle_getup_s, then slowly gets up.
 var _hurdled: Dictionary = {}
+## Tacklers recovering from a non-down dive tackle: instance id -> {body, left_s}.
+var _dive_recovering: Dictionary = {}
 var _live := false
 var _down_this_play := false
 var _pin_carrier: Node3D = null
@@ -288,6 +290,8 @@ func attempt_tackle(carrier_node: Node3D, carrier: TackleParticipant,
 		_mark_down(carrier_node, outcome)
 		if outcome == Outcome.BIG_HIT:
 			_knock_back(carrier_node, tackler_node)
+	elif attempt == Attempt.DIVE and outcome != Outcome.NONE and outcome != Outcome.FUMBLE:
+		_start_dive_recover(tackler_node)
 	return outcome
 
 
@@ -509,39 +513,74 @@ func _physics_process(delta: float) -> void:
 		entry["left_s"] = float(entry["left_s"]) - delta
 		if float(entry["left_s"]) <= 0.0:
 			_hurdled.erase(id)
-			_restore_hold(body)
+			_sync_hold(body)
 			tackler_up.emit(body)
-		elif float(entry["left_s"]) <= tuning.hurdle_getup_s:
-			_set_hold(body, _getting_up_scale(body))
 		else:
-			_set_hold(body, 0.0)
-	if _hurdled.is_empty():
+			_sync_hold(body)
+	for id: int in _dive_recovering.keys():
+		var entry: Dictionary = _dive_recovering[id]
+		var body = entry["body"]
+		if not is_instance_valid(body):
+			_dive_recovering.erase(id)
+			continue
+		entry["left_s"] = float(entry["left_s"]) - delta
+		if float(entry["left_s"]) <= 0.0:
+			_dive_recovering.erase(id)
+			_sync_hold(body)
+		else:
+			_sync_hold(body)
+	if _hurdled.is_empty() and _dive_recovering.is_empty():
 		set_physics_process(false)
 
 
-## Puts every hurdled tackler back on his feet now (a new play, or the play ended).
+## Starts post-dive speed debuff for a tackler whose dive tackle did not down the carrier.
+func _start_dive_recover(tackler_node: Node3D) -> void:
+	if tuning == null or tuning.dive_recover_s <= 0.0 or tackler_node == null \
+			or not is_instance_valid(tackler_node):
+		return
+	_dive_recovering[tackler_node.get_instance_id()] = {
+		"body": tackler_node,
+		"left_s": tuning.dive_recover_s,
+	}
+	_sync_hold(tackler_node)
+	set_physics_process(true)
+
+
+## True while this tackler has an active post-dive speed debuff.
+func is_dive_recovering(body: Variant) -> bool:
+	if typeof(body) != TYPE_OBJECT or not is_instance_valid(body):
+		return false
+	return _dive_recovering.has(body.get_instance_id())
+
+
+## Puts every hurdled or dive-recovering tackler back to normal speed now.
 func _release_hurdled() -> void:
+	var to_sync: Array[Node3D] = []
 	for id: int in _hurdled.keys():
 		var body = _hurdled[id]["body"]
 		if is_instance_valid(body):
-			_restore_hold(body)
+			to_sync.append(body)
+	for id: int in _dive_recovering.keys():
+		var body = _dive_recovering[id]["body"]
+		if is_instance_valid(body) and not to_sync.has(body):
+			to_sync.append(body)
 	_hurdled.clear()
+	_dive_recovering.clear()
+	for body in to_sync:
+		_sync_hold(body)
 	set_physics_process(false)
 
 
-func _getting_up_scale(body: Node3D) -> float:
+func _sync_hold(body: Node3D) -> void:
+	var scale := 1.0
 	if blocking != null and is_instance_valid(blocking) and blocking.is_held(body) \
 			and blocking.tuning != null:
-		return minf(tuning.hurdle_getup_speed_scale, blocking.tuning.held_speed_scale)
-	return tuning.hurdle_getup_speed_scale
-
-
-func _restore_hold(body: Node3D) -> void:
-	if blocking != null and is_instance_valid(blocking) and blocking.is_held(body):
-		if blocking.tuning != null:
-			_set_hold(body, blocking.tuning.held_speed_scale)
-		return
-	_set_hold(body, 1.0)
+		scale = minf(scale, blocking.tuning.held_speed_scale)
+	if is_getting_up_from_hurdle(body):
+		scale = minf(scale, hurdle_hold_scale(body))
+	if is_dive_recovering(body) and tuning != null:
+		scale = minf(scale, tuning.dive_recover_speed_scale)
+	_set_hold(body, scale)
 
 
 static func _set_hold(body: Node3D, scale: float) -> void:

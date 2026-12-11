@@ -43,7 +43,10 @@ func attempt(tackler: PlayerController, carrier: PlayerController, tackle: Tackl
 	var outcome := tackle.attempt_tackle(carrier, c, tackler, t, kind, nearby_defenders)
 	if outcome != Tackle.Outcome.NONE and outcome != Tackle.Outcome.FUMBLE \
 			and not Tackle.is_down_outcome(outcome):
-		recover_s = tuning.missed_tackle_recover_s
+		var cd := tuning.missed_tackle_recover_s
+		if kind == Tackle.Attempt.DIVE and tackle.tuning != null:
+			cd = maxf(cd, tackle.tuning.dive_tackle_cooldown_s)
+		recover_s = cd
 	return outcome
 
 

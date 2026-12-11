@@ -143,3 +143,36 @@ func test_a_strip_that_misses_costs_the_miss_recovery_too() -> void:
 			_tackle.tuning.strip_cooldown_s + _tackle.tuning.strip_miss_recover_s, 0.0001)
 	# Not ready again until the recovery has run out.
 	assert_int(ht.strip(_body(0.0), _body(0.5), _tackle, _tuning)).is_equal(Tackle.Outcome.NONE)
+
+
+func test_missed_dive_tackle_applies_speed_debuff_and_dive_cooldown() -> void:
+	_tackle.tuning = _tackle.tuning.duplicate()
+	_tackle.tuning.broken_tackle_base = 1.0
+	_tackle.tuning.stumble_base = 0.0
+	_tackle.tuning.wrap_base = 0.0
+	_tackle.tuning.big_hit_base = 0.0
+	_tackle.tuning.broken_tackle_shift = 0.0
+	_tackle.tuning.stumble_shift = 0.0
+	_tackle.tuning.wrap_shift = 0.0
+	_tackle.tuning.big_hit_shift = 0.0
+	_tackle.tuning.dive_tackle_cooldown_s = 1.5
+	_tackle.tuning.dive_recover_s = 0.85
+	_tackle.tuning.dive_recover_speed_scale = 0.45
+
+	var tackler := _body(0.0)
+	var carrier := _body(0.5)
+	var ht := HumanTackle.new()
+	var outcome := ht.attempt(tackler, carrier, _tackle, _tuning, true, false)
+	assert_int(outcome).is_equal(Tackle.Outcome.BROKEN_TACKLE)
+	assert_float(ht.recover_s).is_equal_approx(1.5, 0.0001)
+	assert_float(tackler.movement.hold_scale).is_equal_approx(0.45, 0.0001)
+	assert_bool(_tackle.is_dive_recovering(tackler)).is_true()
+
+	# After dive_recover_s elapses, movement speed returns to normal while cooldown may still wait.
+	_tackle._physics_process(0.9)
+	assert_bool(_tackle.is_dive_recovering(tackler)).is_false()
+	assert_float(tackler.movement.hold_scale).is_equal_approx(1.0, 0.0001)
+	assert_int(ht.attempt(tackler, carrier, _tackle, _tuning, true, false)).is_equal(Tackle.Outcome.NONE)
+
+	ht.advance(1.51)
+	assert_int(ht.attempt(tackler, carrier, _tackle, _tuning, true, false)).is_not_equal(Tackle.Outcome.NONE)

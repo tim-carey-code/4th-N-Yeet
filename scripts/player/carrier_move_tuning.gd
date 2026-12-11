@@ -64,6 +64,12 @@ extends Resource
 ## Dive: seconds in the air before the carrier lands (and the play ends).
 ## Guess.
 @export var dive_duration_s: float = 0.0
+## Dive: seconds before another dive may start, counted from the start. Guess.
+@export var dive_cooldown_s: float = 0.0
+## Dive: seconds of movement speed debuff after the dive finishes. Guess.
+@export var dive_recover_s: float = 0.0
+## Dive: speed multiplier during post-dive recovery (0 to 1). Guess.
+@export var dive_recover_speed_scale: float = 1.0
 
 ## Stiff arm (issue #119). GDD 05: "shoves a tackler away, beats wraps from the
 ## side". Seconds the arm is out. Guess.
@@ -185,6 +191,12 @@ func validate() -> PackedStringArray:
 		errors.append("dive extra reach cannot be negative")
 	if dive_duration_s <= 0.0:
 		errors.append("dive duration must be positive")
+	if dive_cooldown_s < 0.0:
+		errors.append("dive cooldown cannot be negative")
+	if dive_recover_s < 0.0:
+		errors.append("dive recover duration cannot be negative")
+	if dive_recover_speed_scale < 0.0 or dive_recover_speed_scale > 1.0:
+		errors.append("dive recover speed scale must be between 0 and 1")
 	for pair in [["juke evade chance", juke_evade_chance], ["spin wrap evade chance", spin_evade_chance_wrap],
 			["spin big hit evade chance", spin_evade_chance_big_hit],
 			["spin dive evade chance", spin_evade_chance_dive]]:

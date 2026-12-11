@@ -192,6 +192,22 @@ func test_dive_needs_speed_and_ignores_steering() -> void:
 	assert_float(out.z).is_greater(RUN.z)
 
 
+func test_dive_has_cooldown_and_post_dive_speed_debuff() -> void:
+	_moves.start_dive(RUN)
+	_run_for(_tuning.dive_duration_s + 0.05)
+	assert_int(_moves.state).is_equal(CarrierMoves.State.NONE)
+	assert_int(_moves.check_dive(8.0)).is_equal(CarrierMoves.Check.COOLDOWN)
+	# Immediately after finishing the dive, run velocity is debuffed.
+	var debuffed := _moves.step(RUN, DT)
+	assert_float(debuffed.length()).is_equal_approx(RUN.length() * _tuning.dive_recover_speed_scale, 0.001)
+	# Once recovery expires, normal run speed returns, while cooldown still waits.
+	_run_for(_tuning.dive_recover_s + 0.05)
+	var recovered := _moves.step(RUN, DT)
+	assert_float(recovered.length()).is_equal_approx(RUN.length(), 0.001)
+	_run_for(_tuning.dive_cooldown_s)
+	assert_int(_moves.check_dive(8.0)).is_equal(CarrierMoves.Check.OK)
+
+
 func test_reset_clears_moves_and_cooldowns() -> void:
 	_moves.start_juke(1, RUN)
 	_moves.reset()
