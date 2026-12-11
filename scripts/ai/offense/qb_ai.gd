@@ -82,6 +82,7 @@ func cancel_throw() -> void:
 	last_decision = Decision.NONE
 	target_role = &""
 	_read_missed_open = true
+	_roll_throw_left_s = 0.0
 
 
 func step_qb(delta: float, ctx: OffenseContext, tuning: OffenseAITuning) -> Decision:
@@ -165,14 +166,14 @@ func step_qb(delta: float, ctx: OffenseContext, tuning: OffenseAITuning) -> Deci
 	if read_order.is_empty():
 		return _commit_scramble()
 
+	if _rolling and not is_under_pressure(ctx, tuning) and _rollout_should_end(delta, ctx, tuning):
+		_rolling = false
 	# A rollout keeps him reading: when he has looked at everyone he starts over.
 	if _rolling and current_read_index >= read_order.size():
 		current_read_index = 0
 		_read_evaluated = false
 		_read_missed_open = false
 		read_timer_s = 0.0
-	if _rolling and not is_under_pressure(ctx, tuning) and _rollout_should_end(delta, ctx, tuning):
-		_rolling = false
 
 	# Read receivers in read_order, one time window each.
 	if current_read_index < read_order.size():

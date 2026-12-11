@@ -214,3 +214,57 @@ func test_pocket_play_is_repeatable_for_a_seed() -> void:
 			qb.step_qb(STEP, ctx, t)
 		runs.append(qb.position_yd)
 	assert_vector(runs[0]).is_equal(runs[1])
+
+
+func test_cancel_throw_clears_rollout_post_throw_drift() -> void:
+	var t := _tuning()
+	t.qb_rollout_chance = 1.0
+	var ctx := _ctx()
+	# Keep WR1 covered on step 1 so QB enters rollout under pressure, then open WR1.
+	_covered(ctx)
+	ctx.defender_positions = [Vector2(-1.5, 15.0), Vector2(-12.0, 28.3), Vector2(10.0, 26.3)]
+	var qb := _qb(t)
+	qb.step_qb(STEP, ctx, t)
+	assert_bool(qb.is_rolling_out()).is_true()
+	# Open WR1 while rolling so QB commits a rollout throw, then cancel it.
+	ctx.defender_positions = [Vector2(-12.0, 28.3), Vector2(10.0, 26.3)]
+	ctx.offense_positions[&"WR1"] = Vector2(-5.0, 24.0)
+	var dec := qb.step_qb(STEP, ctx, t)
+	assert_int(dec).is_equal(QBAI.Decision.THROW)
+	qb.cancel_throw()
+	# End the rollout and let QB make a stationary throw to SL.
+	t.qb_rollout_max_s = 0.01
+	ctx.offense_positions[&"WR1"] = Vector2(-12.0, 28.0)
+	ctx.defender_positions = [Vector2(-12.0, 28.3), Vector2(0.0, 32.0)]
+	for i in 30:
+		dec = qb.step_qb(STEP, ctx, t)
+		if dec == QBAI.Decision.THROW:
+			break
+	assert_int(dec).is_equal(QBAI.Decision.THROW)
+	assert_bool(qb.is_rolling_out()).is_false()
+	# Post-throw step must hold still rather than drifting from stale _roll_throw_left_s.
+	qb.step_qb(STEP, ctx, t)
+	assert_vector(qb.velocity_yd).is_equal(Vector2.ZERO)
+
+
+func test_rollout_expiry_does_not_reset_read_index_to_zero() -> void:
+	var t := _tuning()
+	t.qb_rollout_chance = 1.0
+	t.qb_read_window_s = 0.4
+	t.qb_rollout_max_s = 0.8
+	var ctx := _ctx()
+	_covered(ctx)
+	ctx.defender_positions = [Vector2(-1.5, 15.0), Vector2(-12.0, 28.3), Vector2(10.0, 26.3)]
+	var qb := _qb(t)
+	qb.step_qb(STEP, ctx, t)
+	assert_bool(qb.is_rolling_out()).is_true()
+	# Clear pressure so rollout ends on timer expiry rather than urgent pressure escape.
+	ctx.defender_positions = [Vector2(-12.0, 28.3), Vector2(10.0, 26.3)]
+	var dec := QBAI.Decision.NONE
+	for i in 60:
+		dec = qb.step_qb(STEP, ctx, t)
+		if dec != QBAI.Decision.NONE:
+			break
+	assert_bool(qb.is_rolling_out()).is_false()
+	assert_int(qb.current_read_index).is_equal(qb.read_order.size())
+	assert_int(dec).is_equal(QBAI.Decision.SCRAMBLE)
