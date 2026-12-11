@@ -27,6 +27,23 @@ extends Resource
 @export var turbo_track_color := Color(0.055, 0.14, 0.16)
 @export var turbo_low_track_color := Color(0.36, 0.21, 0.075)
 
+@export_group("Name tag (#523)")
+## Font size of the player's name under the ring. 0 turns the tag off.
+@export var name_font_size: int = 0
+## Keeps the tag the same size on screen however far the camera is, so it stays
+## readable from the match camera. Off: it is a billboard of world size.
+@export var name_fixed_size := false
+## Size of one font pixel: meters when the tag is a world-size billboard, or a share
+## of the view when name_fixed_size is on.
+@export var name_pixel_size: float = 0.0
+## Where the tag sits relative to the ring centre, in font pixels: y is down on the
+## screen, so a positive y puts it under the player's feet.
+@export var name_offset_px: Vector2 = Vector2.ZERO
+## Outline width around the name, in font pixels.
+@export var name_outline_px: int = 0
+@export var name_color: Color = Color.WHITE
+@export var name_outline_color: Color = Color.BLACK
+
 
 func color_for_slot(slot: int) -> Color:
 	if colors.is_empty():
@@ -50,4 +67,10 @@ func validate() -> PackedStringArray:
 		errors.append("turbo gap must be nonnegative and thickness must be positive")
 	if turbo_low_threshold < 0.0 or turbo_low_threshold > 1.0:
 		errors.append("turbo_low_threshold must be between 0 and 1")
+	if name_font_size < 0 or name_outline_px < 0:
+		errors.append("name_font_size and name_outline_px cannot be negative")
+	if name_font_size > 0 and (name_pixel_size <= 0.0 or not is_finite(name_pixel_size)):
+		errors.append("name_pixel_size must be positive when the name tag is on")
+	if not name_offset_px.is_finite():
+		errors.append("name_offset_px must be finite")
 	return errors
