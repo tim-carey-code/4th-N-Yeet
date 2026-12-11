@@ -42,7 +42,7 @@ func test_every_event_fills_by_its_tuned_amount() -> void:
 		Event.FORCED_FUMBLE: _tuning.fill_forced_fumble,
 		Event.INTERCEPTION: _tuning.fill_interception, Event.SACK: _tuning.fill_sack,
 		Event.WALL_JUKE: _tuning.fill_wall_juke, Event.LATERAL: _tuning.fill_lateral,
-		Event.TAUNT: _tuning.fill_taunt}
+		Event.TAUNT: _tuning.fill_taunt, Event.WALL_SLAM: _tuning.fill_wall_slam}
 	for event: int in expected:
 		var m := YeetMeter.new(_tuning)
 		assert_float(m.add_event(0, event)).is_equal_approx(expected[event], 0.0001)

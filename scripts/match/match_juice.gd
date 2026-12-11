@@ -113,6 +113,8 @@ func _exit_tree() -> void:
 			_tackle.forced_fumble.disconnect(_on_forced_fumble)
 		if _tackle.carrier_down.is_connected(_on_carrier_down):
 			_tackle.carrier_down.disconnect(_on_carrier_down)
+		if _tackle.wall_slam_tackle.is_connected(_on_wall_slam_tackle):
+			_tackle.wall_slam_tackle.disconnect(_on_wall_slam_tackle)
 		if _tackle.hit_landed.is_connected(_on_hit_landed):
 			_tackle.hit_landed.disconnect(_on_hit_landed)
 	if _sacks != null and is_instance_valid(_sacks) and _sacks.sacked.is_connected(_on_sacked):
@@ -133,6 +135,7 @@ func bind_tackle(tackle: Tackle) -> void:
 	_tackle = tackle
 	tackle.forced_fumble.connect(_on_forced_fumble)
 	tackle.carrier_down.connect(_on_carrier_down)
+	tackle.wall_slam_tackle.connect(_on_wall_slam_tackle)
 	tackle.hit_landed.connect(_on_hit_landed)
 
 
@@ -245,6 +248,14 @@ func _on_carrier_down(_carrier: Node3D, outcome: int) -> void:
 	if outcome != Tackle.Outcome.BIG_HIT:
 		return
 	_show_banner(&"HUD_BANNER_BIG_HIT")
+
+
+## A wall-slam tackle (#475): a longer hit-stop and a harder shake than a plain
+## big hit. Its own effect id, so the big hit that usually comes with it does
+## not cut it short.
+func _on_wall_slam_tackle(_carrier: Node3D, _tackler: Node3D, _wall: int) -> void:
+	_add_time_effect(&"hit_stop_wall_slam", tuning.hit_stop_time_scale, tuning.hit_stop_wall_slam_sec)
+	_add_shake(tuning.shake_wall_slam_m)
 
 
 ## Every wrap and big hit gets hit-stop and shake scaled to its tier (#470).
