@@ -86,6 +86,7 @@ func build() -> bool:
 	_build_walls()
 	if dressing_enabled:
 		_built.add_child(ArenaDressing.create(arena))
+		_built.add_child(ArenaSkyline.create(arena))
 	return true
 
 
