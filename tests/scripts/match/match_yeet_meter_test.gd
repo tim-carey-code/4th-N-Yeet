@@ -19,7 +19,6 @@ func before_test() -> void:
 	_bus = EventsScript.new()
 	_bus.yeet_meter_changed.connect(func(t: int, v: float, a: bool) -> void: _signals.append(["changed", t, v, a]))
 	_bus.yeet_meter_activated.connect(func(t: int) -> void: _signals.append(["activated", t]))
-	_bus.yeet_meter_super_activated.connect(func(t: int) -> void: _signals.append(["super_activated", t]))
 	_bus.yeet_meter_ended.connect(func(t: int) -> void: _signals.append(["ended", t]))
 	_node = MatchYeetMeter.new()
 	_node.events = _bus
@@ -385,6 +384,8 @@ func test_the_ball_learns_which_teams_have_an_active_meter() -> void:
 
 
 func test_super_yeet_boosts_players_and_emits_super_signal() -> void:
+	var super_events: Array[int] = []
+	_node.meter.super_activated.connect(func(t: int) -> void: super_events.append(t))
 	var body: PlayerController = _rosters[0][0]
 	body.human_controlled = true
 	_node.meter.add_points(0, 200.0)
@@ -392,7 +393,7 @@ func test_super_yeet_boosts_players_and_emits_super_signal() -> void:
 	assert_bool(_node.meter.is_super_active(0)).is_true()
 	assert_float(body.movement.speed_scale).is_equal_approx(1.0 + _node.tuning.tier2_human_speed_bonus, 0.0001)
 	assert_float(body.get_catcher().rating_scale).is_equal_approx(1.0 + _node.tuning.tier2_rating_bonus, 0.0001)
-	assert_array(_signals.filter(func(s: Array) -> bool: return s[0] == "super_activated")).has_size(1)
+	assert_array(super_events).is_equal([0])
 
 
 func test_interception_drains_offense_tier2_overcharge() -> void:
@@ -420,3 +421,15 @@ func test_lost_fumble_drains_tier2_overcharge_but_own_recovery_does_not() -> voi
 	ball.recovered.emit(_rosters[1][0].get_catcher(), true)
 	assert_float(_node.meter.get_value(0)).is_equal_approx(_node.tuning.max_value, 0.0001)
 	assert_float(_node.meter.get_value(1)).is_equal_approx(_node.tuning.tier2_turnover_opponent_bonus, 0.0001)
+
+
+func test_a_bank_pass_fills_the_catching_teams_meter() -> void:
+	var ball := (load("res://scenes/match/ball.tscn") as PackedScene).instantiate() as Ball
+	ball.events = _bus
+	add_child(ball)
+	_freeable.append(ball)
+	_node.bind_ball(ball)
+	var bonus := ball.pass_tuning.bank_pass_style_bonus
+	ball.bank_passed.emit(_rosters[0][0].get_catcher(), bonus)
+	assert_float(_node.meter.get_value(0)).is_equal_approx(bonus, 0.0001)
+	assert_float(_node.meter.get_value(1)).is_equal(0.0)

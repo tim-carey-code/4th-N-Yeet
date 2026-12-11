@@ -35,5 +35,5 @@ func test_match_flow_signals_exist() -> void:
 
 
 func test_yeet_meter_signals_exist() -> void:
-	for name: String in ["yeet_meter_changed", "yeet_meter_activated", "yeet_meter_super_activated", "yeet_meter_ended"]:
+	for name: String in ["yeet_meter_changed", "yeet_meter_activated", "yeet_meter_ended"]:
 		assert_bool(Events.has_signal(name)).override_failure_message(name).is_true()

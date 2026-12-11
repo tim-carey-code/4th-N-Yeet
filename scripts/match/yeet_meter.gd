@@ -60,6 +60,11 @@ func team_count() -> int:
 	return _values.size()
 
 
+## The team currently on offense, or -1 until set_offense() is called.
+func get_offense() -> int:
+	return _offense
+
+
 ## Meter points, 0 to tuning.max_value.
 func get_value(team: int) -> float:
 	return _values[team] if _valid(team) else 0.0
