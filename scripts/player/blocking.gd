@@ -207,6 +207,7 @@ func step(delta: float, blockers: Array[PlayerController], defenders: Array[Play
 	_tick_cooldowns(delta)
 	_tick_downed(delta)
 	_step_pushes(delta)
+	_step_run_drive(delta)
 	for id: int in engagements.keys():
 		var e: Engagement = engagements[id]
 		if not is_instance_valid(e.blocker) or not is_instance_valid(e.defender) \
@@ -449,6 +450,33 @@ func _step_pushes(delta: float) -> void:
 		push["left_s"] = float(push["left_s"]) - dt
 		if float(push["left_s"]) <= 0.0:
 			_pushes.erase(id)
+
+
+## Run play: while a blocker is actively driving forward, sustain pushback on
+## his held defender without pushing past release_range_m.
+func _step_run_drive(delta: float) -> void:
+	if not run_play or tuning.run_drive_mps <= 0.0 or delta <= 0.0:
+		return
+	var max_sep := tuning.release_range_m * 0.9
+	for id: int in engagements:
+		var e: Engagement = engagements[id]
+		if not is_instance_valid(e.blocker) or not is_instance_valid(e.defender):
+			continue
+		var cmd := Vector3(e.blocker.move_command.x, 0.0, e.blocker.move_command.z)
+		if cmd.length_squared() < 0.01:
+			continue
+		var away := Vector3(e.defender.global_position.x - e.blocker.global_position.x, 0.0,
+				e.defender.global_position.z - e.blocker.global_position.z)
+		var dist := away.length()
+		if dist >= max_sep:
+			continue
+		var drive_dir := cmd.normalized()
+		if dist > 0.01 and away.dot(drive_dir) <= 0.0:
+			continue
+		var rating_scale := clampf(1.0 + (blocker_rating(e.blocker) - defender_rating(e.defender)) * 0.01, 0.5, 1.5)
+		var step_m := minf(tuning.run_drive_mps * rating_scale * delta, max_sep - dist)
+		if step_m > 0.0:
+			e.defender.move_and_collide(drive_dir * step_m)
 
 
 static func _pair_key(blocker: Node, defender: Node) -> String:

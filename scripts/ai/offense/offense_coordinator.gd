@@ -339,7 +339,9 @@ func _build_context(defender_positions: Array[Vector2]) -> OffenseContext:
 	ctx.defender_positions = defender_positions
 	ctx.rng = rng
 	ctx.passes_disabled = passes_disabled or port.has_crossed_los()
+	ctx.is_run_play = play != null and play.category == Play.Category.RUN
 	ctx.must_complete = must_complete
+	ctx.claimed_rushers.clear()
 	ctx.offense_positions.clear()
 	ctx.offense_velocities.clear()
 	for role: StringName in brains:
