@@ -1,4 +1,4 @@
-# In-match debug overlay (issue #197): press F3 during a match to draw the real
+# In-match debug overlay (issue #197): press F4 during a match to draw the real
 # gameplay ranges over the players —
 #   - the body capsule collider as a wireframe, read from the scene's shape the
 #     same way PlayerController._read_body_size() does;
@@ -17,7 +17,8 @@
 #     reach he can still tackle in).
 #
 # Debug tool for playtesters: it only reads the live nodes and draws lines, so
-# it never changes gameplay or physics. It is off until F3; while off its mesh
+# it never changes gameplay or physics. It is off until F4 (F3 went to the
+# telemetry panel, #493); while off its mesh
 # is freed and it does not process (zero overhead). It reads the raw key
 # instead of an input action, so project.godot is untouched (the PhotoMode
 # pattern, #184), and it keeps working while the tree is paused, so a frozen
@@ -29,8 +30,9 @@ class_name DebugVisualizer
 extends Node3D
 
 ## The debug key. A raw key, not an input action: a debug tool must not touch
-## project.godot or any gameplay mapping.
-const TOGGLE_KEY := KEY_F3
+## project.godot or any gameplay mapping. F3 moved to the telemetry panel
+## (#493), so the world-space ranges live on F4.
+const TOGGLE_KEY := KEY_F4
 ## Line segments per drawn circle. Presentation constant, not tuning.
 const RING_SEGMENTS := 24
 ## How far down each cap's arc the small pole rings sit, as a share of the
@@ -91,7 +93,7 @@ func _process(_delta: float) -> void:
 
 
 ## Turns the overlay on or off. On, it draws once and keeps redrawing every
-## frame. Off, the mesh is freed and processing stops: zero overhead until F3
+## frame. Off, the mesh is freed and processing stops: zero overhead until F4
 ## again.
 func set_enabled(p_enabled: bool) -> void:
 	if _enabled == p_enabled:
