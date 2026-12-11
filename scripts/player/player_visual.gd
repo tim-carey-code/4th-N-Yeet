@@ -42,11 +42,18 @@ enum Action { NONE, DIVE, TACKLE, BIG_HIT, DIVE_TACKLE, STRIP, HIT_REACT, BIG_HI
 const DEFAULT_TUNING := preload("res://data/players/player_visual_tuning.tres")
 const DEFAULT_FLAIR := preload("res://data/players/flair_tuning.tres")
 const DEFAULT_DROP := preload("res://data/players/qb_drop_tuning.tres")
+const TACKLE_WRAP_DEFENDER_SCENE := preload("res://assets/animations/tackle_wrap_defender.glb")
+const TACKLE_WRAP_CARRIER_SCENE := preload("res://assets/animations/tackle_wrap_carrier.glb")
 const IDLE := &"Idle_A"
 const JOG := &"Jog"
 const SPRINT := &"Sprint"
+const TACKLE_WRAP_DEFENDER := &"tackle_wrap_defender"
+const TACKLE_WRAP_CARRIER := &"tackle_wrap_carrier"
 const BLEND_PARAM := "parameters/locomotion/blend_position"
 const SCALE_PARAM := "parameters/time_scale/scale"
+const TACKLE_TRANSITION_PARAM := "parameters/tackle/transition_request"
+
+static var _wrap_clip_cache: Dictionary = {}
 
 @export var tuning: PlayerVisualTuning = DEFAULT_TUNING
 ## Style runs, taunts and celebrations (issue #394).
@@ -73,6 +80,7 @@ var sway_rad := 0.0
 var run_style: RunStyleTuning
 
 var _sprint_clip: StringName = SPRINT
+var _tackle_clip: StringName = &""
 var _stride_phase := 0.0
 var _amplitude := 0.0
 var _last_speed := 0.0
@@ -122,6 +130,8 @@ var _action_pose := Transform3D.IDENTITY
 var carrier_motion: CarrierMotion
 ## Bone-level QB throwing motion (#418); null without a controller or clips.
 var throw_motion: ThrowMotion
+## Bone-level tackle wrap, dive, big-hit, struggle & ground-hold motion (#421).
+var tackle_motion: TackleMotion
 ## QB dropback footwork (#439); null without a controller or clips.
 var dropback_motion: DropbackMotion
 ## Pocket stance (#439): 0 to 1 eased in once the QB is set, the yaw it gives the
@@ -171,20 +181,26 @@ func _ready() -> void:
 	if animation_player == null:
 		push_error("PlayerVisual: model has no AnimationPlayer")
 		return
+	_ensure_tackle_wrap_clips()
 	animation_tree = AnimationTree.new()
 	animation_tree.name = "AnimationTree"
 	add_child(animation_tree)
 	animation_tree.anim_player = animation_tree.get_path_to(animation_player)
 	animation_tree.tree_root = _build_tree()
 	animation_tree.active = true
+	animation_tree.set(TACKLE_TRANSITION_PARAM, "locomotion")
 	if controller != null:
 		carrier_motion = CarrierMotion.new(controller)
 		throw_motion = ThrowMotion.new()
+		tackle_motion = TackleMotion.new(controller)
 		dropback_motion = DropbackMotion.new()
 		var skeleton := find_child("Skeleton3D", true, false) as Skeleton3D
 		animation_tree.mixer_applied.connect(func() -> void:
+			if tackle_motion.active_clip() != &"":
+				return
 			carrier_motion.pose_bones(skeleton)
 			throw_motion.pose_bones(skeleton)
+			tackle_motion.pose_bones(skeleton)
 			dropback_motion.pose_bones(skeleton))
 	apply(0.0, false, false)
 
@@ -210,6 +226,8 @@ func _exit_tree() -> void:
 	if is_instance_valid(_watched_blocking):
 		_watched_blocking.shed_move.disconnect(_on_shed_move)
 	_watched_blocking = null
+	if tackle_motion != null:
+		tackle_motion.disconnect_signals()
 	if yeet_trail != null and is_instance_valid(yeet_trail):
 		yeet_trail.clear()
 
@@ -225,18 +243,25 @@ func _physics_process(delta: float) -> void:
 	_step_throw(delta)
 	_step_dropback(delta)
 	_apply_wall_pose()
-	var down := controller.carrier_moves.state == CarrierMoves.State.DIVE
-	_step_action(delta, down)
+	var diving := controller.carrier_moves.state == CarrierMoves.State.DIVE
+	_step_action(delta, diving)
 	_step_flair(delta)
 	if carrier_motion != null:
 		carrier_motion.step(delta)
+	if tackle_motion != null:
+		tackle_motion.step(delta)
+	_sync_tackle_clip()
+	var tackle_active := tackle_motion != null and tackle_motion.is_active()
+	var tackle_down := tackle_motion != null and tackle_motion.is_grounded_or_falling()
+	var down := diving or tackle_down
 	var airborne := controller.is_airborne() or controller.is_wall_catching()
 	_refresh_style()
 	# While the drop's footwork is posed in code the locomotion clip holds still (#439).
 	apply(0.0 if is_dropping_back() else controller.get_speed(), airborne, down)
 	# The wall run and action poses have their own lean, so run motion eases out.
 	step_motion(delta, controller.get_speed(), _yaw_rate(delta),
-			airborne or controller.is_wall_running(), down or is_in_action() or is_in_line_play() or is_in_flair())
+			airborne or controller.is_wall_running(),
+			down or is_in_action() or is_in_line_play() or is_in_flair() or tackle_active)
 	if yeet_trail != null and is_instance_valid(yeet_trail):
 		yeet_trail.bind_events(controller.events)
 		yeet_trail.step(delta, controller, tuning)
@@ -953,6 +978,9 @@ func _refresh_style() -> void:
 		_sprint_clip = wanted
 		if animation_tree != null:
 			animation_tree.tree_root = _build_tree()
+			_tackle_clip = &""
+			animation_tree.set(TACKLE_TRANSITION_PARAM, "locomotion")
+			_sync_tackle_clip()
 
 
 ## Turn rate of the body's facing in radians per second, leaving out a carrier
@@ -973,6 +1001,18 @@ func _ease(current: float, goal: float, delta: float) -> float:
 	return lerpf(current, goal, 1.0 - exp(-hz * delta))
 
 
+## Immediately clears any active tackle or downed pose back to standing (#421).
+func reset_tackle_motion() -> void:
+	if tackle_motion != null:
+		tackle_motion.reset()
+	_sync_tackle_clip()
+	if _action in [Action.TACKLE, Action.BIG_HIT, Action.DIVE_TACKLE, Action.HIT_REACT, Action.BIG_HIT_REACT]:
+		_action = Action.NONE
+		_action_age_s = INF
+		_action_pose = Transform3D.IDENTITY
+	_write_transform()
+
+
 ## Leans and rolls about the hips, twists the shoulders and bounces the body,
 ## then puts the wall pose (#259) and the model's rest transform around it.
 func _write_transform() -> void:
@@ -981,7 +1021,13 @@ func _write_transform() -> void:
 	var motion := Transform3D(rotation_basis, pivot - rotation_basis * pivot + Vector3(0.0, bob_m, 0.0))
 	var carrier_pose := carrier_motion.body_transform(tuning.pivot_height_m) if carrier_motion != null \
 			else Transform3D.IDENTITY
-	transform = _wall_pose * _stance_pose * _throw_pose * _action_pose * _line_pose * _flair_pose * carrier_pose * motion * _rest
+	var tackle_pose := tackle_motion.body_transform(tuning.pivot_height_m) if tackle_motion != null \
+			else Transform3D.IDENTITY
+	var action_pose := _action_pose
+	if tackle_motion != null and tackle_motion.is_active() \
+			and _action in [Action.TACKLE, Action.BIG_HIT, Action.DIVE_TACKLE, Action.HIT_REACT, Action.BIG_HIT_REACT]:
+		action_pose = Transform3D.IDENTITY
+	transform = _wall_pose * _stance_pose * _throw_pose * action_pose * _line_pose * _flair_pose * carrier_pose * tackle_pose * motion * _rest
 
 
 func _build_tree() -> AnimationNodeBlendTree:
@@ -993,12 +1039,69 @@ func _build_tree() -> AnimationNodeBlendTree:
 	space.add_blend_point(_clip(JOG), tuning.jog_speed_mps, -1, JOG)
 	space.add_blend_point(_clip(_sprint_clip), tuning.sprint_speed_mps, -1, SPRINT)
 	var scale_node := AnimationNodeTimeScale.new()
+	var tackle_node := AnimationNodeTransition.new()
+	tackle_node.xfade_time = 0.06
+	tackle_node.allow_transition_to_self = true
+	tackle_node.input_count = 3
+	tackle_node.set_input_name(0, &"locomotion")
+	tackle_node.set_input_name(1, TACKLE_WRAP_DEFENDER)
+	tackle_node.set_input_name(2, TACKLE_WRAP_CARRIER)
 	var root := AnimationNodeBlendTree.new()
 	root.add_node(&"locomotion", space)
 	root.add_node(&"time_scale", scale_node)
+	root.add_node(&"tackle_wrap_defender_clip", _clip(TACKLE_WRAP_DEFENDER))
+	root.add_node(&"tackle_wrap_carrier_clip", _clip(TACKLE_WRAP_CARRIER))
+	root.add_node(&"tackle", tackle_node)
 	root.connect_node(&"time_scale", 0, &"locomotion")
-	root.connect_node(&"output", 0, &"time_scale")
+	root.connect_node(&"tackle", 0, &"time_scale")
+	root.connect_node(&"tackle", 1, &"tackle_wrap_defender_clip")
+	root.connect_node(&"tackle", 2, &"tackle_wrap_carrier_clip")
+	root.connect_node(&"output", 0, &"tackle")
 	return root
+
+
+func _ensure_tackle_wrap_clips() -> void:
+	if animation_player == null:
+		return
+	var lib := animation_player.get_animation_library(&"")
+	if lib == null:
+		lib = AnimationLibrary.new()
+		animation_player.add_animation_library(&"", lib)
+	for pair: Array in [
+			[TACKLE_WRAP_DEFENDER, TACKLE_WRAP_DEFENDER_SCENE],
+			[TACKLE_WRAP_CARRIER, TACKLE_WRAP_CARRIER_SCENE]]:
+		var clip_name := pair[0] as StringName
+		if not lib.has_animation(clip_name):
+			var anim := _load_wrap_clip(clip_name, pair[1] as PackedScene)
+			if anim != null:
+				lib.add_animation(clip_name, anim)
+
+
+static func _load_wrap_clip(clip_name: StringName, scene: PackedScene) -> Animation:
+	if _wrap_clip_cache.has(clip_name):
+		return _wrap_clip_cache[clip_name] as Animation
+	if scene == null:
+		return null
+	var root := scene.instantiate()
+	var ap := root.find_child("AnimationPlayer", true, false) as AnimationPlayer
+	var anim: Animation = null
+	if ap != null and ap.has_animation(clip_name):
+		anim = ap.get_animation(clip_name).duplicate() as Animation
+	root.free()
+	if anim != null:
+		_wrap_clip_cache[clip_name] = anim
+	return anim
+
+
+func _sync_tackle_clip() -> void:
+	if animation_tree == null:
+		return
+	var wanted := tackle_motion.active_clip() if tackle_motion != null else &""
+	if wanted == _tackle_clip:
+		return
+	_tackle_clip = wanted
+	var target := String(wanted) if wanted != &"" else "locomotion"
+	animation_tree.set(TACKLE_TRANSITION_PARAM, target)
 
 
 func _clip(clip_name: StringName) -> AnimationNodeAnimation:
