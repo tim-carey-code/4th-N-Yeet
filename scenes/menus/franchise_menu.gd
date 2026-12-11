@@ -729,7 +729,8 @@ func _build_roster() -> void:
 			tip += " · " + _t(&"FR_BENCH")
 		if p.final_season:
 			tip += " · " + _t(&"FR_FINAL_SEASON")
-		var btn := _stat_row(row, "Select%d" % i, table_players[i], -1, "", "", i == selected_player, bench, func() -> void:
+		var best := maxi(table_players[i].overall_offense(OVERALL_WEIGHTS), table_players[i].overall_defense(OVERALL_WEIGHTS))
+		var btn := _stat_row(row, "Select%d" % i, table_players[i], -1, "", str(best), i == selected_player, bench, func() -> void:
 			selected_player = i
 			refresh())
 		btn.tooltip_text = tip
@@ -802,8 +803,12 @@ func _build_depth_chart() -> Button:
 	var roster := session.depth_roster()
 	var order := roster.depth_order(formation)
 	var previous: Button = active
-	_stat_header(true, false)
+	_stat_header(true, false, _depth_side)
+	var roles: Array = []
 	for i in order.size():
+		roles.append(String(formation.slots[i].role) if i < formation.slot_count() else "")
+	# Starters list in the issue's order (#437); `i` stays the real slot index.
+	for i in PlayerStatTable.display_order(roles, _depth_side):
 		if order[i] < 0:
 			continue
 		var player := roster.players[order[i]]
@@ -1070,8 +1075,9 @@ func _cut_column_px() -> float:
 
 
 ## The header of the player stat table (issue #380). `depth` adds the Depth
-## Chart's role and overall columns; `cut_space` leaves room for the Cut button.
-func _stat_header(depth: bool, cut_space: bool) -> HBoxContainer:
+## Chart's role column and `side` picks its offense or defense ratings (#437);
+## `cut_space` leaves room for the Cut button.
+func _stat_header(depth: bool, cut_space: bool, side: int = -1) -> HBoxContainer:
 	var head := _row(_content, "StatHeader")
 	var pad := MarginContainer.new()
 	pad.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -1081,7 +1087,7 @@ func _stat_header(depth: bool, cut_space: bool) -> HBoxContainer:
 	var cells := HBoxContainer.new()
 	cells.name = "Cells"
 	pad.add_child(cells)
-	_stat_cells(cells, null, depth, -1, "", "", true, false, false)
+	_stat_cells(cells, null, depth, side, "", "", true, false, false)
 	if cut_space:
 		var spacer := Control.new()
 		spacer.custom_minimum_size.x = _cut_column_px()
@@ -1090,8 +1096,8 @@ func _stat_header(depth: bool, cut_space: bool) -> HBoxContainer:
 
 
 ## One focusable table row: a button with the cells laid over it, so a pad moves
-## from row to row as before. `lead` and `tail` fill the Depth Chart's role and
-## overall cells (both empty on the Roster tab).
+## from row to row as before. `lead` fills the Depth Chart's role cell (empty on
+## the Roster tab, which has no role column); `tail` fills the OVR cell on both.
 func _stat_row(parent: Node, button_name: String, player: PlayerData, side: int, lead: String, tail: String,
 		selected: bool, dim: bool, on_pressed: Callable) -> Button:
 	var btn := _button(parent, button_name, "", on_pressed)
@@ -1103,7 +1109,7 @@ func _stat_row(parent: Node, button_name: String, player: PlayerData, side: int,
 	cells.offset_left = _table_pad_px()
 	cells.offset_right = -_table_pad_px()
 	btn.add_child(cells)
-	_stat_cells(cells, player, lead != "" or tail != "", side, lead, tail, false, selected, dim)
+	_stat_cells(cells, player, lead != "", side, lead, tail, false, selected, dim)
 	return btn
 
 
@@ -1112,7 +1118,7 @@ func _stat_cells(parent: HBoxContainer, player: PlayerData, depth: bool, side: i
 	var color := tuning.accent_color if header or selected else tuning.text_color
 	if dim:
 		color.a = 0.65
-	for column in PlayerStatTable.columns(depth):
+	for column in PlayerStatTable.columns(depth, side):
 		var id: StringName = column["id"]
 		var cell: Control
 		if id == PlayerStatTable.TYPE and not header:
