@@ -50,6 +50,21 @@ extends Resource
 ## Vertical field of view on the play-call screen, in degrees.
 @export var play_call_fov_deg: float = 0.0
 
+@export_group("Wall-play swing (#522)")
+## How far the shot swings to the side view during a wall run or wall jump, 0 to 1.
+## 0 turns the swing off (every other value here is then ignored).
+@export_range(0.0, 1.0) var wall_swing_strength: float = 0.0
+## Distance out from the wall, toward the field, at full swing, in meters.
+@export var wall_swing_side_m: float = 0.0
+## Distance behind the carrier, along the attack direction, at full swing, in meters.
+@export var wall_swing_back_m: float = 0.0
+## Elevation above the turf at full swing, in meters.
+@export var wall_swing_height_m: float = 0.0
+## Seconds to swing in once the wall run starts.
+@export var wall_swing_in_s: float = 0.0
+## Seconds to swing back out after the wall play ends.
+@export var wall_swing_out_s: float = 0.0
+
 @export_group("Smoothing and bounds")
 ## Exponential position damping rate (Hz). Higher = snappier follow.
 @export var position_smooth_hz: float = 0.0
@@ -92,4 +107,14 @@ func validate() -> PackedStringArray:
 		errors.append("field_look_max_y_m cannot be below look_height_m")
 	if fov_deg < 20.0 or fov_deg > 120.0:
 		errors.append("fov_deg must be between 20 and 120")
+	for key: String in ["wall_swing_side_m", "wall_swing_back_m", "wall_swing_height_m",
+			"wall_swing_in_s", "wall_swing_out_s"]:
+		var v := float(get(key))
+		if not is_finite(v) or v < 0.0:
+			errors.append("%s must be finite and not negative" % key)
+	if wall_swing_strength < 0.0 or wall_swing_strength > 1.0:
+		errors.append("wall_swing_strength must be between 0 and 1")
+	if wall_swing_strength > 0.0 and (wall_swing_side_m <= 0.0 or wall_swing_height_m <= 0.0
+			or wall_swing_in_s <= 0.0 or wall_swing_out_s <= 0.0):
+		errors.append("a wall swing needs positive side, height, in and out values")
 	return errors

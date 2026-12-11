@@ -98,6 +98,15 @@ extends Resource
 ## When true, a gang tackle (2+ defenders) overwhelms Yeet Mode first-tackle armor.
 @export var gang_tackle_bypass_armor: bool = false
 
+## Hurdle knockdown (issue #514): a hurdle that beats a tackle puts the beaten
+## tackler on the turf. 0 for hurdle_knockdown_s turns the whole thing off.
+## Seconds the tackler is flat on the turf (no movement, no tackles).
+@export var hurdle_knockdown_s: float = 0.0
+## Seconds he then spends getting up, at hurdle_getup_speed_scale of his speed.
+@export var hurdle_getup_s: float = 0.0
+## Share of his speed while getting up (0 to 1).
+@export var hurdle_getup_speed_scale: float = 0.0
+
 ## Wall-slam tackles (issue #475): a tackle that drives the carrier into a
 ## sideline wall. Guesses for the game-designer.
 ## Turns wall slams on.
@@ -152,6 +161,13 @@ func validate() -> PackedStringArray:
 		errors.append("wall slam hit power scale must be between 0 and 1")
 	if yeet_armor_charges < 0:
 		errors.append("yeet armor charges cannot be negative")
+	for h: float in [hurdle_knockdown_s, hurdle_getup_s, hurdle_getup_speed_scale]:
+		if not is_finite(h) or h < 0.0:
+			errors.append("hurdle knockdown values must be finite and not negative")
+	if hurdle_getup_speed_scale > 1.0:
+		errors.append("hurdle getup speed scale cannot be more than 1")
+	if hurdle_knockdown_s > 0.0 and hurdle_getup_s > 0.0 and hurdle_getup_speed_scale <= 0.0:
+		errors.append("a hurdle getup needs a positive getup speed scale")
 	for c: float in [wrap_fumble_chance, big_hit_fumble_chance, big_hit_attempt_fumble_bonus,
 			fumble_carry_share, strip_base_chance, low_turbo_threshold,
 			low_turbo_fumble_bonus]:

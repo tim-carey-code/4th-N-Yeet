@@ -16,6 +16,11 @@ var qb_role: StringName = &""
 var carrier_role: StringName = &""
 ## True when the QB has left the pocket with the ball.
 var qb_scrambling: bool = false
+## The carrier's state (#464): Turbo 0 to 1, taunting, or in a style move or run.
+## The headless offense has none of these, so they stay at their defaults there.
+var carrier_turbo: float = 1.0
+var carrier_taunting: bool = false
+var carrier_styling: bool = false
 var ball_in_flight: bool = false
 var ball_landing_yd: Vector2 = Vector2.ZERO
 var ball_target_role: StringName = &""

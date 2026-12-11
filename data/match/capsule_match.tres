@@ -63,6 +63,8 @@ difficulty_levels = ExtResource("difficulty_levels")
 ; Reviewed in #117 (Tim signed off).
 pre_snap_s = 1.0
 touchdown_celebration_s = 2.0
+; GUESS, playtest feedback #421: keep tackler and carrier down on the turf before Play Call.
+tackle_down_hold_s = 1.8
 ; Reviewed in #117 (Tim signed off).
 period_break_s = 3.0
 ; GUESS, GDD silent: safety net against stalled plays, flagged for the game designer.

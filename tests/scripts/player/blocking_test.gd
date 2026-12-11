@@ -597,3 +597,76 @@ func test_blocker_ai_reaches_tackle_or_block_and_drive_dir_at_capsule_contact() 
 	assert_float(dist_m).is_greater_equal(CONTACT_M - 0.02)
 	assert_float(brain.velocity_yd.y * float(ctx.attack_dir)).is_greater(0.0)
 	assert_float(brain.velocity_yd.length()).is_greater(0.0)
+
+
+# --- Escort blocking on style runs (#481) ---
+
+func test_is_carrier_styling_detects_style_run_taunt_and_style_moves() -> void:
+	var carrier := _body(0.0)
+	assert_bool(Blocking.is_carrier_styling(null)).is_false()
+	assert_bool(Blocking.is_carrier_styling(carrier)).is_false()
+	carrier._style_run = true
+	assert_bool(Blocking.is_carrier_styling(carrier)).is_true()
+	carrier._style_run = false
+	carrier.carrier_moves.start_taunt()
+	assert_bool(Blocking.is_carrier_styling(carrier)).is_true()
+	carrier.carrier_moves.reset()
+	carrier.carrier_moves.start_spin(Vector3(0, 0, 8), true)
+	assert_bool(Blocking.is_carrier_styling(carrier)).is_true()
+
+
+func test_escort_blocking_prioritizes_pursuit_defender_closest_to_styling_carrier() -> void:
+	var carrier := _body(0.0, 0.0)
+	carrier._style_run = true
+	var blocker := _body(-0.5, 0.0)
+	# Two defenders within blocker's engage range: far_from_carrier is closer to blocker,
+	# but pursuit_threat is right next to the styling carrier.
+	var far_from_carrier := _body(-1.0, 0.4)
+	var pursuit_threat := _body(-0.1, 0.6)
+	var blockers: Array[PlayerController] = [blocker]
+	var defenders: Array[PlayerController] = [far_from_carrier, pursuit_threat]
+	_blocking.step(STEP, blockers, defenders, carrier.global_position, carrier)
+	assert_bool(_blocking.is_held(pursuit_threat)).is_true()
+	assert_bool(_blocking.is_held(far_from_carrier)).is_false()
+
+
+func test_blocker_ai_peels_back_to_escort_nearest_pursuit_defender_when_styling() -> void:
+	var ai_tuning: OffenseAITuning = load("res://data/difficulty/offense_ai_default.tres")
+	var brain := BlockerAI.new()
+	brain.role = &"WR1"
+	brain.position_yd = Vector2(0.0, 20.0)
+	brain.speed_yd_s = ai_tuning.default_player_speed_yd_s
+	var ctx := OffenseContext.new()
+	ctx.attack_dir = 1
+	ctx.los_yd = 10.0
+	ctx.ball_carrier_role = &"RB"
+	ctx.carrier_is_styling = true
+	ctx.offense_positions[&"RB"] = Vector2(0.0, 15.0)
+	# Pursuit defender is outside normal local zone radius from WR1, chasing RB from behind.
+	var pursuit := Vector2(0.0, 11.0)
+	ctx.defender_positions = [pursuit, Vector2(15.0, 30.0)]
+	var target := BlockerAI.steer_block(brain, STEP, ctx, ai_tuning)
+	assert_vector(target).is_equal(pursuit)
+	# Blocker moves toward the pursuit defender (peeling back) rather than idling forward.
+	assert_float(brain.velocity_yd.y).is_less(0.0)
+
+
+func test_receiver_ai_pivots_to_escort_block_during_carrier_style_run() -> void:
+	var ai_tuning: OffenseAITuning = load("res://data/difficulty/offense_ai_default.tres")
+	var rec := ReceiverAI.new()
+	rec.role = &"WR2"
+	rec.position_yd = Vector2(4.0, 12.0)
+	rec.speed_yd_s = ai_tuning.default_player_speed_yd_s
+	rec.waypoints_yd = PackedVector2Array([Vector2(4.0, 25.0)])
+	var ctx := OffenseContext.new()
+	ctx.attack_dir = 1
+	ctx.los_yd = 10.0
+	ctx.ball_carrier_role = &"QB"
+	ctx.carrier_is_styling = true
+	# Carrier is still behind the LOS, yet styling: receiver should pivot to escort-block.
+	ctx.offense_positions[&"QB"] = Vector2(0.0, 8.0)
+	var pursuit := Vector2(1.0, 6.0)
+	ctx.defender_positions = [pursuit]
+	rec.step_receiver(STEP, ctx, ai_tuning)
+	assert_bool(rec.pivoted_to_block).is_true()
+	assert_vector(rec.target_rusher_yd).is_equal(pursuit)

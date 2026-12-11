@@ -37,6 +37,8 @@ extends Resource
 @export var walk_speed_share: float = 0.0
 ## Downward acceleration that keeps players on the turf, in m/s^2.
 @export var gravity_mps2: float = 0.0
+## Maximum angular rate at which player facing turns toward movement, in rad/s (0 = instant).
+@export var facing_turn_rate_rad_per_s: float = 0.0
 ## A human QB behind the line keeps facing upfield (#418) until his run is this
 ## far sideways: the sine of the angle off upfield (0.707 is 45 degrees).
 ## Guess, game-designer to tune.
@@ -92,4 +94,6 @@ func validate() -> PackedStringArray:
 		errors.append("walk speed share must be between 0 and 1")
 	if gravity_mps2 < 0.0:
 		errors.append("gravity cannot be negative")
+	if not is_finite(facing_turn_rate_rad_per_s) or facing_turn_rate_rad_per_s < 0.0:
+		errors.append("facing turn rate cannot be negative")
 	return errors

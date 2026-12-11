@@ -68,6 +68,41 @@ extends Resource
 ## Defenders within this distance (yards) of the faked receiver can bite.
 @export var pump_fake_bite_radius_yd: float = 0.0
 
+@export_group("Playmaking (issue #464)")
+## How hard this defense hunts big hits and strips, 0 (off) to 1 (full). Scales
+## the numbers below, so a level between two tiers is a blend. GUESSES for the
+## game-designer, like every number in this group.
+@export_range(0.0, 1.0) var hunt_level: float = 0.0
+## A defender needs at least this Hit Power (0 to 100) to hunt a big hit.
+@export var hunt_min_hit_power: float = 0.0
+## A carrier at or under this Turbo (0 to 1) counts as tired.
+@export var hunt_tired_turbo: float = 0.0
+## Against a tired, taunting or style-running carrier the big-hit advantage
+## needed drops by this much (times hunt_level).
+@export var hunt_advantage_drop: float = 0.0
+## A defender behind the carrier strips from this close (yards)...
+@export var strip_range_yd: float = 0.0
+## ...while closing no faster than this (yards/sec): he is chasing, not meeting him.
+@export var strip_max_closing_yd_s: float = 0.0
+## Strip attempts per second at hunt_level 1.
+@export var strip_attempts_per_s: float = 0.0
+## Seconds before the same defender strips again.
+@export var strip_cooldown_s: float = 0.0
+## How hard edge defenders contain a scrambling QB, 0 (off) to 1.
+@export_range(0.0, 1.0) var contain_level: float = 0.0
+## A defender at least this far (yards) from the middle is an edge defender.
+@export var contain_edge_min_x_yd: float = 0.0
+## He holds this far (yards, times contain_level) outside the QB, toward his own sideline.
+@export var contain_outside_yd: float = 0.0
+## Once the QB is this far (yards) past the line he stops containing and pursues.
+@export var contain_release_depth_yd: float = 0.0
+## How hard pursuit cuts off sideline wall-run entries, 0 (off) to 1.
+@export_range(0.0, 1.0) var wall_cutoff_level: float = 0.0
+## A carrier this close (yards) to a wall-run sideline is cut off from it.
+@export var wall_entry_yd: float = 0.0
+## He aims this far (yards, times wall_cutoff_level) toward the wall side of the carrier's path.
+@export var wall_cutoff_lead_yd: float = 0.0
+
 @export_group("Default ratings")
 ## Until player data (#8) arrives; setup() can override per role.
 @export var default_speed_yd_s: float = 0.0
@@ -103,6 +138,24 @@ func validate() -> PackedStringArray:
 		errors.append("dive_range_yd must be at least wrap_range_yd")
 	if zone_release_yd < zone_radius_yd:
 		errors.append("zone_release_yd must be at least zone_radius_yd")
+	for key: String in ["hunt_level", "contain_level", "wall_cutoff_level"]:
+		var level := float(get(key))
+		if not is_finite(level) or level < 0.0 or level > 1.0:
+			errors.append("%s must be between 0 and 1" % key)
+	for key: String in ["hunt_min_hit_power", "hunt_tired_turbo", "hunt_advantage_drop", "strip_range_yd",
+			"strip_max_closing_yd_s", "strip_attempts_per_s", "strip_cooldown_s", "contain_edge_min_x_yd",
+			"contain_outside_yd", "contain_release_depth_yd", "wall_entry_yd", "wall_cutoff_lead_yd"]:
+		var v := float(get(key))
+		if not is_finite(v) or v < 0.0:
+			errors.append("%s must be finite and 0 or more" % key)
+	if hunt_min_hit_power > 100.0 or hunt_tired_turbo > 1.0:
+		errors.append("hunt_min_hit_power is 0 to 100 and hunt_tired_turbo is 0 to 1")
+	if hunt_level > 0.0 and (strip_range_yd <= 0.0 or strip_attempts_per_s <= 0.0 or strip_cooldown_s <= 0.0):
+		errors.append("hunting needs a positive strip range, attempt rate and cooldown")
+	if contain_level > 0.0 and (contain_outside_yd <= 0.0 or contain_release_depth_yd <= 0.0):
+		errors.append("contain needs a positive outside distance and release depth")
+	if wall_cutoff_level > 0.0 and (wall_entry_yd <= 0.0 or wall_cutoff_lead_yd <= 0.0):
+		errors.append("wall cutoff needs a positive entry distance and lead")
 	for key: String in ["big_hit_min_rating", "default_tackling", "default_hit_power",
 			"carrier_break_tackle", "carrier_strength"]:
 		var v := float(get(key))

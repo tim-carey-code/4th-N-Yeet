@@ -49,4 +49,5 @@ display_name = "Corner Post"
 category = 2
 formation = ExtResource("2_cp_fm")
 assignments = Array[ExtResource("1_cp_pa")]([SubResource("Resource_cp_c"), SubResource("Resource_cp_g"), SubResource("Resource_cp_qb"), SubResource("Resource_cp_hb"), SubResource("Resource_cp_wr1"), SubResource("Resource_cp_sl"), SubResource("Resource_cp_wr2")])
+drop_steps = 7
 read_order = Array[StringName]([&"SL", &"WR1", &"WR2"])

@@ -61,6 +61,8 @@ extends Resource
 @export var blocker_anchor_weight: float = 0.0
 ## Rusher danger score weight for distance to the blocker.
 @export var blocker_self_weight: float = 0.0
+## Escort-blocking (#481) weight for distance from the blocker to the pursuing defender.
+@export var escort_pursuit_blocker_weight: float = 0.0
 ## How far (yards) in front of the protected player an idle blocker waits.
 @export var blocker_guard_depth_yd: float = 0.0
 ## Where a blocker meets a rusher, as a share of the engage distance toward
@@ -177,6 +179,8 @@ func validate() -> PackedStringArray:
 		errors.append("a QB rollout needs a positive lane and maximum time")
 	if blocker_zone_radius_yd <= 0.0 or blocker_engage_distance_yd <= 0.0:
 		errors.append("blocker zone and engage distances must be positive")
+	if escort_pursuit_blocker_weight < 0.0:
+		errors.append("escort_pursuit_blocker_weight cannot be negative")
 	if carrier_goal_pull <= 0.0 or carrier_defender_repulsion < 0.0 or carrier_defender_range_yd <= 0.0:
 		errors.append("carrier potential field parameters must be valid")
 	if carrier_wall_margin_yd <= 0.0 or carrier_wall_repulsion < 0.0:

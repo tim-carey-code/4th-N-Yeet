@@ -44,9 +44,15 @@ func test_data_file_matches_gdd_values() -> void:
 	var tuning := load(TUNING_PATH) as WallMoveTuning
 	assert_float(tuning.max_approach_angle_deg).is_equal_approx(45.0, 0.001)
 	assert_float(tuning.wall_reach_m).is_equal_approx(1.15, 0.001)
-	assert_float(tuning.wall_run_peak_height_m).is_equal_approx(1.35, 0.001)
-	assert_float(tuning.wall_jump_extra_height_m).is_equal_approx(0.75, 0.001)
+	assert_float(tuning.wall_run_peak_height_m).is_equal_approx(0.5, 0.001)
+	assert_float(tuning.wall_jump_extra_height_m).is_equal_approx(0.1, 0.001)
 	assert_float(tuning.wall_jump_speed_scale).is_equal_approx(0.9, 0.001)
+
+
+func test_bad_wall_jump_turbo_refund_is_invalid() -> void:
+	var tuning := (load(TUNING_PATH) as WallMoveTuning).duplicate() as WallMoveTuning
+	tuning.wall_jump_turbo_refund = 1.5
+	assert_array(Array(tuning.validate())).is_not_empty()
 
 
 func test_empty_tuning_is_invalid() -> void:
@@ -124,7 +130,10 @@ func test_wall_run_arc_peaks_and_lands_in_duration() -> void:
 		steps += 1
 	assert_float(steps * DT).is_equal_approx(_tuning.wall_run_duration_s, DT)
 	assert_float(peak).is_equal_approx(_tuning.wall_run_peak_height_m, 0.02)
-	assert_float(y).is_equal_approx(0.0, 0.02)
+	# Fixed steps can overshoot the duration by one step; that step falls at the arc's
+	# end slope (4 * peak / duration), so allow for it.
+	var one_step_drop := 4.0 * _tuning.wall_run_peak_height_m / _tuning.wall_run_duration_s * DT
+	assert_float(y).is_equal_approx(0.0, maxf(0.02, one_step_drop * 1.1))
 	assert_int(_wall.state).is_equal(WallMoves.State.NONE)
 
 

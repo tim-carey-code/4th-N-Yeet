@@ -37,6 +37,11 @@ func step_receiver(delta: float, ctx: OffenseContext, tuning: OffenseAITuning) -
 	# When the ball is thrown, break off the route to attack the landing spot.
 	if attack_thrown_ball(delta, ctx, tuning, true):
 		return
+	# Carrier is actively styling: peel back to escort-block the closest pursuit defender (#481).
+	if ctx.carrier_is_styling and ctx.ball_carrier_role != &"" and ctx.ball_carrier_role != role and not ctx.ball_in_flight:
+		pivoted_to_block = true
+		target_rusher_yd = BlockerAI.steer_block(self, delta, ctx, tuning)
+		return
 	# The ball carrier is past the line: block for him instead of running a route.
 	if pivoted_to_block or _carrier_past_line(ctx):
 		pivoted_to_block = true

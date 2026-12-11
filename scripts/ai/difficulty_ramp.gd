@@ -8,7 +8,8 @@
 # comes from the nearer level. The #179 extras blend the same way: the rating
 # bonus is rounded, the move chance is a straight line between the two levels'
 # usage chances, and move usage Smart and the comeback assist come from the
-# nearer level.
+# nearer level. The defense playmaking levels (#464) blend straight too, and
+# DefenseAITuning scales its numbers by them.
 class_name DifficultyRamp
 extends RefCounted
 
@@ -73,6 +74,9 @@ static func blend(levels: DifficultyLevels, d: float) -> Tunings:
 	out.coach = levels.base_coach.duplicate() as CoachAITuning
 	out.defense.reaction_delay_s = lerpf(lo.reaction_delay_s, hi.reaction_delay_s, t)
 	out.defense.pursuit_angle_quality = lerpf(lo.pursuit_angle_quality, hi.pursuit_angle_quality, t)
+	out.defense.hunt_level = lerpf(lo.hunt_level, hi.hunt_level, t)
+	out.defense.contain_level = lerpf(lo.contain_level, hi.contain_level, t)
+	out.defense.wall_cutoff_level = lerpf(lo.wall_cutoff_level, hi.wall_cutoff_level, t)
 	out.offense.qb_read_accuracy = lerpf(lo.qb_read_accuracy, hi.qb_read_accuracy, t)
 	out.offense.qb_pocket_move_share = lerpf(lo.qb_pocket_move_share, hi.qb_pocket_move_share, t)
 	out.offense.qb_rollout_chance = lerpf(lo.qb_rollout_chance, hi.qb_rollout_chance, t)

@@ -238,7 +238,7 @@ func test_ai_receiver_at_the_wall_auto_wall_catches_an_overthrown_ball() -> void
 
 func test_ai_receiver_leaps_on_concrete_for_a_pass_at_normal_catch_height() -> void:
 	await _setup(0.8, 0.0, Vector3.ZERO, ArenaData.WallSurface.CONCRETE)
-	_throw_over_player(BALL_TUNING.catch_height_m, 0.3, 0.0)
+	_throw_over_player(BALL_TUNING.catch_height_m, 0.2, 0.0)
 	_player.physics_step(_dt)
 	assert_bool(_player.is_wall_catching()).is_true()
 	_play_out()
@@ -247,7 +247,7 @@ func test_ai_receiver_leaps_on_concrete_for_a_pass_at_normal_catch_height() -> v
 
 func test_ai_receiver_does_not_leap_at_normal_catch_height_by_a_fence() -> void:
 	await _setup(0.8, 0.0, Vector3.ZERO, ArenaData.WallSurface.CHAINLINK)
-	_throw_over_player(BALL_TUNING.catch_height_m, 0.3, 0.0)
+	_throw_over_player(BALL_TUNING.catch_height_m, 0.2, 0.0)
 	_player.physics_step(_dt)
 	assert_bool(_player.is_wall_catching()).is_false()
 	assert_int(_player.last_wall_check).is_equal(WallMoves.Check.CHAINLINK)
@@ -255,7 +255,7 @@ func test_ai_receiver_does_not_leap_at_normal_catch_height_by_a_fence() -> void:
 
 func test_ai_receiver_does_not_leap_at_normal_catch_height_away_from_a_wall() -> void:
 	await _setup(_half_width_for_setup(), 0.0, Vector3.ZERO)
-	_throw_over_player(BALL_TUNING.catch_height_m, 0.3, 0.0)
+	_throw_over_player(BALL_TUNING.catch_height_m, 0.2, 0.0)
 	_player.physics_step(_dt)
 	assert_bool(_player.is_wall_catching()).is_false()
 	assert_int(_player.last_wall_check).is_equal(WallMoves.Check.NOT_A_WALL)

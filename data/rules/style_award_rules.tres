@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="StyleAwardRules" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/match/style_award_rules.gd" id="1_style_rules"]
+
+[resource]
+script = ExtResource("1_style_rules")
+style_run_per_second = 4.0
+style_run_max_per_play = 16.0
+taunt_completed = 12.0
+lateral_chain_bonus = 6.0
+bank_pass = 18.0
+style_pass = 15.0
+wall_juke = 15.0
+style_move_multiplier = 1.5
+fourth_down_stop = 22.0
+wall_slam = 15.0

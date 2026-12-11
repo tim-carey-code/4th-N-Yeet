@@ -80,8 +80,30 @@ enum Shape { CIRCLE, SQUARE, TRIANGLE, DIAMOND, HEXAGON }
 ## Space under the bottom edge of the screen kept clear, as a share of the screen height.
 @export_range(0.0, 0.2) var yeet_bottom_margin_frac: float = 0.025
 
+@export_group("Off-screen arrow (#524)")
+## Length of the arrow at the screen edge, in pixels at 720 p height. 0 turns it off.
+@export var offscreen_arrow_size_px: int = 40
+## Gap between the arrow and the screen edges, in pixels at 720 p height: x for the
+## left and right edges, y for the top and bottom, which must clear the scoreboard
+## and the Yeet and momentum meters.
+@export var offscreen_arrow_margin_px: Vector2i = Vector2i(48, 120)
+## Height above the controlled player's feet the arrow points at, in meters.
+@export var offscreen_arrow_target_height_m: float = 1.0
+@export var offscreen_arrow_color: Color = Color(1.0, 0.55, 0.15)
+@export var offscreen_arrow_outline_color: Color = Color(0, 0, 0)
+
 ## Screen height the pixel sizes are tuned for. Sizes scale with the window.
 const REFERENCE_HEIGHT_PX := 720.0
+
+
+## Problems with the off-screen arrow values, one line each.
+func validate_offscreen_arrow() -> PackedStringArray:
+	var errors := PackedStringArray()
+	if offscreen_arrow_size_px < 0 or offscreen_arrow_margin_px.x < 0 or offscreen_arrow_margin_px.y < 0:
+		errors.append("offscreen_arrow_size_px and offscreen_arrow_margin_px cannot be negative")
+	if not is_finite(offscreen_arrow_target_height_m) or offscreen_arrow_target_height_m < 0.0:
+		errors.append("offscreen_arrow_target_height_m must be finite and not negative")
+	return errors
 
 
 ## Problems with the pass window values, one line each.
@@ -122,6 +144,7 @@ func validate() -> PackedStringArray:
 	if play_clock_warning_sec < 0.0:
 		errors.append("play_clock_warning_sec must be 0 or more")
 	errors.append_array(validate_pass_windows())
+	errors.append_array(validate_offscreen_arrow())
 	if icon_height_m <= 0.0:
 		errors.append("icon_height_m must be positive")
 	if icon_shapes.is_empty() or icon_colors.is_empty():
