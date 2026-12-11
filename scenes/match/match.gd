@@ -1134,6 +1134,7 @@ func _call_plays() -> void:
 	# Wide, high shot of both formations, left of the picker (GDD 11, issue #114).
 	los_field_yd = to_field_yd(rules.get_spot_yd(), offense_team)
 	_los_marker.global_position = LiveBallPort.yd_to_world(Vector2(0.0, los_field_yd), setup.arena)
+	_update_scrimmage_marker()
 	_preview_formations(null)
 	camera.setup(ball, setup.arena, attack_dir_of(offense_team), _los_marker)
 	camera.set_play_call_shot(true)
@@ -1211,6 +1212,7 @@ func _finish_calls(human_play: Play, try_choice: int) -> void:
 	defense_drivers[offense_team].deactivate()
 	_setup_drivers()
 	_los_marker.global_position = LiveBallPort.yd_to_world(Vector2(0.0, los_field_yd), setup.arena)
+	_update_scrimmage_marker()
 	camera.set_play_call_shot(false)
 	camera.setup(ball, setup.arena, dir, _los_marker)
 	state_machine.lock_play_calls()
@@ -1670,6 +1672,13 @@ func _update_first_down_marker() -> void:
 		field.set_active_first_down_yd(-1.0)
 	else:
 		field.set_active_first_down_yd(to_field_yd(gain, offense_team))
+
+
+## Paints the blue line of scrimmage at the spot of the ball, or hides it on a try (#538).
+func _update_scrimmage_marker() -> void:
+	if field == null:
+		return
+	field.set_line_of_scrimmage_yd(-1.0 if _is_try else los_field_yd)
 
 
 ## Spots the ball for MatchRules, in yards from the offense's own goal line.
