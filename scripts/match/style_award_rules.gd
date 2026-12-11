@@ -12,6 +12,8 @@ enum Award {
 	WALL_SLAM,
 	TAUNT_COMPLETED,
 	WALL_JUKE,
+	QUICK_SIX,
+	STYLE_TOUCHDOWN,
 }
 
 @export_group("Style Runs & Taunts")
@@ -32,6 +34,14 @@ enum Award {
 ## Multiplier applied to styled carrier moves (must be at least 1.0).
 @export var style_move_multiplier: float = 0.0
 
+@export_group("Touchdown Bonuses (#537)")
+## Style points for a touchdown scored within quick_six_max_s of the snap.
+@export var quick_six: float = 0.0
+## Seconds after the snap a touchdown still counts as a Quick Six (must be positive when quick_six is).
+@export var quick_six_max_s: float = 0.0
+## Style points for a touchdown on a play where the scoring team made any style play.
+@export var style_touchdown: float = 0.0
+
 @export_group("Defense Style Plays")
 ## Style points awarded to the defense for forcing a 4th-down stop.
 @export var fourth_down_stop: float = 0.0
@@ -49,6 +59,8 @@ func award_for(award: int) -> float:
 		Award.WALL_SLAM: return wall_slam
 		Award.TAUNT_COMPLETED: return taunt_completed
 		Award.WALL_JUKE: return wall_juke
+		Award.QUICK_SIX: return quick_six
+		Award.STYLE_TOUCHDOWN: return style_touchdown
 	return 0.0
 
 
@@ -64,11 +76,16 @@ func validate() -> PackedStringArray:
 		"wall_juke",
 		"fourth_down_stop",
 		"wall_slam",
+		"quick_six",
+		"quick_six_max_s",
+		"style_touchdown",
 	]:
 		if float(get(key)) < 0.0:
 			errors.append("%s cannot be negative" % key)
 	if style_run_per_second > 0.0 and style_run_max_per_play < style_run_per_second:
 		errors.append("style_run_max_per_play must be at least style_run_per_second when style_run_per_second > 0")
+	if quick_six > 0.0 and quick_six_max_s <= 0.0:
+		errors.append("quick_six_max_s must be positive when quick_six is")
 	if style_move_multiplier < 1.0:
 		errors.append("style_move_multiplier must be at least 1.0")
 	return errors

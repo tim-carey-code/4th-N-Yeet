@@ -30,6 +30,8 @@ const AWARD_KINDS := {
 	StyleAwardRules.Award.WALL_SLAM: &"wall_slam",
 	StyleAwardRules.Award.TAUNT_COMPLETED: &"taunt",
 	StyleAwardRules.Award.WALL_JUKE: &"wall_juke",
+	StyleAwardRules.Award.QUICK_SIX: &"quick_six",
+	StyleAwardRules.Award.STYLE_TOUCHDOWN: &"style_td",
 }
 
 ## The bus to use. Null means the Events autoload; tests pass their own.
@@ -55,6 +57,10 @@ var _taunts_this_play: Array[int] = []
 var _last_offense := -1
 var _last_down := 0
 var _turnover_or_score_this_play := false
+## Seconds the ball has been live this play, for the Quick Six window (#537).
+var _live_s := 0.0
+## Per team: did it make a style play this play (any style award), for the Style TD bonus.
+var _style_this_play: Array[bool] = []
 
 
 func _ready() -> void:
@@ -89,6 +95,7 @@ func _exit_tree() -> void:
 
 func _physics_process(delta: float) -> void:
 	_sync_active_speed_scales()
+	_tick_play_clock(delta)
 	_tick_style_runs(delta)
 	if human_team < 0 or (_phase != Phase.PRE_SNAP and _phase != Phase.LIVE):
 		return
@@ -355,7 +362,16 @@ static func _event_for_move(move: int) -> int:
 func _on_scored(team: int, kind: int, _points: int, _score_0: int, _score_1: int) -> void:
 	_turnover_or_score_this_play = true
 	if kind == MatchScore.Kind.TOUCHDOWN:
+		# Decide both bonuses before paying either, so the Quick Six does not count as
+		# the style play that earns the Style TD (#537).
+		var quick := style_rules != null and style_rules.quick_six > 0.0 \
+				and _live_s > 0.0 and _live_s <= style_rules.quick_six_max_s
+		var styled := had_style_play(team)
 		meter.add_event(team, YeetMeter.Event.TOUCHDOWN)
+		if quick:
+			award_style(team, StyleAwardRules.Award.QUICK_SIX)
+		if styled:
+			award_style(team, StyleAwardRules.Award.STYLE_TOUCHDOWN)
 
 
 func _on_downs_changed(offense: int, down: int, _spot_yd: float, _line_to_gain_yd: float) -> void:
@@ -384,6 +400,9 @@ func _on_meter_changed(team: int) -> void:
 
 
 func _on_awarded(team: int, kind: StringName, amount: float, style: bool) -> void:
+	if style and kind != &"quick_six" and kind != &"style_td" and team >= 0:
+		_ensure_play_style_capacity(team)
+		_style_this_play[team] = true
 	_bus().yeet_meter_awarded.emit(team, kind, amount, style)
 
 
@@ -434,6 +453,22 @@ func _sync_active_speed_scales() -> void:
 			player.movement.speed_scale = human_scale if player.human_controlled else scale
 
 
+## Counts the seconds the ball has been live, for the Quick Six window (#537).
+func _tick_play_clock(delta: float) -> void:
+	if _phase == Phase.LIVE and delta > 0.0:
+		_live_s += delta
+
+
+## Seconds the ball has been live this play.
+func live_seconds() -> float:
+	return _live_s
+
+
+## Did this team make a style play this play?
+func had_style_play(team: int) -> bool:
+	return team >= 0 and team < _style_this_play.size() and _style_this_play[team]
+
+
 func _tick_style_runs(delta: float) -> void:
 	if _phase != Phase.LIVE or delta <= 0.0 or style_rules == null or meter == null:
 		return
@@ -459,7 +494,10 @@ func _reset_play_style_tracking() -> void:
 	_laterals_this_play.resize(count)
 	_style_run_awarded_this_play.resize(count)
 	_taunts_this_play.resize(count)
+	_style_this_play.resize(count)
+	_live_s = 0.0
 	for i in count:
+		_style_this_play[i] = false
 		_laterals_this_play[i] = 0
 		_style_run_awarded_this_play[i] = 0.0
 		_taunts_this_play[i] = 0
@@ -475,6 +513,8 @@ func _ensure_play_style_capacity(team: int) -> void:
 		_style_run_awarded_this_play.append(0.0)
 	while _taunts_this_play.size() <= team:
 		_taunts_this_play.append(0)
+	while _style_this_play.size() <= team:
+		_style_this_play.append(false)
 
 
 func _bus() -> EventsBus:

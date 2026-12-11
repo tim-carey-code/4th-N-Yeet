@@ -41,3 +41,15 @@ func test_award_for_maps_every_award_enum() -> void:
 	assert_float(rules.award_for(StyleAwardRules.Award.TAUNT_COMPLETED)).is_equal_approx(rules.taunt_completed, 0.0001)
 	assert_float(rules.award_for(StyleAwardRules.Award.WALL_JUKE)).is_equal_approx(rules.wall_juke, 0.0001)
 	assert_float(rules.award_for(-1)).is_equal(0.0)
+
+
+func test_touchdown_bonus_values_are_validated() -> void:
+	var rules := (load("res://data/rules/style_award_rules.tres") as StyleAwardRules).duplicate() as StyleAwardRules
+	assert_float(rules.award_for(StyleAwardRules.Award.QUICK_SIX)).is_equal(rules.quick_six)
+	assert_float(rules.award_for(StyleAwardRules.Award.STYLE_TOUCHDOWN)).is_equal(rules.style_touchdown)
+	assert_float(rules.quick_six).is_greater(0.0)
+	rules.quick_six_max_s = 0.0
+	assert_int(rules.validate().size()).is_equal(1)
+	rules.quick_six_max_s = 6.0
+	rules.style_touchdown = -1.0
+	assert_int(rules.validate().size()).is_equal(1)
