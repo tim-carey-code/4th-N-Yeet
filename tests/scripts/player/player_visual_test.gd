@@ -943,7 +943,8 @@ func test_pocket_dropback_keeps_qb_facing_upfield() -> void:
 		assert_bool(ball.accepts_pass_input()).is_true()
 		# Dropping back away from upfield should keep the QB facing upfield.
 		body.move_command = Vector3(0.0, 0.0, -float(dir))
-		for i in 20:
+		# Facing eases toward its target (#498), so give it time to settle.
+		for i in 40:
 			body.physics_step(FRAME)
 		var expected_yaw := 0.0 if dir == 1 else PI
 		assert_float(absf(wrapf(body.rotation.y - expected_yaw, -PI, PI))).is_less(0.01)
@@ -1105,7 +1106,8 @@ func test_human_qb_turbo_run_upfield_diagonal_faces_run_direction() -> void:
 	Input.action_press(&"move_up")
 	Input.action_press(&"move_right")
 	Input.action_press(&"turbo")
-	for i in 10:
+	# Facing eases toward the run direction (#498), so give it time to settle.
+	for i in 30:
 		body.physics_step(FRAME)
 	Input.action_release(&"move_up")
 	Input.action_release(&"move_right")
