@@ -1,7 +1,8 @@
 # Shadow / afterimage trail behind a running user-controlled player while Yeet
-# Mode is active (issue #450). Lightweight unshaded translucent silhouettes
-# placed in world space (top_level = true) so they linger behind the runner and
-# fade out linearly over yeet_trail_lifetime_s.
+# Mode is active (issue #450, #505). Bakes the player's posed character meshes
+# into lightweight unshaded translucent silhouettes placed in world space
+# (top_level = true) so they linger behind the runner and fade out linearly over
+# yeet_trail_lifetime_s. Falls back to a capsule mesh for bare controllers.
 class_name YeetTrail
 extends Node3D
 
@@ -52,10 +53,10 @@ func step(delta: float, controller: PlayerController, tuning: PlayerVisualTuning
 		var entry: Dictionary = _ghosts[i]
 		var age: float = float(entry["age"]) + delta
 		entry["age"] = age
-		var mesh := entry["mesh"] as MeshInstance3D
+		var meshes: Array = entry["meshes"]
 		var mat := entry["material"] as StandardMaterial3D
-		if age >= tuning.yeet_trail_lifetime_s or not is_instance_valid(mesh):
-			_free_ghost(mesh)
+		if age >= tuning.yeet_trail_lifetime_s or not _has_valid_mesh(meshes):
+			_free_ghost(meshes)
 			_ghosts.remove_at(i)
 		else:
 			var remaining := clampf(1.0 - age / tuning.yeet_trail_lifetime_s, 0.0, 1.0)
@@ -82,7 +83,7 @@ func ghost_count() -> int:
 func clear() -> void:
 	_spawn_timer = 0.0
 	for entry in _ghosts:
-		_free_ghost(entry["mesh"] as MeshInstance3D)
+		_free_ghost(entry["meshes"] as Array)
 	_ghosts.clear()
 
 
@@ -91,10 +92,7 @@ func _spawn_ghost(controller: PlayerController, tuning: PlayerVisualTuning) -> v
 		return
 	while _ghosts.size() >= tuning.yeet_trail_max_ghosts:
 		var oldest: Dictionary = _ghosts.pop_front()
-		_free_ghost(oldest["mesh"] as MeshInstance3D)
-
-	if _shared_mesh == null:
-		_shared_mesh = _create_mesh()
+		_free_ghost(oldest["meshes"] as Array)
 
 	var mat := StandardMaterial3D.new()
 	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
@@ -102,19 +100,84 @@ func _spawn_ghost(controller: PlayerController, tuning: PlayerVisualTuning) -> v
 	mat.cull_mode = BaseMaterial3D.CULL_BACK
 	mat.albedo_color = Color(GHOST_TINT.r, GHOST_TINT.g, GHOST_TINT.b, tuning.yeet_trail_alpha)
 
+	var ghost_meshes: Array[MeshInstance3D] = []
+	var source_meshes := _collect_source_meshes(controller)
+	if not source_meshes.is_empty():
+		for source_mesh in source_meshes:
+			var baked := _bake_source_mesh(source_mesh)
+			if baked == null:
+				continue
+			var world_xform := source_mesh.global_transform if source_mesh.is_inside_tree() else source_mesh.transform
+			ghost_meshes.append(_create_ghost_instance(baked, mat, world_xform))
+	else:
+		if _shared_mesh == null:
+			_shared_mesh = _create_mesh()
+		var base_xform := controller.global_transform if controller.is_inside_tree() else controller.transform
+		var fallback_xform := base_xform * Transform3D(Basis.IDENTITY, Vector3(0.0, GHOST_CENTER_Y_M, 0.0))
+		ghost_meshes.append(_create_ghost_instance(_shared_mesh, mat, fallback_xform))
+
+	if ghost_meshes.is_empty():
+		return
+
+	_ghosts.append({
+		"meshes": ghost_meshes,
+		"material": mat,
+		"age": 0.0,
+	})
+
+
+func _create_ghost_instance(mesh: Mesh, mat: StandardMaterial3D, world_xform: Transform3D) -> MeshInstance3D:
 	var ghost := MeshInstance3D.new()
-	ghost.mesh = _shared_mesh
+	ghost.mesh = mesh
 	ghost.material_override = mat
 	ghost.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	ghost.top_level = true
 	add_child(ghost)
-	ghost.global_transform = controller.global_transform * Transform3D(Basis.IDENTITY, Vector3(0.0, GHOST_CENTER_Y_M, 0.0))
+	if ghost.is_inside_tree():
+		ghost.global_transform = world_xform
+	else:
+		ghost.transform = world_xform
+	return ghost
 
-	_ghosts.append({
-		"mesh": ghost,
-		"material": mat,
-		"age": 0.0,
-	})
+
+func _collect_source_meshes(controller: PlayerController) -> Array[MeshInstance3D]:
+	var result: Array[MeshInstance3D] = []
+	var parent := get_parent()
+	if parent is PlayerVisual:
+		_collect_meshes_recursive(parent, result)
+	if controller != null:
+		_collect_meshes_recursive(controller, result)
+	return result
+
+
+func _collect_meshes_recursive(node: Node, result: Array[MeshInstance3D]) -> void:
+	if node == self:
+		return
+	if node is MeshInstance3D:
+		var mi := node as MeshInstance3D
+		if mi.mesh != null and mi.visible and (not mi.is_inside_tree() or mi.is_visible_in_tree()):
+			if not result.has(mi):
+				result.append(mi)
+	for child in node.get_children():
+		_collect_meshes_recursive(child, result)
+
+
+func _bake_source_mesh(source_mesh: MeshInstance3D) -> Mesh:
+	if source_mesh.skin != null and not source_mesh.skeleton.is_empty():
+		var skin_ref := source_mesh.get_skin_reference()
+		if skin_ref != null and skin_ref.get_skeleton().is_valid():
+			var baked := source_mesh.bake_mesh_from_current_skeleton_pose()
+			if baked != null:
+				return baked
+	return source_mesh.mesh
+
+
+func _has_valid_mesh(meshes: Array) -> bool:
+	for item in meshes:
+		var mesh := item as MeshInstance3D
+		if mesh != null and is_instance_valid(mesh):
+			return true
+	return false
 
 
 func _create_mesh() -> CapsuleMesh:
@@ -126,11 +189,13 @@ func _create_mesh() -> CapsuleMesh:
 	return capsule
 
 
-func _free_ghost(mesh: MeshInstance3D) -> void:
-	if mesh != null and is_instance_valid(mesh):
-		if mesh.get_parent() != null:
-			mesh.get_parent().remove_child(mesh)
-		mesh.free()
+func _free_ghost(meshes: Array) -> void:
+	for item in meshes:
+		var mesh := item as MeshInstance3D
+		if mesh != null and is_instance_valid(mesh):
+			if mesh.get_parent() != null:
+				mesh.get_parent().remove_child(mesh)
+			mesh.free()
 
 
 func _disconnect_bus() -> void:

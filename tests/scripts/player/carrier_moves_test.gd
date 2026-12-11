@@ -99,6 +99,19 @@ func test_cannot_juke_standing_still_or_mid_move() -> void:
 	assert_int(_moves.check_juke(8.0)).is_equal(CarrierMoves.Check.BUSY)
 
 
+func test_move_time_left_counts_the_state_window_down() -> void:
+	# The debug telemetry panel (#493) reads the live window through this
+	# accessor: full duration at the start, down as the move steps, 0 when done.
+	assert_float(_moves.move_time_left_s()).is_equal(0.0)
+	_moves.start_juke(1, RUN)
+	assert_float(_moves.move_time_left_s()).is_equal_approx(_tuning.juke_duration_s, 0.0001)
+	_moves.step(RUN, DT)
+	assert_float(_moves.move_time_left_s()).is_equal_approx(_tuning.juke_duration_s - DT, 0.0001)
+	_run_for(_tuning.juke_duration_s + DT)
+	assert_int(_moves.state).is_equal(CarrierMoves.State.NONE)
+	assert_float(_moves.move_time_left_s()).is_equal(0.0)
+
+
 func test_juke_evade_needs_range_and_window() -> void:
 	_moves.start_juke(1, RUN)
 	assert_float(_moves.evade_chance(Tackle.Attempt.WRAP, _tuning.juke_freeze_range_m - 0.1)) \

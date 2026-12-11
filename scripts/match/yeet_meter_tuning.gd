@@ -34,6 +34,8 @@ extends Resource
 @export var fill_lateral: float = 10.0
 ## Completed open-field taunt (#270). Guess.
 @export var fill_taunt: float = 12.0
+## A tackle that drives the carrier into a sideline wall, credited to the tackler (#475). Guess.
+@export var fill_wall_slam: float = 15.0
 ## Maximum taunt Yeet awards a team can earn in a single play (#270). Prevents
 ## farming the meter by taunting repeatedly on one play.
 @export var max_taunts_per_play: int = 1
@@ -65,7 +67,7 @@ func validate() -> PackedStringArray:
 		errors.append("max value must be positive")
 	for key: String in ["fill_touchdown", "fill_wall_catch", "fill_move_beat_tackle",
 			"fill_hurdle_or_truck", "fill_big_hit", "fill_forced_fumble", "fill_interception",
-			"fill_sack", "fill_wall_juke", "fill_lateral", "fill_taunt", "decay_per_idle_play"]:
+			"fill_sack", "fill_wall_juke", "fill_lateral", "fill_taunt", "fill_wall_slam", "decay_per_idle_play"]:
 		if float(get(key)) < 0.0:
 			errors.append("%s cannot be negative" % key)
 	if style_fill_multiplier < 1.0:

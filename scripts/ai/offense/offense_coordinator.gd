@@ -338,6 +338,7 @@ func _build_context(defender_positions: Array[Vector2]) -> OffenseContext:
 	ctx.qb_position_yd = qb.position_yd if qb != null else Vector2(ball_x_yd, los_yd)
 	ctx.qb_role = qb.role if qb != null else &""
 	ctx.qb_throw_power = port.throw_power()
+	ctx.qb_scrambling = status == PlayStatus.QB_SCRAMBLING
 	ctx.defender_positions = defender_positions
 	ctx.rng = rng
 	ctx.passes_disabled = passes_disabled or port.has_crossed_los()

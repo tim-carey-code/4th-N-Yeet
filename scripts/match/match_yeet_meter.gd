@@ -128,6 +128,7 @@ func bind_tackle(tackle: Tackle) -> void:
 	tackle.move_beat_tackle.connect(_on_move_beat_tackle)
 	tackle.wall_iframes_beat_tackle.connect(_on_wall_iframes_beat_tackle)
 	tackle.wall_pinned.connect(_on_wall_pinned)
+	tackle.wall_slam_tackle.connect(_on_wall_slam_tackle)
 
 
 ## Lets go of the ball, rosters and tackle (they may outlive this node).
@@ -148,6 +149,8 @@ func _unbind() -> void:
 		_tackle.wall_iframes_beat_tackle.disconnect(_on_wall_iframes_beat_tackle)
 		if _tackle.wall_pinned.is_connected(_on_wall_pinned):
 			_tackle.wall_pinned.disconnect(_on_wall_pinned)
+		if _tackle.wall_slam_tackle.is_connected(_on_wall_slam_tackle):
+			_tackle.wall_slam_tackle.disconnect(_on_wall_slam_tackle)
 		_tackle.yeet = null
 		_tackle.team_of = Callable()
 	_tackle = null
@@ -249,6 +252,17 @@ func _on_wall_iframes_beat_tackle(carrier: Node3D, _tackler: Node3D) -> void:
 			meter.add_points(team, style_rules.wall_juke * style_rules.style_move_multiplier)
 		else:
 			meter.add_event(team, YeetMeter.Event.WALL_JUKE, true)
+
+
+## A tackle drove the carrier into a sideline wall (#475): the tackler's team,
+## paid as a style play.
+func _on_wall_slam_tackle(_carrier: Node3D, tackler: Node3D, _wall: int) -> void:
+	var team := team_of(tackler)
+	if team >= 0:
+		if style_rules != null:
+			meter.add_points(team, style_rules.wall_slam * style_rules.style_move_multiplier)
+		else:
+			meter.add_event(team, YeetMeter.Event.WALL_SLAM, true)
 
 
 ## A pass rusher took the QB down (#226).

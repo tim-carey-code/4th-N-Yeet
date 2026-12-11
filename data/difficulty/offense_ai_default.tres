@@ -1,9 +1,11 @@
-[gd_resource type="Resource" script_class="OffenseAITuning" load_steps=2 format=3]
+[gd_resource type="Resource" script_class="OffenseAITuning" load_steps=3 format=3]
 
 [ext_resource type="Script" uid="uid://56d127m2q10r" path="res://scripts/ai/offense_ai_tuning.gd" id="1_tuning"]
+[ext_resource type="Resource" path="res://data/difficulty/scramble_drill_default.tres" id="2_drill"]
 
 [resource]
 script = ExtResource("1_tuning")
+scramble_drill = ExtResource("2_drill")
 waypoint_arrival_yd = 0.75
 default_player_speed_yd_s = 8.75
 qb_read_window_s = 0.55

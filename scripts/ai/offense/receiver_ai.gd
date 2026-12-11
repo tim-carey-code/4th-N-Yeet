@@ -15,6 +15,10 @@ var route_complete: bool = false
 var pivoted_to_block: bool = false
 ## The defender he is blocking (Vector2.INF for none), for tests.
 var target_rusher_yd: Vector2 = Vector2.INF
+## Where the scramble drill (#474) has him headed (Vector2.INF for none), and
+## when he next looks for a better spot.
+var drill_target_yd: Vector2 = Vector2.INF
+var _drill_retarget_at_s := 0.0
 
 
 func step_receiver(delta: float, ctx: OffenseContext, tuning: OffenseAITuning) -> void:
@@ -44,6 +48,10 @@ func step_receiver(delta: float, ctx: OffenseContext, tuning: OffenseAITuning) -
 		target_rusher_yd = BlockerAI.steer_block(self, delta, ctx, tuning, tuning.downfield_block_zone_radius_yd)
 		return
 	state = State.ASSIGNMENT
+	# The QB is out of the pocket (or the route is done and he still has it): get open (#474).
+	if ScrambleDrill.should_run(ctx, tuning, route_complete or current_waypoint >= waypoints_yd.size()):
+		_get_open(delta, ctx, tuning.scramble_drill)
+		return
 	if not route_complete and current_waypoint < waypoints_yd.size():
 		var target := waypoints_yd[current_waypoint]
 		target.x = clampf(target.x, -ctx.half_width_yd, ctx.half_width_yd)
@@ -57,6 +65,16 @@ func step_receiver(delta: float, ctx: OffenseContext, tuning: OffenseAITuning) -
 	var open_dir := CarrierAI.compute_potential_direction(
 		position_yd, ctx.attack_dir, ctx.defender_positions, ctx.half_width_yd, tuning)
 	steer_direction(open_dir, delta, ctx.half_width_yd, ctx.field_length_yd, ctx.end_zone_depth_yd)
+
+
+## One step of the scramble drill: keep the spot he picked, and look again once
+## he gets there or his reaction time (shorter for high awareness) is up.
+func _get_open(delta: float, ctx: OffenseContext, t: ScrambleDrillTuning) -> void:
+	if drill_target_yd == Vector2.INF or ctx.elapsed_s >= _drill_retarget_at_s:
+		drill_target_yd = ScrambleDrill.pick_target(position_yd, ctx, t)
+		_drill_retarget_at_s = ctx.elapsed_s + t.reaction_for(awareness)
+	if steer_toward(drill_target_yd, delta, t.arrival_yd):
+		drill_target_yd = Vector2.INF
 
 
 ## True when another offensive player has the ball and is already past the line
