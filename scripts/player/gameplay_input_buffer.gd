@@ -35,6 +35,15 @@ func remember(name: StringName, seconds: float, turbo_held := false, style_held 
 	style = style_held
 
 
+## Drops this frame's press of `name` and any remembered `name` action (issue #438:
+## the press that switched bodies must not act on the new one). The button stays
+## held, so the next press comes only after a release.
+func consume(name: StringName) -> void:
+	_pressed.erase(name)
+	if action == name:
+		clear()
+
+
 func advance(delta: float) -> void:
 	_remaining_s -= delta
 	if _remaining_s < 0.0:

@@ -48,4 +48,5 @@ display_name = "Slant Flat"
 category = 1
 formation = ExtResource("2_krph7")
 assignments = Array[ExtResource("1_usyn6")]([SubResource("Resource_6cdch"), SubResource("Resource_dpxuo"), SubResource("Resource_mbtt8"), SubResource("Resource_pxp56"), SubResource("Resource_8ms38"), SubResource("Resource_novab"), SubResource("Resource_wupjy")])
+drop_steps = 3
 read_order = Array[StringName]([&"WR1", &"SL", &"WR2", &"HB"])

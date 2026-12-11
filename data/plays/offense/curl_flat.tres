@@ -48,4 +48,5 @@ display_name = "Curl Flat"
 category = 1
 formation = ExtResource("2_gt4cu")
 assignments = Array[ExtResource("1_cu4rl")]([SubResource("Resource_cu4r1"), SubResource("Resource_cu4r2"), SubResource("Resource_cu4r3"), SubResource("Resource_cu4r4"), SubResource("Resource_cu4r5"), SubResource("Resource_cu4r6"), SubResource("Resource_cu4r7")])
+drop_steps = 3
 read_order = Array[StringName]([&"WR2", &"SL", &"WR1", &"HB"])

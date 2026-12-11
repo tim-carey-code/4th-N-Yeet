@@ -1,0 +1,27 @@
+[gd_scene load_steps=4 format=3]
+
+[ext_resource type="Script" path="res://scenes/dev/sandbox_lab.gd" id="1_lab"]
+[ext_resource type="PackedScene" uid="uid://b7fq2kd1m4x6n" path="res://scenes/match/field.tscn" id="2_field"]
+
+[sub_resource type="Environment" id="Env_lab"]
+background_mode = 1
+background_color = Color(0.45, 0.6, 0.8, 1)
+ambient_light_source = 2
+ambient_light_color = Color(0.6, 0.6, 0.6, 1)
+
+[node name="SandboxLab" type="Node3D"]
+script = ExtResource("1_lab")
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="."]
+environment = SubResource("Env_lab")
+
+[node name="Sun" type="DirectionalLight3D" parent="."]
+transform = Transform3D(0.866, -0.354, 0.354, 0, 0.707, 0.707, -0.5, -0.612, 0.612, 0, 20, 0)
+shadow_enabled = true
+
+[node name="Field" parent="." instance=ExtResource("2_field")]
+
+[node name="Camera" type="Camera3D" parent="."]
+current = true
+
+[node name="Hud" type="CanvasLayer" parent="."]

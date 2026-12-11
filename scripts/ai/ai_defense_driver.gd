@@ -126,6 +126,7 @@ func prepare() -> bool:
 		push_error("AIDefenseDriver: invalid defense play or tuning")
 		return false
 	coord.tackle_resolver = _resolve_tackle
+	coord.strip_resolver = _resolve_strip
 	coordinator = coord
 	_sync_brains()
 	coord.match_up_view(_fill_view())
@@ -189,6 +190,9 @@ func _fill_view() -> OffenseView:
 	view.ball_in_flight = false
 	view.ball_target_role = &""
 	view.qb_scrambling = false
+	view.carrier_turbo = 1.0
+	view.carrier_taunting = false
+	view.carrier_styling = false
 	if ball == null or not is_instance_valid(ball):
 		return view
 	if ball.state == Ball.State.HELD:
@@ -198,6 +202,12 @@ func _fill_view() -> OffenseView:
 		view.ball_landing_yd = LiveBallPort.world_to_yd(ball.position_in(ball.flight_time_left()), arena)
 		if ball.state == Ball.State.IN_FLIGHT:
 			view.ball_target_role = _target_role
+	if view.carrier_role != &"":
+		var carrier_body: PlayerController = offense_players.get(view.carrier_role)
+		if carrier_body != null and is_instance_valid(carrier_body):
+			view.carrier_turbo = Tackle.carrier_turbo(carrier_body)
+			view.carrier_taunting = Tackle.carrier_is_taunting(carrier_body)
+			view.carrier_styling = Tackle.carrier_is_styling(carrier_body)
 	if view.carrier_role != &"" and view.carrier_role == view.qb_role:
 		var oc := offense_driver.coordinator if offense_driver != null and offense_driver.active else null
 		if oc != null:
@@ -234,6 +244,17 @@ func _resolve_tackle(role: StringName, carrier: TackleParticipant, tackler: Tack
 		tackler.speed_mps = Vector2(tackler_body.velocity.x, tackler_body.velocity.z).length()
 		return tackle.attempt_tackle(carrier_body, carrier, tackler_body, tackler, Tackle.Attempt.WRAP, nearby)
 	return tackle.attempt_tackle(carrier_body, carrier, tackler_body, tackler, attempt, nearby)
+
+
+## A defender's strip (#464) on the live Tackle node. Humans are never auto-stripped for.
+func _resolve_strip(role: StringName, carrier: TackleParticipant, tackler: TackleParticipant) -> Tackle.Outcome:
+	if tackle == null:
+		return Tackle.Outcome.NONE
+	var tackler_body: PlayerController = players.get(role)
+	var carrier_body: PlayerController = offense_players.get(view.carrier_role)
+	if tackler_body == null or carrier_body == null or tackler_body.human_controlled:
+		return Tackle.Outcome.NONE
+	return tackle.attempt_strip(carrier_body, carrier, tackler_body, tackler)
 
 
 ## Puts each brain where its body really is.

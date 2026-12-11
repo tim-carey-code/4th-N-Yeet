@@ -88,6 +88,11 @@ signal bank_bounced(at: Vector3)
 ## pass_tuning.bank_pass_style_bonus, for the Yeet Meter.
 signal bank_passed(catcher: BallCatcher, style_bonus: float)
 
+## A leaping defender tipped an incomplete pass and the ball is live again on a
+## short deflected arc (#476); `by` is the defender. It then ends as a catch, an
+## interception or an incomplete pass like any other arrival.
+signal tipped(by: BallCatcher)
+
 ## The QB started a throw and is winding up (#263): the ball leaves his hand
 ## windup_s seconds from now. For his throw animation and the defense's cue.
 signal throw_started(thrower: Node3D, windup_s: float)
@@ -157,6 +162,8 @@ var _gravity := 0.0
 var _flight_time := 0.0
 var _t := 0.0
 var _bank_active := false
+## True while a tipped pass (#476) is on its deflected arc; a pass tips once.
+var _tipped := false
 var _bank_bounced := false
 var _bounce_point := Vector3.ZERO
 var _bounce_time := 0.0
@@ -172,6 +179,9 @@ var _pump_held := false
 var _lateral_pending := false
 ## Active Yeet Meter per team (updated by MatchYeetMeter), used for designed toss odds (#384).
 var yeet_active_teams: Array[bool] = [false, false]
+## Arcade Catch-Up (#480): per-throwing-team catch chance scale set by Match.
+## [1.0, 1.0] when arcade_catch_up is off, leaving baseline gameplay unchanged.
+var catch_up_catch_scales: Array[float] = [1.0, 1.0]
 ## Override catch chance for a designed toss lateral (-1 means normal lateral rules).
 var _designed_toss_catch_chance: float = -1.0
 ## Game seconds left of the QB's fake motion (the animation state, #113).
@@ -427,15 +437,27 @@ func _begin_throw(req: Dictionary) -> bool:
 	var plan := _plan_throw(req)
 	if plan.is_empty():
 		return false
-	if tuning.throw_windup_s <= 0.0:
+	var windup_s := tuning.throw_windup_s
+	if windup_s > 0.0 and tuning.throw_windup_set_s > 0.0 and _holder_pocket_set():
+		# Set in the pocket after his drop (#439): a quick release from the stance.
+		windup_s = minf(windup_s, tuning.throw_windup_set_s)
+	if windup_s <= 0.0:
 		_release_throw(req, plan)
 		return true
 	_windup_req = req
 	_windup_plan = plan
-	_windup_left_s = tuning.throw_windup_s
-	throw_started.emit(holder, tuning.throw_windup_s)
+	_windup_left_s = windup_s
+	throw_started.emit(holder, windup_s)
 	throw_aimed.emit(holder, _aim_of(plan), _style_held())
 	return true
+
+
+## True when the holder is a QB set in the pocket after his dropback (issue #439).
+func _holder_pocket_set() -> bool:
+	if holder == null or not is_instance_valid(holder):
+		return false
+	var body: Object = holder if holder.has_method(&"read_move_input") else holder.get_parent()
+	return body != null and is_instance_valid(body) and body.get(&"pocket_set") == true
 
 
 ## The flat direction from the holder toward where this plan lands.
@@ -900,7 +922,51 @@ func _arrive() -> void:
 		_settle_thrown_away(global_position)
 		return
 	var catchers := get_tree().get_nodes_in_group(BallCatcher.GROUP) if is_inside_tree() else []
-	_settle(CatchResolver.resolve(global_position, team, catchers, tuning, rng, catch_chance_scale))
+	_settle(CatchResolver.resolve(global_position, team, catchers, tuning, rng, _arrival_catch_scale()))
+
+
+## The receiver's catch-chance scale for this arrival: weather, arcade catch-up,
+## and a tipped ball is harder to haul in (#476, #480).
+func _arrival_catch_scale() -> float:
+	var scale := _effective_catch_scale()
+	if _tipped and pass_tuning != null:
+		scale *= pass_tuning.tip_catch_scale
+	return scale
+
+
+## True while a tipped pass (#476) is on its deflected arc.
+func is_tipped() -> bool:
+	return _tipped and state == State.IN_FLIGHT
+
+
+## An incomplete pass that a leaping defender could reach may be tipped instead
+## of dying (#476): the ball pops up and on along a new short arc, and the next
+## arrival is decided like any other. Only once per pass.
+func _try_tip() -> bool:
+	if _tipped or pass_tuning == null or not pass_tuning.tip_enabled or not is_inside_tree():
+		return false
+	var swatter := CatchResolver.nearest_eligible(global_position, _catchers(), tuning, team, false)
+	if swatter == null or not swatter.is_leaping():
+		return false
+	if rng.randf() >= pass_tuning.tip_chance:
+		return false
+	var along := Vector3(_velocity.x, 0.0, _velocity.z)
+	if along.length_squared() < 0.0001:
+		along = Vector3(global_position.x - swatter.global_position.x, 0.0,
+				global_position.z - swatter.global_position.z)
+	if along.length_squared() < 0.0001:
+		along = Vector3.FORWARD
+	var swing := deg_to_rad(pass_tuning.tip_deflect_deg)
+	along = along.normalized().rotated(Vector3.UP, rng.randf_range(-swing, swing))
+	var up := pass_tuning.tip_pop_speed_mps * pass_tuning.tip_up_share
+	var out := pass_tuning.tip_pop_speed_mps * sqrt(maxf(1.0 - pass_tuning.tip_up_share * pass_tuning.tip_up_share, 0.0))
+	var from := global_position
+	var fall := from.y - tuning.catch_height_m
+	var flight := (up + sqrt(maxf(up * up + 2.0 * _gravity * fall, 0.0))) / maxf(_gravity, 0.001)
+	_start_flight(from, along * out + Vector3.UP * up, _gravity, maxf(flight, 0.1))
+	_tipped = true
+	tipped.emit(swatter)
+	return true
 
 
 ## A leaping receiver or defender can play the pass over their head (#32, #260).
@@ -917,8 +983,14 @@ func _try_wall_catch() -> bool:
 			return player != null and player.is_wall_catching())
 		if CatchResolver.nearest_eligible(global_position, wall_defenders, tuning, team, false, true) == null:
 			return false
-	_settle(CatchResolver.resolve(global_position, team, catchers, tuning, rng, catch_chance_scale))
+	_settle(CatchResolver.resolve(global_position, team, catchers, tuning, rng, _arrival_catch_scale()))
 	return true
+
+
+func _effective_catch_scale() -> float:
+	if team >= 0 and team < catch_up_catch_scales.size():
+		return catch_chance_scale * catch_up_catch_scales[team]
+	return catch_chance_scale
 
 
 ## Whether the ball is following a solved pass or pitch trajectory.
@@ -975,6 +1047,8 @@ func _settle(outcome: Dictionary) -> void:
 			give_to(catcher)
 			intercepted.emit(catcher)
 		_:
+			if _try_tip():
+				return
 			state = State.DEAD
 			_reset_visual_spin()
 			incomplete.emit()
@@ -1119,6 +1193,7 @@ func _start_flight(from: Vector3, velocity: Vector3, gravity: float, flight_time
 	_flight_target = target
 	_bank_active = false
 	_bank_bounced = false
+	_tipped = false
 	_t = 0.0
 	holder = null
 	global_position = from

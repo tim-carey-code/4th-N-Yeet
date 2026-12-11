@@ -56,6 +56,7 @@ signal momentum_changed(value: float, tier: int)
 
 const EventsBus := preload("res://scripts/autoload/events.gd")
 const DEFAULT_SETUP := preload("res://data/match/capsule_match.tres")
+const DEFAULT_CATCH_UP := preload("res://data/rules/catch_up_tuning.tres")
 ## Teammates this close to a touchdown scorer join his celebration (issue #394).
 const TD_CHEER_RADIUS_M := 12.0
 const DEFAULT_PRE_SNAP := preload("res://data/match/pre_snap_tuning.tres")
@@ -157,9 +158,13 @@ var photo_mode: PhotoMode
 var replay_recorder: ReplayRecorder
 ## Instant Replay, opened from the pause menu (#261).
 var instant_replay: InstantReplay
-## The debug overlay (#197): F3 draws capsule hitboxes and the catch / strip /
+## The debug overlay (#197): F4 draws capsule hitboxes and the catch / strip /
 ## wall-move radii. Off until pressed; while off it draws nothing.
 var debug_visualizer: DebugVisualizer
+## The debug telemetry panel (#493): F3 shows the human body's live speed,
+## state windows and style feed. Off until pressed; while off it builds
+## nothing.
+var debug_telemetry: DebugTelemetryOverlay
 var human_control: HumanControl
 var human_tackle := HumanTackle.new()
 var offense_drivers: Array[AIOffenseDriver] = []
@@ -303,6 +308,40 @@ func _update_comeback() -> void:
 	if nudge != _comeback_nudge:
 		_comeback_nudge = nudge
 		_apply_ratings(human_team, nudge)
+
+
+## Arcade Catch-Up (#480): optional comeback pacing rule, off by default.
+## Updates Tackle and Ball catch-up scales from current score deficit before each play.
+func _update_catch_up() -> void:
+	if ball == null or tackle == null or rules == null:
+		return
+	var enabled := _is_arcade_catch_up_enabled()
+	var cu_tuning: CatchUpTuning = setup.catch_up_tuning if setup.catch_up_tuning != null else DEFAULT_CATCH_UP
+	if not enabled or cu_tuning == null:
+		ball.catch_up_catch_scales = [1.0, 1.0]
+		tackle.catch_up_break_tackle_scales = [1.0, 1.0]
+		tackle.catch_up_offense_fumble_scales = [1.0, 1.0]
+		tackle.catch_up_defense_fumble_scales = [1.0, 1.0]
+		return
+	for t: int in [0, 1]:
+		var mods := cu_tuning.modifiers_for(true, rules.get_score(t), rules.get_score(1 - t))
+		var opp_mods := cu_tuning.modifiers_for(true, rules.get_score(1 - t), rules.get_score(t))
+		tackle.catch_up_break_tackle_scales[t] = float(mods["break_tackle_scale"])
+		tackle.catch_up_offense_fumble_scales[t] = float(mods["offense_fumble_scale"])
+		tackle.catch_up_defense_fumble_scales[t] = float(mods["defense_fumble_scale"])
+		ball.catch_up_catch_scales[t] = float(mods["offense_catch_scale"]) * float(opp_mods["defense_breakup_scale"])
+
+
+## Returns whether Arcade Catch-Up is active for this match.
+## When auto_run is true (live player match), GameSettings gameplay/arcade_catch_up
+## overrides setup.arcade_catch_up; when auto_run is false (tests/harness), setup wins.
+func _is_arcade_catch_up_enabled() -> bool:
+	var enabled := setup != null and setup.arcade_catch_up
+	if auto_run:
+		var settings := get_node_or_null(^"/root/GameSettings")
+		if settings != null and settings.has_setting(&"gameplay", &"arcade_catch_up"):
+			enabled = bool(settings.get_value(&"gameplay", &"arcade_catch_up"))
+	return enabled
 
 
 ## The difficulty export if set, else the player's option when auto_run, else
@@ -656,6 +695,7 @@ func _build() -> void:
 	tackle.rng.seed = seed_value * 31 + 7
 	tackle.fumble_rng.seed = seed_value * 17 + 3
 	tackle.fumble_scale = weather.preset.fumble_scale
+	tackle.arena = setup.arena
 	# A tackle or a strip that knocks the ball loose (issue #120).
 	tackle.forced_fumble.connect(func(_carrier: Node3D, _tackler: Node3D, velocity: Vector3) -> void:
 		ball.fumble(velocity))
@@ -791,11 +831,20 @@ func _build() -> void:
 	stats_feed.bind(ball, tackle, rosters, setup.arena, sack_detector)
 
 	# The debug overlay (#197) reads these refs only and draws nothing until
-	# F3, so matches without a playtester pressing it run as before.
+	# F4, so matches without a playtester pressing it run as before.
 	debug_visualizer = DebugVisualizer.new()
 	debug_visualizer.name = "DebugVisualizer"
 	debug_visualizer.bind(ball, tackle, rosters)
 	add_child(debug_visualizer)
+
+	# The telemetry panel (#493) is the same deal: it builds nothing until F3,
+	# so matches without a playtester pressing it run as before. The body
+	# comes through a callable because HumanControl may not exist yet at this
+	# point in setup, and the body it plays changes on a turnover.
+	debug_telemetry = DebugTelemetryOverlay.new()
+	debug_telemetry.name = "DebugTelemetry"
+	debug_telemetry.bind(_debug_telemetry_body, ball, tackle, yeet_meter.meter)
+	add_child(debug_telemetry)
 
 	_los_marker = Marker3D.new()
 	_los_marker.name = "LineOfScrimmage"
@@ -930,6 +979,12 @@ func _build() -> void:
 	ball.incomplete.connect(func() -> void: _incomplete = true)
 
 
+## The body the telemetry panel samples: the one body HumanControl is playing
+## right now (it changes on a turnover), or none in a CPU-vs-CPU match.
+func _debug_telemetry_body() -> PlayerController:
+	return human_control.current if human_control != null else null
+
+
 ## Dresses the character model in the team's uniform (issues #124, #196): the
 ## body colours, helmet, jersey and cleats.
 func _paint(body: PlayerController, colors: UniformColors) -> void:
@@ -965,6 +1020,7 @@ func _on_phase_changed(phase: int, _previous: int, is_try: bool) -> void:
 		Phase.PLAY_CALL:
 			_calls_pending = true
 			_update_comeback()
+			_update_catch_up()
 			human_flipped = false
 			human_audibled = false
 		Phase.LIVE:
@@ -1465,8 +1521,11 @@ func _update_human_control() -> void:
 		if is_audible_open():
 			human_control.apply(null, roster)
 			return
+		var before_cycle := human_control.current
 		if switch or human_control.current == null:
 			human_control.cycle(roster)
+		if switch and human_control.current != before_cycle:
+			_gameplay_input.consume(&"jump")
 		human_control.apply(human_control.current, roster)
 		return
 	if _phase != Phase.LIVE:
@@ -1477,7 +1536,12 @@ func _update_human_control() -> void:
 	# On a run play the QB and RB meet and trade the ball by themselves (#230).
 	human_control.handoff_pending = human_team == offense_team \
 			and offense_drivers[offense_team].handoff_pending()
+	var before := human_control.current
 	var chosen := human_control.choose(ball, roster, switch)
+	# Space is jump and switch_defender both: the press that switches must not also
+	# jump the new body (#438).
+	if switch and chosen != before:
+		_gameplay_input.consume(&"jump")
 	human_control.apply(chosen, roster)
 	_human_tackles(chosen)
 

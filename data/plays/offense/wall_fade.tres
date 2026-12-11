@@ -50,4 +50,5 @@ category = 2
 wall_play = true
 formation = ExtResource("2_t5x80")
 assignments = Array[ExtResource("1_u3qsq")]([SubResource("Resource_ocray"), SubResource("Resource_jc4vi"), SubResource("Resource_x58ww"), SubResource("Resource_46apk"), SubResource("Resource_b7tib"), SubResource("Resource_rkmey"), SubResource("Resource_2qkfi")])
+drop_steps = 7
 read_order = Array[StringName]([&"WR2", &"SL", &"WR1"])
