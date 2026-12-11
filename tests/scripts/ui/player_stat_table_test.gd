@@ -1,7 +1,7 @@
 # Tests for PlayerStatTable and ArchetypeIcon (issue #380).
 extends GdUnitTestSuite
 
-const ORDER := ["name", "pos", "age", "type", "spd", "agi", "acc", "str", "stm", "jmp", "cth", "thp",
+const ORDER := ["name", "pos", "ovr", "age", "type", "spd", "agi", "acc", "str", "stm", "jmp", "cth", "thp",
 		"tha", "car", "elu", "brk", "wg", "blk", "tkl"]
 
 
@@ -23,9 +23,31 @@ func test_columns_are_in_the_issues_order() -> void:
 	assert_array(ids).is_equal(ORDER)
 
 
-func test_the_depth_chart_adds_role_first_and_overall_last() -> void:
-	var ids: Array = PlayerStatTable.columns(true).map(func(c: Dictionary) -> String: return String(c["id"]))
-	assert_array(ids).is_equal(["role"] + ORDER + ["ovr"])
+func test_the_depth_chart_adds_role_first_and_keeps_overall_after_pos() -> void:
+	var ids: Array = PlayerStatTable.columns(true, Formation.Side.OFFENSE).map(func(c: Dictionary) -> String: return String(c["id"]))
+	assert_array(ids).is_equal(["role"] + ORDER)
+
+
+func test_the_defense_depth_chart_swaps_offense_only_ratings_for_defensive_ones() -> void:
+	var ids: Array = PlayerStatTable.columns(true, Formation.Side.DEFENSE).map(func(c: Dictionary) -> String: return String(c["id"]))
+	assert_array(ids).is_equal(["role", "name", "pos", "ovr", "age", "type", "spd", "agi", "acc", "str", "stm",
+			"jmp", "cth", "hit", "cov", "rsh", "awr", "wg", "blk", "tkl"])
+	# The Roster never swaps, whatever side it is asked about.
+	var roster: Array = PlayerStatTable.columns(false, Formation.Side.DEFENSE).map(func(c: Dictionary) -> String: return String(c["id"]))
+	assert_array(roster).is_equal(ORDER)
+
+
+func test_offense_depth_rows_list_in_the_issues_role_order_with_the_bench_last() -> void:
+	var roles := ["C", "G", "QB", "HB", "WR1", "SL", "WR2", "", ""]
+	var order := PlayerStatTable.display_order(roles, Formation.Side.OFFENSE)
+	var listed: Array = order.map(func(i: int) -> String: return roles[i])
+	assert_array(listed).is_equal(["QB", "HB", "C", "G", "SL", "WR1", "WR2", "", ""])
+	assert_array(order).is_equal([2, 3, 0, 1, 5, 4, 6, 7, 8])
+
+
+func test_defense_depth_rows_keep_the_formation_order() -> void:
+	var roles := ["DL1", "DL2", "LB1", "S", "", ""]
+	assert_array(PlayerStatTable.display_order(roles, Formation.Side.DEFENSE)).is_equal([0, 1, 2, 3, 4, 5])
 
 
 func test_every_stat_column_is_a_real_rating_and_no_rating_is_shown_twice() -> void:
@@ -38,6 +60,8 @@ func test_every_stat_column_is_a_real_rating_and_no_rating_is_shown_twice() -> v
 		assert_bool(seen.has(rating)).is_false()
 		seen[rating] = true
 	assert_int(seen.size()).is_equal(15)
+	for column in PlayerStatTable.DEFENSE_COLUMNS:
+		assert_bool(PlayerData.RATING_NAMES.has(PlayerStatTable.rating_of(column))).is_true()
 
 
 func test_cells_show_the_players_values() -> void:
@@ -61,7 +85,9 @@ func test_position_follows_the_side() -> void:
 
 func test_every_column_header_is_translated_and_short() -> void:
 	TranslationServer.set_locale("en")
-	for column in PlayerStatTable.columns(true):
+	var every: Array[Dictionary] = PlayerStatTable.columns(true, Formation.Side.OFFENSE)
+	every.append_array(PlayerStatTable.columns(true, Formation.Side.DEFENSE))
+	for column in every:
 		var key: StringName = column["key"]
 		var text := String(TranslationServer.translate(key))
 		assert_str(text).is_not_equal(String(key))

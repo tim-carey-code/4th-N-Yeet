@@ -103,7 +103,7 @@ func step(delta: float) -> void:
 
 ## The whole-body part of the pose, about the hips.
 func body_transform(pivot_height_m: float) -> Transform3D:
-	var basis := _turn_basis(current[Channel.BODY])
+	var basis := turn_basis(current[Channel.BODY])
 	var pivot := Vector3(0.0, pivot_height_m, 0.0)
 	return Transform3D(basis, pivot - basis * pivot + current[Channel.SHIFT])
 
@@ -112,10 +112,10 @@ func body_transform(pivot_height_m: float) -> Transform3D:
 func pose_bones(skeleton: Skeleton3D) -> void:
 	if not is_active():
 		return
-	_turn(skeleton, CHEST_BONE, _turn_basis(current[Channel.CHEST]).get_rotation_quaternion())
-	_turn(skeleton, HEAD_BONE, _turn_basis(current[Channel.HEAD]).get_rotation_quaternion())
+	turn_bone(skeleton, CHEST_BONE, turn_basis(current[Channel.CHEST]).get_rotation_quaternion())
+	turn_bone(skeleton, HEAD_BONE, turn_basis(current[Channel.HEAD]).get_rotation_quaternion())
 	for limb: Array in LIMBS:
-		_aim(skeleton, limb[1], limb[2], current[limb[0]])
+		aim_bone(skeleton, limb[1], limb[2], current[limb[0]])
 
 
 ## Turn of the style hurdle about the vertical, in degrees: backwards over the
@@ -242,12 +242,12 @@ func _on_carrier_down(carrier: Node3D, _outcome: int) -> void:
 		stop()
 
 
-static func _turn_basis(deg: Vector3) -> Basis:
+static func turn_basis(deg: Vector3) -> Basis:
 	return Basis.from_euler(deg * (PI / 180.0))
 
 
 ## Turns a bone, and all that hangs on it, about the body's own axes.
-static func _turn(skeleton: Skeleton3D, bone_name: StringName, turn: Quaternion) -> void:
+static func turn_bone(skeleton: Skeleton3D, bone_name: StringName, turn: Quaternion) -> void:
 	var bone := skeleton.find_bone(bone_name)
 	if bone < 0:
 		return
@@ -260,7 +260,7 @@ static func _turn(skeleton: Skeleton3D, bone_name: StringName, turn: Quaternion)
 
 ## Points a bone at a direction in the body's axes; the direction's length is how
 ## much of the way it goes.
-static func _aim(skeleton: Skeleton3D, bone_name: StringName, end_name: StringName, toward: Vector3) -> void:
+static func aim_bone(skeleton: Skeleton3D, bone_name: StringName, end_name: StringName, toward: Vector3) -> void:
 	var bone := skeleton.find_bone(bone_name)
 	var end := skeleton.find_bone(end_name)
 	if bone < 0 or end < 0 or toward.length_squared() < 0.0001:
@@ -269,4 +269,4 @@ static func _aim(skeleton: Skeleton3D, bone_name: StringName, end_name: StringNa
 	if now.length_squared() < 0.000001:
 		return
 	var full := Quaternion(now.normalized(), toward.normalized())
-	_turn(skeleton, bone_name, Quaternion.IDENTITY.slerp(full, minf(toward.length(), 1.0)))
+	turn_bone(skeleton, bone_name, Quaternion.IDENTITY.slerp(full, minf(toward.length(), 1.0)))

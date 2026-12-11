@@ -218,9 +218,22 @@ func _resolve_tackle(role: StringName, carrier: TackleParticipant, tackler: Tack
 		return Tackle.Outcome.NONE
 	var tackler_body: PlayerController = players.get(role)
 	var carrier_body: PlayerController = offense_players.get(view.carrier_role)
-	if tackler_body == null or carrier_body == null or tackler_body.human_controlled:
+	if tackler_body == null or carrier_body == null:
 		return Tackle.Outcome.NONE
-	return tackle.attempt_tackle(carrier_body, carrier, tackler_body, tackler, attempt)
+	var nearby := Tackle.count_nearby_defenders(carrier_body, tackler_body, players.values(),
+			tackle.tuning.gang_tackle_radius_m) if tackle.tuning != null else 0
+	if tackler_body.human_controlled:
+		if not tackler_body.is_on_floor():
+			return Tackle.Outcome.NONE
+		if tackler_body.wall_moves != null and tackler_body.wall_moves.state != WallMoves.State.NONE:
+			return Tackle.Outcome.NONE
+		var d := Vector2(tackler_body.global_position.x - carrier_body.global_position.x,
+				tackler_body.global_position.z - carrier_body.global_position.z).length()
+		if d > tuning.human_overlap_yd * ArenaData.YARDS_TO_METERS:
+			return Tackle.Outcome.NONE
+		tackler.speed_mps = Vector2(tackler_body.velocity.x, tackler_body.velocity.z).length()
+		return tackle.attempt_tackle(carrier_body, carrier, tackler_body, tackler, Tackle.Attempt.WRAP, nearby)
+	return tackle.attempt_tackle(carrier_body, carrier, tackler_body, tackler, attempt, nearby)
 
 
 ## Puts each brain where its body really is.

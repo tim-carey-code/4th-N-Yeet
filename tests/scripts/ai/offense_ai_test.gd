@@ -9,7 +9,10 @@ const STEP := 1.0 / 30.0
 
 
 func _tuning() -> OffenseAITuning:
-	return (load(TUNING_PATH) as OffenseAITuning).duplicate()
+	var t := (load(TUNING_PATH) as OffenseAITuning).duplicate() as OffenseAITuning
+	# These tests cover the pressure-escape rules; the rollout has its own suite (qb_pocket_test.gd, #432).
+	t.qb_rollout_chance = 0.0
+	return t
 
 
 func _ctx(attack_dir: int = 1) -> OffenseContext:

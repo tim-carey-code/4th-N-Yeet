@@ -16,7 +16,7 @@ signal ended(team: int)
 
 ## What fills the meter.
 enum Event { TOUCHDOWN, WALL_CATCH, MOVE_BEAT_TACKLE, HURDLE_OR_TRUCK, BIG_HIT, FORCED_FUMBLE,
-		INTERCEPTION, SACK, WALL_JUKE, LATERAL, TAUNT }
+		INTERCEPTION, SACK, WALL_JUKE, LATERAL, TAUNT, WALL_SLAM }
 
 var tuning: YeetMeterTuning
 ## Meter off (the GDD 12 gameplay option): nothing fills or activates.
@@ -90,6 +90,7 @@ func fill_for(event: int) -> float:
 		Event.WALL_JUKE: return tuning.fill_wall_juke
 		Event.LATERAL: return tuning.fill_lateral
 		Event.TAUNT: return tuning.fill_taunt
+		Event.WALL_SLAM: return tuning.fill_wall_slam
 	return 0.0
 
 
@@ -179,6 +180,12 @@ func reset() -> void:
 ## break-tackle and catching multiply by this.
 func rating_scale(team: int) -> float:
 	return 1.0 + tuning.rating_bonus if is_active(team) else 1.0
+
+
+## 1.0 plus human_speed_bonus while the team's cash-in is on, else 1.0. Applied
+## to user-controlled players so Yeet Mode feels tangibly faster (#450).
+func human_speed_scale(team: int) -> float:
+	return 1.0 + tuning.human_speed_bonus if is_active(team) else 1.0
 
 
 ## The active team's carrier shrugs off the next tackle: true once per cash-in.

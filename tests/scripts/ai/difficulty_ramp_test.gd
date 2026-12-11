@@ -43,6 +43,22 @@ func test_harder_levels_react_faster_and_read_better() -> void:
 		prev = t
 
 
+func test_harder_levels_move_more_in_the_pocket_and_roll_out_more() -> void:
+	var levels := _levels()
+	var prev: DifficultyRamp.Tunings = null
+	for id in IDS:
+		var t := DifficultyRamp.for_id(levels, id)
+		assert_array(Array(t.offense.validate())).is_empty()
+		if prev != null:
+			assert_float(t.offense.qb_pocket_move_share).is_greater(prev.offense.qb_pocket_move_share)
+			assert_float(t.offense.qb_rollout_chance).is_greater(prev.offense.qb_rollout_chance)
+		prev = t
+	# Pro is the shipped default, so its pocket numbers match the base tuning.
+	var pro := DifficultyRamp.for_id(levels, &"pro")
+	assert_float(pro.offense.qb_pocket_move_share).is_equal_approx(levels.base_offense.qb_pocket_move_share, 0.0001)
+	assert_float(pro.offense.qb_rollout_chance).is_equal_approx(levels.base_offense.qb_rollout_chance, 0.0001)
+
+
 func test_only_legend_audibles_and_rookie_tracks_no_tendencies() -> void:
 	var levels := _levels()
 	for id in IDS:

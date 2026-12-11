@@ -5,15 +5,17 @@
 [resource]
 script = ExtResource("1_move")
 top_speed_mps = 8.0
-time_to_top_speed_s = 1.2
-launch_speed_share = 0.12
-time_to_stop_s = 0.4
+time_to_top_speed_s = 0.65
+launch_speed_share = 0.28
+time_to_stop_s = 0.25
 cut_turn_rate_deg_s = 720.0
 cut_speed_retention = 0.85
 reversal_angle_deg = 155.0
 reversal_brake_multiplier = 3.0
-turbo_multiplier = 1.2
+turbo_multiplier = 1.32
 turbo_drain_per_s = 0.25
 turbo_walk_refill_per_s = 0.05
 walk_speed_share = 0.25
 gravity_mps2 = 9.8
+pocket_scramble_side_sin = 0.707
+pocket_scramble_turbo_cos = 0.707

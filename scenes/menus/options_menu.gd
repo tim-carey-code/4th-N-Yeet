@@ -1,6 +1,8 @@
-# The settings screen (issue #140, docs/gdd/12): a panel with two tabs,
-# Gameplay and Controls (issue #236). Gameplay includes a live UI volume slider.
-# Each Gameplay row edits one GameSettings
+# The settings screen (issue #140, docs/gdd/12): a panel with four tabs,
+# Gameplay, Video, Audio (issue #447) and Controls (issue #236). Video holds
+# window mode, resolution and V-sync (applied by DisplayApplier through
+# GameSettings); Audio holds the six volume sliders that AudioService follows.
+# Each Gameplay and Video row edits one GameSettings
 # value and is built from the setting's limits in
 # data/settings/default_settings.tres, so a new setting needs a translation
 # key and a line in GAMEPLAY_ROWS, not new UI code. Changes are saved by
@@ -27,10 +29,23 @@ signal closed
 const DEFAULT_TUNING := preload("res://data/ui/end_of_game_tuning.tres")
 const InputServiceScript := preload("res://scripts/autoload/input_service.gd")
 const SECTION := &"gameplay"
+const VIDEO_SECTION := &"video"
 const GAMEPLAY_TAB := &"gameplay"
+const VIDEO_TAB := &"video"
+const AUDIO_TAB := &"audio"
 const CONTROLS_TAB := &"controls"
+## Tab order, left to right, and the translation key of each tab's name.
+const TABS: Array[StringName] = [GAMEPLAY_TAB, VIDEO_TAB, AUDIO_TAB, CONTROLS_TAB]
+const TAB_TITLES := {
+	GAMEPLAY_TAB: &"HUD_OPT_TAB_GAMEPLAY", VIDEO_TAB: &"HUD_OPT_TAB_VIDEO",
+	AUDIO_TAB: &"HUD_OPT_TAB_AUDIO", CONTROLS_TAB: &"HUD_OPT_TAB_CONTROLS",
+}
+## The hint under each tab.
+const _NOTES := {
+	GAMEPLAY_TAB: &"HUD_OPT_NEXT_GAME_NOTE", VIDEO_TAB: &"HUD_OPT_VIDEO_NOTE",
+	AUDIO_TAB: &"HUD_OPT_AUDIO_NOTE", CONTROLS_TAB: &"HUD_CTRL_HINT",
+}
 const AUDIO_SECTION := &"audio"
-const UI_VOLUME := &"ui_volume"
 const VOLUME_STEP := 0.05
 ## The Gameplay tab, top to bottom. `shown_if` shows a row only when
 ## another setting has that value.
@@ -41,6 +56,23 @@ const GAMEPLAY_ROWS: Array[Dictionary] = [
 	{"key": &"mercy_rule", "title": &"HUD_OPT_MERCY_RULE"},
 	{"key": &"auto_switch", "title": &"HUD_OPT_AUTO_SWITCH"},
 	{"key": &"screen_shake", "title": &"HUD_OPT_SCREEN_SHAKE"},
+	{"key": &"hit_cam", "title": &"HUD_OPT_HIT_CAM"},
+]
+## The Video tab. `section` says which GameSettings section a row edits.
+const VIDEO_ROWS: Array[Dictionary] = [
+	{"key": &"window_mode", "title": &"HUD_OPT_WINDOW_MODE", "section": VIDEO_SECTION},
+	{"key": &"resolution", "title": &"HUD_OPT_RESOLUTION", "section": VIDEO_SECTION,
+		"shown_if": [&"window_mode", &"windowed"]},
+	{"key": &"vsync", "title": &"HUD_OPT_VSYNC", "section": VIDEO_SECTION},
+]
+## The Audio tab: one slider per bus, in mixer order.
+const AUDIO_ROWS: Array[Dictionary] = [
+	{"key": &"master_volume", "title": &"HUD_OPT_VOL_MASTER"},
+	{"key": &"music_volume", "title": &"HUD_OPT_VOL_MUSIC"},
+	{"key": &"sfx_volume", "title": &"HUD_OPT_VOL_SFX"},
+	{"key": &"announcer_volume", "title": &"HUD_OPT_VOL_ANNOUNCER"},
+	{"key": &"crowd_volume", "title": &"HUD_OPT_VOL_CROWD"},
+	{"key": &"ui_volume", "title": &"HUD_OPT_UI_VOLUME"},
 ]
 ## Stick axes are not in InputService.CONTROLLER_LABELS, so a stick binding is
 ## labelled with its stick's prompt text (LS/RS) plus a direction word.
@@ -71,15 +103,19 @@ var _title_label: Label
 var _tab_label: Label
 var _note_label: Label
 var _back_btn: Button
-var _ui_volume: HSlider
-var _ui_volume_label: Label
+## Screen size for the resolution list; (-1, -1) asks the display server.
+## Tests set it. Resolutions bigger than the screen are not offered.
+var screen_size := Vector2i(-1, -1)
+var _sliders: Dictionary = {}  # audio setting key -> HSlider
+var _slider_names: Dictionary = {}  # audio setting key -> Label
+var _slider_values: Dictionary = {}  # audio setting key -> Label
+var _boxes: Dictionary = {}  # tab -> its content Control
 var _rows: Dictionary = {}  # setting key -> OptionRow
 var _tab := GAMEPLAY_TAB
 ## The action waiting for a key while a binding row listens, or &"" for none.
 var _listening_action := &""
 var _tab_buttons: Dictionary = {}  # tab -> Button
 var _tabs_box: HBoxContainer
-var _gameplay_box: VBoxContainer
 var _controls_area: VBoxContainer
 var _scroll: ScrollContainer
 var _bind_box: HBoxContainer
@@ -207,7 +243,7 @@ func get_back_button() -> Button:
 	return _back_btn
 
 
-## The tab button for GAMEPLAY_TAB or CONTROLS_TAB.
+## The tab button for one of TABS.
 func get_tab_button(tab: StringName) -> Button:
 	return _tab_buttons.get(tab)
 
@@ -268,14 +304,17 @@ func switch_tab(tab: StringName) -> void:
 
 ## The tab buttons, the showing rows and Back, top to bottom.
 func get_focusables() -> Array[Control]:
-	var out: Array[Control] = [
-		_tab_buttons[GAMEPLAY_TAB], _tab_buttons[CONTROLS_TAB]]
-	if _tab == GAMEPLAY_TAB:
-		for row_def: Dictionary in GAMEPLAY_ROWS:
+	var out: Array[Control] = []
+	for tab: StringName in TABS:
+		out.append(_tab_buttons[tab])
+	if _tab == AUDIO_TAB:
+		for row_def: Dictionary in AUDIO_ROWS:
+			out.append(_sliders[row_def["key"]])
+	elif _tab != CONTROLS_TAB:
+		for row_def: Dictionary in _option_rows():
 			var row: OptionRow = _rows[row_def["key"]]
-			if row.visible:
+			if row.visible and _tab_of(row_def) == _tab:
 				out.append(row)
-		out.append(_ui_volume)
 	elif _reset_btn != null:
 		for action: StringName in _actions():
 			out.append(_keybind_rows[action])
@@ -289,22 +328,27 @@ func refresh() -> void:
 	if _panel == null:
 		return
 	_title_label.text = _t(&"HUD_OPT_TITLE")
-	_tab_label.text = _t(&"HUD_OPT_TAB_GAMEPLAY") if _tab == GAMEPLAY_TAB else _t(&"HUD_OPT_TAB_CONTROLS")
-	_note_label.text = _t(&"HUD_OPT_NEXT_GAME_NOTE") if _tab == GAMEPLAY_TAB else _t(&"HUD_CTRL_HINT")
+	_tab_label.text = _t(TAB_TITLES[_tab])
+	_note_label.text = _t(_NOTES[_tab])
 	_back_btn.text = _t(&"HUD_OPT_BACK")
 	_style_tabs()
-	_gameplay_box.visible = _tab == GAMEPLAY_TAB
-	_controls_area.visible = _tab == CONTROLS_TAB
-	_ui_volume_label.text = _t(&"HUD_OPT_UI_VOLUME")
-	_ui_volume.accessibility_name = _ui_volume_label.text
-	if settings != null:
-		_ui_volume.set_value_no_signal(float(settings.get_value(AUDIO_SECTION, UI_VOLUME)))
-	for row_def: Dictionary in GAMEPLAY_ROWS:
+	for tab: StringName in _boxes:
+		(_boxes[tab] as Control).visible = tab == _tab
+	for row_def: Dictionary in AUDIO_ROWS:
+		var vkey: StringName = row_def["key"]
+		var slider: HSlider = _sliders[vkey]
+		(_slider_names[vkey] as Label).text = _t(row_def["title"])
+		slider.accessibility_name = (_slider_names[vkey] as Label).text
+		if settings != null:
+			slider.set_value_no_signal(float(settings.get_value(AUDIO_SECTION, vkey)))
+		(_slider_values[vkey] as Label).text = _percent_text(slider.value)
+	for row_def: Dictionary in _option_rows():
 		var key: StringName = row_def["key"]
+		var section := _section_of(row_def)
 		var row: OptionRow = _rows[key]
 		row.visible = _row_applies(row_def)
-		if settings != null and settings.has_setting(SECTION, key):
-			row.set_texts(_t(row_def["title"]), _value_text(key, settings.get_value(SECTION, key)))
+		if settings != null and settings.has_setting(section, key):
+			row.set_texts(_t(row_def["title"]), _value_text(key, settings.get_value(section, key)))
 	if _reset_btn != null:
 		_reset_btn.text = _t(&"HUD_CTRL_RESET")
 		for action: StringName in _actions():
@@ -319,9 +363,10 @@ func refresh() -> void:
 ## Steps a setting one choice (or one unit) up or down. wrap goes round the ends
 ## (accept); a stick or d-pad step stops at them.
 func step(key: StringName, direction: int, wrap: bool) -> void:
-	if settings == null or not settings.has_setting(SECTION, key):
+	var section := _section_of_key(key)
+	if settings == null or not settings.has_setting(section, key):
 		return
-	var current: Variant = settings.get_value(SECTION, key)
+	var current: Variant = settings.get_value(section, key)
 	var choices := _choices(key)
 	if choices.is_empty():
 		return
@@ -333,7 +378,7 @@ func step(key: StringName, direction: int, wrap: bool) -> void:
 		j = posmod(j, choices.size())
 	else:
 		j = clampi(j, 0, choices.size() - 1)
-	settings.set_value(SECTION, key, choices[j])
+	settings.set_value(section, key, choices[j])
 	refresh()
 
 
@@ -351,12 +396,16 @@ func apply_sizes(screen_height: float) -> void:
 	_title_label.add_theme_font_size_override(&"font_size", title_px)
 	_tab_label.add_theme_font_size_override(&"font_size", small_px)
 	_note_label.add_theme_font_size_override(&"font_size", small_px)
-	_ui_volume_label.add_theme_font_size_override(&"font_size", small_px)
-	_ui_volume.add_theme_font_size_override(&"font_size", small_px)
-	_vbox.add_theme_constant_override(&"separation", roundi(tuning.content_gap_px * k * 0.65))
+	for vkey: StringName in _sliders:
+		(_slider_names[vkey] as Label).add_theme_font_size_override(&"font_size", small_px)
+		(_slider_values[vkey] as Label).add_theme_font_size_override(&"font_size", small_px)
+		(_slider_names[vkey] as Label).custom_minimum_size.x = btn_min_x_for_labels(k)
+		(_slider_values[vkey] as Label).custom_minimum_size.x = small_px * 3.2
+		(_sliders[vkey] as HSlider).custom_minimum_size = Vector2(tuning.button_min_size_px.x * k * 2.2, small_px * 1.6)
+	_vbox.add_theme_constant_override(&"separation", roundi(tuning.content_gap_px * k * 0.5))
 	var corner := roundi(tuning.panel_corner_px * k)
 	var btn_min := Vector2(tuning.button_min_size_px.x * k * 3.4, tuning.button_min_size_px.y * k)
-	var tab_min := Vector2(tuning.button_min_size_px.x * k * 1.8, tuning.button_min_size_px.y * k * 0.64)
+	var tab_min := Vector2(tuning.button_min_size_px.x * k * 1.35, tuning.button_min_size_px.y * k * 0.64)
 	var bind_min := Vector2(tuning.button_min_size_px.x * k * 1.7, bind_px * 1.6)
 	var reset_min := Vector2(tuning.button_min_size_px.x * k * 1.7, tuning.button_min_size_px.y * k * 0.7)
 	_tabs_box.add_theme_constant_override(&"separation", roundi(tuning.button_gap_px * k))
@@ -405,6 +454,11 @@ func apply_sizes(screen_height: float) -> void:
 	_panel.grow_vertical = Control.GROW_DIRECTION_BOTH
 
 
+## Width of an audio slider's name label: the longest name must fit.
+func btn_min_x_for_labels(k: float) -> float:
+	return tuning.button_min_size_px.x * k * 1.5
+
+
 func _on_viewport_resized() -> void:
 	apply_sizes(get_viewport_rect().size.y)
 
@@ -413,13 +467,59 @@ func _row_applies(row_def: Dictionary) -> bool:
 	if not row_def.has("shown_if") or settings == null:
 		return true
 	var cond: Array = row_def["shown_if"]
-	return settings.has_setting(SECTION, cond[0]) and settings.get_value(SECTION, cond[0]) == cond[1]
+	var section := _section_of(row_def)
+	return settings.has_setting(section, cond[0]) and settings.get_value(section, cond[0]) == cond[1]
+
+
+## Every row that steps through choices, on the Gameplay and Video tabs.
+func _option_rows() -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	out.append_array(GAMEPLAY_ROWS)
+	out.append_array(VIDEO_ROWS)
+	return out
+
+
+func _section_of(row_def: Dictionary) -> StringName:
+	return row_def.get("section", SECTION)
+
+
+func _tab_of(row_def: Dictionary) -> StringName:
+	return VIDEO_TAB if _section_of(row_def) == VIDEO_SECTION else GAMEPLAY_TAB
+
+
+func _section_of_key(key: StringName) -> StringName:
+	for row_def: Dictionary in _option_rows():
+		if row_def["key"] == key:
+			return _section_of(row_def)
+	return SECTION
+
+
+func _percent_text(value: float) -> String:
+	return "%d%%" % roundi(value * 100.0)
+
+
+## The size of the screen the window is on, or ZERO when unknown (headless).
+func _screen_size() -> Vector2i:
+	if screen_size != Vector2i(-1, -1):
+		return screen_size
+	if DisplayServer.get_name() == "headless":
+		return Vector2i.ZERO
+	return DisplayServer.screen_get_size(DisplayServer.window_get_current_screen())
 
 
 ## Every value a setting can take, in order, from its limits.
 func _choices(key: StringName) -> Array:
-	var current: Variant = settings.get_value(SECTION, key)
-	var limits: Dictionary = settings.get_limits(SECTION, key)
+	var section := _section_of_key(key)
+	var current: Variant = settings.get_value(section, key)
+	var limits: Dictionary = settings.get_limits(section, key)
+	if limits.has("options") and key == &"resolution":
+		# Only sizes the screen can hold, plus the saved one so it never vanishes.
+		var fits: Array = []
+		for option: Variant in limits["options"]:
+			if option == current or DisplayApplier.fits_screen(
+					DisplayApplier.parse_resolution(str(option)), _screen_size()):
+				fits.append(option)
+		return fits
 	if limits.has("options"):
 		return (limits["options"] as Array).duplicate()
 	if typeof(current) == TYPE_BOOL:
@@ -435,6 +535,8 @@ func _choices(key: StringName) -> Array:
 func _value_text(key: StringName, value: Variant) -> String:
 	if typeof(value) == TYPE_BOOL:
 		return _t(&"HUD_OPT_ON" if value else &"HUD_OPT_OFF")
+	if key == &"resolution":
+		return str(value).replace("x", " x ")
 	if key == &"quarter_minutes":
 		return _t(&"HUD_OPT_MINUTES_FMT").format({"minutes": value})
 	if typeof(value) == TYPE_STRING_NAME or typeof(value) == TYPE_STRING:
@@ -488,41 +590,62 @@ func _build() -> void:
 	_tabs_box.name = &"Tabs"
 	_tabs_box.alignment = BoxContainer.ALIGNMENT_CENTER
 	_vbox.add_child(_tabs_box)
-	for tab: StringName in [GAMEPLAY_TAB, CONTROLS_TAB]:
+	for tab: StringName in TABS:
 		var btn := Button.new()
 		btn.name = String(tab).capitalize() + "Tab"
 		_style_button(btn)
 		btn.pressed.connect(func() -> void: switch_tab(tab))
 		_tabs_box.add_child(btn)
 		_tab_buttons[tab] = btn
-	_gameplay_box = VBoxContainer.new()
-	_gameplay_box.name = &"GameplayRows"
-	_vbox.add_child(_gameplay_box)
-	for row_def: Dictionary in GAMEPLAY_ROWS:
+	for tab: StringName in [GAMEPLAY_TAB, VIDEO_TAB]:
+		var tab_box := VBoxContainer.new()
+		tab_box.name = String(tab).capitalize() + "Rows"
+		_vbox.add_child(tab_box)
+		_boxes[tab] = tab_box
+		for row_def: Dictionary in _option_rows():
+			if _tab_of(row_def) != tab:
+				continue
+			var key: StringName = row_def["key"]
+			var row := OptionRow.new()
+			row.name = String(key)
+			_style_button(row)
+			row.stepped.connect(func(direction: int, wrap: bool) -> void: step(key, direction, wrap))
+			tab_box.add_child(row)
+			_rows[key] = row
+	var audio_box := VBoxContainer.new()
+	audio_box.name = &"AudioRows"
+	_vbox.add_child(audio_box)
+	_boxes[AUDIO_TAB] = audio_box
+	for row_def: Dictionary in AUDIO_ROWS:
 		var key: StringName = row_def["key"]
-		var row := OptionRow.new()
-		row.name = String(key)
-		_style_button(row)
-		row.stepped.connect(func(direction: int, wrap: bool) -> void: step(key, direction, wrap))
-		_gameplay_box.add_child(row)
-		_rows[key] = row
-	var volume_row := HBoxContainer.new()
-	_gameplay_box.add_child(volume_row)
-	_ui_volume_label = Label.new()
-	_ui_volume_label.add_theme_color_override(&"font_color", tuning.text_color)
-	volume_row.add_child(_ui_volume_label)
-	_ui_volume = HSlider.new()
-	_ui_volume.name = &"UiVolume"
-	_ui_volume.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_ui_volume.max_value = 1.0
-	_ui_volume.step = VOLUME_STEP
-	_ui_volume.focus_mode = Control.FOCUS_ALL
-	_ui_volume.focus_entered.connect(UiSfx.play.bind(&"ui_focus"))
-	_ui_volume.value_changed.connect(_on_ui_volume_changed)
-	volume_row.add_child(_ui_volume)
+		var line := HBoxContainer.new()
+		audio_box.add_child(line)
+		var name_label := Label.new()
+		name_label.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+		name_label.add_theme_color_override(&"font_color", tuning.text_color)
+		line.add_child(name_label)
+		var slider := HSlider.new()
+		slider.name = String(key).capitalize().replace(" ", "")
+		slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		slider.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		slider.max_value = 1.0
+		slider.step = VOLUME_STEP
+		slider.focus_mode = Control.FOCUS_ALL
+		slider.focus_entered.connect(UiSfx.play.bind(&"ui_focus"))
+		slider.value_changed.connect(_on_volume_changed.bind(key))
+		line.add_child(slider)
+		var value_label := Label.new()
+		value_label.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+		value_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		value_label.add_theme_color_override(&"font_color", tuning.text_color)
+		line.add_child(value_label)
+		_sliders[key] = slider
+		_slider_names[key] = name_label
+		_slider_values[key] = value_label
 
 	_controls_area = VBoxContainer.new()
 	_controls_area.name = &"ControlsArea"
+	_boxes[CONTROLS_TAB] = _controls_area
 	_vbox.add_child(_controls_area)
 	if _input_service() != null:
 		# The action list is longer than one screen (30 actions), so the two
@@ -568,8 +691,9 @@ func _build() -> void:
 	refresh()
 
 
-func _on_ui_volume_changed(value: float) -> void:
-	if settings != null and settings.set_value(AUDIO_SECTION, UI_VOLUME, value):
+func _on_volume_changed(value: float, key: StringName) -> void:
+	(_slider_values[key] as Label).text = _percent_text(value)
+	if settings != null and settings.set_value(AUDIO_SECTION, key, value):
 		UiSfx.play(&"ui_confirm")
 
 
@@ -578,7 +702,7 @@ func _style_tabs() -> void:
 	for tab: StringName in _tab_buttons:
 		var btn: Button = _tab_buttons[tab]
 		var active := tab == _tab
-		var title := _t(&"HUD_OPT_TAB_GAMEPLAY" if tab == GAMEPLAY_TAB else &"HUD_OPT_TAB_CONTROLS")
+		var title := _t(TAB_TITLES[tab])
 		btn.text = "[ %s ]" % title if active else "  %s  " % title
 		btn.add_theme_color_override(&"font_color", tuning.accent_color if active else tuning.text_color)
 

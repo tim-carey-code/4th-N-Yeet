@@ -71,6 +71,15 @@ func test_validate_catches_bad_values() -> void:
 	assert_array(Array(DefenseAITuning.new().validate())).is_not_empty()
 
 
+func test_validate_catches_negative_contact_overlap_and_grace() -> void:
+	var t := _tuning()
+	t.contact_overlap_yd = -0.01
+	t.contact_grace_s = -0.01
+	t.human_overlap_yd = -0.01
+	var errors := t.validate()
+	assert_int(errors.size()).is_equal(3)
+
+
 # --- Pursuit ---
 
 func test_intercept_point_leads_a_crossing_carrier() -> void:
@@ -768,6 +777,44 @@ func test_delayed_track_returns_where_a_player_was() -> void:
 	# Old samples are dropped, but one full-delay sample is kept.
 	assert_vector(track.at(2.5)).is_equal(Vector2(25, 0))
 	assert_vector(track.at(0.0)).is_equal(Vector2(24, 0))
+
+
+func test_point_blank_overlap_triggers_wrap_after_dive_whiff() -> void:
+	var t := _tuning()
+	var coord := DefenseCoordinator.new()
+	assert_bool(coord.setup(load("res://data/plays/defense/cover_3.tres"), load(ARENA_7V7), t, 25.0)).is_true()
+	coord.tackle_resolver = func(_role: StringName, _c: TackleParticipant, _tk: TackleParticipant,
+			_attempt: Tackle.Attempt) -> Tackle.Outcome:
+		return Tackle.Outcome.BROKEN_TACKLE
+	coord.snap()
+	var d := coord.brains[0]
+	for i in coord.brains.size():
+		if i > 0:
+			coord.brains[i].position_yd = Vector2(-50, 90)
+	d.position_yd = Vector2(0, 30)
+	d.velocity_yd = Vector2.ZERO
+	d.speed_yd_s = 0.0
+	var view := OffenseView.new()
+	view.eligible_roles = [&"HB"]
+	view.carrier_role = &"HB"
+	# Place carrier in dive range (1.4 yd, > wrap_range_yd 1.2) and moving away slowly
+	# so closing speed <= dive_closing_speed_max_yd_s triggers a dive whiff.
+	view.positions[&"HB"] = Vector2(0, 31.4)
+	view.velocities[&"HB"] = Vector2.ZERO
+	coord.step_view(STEP, view)
+	assert_int(coord.tackle_log.size()).is_equal(1)
+	assert_int(coord.tackle_log[0][1]).is_equal(Tackle.Attempt.DIVE)
+	assert_float(d.recover_s).is_greater(0.0)
+	# Carrier runs into point-blank overlap (<= contact_overlap_yd 0.85 yd) while defender is still in recover_s:
+	# must trigger a point-blank WRAP instead of ghosting through.
+	view.positions[&"HB"] = Vector2(0, 30.5)
+	coord.step_view(STEP, view)
+	assert_int(coord.tackle_log.size()).is_equal(2)
+	assert_int(coord.tackle_log[1][1]).is_equal(Tackle.Attempt.WRAP)
+	assert_float(d.contact_grace_s).is_greater(0.0)
+	# Next frame during contact_grace_s must not re-roll every physics frame.
+	coord.step_view(STEP, view)
+	assert_int(coord.tackle_log.size()).is_equal(2)
 
 
 # --- Pass undercutting & swat tuning (#417) ---

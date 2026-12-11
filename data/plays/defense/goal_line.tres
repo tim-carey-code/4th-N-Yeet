@@ -53,5 +53,6 @@ target_role = &"SL"
 script = ExtResource("3_pl4ys")
 display_name = "Goal Line"
 category = 4
+is_box_look = true
 formation = ExtResource("2_d4122")
 assignments = Array[ExtResource("1_gl4mn")]([SubResource("Resource_gl4m1"), SubResource("Resource_gl4m2"), SubResource("Resource_gl4m3"), SubResource("Resource_gl4m4"), SubResource("Resource_gl4m5"), SubResource("Resource_gl4m6"), SubResource("Resource_gl4m7")])

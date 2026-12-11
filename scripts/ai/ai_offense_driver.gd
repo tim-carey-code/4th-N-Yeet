@@ -102,6 +102,9 @@ func deactivate(p_ball: Ball = null, p_team: int = -1) -> void:
 	if coordinator != null:
 		coordinator.end_play()
 	_stop_bodies()
+	for role: StringName in players:
+		if is_instance_valid(players[role]):
+			players[role].is_qb = false
 	if port != null:
 		port.disconnect_ball()
 		port = null
@@ -160,8 +163,15 @@ func prepare() -> bool:
 	port = LiveBallPort.new(ball, arena, catchers, team, events)
 	port.configure_receivers(play.formation)
 	if coord.qb != null:
+		for role: StringName in players:
+			if is_instance_valid(players[role]):
+				players[role].is_qb = role == coord.qb.role
 		var qb_body := catchers[coord.qb.role].get_parent() as Node3D
 		ball.give_to(qb_body if qb_body != null else catchers[coord.qb.role])
+	else:
+		for role: StringName in players:
+			if is_instance_valid(players[role]):
+				players[role].is_qb = false
 	coord.set_port(port)
 	coordinator = coord
 	# Any carrier the human doesn't control (only one driver is active).

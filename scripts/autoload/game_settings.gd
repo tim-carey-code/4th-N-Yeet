@@ -50,11 +50,21 @@ var _save_timer: Timer
 
 func _ready() -> void:
 	load_settings()
+	# Video settings go onto the real window (issue #447). Only here, not in
+	# load_settings(), so tests that build this node alone never touch a window.
+	DisplayApplier.apply(self)
+	_bus().setting_changed.connect(_on_setting_changed)
+	_bus().settings_reloaded.connect(DisplayApplier.apply.bind(self))
 
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_CLOSE_REQUEST or what == NOTIFICATION_PREDELETE:
 		flush()
+
+
+func _on_setting_changed(section: StringName, _key: StringName, _value: Variant) -> void:
+	if section == DisplayApplier.SECTION:
+		DisplayApplier.apply(self)
 
 
 ## Writes pending changes now, if there are any.

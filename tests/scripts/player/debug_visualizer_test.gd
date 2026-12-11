@@ -1,4 +1,5 @@
-# Tests for the in-match debug overlay (issue #197): the F3 toggle, one shape
+# Tests for the in-match debug overlay (issue #197): the F4 toggle (F3 went to
+# the telemetry panel, #493), one shape
 # set per player on the field, that every radius comes from the live tuning
 # data (nothing copied into the overlay), that defenders get the strip ring
 # only while a carrier holds the ball, and that switching it off leaves
@@ -59,22 +60,22 @@ func _body_radius(match_under_test: Match) -> float:
 	return 0.0
 
 
-func _f3_down() -> InputEventKey:
+func _f4_down() -> InputEventKey:
 	var ev := InputEventKey.new()
-	ev.physical_keycode = KEY_F3
+	ev.physical_keycode = KEY_F4
 	ev.pressed = true
 	return ev
 
 
-func test_f3_toggles_the_overlay() -> void:
+func test_f4_toggles_the_overlay() -> void:
 	var m := await _make()
 	var vis := m.debug_visualizer
 	assert_bool(vis.is_enabled()).is_false()
 	assert_bool(vis.is_processing()).is_false()
-	vis._unhandled_input(_f3_down())
+	vis._unhandled_input(_f4_down())
 	assert_bool(vis.is_enabled()).is_true()
 	assert_bool(vis.is_processing()).is_true()
-	vis._unhandled_input(_f3_down())
+	vis._unhandled_input(_f4_down())
 	assert_bool(vis.is_enabled()).is_false()
 	assert_bool(vis.is_processing()).is_false()
 
@@ -83,7 +84,7 @@ func test_other_keys_do_not_toggle() -> void:
 	var m := await _make()
 	var vis := m.debug_visualizer
 	var ev := InputEventKey.new()
-	ev.physical_keycode = KEY_F4
+	ev.physical_keycode = KEY_F5
 	ev.pressed = true
 	vis._unhandled_input(ev)
 	assert_bool(vis.is_enabled()).is_false()

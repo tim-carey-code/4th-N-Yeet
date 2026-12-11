@@ -37,6 +37,14 @@ extends Resource
 @export var walk_speed_share: float = 0.0
 ## Downward acceleration that keeps players on the turf, in m/s^2.
 @export var gravity_mps2: float = 0.0
+## A human QB behind the line keeps facing upfield (#418) until his run is this
+## far sideways: the sine of the angle off upfield (0.707 is 45 degrees).
+## Guess, game-designer to tune.
+@export var pocket_scramble_side_sin: float = 0.0
+## With turbo pressed and not running backwards, he turns to face his run once it
+## is more than this far off upfield: the cosine of the angle (0.707 is 45 degrees).
+## Guess, game-designer to tune.
+@export var pocket_scramble_turbo_cos: float = 0.0
 
 
 ## Acceleration toward a faster target speed, in m/s^2.
@@ -58,6 +66,12 @@ func validate() -> PackedStringArray:
 		errors.append("time to top speed must be positive")
 	if not is_finite(launch_speed_share) or launch_speed_share < 0.0 or launch_speed_share > 0.5:
 		errors.append("launch speed share must be between 0 and 0.5")
+	if not is_finite(pocket_scramble_side_sin) or pocket_scramble_side_sin <= 0.0 \
+			or pocket_scramble_side_sin > 1.0:
+		errors.append("pocket scramble side sin must be above 0 and at most 1")
+	if not is_finite(pocket_scramble_turbo_cos) or pocket_scramble_turbo_cos < -1.0 \
+			or pocket_scramble_turbo_cos > 1.0:
+		errors.append("pocket scramble turbo cos must be between -1 and 1")
 	if time_to_stop_s <= 0.0:
 		errors.append("time to stop must be positive")
 	if not is_finite(cut_turn_rate_deg_s) or cut_turn_rate_deg_s <= 0.0:
