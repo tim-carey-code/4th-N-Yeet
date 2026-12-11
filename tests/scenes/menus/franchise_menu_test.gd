@@ -806,12 +806,15 @@ func test_roster_tab_shows_a_full_width_stat_table_in_the_issues_columns() -> vo
 	var headers: Array[String] = []
 	for cell in head.find_child("Cells", true, false).get_children():
 		headers.append((cell as Label).text)
-	assert_array(headers).is_equal(["NAME", "POS", "AGE", "TYPE", "SPD", "AGI", "ACC", "STR", "STM", "JMP",
+	assert_array(headers).is_equal(["NAME", "POS", "OVR", "AGE", "TYPE", "SPD", "AGI", "ACC", "STR", "STM", "JMP",
 			"CTH", "THP", "THA", "CAR", "ELU", "BRK", "WG", "BLK", "TKL"])
 	var s := _menu.session.state
 	var first := _menu.find_child("Select0", true, false) as Button
 	var cells := first.get_node("Cells")
-	assert_int(cells.get_child_count()).is_equal(19)
+	assert_int(cells.get_child_count()).is_equal(20)
+	var player := _menu.session.depth_roster().players[0]
+	var best := maxi(player.overall_offense(FranchiseMenu.OVERALL_WEIGHTS), player.overall_defense(FranchiseMenu.OVERALL_WEIGHTS))
+	assert_str((cells.get_node("ovr") as Label).text).is_equal(str(best))
 	assert_str((cells.get_node("name") as Label).text).is_equal("#%d %s" % [s.roster[0].jersey, s.roster[0].display_name().strip_edges()])
 	assert_str((cells.get_node("spd") as Label).text).is_equal(str(s.roster[0].get_rating(&"speed")))
 	assert_str((cells.get_node("tkl") as Label).text).is_equal(str(s.roster[0].get_rating(&"tackling")))
@@ -879,12 +882,48 @@ func test_depth_table_adds_role_and_overall_and_marks_the_pick() -> void:
 	_press("OpenDepthChart")
 	var head_cells := _menu.find_child("StatHeader", true, false).find_child("Cells", true, false)
 	assert_str((head_cells.get_child(0) as Label).text).is_equal("ROLE")
-	assert_str((head_cells.get_child(head_cells.get_child_count() - 1) as Label).text).is_equal("OVR")
+	assert_str((head_cells.get_child(3) as Label).text).is_equal("OVR")
+	assert_str((head_cells.get_child(2) as Label).text).is_equal("POS")
+	assert_str((head_cells.get_child(4) as Label).text).is_equal("AGE")
 	var row := _menu.get_content().get_node("DepthSlot0") as Button
 	assert_int(int((row.get_node("Cells/ovr") as Label).text)).is_greater(0)
 	assert_str((row.get_node("Cells/role") as Label).text).not_contains("> ")
 	_press("DepthSlot0")
 	assert_str((_menu.get_content().get_node("DepthSlot0/Cells/role") as Label).text).starts_with("> ")
+
+
+func test_offense_depth_chart_lists_starters_in_the_requested_role_order() -> void:
+	await _open()
+	_start_run()
+	_finish_draft()
+	_menu.show_tab(FranchiseMenu.Tab.ROSTER)
+	_press("OpenDepthChart")
+	var roles: Array[String] = []
+	for row in _menu.get_content().get_children():
+		if String(row.name).begins_with("DepthSlot"):
+			roles.append((row.get_node("Cells/role") as Label).text.trim_prefix("> "))
+	assert_array(roles.slice(0, 7)).is_equal(["QB", "HB", "C", "G", "SL", "WR1", "WR2"])
+	for role in roles.slice(7):
+		assert_str(role).is_equal("Bench")
+
+
+func test_defense_depth_chart_shows_defensive_columns_instead_of_offense_only_ones() -> void:
+	await _open()
+	_start_run()
+	_finish_draft()
+	_menu.show_tab(FranchiseMenu.Tab.ROSTER)
+	_press("OpenDepthChart")
+	_press("DepthDefense")
+	var headers: Array[String] = []
+	for cell in _menu.find_child("StatHeader", true, false).find_child("Cells", true, false).get_children():
+		headers.append((cell as Label).text)
+	for shown in ["HIT", "COV", "RSH", "AWR", "OVR"]:
+		assert_array(headers).contains([shown])
+	for gone in ["THP", "THA", "CAR", "ELU", "BRK"]:
+		assert_bool(headers.has(gone)).is_false()
+	var row := _menu.get_content().get_node("DepthSlot0")
+	assert_object(row.get_node("Cells/hit")).is_not_null()
+	assert_bool(row.get_node("Cells").has_node("thp")).is_false()
 
 
 func _gui_action(action: StringName) -> void:

@@ -1,8 +1,10 @@
 # The full-width player stat table's columns and cell values (issue #380), shared
 # by the Franchise Roster and Depth Chart tabs. Node-free so it is tested without
 # a scene. Column order is the issue's:
-#   NAME | POS | AGE | TYPE | SPD | AGI | ACC | STR | STM | JMP | CTH | THP |
+#   NAME | POS | OVR | AGE | TYPE | SPD | AGI | ACC | STR | STM | JMP | CTH | THP |
 #   THA | CAR | ELU | BRK | WG | BLK | TKL
+# The Depth Chart adds ROLE first, and its Defense side shows HIT | COV | RSH | AWR
+# in place of THP | THA | CAR | ELU | BRK (issue #437).
 # Headers are translated (FR_COL_*); `ratio` is the column's share of the row's
 # width, so every row and the header line up at any screen size.
 class_name PlayerStatTable
@@ -13,10 +15,23 @@ const POS := &"pos"
 const AGE := &"age"
 const TYPE := &"type"
 
-## Leading column of the Depth Chart (the slot's role) and its trailing one (the
-## player's overall at that slot); the Roster tab has neither.
+## Leading column of the Depth Chart (the slot's role); the Roster tab has none.
+## OVR sits between POS and AGE on both tabs.
 const ROLE_COLUMN := {"id": &"role", "key": &"FR_COL_ROLE", "ratio": 2.2}
 const OVERALL_COLUMN := {"id": &"ovr", "key": &"FR_COL_OVR", "ratio": 1.7}
+
+## Offense starter roles in the order the Depth Chart lists them.
+const OFFENSE_ROLE_ORDER: Array[String] = ["QB", "HB", "C", "G", "SL", "WR1", "WR2"]
+
+## Offense-only columns the Depth Chart's Defense side swaps out, and the defensive
+## ones that take their place.
+const OFFENSE_ONLY_IDS: Array[StringName] = [&"thp", &"tha", &"car", &"elu", &"brk"]
+const DEFENSE_COLUMNS: Array[Dictionary] = [
+	{"id": &"hit", "key": &"FR_COL_HIT", "ratio": 1.5, "rating": &"hit_power"},
+	{"id": &"cov", "key": &"FR_COL_COV", "ratio": 1.5, "rating": &"coverage"},
+	{"id": &"rsh", "key": &"FR_COL_RSH", "ratio": 1.5, "rating": &"pass_rush"},
+	{"id": &"awr", "key": &"FR_COL_AWR", "ratio": 1.5, "rating": &"awareness"},
+]
 
 ## Share of the width per column, and the rating a column shows (stat columns).
 const COLUMNS: Array[Dictionary] = [
@@ -50,15 +65,42 @@ static func shows_rating(rating: StringName) -> bool:
 	return false
 
 
-## The columns to show: the shared ones, with the Depth Chart's role first and
-## overall last when `depth` is true.
-static func columns(depth: bool) -> Array[Dictionary]:
+## The columns to show: the shared ones, OVR after POS, and the Depth Chart's role
+## first when `depth` is true. On the Depth Chart's Defense side the offense-only
+## ratings give way to the defensive ones.
+static func columns(depth: bool, side: int = -1) -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	if depth:
 		out.append(ROLE_COLUMN)
-	out.append_array(COLUMNS)
-	if depth:
-		out.append(OVERALL_COLUMN)
+	var defense := depth and side == Formation.Side.DEFENSE
+	for column in COLUMNS:
+		if defense and OFFENSE_ONLY_IDS.has(column["id"]):
+			if column["id"] == OFFENSE_ONLY_IDS[0]:
+				out.append_array(DEFENSE_COLUMNS)
+			continue
+		out.append(column)
+		if column["id"] == POS:
+			out.append(OVERALL_COLUMN)
+	return out
+
+
+## The slot indices of a Depth Chart in the order to list them. `roles` holds each
+## slot's role, with "" for a bench slot. Offense starters follow OFFENSE_ROLE_ORDER
+## (a role not in it keeps its place after those); the bench stays last, and
+## Defense keeps the formation's order.
+static func display_order(roles: Array, side: int) -> Array[int]:
+	var out: Array[int] = []
+	if side == Formation.Side.OFFENSE:
+		for role in OFFENSE_ROLE_ORDER:
+			var at := roles.find(role)
+			if at >= 0:
+				out.append(at)
+	for i in roles.size():
+		if roles[i] != "" and not out.has(i):
+			out.append(i)
+	for i in roles.size():
+		if roles[i] == "":
+			out.append(i)
 	return out
 
 
