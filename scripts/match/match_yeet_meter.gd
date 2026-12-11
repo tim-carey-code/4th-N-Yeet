@@ -22,6 +22,18 @@ extends Node
 const EventsBus := preload("res://scripts/autoload/events.gd")
 const Phase := MatchStateMachine.Phase
 
+## The kind key each StyleAwardRules award pays under (#515).
+const AWARD_KINDS := {
+	StyleAwardRules.Award.STYLE_RUN_PER_SECOND: &"style_run",
+	StyleAwardRules.Award.LATERAL_CHAIN_BONUS: &"lateral_chain",
+	StyleAwardRules.Award.FOURTH_DOWN_STOP: &"fourth_down_stop",
+	StyleAwardRules.Award.BANK_PASS: &"bank_pass",
+	StyleAwardRules.Award.WALL_SLAM: &"wall_slam",
+	StyleAwardRules.Award.TAUNT_COMPLETED: &"taunt",
+	StyleAwardRules.Award.WALL_JUKE: &"wall_juke",
+	StyleAwardRules.Award.STYLE_PASS: &"style_pass",
+}
+
 ## The bus to use. Null means the Events autoload; tests pass their own.
 var events: EventsBus = null
 var tuning: YeetMeterTuning = preload("res://data/rules/yeet_meter_tuning.tres")
@@ -59,6 +71,7 @@ func _ready() -> void:
 		meter = YeetMeter.new(tuning)
 	_reset_play_style_tracking()
 	meter.changed.connect(_on_meter_changed)
+	meter.awarded.connect(_on_awarded)
 	meter.activated.connect(_on_activated)
 	meter.ended.connect(_on_ended)
 	_connected_bus = _bus()
@@ -174,7 +187,7 @@ func _on_bank_passed(catcher: BallCatcher, style_bonus: float) -> void:
 	if style_rules != null and style_rules.bank_pass > 0.0:
 		add_bank_pass(catcher.team)
 	else:
-		meter.add_points(catcher.team, style_bonus)
+		meter.add_points(catcher.team, style_bonus, &"bank_pass", true)
 
 
 func _on_intercepted(catcher: BallCatcher) -> void:
@@ -224,7 +237,7 @@ func _on_style_passed(catcher: BallCatcher, style_bonus: float) -> void:
 	if style_rules != null and style_rules.style_pass > 0.0:
 		add_style_pass(catcher.team)
 	elif style_bonus > 0.0:
-		meter.add_points(catcher.team, style_bonus)
+		meter.add_points(catcher.team, style_bonus, &"style_pass", true)
 
 
 func _on_taunt_completed(player: PlayerController) -> void:
@@ -271,7 +284,8 @@ func _on_move_beat_tackle(carrier: Node3D, _tackler: Node3D, move: int) -> void:
 		var combo := moves.combo_count if moves != null else 1
 		if styled and style_rules != null:
 			meter.add_points(team_of(carrier),
-					meter.fill_for(event) * style_rules.style_move_multiplier * meter.combo_multiplier(combo))
+					meter.fill_for(event) * style_rules.style_move_multiplier * meter.combo_multiplier(combo),
+					YeetMeter.EVENT_KINDS.get(event, &""), true)
 		else:
 			meter.add_event(team_of(carrier), event, styled, combo)
 
@@ -281,7 +295,7 @@ func _on_wall_iframes_beat_tackle(carrier: Node3D, _tackler: Node3D) -> void:
 	var team := team_of(carrier)
 	if team >= 0:
 		if style_rules != null:
-			meter.add_points(team, style_rules.wall_juke * style_rules.style_move_multiplier)
+			meter.add_points(team, style_rules.wall_juke * style_rules.style_move_multiplier, &"wall_juke", true)
 		else:
 			meter.add_event(team, YeetMeter.Event.WALL_JUKE, true)
 
@@ -292,7 +306,7 @@ func _on_wall_slam_tackle(_carrier: Node3D, tackler: Node3D, _wall: int) -> void
 	var team := team_of(tackler)
 	if team >= 0:
 		if style_rules != null:
-			meter.add_points(team, style_rules.wall_slam * style_rules.style_move_multiplier)
+			meter.add_points(team, style_rules.wall_slam * style_rules.style_move_multiplier, &"wall_slam", true)
 		else:
 			meter.add_event(team, YeetMeter.Event.WALL_SLAM, true)
 
@@ -309,7 +323,7 @@ func award_style(team: int, award: int) -> float:
 	var points := style_rules.award_for(award)
 	if points <= 0.0:
 		return 0.0
-	return meter.add_points(team, points)
+	return meter.add_points(team, points, AWARD_KINDS.get(award, &"style"), true)
 
 
 func add_fourth_down_stop(team: int) -> float:
@@ -389,6 +403,10 @@ func _on_meter_changed(team: int) -> void:
 	_bus().yeet_meter_changed.emit(team, meter.get_fraction(team), meter.is_active(team))
 
 
+func _on_awarded(team: int, kind: StringName, amount: float, style: bool) -> void:
+	_bus().yeet_meter_awarded.emit(team, kind, amount, style)
+
+
 func _on_activated(team: int) -> void:
 	_apply_boost(team)
 	_bus().yeet_meter_activated.emit(team)
@@ -451,7 +469,7 @@ func _tick_style_runs(delta: float) -> void:
 			var remaining := (cap - _style_run_awarded_this_play[team]) if cap > 0.0 else INF
 			var pts := minf(style_rules.style_run_per_second * delta, maxf(remaining, 0.0))
 			if pts > 0.0:
-				var added := meter.add_points(team, pts)
+				var added := meter.add_points(team, pts, &"style_run", true)
 				_style_run_awarded_this_play[team] += added
 			break
 

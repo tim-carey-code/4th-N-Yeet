@@ -26,6 +26,12 @@ func setup(events: EventsBus, clock: MatchClock, ball: Ball, camera: Camera3D, a
 	gauge.name = "YeetMeters"
 	gauge.events = events
 	add_child(gauge)
+	# The style ticker (#515): trick rows top left that fly into the Yeet bar.
+	var ticker := StyleTicker.new()
+	ticker.name = "StyleTicker"
+	ticker.events = events
+	ticker.gauge = gauge
+	add_child(ticker)
 	# Game momentum (#378), bottom centre; Match feeds it.
 	var momentum := MomentumMeter.new()
 	momentum.name = "Momentum"
@@ -48,6 +54,17 @@ func get_scoreboard() -> Scoreboard:
 
 func get_receiver_icons() -> ReceiverIcons:
 	return get_node(^"ReceiverIcons") as ReceiverIcons
+
+
+## Which team's style points the ticker shows (the human's team).
+func set_style_team(team: int) -> void:
+	var ticker := get_style_ticker()
+	if ticker != null:
+		ticker.team = team
+
+
+func get_style_ticker() -> StyleTicker:
+	return get_node_or_null(^"StyleTicker") as StyleTicker
 
 
 func get_yeet_gauge() -> YeetMeterGauge:
