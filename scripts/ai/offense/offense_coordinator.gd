@@ -61,6 +61,8 @@ var human_qb := false
 var passes_disabled := false
 ## Set before setup(): a try or the last down, so the QB never throws it away (#234).
 var must_complete := false
+## True when the ball carrier is actively style-running, taunting, or in a style move (#481).
+var carrier_is_styling: bool = false
 ## The football (HarnessBall unless set_port() gave another).
 var port: BallPort = null
 ## Read-only copies of the port's state, refreshed every step (for the brains,
@@ -340,6 +342,7 @@ func _build_context(defender_positions: Array[Vector2]) -> OffenseContext:
 	ctx.rng = rng
 	ctx.passes_disabled = passes_disabled or port.has_crossed_los()
 	ctx.is_run_play = play != null and play.category == Play.Category.RUN
+	ctx.carrier_is_styling = carrier_is_styling
 	ctx.must_complete = must_complete
 	ctx.claimed_rushers.clear()
 	ctx.offense_positions.clear()

@@ -380,3 +380,57 @@ func test_the_ball_learns_which_teams_have_an_active_meter() -> void:
 	_fill(1)
 	_node.meter.activate(1)
 	assert_array(ball.yeet_active_teams).is_equal([false, true])
+
+
+func test_style_award_rules_are_wired_for_special_plays() -> void:
+	var rules: StyleAwardRules = _node.style_rules
+	assert_object(rules).is_not_null()
+	_node.add_fourth_down_stop(1)
+	assert_float(_node.meter.get_value(1)).is_equal_approx(rules.fourth_down_stop, 0.0001)
+	_node.add_diving_catch(0)
+	assert_float(_node.meter.get_value(0)).is_equal_approx(rules.diving_catch, 0.0001)
+	_node.add_bank_pass(0)
+	assert_float(_node.meter.get_value(0)).is_equal_approx(rules.diving_catch + rules.bank_pass, 0.0001)
+	_node.add_ankle_breaker(0)
+	assert_float(_node.meter.get_value(0)).is_equal_approx(
+			rules.diving_catch + rules.bank_pass + rules.ankle_breaker, 0.0001)
+
+
+func test_wall_pinned_signal_awards_wall_slam_from_style_rules() -> void:
+	_tackle.wall_pinned.emit(_rosters[0][0], _rosters[1][0])
+	assert_float(_node.meter.get_value(1)).is_equal_approx(_node.style_rules.wall_slam, 0.0001)
+	assert_float(_node.meter.get_value(0)).is_equal(0.0)
+
+
+func test_lateral_chain_pays_bonus_on_second_lateral_and_resets_next_play() -> void:
+	var ball := Ball.new()
+	add_child(ball)
+	_freeable.append(ball)
+	_node.bind_ball(ball)
+	_phase(Phase.PRE_SNAP, Phase.PLAY_CALL)
+	_phase(Phase.LIVE, Phase.PRE_SNAP)
+	ball.lateral_caught.emit(_rosters[0][0].get_catcher())
+	assert_float(_node.meter.get_value(0)).is_equal_approx(_node.tuning.fill_lateral, 0.0001)
+	ball.lateral_caught.emit(_rosters[0][0].get_catcher())
+	assert_float(_node.meter.get_value(0)).is_equal_approx(
+			_node.tuning.fill_lateral * 2.0 + _node.style_rules.lateral_chain_bonus, 0.0001)
+	# Next play resets the lateral chain counter.
+	_phase(Phase.PLAY_CALL, Phase.LIVE)
+	_phase(Phase.PRE_SNAP, Phase.PLAY_CALL)
+	_phase(Phase.LIVE, Phase.PRE_SNAP)
+	var before := _node.meter.get_value(0)
+	ball.lateral_caught.emit(_rosters[0][0].get_catcher())
+	assert_float(_node.meter.get_value(0)).is_equal_approx(before + _node.tuning.fill_lateral, 0.0001)
+
+
+func test_style_running_accumulates_points_up_to_per_play_cap() -> void:
+	var carrier: PlayerController = _rosters[0][0]
+	_phase(Phase.PRE_SNAP, Phase.PLAY_CALL)
+	_phase(Phase.LIVE, Phase.PRE_SNAP)
+	carrier._style_run = true
+	_node._physics_process(1.0)
+	assert_float(_node.meter.get_value(0)).is_equal_approx(_node.style_rules.style_run_per_second, 0.0001)
+	# Running long enough hits the per-play cap without exceeding it.
+	for i in 10:
+		_node._physics_process(1.0)
+	assert_float(_node.meter.get_value(0)).is_equal_approx(_node.style_rules.style_run_max_per_play, 0.0001)

@@ -14,6 +14,8 @@ var elapsed_s: float = 0.0
 var passes_disabled: bool = false
 ## True when the current play is a run play (Play.Category.RUN).
 var is_run_play: bool = false
+## True when the ball carrier is actively style-running, taunting, or doing a style move (#481).
+var carrier_is_styling: bool = false
 ## True on a try or the last down (#234): an incompletion fails the play, so the
 ## QB never throws the ball away.
 var must_complete: bool = false
