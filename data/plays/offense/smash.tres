@@ -48,4 +48,5 @@ display_name = "Smash"
 category = 1
 formation = ExtResource("2_gs4sm")
 assignments = Array[ExtResource("1_sm4sh")]([SubResource("Resource_sm4s1"), SubResource("Resource_sm4s2"), SubResource("Resource_sm4s3"), SubResource("Resource_sm4s4"), SubResource("Resource_sm4s5"), SubResource("Resource_sm4s6"), SubResource("Resource_sm4s7")])
+drop_steps = 5
 read_order = Array[StringName]([&"SL", &"WR1", &"WR2", &"HB"])

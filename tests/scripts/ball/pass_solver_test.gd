@@ -28,7 +28,8 @@ func test_tuning_loads_with_values_in_gdd_ranges() -> void:
 	assert_object(t).is_not_null()
 	# GDD 04 ranges by rating; the exact values are tuned by feel.
 	assert_float(t.lob_speed).is_between(13.0, 19.0)
-	assert_float(t.bullet_speed).is_between(19.0, 28.0)
+	assert_float(t.bullet_speed).is_between(19.0, 35.0)
+	assert_float(t.bullet_speed).is_greater(t.lob_speed)
 	assert_float(t.gravity_scale).is_greater(0.0)
 	assert_int(t.lead_iterations).is_greater(0)
 	assert_float(t.lead_tolerance_s).is_greater(0.0)

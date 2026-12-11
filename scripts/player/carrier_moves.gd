@@ -51,6 +51,8 @@ var juke_side := 1
 var juke_variant := JukeVariant.SIDE_STEP
 ## Rolls the juke's look only. Its own RNG, so seeded tackle contests do not shift.
 var variant_rng := RandomNumberGenerator.new()
+## Number of carrier moves chained within combo_window_s on the current carry (#452).
+var combo_count := 0
 
 var _move_time := 0.0
 var _juke_cooldown := 0.0
@@ -63,6 +65,7 @@ var _dive_landed := false
 var _arm_cooldown := 0.0
 var _taunt_cooldown := 0.0
 var _taunt_completed := false
+var _combo_left_s := 0.0
 ## Last run direction on the field plane, for telling which side a tackler is on.
 var _heading := Vector3.ZERO
 
@@ -155,6 +158,7 @@ func start_juke(side: int, run_velocity: Vector3, style := false) -> Vector3:
 	_freeze_is_style = style
 	juke_side = signi(side)
 	juke_variant = JukeVariant.HEAD_FAKE if style else pick_juke_variant(variant_rng.randf())
+	_record_combo_move()
 	return run_velocity * (1.0 - tuning.juke_speed_cost)
 
 
@@ -173,6 +177,7 @@ func start_spin(run_velocity: Vector3, style := false) -> Vector3:
 	is_style_move = style
 	_move_time = 0.0
 	_spin_cooldown = tuning.spin_cooldown_s
+	_record_combo_move()
 	return run_velocity * (1.0 - tuning.spin_speed_cost)
 
 
@@ -193,6 +198,7 @@ func start_stiff_arm(run_velocity: Vector3, style := false) -> Vector3:
 	is_style_move = style
 	_move_time = 0.0
 	_arm_cooldown = tuning.stiff_arm_cooldown_s
+	_record_combo_move()
 	return run_velocity * (1.0 - tuning.stiff_arm_speed_cost)
 
 
@@ -203,6 +209,7 @@ func start_truck(style := false) -> void:
 	is_style_move = style
 	_move_time = 0.0
 	_arm_cooldown = tuning.truck_cooldown_s
+	_record_combo_move()
 
 
 ## Starts a hurdle window as the carrier leaves the turf. Call after
@@ -211,6 +218,12 @@ func start_hurdle(style := false) -> void:
 	state = State.HURDLE
 	is_style_move = style
 	_move_time = 0.0
+	_record_combo_move()
+
+
+func _record_combo_move() -> void:
+	combo_count = combo_count + 1 if _combo_left_s > 0.0 else 1
+	_combo_left_s = tuning.combo_window_s
 
 
 ## Starts an open-field taunt (#270). Exposes the carrier to heavy fumble and
@@ -231,6 +244,12 @@ func step(run_velocity: Vector3, delta: float) -> Vector3:
 	_spin_cooldown = maxf(_spin_cooldown - delta, 0.0)
 	_arm_cooldown = maxf(_arm_cooldown - delta, 0.0)
 	_taunt_cooldown = maxf(_taunt_cooldown - delta, 0.0)
+	if _combo_left_s > 0.0:
+		_combo_left_s = maxf(_combo_left_s - delta, 0.0)
+		if _combo_left_s <= 0.0:
+			combo_count = 0
+	elif combo_count > 0:
+		combo_count = 0
 	var flat_run := Vector3(run_velocity.x, 0.0, run_velocity.z)
 	if flat_run.length_squared() > 0.0001:
 		_heading = flat_run.normalized()
@@ -353,6 +372,33 @@ func arm_cooldown_left() -> float:
 	return _arm_cooldown
 
 
+## Seconds left in the current move-chaining combo window (#452).
+func combo_time_left() -> float:
+	return _combo_left_s
+
+
+## Seconds left in the current move's own window (0.0 when none): the state's
+## tuning duration minus the time already stepped, the same window step()
+## ends the move at. The debug telemetry panel (#493) and tests read the live
+## window without reaching into privates.
+func move_time_left_s() -> float:
+	if state == State.NONE:
+		return 0.0
+	var duration := 0.0
+	match state:
+		State.JUKE:
+			duration = tuning.juke_duration_s
+		State.SPIN:
+			duration = tuning.spin_duration_s
+		State.DIVE:
+			duration = tuning.dive_duration_s
+		State.TAUNT:
+			duration = tuning.taunt_duration_s
+		_:
+			duration = _contact_duration()
+	return maxf(duration - _move_time, 0.0)
+
+
 ## How far to the side an offset (from the carrier to a defender, on the field
 ## plane) is of the carrier's run: 0 straight ahead or behind, 1 square to
 ## the side. 1.0 when the carrier has no heading yet.
@@ -430,4 +476,6 @@ func reset() -> void:
 	_arm_cooldown = 0.0
 	_taunt_cooldown = 0.0
 	_taunt_completed = false
+	combo_count = 0
+	_combo_left_s = 0.0
 	_heading = Vector3.ZERO

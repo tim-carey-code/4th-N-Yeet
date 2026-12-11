@@ -20,6 +20,11 @@ extends Resource
 ## Weather for the match (#378): footing, fumbles, catches, wind and light. Null is
 ## clear weather, which changes nothing.
 @export var weather: WeatherPreset
+## Optional Arcade Catch-Up / comeback pacing rule (#480). Off by default in
+## competitive/sim settings.
+@export var arcade_catch_up: bool = false
+## Tuning for Arcade Catch-Up (#480). Null falls back to data/rules/catch_up_tuning.tres.
+@export var catch_up_tuning: CatchUpTuning
 
 @export_group("Pacing (guesses, GDD silent)")
 ## Seconds the teams stand on the line in PRE_SNAP before the AI snaps.
@@ -97,6 +102,9 @@ func validate() -> PackedStringArray:
 	if difficulty_levels != null:
 		for e in difficulty_levels.validate():
 			errors.append("difficulty: %s" % e)
+	if catch_up_tuning != null:
+		for e in catch_up_tuning.validate():
+			errors.append("catch_up: %s" % e)
 	if offense_playbook.is_empty() or defense_playbook.is_empty():
 		errors.append("empty playbook")
 	for p in offense_playbook:

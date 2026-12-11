@@ -10,8 +10,13 @@ Cues are listed in `data/audio/sfx_catalog.tres` (`SfxCatalog`) and played by `A
 | `snap` | `snap.wav` | The ball is snapped | `match_phase_changed` into LIVE from PRE_SNAP | SFX | Generated, CC0 |
 | `throw` | `throw.wav` | A pass or throw-away leaves the QB | `Ball.thrown`, `Ball.thrown_away` | SFX | Generated, CC0 |
 | `catch` | `catch.wav` | A catch, wall catch, interception or lateral catch | `Ball.caught`, `wall_caught`, `intercepted`, `lateral_caught` | SFX | Generated, CC0 |
-| `tackle` | `tackle.wav` | Carrier brought down by a wrap or stumble | `Tackle.carrier_down` (not BIG_HIT) | SFX | Generated, CC0 |
-| `big_hit` | `big_hit.wav` | Carrier brought down by a big hit | `Tackle.carrier_down` (BIG_HIT) | SFX | Generated, CC0 |
+| `tackle` | `tackle.wav` | A SOLID hit (#471): the middle tier of a wrap or big hit; also a wall pin's down | `Tackle.hit_landed` (tier SOLID), `Tackle.carrier_down` (WALL_PIN) | SFX | Generated, CC0 |
+| `big_hit` | `big_hit.wav` | A HEAVY hit (#471), what every big hit used to be | `Tackle.hit_landed` (tier HEAVY) | SFX | Generated, CC0 |
+| `tackle_light` | `tackle_light.wav` | A LIGHT hit: a tap wrap (#471) | `Tackle.hit_landed` (tier LIGHT) | SFX | Generated, CC0 |
+| `big_hit_monster` | `big_hit_monster.wav` | A MONSTER hit: deeper and longer than `big_hit` (#471) | `Tackle.hit_landed` (tier MONSTER) | SFX | Generated, CC0 |
+| `hit_thud` | `hit_thud.wav` | Sub-bass layer under a MONSTER hit (#471) | `Tackle.hit_landed` (tier MONSTER), with `big_hit_monster` | SFX | Generated, CC0 |
+| `stumble` | `stumble.wav` | A tackler stumbles the carrier but does not down him (#471) | `Tackle.tackle_resolved` (STUMBLE), limited by `contact_cue_cooldown_sec` | SFX | Generated, CC0 |
+| `tackle_whiff` | `tackle_whiff.wav` | A tackle misses (BROKEN_TACKLE) with no carrier move involved (#471); a move beat plays `move_beat` instead | `Tackle.tackle_resolved` (BROKEN_TACKLE), limited by `contact_cue_cooldown_sec` | SFX | Generated, CC0 |
 | `wall_hit` | `wall_hit.wav` | Carrier pinned against a wall | `Tackle.wall_pinned` | SFX | Generated, CC0 |
 | `score_sting` | `score_sting.wav` | Any score (TD, try, safety) | `Events.match_scored` | SFX | Generated, CC0 |
 | `crowd_bed` | `crowd_bed.wav` | Loops from the first play call to the end of the game | `match_phase_changed` PLAY_CALL (start), GAME_END (stop) | Crowd | Generated, CC0 |
@@ -33,6 +38,10 @@ Cues are listed in `data/audio/sfx_catalog.tres` (`SfxCatalog`) and played by `A
 The new cues (#247) are quieter than the hits (peaks about -17 dBFS to -12 dBFS, cue levels -8 dB to -11 dB) because they fire often. The move and wall cues share `move_cue_cooldown_sec` and the block pop has its own `block_hit_cooldown_sec` (both in `data/audio/audio_tuning.tres`), so a juke-spin chain or the blocks that start at the snap do not pile up. The first nine files are byte-identical to the ones before #247: the new generators are at the end of the script.
 
 "CC0 (own work)" means the project dedicates these generated sounds to the public domain; Tim and Nick can relabel them if they prefer another licence.
+
+### Tackle tiers (#471)
+
+Hit-size tiers come from `HitTier` (#470); `MatchSfx` picks the cue from the tier. The five new WAVs are clean synthesis from `tools/audio/gen_placeholder_sfx.py`, appended after the older cues so every earlier file stays byte-identical. They use no recordings (the studio's network could not reach Freesound or Sonniss from the build machine, and Tim wants real recordings only from CC0 sources, so real foley stays with #250). Cue levels (-6, -4, -3, -1 dB by tier), the 15 percent lower pitch of the monster boom and the 0.15 s contact-cue cooldown are first guesses for the audio designer.
 
 ## UI cues
 

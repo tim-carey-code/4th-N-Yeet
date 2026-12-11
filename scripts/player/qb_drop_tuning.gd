@@ -1,0 +1,66 @@
+# The QB's 3 / 5 / 7-step dropback and pocket stance (issue #439). Depths are in
+# yards behind where he lines up, shortened and quickened for the small arena.
+# Footwork values only change how the drop looks: tune them by eye in a live match.
+class_name QBDropTuning
+extends Resource
+
+## How deep a 3, 5 and 7-step drop goes, yards behind the QB's spot.
+@export var depth_3_yd: float = 2.0
+@export var depth_5_yd: float = 3.0
+@export var depth_7_yd: float = 4.0
+## How fast the QB backpedals through the drop, yards per second. The footwork
+## cadence follows from this: the steps are spread over the time the drop takes.
+@export var drop_speed_yd_s: float = 9.0
+## Fastest footfall rate the legs show, steps per second (a quick drop is over before
+## all its steps would fit at the drop's own pace, so the legs shuffle at this rate).
+@export var max_cadence: float = 11.0
+## Yaw of the chest toward the throwing-arm sideline once set, degrees.
+@export_range(0.0, 90.0) var stance_yaw_deg: float = 65.0
+## Seconds the stance takes to turn in after the last step, and to turn out again.
+@export var stance_in_s: float = 0.12
+@export var stance_out_s: float = 0.10
+## Hips open toward the throwing side on a 5 and 7-step drop, degrees.
+@export_range(0.0, 60.0) var hip_open_deg: float = 28.0
+## Thigh swing front to back and shin bend per step, as a share of a full aim.
+@export_range(0.0, 1.0) var thigh_swing: float = 0.55
+@export_range(0.0, 1.0) var shin_bend: float = 0.45
+## Sideways cross of the feet on a 5 and 7-step drop, as a share of a full aim.
+@export_range(0.0, 1.0) var crossover: float = 0.35
+
+
+## Yards of drop for a step count (3, 5 or 7); 0 for anything else.
+func depth_yd(steps: int) -> float:
+	match steps:
+		3:
+			return depth_3_yd
+		5:
+			return depth_5_yd
+		7:
+			return depth_7_yd
+	return 0.0
+
+
+## Seconds a drop takes: its depth at the drop speed.
+func drop_seconds(steps: int) -> float:
+	return depth_yd(steps) / drop_speed_yd_s if drop_speed_yd_s > 0.0 else 0.0
+
+
+## Footfalls per second for a step count: its steps spread over the drop's time,
+## no faster than max_cadence.
+func cadence(steps: int) -> float:
+	var s := drop_seconds(steps)
+	return minf(float(steps) / s, max_cadence) if s > 0.0 else 0.0
+
+
+## Problems with these values, one line each. Empty means valid.
+func validate() -> PackedStringArray:
+	var errors := PackedStringArray()
+	if not (depth_3_yd > 0.0 and depth_3_yd < depth_5_yd and depth_5_yd < depth_7_yd):
+		errors.append("drop depths must be above 0 and grow from 3 to 5 to 7 steps")
+	if not is_finite(drop_speed_yd_s) or drop_speed_yd_s <= 0.0:
+		errors.append("drop_speed_yd_s must be above 0")
+	if not is_finite(max_cadence) or max_cadence <= 0.0:
+		errors.append("max_cadence must be above 0")
+	if stance_in_s <= 0.0 or stance_out_s <= 0.0:
+		errors.append("stance_in_s and stance_out_s must be above 0")
+	return errors

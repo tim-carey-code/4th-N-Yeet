@@ -642,3 +642,60 @@ func test_ai_defender_triggers_swat_in_final_flight_window() -> void:
 	defender.global_position = landing + Vector3(10.0, 0.0, 0.0)
 	_defense_driver.step(STEP)
 	assert_bool(defender.swat_command).is_false()
+
+
+func test_ai_defense_driver_passes_nearby_defenders_on_gang_tackle() -> void:
+	_line_up(INSIDE_ZONE, COVER_1, true)
+	var meter := YeetMeter.new()
+	meter.tuning = YeetMeterTuning.new()
+	meter.tuning.max_value = 100.0
+	meter.tuning.max_active_plays = 3
+	meter.add_points(OFFENSE, 100.0)
+	meter.activate(OFFENSE)
+	_tackle.yeet = meter
+	_tackle.team_of = func(n: Node3D) -> int:
+		var c := (n as PlayerController).get_catcher() if n is PlayerController else null
+		return c.team if c != null else -1
+	_tackle.tuning.wrap_fumble_chance = 0.0
+	_tackle.tuning.big_hit_fumble_chance = 0.0
+	var qb: PlayerController = _offense[&"QB"]
+	qb.human_controlled = true
+	_ball.give_to(qb)
+	_snap()
+	var keys := _defense.keys()
+	var tackler: PlayerController = _defense[keys[0]]
+	var helper: PlayerController = _defense[keys[1]]
+	for k: StringName in keys:
+		_defense[k].global_position = qb.global_position + Vector3(20.0, 0.0, 0.0)
+	tackler.global_position = qb.global_position + Vector3(0.3, 0.0, 0.0)
+	helper.global_position = qb.global_position + Vector3(0.0, 0.0, 1.0)
+	_defense_driver.step(STEP)
+	# Gang tackle (2 defenders within gang_tackle_radius_m) bypasses Yeet armor and downs QB.
+	assert_int(_downs.size()).is_equal(1)
+
+
+func test_the_live_view_carries_the_carriers_turbo_and_the_driver_can_strip_him() -> void:
+	_line_up(SLANT_FLAT, COVER_3, true)
+	var qb: PlayerController = _offense[&"QB"]
+	_ball.team = OFFENSE
+	_ball.attack_dir = 1
+	_ball.give_to(qb)
+	_snap()
+	_run(1)
+	# Full Turbo, not taunting or styling: the view's defaults.
+	assert_float(_defense_driver.view.carrier_turbo).is_equal(1.0)
+	assert_bool(_defense_driver.view.carrier_taunting).is_false()
+	assert_bool(_defense_driver.view.carrier_styling).is_false()
+	# Out of Turbo shows up as a tired carrier.
+	qb.movement.turbo = 0.1
+	_run(1)
+	assert_float(_defense_driver.view.carrier_turbo).is_equal_approx(0.1, 0.01)
+	# The strip goes to the live Tackle node; with no live play on a bare tackle it makes no attempt.
+	var carrier := TackleParticipant.create(95.0, 8.0, 50.0, 50.0, 50.0, 50.0)
+	var tackler := TackleParticipant.create(95.0, 8.0, 50.0, 50.0, 70.0, 70.0)
+	var role: StringName = _defense.keys()[0]
+	var outcome := _defense_driver._resolve_strip(role, carrier, tackler)
+	assert_bool(outcome == Tackle.Outcome.NONE or outcome == Tackle.Outcome.BROKEN_TACKLE \
+			or outcome == Tackle.Outcome.FUMBLE).is_true()
+	_defense_driver.tackle = null
+	assert_int(_defense_driver._resolve_strip(role, carrier, tackler)).is_equal(Tackle.Outcome.NONE)

@@ -86,6 +86,7 @@ func build() -> bool:
 	_build_walls()
 	if dressing_enabled:
 		_built.add_child(ArenaDressing.create(arena))
+		_built.add_child(ArenaSkyline.create(arena))
 	return true
 
 
@@ -137,11 +138,16 @@ static func surface_of(collider: Variant) -> int:
 	return NOT_A_WALL
 
 
+## True if this wall surface type (ArenaData.WallSurface) allows wall moves.
+static func surface_allows_wall_moves(surface: int) -> bool:
+	return surface != NOT_A_WALL and surface != ArenaData.WallSurface.CHAINLINK
+
+
 ## True if wall run / jump / catch / throw are allowed on this collider: a wall
 ## that isn't chain-link and isn't inside a corner zone.
 static func allows_wall_moves(collider: Variant) -> bool:
 	var surface := surface_of(collider)
-	if surface == NOT_A_WALL or surface == ArenaData.WallSurface.CHAINLINK:
+	if not surface_allows_wall_moves(surface):
 		return false
 	return bool((collider as Node).get_meta(WALL_MOVES_META, true))
 
@@ -166,9 +172,14 @@ func _build_ground() -> void:
 	var ez := ArenaData.yd_to_m(arena.end_zone_depth_yd)
 	var half_field := arena.field_length_m() / 2.0
 	_plane(body, "Apron", Vector2(w, l), Vector3.ZERO, APRON_COLOR)
-	_plane(body, "Turf", Vector2(field_w, l), Vector3(0, 0.002, 0), TURF_COLOR)
-	_plane(body, "HomeEndZone", Vector2(field_w, ez), Vector3(0, 0.004, -half_field - ez / 2.0), END_ZONE_COLOR)
-	_plane(body, "AwayEndZone", Vector2(field_w, ez), Vector3(0, 0.004, half_field + ez / 2.0), END_ZONE_COLOR)
+	# Neon Raccoon look (#445): textured turf and end zones, then logo and graffiti decals.
+	var turf := _plane(body, "Turf", Vector2(field_w, l), Vector3(0, 0.002, 0), TURF_COLOR)
+	turf.material_override = FieldSurface.turf_material(Vector2(field_w, l))
+	for ez_z: float in [-half_field - ez / 2.0, half_field + ez / 2.0]:
+		var zone := _plane(body, "HomeEndZone" if ez_z < 0.0 else "AwayEndZone",
+			Vector2(field_w, ez), Vector3(0, 0.004, ez_z), END_ZONE_COLOR)
+		zone.material_override = FieldSurface.end_zone_material(Vector2(field_w, ez))
+	body.add_child(FieldSurface.build_decals(arena))
 
 
 func _build_lines() -> void:

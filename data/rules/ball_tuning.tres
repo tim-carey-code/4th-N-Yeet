@@ -21,6 +21,7 @@ min_contested_catch_chance = 0.08
 pump_fake_s = 0.35
 spiral_spin_rad_per_s = 15.0
 throw_windup_s = 0.38
+throw_windup_set_s = 0.26
 carry_grip_m = 0.055
 carry_offset_m = Vector3(0.36, -0.22, 0.22)
 carry_ready_angle_deg = 40.0

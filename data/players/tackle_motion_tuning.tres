@@ -1,54 +1,7 @@
-[gd_resource type="Resource" script_class="TackleMotionTuning" load_steps=15 format=3]
+[gd_resource type="Resource" script_class="TackleMotionTuning" load_steps=9 format=3]
 
 [ext_resource type="Script" path="res://scripts/player/tackle_motion_tuning.gd" id="1_tuning"]
 [ext_resource type="Script" path="res://scripts/player/carrier_pose.gd" id="2_pose"]
-
-; --- Tackler: Wrap tackle (reach forward, clamp arms around waist, drive down, hold on turf) ---
-
-[sub_resource type="Resource" id="Pose_tackler_wrap_engage"]
-script = ExtResource("2_pose")
-body_deg = Vector3(34, 0, 0)
-shift_m = Vector3(0, -0.18, 0.30)
-chest_deg = Vector3(18, 0, 0)
-head_deg = Vector3(-18, 0, 0)
-free_arm = Vector3(0.35, -0.15, 0.92)
-free_forearm = Vector3(-0.65, 0.05, 0.75)
-ball_arm = Vector3(0.35, -0.15, 0.92)
-ball_forearm = Vector3(-0.65, 0.05, 0.75)
-left_thigh = Vector3(0.15, -0.68, 0.72)
-left_shin = Vector3(0.10, -0.92, -0.38)
-right_thigh = Vector3(-0.12, -0.82, -0.56)
-right_shin = Vector3(-0.08, -0.86, -0.50)
-
-[sub_resource type="Resource" id="Pose_tackler_wrap_drive"]
-script = ExtResource("2_pose")
-body_deg = Vector3(62, 0, -6)
-shift_m = Vector3(0, -0.40, 0.48)
-chest_deg = Vector3(22, 0, -6)
-head_deg = Vector3(-22, 8, 0)
-free_arm = Vector3(0.28, -0.22, 0.93)
-free_forearm = Vector3(-0.72, 0.08, 0.69)
-ball_arm = Vector3(0.28, -0.22, 0.93)
-ball_forearm = Vector3(-0.72, 0.08, 0.69)
-left_thigh = Vector3(0.18, -0.74, 0.65)
-left_shin = Vector3(0.10, -0.82, -0.56)
-right_thigh = Vector3(-0.14, -0.78, -0.61)
-right_shin = Vector3(-0.08, -0.76, -0.64)
-
-[sub_resource type="Resource" id="Pose_tackler_wrap_down"]
-script = ExtResource("2_pose")
-body_deg = Vector3(84, 0, -10)
-shift_m = Vector3(0, -0.58, 0.52)
-chest_deg = Vector3(8, 0, -6)
-head_deg = Vector3(-18, 12, 0)
-free_arm = Vector3(0.30, -0.12, 0.94)
-free_forearm = Vector3(-0.68, 0.05, 0.73)
-ball_arm = Vector3(0.30, -0.12, 0.94)
-ball_forearm = Vector3(-0.68, 0.05, 0.73)
-left_thigh = Vector3(0.16, -0.92, 0.36)
-left_shin = Vector3(0.10, -0.84, -0.53)
-right_thigh = Vector3(-0.14, -0.94, -0.30)
-right_shin = Vector3(-0.08, -0.86, -0.50)
 
 ; --- Tackler: Dive tackle (head-first horizontal extension, arms outstretched, flat on turf) ---
 
@@ -114,53 +67,6 @@ left_shin = Vector3(0.14, -0.86, -0.49)
 right_thigh = Vector3(-0.16, -0.94, -0.30)
 right_shin = Vector3(-0.10, -0.86, -0.50)
 
-; --- Carrier: Wrap/Dive struggle -> takedown -> downed ---
-
-[sub_resource type="Resource" id="Pose_carrier_struggle"]
-script = ExtResource("2_pose")
-body_deg = Vector3(24, 0, -6)
-shift_m = Vector3(0, -0.14, 0.08)
-chest_deg = Vector3(18, -10, -6)
-head_deg = Vector3(-16, 8, 6)
-free_arm = Vector3(0.58, -0.42, 0.69)
-free_forearm = Vector3(0.35, -0.30, 0.88)
-ball_arm = Vector3(0.204, -0.967, -0.153)
-ball_forearm = Vector3(-0.447, 0.298, 0.844)
-left_thigh = Vector3(0.18, -0.62, 0.76)
-left_shin = Vector3(0.12, -0.90, -0.42)
-right_thigh = Vector3(-0.18, -0.78, -0.60)
-right_shin = Vector3(-0.12, -0.86, -0.50)
-
-[sub_resource type="Resource" id="Pose_carrier_wrap_takedown"]
-script = ExtResource("2_pose")
-body_deg = Vector3(58, 0, 14)
-shift_m = Vector3(0.06, -0.38, 0.24)
-chest_deg = Vector3(16, 10, 10)
-head_deg = Vector3(-14, -12, 8)
-free_arm = Vector3(0.68, -0.36, 0.63)
-free_forearm = Vector3(0.42, -0.24, 0.87)
-ball_arm = Vector3(0.204, -0.967, -0.153)
-ball_forearm = Vector3(-0.447, 0.298, 0.844)
-left_thigh = Vector3(0.22, -0.76, 0.61)
-left_shin = Vector3(0.14, -0.82, -0.55)
-right_thigh = Vector3(-0.16, -0.86, -0.48)
-right_shin = Vector3(-0.10, -0.80, -0.59)
-
-[sub_resource type="Resource" id="Pose_carrier_wrap_down"]
-script = ExtResource("2_pose")
-body_deg = Vector3(84, 0, 18)
-shift_m = Vector3(0.10, -0.58, 0.34)
-chest_deg = Vector3(8, 8, 8)
-head_deg = Vector3(-12, -16, 6)
-free_arm = Vector3(0.75, -0.25, 0.61)
-free_forearm = Vector3(0.50, -0.15, 0.85)
-ball_arm = Vector3(0.204, -0.967, -0.153)
-ball_forearm = Vector3(-0.447, 0.298, 0.844)
-left_thigh = Vector3(0.24, -0.90, 0.36)
-left_shin = Vector3(0.18, -0.86, -0.48)
-right_thigh = Vector3(-0.18, -0.94, -0.28)
-right_shin = Vector3(-0.12, -0.88, -0.46)
-
 ; --- Carrier: Big hit (immediate knockback straight back and flat on the turf) ---
 
 [sub_resource type="Resource" id="Pose_carrier_big_hit_impact"]
@@ -199,25 +105,13 @@ blend_in_s = 0.08
 blend_out_s = 0.18
 engage_timeout_s = 0.32
 recover_s = 0.20
-tackler_wrap_engage = SubResource("Pose_tackler_wrap_engage")
-tackler_wrap_drive = SubResource("Pose_tackler_wrap_drive")
-tackler_wrap_down = SubResource("Pose_tackler_wrap_down")
-tackler_wrap_takedown_s = 0.35
+wrap_clip_s = 1.0833
 tackler_dive_engage = SubResource("Pose_tackler_dive_engage")
 tackler_dive_down = SubResource("Pose_tackler_dive_down")
 tackler_dive_fall_s = 0.28
 tackler_big_hit_engage = SubResource("Pose_tackler_big_hit_engage")
 tackler_big_hit_down = SubResource("Pose_tackler_big_hit_down")
 tackler_big_hit_fall_s = 0.32
-carrier_struggle = SubResource("Pose_carrier_struggle")
-carrier_struggle_s = 0.35
-carrier_struggle_churn_hz = 9.0
-carrier_struggle_leg_amp = 0.45
-carrier_struggle_rock_deg = 10.0
-carrier_struggle_push_m = 0.16
-carrier_wrap_takedown = SubResource("Pose_carrier_wrap_takedown")
-carrier_wrap_down = SubResource("Pose_carrier_wrap_down")
-carrier_wrap_takedown_s = 0.35
 carrier_big_hit_impact = SubResource("Pose_carrier_big_hit_impact")
 carrier_big_hit_down = SubResource("Pose_carrier_big_hit_down")
 carrier_big_hit_fall_s = 0.30

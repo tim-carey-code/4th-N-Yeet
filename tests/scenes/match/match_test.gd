@@ -766,6 +766,46 @@ func test_switch_player_takes_control_of_a_receiver_after_a_human_pass() -> void
 	assert_bool(receiver.human_controlled).is_true()
 
 
+func test_switching_with_space_does_not_leave_a_jump_press_for_the_new_body() -> void:
+	# Issue #438: switch_defender and jump share Space / A.
+	await _make(60.0, 1, 0, true)
+	_human_to_pre_snap()
+	_press_snap()
+	_match.step(STEP)
+	var qb := _match.human_control.current
+	var ball := _match.ball
+	var slot := 0
+	while ball.receivers_by_slot[slot] == null:
+		slot += 1
+	var receiver := ball.receivers_by_slot[slot].get_parent() as PlayerController
+	for catcher in ball.receivers_by_slot:
+		if catcher != null:
+			(catcher.get_parent() as PlayerController).global_position = qb.global_position - Vector3(12.0, 0.0, 0.0)
+	receiver.global_position = qb.global_position + Vector3(8.0, 0.0, 0.0)
+	receiver.velocity = Vector3.ZERO
+	assert_bool(ball.throw_to_slot(slot, true)).is_true()
+	_finish_windup(ball)
+	_match._update_human_control()
+	var buffer: GameplayInputBuffer = _match._gameplay_input
+	Input.action_press(&"switch_defender")
+	Input.action_press(&"jump")
+	buffer.sample(0, Match.GAMEPLAY_BUTTONS)
+	buffer.remember(&"jump", 0.2)
+	assert_bool(buffer.pressed(&"jump")).is_true()
+	_match._update_human_control()
+	Input.action_release(&"switch_defender")
+	assert_object(_match.human_control.current).is_same(receiver)
+	assert_bool(buffer.pressed(&"jump")).is_false()
+	assert_str(String(buffer.action)).is_empty()
+	# Let go, then a fresh press reads as a jump again.
+	Input.action_release(&"jump")
+	buffer.sample(0, Match.GAMEPLAY_BUTTONS)
+	Input.action_press(&"jump")
+	buffer.sample(0, Match.GAMEPLAY_BUTTONS)
+	Input.action_release(&"jump")
+	assert_bool(buffer.pressed(&"jump")).is_true()
+
+
 func test_a_scripted_human_snaps_then_throws_the_ball_away() -> void:
 	await _make(60.0, 1, 0, true)
 	_human_to_pre_snap()

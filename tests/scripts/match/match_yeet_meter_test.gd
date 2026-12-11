@@ -309,6 +309,7 @@ func test_leaving_the_tree_lets_go_of_the_ball_and_tackle() -> void:
 	assert_int(ball.wall_caught.get_connections().size()).is_equal(0)
 	assert_int(ball.intercepted.get_connections().size()).is_equal(0)
 	assert_int(ball.lateral_caught.get_connections().size()).is_equal(0)
+	assert_int(ball.recovered.get_connections().size()).is_equal(0)
 	assert_int((_rosters[0][0] as PlayerController).taunt_completed.get_connections().size()).is_equal(0)
 	assert_int(_tackle.carrier_down.get_connections().size()).is_equal(0)
 	assert_int(_tackle.forced_fumble.get_connections().size()).is_equal(0)
@@ -370,6 +371,28 @@ func test_a_styled_move_that_beats_a_tackler_pays_the_style_multiplier() -> void
 			_node.tuning.fill_move_beat_tackle * _node.tuning.style_fill_multiplier, 0.0001)
 
 
+func test_a_chained_move_that_beats_a_tackler_fills_more_than_a_lone_move() -> void:
+	var lone: PlayerController = _rosters[0][0]
+	lone.carrier_moves.start_spin(Vector3(0, 0, 8))
+	_tackle.move_beat_tackle.emit(lone, _rosters[1][0], CarrierMoves.State.SPIN)
+	var lone_fill := _node.meter.get_value(0)
+	var chained: PlayerController = _rosters[1][0]
+	chained.carrier_moves.start_juke(1, Vector3(0, 0, 8))
+	chained.carrier_moves.start_spin(Vector3(0, 0, 8))
+	chained.carrier_moves.start_spin(Vector3(0, 0, 8))
+	assert_int(chained.carrier_moves.combo_count).is_equal(3)
+	_tackle.move_beat_tackle.emit(chained, _rosters[0][0], CarrierMoves.State.SPIN)
+	assert_float(_node.meter.get_value(1)).is_equal_approx(
+			lone_fill * _node.meter.combo_multiplier(3), 0.0001)
+
+
+func test_a_wall_slam_tackle_fills_the_tacklers_team_as_a_style_play() -> void:
+	_tackle.wall_slam_tackle.emit(_rosters[0][0], _rosters[1][0], ArenaData.Wall.LEFT_SIDE)
+	assert_float(_node.meter.get_value(1)).is_equal_approx(
+			_node.style_rules.wall_slam * _node.style_rules.style_move_multiplier, 0.0001)
+	assert_float(_node.meter.get_value(0)).is_equal(0.0)
+
+
 func test_the_ball_learns_which_teams_have_an_active_meter() -> void:
 	var ball := (load("res://scenes/match/ball.tscn") as PackedScene).instantiate() as Ball
 	ball.events = _bus
@@ -380,3 +403,120 @@ func test_the_ball_learns_which_teams_have_an_active_meter() -> void:
 	_fill(1)
 	_node.meter.activate(1)
 	assert_array(ball.yeet_active_teams).is_equal([false, true])
+
+
+func test_fourth_down_stop_awards_defense_on_turnover_on_downs() -> void:
+	var rules: StyleAwardRules = _node.style_rules
+	assert_object(rules).is_not_null()
+	_bus.match_downs_changed.emit(0, 4, 40.0, 50.0)
+	_bus.match_downs_changed.emit(1, 1, 40.0, 50.0)
+	assert_float(_node.meter.get_value(1)).is_equal_approx(rules.fourth_down_stop, 0.0001)
+	assert_float(_node.meter.get_value(0)).is_equal(0.0)
+
+
+func test_taunt_wall_juke_and_styled_move_read_from_style_rules() -> void:
+	var custom := _node.style_rules.duplicate() as StyleAwardRules
+	custom.taunt_completed = 9.0
+	custom.wall_juke = 11.0
+	custom.style_move_multiplier = 2.0
+	_node.style_rules = custom
+	(_rosters[0][0] as PlayerController).taunt_completed.emit()
+	assert_float(_node.meter.get_value(0)).is_equal_approx(9.0, 0.0001)
+	_tackle.wall_iframes_beat_tackle.emit(_rosters[0][0], _rosters[1][0])
+	assert_float(_node.meter.get_value(0)).is_equal_approx(9.0 + 11.0 * 2.0, 0.0001)
+	var carrier: PlayerController = _rosters[0][0]
+	carrier.carrier_moves.start_spin(Vector3(0, 0, 8), true)
+	_tackle.move_beat_tackle.emit(carrier, _rosters[1][0], CarrierMoves.State.SPIN)
+	assert_float(_node.meter.get_value(0)).is_equal_approx(
+			9.0 + 11.0 * 2.0 + _node.tuning.fill_move_beat_tackle * 2.0, 0.0001)
+
+
+func test_wall_pinned_signal_awards_wall_slam_from_style_rules() -> void:
+	_tackle.wall_pinned.emit(_rosters[0][0], _rosters[1][0])
+	assert_float(_node.meter.get_value(1)).is_equal_approx(_node.style_rules.wall_slam, 0.0001)
+	assert_float(_node.meter.get_value(0)).is_equal(0.0)
+
+
+func test_lateral_chain_pays_bonus_on_second_lateral_and_resets_next_play() -> void:
+	var ball := Ball.new()
+	add_child(ball)
+	_freeable.append(ball)
+	_node.bind_ball(ball)
+	_phase(Phase.PRE_SNAP, Phase.PLAY_CALL)
+	_phase(Phase.LIVE, Phase.PRE_SNAP)
+	ball.lateral_caught.emit(_rosters[0][0].get_catcher())
+	assert_float(_node.meter.get_value(0)).is_equal_approx(_node.tuning.fill_lateral, 0.0001)
+	ball.lateral_caught.emit(_rosters[0][0].get_catcher())
+	assert_float(_node.meter.get_value(0)).is_equal_approx(
+			_node.tuning.fill_lateral * 2.0 + _node.style_rules.lateral_chain_bonus, 0.0001)
+	# Next play resets the lateral chain counter.
+	_phase(Phase.PLAY_CALL, Phase.LIVE)
+	_phase(Phase.PRE_SNAP, Phase.PLAY_CALL)
+	_phase(Phase.LIVE, Phase.PRE_SNAP)
+	var before := _node.meter.get_value(0)
+	ball.lateral_caught.emit(_rosters[0][0].get_catcher())
+	assert_float(_node.meter.get_value(0)).is_equal_approx(before + _node.tuning.fill_lateral, 0.0001)
+
+
+func test_style_running_accumulates_points_up_to_per_play_cap() -> void:
+	var carrier: PlayerController = _rosters[0][0]
+	_phase(Phase.PRE_SNAP, Phase.PLAY_CALL)
+	_phase(Phase.LIVE, Phase.PRE_SNAP)
+	carrier._style_run = true
+	_node._physics_process(1.0)
+	assert_float(_node.meter.get_value(0)).is_equal_approx(_node.style_rules.style_run_per_second, 0.0001)
+	# Running long enough hits the per-play cap without exceeding it.
+	for i in 10:
+		_node._physics_process(1.0)
+	assert_float(_node.meter.get_value(0)).is_equal_approx(_node.style_rules.style_run_max_per_play, 0.0001)
+
+
+func test_super_yeet_boosts_players_and_emits_super_signal() -> void:
+	var super_events: Array[int] = []
+	_node.meter.super_activated.connect(func(t: int) -> void: super_events.append(t))
+	var body: PlayerController = _rosters[0][0]
+	body.human_controlled = true
+	_node.meter.add_points(0, 200.0)
+	_node.meter.activate(0)
+	assert_bool(_node.meter.is_super_active(0)).is_true()
+	assert_float(body.movement.speed_scale).is_equal_approx(1.0 + _node.tuning.tier2_human_speed_bonus, 0.0001)
+	assert_float(body.get_catcher().rating_scale).is_equal_approx(1.0 + _node.tuning.tier2_rating_bonus, 0.0001)
+	assert_array(super_events).is_equal([0])
+
+
+func test_interception_drains_offense_tier2_overcharge() -> void:
+	var ball := Ball.new()
+	add_child(ball)
+	_freeable.append(ball)
+	_node.bind_ball(ball)
+	_node.meter.set_offense(0)
+	_node.meter.add_points(0, 165.0)
+	ball.intercepted.emit(_rosters[1][0].get_catcher())
+	assert_float(_node.meter.get_value(0)).is_equal_approx(_node.tuning.max_value, 0.0001)
+	assert_float(_node.meter.get_value(1)).is_equal_approx(
+			_node.tuning.fill_interception + _node.tuning.tier2_turnover_opponent_bonus, 0.0001)
+
+
+func test_lost_fumble_drains_tier2_overcharge_but_own_recovery_does_not() -> void:
+	var ball := Ball.new()
+	add_child(ball)
+	_freeable.append(ball)
+	_node.bind_ball(ball)
+	_node.meter.set_offense(0)
+	_node.meter.add_points(0, 165.0)
+	ball.recovered.emit(_rosters[0][0].get_catcher(), false)
+	assert_float(_node.meter.get_value(0)).is_equal_approx(165.0, 0.0001)
+	ball.recovered.emit(_rosters[1][0].get_catcher(), true)
+	assert_float(_node.meter.get_value(0)).is_equal_approx(_node.tuning.max_value, 0.0001)
+	assert_float(_node.meter.get_value(1)).is_equal_approx(_node.tuning.tier2_turnover_opponent_bonus, 0.0001)
+
+
+func test_a_bank_pass_fills_the_catching_teams_meter() -> void:
+	var ball := (load("res://scenes/match/ball.tscn") as PackedScene).instantiate() as Ball
+	ball.events = _bus
+	add_child(ball)
+	_freeable.append(ball)
+	_node.bind_ball(ball)
+	ball.bank_passed.emit(_rosters[0][0].get_catcher(), ball.pass_tuning.bank_pass_style_bonus)
+	assert_float(_node.meter.get_value(0)).is_equal_approx(_node.style_rules.bank_pass, 0.0001)
+	assert_float(_node.meter.get_value(1)).is_equal(0.0)

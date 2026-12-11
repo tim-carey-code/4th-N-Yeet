@@ -94,10 +94,19 @@ func _resolve_arrival(defender_positions: Array[Vector2]) -> void:
 		if d <= radius_yd and d < best_d:
 			best_d = d
 			defender = i
-	var result := CatchResolver.roll(
-		coord.brains[receiver_role].catching if receiver_role != &"" else -1.0,
-		coord.tuning.default_defender_catching if defender >= 0 else -1.0, coord.ball_tuning, coord.rng,
-		best_r / radius_yd if receiver_role != &"" else 0.0, best_d / radius_yd if defender >= 0 else 0.0)
+	var receiver_catching: float = coord.brains[receiver_role].catching if receiver_role != &"" else -1.0
+	var defender_catching: float = coord.tuning.default_defender_catching if defender >= 0 else -1.0
+	var receiver_frac: float = best_r / radius_yd if receiver_role != &"" else 0.0
+	var defender_frac: float = best_d / radius_yd if defender >= 0 else 0.0
+	var result := CatchResolver.roll(receiver_catching, defender_catching, coord.ball_tuning, coord.rng,
+			receiver_frac, defender_frac)
+	# A tipped pass (#476): a defender at the spot gets a hand on the incomplete
+	# ball and it is contested once more, with the receiver's chance scaled.
+	var pt := coord.pass_tuning
+	if result == CatchResolver.Result.INCOMPLETE and defender >= 0 and pt != null and pt.tip_enabled \
+			and coord.rng.randf() < pt.tip_chance:
+		result = CatchResolver.roll(receiver_catching, defender_catching, coord.ball_tuning, coord.rng,
+				receiver_frac, defender_frac, pt.tip_catch_scale)
 	match result:
 		CatchResolver.Result.CATCH:
 			carrier_role = receiver_role

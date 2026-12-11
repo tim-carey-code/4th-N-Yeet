@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="QBDropTuning" format=3]
+
+[ext_resource type="Script" path="res://scripts/player/qb_drop_tuning.gd" id="1_drop"]
+
+[resource]
+script = ExtResource("1_drop")
+depth_3_yd = 2.0
+depth_5_yd = 3.0
+depth_7_yd = 4.0
+drop_speed_yd_s = 9.0
+max_cadence = 11.0
+stance_yaw_deg = 65.0
+stance_in_s = 0.12
+stance_out_s = 0.1
+hip_open_deg = 28.0
+thigh_swing = 0.55
+shin_bend = 0.45
+crossover = 0.35

@@ -13,8 +13,10 @@ func test_data_file_is_valid() -> void:
 func test_data_file_matches_gdd_starting_values() -> void:
 	var tuning := load(TUNING_PATH) as MovementTuning
 	assert_float(tuning.top_speed_mps).is_equal_approx(8.0, 0.001)
-	assert_float(tuning.time_to_top_speed_s).is_equal_approx(1.2, 0.001)
-	assert_float(tuning.turbo_multiplier).is_equal_approx(1.2, 0.001)
+	assert_float(tuning.time_to_top_speed_s).is_equal_approx(0.65, 0.001)
+	assert_float(tuning.launch_speed_share).is_equal_approx(0.28, 0.001)
+	assert_float(tuning.time_to_stop_s).is_equal_approx(0.25, 0.001)
+	assert_float(tuning.turbo_multiplier).is_equal_approx(1.32, 0.001)
 	assert_float(tuning.turbo_drain_per_s).is_equal_approx(0.25, 0.001)
 
 

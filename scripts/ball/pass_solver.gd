@@ -123,6 +123,61 @@ static func position_at(from: Vector3, velocity: Vector3, gravity: float, t: flo
 	return from + velocity * t + Vector3(0.0, -0.5 * gravity * t * t, 0.0)
 
 
+## Solves a bank pass (#458) off the vertical sideline plane `x = wall_x` to a
+## moving receiver. Reflects the receiver's predicted landing spot across
+## `x = wall_x` (scaled by `1 / bank_pass_restitution` on the post-bounce normal
+## travel so the bounced trajectory arrives at the exact lead spot and time).
+static func solve_bank_pass(from: Vector3, target_pos: Vector3, target_vel: Vector3,
+		wall_x: float, speed: float, tuning: PassTuning, throw_power: int) -> PassSolution:
+	if tuning == null or speed <= 0.0:
+		return PassSolution.invalid(target_pos)
+	var restitution := tuning.bank_pass_restitution
+	if restitution < 0.1 or restitution > 1.0:
+		return PassSolution.invalid(target_pos)
+	var dx_from := wall_x - from.x
+	if absf(dx_from) < MIN_DISTANCE_M:
+		return PassSolution.invalid(target_pos)
+
+	var g := tuning.ball_gravity()
+	if g <= 0.0:
+		return PassSolution.invalid(target_pos)
+
+	var solver := func(land: Vector3) -> PassSolution:
+		var dx_land := wall_x - land.x
+		if dx_from * dx_land <= 0.0 or absf(dx_land) < MIN_DISTANCE_M:
+			return PassSolution.invalid(land)
+		var mirrored := Vector3(wall_x + dx_land / restitution, land.y, land.z)
+		var s := solve(from, mirrored, speed, g, false)
+		if s.valid:
+			s.target = land
+		return s
+
+	var sol := _lead(solver, from, target_pos, target_vel, speed,
+			tuning.lead_iterations, tuning.lead_tolerance_s, INF)
+	if not sol.valid:
+		return sol
+
+	var max_range := tuning.max_range_m(throw_power)
+	var mirrored_x := wall_x + (wall_x - sol.target.x) / restitution
+	var total_flat := Vector2(mirrored_x - from.x, sol.target.z - from.z)
+	if total_flat.length() > max_range or (tuning.max_flight_time > 0.0 and sol.flight_time > tuning.max_flight_time):
+		return PassSolution.invalid(sol.target)
+	if absf(sol.velocity.x) < 1e-6:
+		return PassSolution.invalid(sol.target)
+
+	var bounce_t := (wall_x - from.x) / sol.velocity.x
+	if bounce_t <= 0.0 or bounce_t >= sol.flight_time:
+		return PassSolution.invalid(sol.target)
+
+	var bounce_pos := position_at(from, sol.velocity, g, bounce_t)
+	bounce_pos.x = wall_x
+	sol.is_bank = true
+	sol.bounce_time = bounce_t
+	sol.bounce_point = bounce_pos
+	sol.post_bounce_velocity = Vector3(-restitution * sol.velocity.x, sol.velocity.y - g * bounce_t, sol.velocity.z)
+	return sol
+
+
 ## Shared lead logic. Finds the arrival time t where the ball, aimed at the
 ## receiver's spot after t seconds, takes exactly t seconds to get there.
 ## `solver` maps a target to a PassSolution. Starts from a straight-line estimate

@@ -167,8 +167,8 @@ func test_rules_pick_up_the_options() -> void:
 func test_back_and_cancel_close_and_focus_walks_the_visible_rows() -> void:
 	_menu.open()
 	var list := _menu.get_focusables()
-	# Two tabs, five gameplay rows in Timed mode, UI volume, and Back.
-	assert_int(list.size()).is_equal(9)
+	# Four tabs, six gameplay rows in Timed mode, and Back.
+	assert_int(list.size()).is_equal(11)
 	var first := list[0]
 	var last := list.back() as Control
 	assert_object(last).is_same(_menu.get_back_button())
@@ -183,12 +183,11 @@ func test_back_and_cancel_close_and_focus_walks_the_visible_rows() -> void:
 
 func test_controls_tab_hides_gameplay_rows_and_lists_every_action() -> void:
 	_menu.open()
-	var volume := _menu.find_child("UiVolume", true, false) as HSlider
-	assert_bool(volume.is_visible_in_tree()).is_true()
-	assert_array(_menu.get_focusables()).contains([volume])
+	var row := _menu.get_row(&"auto_switch")
+	assert_bool(row.is_visible_in_tree()).is_true()
 	_menu.get_tab_button(&"controls").pressed.emit()
-	assert_bool(volume.is_visible_in_tree()).is_false()
-	assert_bool(_menu.get_focusables().has(volume)).is_false()
+	assert_bool(row.is_visible_in_tree()).is_false()
+	assert_bool(_menu.get_focusables().has(row)).is_false()
 	assert_bool(_menu.get_tab_button(&"controls").text.contains("CONTROLS")).is_true()
 	assert_bool(_menu.get_row(&"quarter_minutes").is_visible_in_tree()).is_false()
 	assert_int(_menu.get_actions_list().size()).is_equal(_real_action_count())
@@ -292,8 +291,8 @@ func test_closing_while_listening_stops_listening() -> void:
 func test_controls_tab_focus_walks_rows_reset_and_back() -> void:
 	_open_controls_tab()
 	var list := _menu.get_focusables()
-	# Two tabs, one row per real action, Reset, Back.
-	assert_int(list.size()).is_equal(2 + _real_action_count() + 2)
+	# Four tabs, one row per real action, Reset, Back.
+	assert_int(list.size()).is_equal(4 + _real_action_count() + 2)
 	assert_object(list[list.size() - 2]).is_same(_menu.get_reset_button())
 	var last := list[list.size() - 1]
 	assert_object(last).is_same(_menu.get_back_button())
@@ -350,9 +349,103 @@ func test_auto_switch_row_toggles_the_setting() -> void:
 	assert_str(_menu.get_row(&"auto_switch").text).contains("Off")
 
 
+func test_hit_cam_row_toggles_the_setting() -> void:
+	assert_bool(_value(&"hit_cam")).is_true()
+	assert_str(_menu.get_row(&"hit_cam").text).contains("Hit cam").contains("On")
+	_menu.step(&"hit_cam", 1, true)
+	assert_bool(_value(&"hit_cam")).is_false()
+	assert_str(_menu.get_row(&"hit_cam").text).contains("Off")
+
+
 func test_screen_shake_row_toggles_the_setting() -> void:
 	assert_bool(_value(&"screen_shake")).is_true()
 	assert_str(_menu.get_row(&"screen_shake").text).contains("Screen shake").contains("On")
 	_menu.step(&"screen_shake", 1, true)
 	assert_bool(_value(&"screen_shake")).is_false()
 	assert_str(_menu.get_row(&"screen_shake").text).contains("Off")
+
+
+# --- Video and Audio tabs (issue #447) ---
+
+func test_video_tab_shows_mode_resolution_and_vsync_and_walks_focus() -> void:
+	_menu.open()
+	_menu.switch_tab(&"video")
+	assert_bool(_menu.get_row(&"window_mode").is_visible_in_tree()).is_true()
+	assert_bool(_menu.get_row(&"resolution").is_visible_in_tree()).is_true()
+	assert_bool(_menu.get_row(&"vsync").is_visible_in_tree()).is_true()
+	assert_bool(_menu.get_row(&"auto_switch").is_visible_in_tree()).is_false()
+	assert_str(_menu.get_row(&"resolution").text).contains("1280 x 800")
+	assert_str(_menu.get_row(&"window_mode").text).contains("Windowed")
+	# Four tabs, three rows, Back.
+	assert_int(_menu.get_focusables().size()).is_equal(8)
+
+
+func test_window_mode_steps_and_saves_and_hides_resolution_when_fullscreen() -> void:
+	_menu.open()
+	_menu.step(&"window_mode", 1, false)
+	assert_str(String(_settings.get_value(&"video", &"window_mode"))).is_equal("borderless")
+	_menu.step(&"window_mode", 1, false)
+	assert_str(String(_settings.get_value(&"video", &"window_mode"))).is_equal("fullscreen")
+	_menu.switch_tab(&"video")
+	assert_bool(_menu.get_row(&"resolution").visible).is_false()
+	assert_bool(_menu.get_focusables().has(_menu.get_row(&"resolution"))).is_false()
+	_menu.step(&"window_mode", 1, true)  # wraps back to windowed
+	assert_bool(_menu.get_row(&"resolution").visible).is_true()
+
+
+func test_resolution_list_skips_sizes_bigger_than_the_screen() -> void:
+	_menu.screen_size = Vector2i(1366, 768)
+	_menu.open()
+	_menu.step(&"resolution", 1, false)  # 1280x800 -> next that fits
+	assert_str(String(_settings.get_value(&"video", &"resolution"))).is_equal("1366x768")
+	_menu.step(&"resolution", 1, false)  # nothing bigger fits
+	assert_str(String(_settings.get_value(&"video", &"resolution"))).is_equal("1366x768")
+
+
+func test_a_saved_resolution_bigger_than_the_screen_stays_in_the_list() -> void:
+	_settings.set_value(&"video", &"resolution", &"3840x2160")
+	_menu.screen_size = Vector2i(1920, 1080)
+	_menu.open()
+	_menu.step(&"resolution", -1, false)
+	assert_str(String(_settings.get_value(&"video", &"resolution"))).is_equal("1920x1080")
+
+
+func test_vsync_row_toggles() -> void:
+	_menu.open()
+	_menu.step(&"vsync", 1, true)
+	assert_bool(_settings.get_value(&"video", &"vsync")).is_false()
+
+
+func test_audio_tab_has_six_sliders_that_write_the_settings() -> void:
+	_menu.open()
+	_menu.switch_tab(&"audio")
+	for key: StringName in [&"master_volume", &"music_volume", &"sfx_volume",
+			&"announcer_volume", &"crowd_volume", &"ui_volume"]:
+		var slider := _menu.find_child(String(key).capitalize().replace(" ", ""), true, false) as HSlider
+		assert_object(slider).is_not_null()
+		assert_bool(slider.is_visible_in_tree()).is_true()
+		slider.value = 0.5
+		assert_float(float(_settings.get_value(&"audio", key))).is_equal(0.5)
+	# Four tabs, six sliders, Back.
+	assert_int(_menu.get_focusables().size()).is_equal(11)
+	assert_str((_menu.find_child("MasterVolume", true, false) as HSlider).get_parent().get_child(2).text).is_equal("50%")
+
+
+func test_audio_sliders_show_the_saved_volume_when_reopened() -> void:
+	_settings.set_value(&"audio", &"crowd_volume", 0.25)
+	_menu.open()
+	_menu.switch_tab(&"audio")
+	assert_float((_menu.find_child("CrowdVolume", true, false) as HSlider).value).is_equal(0.25)
+
+
+func test_video_and_audio_tabs_fit_1280x800_and_1280x720_with_9px_text() -> void:
+	for tab: StringName in [&"video", &"audio"]:
+		_menu.open()
+		_menu.switch_tab(tab)
+		for height: float in [800.0, 720.0]:
+			_menu.apply_sizes(height)
+			var size := _menu.get_panel().get_combined_minimum_size()
+			assert_float(size.x).is_less(1280.0)
+			assert_float(size.y).is_less(height)
+		for c: Control in _menu.get_focusables():
+			assert_int(c.get_theme_font_size(&"font_size")).is_greater_equal(9)

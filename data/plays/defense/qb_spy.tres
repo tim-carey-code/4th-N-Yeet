@@ -55,5 +55,6 @@ target_role = &"HB"
 script = ExtResource("3_pl4ys")
 display_name = "QB Spy"
 category = 7
+is_spy_contain = true
 formation = ExtResource("2_d2141")
 assignments = Array[ExtResource("1_qb5py")]([SubResource("Resource_qb5p1"), SubResource("Resource_qb5p2"), SubResource("Resource_qb5p3"), SubResource("Resource_qb5p4"), SubResource("Resource_qb5p5"), SubResource("Resource_qb5p6"), SubResource("Resource_qb5p7")])

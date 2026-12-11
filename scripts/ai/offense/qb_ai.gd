@@ -6,6 +6,9 @@
 class_name QBAI
 extends PlayerBrain
 
+## How close a 3 / 5 / 7-step drop must get to its spot to count as landed (yards).
+const DROP_ARRIVAL_YD := 0.1
+
 enum Decision { NONE, HANDOFF, TOSS, THROW, SCRAMBLE, THROW_AWAY }
 
 var drop_waypoints_yd: PackedVector2Array = PackedVector2Array()
@@ -20,6 +23,13 @@ var has_mesh := false
 ## A human plays this QB on a pass play (#28): the brain makes no decisions and
 ## never moves him. On a run play the AI still makes the handoff.
 var human := false
+
+## The 3 / 5 / 7-step drop (#439): 0 for a play with an authored path, and the speed
+## that covers it in the step cadence. `_drop_cancelled` is a human QB who took the
+## stick or began a throw.
+var drop_steps: int = 0
+var drop_speed_yd_s: float = 0.0
+var _drop_cancelled := false
 
 var drop_waypoint_index: int = 0
 var drop_complete: bool = false
@@ -45,6 +55,31 @@ var _roll_throw_left_s := 0.0
 ## True while he is rolling out of the pocket (issue #432).
 func is_rolling_out() -> bool:
 	return _rolling
+
+
+## True while a human QB's drop is still running by itself (issue #439).
+func is_dropping() -> bool:
+	return drop_steps > 0 and not drop_complete and not _drop_cancelled \
+			and drop_waypoint_index < drop_waypoints_yd.size()
+
+
+## A human QB took the stick or started a throw: the drop is over.
+func cancel_drop() -> void:
+	_drop_cancelled = true
+	drop_complete = true
+
+
+## Fraction of the drop done, 0 to 1, by distance covered.
+func drop_progress() -> float:
+	if drop_steps <= 0 or drop_waypoints_yd.is_empty():
+		return 1.0
+	return 1.0 if drop_complete else clampf(float(drop_waypoint_index) / float(drop_waypoints_yd.size()), 0.0, 1.0)
+
+
+## Set in the pocket (#439): the drop is done, he has not run, rolled or decided to.
+func is_set() -> bool:
+	return drop_steps > 0 and drop_complete and not _drop_cancelled and not _rolling \
+			and last_decision in [Decision.NONE, Decision.THROW, Decision.THROW_AWAY]
 
 
 func is_under_pressure(ctx: OffenseContext, tuning: OffenseAITuning) -> bool:
@@ -92,7 +127,9 @@ func step_qb(delta: float, ctx: OffenseContext, tuning: OffenseAITuning) -> Deci
 		velocity_yd = Vector2.ZERO
 		return last_decision
 	if human and handoff_role == &"":
-		velocity_yd = Vector2.ZERO
+		# A human QB makes no decisions; his drop runs until he takes the stick (#439).
+		if not (is_dropping() and _step_drop(delta, tuning)):
+			velocity_yd = Vector2.ZERO
 		return Decision.NONE
 	# Already committed to throwing away or handing off/tossing/throwing: hold still or trail.
 	if last_decision == Decision.THROW_AWAY or last_decision == Decision.THROW \
@@ -320,7 +357,14 @@ func _nearest_defender(ctx: OffenseContext) -> Vector2:
 func _step_drop(delta: float, tuning: OffenseAITuning) -> bool:
 	if drop_complete or drop_waypoint_index >= drop_waypoints_yd.size():
 		return false
-	if steer_toward(drop_waypoints_yd[drop_waypoint_index], delta, tuning.waypoint_arrival_yd):
+	# A stepped drop (#439) lands on its depth; the default radius would cut a short drop.
+	var arrival := DROP_ARRIVAL_YD if drop_steps > 0 else tuning.waypoint_arrival_yd
+	var saved_speed := speed_yd_s
+	if drop_speed_yd_s > 0.0:
+		speed_yd_s = drop_speed_yd_s
+	var arrived := steer_toward(drop_waypoints_yd[drop_waypoint_index], delta, arrival)
+	speed_yd_s = saved_speed
+	if arrived:
 		drop_waypoint_index += 1
 		if drop_waypoint_index >= drop_waypoints_yd.size():
 			drop_complete = true

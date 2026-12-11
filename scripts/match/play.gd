@@ -23,7 +23,21 @@ const PASS_CATEGORIES: Array[Play.Category] = [Play.Category.SHORT, Play.Categor
 ## Designed toss/pitch run play (#384): the carrier swings wide immediately on
 ## snap and the QB pitches a high-accuracy toss lateral instead of a close handoff.
 @export var is_toss_play: bool = false
+## Deep-coverage defense (e.g. Cover 2 Sink, Prevent) for deep-pass / late-lead situations (#463).
+@export var is_deep_coverage: bool = false
+## Spy / contain defense (e.g. QB Spy) for QB scramble / pass spam (#463).
+@export var is_spy_contain: bool = false
+## Heavy box / goal-line look (e.g. Goal Line) for run-spam countering (#463).
+@export var is_box_look: bool = false
+## Designed QB run / scramble offense play (e.g. QB Draw) for spy tendency tracking (#463).
+@export var is_qb_run: bool = false
 @export var read_order: Array[StringName] = []
+## The QB's dropback (issue #439): 3 (quick), 5 (short/medium) or 7 (deep) steps, whose
+## depth and cadence come from QBDropTuning. 0 keeps the QB's authored waypoints.
+@export var drop_steps: int = 0
+## Overrides how deep that drop goes, yards behind the QB's spot; 0 uses the depth
+## QBDropTuning gives the step count (a goal-line play keeps a short drop).
+@export var drop_depth_yd: float = 0.0
 
 
 func is_offense() -> bool:
@@ -50,6 +64,22 @@ func waypoints_in_formation_space(role: StringName) -> PackedVector2Array:
 	var inward := 1.0 if slot.offset_yd.x == 0.0 else -signf(slot.offset_yd.x)
 	for p: Vector2 in assignment.waypoints_yd:
 		points.append(slot.offset_yd + Vector2(p.x * inward, -p.y))
+	return points
+
+
+## The QB's drop in formation space (issue #439): one waypoint `depth_yd` behind his
+## spot, keeping the lateral offset of his authored path. Empty if he has no slot.
+func drop_waypoints_in_formation_space(role: StringName, depth_yd: float) -> PackedVector2Array:
+	var points := PackedVector2Array()
+	var slot := formation.slot_for(role) if formation != null else null
+	var assignment := assignment_for(role)
+	if slot == null or assignment == null:
+		return points
+	var inward := 1.0 if slot.offset_yd.x == 0.0 else -signf(slot.offset_yd.x)
+	var lateral := 0.0
+	if not assignment.waypoints_yd.is_empty():
+		lateral = assignment.waypoints_yd[assignment.waypoints_yd.size() - 1].x
+	points.append(slot.offset_yd + Vector2(lateral * inward, depth_yd))
 	return points
 
 
@@ -99,6 +129,12 @@ func validate(expected_slots: int = 0) -> PackedStringArray:
 		errors.append("play '%s': a defensive play has a read order" % display_name)
 	if offense and category in PASS_CATEGORIES and read_order.is_empty():
 		errors.append("play '%s': a pass play needs a read order" % display_name)
+	if drop_steps not in [0, 3, 5, 7]:
+		errors.append("play '%s': drop_steps must be 0, 3, 5 or 7" % display_name)
+	elif drop_depth_yd < 0.0 or (drop_depth_yd > 0.0 and drop_steps == 0):
+		errors.append("play '%s': drop_depth_yd needs drop_steps and cannot be negative" % display_name)
+	elif drop_steps != 0 and not offense:
+		errors.append("play '%s': a defensive play has no dropback" % display_name)
 	var read: Dictionary[StringName, bool] = {}
 	for role: StringName in read_order:
 		if read.has(role):
