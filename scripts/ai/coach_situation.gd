@@ -26,3 +26,5 @@ var run_try: bool = false
 var defenders_in_box: int = 0
 ## Deep safeties aligned off the line (used by Legend audibles).
 var deep_safeties: int = 0
+## True when the calling coach's team has Yeet Mode active (boosts aggressive / 2-pt calls).
+var yeet_mode_active: bool = false

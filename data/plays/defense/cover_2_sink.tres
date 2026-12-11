@@ -55,5 +55,6 @@ zone_landmark_yd = Vector2(7, 17)
 script = ExtResource("3_pl4ys")
 display_name = "Cover 2 Sink"
 category = 5
+is_deep_coverage = true
 formation = ExtResource("2_d2232")
 assignments = Array[ExtResource("1_c2s4n")]([SubResource("Resource_c2s41"), SubResource("Resource_c2s42"), SubResource("Resource_c2s43"), SubResource("Resource_c2s44"), SubResource("Resource_c2s45"), SubResource("Resource_c2s46"), SubResource("Resource_c2s47")])

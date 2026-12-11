@@ -44,6 +44,14 @@ extends Resource
 ## walls so a lead pass never aims out of the stadium. A guess for the
 ## game-designer.
 @export var stick_lead_wall_inset_m: float = 1.0
+## Bank pass (#458): fraction of normal speed retained when bouncing off a wall
+## (0.1 to 1.0).
+@export var bank_pass_restitution: float = 0.0
+## Bank pass (#458): style points awarded when a banked pass is caught.
+@export var bank_pass_style_bonus: float = 0.0
+## Bank pass (#458): maximum distance from the thrower to a wall-move-enabled
+## sideline wall to attempt a bank pass, in meters.
+@export var bank_pass_max_wall_dist_m: float = 0.0
 
 
 ## Gravity acting on the ball, in m/s^2.
@@ -77,4 +85,11 @@ func validate() -> PackedStringArray:
 		errors.append("stick_lead_max_m cannot be negative")
 	if stick_lead_wall_inset_m < 0.0:
 		errors.append("stick_lead_wall_inset_m cannot be negative")
+	if not is_finite(bank_pass_restitution) or (bank_pass_restitution != 0.0 \
+			and (bank_pass_restitution < 0.1 or bank_pass_restitution > 1.0)):
+		errors.append("bank_pass_restitution must be 0.0 (off) or between 0.1 and 1.0")
+	if not is_finite(bank_pass_style_bonus) or bank_pass_style_bonus < 0.0:
+		errors.append("bank_pass_style_bonus cannot be negative")
+	if not is_finite(bank_pass_max_wall_dist_m) or bank_pass_max_wall_dist_m < 0.0:
+		errors.append("bank_pass_max_wall_dist_m cannot be negative")
 	return errors

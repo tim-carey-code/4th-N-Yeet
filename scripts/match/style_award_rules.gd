@@ -7,9 +7,7 @@ extends Resource
 enum Award {
 	STYLE_RUN_PER_SECOND,
 	LATERAL_CHAIN_BONUS,
-	DIVING_CATCH,
 	FOURTH_DOWN_STOP,
-	ANKLE_BREAKER,
 	BANK_PASS,
 	WALL_SLAM,
 	TAUNT_COMPLETED,
@@ -27,10 +25,6 @@ enum Award {
 @export_group("Offense Style Plays")
 ## Bonus style points per lateral beyond the first in a single play's chain.
 @export var lateral_chain_bonus: float = 0.0
-## Style points awarded for a diving or leaping catch.
-@export var diving_catch: float = 0.0
-## Style points awarded for a style evade / move that breaks a tackler's ankles.
-@export var ankle_breaker: float = 0.0
 ## Style points awarded for a pass completed off an arena wall (bank pass).
 @export var bank_pass: float = 0.0
 ## Style points awarded when a wall jump's i-frames beat a tackle.
@@ -50,9 +44,7 @@ func award_for(award: int) -> float:
 	match award:
 		Award.STYLE_RUN_PER_SECOND: return style_run_per_second
 		Award.LATERAL_CHAIN_BONUS: return lateral_chain_bonus
-		Award.DIVING_CATCH: return diving_catch
 		Award.FOURTH_DOWN_STOP: return fourth_down_stop
-		Award.ANKLE_BREAKER: return ankle_breaker
 		Award.BANK_PASS: return bank_pass
 		Award.WALL_SLAM: return wall_slam
 		Award.TAUNT_COMPLETED: return taunt_completed
@@ -68,8 +60,6 @@ func validate() -> PackedStringArray:
 		"style_run_max_per_play",
 		"taunt_completed",
 		"lateral_chain_bonus",
-		"diving_catch",
-		"ankle_breaker",
 		"bank_pass",
 		"wall_juke",
 		"fourth_down_stop",

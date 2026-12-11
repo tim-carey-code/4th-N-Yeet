@@ -382,18 +382,30 @@ func test_the_ball_learns_which_teams_have_an_active_meter() -> void:
 	assert_array(ball.yeet_active_teams).is_equal([false, true])
 
 
-func test_style_award_rules_are_wired_for_special_plays() -> void:
+func test_fourth_down_stop_awards_defense_on_turnover_on_downs() -> void:
 	var rules: StyleAwardRules = _node.style_rules
 	assert_object(rules).is_not_null()
-	_node.add_fourth_down_stop(1)
+	_bus.match_downs_changed.emit(0, 4, 40.0, 50.0)
+	_bus.match_downs_changed.emit(1, 1, 40.0, 50.0)
 	assert_float(_node.meter.get_value(1)).is_equal_approx(rules.fourth_down_stop, 0.0001)
-	_node.add_diving_catch(0)
-	assert_float(_node.meter.get_value(0)).is_equal_approx(rules.diving_catch, 0.0001)
-	_node.add_bank_pass(0)
-	assert_float(_node.meter.get_value(0)).is_equal_approx(rules.diving_catch + rules.bank_pass, 0.0001)
-	_node.add_ankle_breaker(0)
+	assert_float(_node.meter.get_value(0)).is_equal(0.0)
+
+
+func test_taunt_wall_juke_and_styled_move_read_from_style_rules() -> void:
+	var custom := _node.style_rules.duplicate() as StyleAwardRules
+	custom.taunt_completed = 9.0
+	custom.wall_juke = 11.0
+	custom.style_move_multiplier = 2.0
+	_node.style_rules = custom
+	(_rosters[0][0] as PlayerController).taunt_completed.emit()
+	assert_float(_node.meter.get_value(0)).is_equal_approx(9.0, 0.0001)
+	_tackle.wall_iframes_beat_tackle.emit(_rosters[0][0], _rosters[1][0])
+	assert_float(_node.meter.get_value(0)).is_equal_approx(9.0 + 11.0 * 2.0, 0.0001)
+	var carrier: PlayerController = _rosters[0][0]
+	carrier.carrier_moves.start_spin(Vector3(0, 0, 8), true)
+	_tackle.move_beat_tackle.emit(carrier, _rosters[1][0], CarrierMoves.State.SPIN)
 	assert_float(_node.meter.get_value(0)).is_equal_approx(
-			rules.diving_catch + rules.bank_pass + rules.ankle_breaker, 0.0001)
+			9.0 + 11.0 * 2.0 + _node.tuning.fill_move_beat_tackle * 2.0, 0.0001)
 
 
 func test_wall_pinned_signal_awards_wall_slam_from_style_rules() -> void:
@@ -434,3 +446,14 @@ func test_style_running_accumulates_points_up_to_per_play_cap() -> void:
 	for i in 10:
 		_node._physics_process(1.0)
 	assert_float(_node.meter.get_value(0)).is_equal_approx(_node.style_rules.style_run_max_per_play, 0.0001)
+
+
+func test_a_bank_pass_fills_the_catching_teams_meter() -> void:
+	var ball := (load("res://scenes/match/ball.tscn") as PackedScene).instantiate() as Ball
+	ball.events = _bus
+	add_child(ball)
+	_freeable.append(ball)
+	_node.bind_ball(ball)
+	ball.bank_passed.emit(_rosters[0][0].get_catcher(), ball.pass_tuning.bank_pass_style_bonus)
+	assert_float(_node.meter.get_value(0)).is_equal_approx(_node.style_rules.bank_pass, 0.0001)
+	assert_float(_node.meter.get_value(1)).is_equal(0.0)

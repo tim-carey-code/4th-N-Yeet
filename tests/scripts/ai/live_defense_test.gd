@@ -642,3 +642,33 @@ func test_ai_defender_triggers_swat_in_final_flight_window() -> void:
 	defender.global_position = landing + Vector3(10.0, 0.0, 0.0)
 	_defense_driver.step(STEP)
 	assert_bool(defender.swat_command).is_false()
+
+
+func test_ai_defense_driver_passes_nearby_defenders_on_gang_tackle() -> void:
+	_line_up(INSIDE_ZONE, COVER_1, true)
+	var meter := YeetMeter.new()
+	meter.tuning = YeetMeterTuning.new()
+	meter.tuning.max_value = 100.0
+	meter.tuning.max_active_plays = 3
+	meter.add_points(OFFENSE, 100.0)
+	meter.activate(OFFENSE)
+	_tackle.yeet = meter
+	_tackle.team_of = func(n: Node3D) -> int:
+		var c := (n as PlayerController).get_catcher() if n is PlayerController else null
+		return c.team if c != null else -1
+	_tackle.tuning.wrap_fumble_chance = 0.0
+	_tackle.tuning.big_hit_fumble_chance = 0.0
+	var qb: PlayerController = _offense[&"QB"]
+	qb.human_controlled = true
+	_ball.give_to(qb)
+	_snap()
+	var keys := _defense.keys()
+	var tackler: PlayerController = _defense[keys[0]]
+	var helper: PlayerController = _defense[keys[1]]
+	for k: StringName in keys:
+		_defense[k].global_position = qb.global_position + Vector3(20.0, 0.0, 0.0)
+	tackler.global_position = qb.global_position + Vector3(0.3, 0.0, 0.0)
+	helper.global_position = qb.global_position + Vector3(0.0, 0.0, 1.0)
+	_defense_driver.step(STEP)
+	# Gang tackle (2 defenders within gang_tackle_radius_m) bypasses Yeet armor and downs QB.
+	assert_int(_downs.size()).is_equal(1)

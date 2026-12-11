@@ -41,15 +41,16 @@ static func pick_most_dangerous_rusher(blocker_pos: Vector2, anchor_pos: Vector2
 ## picks the closest pursuit defender to the styling carrier (preferring unclaimed
 ## defenders so multiple teammates spread across threats) without a local zone cutoff.
 static func pick_escort_pursuit_defender(blocker_pos: Vector2, anchor_pos: Vector2,
-		defenders: Array[Vector2], _tuning: OffenseAITuning, claimed: Array[Vector2] = []) -> Vector2:
+		defenders: Array[Vector2], tuning: OffenseAITuning, claimed: Array[Vector2] = []) -> Vector2:
 	var best_unclaimed := Vector2.INF
 	var best_unclaimed_score := INF
 	var best_any := Vector2.INF
 	var best_any_score := INF
+	var blocker_weight := tuning.escort_pursuit_blocker_weight if tuning != null else 0.0
 	for d: Vector2 in defenders:
 		var dist_to_anchor := anchor_pos.distance_to(d)
 		var dist_to_blocker := blocker_pos.distance_to(d)
-		var score := dist_to_anchor + dist_to_blocker * 0.25
+		var score := dist_to_anchor + dist_to_blocker * blocker_weight
 		if score < best_any_score:
 			best_any_score = score
 			best_any = d
