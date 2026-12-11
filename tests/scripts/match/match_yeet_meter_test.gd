@@ -299,6 +299,16 @@ func test_team_of_reads_the_catcher() -> void:
 	assert_int(MatchYeetMeter.team_of(null)).is_equal(-1)
 
 
+func test_a_completed_style_pass_fills_the_catchers_team_as_a_style_play() -> void:
+	var ball := Ball.new()
+	add_child(ball)
+	_freeable.append(ball)
+	_node.bind_ball(ball)
+	ball.style_passed.emit(_rosters[0][0].get_catcher(), 15.0)
+	assert_float(_node.meter.get_value(0)).is_equal_approx(_node.style_rules.style_pass, 0.0001)
+	assert_float(_node.meter.get_value(1)).is_equal(0.0)
+
+
 func test_leaving_the_tree_lets_go_of_the_ball_and_tackle() -> void:
 	var ball := Ball.new()
 	add_child(ball)
@@ -309,6 +319,7 @@ func test_leaving_the_tree_lets_go_of_the_ball_and_tackle() -> void:
 	assert_int(ball.wall_caught.get_connections().size()).is_equal(0)
 	assert_int(ball.intercepted.get_connections().size()).is_equal(0)
 	assert_int(ball.lateral_caught.get_connections().size()).is_equal(0)
+	assert_int(ball.style_passed.get_connections().size()).is_equal(0)
 	assert_int(ball.recovered.get_connections().size()).is_equal(0)
 	assert_int((_rosters[0][0] as PlayerController).taunt_completed.get_connections().size()).is_equal(0)
 	assert_int(_tackle.carrier_down.get_connections().size()).is_equal(0)

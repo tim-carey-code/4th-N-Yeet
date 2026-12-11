@@ -5,7 +5,7 @@ extends Node
 ## announces the meter on Events (yeet_meter_changed, _activated, _ended).
 ##
 ## Fills: touchdowns (Events.match_scored), wall catches and interceptions (the
-## Ball), big hits, forced fumbles and moves that beat a tackler (the Tackle),
+## Ball; a completed style pass too, #461), big hits, forced fumbles and moves that beat a tackler (the Tackle),
 ## each credited to the team that made the play (a move chained with others on
 ## the carry fills more, see YeetMeter.combo_multiplier), and sacks (the SackDetector,
 ## #226) credited to the sacker's team.
@@ -105,6 +105,7 @@ func bind_ball(ball: Ball) -> void:
 	ball.bank_passed.connect(_on_bank_passed)
 	ball.intercepted.connect(_on_intercepted)
 	ball.lateral_caught.connect(_on_lateral_caught)
+	ball.style_passed.connect(_on_style_passed)
 	ball.recovered.connect(_on_ball_recovered)
 
 
@@ -140,6 +141,7 @@ func _unbind() -> void:
 		_ball.bank_passed.disconnect(_on_bank_passed)
 		_ball.intercepted.disconnect(_on_intercepted)
 		_ball.lateral_caught.disconnect(_on_lateral_caught)
+		_ball.style_passed.disconnect(_on_style_passed)
 		if _ball.recovered.is_connected(_on_ball_recovered):
 			_ball.recovered.disconnect(_on_ball_recovered)
 	_ball = null
@@ -213,6 +215,16 @@ func _on_lateral_caught(catcher: BallCatcher) -> void:
 		_laterals_this_play[catcher.team] += 1
 		if _laterals_this_play[catcher.team] >= 2:
 			award_style(catcher.team, StyleAwardRules.Award.LATERAL_CHAIN_BONUS)
+
+
+## A completed style pass (#461): the catcher's team, paid via StyleAwardRules.
+func _on_style_passed(catcher: BallCatcher, style_bonus: float) -> void:
+	if catcher == null:
+		return
+	if style_rules != null and style_rules.style_pass > 0.0:
+		add_style_pass(catcher.team)
+	elif style_bonus > 0.0:
+		meter.add_points(catcher.team, style_bonus)
 
 
 func _on_taunt_completed(player: PlayerController) -> void:
@@ -306,6 +318,10 @@ func add_fourth_down_stop(team: int) -> float:
 
 func add_bank_pass(team: int) -> float:
 	return award_style(team, StyleAwardRules.Award.BANK_PASS)
+
+
+func add_style_pass(team: int) -> float:
+	return award_style(team, StyleAwardRules.Award.STYLE_PASS)
 
 
 func add_wall_slam(team: int) -> float:
