@@ -37,6 +37,29 @@ static func pick_most_dangerous_rusher(blocker_pos: Vector2, anchor_pos: Vector2
 	return best_unclaimed if best_unclaimed != Vector2.INF else best_any
 
 
+## Escort-blocking target selection during carrier style runs/taunts (#481):
+## picks the closest pursuit defender to the styling carrier (preferring unclaimed
+## defenders so multiple teammates spread across threats) without a local zone cutoff.
+static func pick_escort_pursuit_defender(blocker_pos: Vector2, anchor_pos: Vector2,
+		defenders: Array[Vector2], tuning: OffenseAITuning, claimed: Array[Vector2] = []) -> Vector2:
+	var best_unclaimed := Vector2.INF
+	var best_unclaimed_score := INF
+	var best_any := Vector2.INF
+	var best_any_score := INF
+	var blocker_weight := tuning.escort_pursuit_blocker_weight if tuning != null else 0.0
+	for d: Vector2 in defenders:
+		var dist_to_anchor := anchor_pos.distance_to(d)
+		var dist_to_blocker := blocker_pos.distance_to(d)
+		var score := dist_to_anchor + dist_to_blocker * blocker_weight
+		if score < best_any_score:
+			best_any_score = score
+			best_any = d
+		if not _is_claimed(d, claimed) and score < best_unclaimed_score:
+			best_unclaimed_score = score
+			best_unclaimed = d
+	return best_unclaimed if best_unclaimed != Vector2.INF else best_any
+
+
 static func _is_claimed(defender: Vector2, claimed: Array[Vector2]) -> bool:
 	for c: Vector2 in claimed:
 		if c.distance_squared_to(defender) < 0.01:
@@ -75,11 +98,18 @@ static func steer_block(brain: PlayerBrain, delta: float, ctx: OffenseContext,
 	var anchor := ctx.qb_position_yd
 	if ctx.ball_carrier_role != &"" and ctx.offense_positions.has(ctx.ball_carrier_role):
 		anchor = ctx.offense_positions[ctx.ball_carrier_role]
+	var escorting := ctx.carrier_is_styling and ctx.ball_carrier_role != &"" \
+			and ctx.offense_positions.has(ctx.ball_carrier_role)
 	var claimed: Array[Vector2] = []
-	if ctx.is_run_play:
+	if ctx.is_run_play or escorting:
 		claimed = ctx.claimed_rushers
-	var rusher := pick_most_dangerous_rusher(brain.position_yd, anchor, ctx.defender_positions,
-			tuning, zone_radius_yd, claimed)
+	var rusher: Vector2
+	if escorting:
+		rusher = pick_escort_pursuit_defender(brain.position_yd, anchor, ctx.defender_positions,
+				tuning, claimed)
+	else:
+		rusher = pick_most_dangerous_rusher(brain.position_yd, anchor, ctx.defender_positions,
+				tuning, zone_radius_yd, claimed)
 	if rusher == Vector2.INF:
 		# No rusher in zone: on run plays climb upfield; on pass plays guard ahead of anchor.
 		brain.state = PlayerBrain.State.ASSIGNMENT
@@ -89,7 +119,7 @@ static func steer_block(brain: PlayerBrain, delta: float, ctx: OffenseContext,
 				clampf(guard_y, -ctx.end_zone_depth_yd, ctx.field_length_yd + ctx.end_zone_depth_yd))
 		brain.steer_toward(guard_spot, delta, tuning.waypoint_arrival_yd)
 		return rusher
-	if ctx.is_run_play and not _is_claimed(rusher, ctx.claimed_rushers):
+	if (ctx.is_run_play or escorting) and not _is_claimed(rusher, ctx.claimed_rushers):
 		ctx.claimed_rushers.append(rusher)
 	# Meet the rusher slightly toward the anchor to seal the lane, closing into
 	# true contact (well inside BlockingTuning.engage_range_m).

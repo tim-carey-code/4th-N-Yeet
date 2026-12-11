@@ -207,6 +207,7 @@ func step(delta: float) -> void:
 			# throw against the loose ball or its new carrier.
 			coordinator._apply_outcomes()
 		else:
+			coordinator.carrier_is_styling = Blocking.is_carrier_styling(_carrier_body())
 			coordinator.sync_positions(_positions())
 			coordinator.step(delta, _defender_positions())
 	# A throw-away's whistle, after every brain has moved.
