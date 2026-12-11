@@ -167,8 +167,8 @@ func test_rules_pick_up_the_options() -> void:
 func test_back_and_cancel_close_and_focus_walks_the_visible_rows() -> void:
 	_menu.open()
 	var list := _menu.get_focusables()
-	# Four tabs, five gameplay rows in Timed mode, and Back.
-	assert_int(list.size()).is_equal(10)
+	# Four tabs, six gameplay rows in Timed mode, and Back.
+	assert_int(list.size()).is_equal(11)
 	var first := list[0]
 	var last := list.back() as Control
 	assert_object(last).is_same(_menu.get_back_button())
@@ -347,6 +347,14 @@ func test_auto_switch_row_toggles_the_setting() -> void:
 	_menu.step(&"auto_switch", 1, true)
 	assert_bool(_value(&"auto_switch")).is_false()
 	assert_str(_menu.get_row(&"auto_switch").text).contains("Off")
+
+
+func test_hit_cam_row_toggles_the_setting() -> void:
+	assert_bool(_value(&"hit_cam")).is_true()
+	assert_str(_menu.get_row(&"hit_cam").text).contains("Hit cam").contains("On")
+	_menu.step(&"hit_cam", 1, true)
+	assert_bool(_value(&"hit_cam")).is_false()
+	assert_str(_menu.get_row(&"hit_cam").text).contains("Off")
 
 
 func test_screen_shake_row_toggles_the_setting() -> void:

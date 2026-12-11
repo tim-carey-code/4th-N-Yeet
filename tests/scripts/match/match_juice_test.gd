@@ -133,9 +133,9 @@ func test_hit_stop_and_shake_grow_with_the_tier() -> void:
 
 
 func test_a_lighter_hit_never_shortens_a_longer_hit_stop() -> void:
-	_hit(Tackle.Outcome.BIG_HIT, HitTier.Tier.MONSTER)
+	_hit(Tackle.Outcome.BIG_HIT, HitTier.Tier.HEAVY)
 	_hit(Tackle.Outcome.WRAP, HitTier.Tier.LIGHT)
-	_advance(_juice.hit_tiers.hit_stop_sec[HitTier.Tier.MONSTER] - 0.01)
+	_advance(_juice.hit_tiers.hit_stop_sec[HitTier.Tier.HEAVY] - 0.01)
 	assert_float(Engine.time_scale).is_less(1.0)
 	_advance(0.02)
 	assert_float(Engine.time_scale).is_equal(1.0)
@@ -277,3 +277,122 @@ func test_banner_sits_below_the_scoreboard_and_above_the_picker_at_1280x800() ->
 	assert_float(banner_center_y - banner_half).is_greater(board_bottom)
 	# The play picker takes the lower right; the banner stays in the upper third.
 	assert_float(banner_center_y + banner_half).is_less(viewport_h * 0.5)
+
+
+# --- Hit cam: slow-mo and camera punch-in (#472) ---
+
+func _monster() -> void:
+	_hit(Tackle.Outcome.BIG_HIT, HitTier.Tier.MONSTER)
+
+
+func test_monster_hit_slow_mo_starts_after_the_hit_stop_and_ends_on_its_own() -> void:
+	var tiers := _juice.hit_tiers
+	var stop: float = tiers.hit_stop_sec[HitTier.Tier.MONSTER]
+	_monster()
+	assert_float(Engine.time_scale).is_equal(_juice.tuning.hit_stop_time_scale)
+	_advance(stop + 0.01)
+	assert_float(Engine.time_scale).is_equal(tiers.slow_mo_scale)
+	_advance(tiers.slow_mo_sec - 0.02)
+	assert_float(Engine.time_scale).is_equal(tiers.slow_mo_scale)
+	_advance(0.05)
+	assert_float(Engine.time_scale).is_equal(1.0)
+	assert_bool(_juice.time_effect_active()).is_false()
+
+
+func test_a_lighter_tier_has_no_slow_mo_or_punch_in() -> void:
+	_hit(Tackle.Outcome.BIG_HIT, HitTier.Tier.HEAVY)
+	_advance(_juice.hit_tiers.hit_stop_sec[HitTier.Tier.HEAVY] + 0.01)
+	assert_float(Engine.time_scale).is_equal(1.0)
+	assert_bool(_juice.punch_in_active()).is_false()
+	assert_float(_camera.fov_punch_deg).is_equal(0.0)
+
+
+func test_punch_in_narrows_the_fov_then_eases_back_to_the_normal_view() -> void:
+	var tiers := _juice.hit_tiers
+	var base := _camera.desired_fov()
+	_monster()
+	_advance(tiers.punch_in_in_sec)
+	assert_float(_camera.fov_punch_deg).is_equal_approx(tiers.punch_in_fov_deg, 0.01)
+	assert_float(_camera.fov).is_equal_approx(base - tiers.punch_in_fov_deg, 0.01)
+	_advance(tiers.punch_in_ease_sec * 0.5)
+	assert_float(_camera.fov_punch_deg).is_between(0.0, tiers.punch_in_fov_deg)
+	_advance(tiers.punch_in_ease_sec)
+	assert_float(_camera.fov_punch_deg).is_equal(0.0)
+	assert_float(_camera.fov).is_equal_approx(base, 0.001)
+	assert_bool(_juice.punch_in_active()).is_false()
+
+
+func test_hit_cam_option_off_skips_slow_mo_and_punch_in_but_not_hit_stop_or_shake() -> void:
+	_settings.set_value(&"gameplay", &"hit_cam", false)
+	_monster()
+	assert_bool(_juice.punch_in_active()).is_false()
+	assert_float(Engine.time_scale).is_equal(_juice.tuning.hit_stop_time_scale)
+	assert_float(_juice.current_shake_amplitude()).is_greater(0.0)
+	_advance(_juice.hit_tiers.hit_stop_sec[HitTier.Tier.MONSTER] + 0.01)
+	assert_float(Engine.time_scale).is_equal(1.0)
+
+
+func test_hit_cam_defaults_on() -> void:
+	assert_bool(_juice.hit_cam_enabled()).is_true()
+
+
+func test_hit_cam_waits_the_cooldown_in_plays() -> void:
+	var tiers := _juice.hit_tiers
+	_monster()
+	_advance(1.0)
+	assert_bool(_juice.punch_in_active()).is_false()
+	# The same play's whistle and the next calls are not new plays...
+	_monster()
+	assert_bool(_juice.punch_in_active()).is_false()
+	for i in tiers.hit_cam_cooldown_plays:
+		_bus.match_phase_changed.emit(MatchStateMachine.Phase.LIVE, MatchStateMachine.Phase.PRE_SNAP, false)
+	_monster()
+	assert_bool(_juice.punch_in_active()).is_true()
+
+
+func test_a_new_play_call_and_a_pause_cancel_the_slow_mo_and_punch_in() -> void:
+	var tiers := _juice.hit_tiers
+	_monster()
+	_advance(tiers.hit_stop_sec[HitTier.Tier.MONSTER] + 0.01)
+	_advance(tiers.punch_in_in_sec)
+	assert_float(Engine.time_scale).is_less(1.0)
+	_bus.match_phase_changed.emit(MatchStateMachine.Phase.PLAY_CALL, MatchStateMachine.Phase.WHISTLE, false)
+	assert_float(Engine.time_scale).is_equal(1.0)
+	assert_float(_camera.fov_punch_deg).is_equal(0.0)
+	assert_bool(_juice.punch_in_active()).is_false()
+	# Pause: cancel_effects puts everything back too.
+	_bus.match_phase_changed.emit(MatchStateMachine.Phase.LIVE, MatchStateMachine.Phase.PRE_SNAP, false)
+	for i in tiers.hit_cam_cooldown_plays:
+		_bus.match_phase_changed.emit(MatchStateMachine.Phase.LIVE, MatchStateMachine.Phase.PRE_SNAP, false)
+	_monster()
+	_advance(tiers.hit_stop_sec[HitTier.Tier.MONSTER] + 0.01)
+	_juice.cancel_effects()
+	assert_float(Engine.time_scale).is_equal(1.0)
+	assert_float(_camera.fov_punch_deg).is_equal(0.0)
+
+
+func test_the_slow_mo_survives_the_whistle_that_the_hit_itself_blows() -> void:
+	var tiers := _juice.hit_tiers
+	_monster()
+	_bus.match_phase_changed.emit(MatchStateMachine.Phase.WHISTLE, MatchStateMachine.Phase.LIVE, false)
+	_advance(tiers.hit_stop_sec[HitTier.Tier.MONSTER] + 0.01)
+	assert_float(Engine.time_scale).is_equal(tiers.slow_mo_scale)
+
+
+func test_leaving_the_tree_mid_slow_mo_restores_time_and_the_camera() -> void:
+	_monster()
+	_advance(_juice.hit_tiers.hit_stop_sec[HitTier.Tier.MONSTER] + 0.01)
+	_advance(0.05)
+	remove_child(_juice)
+	assert_float(Engine.time_scale).is_equal(1.0)
+	assert_float(_camera.fov_punch_deg).is_equal(0.0)
+	_juice.free()
+
+
+func test_the_hit_cam_tuning_rejects_bad_values() -> void:
+	var t := (load("res://data/match/hit_tier_tuning.tres") as HitTierTuning).duplicate() as HitTierTuning
+	t.slow_mo_sec = 0.0
+	t.slow_mo_scale = 0.0
+	t.punch_in_fov_deg = 90.0
+	t.hit_cam_min_tier = 9
+	assert_int(t.validate().size()).is_equal(4)

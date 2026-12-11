@@ -250,3 +250,24 @@ func test_tuning_rejects_bad_distance_scales() -> void:
 	t.close_scale = 1.2
 	t.wide_scale = 0.9
 	assert_int(t.validate().size()).is_equal(2)
+
+
+func test_fov_punch_narrows_the_view_at_once_and_comes_back() -> void:
+	var cam := _make_camera()
+	var base := cam.fov
+	cam.set_fov_punch(6.0)
+	assert_float(cam.fov).is_equal_approx(base - 6.0, 0.001)
+	# The follow smoothing keeps heading for the narrowed value, not the old one.
+	cam.step_camera(DT)
+	assert_float(cam.fov).is_equal_approx(base - 6.0, 0.001)
+	cam.set_fov_punch(0.0)
+	assert_float(cam.fov).is_equal_approx(base, 0.001)
+	cam.set_fov_punch(-3.0)
+	assert_float(cam.fov_punch_deg).is_equal(0.0)
+
+
+func test_fov_punch_of_zero_leaves_the_fov_alone() -> void:
+	var cam := _make_camera()
+	cam.fov = 66.0
+	cam.set_fov_punch(0.0)
+	assert_float(cam.fov).is_equal(66.0)
