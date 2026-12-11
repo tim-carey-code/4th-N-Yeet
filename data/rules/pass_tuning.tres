@@ -19,3 +19,6 @@ wall_throw_scatter_m = 1.2
 wall_throw_style_bonus = 15.0
 stick_lead_max_m = 2.0
 stick_lead_wall_inset_m = 1.0
+bank_pass_restitution = 0.85
+bank_pass_style_bonus = 20.0
+bank_pass_max_wall_dist_m = 8.0
