@@ -35,6 +35,16 @@ func setup(events: EventsBus, clock: MatchClock, ball: Ball, camera: Camera3D, a
 	var momentum := MomentumMeter.new()
 	momentum.name = "Momentum"
 	add_child(momentum)
+	# An arrow at the screen edge when the controlled player is off screen (#524); added
+	# last so it draws over the other HUD panels.
+	var arrow := OffscreenArrow.new()
+	arrow.name = "OffscreenArrow"
+	arrow.camera = camera
+	add_child(arrow)
+
+
+func get_offscreen_arrow() -> OffscreenArrow:
+	return get_node_or_null(^"OffscreenArrow") as OffscreenArrow
 
 
 func get_scoreboard() -> Scoreboard:

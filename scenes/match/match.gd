@@ -209,6 +209,8 @@ var _phase_time := 0.0
 var _calls_pending := false
 ## Seconds the next play call waits while a touchdown celebration plays (#394).
 var _celebration_left_s := 0.0
+## Seconds left in the post-tackle ground-hold before the next play call (#421).
+var _tackle_hold_left_s := 0.0
 var _spot_pending := false
 var _incomplete := false
 var _drive_play_pending := false
@@ -703,7 +705,8 @@ func _build() -> void:
 		if outcome == Tackle.Outcome.BIG_HIT:
 			_mark_drive_play(DriveLog.FLAG_BIG_HIT)
 		_down_spot = carrier.global_position
-		_has_down_spot = true)
+		_has_down_spot = true
+		_start_tackle_down_hold())
 	add_child(tackle)
 
 	# Blockers hold defenders up (issue #231).
@@ -714,6 +717,7 @@ func _build() -> void:
 	add_child(blocking)
 	blocking.set_physics_process(auto_run)
 	tackle.blocking = blocking
+	blocking.tackle = tackle
 
 	# One place decides what is a sack (#226); everything below listens to it.
 	sack_detector = SackDetector.new()
@@ -871,6 +875,7 @@ func _build() -> void:
 		hud = HUD_SCENE.instantiate() as Hud
 		hud.setup(events, clock, ball, camera, setup.arena, rules)
 		hud.set_style_team(maxi(human_team, 0))
+		hud.get_offscreen_arrow().target_provider = _debug_telemetry_body
 		add_child(hud)
 		momentum_changed.connect(hud.get_momentum_meter().set_momentum)
 		_route_preview = RoutePreview.new()
@@ -1024,22 +1029,28 @@ func _on_phase_changed(phase: int, _previous: int, is_try: bool) -> void:
 			_update_catch_up()
 			human_flipped = false
 			human_audibled = false
+		Phase.PRE_SNAP:
+			_tackle_hold_left_s = 0.0
 		Phase.LIVE:
 			plays_run += 1
 			_incomplete = false
 			_whistled_in_flight = false
 			_has_down_spot = false
+			_tackle_hold_left_s = 0.0
 			if not is_try:
 				_begin_drive_play()
 		Phase.WHISTLE:
 			_spot_pending = true
 		Phase.QUARTER_END:
+			_tackle_hold_left_s = 0.0
 			# A tie at the end of regulation enters overtime via QUARTER_END.
 			if rules.is_untimed():
 				drive_log.finish_drive(DriveLog.Result.GAME_END, clock.get_game_clock_sec())
 		Phase.HALF_END:
+			_tackle_hold_left_s = 0.0
 			drive_log.finish_drive(DriveLog.Result.END_OF_HALF, clock.get_game_clock_sec())
 		Phase.GAME_END:
+			_tackle_hold_left_s = 0.0
 			drive_log.finish_drive(DriveLog.Result.GAME_END, clock.get_game_clock_sec())
 			for d in offense_drivers:
 				d.deactivate()
@@ -1075,6 +1086,8 @@ func _tick(delta: float) -> void:
 		Phase.PLAY_CALL:
 			if _celebration_left_s > 0.0:
 				_celebration_left_s -= delta
+			elif _tackle_hold_left_s > 0.0:
+				_tackle_hold_left_s -= delta
 			elif _calls_pending:
 				_calls_pending = false
 				_call_plays()
@@ -1415,13 +1428,15 @@ func _step_pre_snap_shifts(delta: float) -> void:
 		_pre_snap_dirs.erase(body)
 
 
-## Before the snap (PLAY_CALL and PRE_SNAP), keeps every defender at least
-## pre_snap_tuning.los_gap_yd on his side of the line of scrimmage and every
-## offensive player at most offense_los_gap_yd short of it, so nobody can cross
-## the line (a human defender onto the QB, a human receiver past the ball).
+## Before the snap (PLAY_CALL once lined up, and PRE_SNAP), keeps every defender
+## at least pre_snap_tuning.los_gap_yd on his side of the line of scrimmage and
+## every offensive player at most offense_los_gap_yd short of it, so nobody can
+## cross the line (a human defender onto the QB, a human receiver past the ball).
 ## Only the downfield position changes; speed toward the line is dropped.
+## Never clamps while `_calls_pending` is true (tackle hold / TD celebration):
+## teams have not lined up for the next play yet and must stay at the play's end spot.
 func _clamp_to_los() -> void:
-	if _phase != Phase.PRE_SNAP and _phase != Phase.PLAY_CALL:
+	if _phase != Phase.PRE_SNAP and (_phase != Phase.PLAY_CALL or _calls_pending):
 		return
 	var dir := attack_dir_of(offense_team)
 	for body: PlayerController in rosters[1 - offense_team]:
@@ -1522,8 +1537,11 @@ func _update_human_control() -> void:
 		if is_audible_open():
 			human_control.apply(null, roster)
 			return
+		var before_cycle := human_control.current
 		if switch or human_control.current == null:
 			human_control.cycle(roster)
+		if switch and human_control.current != before_cycle:
+			_gameplay_input.consume(&"jump")
 		human_control.apply(human_control.current, roster)
 		return
 	if _phase != Phase.LIVE:
@@ -1534,7 +1552,12 @@ func _update_human_control() -> void:
 	# On a run play the QB and RB meet and trade the ball by themselves (#230).
 	human_control.handoff_pending = human_team == offense_team \
 			and offense_drivers[offense_team].handoff_pending()
+	var before := human_control.current
 	var chosen := human_control.choose(ball, roster, switch)
+	# Space is jump and switch_defender both: the press that switches must not also
+	# jump the new body (#438).
+	if switch and chosen != before:
+		_gameplay_input.consume(&"jump")
 	human_control.apply(chosen, roster)
 	_human_tackles(chosen)
 
@@ -1606,6 +1629,9 @@ func _line_up(team: int, play: Play, dir: int, animate_shift := false) -> Dictio
 			body.movement.velocity = Vector3.ZERO
 			body.move_command = Vector3.ZERO
 			body.rotation.y = 0.0 if dir == 1 else PI
+			var visual := body.get_node_or_null("Visual") as PlayerVisual
+			if visual != null:
+				visual.reset_tackle_motion()
 		out[slot.role] = body
 	return out
 
@@ -1799,11 +1825,20 @@ func _start_celebration(team: int) -> void:
 		scorer = holder.get_parent() as PlayerController
 	if scorer == null:
 		return
+	_tackle_hold_left_s = 0.0
 	_celebration_left_s = setup.touchdown_celebration_s
 	scorer.celebrate()
 	for body: PlayerController in rosters[team]:
 		if body != scorer and body.global_position.distance_to(scorer.global_position) <= TD_CHEER_RADIUS_M:
 			body.celebrate()
+
+
+## Holds the camera on the tackled carrier and tackler before the next play call
+## opens (issue #421). tackle_down_hold_s of 0 keeps the instant pace.
+func _start_tackle_down_hold() -> void:
+	if setup.tackle_down_hold_s <= 0.0:
+		return
+	_tackle_hold_left_s = setup.tackle_down_hold_s
 
 
 func _on_drive_play_resolved(outcome: int, was_try: bool) -> void:

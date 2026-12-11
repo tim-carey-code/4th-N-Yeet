@@ -49,6 +49,12 @@ func test_data_file_matches_gdd_values() -> void:
 	assert_float(tuning.wall_jump_speed_scale).is_equal_approx(0.9, 0.001)
 
 
+func test_bad_wall_jump_turbo_refund_is_invalid() -> void:
+	var tuning := (load(TUNING_PATH) as WallMoveTuning).duplicate() as WallMoveTuning
+	tuning.wall_jump_turbo_refund = 1.5
+	assert_array(Array(tuning.validate())).is_not_empty()
+
+
 func test_empty_tuning_is_invalid() -> void:
 	assert_array(Array(WallMoveTuning.new().validate())).is_not_empty()
 

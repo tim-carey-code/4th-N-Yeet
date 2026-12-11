@@ -90,6 +90,8 @@ var rng := RandomNumberGenerator.new()
 var shed_rng := RandomNumberGenerator.new()
 ## The defense's Yeet Meter: an active meter makes a Power move likelier (#393).
 var yeet: YeetMeter = null
+## Tackle resolver (#514): hurdled defenders stay down / slowed through _apply_scales.
+var tackle: Tackle = null
 ## Blockers on the ground after a Power move, by instance id: {body, left_s}.
 var _downed: Dictionary = {}
 var _live := false
@@ -398,6 +400,11 @@ func _apply_scales(blockers: Array[PlayerController], defenders: Array[PlayerCon
 		var downed_body = _downed[id]["body"]
 		if is_instance_valid(downed_body) and downed_body.movement != null:
 			downed_body.movement.hold_scale = tuning.downed_speed_scale
+	# A tackler knocked down by a hurdle stays down / slowed while getting up (#514).
+	if tackle != null and is_instance_valid(tackle):
+		for d in defenders:
+			if is_instance_valid(d) and d.movement != null and tackle.is_getting_up_from_hurdle(d):
+				d.movement.hold_scale = minf(d.movement.hold_scale, tackle.hurdle_hold_scale(d))
 
 
 func _end(id: int, shed: bool, announce := true) -> void:
@@ -407,7 +414,10 @@ func _end(id: int, shed: bool, announce := true) -> void:
 		return
 	for body in [e.blocker, e.defender]:
 		if is_instance_valid(body) and body.movement != null:
-			body.movement.hold_scale = 1.0
+			if tackle != null and is_instance_valid(tackle) and tackle.is_getting_up_from_hurdle(body):
+				body.movement.hold_scale = tackle.hurdle_hold_scale(body)
+			else:
+				body.movement.hold_scale = 1.0
 	if shed:
 		if run_play:
 			_defender_cooldown[id] = tuning.run_shed_cooldown_s

@@ -204,3 +204,34 @@ func test_ball_bank_pass_falls_back_to_normal_when_wall_unreachable_or_chainlink
 	assert_array(_bounces).is_empty()
 	assert_array(_bank_passes).is_empty()
 	assert_array(_caught).has_size(1)
+
+
+func test_bank_pass_with_style_held_does_not_also_emit_style_passed() -> void:
+	_guaranteed_catch_tuning()
+	var style_passes: Array = []
+	_ball.style_passed.connect(func(c: BallCatcher, bonus: float) -> void: style_passes.append([c, bonus]))
+	var qb_body := (load("res://scenes/match/player_capsule.tscn") as PackedScene).instantiate() as PlayerController
+	qb_body.events = _bus
+	qb_body.human_controlled = true
+	add_child(qb_body)
+	qb_body.set_physics_process(false)
+	_qb.get_parent().remove_child(_qb)
+	qb_body.add_child(_qb)
+	var half_w := ARENA.total_width_m() / 2.0
+	qb_body.global_position = Vector3(half_w - 4.0, 0.0, -5.0)
+	_qb.position = Vector3.ZERO
+	_wr.global_position = Vector3(half_w - 3.0, 0.0, 11.0)
+	var style_action := InputService.action_name(0, &"style")
+	if not InputMap.has_action(style_action):
+		InputMap.add_action(style_action)
+	Input.action_press(style_action)
+	_live()
+	assert_bool(_ball.throw_to_slot(0, false, true, Vector3.ZERO, true)).is_true()
+	_fly()
+	Input.action_release(style_action)
+	qb_body.remove_child(_qb)
+	add_child(_qb)
+	qb_body.get_parent().remove_child(qb_body)
+	qb_body.free()
+	assert_array(_bank_passes).has_size(1)
+	assert_array(style_passes).is_empty()

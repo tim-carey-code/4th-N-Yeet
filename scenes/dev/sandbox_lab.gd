@@ -5,6 +5,7 @@ class_name SandboxLab
 extends Node3D
 
 const PLAYER_SCENE := preload("res://scenes/match/player_capsule.tscn")
+const BALL_SCENE := preload("res://scenes/match/ball.tscn")
 const YEET_TUNING := preload("res://data/rules/yeet_meter_tuning.tres")
 const EventsBus := preload("res://scripts/autoload/events.gd")
 const MAIN_MENU_PATH := "res://scenes/menus/main_menu.tscn"
@@ -15,6 +16,17 @@ const TACKLER_SPAWN_CHARGING_M := 7.0
 const TACKLE_RANGE_M := 1.6
 const TACKLE_COOLDOWN_S := 1.5
 const THROW_WINDUP_S := 0.35
+## Throw Practice (infinite ball): a fresh real Ball goes into the carrier's hands
+## this long after the last one is thrown, fumbled or caught by someone else.
+const THROW_REFILL_DELAY_S := 0.5
+## A spent ball keeps playing out its flight, then is freed after this long, and
+## at most this many are kept at once so they never pile up (Steam Deck friendly).
+const SPENT_BALL_LIFETIME_S := 5.0
+const MAX_SPENT_BALLS := 4
+## Stationary receivers for pass slots 1..3, relative to CARRIER_SPAWN (-z is upfield).
+const RECEIVER_OFFSETS: Array[Vector3] = [
+	Vector3(-6.0, 0.0, -9.0), Vector3(0.0, 0.0, -16.0), Vector3(6.0, 0.0, -9.0)]
+const UPFIELD_DIR := -1
 const PANEL_HINT := "F1 / Back: dev panel"
 
 const CAM_MIN_DIST_M := 3.0
@@ -65,6 +77,11 @@ var _tackler_charging := false
 var _tackler_cooldown_s := 0.0
 var _infinite_turbo := false
 var _yeet_mode := false
+var _throw_practice := true
+var _ball: Ball
+var _receivers: Array[PlayerController] = []
+var _spent_balls: Array[Dictionary] = []
+var _refill_left_s := -1.0
 var _clip_preview_active := false
 var _throw_preview_left_s := -1.0
 
@@ -81,6 +98,7 @@ var _spawn_tackler_btn: Button
 var _tackler_mode_btn: Button
 var _infinite_turbo_chk: CheckButton
 var _yeet_mode_chk: CheckButton
+var _throw_practice_chk: CheckButton
 var _reset_btn: Button
 var _back_btn: Button
 var _status_label: Label
@@ -115,6 +133,7 @@ func _ready() -> void:
 	_arm_live_play()
 	_build_hud()
 	_populate_actions()
+	set_throw_practice(_throw_practice)
 	set_panel_open(false)
 	_update_camera(1.0)
 
@@ -169,6 +188,7 @@ func _physics_process(delta: float) -> void:
 				vis._on_throw_released(_carrier)
 
 	_step_tackler(delta)
+	_step_throw_practice(delta)
 
 
 func is_panel_open() -> bool:
@@ -191,6 +211,8 @@ func set_panel_open(open: bool) -> void:
 		_panel_hint.visible = not open
 	if _carrier != null:
 		_carrier.human_controlled = not open
+		if _ball != null and is_instance_valid(_ball):
+			_ball.forward_passes_disabled = open
 		if open:
 			_carrier.move_command = Vector3.ZERO
 			_carrier.turbo_command = false
@@ -244,6 +266,27 @@ func get_infinite_turbo_toggle() -> CheckButton:
 
 func get_yeet_mode_toggle() -> CheckButton:
 	return _yeet_mode_chk
+
+
+func get_throw_practice_toggle() -> CheckButton:
+	return _throw_practice_chk
+
+
+func is_throw_practice() -> bool:
+	return _throw_practice
+
+
+## The ball the carrier holds (or last held), null when Throw Practice is off.
+func get_ball() -> Ball:
+	return _ball
+
+
+func get_receivers() -> Array[PlayerController]:
+	return _receivers
+
+
+func get_spent_ball_count() -> int:
+	return _spent_balls.size()
 
 
 func get_reset_button() -> Button:
@@ -393,6 +436,9 @@ func reset_lab() -> void:
 	_cam_pitch = CAM_DEFAULT_PITCH_RAD
 	_cam_dist = CAM_DEFAULT_DIST_M
 	_arm_live_play()
+	if _throw_practice:
+		_clear_throw_practice()
+		_start_throw_practice()
 	_set_status("Lab reset")
 
 
@@ -402,6 +448,124 @@ func back_to_menu() -> void:
 		back_handler.call()
 		return
 	get_tree().change_scene_to_file.call_deferred(MAIN_MENU_PATH)
+
+
+## Throw Practice (infinite ball): the carrier always holds a real Ball, and
+## every throw goes through the game's own path (pass buttons, windup, PassSolver,
+## ThrowMotion pose) to stationary receivers. After a throw a new ball is handed
+## over; the old one plays out its flight and is freed.
+func set_throw_practice(on: bool) -> void:
+	_throw_practice = on
+	if _throw_practice_chk != null and _throw_practice_chk.button_pressed != on:
+		_throw_practice_chk.set_pressed_no_signal(on)
+	_clear_throw_practice()
+	if on:
+		_start_throw_practice()
+		_set_status("Throw Practice: pass buttons throw to the receivers; a new ball arrives after each throw.")
+	else:
+		_set_status("Throw Practice off")
+
+
+func _start_throw_practice() -> void:
+	for offset: Vector3 in RECEIVER_OFFSETS:
+		var r := PLAYER_SCENE.instantiate() as PlayerController
+		r.name = "Receiver%d" % (_receivers.size() + 1)
+		r.human_controlled = false
+		r.events = _events
+		r.tackle = _tackle
+		var catcher := BallCatcher.new()
+		catcher.team = 0
+		r.add_child(catcher)
+		add_child(r)
+		r.global_position = CARRIER_SPAWN + offset
+		r.look_at(_carrier.global_position, Vector3.UP, true)
+		_receivers.append(r)
+	_spawn_ball()
+
+
+func _clear_throw_practice() -> void:
+	_refill_left_s = -1.0
+	for entry: Dictionary in _spent_balls:
+		if is_instance_valid(entry["ball"]):
+			(entry["ball"] as Ball).queue_free()
+	_spent_balls.clear()
+	if _ball != null and is_instance_valid(_ball):
+		_ball.queue_free()
+	_ball = null
+	if _carrier != null:
+		_carrier.ball = null
+	for r in _receivers:
+		if is_instance_valid(r):
+			r.queue_free()
+	_receivers.clear()
+
+
+## A new real Ball in the carrier's hands. Each ball has its own event bus so a
+## spent ball landing (match_play_ended) cannot cancel the next ball's windup.
+func _spawn_ball() -> void:
+	var arena := ($Field as Field).arena if has_node(^"Field") else null
+	var bus := EventsBus.new()
+	bus.name = "BallEvents"
+	var ball := BALL_SCENE.instantiate() as Ball
+	ball.name = "PracticeBall"
+	ball.add_child(bus)
+	ball.events = bus
+	ball.team = 0
+	ball.human_team = 0
+	ball.attack_dir = UPFIELD_DIR
+	ball.arena = arena
+	# Far end of the field, so the carrier can roam without crossing the line.
+	ball.line_of_scrimmage_z = -(arena.total_length_m() / 2.0 if arena != null else 40.0)
+	ball.rng.seed = 11
+	var slots: Array[BallCatcher] = []
+	for r in _receivers:
+		slots.append(r.get_catcher())
+	ball.receivers_by_slot = slots
+	ball.forward_passes_disabled = _panel_open
+	add_child(ball)
+	bus.match_phase_changed.emit(MatchStateMachine.Phase.LIVE, MatchStateMachine.Phase.PRE_SNAP, false)
+	ball.give_to(_carrier)
+	_carrier.ball = ball
+	_ball = ball
+	_refill_left_s = -1.0
+
+
+func _retire_ball() -> void:
+	if _ball != null and is_instance_valid(_ball):
+		_spent_balls.append({"ball": _ball, "left_s": SPENT_BALL_LIFETIME_S})
+	_ball = null
+	while _spent_balls.size() > MAX_SPENT_BALLS:
+		var oldest: Dictionary = _spent_balls.pop_front()
+		if is_instance_valid(oldest["ball"]):
+			(oldest["ball"] as Ball).queue_free()
+
+
+func _step_throw_practice(delta: float) -> void:
+	for i in range(_spent_balls.size() - 1, -1, -1):
+		var entry := _spent_balls[i]
+		entry["left_s"] = float(entry["left_s"]) - delta
+		if float(entry["left_s"]) <= 0.0 or not is_instance_valid(entry["ball"]):
+			if is_instance_valid(entry["ball"]):
+				(entry["ball"] as Ball).queue_free()
+			_spent_balls.remove_at(i)
+	if not _throw_practice or _carrier == null:
+		return
+	if _ball != null and is_instance_valid(_ball) and _ball.state == Ball.State.HELD \
+			and _ball.holder == _carrier:
+		_refill_left_s = -1.0
+		return
+	if _ball == null or not is_instance_valid(_ball):
+		_refill_left_s = 0.0
+	elif _refill_left_s < 0.0:
+		_refill_left_s = THROW_REFILL_DELAY_S
+	_refill_left_s -= delta
+	if _refill_left_s <= 0.0:
+		_retire_ball()
+		_spawn_ball()
+
+
+func _on_throw_practice_toggled(on: bool) -> void:
+	set_throw_practice(on)
 
 
 func _arm_live_play() -> void:
@@ -569,6 +733,12 @@ func _build_hud() -> void:
 	_yeet_mode_chk.text = "Yeet Mode"
 	_yeet_mode_chk.toggled.connect(_on_yeet_mode_toggled)
 	toggles_row.add_child(_yeet_mode_chk)
+
+	_throw_practice_chk = CheckButton.new()
+	_throw_practice_chk.text = "Throw Practice (infinite ball)"
+	_throw_practice_chk.button_pressed = _throw_practice
+	_throw_practice_chk.toggled.connect(_on_throw_practice_toggled)
+	vbox.add_child(_throw_practice_chk)
 
 	var nav_row := HBoxContainer.new()
 	vbox.add_child(nav_row)

@@ -16,6 +16,10 @@ var _nodes: Array[Node] = []
 
 class MovingCarrier extends Node3D:
 	var carrier_moves: CarrierMoves
+	var rewards := 0
+
+	func reward_ankle_breaker() -> void:
+		rewards += 1
 
 
 func before_test() -> void:
@@ -201,6 +205,26 @@ func test_stiff_arm_makes_a_side_wrap_whiff_and_says_so() -> void:
 	assert_array(beaten).is_equal([CarrierMoves.State.STIFF_ARM])
 
 
+func test_a_juke_that_beats_a_tackler_rewards_the_carrier() -> void:
+	_tuning.juke_evade_chance = 1.0
+	_moves.step(RUN, DT)
+	_moves.start_juke(1, RUN)
+	var s := _setup(Vector3(1.0, 0, 0.0))
+	(s["tackle"] as Tackle).attempt_tackle(s["carrier"], _carrier_participant(), s["defender"],
+			_wrapper(), Tackle.Attempt.WRAP)
+	assert_int((s["carrier"] as MovingCarrier).rewards).is_equal(1)
+
+
+func test_a_stiff_arm_that_beats_a_tackler_gets_no_ankle_breaker() -> void:
+	_tuning.stiff_arm_evade_chance_wrap = 1.0
+	_moves.step(RUN, DT)
+	_moves.start_stiff_arm(RUN)
+	var s := _setup(Vector3(1.0, 0, 0.0))
+	(s["tackle"] as Tackle).attempt_tackle(s["carrier"], _carrier_participant(), s["defender"],
+			_wrapper(), Tackle.Attempt.WRAP)
+	assert_int((s["carrier"] as MovingCarrier).rewards).is_equal(0)
+
+
 func test_stiff_arm_does_not_stop_a_tackler_straight_ahead() -> void:
 	_tuning.stiff_arm_evade_chance_wrap = 1.0
 	_moves.step(RUN, DT)
@@ -220,8 +244,13 @@ func test_hurdle_makes_a_dive_tackle_whiff_but_a_big_hit_lands() -> void:
 	var tackle: Tackle = s["tackle"]
 	assert_int(tackle.attempt_tackle(s["carrier"], _carrier_participant(), s["defender"], _wrapper(),
 			Tackle.Attempt.DIVE)).is_equal(Tackle.Outcome.BROKEN_TACKLE)
-	# A standing big hit gets the normal contest: the hurdle never saves from it.
-	var big := tackle.attempt_tackle(s["carrier"], _carrier_participant(), s["defender"], _wrapper(),
+	# A standing big hit gets the normal contest: the hurdle never saves from it. (The
+	# hurdled defender is on the turf now, #514, so a second defender makes the hit.)
+	var second := Node3D.new()
+	add_child(second)
+	_nodes.append(second)
+	second.global_position = Vector3(0.0, 0, 1.2)
+	var big := tackle.attempt_tackle(s["carrier"], _carrier_participant(), second, _wrapper(),
 			Tackle.Attempt.BIG_HIT)
 	assert_int(big).is_not_equal(Tackle.Outcome.NONE)
 	assert_float(_moves.evade_chance(Tackle.Attempt.BIG_HIT, 1.0)).is_equal(0.0)
