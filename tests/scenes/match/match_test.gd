@@ -51,6 +51,10 @@ func _make(quarter_s := 20.0, seed_value := 1, human_team := -1, with_hud := fal
 	_match.quarter_length_override_sec = quarter_s
 	_match.seed_value = seed_value
 	_match.team_rosters = team_rosters
+	# These tests count on the next play call coming straight after a score; the
+	# touchdown celebration pause has its own test (issue #394).
+	_match.setup = _match.setup.duplicate() as MatchSetup
+	_match.setup.touchdown_celebration_s = 0.0
 	add_child(_match)
 	await await_idle_frame()
 	await get_tree().physics_frame

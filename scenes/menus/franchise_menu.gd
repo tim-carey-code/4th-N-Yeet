@@ -31,6 +31,8 @@ const MAIN_MENU_PATH := "res://scenes/menus/main_menu.tscn"
 const FRANCHISE_PATH := "res://scenes/menus/franchise_menu.tscn"
 ## The stat table's text is this share of the body size (issue #380).
 const TABLE_FONT_SHARE := 0.8
+## Columns of the compact rating upgrade grid (#419).
+const UPGRADE_COLUMNS := 5
 const DRAFT_SORT_LABELS: Array[StringName] = [&"FR_DRAFT_SORT_OVERALL", &"FR_DRAFT_SORT_AGE",
 	&"FR_DRAFT_SORT_ARCHETYPE", &"FR_DRAFT_SORT_NAME"]
 
@@ -747,30 +749,37 @@ func _build_roster() -> void:
 		status.append(_t(&"FR_FINAL_SEASON"))
 	status.append(_t(&"FR_HAND_LEFT" if sel.dominant_hand == PlayerData.Hand.LEFT else &"FR_HAND_RIGHT"))
 	_text_line(" · ".join(status))
-	for group in RATING_GROUPS:
-		var header := _label(&"GroupHeader")
-		header.name = "Group_%s" % group["id"]
-		header.text = _t(&"FR_GROUP_%s" % String(group["id"]).to_upper())
-		header.add_theme_color_override(&"font_color", tuning.accent_color)
-		_content.add_child(header)
+	# The table above shows 15 ratings; the other few go in one line (#419), so
+	# the old grouped dump is gone.
+	var hidden := PackedStringArray()
+	for r in PlayerData.RATING_NAMES:
+		if not PlayerStatTable.shows_rating(r):
+			hidden.append(_t(&"FR_RATING_LINE").format({
+				"rating": _t(&"FR_RATING_%s" % String(r).to_upper()), "value": sel.get_rating(r)}))
+	_text_line(" · ".join(hidden))
+	# Raising a rating needs team points: the controls appear only while there are
+	# points to spend, in one compact grid, in the old group order.
+	if s.progress.unspent_points > 0:
 		var grid := GridContainer.new()
-		grid.name = "Ratings_%s" % group["id"]
-		grid.columns = 4
+		grid.name = "Upgrades"
+		grid.columns = UPGRADE_COLUMNS
+		grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		_content.add_child(grid)
-		for r in group["ratings"]:
-			var l := _label(&"Rating")
-			l.text = _t(&"FR_RATING_LINE").format({"rating": _t(&"FR_RATING_%s" % String(r).to_upper()),
-				"value": sel.get_rating(r)})
-			l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-			grid.add_child(l)
-			var cost := FranchiseProgression.raise_cost(sel.get_rating(r), s.tuning)
-			var raise := _button(grid, "Raise_%s" % r, _t(&"FR_RAISE").format({"cost": cost}),
-				func() -> void: _after_change(session.raise_rating(selected_player, r)))
-			raise.disabled = s.progress.unspent_points < cost \
-				or sel.get_rating(r) + 1 > FranchiseProgression.rating_ceiling(sel, s.tuning)
-	var respec := _button(_content, "Respec", _t(&"FR_RESPEC").format({"levels": s.tuning.respec_level_cost}),
-		_ask_confirm.bind("respec", selected_player, "Respec"))
-	respec.disabled = sel.spent_points <= 0 or s.progress.level - s.tuning.respec_level_cost < 1
+		for group in RATING_GROUPS:
+			for r in group["ratings"]:
+				var cost := FranchiseProgression.raise_cost(sel.get_rating(r), s.tuning)
+				var raise := _button(grid, "Raise_%s" % r, _t(&"FR_RAISE_RATING").format({
+						"rating": _t(&"FR_RATING_%s" % String(r).to_upper()), "value": sel.get_rating(r),
+						"cost": cost}), func() -> void: _after_change(session.raise_rating(selected_player, r)))
+				raise.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+				raise.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+				raise.disabled = s.progress.unspent_points < cost \
+					or sel.get_rating(r) + 1 > FranchiseProgression.rating_ceiling(sel, s.tuning)
+	# Respec only matters once points are spent on this player.
+	if sel.spent_points > 0:
+		var respec := _button(_content, "Respec", _t(&"FR_RESPEC").format({"levels": s.tuning.respec_level_cost}),
+			_ask_confirm.bind("respec", selected_player, "Respec"))
+		respec.disabled = s.progress.level - s.tuning.respec_level_cost < 1
 
 
 ## The Free Agents pool (issue #266): cut players, undrafted prospects and
@@ -1112,6 +1121,9 @@ func _stat_cells(parent: HBoxContainer, player: PlayerData, depth: bool, side: i
 			icon.color = color
 			icon.custom_minimum_size = Vector2(0.0, _table_font_px())
 			icon.tooltip_text = _t(StringName("FR_ARCH_%d" % player.archetype))
+			icon.tip_font_px = maxi(tuning.min_font_px, roundi(tuning.stats_font_size * _screen_scale()))
+			icon.tip_background = tuning.button_focus_color
+			icon.tip_text_color = tuning.text_color
 			cell = icon
 		else:
 			var label := Label.new()
@@ -1132,7 +1144,9 @@ func _stat_cells(parent: HBoxContainer, player: PlayerData, depth: bool, side: i
 				label.text = PlayerStatTable.cell_text(player, column, side)
 			cell = label
 		cell.name = String(id)
-		cell.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		# The archetype icon must see the mouse for its hover box (#419); PASS hands
+		# the click on to the row's button. Every other cell ignores the mouse.
+		cell.mouse_filter = Control.MOUSE_FILTER_PASS if cell is ArchetypeIcon else Control.MOUSE_FILTER_IGNORE
 		cell.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		cell.size_flags_stretch_ratio = column["ratio"]
 		parent.add_child(cell)

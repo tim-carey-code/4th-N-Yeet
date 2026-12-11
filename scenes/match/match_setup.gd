@@ -24,6 +24,9 @@ extends Resource
 @export_group("Pacing (guesses, GDD silent)")
 ## Seconds the teams stand on the line in PRE_SNAP before the AI snaps.
 @export var pre_snap_s: float = 0.0
+## Seconds the next play call waits after a touchdown while the scorer and his
+## teammates celebrate (issue #394). 0 skips the celebration. A guess.
+@export var touchdown_celebration_s: float = 0.0
 ## Seconds a quarter or half break lasts before play goes on.
 @export var period_break_s: float = 0.0
 ## A live play that runs this long is whistled dead where the ball is (a safety
@@ -105,6 +108,8 @@ func validate() -> PackedStringArray:
 		elif team_config != null and p.formation.slots.size() != team_config.players_on_field:
 			errors.append("play '%s' has %d players, the team has %d" % [p.display_name,
 					p.formation.slots.size(), team_config.players_on_field])
+	if touchdown_celebration_s < 0.0:
+		errors.append("touchdown_celebration_s cannot be negative")
 	if pre_snap_s < 0.0 or period_break_s < 0.0 or max_play_s <= 0.0:
 		errors.append("bad pacing values")
 	if home_team == null or visitor_team == null or home_team.home == null \

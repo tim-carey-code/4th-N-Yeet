@@ -396,7 +396,11 @@ static func _moves_of(carrier_node: Variant) -> CarrierMoves:
 
 static func _is_in_style_move(carrier_node: Variant) -> bool:
 	var moves := _moves_of(carrier_node)
-	return moves != null and moves.is_in_style_move()
+	if moves != null and moves.is_in_style_move():
+		return true
+	# A signature style run (Turbo + Style held, issue #394) carries the same risk.
+	return typeof(carrier_node) == TYPE_OBJECT and is_instance_valid(carrier_node) \
+			and carrier_node is PlayerController and (carrier_node as PlayerController).is_style_running()
 
 
 static func _is_taunting(carrier_node: Variant) -> bool:

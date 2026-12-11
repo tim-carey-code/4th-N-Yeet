@@ -11,6 +11,9 @@ extends Resource
 ## Seconds to go from standing to top speed (GDD 04: 1.2, 0.8 to 1.8 by rating).
 ## Acceleration is top_speed_mps / time_to_top_speed_s.
 @export var time_to_top_speed_s: float = 0.0
+## Immediate first-step share of target speed when starting from a standstill or
+## exiting a reversal stop (#414), so cuts and starts off the line feel snappy.
+@export_range(0.0, 0.5) var launch_speed_share: float = 0.0
 ## Seconds to go from top speed to a stop when the stick is let go.
 ## Guess (GDD has no value), game-designer to tune.
 @export var time_to_stop_s: float = 0.0
@@ -53,6 +56,8 @@ func validate() -> PackedStringArray:
 		errors.append("top speed must be positive")
 	if time_to_top_speed_s <= 0.0:
 		errors.append("time to top speed must be positive")
+	if not is_finite(launch_speed_share) or launch_speed_share < 0.0 or launch_speed_share > 0.5:
+		errors.append("launch speed share must be between 0 and 0.5")
 	if time_to_stop_s <= 0.0:
 		errors.append("time to stop must be positive")
 	if not is_finite(cut_turn_rate_deg_s) or cut_turn_rate_deg_s <= 0.0:
