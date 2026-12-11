@@ -119,6 +119,8 @@ var _action_pose := Transform3D.IDENTITY
 var carrier_motion: CarrierMotion
 ## Bone-level QB throwing motion (#418); null without a controller or clips.
 var throw_motion: ThrowMotion
+## Bone-level tackle wrap, dive, big-hit, struggle & ground-hold motion (#421).
+var tackle_motion: TackleMotion
 
 ## Line play (#393): lockup, shed and knockdown poses, composed in _write_transform().
 var _line_pose := Transform3D.IDENTITY
@@ -161,10 +163,12 @@ func _ready() -> void:
 	if controller != null:
 		carrier_motion = CarrierMotion.new(controller)
 		throw_motion = ThrowMotion.new()
+		tackle_motion = TackleMotion.new(controller)
 		var skeleton := find_child("Skeleton3D", true, false) as Skeleton3D
 		animation_tree.mixer_applied.connect(func() -> void:
 			carrier_motion.pose_bones(skeleton)
-			throw_motion.pose_bones(skeleton))
+			throw_motion.pose_bones(skeleton)
+			tackle_motion.pose_bones(skeleton))
 	apply(0.0, false, false)
 
 
@@ -189,6 +193,8 @@ func _exit_tree() -> void:
 	if is_instance_valid(_watched_blocking):
 		_watched_blocking.shed_move.disconnect(_on_shed_move)
 	_watched_blocking = null
+	if tackle_motion != null:
+		tackle_motion.disconnect_signals()
 
 
 func _physics_process(delta: float) -> void:
@@ -201,17 +207,23 @@ func _physics_process(delta: float) -> void:
 	_step_line(delta)
 	_step_throw(delta)
 	_apply_wall_pose()
-	var down := controller.carrier_moves.state == CarrierMoves.State.DIVE
-	_step_action(delta, down)
+	var diving := controller.carrier_moves.state == CarrierMoves.State.DIVE
+	_step_action(delta, diving)
 	_step_flair(delta)
 	if carrier_motion != null:
 		carrier_motion.step(delta)
+	if tackle_motion != null:
+		tackle_motion.step(delta)
+	var tackle_active := tackle_motion != null and tackle_motion.is_active()
+	var tackle_down := tackle_motion != null and tackle_motion.is_grounded_or_falling()
+	var down := diving or tackle_down
 	var airborne := controller.is_airborne() or controller.is_wall_catching()
 	_refresh_style()
 	apply(controller.get_speed(), airborne, down)
 	# The wall run and action poses have their own lean, so run motion eases out.
 	step_motion(delta, controller.get_speed(), _yaw_rate(delta),
-			airborne or controller.is_wall_running(), down or is_in_action() or is_in_line_play() or is_in_flair())
+			airborne or controller.is_wall_running(),
+			down or is_in_action() or is_in_line_play() or is_in_flair() or tackle_active)
 
 
 ## Follows the controller's ball for its throw signals (the ball is handed to the
@@ -897,6 +909,17 @@ func _ease(current: float, goal: float, delta: float) -> float:
 	return lerpf(current, goal, 1.0 - exp(-hz * delta))
 
 
+## Immediately clears any active tackle, struggle or downed pose back to standing (#421).
+func reset_tackle_motion() -> void:
+	if tackle_motion != null:
+		tackle_motion.reset()
+	if _action in [Action.TACKLE, Action.BIG_HIT, Action.DIVE_TACKLE, Action.HIT_REACT, Action.BIG_HIT_REACT]:
+		_action = Action.NONE
+		_action_age_s = INF
+		_action_pose = Transform3D.IDENTITY
+	_write_transform()
+
+
 ## Leans and rolls about the hips, twists the shoulders and bounces the body,
 ## then puts the wall pose (#259) and the model's rest transform around it.
 func _write_transform() -> void:
@@ -905,7 +928,13 @@ func _write_transform() -> void:
 	var motion := Transform3D(rotation_basis, pivot - rotation_basis * pivot + Vector3(0.0, bob_m, 0.0))
 	var carrier_pose := carrier_motion.body_transform(tuning.pivot_height_m) if carrier_motion != null \
 			else Transform3D.IDENTITY
-	transform = _wall_pose * _throw_pose * _action_pose * _line_pose * _flair_pose * carrier_pose * motion * _rest
+	var tackle_pose := tackle_motion.body_transform(tuning.pivot_height_m) if tackle_motion != null \
+			else Transform3D.IDENTITY
+	var action_pose := _action_pose
+	if tackle_motion != null and tackle_motion.is_active() \
+			and _action in [Action.TACKLE, Action.BIG_HIT, Action.DIVE_TACKLE, Action.HIT_REACT, Action.BIG_HIT_REACT]:
+		action_pose = Transform3D.IDENTITY
+	transform = _wall_pose * _throw_pose * action_pose * _line_pose * _flair_pose * carrier_pose * tackle_pose * motion * _rest
 
 
 func _build_tree() -> AnimationNodeBlendTree:

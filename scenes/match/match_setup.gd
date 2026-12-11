@@ -27,6 +27,9 @@ extends Resource
 ## Seconds the next play call waits after a touchdown while the scorer and his
 ## teammates celebrate (issue #394). 0 skips the celebration. A guess.
 @export var touchdown_celebration_s: float = 0.0
+## Seconds the next play call waits after a tackle while both the tackled
+## carrier and tackler stay visibly on the turf (issue #421). 0 skips the hold.
+@export var tackle_down_hold_s: float = 0.0
 ## Seconds a quarter or half break lasts before play goes on.
 @export var period_break_s: float = 0.0
 ## A live play that runs this long is whistled dead where the ball is (a safety
@@ -110,6 +113,8 @@ func validate() -> PackedStringArray:
 					p.formation.slots.size(), team_config.players_on_field])
 	if touchdown_celebration_s < 0.0:
 		errors.append("touchdown_celebration_s cannot be negative")
+	if tackle_down_hold_s < 0.0:
+		errors.append("tackle_down_hold_s cannot be negative")
 	if pre_snap_s < 0.0 or period_break_s < 0.0 or max_play_s <= 0.0:
 		errors.append("bad pacing values")
 	if home_team == null or visitor_team == null or home_team.home == null \

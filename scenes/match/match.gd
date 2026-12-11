@@ -204,6 +204,8 @@ var _phase_time := 0.0
 var _calls_pending := false
 ## Seconds the next play call waits while a touchdown celebration plays (#394).
 var _celebration_left_s := 0.0
+## Seconds left in the post-tackle ground-hold before the next play call (#421).
+var _tackle_hold_left_s := 0.0
 var _spot_pending := false
 var _incomplete := false
 var _drive_play_pending := false
@@ -663,7 +665,8 @@ func _build() -> void:
 		if outcome == Tackle.Outcome.BIG_HIT:
 			_mark_drive_play(DriveLog.FLAG_BIG_HIT)
 		_down_spot = carrier.global_position
-		_has_down_spot = true)
+		_has_down_spot = true
+		_start_tackle_down_hold())
 	add_child(tackle)
 
 	# Blockers hold defenders up (issue #231).
@@ -966,22 +969,28 @@ func _on_phase_changed(phase: int, _previous: int, is_try: bool) -> void:
 			_update_comeback()
 			human_flipped = false
 			human_audibled = false
+		Phase.PRE_SNAP:
+			_tackle_hold_left_s = 0.0
 		Phase.LIVE:
 			plays_run += 1
 			_incomplete = false
 			_whistled_in_flight = false
 			_has_down_spot = false
+			_tackle_hold_left_s = 0.0
 			if not is_try:
 				_begin_drive_play()
 		Phase.WHISTLE:
 			_spot_pending = true
 		Phase.QUARTER_END:
+			_tackle_hold_left_s = 0.0
 			# A tie at the end of regulation enters overtime via QUARTER_END.
 			if rules.is_untimed():
 				drive_log.finish_drive(DriveLog.Result.GAME_END, clock.get_game_clock_sec())
 		Phase.HALF_END:
+			_tackle_hold_left_s = 0.0
 			drive_log.finish_drive(DriveLog.Result.END_OF_HALF, clock.get_game_clock_sec())
 		Phase.GAME_END:
+			_tackle_hold_left_s = 0.0
 			drive_log.finish_drive(DriveLog.Result.GAME_END, clock.get_game_clock_sec())
 			for d in offense_drivers:
 				d.deactivate()
@@ -1017,6 +1026,8 @@ func _tick(delta: float) -> void:
 		Phase.PLAY_CALL:
 			if _celebration_left_s > 0.0:
 				_celebration_left_s -= delta
+			elif _tackle_hold_left_s > 0.0:
+				_tackle_hold_left_s -= delta
 			elif _calls_pending:
 				_calls_pending = false
 				_call_plays()
@@ -1544,6 +1555,9 @@ func _line_up(team: int, play: Play, dir: int, animate_shift := false) -> Dictio
 			body.movement.velocity = Vector3.ZERO
 			body.move_command = Vector3.ZERO
 			body.rotation.y = 0.0 if dir == 1 else PI
+			var visual := body.get_node_or_null("Visual") as PlayerVisual
+			if visual != null:
+				visual.reset_tackle_motion()
 		out[slot.role] = body
 	return out
 
@@ -1736,11 +1750,20 @@ func _start_celebration(team: int) -> void:
 		scorer = holder.get_parent() as PlayerController
 	if scorer == null:
 		return
+	_tackle_hold_left_s = 0.0
 	_celebration_left_s = setup.touchdown_celebration_s
 	scorer.celebrate()
 	for body: PlayerController in rosters[team]:
 		if body != scorer and body.global_position.distance_to(scorer.global_position) <= TD_CHEER_RADIUS_M:
 			body.celebrate()
+
+
+## Holds the camera on the tackled carrier and tackler before the next play call
+## opens (issue #421). tackle_down_hold_s of 0 keeps the instant pace.
+func _start_tackle_down_hold() -> void:
+	if setup.tackle_down_hold_s <= 0.0:
+		return
+	_tackle_hold_left_s = setup.tackle_down_hold_s
 
 
 func _on_drive_play_resolved(outcome: int, was_try: bool) -> void:
