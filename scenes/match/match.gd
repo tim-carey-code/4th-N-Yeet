@@ -873,7 +873,7 @@ func _build() -> void:
 
 	if with_hud:
 		hud = HUD_SCENE.instantiate() as Hud
-		hud.setup(events, clock, ball, camera, setup.arena, rules)
+		hud.setup(events, clock, ball, camera, setup.arena, rules, [setup.home_team, setup.visitor_team])
 		hud.set_style_team(maxi(human_team, 0))
 		hud.get_offscreen_arrow().target_provider = _debug_telemetry_body
 		add_child(hud)
