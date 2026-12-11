@@ -4,17 +4,20 @@
 # not player-facing UI. Run it with:
 #   godot --path . res://scenes/match/hit_tier_demo.tscn
 # Pass "-- --autopilot" to run the fixed three-hit script (used for the PR demo).
-# The demo sets the contest odds so the outcomes are the ones named: wrap, wrap,
-# big hit; everything else is the shipped MatchJuice and Tackle.
+# The demo sets the contest odds so the outcomes are the ones named; everything
+# else is the shipped MatchJuice, MatchSfx and Tackle. The sounds play for real
+# (#471) and the readout names the cues.
 extends Node3D
 
 const PLAYER_SCENE := preload("res://scenes/match/player_capsule.tscn")
 
 ## One hit each: label, carrier and tackler move commands (0 to 1), turbo, forced outcome.
 const HITS := [
-	{"label": "TAP WRAP", "carrier": 0.25, "tackler": 0.25, "turbo": false, "big": false},
-	{"label": "RUNNING WRAP", "carrier": 1.0, "tackler": 1.0, "turbo": false, "big": false},
-	{"label": "HEAD-ON BIG HIT", "carrier": 1.0, "tackler": 1.0, "turbo": true, "big": true},
+	{"label": "TAP WRAP", "carrier": 0.25, "tackler": 0.25, "turbo": false, "outcome": "wrap"},
+	{"label": "RUNNING WRAP", "carrier": 1.0, "tackler": 1.0, "turbo": false, "outcome": "wrap"},
+	{"label": "HEAD-ON BIG HIT", "carrier": 1.0, "tackler": 1.0, "turbo": true, "outcome": "big"},
+	{"label": "STUMBLE", "carrier": 0.5, "tackler": 0.5, "turbo": false, "outcome": "stumble"},
+	{"label": "MISSED TACKLE", "carrier": 0.5, "tackler": 0.5, "turbo": false, "outcome": "broken"},
 ]
 const START_GAP_M := 12.0
 const HIT_RANGE_M := 1.2
@@ -35,6 +38,28 @@ var _since_reset := 0.0
 var _done := false
 var _real_now := 0.0
 var _last_text := ""
+var _sfx: MatchSfx
+var _tier_text := ""
+
+
+## Plays every cue through the real AudioService and remembers the names, so the
+## readout can show what MatchSfx chose.
+class CueTap:
+	extends RefCounted
+	var heard: Array[String] = []
+
+	func play_sfx(cue_id: StringName) -> bool:
+		heard.append(String(cue_id))
+		return AudioService.play_sfx(cue_id)
+
+	func start_loop(cue_id: StringName) -> bool:
+		return false
+
+	func stop_loop(_cue_id: StringName) -> void:
+		pass
+
+
+var _tap := CueTap.new()
 
 
 func _ready() -> void:
@@ -56,6 +81,10 @@ func _ready() -> void:
 	_juice.now_sec = func() -> float: return _real_now
 	add_child(_juice)
 	_juice.bind_tackle(_tackle)
+	_sfx = MatchSfx.new()
+	_sfx.audio = _tap
+	add_child(_sfx)
+	_sfx.bind_tackle(_tackle)
 	_tackle.hit_landed.connect(_on_hit_landed)
 	Events.match_phase_changed.emit(MatchStateMachine.Phase.LIVE, MatchStateMachine.Phase.PRE_SNAP, false)
 	var mid := Node3D.new()
@@ -74,16 +103,21 @@ func _physics_process(delta: float) -> void:
 		_done = true
 		_since_reset = 0.0
 		var hit: Dictionary = HITS[_index]
-		_tackle.tuning.wrap_base = 0.0 if hit["big"] else 1.0
-		_tackle.tuning.big_hit_base = 1.0 if hit["big"] else 0.0
-		_tackle.tuning.broken_tackle_base = 0.0
-		_tackle.tuning.stumble_base = 0.0
+		var weights := {"wrap": 0, "big": 0, "stumble": 0, "broken": 0}
+		weights[hit["outcome"]] = 1
+		_tackle.tuning.wrap_base = weights["wrap"]
+		_tackle.tuning.big_hit_base = weights["big"]
+		_tackle.tuning.broken_tackle_base = weights["broken"]
+		_tackle.tuning.stumble_base = weights["stumble"]
+		_tap.heard.clear()
 		_tackle.tuning.big_hit_attempt_big_hit_bonus = 0.0
 		_tackle.tuning.big_hit_attempt_whiff_bonus = 0.0
 		var c := TackleParticipant.create(100.0, _carrier.get_speed())
 		var d := TackleParticipant.create(100.0, _tackler.get_speed(), 50.0, 50.0, 70.0, 70.0)
 		_tackle.attempt_tackle(_carrier, c, _tackler, d,
-				Tackle.Attempt.BIG_HIT if hit["big"] else Tackle.Attempt.WRAP)
+				Tackle.Attempt.BIG_HIT if hit["outcome"] == "big" else Tackle.Attempt.WRAP)
+		_last_text = "%s\n%ssound: %s" % [hit["label"], _tier_text,
+				", ".join(_tap.heard) if not _tap.heard.is_empty() else "none"]
 		_carrier.move_command = Vector3.ZERO
 		_tackler.move_command = Vector3.ZERO
 		_carrier.turbo_command = false
@@ -107,14 +141,14 @@ func _next_hit() -> void:
 	_tackler.move_command = Vector3(0, 0, -float(hit["tackler"]))
 	_carrier.turbo_command = bool(hit["turbo"])
 	_tackler.turbo_command = bool(hit["turbo"])
+	_tier_text = ""
 	_last_text = "%s" % hit["label"]
 
 
 func _on_hit_landed(_c: Node3D, _t: Node3D, _outcome: int, tier: int, closing: float) -> void:
 	var hit: Dictionary = HITS[_index]
-	_last_text = "%s\nclosing %.1f m/s  tier %s  hit-stop %.2f s  shake %.2f m" % [hit["label"],
-			closing, HitTier.Tier.keys()[tier], _juice.hit_tiers.hit_stop_sec[tier],
-			_juice.hit_tiers.shake_m[tier]]
+	_tier_text = "closing %.1f m/s  tier %s  hit-stop %.2f s  shake %.2f m\n" % [closing,
+			HitTier.Tier.keys()[tier], _juice.hit_tiers.hit_stop_sec[tier], _juice.hit_tiers.shake_m[tier]]
 
 
 func _make_player() -> PlayerController:

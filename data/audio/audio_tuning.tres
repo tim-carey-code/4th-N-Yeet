@@ -19,3 +19,5 @@ max_queued_lines = 8
 callout_cooldown_sec = 8.0
 block_hit_cooldown_sec = 0.25
 move_cue_cooldown_sec = 0.12
+; GUESSES (#471)
+contact_cue_cooldown_sec = 0.15
