@@ -13,8 +13,9 @@
 # stand tier (shared materials), one MultiMesh for the whole crowd (358-tri fan,
 # #219: about 470k tris for 1,304 fans in 7v7, no shadows), one MultiMesh
 # per wall for panels, 4 floodlight tower meshes (one draw each, 4,950 triangles,
-# #217), 2 jumbotrons of 2 meshes (#218), one MultiMesh for every container (#220).
-# About 57 draw calls and 4 lights.
+# #217), 2 jumbotrons of 2 meshes (#218), one MultiMesh for every container (#220), and the boardwalk buildings and props
+# (#448, ArenaBoardwalk: 10 models, 4 decks and one MultiMesh of string-light bulbs,
+# about 44k triangles, no lights). About 90 draw calls and 4 lights.
 #
 # Every number marked GUESS is a tuning value the GDD does not give, for the game
 # designer and Art Director to adjust by eye.
@@ -142,6 +143,7 @@ func _build() -> void:
 	_build_towers()
 	_build_jumbotrons()
 	_build_containers()
+	_build_boardwalk()
 
 
 ## Half the playing area (wall to wall) in X and Z.
@@ -450,6 +452,15 @@ func _board_texture() -> GradientTexture2D:
 	t.width = 64
 	t.height = 32
 	return t
+
+
+# ---- boardwalk buildings and props -----------------------------------------
+
+## The warehouse, arcade, hot dog stand, ticket booth and cabinet behind the end
+## stands (issue #448), built by ArenaBoardwalk.
+func _build_boardwalk() -> void:
+	var width := minf(BOARD_MAX_WIDTH_M, _half().x * 2.0 * BOARD_WIDTH_FRACTION)
+	add_child(ArenaBoardwalk.create(_half(), stands_extent_m(), width, stands_height_m()))
 
 
 # ---- shipping containers ----------------------------------------------------

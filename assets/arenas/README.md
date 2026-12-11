@@ -8,6 +8,11 @@ Game-ready arena props, one `.glb` each (Git LFS), placed by `scenes/match/arena
 | `floodlight_tower.glb` | 4,950 | 20 m tall, base centre at origin, lamps face -Z, 1024 px albedo + metal/roughness | `scenes/match/arena_dressing.gd` (`Tower_*/Model`, 4 per arena) | Gemini concept, Meshy image-to-3D (paid), then `tools/art/rebake_prop.py` and `tools/godot/clean_prop.gd` |
 | `crowd_spectator.glb` | 358 | 1.8 m tall, feet on origin, faces +Z | `scenes/match/arena_dressing.gd` (`Crowd` MultiMesh) | Gemini concept, Meshy image-to-3D (paid), then `tools/godot/bake_crowd_prop.gd` |
 | `shipping_container.glb` | 2,796 | 6.0 x 2.6 x 2.4 m, long axis on X, origin at the bottom centre | `ArenaDressing` (`Containers`, one MultiMesh behind the side stands) | Gemini image, Meshy image-to-3D (paid), then `tools/python/bake_prop.py` |
+| `weathered_building.glb` | 5,792 | 16 x 11 x 15 m, origin at the bottom centre, front on +Z | `ArenaBoardwalk` (one behind each end stand) | Meshy (Tim), then `tools/python/bake_prop.py` |
+| `neon_racoon_arcade.glb` | 5,982 | 12 x 7.2 x 10.2 m, front on +Z | `ArenaBoardwalk` (one behind each end stand) | Meshy (Tim), then `tools/python/bake_prop.py` |
+| `hot_dog_stand.glb` | 3,424 | 4 x 2.44 x 3.09 m, front on +Z | `ArenaBoardwalk` (on a deck, warm bulbs added in Godot) | Meshy (Tim), then `tools/python/bake_prop.py` |
+| `neon_ticket_booth.glb` | 3,452 | 3 x 3.17 x 3.12 m, front on +Z | `ArenaBoardwalk` (on a deck, warm bulbs added in Godot) | Meshy (Tim), then `tools/python/bake_prop.py` |
+| `arcade_console.glb` | 2,962 | 2.2 x 4.5 x 2.7 m, front on +Z | `ArenaBoardwalk` (on a deck) | Meshy (Tim), then `tools/python/bake_prop.py` |
 
 ## Jumbotron
 
