@@ -9,7 +9,7 @@ Start the review with `Cross-Model Review (bot)` and the head SHA reviewed.
 2. **No hard-coded numbers.** Rules, balance, teams and plays live in `data/`. No hard-coded team size (7v7 and 11v11 must both work).
 3. **Tests.** Gameplay logic has gdUnit4 tests in `tests/` mirroring `scripts/`, and the `Import and test` check is green on the head SHA.
 4. **Sim numbers for AI changes.** A 500-game AI-vs-AI report (`ai-sim-report` skill) with before/after figures is in the PR.
-5. **Evidence for visual or UI changes.** A GIF or screenshots at 1280x800, smallest text at least 9 px, and no claim of a real Steam Deck test.
+5. **Evidence for visual or UI changes.** A GIF or screenshots at 1280x800, smallest text at least 9 px, and no claim of a real Steam Deck test. Exception: if the bot cannot open a display (headless cloud run), the author may instead state that limit in the PR and flag the CEO's live pass under "Needs a CEO decision?". The reviewer then notes it under "Needs a CEO" and does not block on it.
 6. **Rules files.** Edits to `AGENTS.md`, `CLAUDE.md`, `studio/`, `.claude/`, `.github/` need a CEO's name in the PR body.
 7. **Player-facing text** goes through translation tables; AI-generated assets have prompts logged in `art/prompts/`.
 
