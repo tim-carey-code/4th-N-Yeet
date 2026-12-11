@@ -38,6 +38,10 @@ var distance: Distance = Distance.STANDARD
 ## Set it before the camera enters the tree.
 var settings: Node = null
 
+## Degrees the field of view is narrowed for a hit-cam punch-in (#472). Set by
+## MatchJuice every frame while a punch-in runs, through set_fov_punch().
+var fov_punch_deg: float = 0.0
+
 var _look_target: Vector3 = Vector3.ZERO
 var _initialized: bool = false
 
@@ -99,6 +103,18 @@ func setup(p_ball: Ball, p_arena: ArenaData, p_attack_dir: int = 1, p_focus: Nod
 func set_view_offset(offset: Vector2) -> void:
 	h_offset = offset.x
 	v_offset = offset.y
+
+
+## Narrows the field of view by `degrees` (0 puts it back), for the hit-cam
+## punch-in (#472). Takes effect at once: the follow smoothing runs on scaled
+## time, so it would lag behind a slow-mo. Never touches the camera's position.
+func set_fov_punch(degrees: float) -> void:
+	var punch := maxf(degrees, 0.0)
+	if is_equal_approx(punch, fov_punch_deg):
+		return
+	fov_punch_deg = punch
+	if tuning != null:
+		fov = desired_fov()
 
 
 ## Switches the play-call shot on or off. Turning it on cuts straight to the shot;
@@ -166,7 +182,7 @@ func focus_position() -> Vector3:
 func desired_fov() -> float:
 	if tuning == null:
 		return fov
-	return tuning.play_call_fov_deg if play_call_shot else tuning.fov_deg
+	return (tuning.play_call_fov_deg if play_call_shot else tuning.fov_deg) - fov_punch_deg
 
 
 ## Desired camera world position before smoothing, clamped inside arena walls.

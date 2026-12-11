@@ -56,6 +56,12 @@ func after_test() -> void:
 	DirAccess.remove_absolute(SETTINGS_FILE)
 
 
+## A hit as the Tackle reports it: hit_landed, then carrier_down.
+func _hit(outcome: int, tier: int) -> void:
+	_tackle.hit_landed.emit(null, null, outcome, tier, 10.0)
+	_tackle.carrier_down.emit(null, outcome)
+
+
 func _advance(sec: float) -> void:
 	_t += sec
 	_juice.tick()
@@ -74,10 +80,16 @@ func test_bad_tuning_is_reported() -> void:
 	assert_int(t.validate().size()).is_equal(2)
 
 
+func test_shipped_hit_tier_tuning_is_valid() -> void:
+	var t := load("res://data/match/hit_tier_tuning.tres") as HitTierTuning
+	assert_object(t).is_not_null()
+	assert_array(Array(t.validate())).is_empty()
+
+
 func test_big_hit_slows_time_shakes_and_shows_banner() -> void:
-	_tackle.carrier_down.emit(null, Tackle.Outcome.BIG_HIT)
+	_hit(Tackle.Outcome.BIG_HIT, HitTier.Tier.HEAVY)
 	assert_float(Engine.time_scale).is_equal(_juice.tuning.hit_stop_time_scale)
-	assert_float(_juice.current_shake_amplitude()).is_equal(_juice.tuning.shake_big_hit_m)
+	assert_float(_juice.current_shake_amplitude()).is_equal(_juice.hit_tiers.shake_m[HitTier.Tier.HEAVY])
 	assert_str(_banner.current_text()).is_equal("BIG HIT")
 	assert_bool(_banner.visible).is_true()
 
@@ -87,25 +99,66 @@ func test_a_sack_stops_time_shakes_and_shows_its_banner() -> void:
 	_juice.bind_sacks(sacks)
 	sacks.sacked.emit(null, null, 4.0)
 	assert_float(Engine.time_scale).is_equal(_juice.tuning.hit_stop_time_scale)
-	assert_float(_juice.current_shake_amplitude()).is_equal(_juice.tuning.shake_big_hit_m)
+	assert_float(_juice.current_shake_amplitude()).is_equal(
+			_juice.hit_tiers.shake_m[_juice.hit_tiers.sack_tier])
 	assert_str(_banner.current_text()).is_equal("SACK")
 	# A sack that was also a big hit keeps the sack banner.
-	_tackle.carrier_down.emit(null, Tackle.Outcome.BIG_HIT)
+	_hit(Tackle.Outcome.BIG_HIT, HitTier.Tier.HEAVY)
 	assert_str(_banner.current_text()).is_equal("SACK")
 	remove_child(_juice)
 	assert_bool(sacks.sacked.is_connected(_juice._on_sacked)).is_false()
 
 
-func test_a_wrap_does_nothing() -> void:
-	_tackle.carrier_down.emit(null, Tackle.Outcome.WRAP)
-	assert_float(Engine.time_scale).is_equal(1.0)
-	assert_float(_juice.current_shake_amplitude()).is_equal(0.0)
+func test_a_wall_slam_holds_longer_and_shakes_harder_than_a_big_hit() -> void:
+	var heavy_stop: float = _juice.hit_tiers.hit_stop_sec[HitTier.Tier.HEAVY]
+	var heavy_shake: float = _juice.hit_tiers.shake_m[HitTier.Tier.HEAVY]
+	assert_float(_juice.tuning.hit_stop_wall_slam_sec).is_greater(heavy_stop)
+	assert_float(_juice.tuning.shake_wall_slam_m).is_greater(heavy_shake)
+	_tackle.wall_slam_tackle.emit(null, null, ArenaData.Wall.LEFT_SIDE)
+	assert_float(Engine.time_scale).is_equal(_juice.tuning.hit_stop_time_scale)
+	assert_float(_juice.current_shake_amplitude()).is_equal(_juice.tuning.shake_wall_slam_m)
+	# The big hit that usually comes with it does not cut the hold short.
+	_hit(Tackle.Outcome.BIG_HIT, HitTier.Tier.HEAVY)
+	_advance(heavy_stop + 0.01)
+	assert_float(Engine.time_scale).is_equal(_juice.tuning.hit_stop_time_scale)
+
+
+func test_a_wrap_gets_a_tiny_hit_stop_and_shake_but_no_banner() -> void:
+	_hit(Tackle.Outcome.WRAP, HitTier.Tier.LIGHT)
+	assert_float(Engine.time_scale).is_equal(_juice.tuning.hit_stop_time_scale)
+	assert_float(_juice.current_shake_amplitude()).is_equal(_juice.hit_tiers.shake_m[HitTier.Tier.LIGHT])
+	assert_float(_juice.current_shake_amplitude()).is_less(_juice.hit_tiers.shake_m[HitTier.Tier.HEAVY])
 	assert_bool(_banner.visible).is_false()
 
 
+func test_hit_stop_and_shake_grow_with_the_tier() -> void:
+	var last_stop := 0.0
+	var last_shake := 0.0
+	for tier in HitTier.COUNT:
+		_juice.cancel_effects()
+		_hit(Tackle.Outcome.BIG_HIT, tier)
+		var stop: float = _juice.hit_tiers.hit_stop_sec[tier]
+		assert_float(stop).is_greater_equal(last_stop)
+		assert_float(_juice.current_shake_amplitude()).is_greater_equal(last_shake)
+		last_stop = stop
+		last_shake = _juice.current_shake_amplitude()
+	assert_float(last_shake).is_greater_equal(0.35)
+	assert_float(last_stop).is_greater_equal(0.08)
+
+
+func test_a_lighter_hit_never_shortens_a_longer_hit_stop() -> void:
+	_hit(Tackle.Outcome.BIG_HIT, HitTier.Tier.HEAVY)
+	_hit(Tackle.Outcome.WRAP, HitTier.Tier.LIGHT)
+	_advance(_juice.hit_tiers.hit_stop_sec[HitTier.Tier.HEAVY] - 0.01)
+	assert_float(Engine.time_scale).is_less(1.0)
+	_advance(0.02)
+	assert_float(Engine.time_scale).is_equal(1.0)
+	assert_float(_juice.current_shake_amplitude()).is_greater(0.0)
+
+
 func test_hit_stop_ends_on_the_real_clock() -> void:
-	_tackle.carrier_down.emit(null, Tackle.Outcome.BIG_HIT)
-	_advance(_juice.tuning.hit_stop_big_hit_sec - 0.01)
+	_hit(Tackle.Outcome.BIG_HIT, HitTier.Tier.HEAVY)
+	_advance(_juice.hit_tiers.hit_stop_sec[HitTier.Tier.HEAVY] - 0.01)
 	assert_float(Engine.time_scale).is_less(1.0)
 	_advance(0.02)
 	assert_float(Engine.time_scale).is_equal(1.0)
@@ -158,7 +211,7 @@ func test_cancel_effects_restores_time_scale_for_a_pause() -> void:
 
 
 func test_leaving_the_tree_restores_time_scale() -> void:
-	_tackle.carrier_down.emit(null, Tackle.Outcome.BIG_HIT)
+	_hit(Tackle.Outcome.BIG_HIT, HitTier.Tier.HEAVY)
 	remove_child(_juice)
 	assert_float(Engine.time_scale).is_equal(1.0)
 	_juice.free()
@@ -166,7 +219,7 @@ func test_leaving_the_tree_restores_time_scale() -> void:
 
 func test_shake_off_setting_skips_shake_only() -> void:
 	_settings.set_value(&"gameplay", &"screen_shake", false)
-	_tackle.carrier_down.emit(null, Tackle.Outcome.BIG_HIT)
+	_hit(Tackle.Outcome.BIG_HIT, HitTier.Tier.HEAVY)
 	assert_float(_juice.current_shake_amplitude()).is_equal(0.0)
 	_advance(0.01)
 	assert_float(_camera.h_offset).is_equal(0.0)
@@ -177,7 +230,7 @@ func test_shake_off_setting_skips_shake_only() -> void:
 
 
 func test_shake_on_moves_the_view_then_dies_out() -> void:
-	_tackle.carrier_down.emit(null, Tackle.Outcome.BIG_HIT)
+	_hit(Tackle.Outcome.BIG_HIT, HitTier.Tier.HEAVY)
 	_advance(0.013)
 	assert_bool(_camera.h_offset != 0.0 or _camera.v_offset != 0.0).is_true()
 	_advance(2.0)
@@ -238,3 +291,122 @@ func test_banner_sits_below_the_scoreboard_and_above_the_picker_at_1280x800() ->
 	assert_float(banner_center_y - banner_half).is_greater(board_bottom)
 	# The play picker takes the lower right; the banner stays in the upper third.
 	assert_float(banner_center_y + banner_half).is_less(viewport_h * 0.5)
+
+
+# --- Hit cam: slow-mo and camera punch-in (#472) ---
+
+func _monster() -> void:
+	_hit(Tackle.Outcome.BIG_HIT, HitTier.Tier.MONSTER)
+
+
+func test_monster_hit_slow_mo_starts_after_the_hit_stop_and_ends_on_its_own() -> void:
+	var tiers := _juice.hit_tiers
+	var stop: float = tiers.hit_stop_sec[HitTier.Tier.MONSTER]
+	_monster()
+	assert_float(Engine.time_scale).is_equal(_juice.tuning.hit_stop_time_scale)
+	_advance(stop + 0.01)
+	assert_float(Engine.time_scale).is_equal(tiers.slow_mo_scale)
+	_advance(tiers.slow_mo_sec - 0.02)
+	assert_float(Engine.time_scale).is_equal(tiers.slow_mo_scale)
+	_advance(0.05)
+	assert_float(Engine.time_scale).is_equal(1.0)
+	assert_bool(_juice.time_effect_active()).is_false()
+
+
+func test_a_lighter_tier_has_no_slow_mo_or_punch_in() -> void:
+	_hit(Tackle.Outcome.BIG_HIT, HitTier.Tier.HEAVY)
+	_advance(_juice.hit_tiers.hit_stop_sec[HitTier.Tier.HEAVY] + 0.01)
+	assert_float(Engine.time_scale).is_equal(1.0)
+	assert_bool(_juice.punch_in_active()).is_false()
+	assert_float(_camera.fov_punch_deg).is_equal(0.0)
+
+
+func test_punch_in_narrows_the_fov_then_eases_back_to_the_normal_view() -> void:
+	var tiers := _juice.hit_tiers
+	var base := _camera.desired_fov()
+	_monster()
+	_advance(tiers.punch_in_in_sec)
+	assert_float(_camera.fov_punch_deg).is_equal_approx(tiers.punch_in_fov_deg, 0.01)
+	assert_float(_camera.fov).is_equal_approx(base - tiers.punch_in_fov_deg, 0.01)
+	_advance(tiers.punch_in_ease_sec * 0.5)
+	assert_float(_camera.fov_punch_deg).is_between(0.0, tiers.punch_in_fov_deg)
+	_advance(tiers.punch_in_ease_sec)
+	assert_float(_camera.fov_punch_deg).is_equal(0.0)
+	assert_float(_camera.fov).is_equal_approx(base, 0.001)
+	assert_bool(_juice.punch_in_active()).is_false()
+
+
+func test_hit_cam_option_off_skips_slow_mo_and_punch_in_but_not_hit_stop_or_shake() -> void:
+	_settings.set_value(&"gameplay", &"hit_cam", false)
+	_monster()
+	assert_bool(_juice.punch_in_active()).is_false()
+	assert_float(Engine.time_scale).is_equal(_juice.tuning.hit_stop_time_scale)
+	assert_float(_juice.current_shake_amplitude()).is_greater(0.0)
+	_advance(_juice.hit_tiers.hit_stop_sec[HitTier.Tier.MONSTER] + 0.01)
+	assert_float(Engine.time_scale).is_equal(1.0)
+
+
+func test_hit_cam_defaults_on() -> void:
+	assert_bool(_juice.hit_cam_enabled()).is_true()
+
+
+func test_hit_cam_waits_the_cooldown_in_plays() -> void:
+	var tiers := _juice.hit_tiers
+	_monster()
+	_advance(1.0)
+	assert_bool(_juice.punch_in_active()).is_false()
+	# The same play's whistle and the next calls are not new plays...
+	_monster()
+	assert_bool(_juice.punch_in_active()).is_false()
+	for i in tiers.hit_cam_cooldown_plays:
+		_bus.match_phase_changed.emit(MatchStateMachine.Phase.LIVE, MatchStateMachine.Phase.PRE_SNAP, false)
+	_monster()
+	assert_bool(_juice.punch_in_active()).is_true()
+
+
+func test_a_new_play_call_and_a_pause_cancel_the_slow_mo_and_punch_in() -> void:
+	var tiers := _juice.hit_tiers
+	_monster()
+	_advance(tiers.hit_stop_sec[HitTier.Tier.MONSTER] + 0.01)
+	_advance(tiers.punch_in_in_sec)
+	assert_float(Engine.time_scale).is_less(1.0)
+	_bus.match_phase_changed.emit(MatchStateMachine.Phase.PLAY_CALL, MatchStateMachine.Phase.WHISTLE, false)
+	assert_float(Engine.time_scale).is_equal(1.0)
+	assert_float(_camera.fov_punch_deg).is_equal(0.0)
+	assert_bool(_juice.punch_in_active()).is_false()
+	# Pause: cancel_effects puts everything back too.
+	_bus.match_phase_changed.emit(MatchStateMachine.Phase.LIVE, MatchStateMachine.Phase.PRE_SNAP, false)
+	for i in tiers.hit_cam_cooldown_plays:
+		_bus.match_phase_changed.emit(MatchStateMachine.Phase.LIVE, MatchStateMachine.Phase.PRE_SNAP, false)
+	_monster()
+	_advance(tiers.hit_stop_sec[HitTier.Tier.MONSTER] + 0.01)
+	_juice.cancel_effects()
+	assert_float(Engine.time_scale).is_equal(1.0)
+	assert_float(_camera.fov_punch_deg).is_equal(0.0)
+
+
+func test_the_slow_mo_survives_the_whistle_that_the_hit_itself_blows() -> void:
+	var tiers := _juice.hit_tiers
+	_monster()
+	_bus.match_phase_changed.emit(MatchStateMachine.Phase.WHISTLE, MatchStateMachine.Phase.LIVE, false)
+	_advance(tiers.hit_stop_sec[HitTier.Tier.MONSTER] + 0.01)
+	assert_float(Engine.time_scale).is_equal(tiers.slow_mo_scale)
+
+
+func test_leaving_the_tree_mid_slow_mo_restores_time_and_the_camera() -> void:
+	_monster()
+	_advance(_juice.hit_tiers.hit_stop_sec[HitTier.Tier.MONSTER] + 0.01)
+	_advance(0.05)
+	remove_child(_juice)
+	assert_float(Engine.time_scale).is_equal(1.0)
+	assert_float(_camera.fov_punch_deg).is_equal(0.0)
+	_juice.free()
+
+
+func test_the_hit_cam_tuning_rejects_bad_values() -> void:
+	var t := (load("res://data/match/hit_tier_tuning.tres") as HitTierTuning).duplicate() as HitTierTuning
+	t.slow_mo_sec = 0.0
+	t.slow_mo_scale = 0.0
+	t.punch_in_fov_deg = 90.0
+	t.hit_cam_min_tier = 9
+	assert_int(t.validate().size()).is_equal(4)

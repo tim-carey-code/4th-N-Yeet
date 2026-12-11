@@ -1,0 +1,13 @@
+[gd_resource type="Resource" script_class="CatchUpTuning" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/match/catch_up_tuning.gd" id="1_catchup"]
+
+[resource]
+script = ExtResource("1_catchup")
+min_deficit_points = 7
+max_deficit_points = 21
+max_break_tackle_bonus = 0.12
+max_fumble_reduction = 0.25
+max_catch_bonus = 0.08
+max_def_fumble_bonus = 0.15
+max_def_breakup_bonus = 0.1

@@ -22,6 +22,8 @@ var aim_yd: Vector2 = Vector2.ZERO
 ## the faked receiver was at, then goes back to his assignment.
 var bite_s: float = 0.0
 var bite_spot_yd: Vector2 = Vector2.ZERO
+## Seconds before this defender may strip again (#464).
+var strip_cooldown_left_s: float = 0.0
 
 
 func step_defender(delta: float, ctx: DefenseContext, tuning: DefenseAITuning) -> void:
@@ -32,6 +34,8 @@ func step_defender(delta: float, ctx: DefenseContext, tuning: DefenseAITuning) -
 		return
 	if contact_grace_s > 0.0:
 		contact_grace_s = maxf(contact_grace_s - delta, 0.0)
+	if strip_cooldown_left_s > 0.0:
+		strip_cooldown_left_s = maxf(strip_cooldown_left_s - delta, 0.0)
 	if recover_s > 0.0:
 		recover_s = maxf(recover_s - delta, 0.0)
 		velocity_yd = Vector2.ZERO
@@ -57,7 +61,30 @@ func step_defender(delta: float, ctx: DefenseContext, tuning: DefenseAITuning) -
 ## Where a pursuer aims: the carrier's intercept point, from what the defender
 ## saw reaction_delay_s ago.
 func pursuit_target(ctx: DefenseContext, tuning: DefenseAITuning) -> Vector2:
-	return lead_target(ctx.carrier_role, ctx, tuning)
+	return _leverage(lead_target(ctx.carrier_role, ctx, tuning), ctx, tuning)
+
+
+## Playmaking leverage on top of the intercept point (#464). Both are off at
+## level 0, which leaves the aim exactly as it was.
+## - Contain: an outside defender does not collapse inside a scrambling QB. Until
+##   the QB is contain_release_depth_yd past the line he holds contain_outside_yd
+##   (times the level) outside him, toward his own sideline.
+## - Wall cutoff: against a carrier close to a sideline that allows wall moves he
+##   aims wall_cutoff_lead_yd (times the level) toward that wall, so he is there
+##   before the carrier can run the wall.
+func _leverage(aim: Vector2, ctx: DefenseContext, tuning: DefenseAITuning) -> Vector2:
+	var carrier := ctx.carrier_role
+	if tuning.contain_level > 0.0 and ctx.qb_scrambling and carrier == ctx.qb_role \
+			and not (self is ManCoverageAI) and absf(position_yd.x) >= tuning.contain_edge_min_x_yd \
+			and ctx.offense_positions.has(carrier) \
+			and ctx.depth_past_los(ctx.offense_positions[carrier]) < tuning.contain_release_depth_yd:
+		return ctx.clamp_to_field(aim + Vector2(signf(position_yd.x) * tuning.contain_outside_yd * tuning.contain_level, 0.0))
+	if tuning.wall_cutoff_level > 0.0 and ctx.offense_positions.has(carrier):
+		var at: Vector2 = ctx.offense_positions[carrier]
+		for side: int in ctx.wall_run_sides:
+			if ctx.half_width_yd - float(side) * at.x <= tuning.wall_entry_yd:
+				return ctx.clamp_to_field(aim + Vector2(float(side) * tuning.wall_cutoff_lead_yd * tuning.wall_cutoff_level, 0.0))
+	return aim
 
 
 ## Where to run to cut off an offensive player (#228). The defender sees him as

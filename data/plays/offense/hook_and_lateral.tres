@@ -49,4 +49,5 @@ display_name = "Hook and Lateral"
 category = 3
 formation = ExtResource("2_ytkts")
 assignments = Array[ExtResource("1_4doff")]([SubResource("Resource_36d2k"), SubResource("Resource_viea8"), SubResource("Resource_xpuet"), SubResource("Resource_xqgse"), SubResource("Resource_ubvd2"), SubResource("Resource_05kbm"), SubResource("Resource_vghii")])
+drop_steps = 5
 read_order = Array[StringName]([&"SL", &"WR2", &"WR1"])

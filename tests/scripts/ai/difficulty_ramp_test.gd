@@ -143,3 +143,27 @@ func test_bad_levels_are_reported() -> void:
 	var errors := levels.validate()
 	assert_bool(Array(errors).any(func(e: String) -> bool: return e.contains("rising ramp_d"))).is_true()
 	assert_bool(Array(errors).any(func(e: String) -> bool: return e.contains("default_id"))).is_true()
+
+
+func test_harder_levels_hunt_contain_and_cut_off_more_and_blend_straight() -> void:
+	var levels := _levels()
+	var want := {&"rookie": [0.0, 0.0, 0.0], &"pro": [0.0, 0.5, 0.0], &"all_pro": [0.6, 0.8, 0.5], &"legend": [1.0, 1.0, 1.0]}
+	for id: StringName in want:
+		var d := DifficultyRamp.for_id(levels, id).defense
+		assert_float(d.hunt_level).is_equal_approx(want[id][0], 0.0001)
+		assert_float(d.contain_level).is_equal_approx(want[id][1], 0.0001)
+		assert_float(d.wall_cutoff_level).is_equal_approx(want[id][2], 0.0001)
+		assert_array(Array(d.validate())).is_empty()
+	# Halfway between Pro and All-Pro is the average, and the base resource is not changed.
+	var pro_d := levels.profile(&"pro").ramp_d
+	var ap_d := levels.profile(&"all_pro").ramp_d
+	var mid := DifficultyRamp.blend(levels, (pro_d + ap_d) / 2.0).defense
+	assert_float(mid.hunt_level).is_equal_approx(0.3, 0.0001)
+	assert_float(mid.contain_level).is_equal_approx(0.65, 0.0001)
+	assert_float(levels.base_defense.hunt_level).is_equal(0.0)
+
+
+func test_bad_playmaking_levels_in_a_profile_are_reported() -> void:
+	var p := (_levels().profile(&"pro")).duplicate() as DifficultyProfile
+	p.hunt_level = 1.5
+	assert_int(p.validate().size()).is_equal(1)

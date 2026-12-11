@@ -155,3 +155,83 @@ func test_a_new_phase_puts_him_back_on_his_feet() -> void:
 	_bus.match_phase_changed.emit(MatchStateMachine.Phase.PRE_SNAP, MatchStateMachine.Phase.LIVE, false)
 	assert_bool(_tackle.is_getting_up_from_hurdle(_defender)).is_false()
 	assert_float(_defender.movement.hold_scale).is_equal(1.0)
+
+
+func _live_blocking_pair() -> Dictionary:
+	var blocking := Blocking.new()
+	blocking.events = _bus
+	blocking.set_physics_process(false)
+	blocking.tackle = _tackle
+	_tackle.blocking = blocking
+	add_child(blocking)
+	var blocker := PlayerController.new()
+	blocker.events = _bus
+	blocker.human_controlled = false
+	blocker.set_physics_process(false)
+	add_child(blocker)
+	blocker.global_position = Vector3(0.0, 0.0, 0.0)
+	var defender := PlayerController.new()
+	defender.events = _bus
+	defender.human_controlled = false
+	defender.set_physics_process(false)
+	add_child(defender)
+	defender.global_position = Vector3(0.0, 0.0, 1.0)
+	_nodes.append_array([blocking, blocker, defender])
+	_bus.match_phase_changed.emit(MatchStateMachine.Phase.LIVE, MatchStateMachine.Phase.PRE_SNAP, false)
+	return {"blocking": blocking, "blocker": blocker, "defender": defender}
+
+
+func test_hurdled_defender_stays_immobilized_and_slowed_through_blocking_step() -> void:
+	var pair := _live_blocking_pair()
+	var blocking: Blocking = pair["blocking"]
+	var blocker: PlayerController = pair["blocker"]
+	var defender: PlayerController = pair["defender"]
+	var blockers: Array[PlayerController] = [blocker]
+	var defenders: Array[PlayerController] = [defender]
+	# Move blocker far away so no engagement forms: Blocking._apply_scales would
+	# normally reset an unengaged defender's hold_scale to 1.0 every frame.
+	blocker.global_position = Vector3(10.0, 0.0, 0.0)
+	_moves.start_hurdle()
+	var outcome := _tackle.attempt_tackle(_carrier, _carrier_participant(), defender, _wrapper(), Tackle.Attempt.DIVE)
+	assert_int(outcome).is_equal(Tackle.Outcome.BROKEN_TACKLE)
+	assert_float(defender.movement.hold_scale).is_equal(0.0)
+	blocking.step(DT, blockers, defenders, Vector3(0.0, 0.0, -20.0))
+	assert_float(defender.movement.hold_scale).is_equal(0.0)
+	_tick(1.1)
+	assert_bool(_tackle.is_getting_up_from_hurdle(defender)).is_true()
+	blocking.step(DT, blockers, defenders, Vector3(0.0, 0.0, -20.0))
+	assert_float(defender.movement.hold_scale).is_equal_approx(0.35, 0.001)
+	_tick(0.4)
+	assert_bool(_tackle.is_getting_up_from_hurdle(defender)).is_false()
+	blocking.step(DT, blockers, defenders, Vector3(0.0, 0.0, -20.0))
+	assert_float(defender.movement.hold_scale).is_equal(1.0)
+
+
+func test_getup_end_and_release_do_not_clear_block_held_defender_scale() -> void:
+	var pair := _live_blocking_pair()
+	var blocking: Blocking = pair["blocking"]
+	var blocker: PlayerController = pair["blocker"]
+	var defender: PlayerController = pair["defender"]
+	defender.global_position = Vector3(0.0, 0.0, 0.7)
+	var blockers: Array[PlayerController] = [blocker]
+	var defenders: Array[PlayerController] = [defender]
+	blocking.step(DT, blockers, defenders, Vector3(0.0, 0.0, -20.0))
+	assert_bool(blocking.is_held(defender)).is_true()
+	var held_scale := blocking.tuning.held_speed_scale
+	# Hurdle the engaged defender (carrier right next to him so block doesn't block tackle).
+	_carrier.global_position = defender.global_position
+	_moves.start_hurdle()
+	var outcome := _tackle.attempt_tackle(_carrier, _carrier_participant(), defender, _wrapper(), Tackle.Attempt.DIVE)
+	assert_int(outcome).is_equal(Tackle.Outcome.BROKEN_TACKLE)
+	assert_float(defender.movement.hold_scale).is_equal(0.0)
+	# When get-up finishes while still held by Blocking, hold_scale returns to held_speed_scale, not 1.0.
+	_tick(1.5)
+	assert_bool(_tackle.is_getting_up_from_hurdle(defender)).is_false()
+	assert_float(defender.movement.hold_scale).is_equal_approx(held_scale, 0.001)
+	# Same for _release_hurdled() while still held.
+	_moves.reset()
+	_moves.start_hurdle()
+	_tackle.attempt_tackle(_carrier, _carrier_participant(), defender, _wrapper(), Tackle.Attempt.DIVE)
+	assert_float(defender.movement.hold_scale).is_equal(0.0)
+	_tackle._release_hurdled()
+	assert_float(defender.movement.hold_scale).is_equal_approx(held_scale, 0.001)
