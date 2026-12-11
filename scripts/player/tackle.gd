@@ -31,6 +31,11 @@ signal move_beat_tackle(carrier: Node3D, tackler: Node3D, move: int)
 ## A style stiff arm beat the tackler and tossed them aside (#391).
 signal tackler_tossed(carrier: Node3D, tackler: Node3D)
 
+## A hurdle beat the tackler and put him on the turf (issue #514).
+signal tackler_hurdled(carrier: Node3D, tackler: Node3D)
+## A hurdled tackler is back on his feet (issue #514).
+signal tackler_up(tackler: Node3D)
+
 ## A wall jump's i-frames made the tackler whiff (issue #277, the wall juke).
 signal wall_iframes_beat_tackle(carrier: Node3D, tackler: Node3D)
 
@@ -82,6 +87,10 @@ var team_of: Callable = Callable()
 ## against. Null turns wall slams off.
 var arena: ArenaData = null
 
+## Hurdled tacklers (#514): instance id -> {body, left_s}. left_s counts down from
+## hurdle_knockdown_s + hurdle_getup_s; he is flat on the turf until it drops to
+## hurdle_getup_s, then slowly gets up.
+var _hurdled: Dictionary = {}
 var _live := false
 var _down_this_play := false
 var _pin_carrier: Node3D = null
@@ -93,6 +102,7 @@ var _connected_bus: EventsBus = null
 
 func _init() -> void:
 	fumble_rng.seed = 0x4F00D
+	set_physics_process(false)
 
 
 func _enter_tree() -> void:
@@ -214,6 +224,8 @@ func attempt_tackle(carrier_node: Node3D, carrier: TackleParticipant,
 	if not _live or _down_this_play or tuning == null:
 		return Outcome.NONE
 	if blocking != null and blocking.blocks_tackle(tackler_node, carrier_node):
+		return Outcome.NONE
+	if is_hurdled(tackler_node):
 		return Outcome.NONE
 	if _in_wall_iframes(carrier_node):
 		tackle_attempted.emit(carrier_node, tackler_node, attempt)
@@ -442,7 +454,100 @@ func _evaded_by_move(carrier_node: Node3D, tackler_node: Node3D, attempt: Attemp
 			carrier_node.call("reward_ankle_breaker")
 		if move == CarrierMoves.State.STIFF_ARM and moves.is_in_style_move():
 			_toss(carrier_node, tackler_node, moves.tuning)
+		elif move == CarrierMoves.State.HURDLE:
+			_knock_down(carrier_node, tackler_node)
 	return beaten
+
+
+## True while a hurdle has this tackler flat on the turf (#514), not while he is
+## getting up. PlayerVisual shows the fall and the get-up from this.
+func is_hurdled(body: Variant) -> bool:
+	if typeof(body) != TYPE_OBJECT or not is_instance_valid(body):
+		return false
+	var entry: Variant = _hurdled.get(body.get_instance_id())
+	return entry != null and tuning != null and float(entry["left_s"]) > tuning.hurdle_getup_s
+
+
+## True from the hurdle until he is fully back up, getting up included.
+func is_getting_up_from_hurdle(body: Variant) -> bool:
+	if typeof(body) != TYPE_OBJECT or not is_instance_valid(body):
+		return false
+	return _hurdled.has(body.get_instance_id())
+
+
+## Speed scale for a hurdled tackler (#514): 0 while flat on the turf,
+## hurdle_getup_speed_scale while getting up, or 1 when not hurdled.
+func hurdle_hold_scale(body: Variant) -> float:
+	if is_hurdled(body):
+		return 0.0
+	if is_getting_up_from_hurdle(body) and tuning != null:
+		return tuning.hurdle_getup_speed_scale
+	return 1.0
+
+
+## A hurdle beat this tackler: down for hurdle_knockdown_s, then slowly up.
+func _knock_down(carrier_node: Node3D, tackler_node: Node3D) -> void:
+	if tuning.hurdle_knockdown_s <= 0.0 or tackler_node == null \
+			or not is_instance_valid(tackler_node) or is_getting_up_from_hurdle(tackler_node):
+		return
+	_hurdled[tackler_node.get_instance_id()] = {
+		"body": tackler_node,
+		"left_s": tuning.hurdle_knockdown_s + tuning.hurdle_getup_s,
+	}
+	_set_hold(tackler_node, 0.0)
+	set_physics_process(true)
+	tackler_hurdled.emit(carrier_node, tackler_node)
+
+
+func _physics_process(delta: float) -> void:
+	for id: int in _hurdled.keys():
+		var entry: Dictionary = _hurdled[id]
+		var body = entry["body"]
+		if not is_instance_valid(body):
+			_hurdled.erase(id)
+			continue
+		entry["left_s"] = float(entry["left_s"]) - delta
+		if float(entry["left_s"]) <= 0.0:
+			_hurdled.erase(id)
+			_restore_hold(body)
+			tackler_up.emit(body)
+		elif float(entry["left_s"]) <= tuning.hurdle_getup_s:
+			_set_hold(body, _getting_up_scale(body))
+		else:
+			_set_hold(body, 0.0)
+	if _hurdled.is_empty():
+		set_physics_process(false)
+
+
+## Puts every hurdled tackler back on his feet now (a new play, or the play ended).
+func _release_hurdled() -> void:
+	for id: int in _hurdled.keys():
+		var body = _hurdled[id]["body"]
+		if is_instance_valid(body):
+			_restore_hold(body)
+	_hurdled.clear()
+	set_physics_process(false)
+
+
+func _getting_up_scale(body: Node3D) -> float:
+	if blocking != null and is_instance_valid(blocking) and blocking.is_held(body) \
+			and blocking.tuning != null:
+		return minf(tuning.hurdle_getup_speed_scale, blocking.tuning.held_speed_scale)
+	return tuning.hurdle_getup_speed_scale
+
+
+func _restore_hold(body: Node3D) -> void:
+	if blocking != null and is_instance_valid(blocking) and blocking.is_held(body):
+		if blocking.tuning != null:
+			_set_hold(body, blocking.tuning.held_speed_scale)
+		return
+	_set_hold(body, 1.0)
+
+
+static func _set_hold(body: Node3D, scale: float) -> void:
+	var movement: Variant = body.get("movement")
+	if movement != null:
+		movement.hold_scale = scale
 
 
 ## True while the carrier is inside the i-frames of a wall jump (issue #277).
@@ -574,6 +679,7 @@ func _mark_down(carrier_node: Node3D, outcome: Outcome) -> void:
 
 func _on_phase_changed(phase: int, _previous: int, _is_try: bool) -> void:
 	_live = phase == MatchStateMachine.Phase.LIVE
+	_release_hurdled()
 	if phase == MatchStateMachine.Phase.PRE_SNAP or phase == MatchStateMachine.Phase.LIVE:
 		_down_this_play = false
 		_armor_carrier = null

@@ -714,6 +714,7 @@ func _build() -> void:
 	add_child(blocking)
 	blocking.set_physics_process(auto_run)
 	tackle.blocking = blocking
+	blocking.tackle = tackle
 
 	# One place decides what is a sack (#226); everything below listens to it.
 	sack_detector = SackDetector.new()
