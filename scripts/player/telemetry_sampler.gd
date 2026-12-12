@@ -42,6 +42,10 @@ var has_moves := false
 var move_state := CarrierMoves.State.NONE
 var move_time_left_s := 0.0
 var is_style_move := false
+## True while juke or spin invincibility frames run.
+var evading := false
+## Seconds left of the recovery after a dive.
+var dive_recover_s := 0.0
 var combo_count := 0
 var combo_time_left_s := 0.0
 
@@ -61,6 +65,8 @@ var ball_state := Ball.State.DEAD
 var ball_holder_team := NO_TEAM
 
 # Where the body is and which way it moves.
+## True while the body stands on the turf.
+var on_floor := false
 var position := Vector3.ZERO
 var velocity := Vector3.ZERO
 ## Heading of the flat velocity in degrees about the up axis, 0 along +z,
@@ -100,6 +106,7 @@ static func catcher_of(body: Node3D) -> BallCatcher:
 
 func _read_body(body: PlayerController) -> void:
 	position = body.global_position
+	on_floor = body.is_on_floor()
 	var m := body.movement
 	if m != null and m.tuning != null:
 		has_movement = true
@@ -123,6 +130,8 @@ func _read_body(body: PlayerController) -> void:
 		move_state = mv.state
 		move_time_left_s = mv.move_time_left_s()
 		is_style_move = mv.is_style_move
+		evading = mv.is_evading()
+		dive_recover_s = mv.dive_recover_left()
 		combo_count = mv.combo_count
 		combo_time_left_s = mv.combo_time_left()
 	var wm := body.wall_moves
@@ -148,6 +157,8 @@ func _reset() -> void:
 	move_state = CarrierMoves.State.NONE
 	move_time_left_s = 0.0
 	is_style_move = false
+	evading = false
+	dive_recover_s = 0.0
 	combo_count = 0
 	combo_time_left_s = 0.0
 	has_wall = false
@@ -158,6 +169,7 @@ func _reset() -> void:
 	has_ball = false
 	ball_state = Ball.State.DEAD
 	ball_holder_team = NO_TEAM
+	on_floor = false
 	position = Vector3.ZERO
 	velocity = Vector3.ZERO
 	heading_deg = 0.0
