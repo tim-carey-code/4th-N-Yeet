@@ -17,6 +17,16 @@ var speed_scale := 1.0
 ## Blocking sets it below 1 for a held defender and his blocker. Unlike
 ## speed_scale it bites at once, so a defender stops on contact.
 var hold_scale := 1.0
+## Optional movement mode & directional cone tuning (#607). Null preserves
+## unconstrained omni-directional movement.
+var mode_tuning: MovementModeTuning = null
+var mode: int = MovementModeTuning.Mode.FREE_RUN
+var role_speed_cap: float = 1.0
+## Normalized 0..1 agility share used to compute LIMITED_TURN upper turn caps (minf,
+## never multiplied onto RatingMapping's turn rate). Set via set_agility_rating().
+var agility_share: float = 0.5
+## Optional facing direction on the field plane for directional speed cones.
+var facing_dir: Vector3 = Vector3.ZERO
 
 var _turbo_active := false
 ## Ankle-breaker burst (#460): a short speed-up after a juke or spin beats a
@@ -46,9 +56,15 @@ func step(direction: Vector3, turbo_held: bool, delta: float) -> Vector3:
 	var target_speed := tuning.top_speed_mps * speed_scale * burst * amount
 	if _turbo_active:
 		target_speed *= tuning.turbo_multiplier
+	if mode_tuning != null:
+		target_speed *= clampf(role_speed_cap, 0.0, 1.0)
+		if amount > 0.0 and facing_dir.length_squared() > 0.0001:
+			var flat_face := Vector3(facing_dir.x, 0.0, facing_dir.z).normalized()
+			var angle_deg := rad_to_deg(absf(flat_face.signed_angle_to(direction / amount, Vector3.UP)))
+			target_speed *= mode_tuning.direction_speed_scale(angle_deg)
 	if _plant_left_s > 0.0:
 		velocity = _step_plant(direction, amount, target_speed, delta)
-	elif amount <= 0.0:
+	elif amount <= 0.0 or (mode_tuning != null and mode == MovementModeTuning.Mode.STOP):
 		velocity = velocity.move_toward(Vector3.ZERO, tuning.deceleration() * delta)
 	else:
 		velocity = _steer(direction / amount, target_speed, delta)
@@ -94,6 +110,9 @@ func _steer(direction: Vector3, target_speed: float, delta: float) -> Vector3:
 	var carve_from := tuning.top_speed_mps * tuning.carve_start_speed_share
 	var sprint_share := clampf((speed - carve_from) / maxf(turbo_top - carve_from, 0.001), 0.0, 1.0)
 	var effective_turn_deg_s := tuning.cut_turn_rate_deg_s * lerpf(1.0, tuning.sprint_turn_rate_scale, sprint_share)
+	if mode_tuning != null and mode == MovementModeTuning.Mode.LIMITED_TURN:
+		var speed_share := clampf(speed / maxf(tuning.top_speed_mps, 0.001), 0.0, 1.0)
+		effective_turn_deg_s = minf(effective_turn_deg_s, mode_tuning.turn_cap_deg_s(agility_share, speed_share))
 	var turn_limit := deg_to_rad(effective_turn_deg_s) * delta
 	var turn := clampf(angle, -turn_limit, turn_limit)
 	# Scale the loss to the angle actually turned. A shallow weave spends much
@@ -180,6 +199,18 @@ func reset_burst() -> void:
 	_burst_left_s = 0.0
 	_plant_left_s = 0.0
 	_plant_turn_sign = 0.0
+
+
+## Applies role_speed_cap from mode_tuning for carrier vs non-carrier roles (#607).
+func apply_role_speed_cap(is_carrier: bool) -> void:
+	role_speed_cap = mode_tuning.speed_cap_for_role(is_carrier) if mode_tuning != null else 1.0
+
+
+## Derives agility_share (0..1) from a PlayerData agility rating so LIMITED_TURN
+## caps match the player's RatingMapping scale without double-multiplying.
+func set_agility_rating(rating: int) -> void:
+	agility_share = clampf(float(rating - PlayerData.RATING_MIN)
+			/ float(PlayerData.RATING_MAX - PlayerData.RATING_MIN), 0.0, 1.0)
 
 
 ## Takes on a velocity the body really moved at (after walls stop it), so the
