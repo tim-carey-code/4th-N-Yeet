@@ -452,9 +452,12 @@ func _evaded_by_move(carrier_node: Node3D, tackler_node: Node3D, attempt: Attemp
 	var move := moves.evading_move()
 	var beaten := false
 	if moves.is_evading():
-		var range_limit := 0.0
+		var lunge_reach := tuning.lunge_reach_m if tuning != null else 0.0
+		var range_limit := lunge_reach
 		if move == CarrierMoves.State.JUKE and moves.tuning != null:
-			range_limit = maxf(moves.tuning.juke_freeze_range_m, tuning.lunge_reach_m)
+			range_limit = maxf(moves.tuning.juke_freeze_range_m, lunge_reach)
+		elif move == CarrierMoves.State.SPIN and moves.tuning != null:
+			range_limit = maxf(moves.tuning.spin_iframe_range_m, lunge_reach)
 		beaten = range_limit <= 0.0 or dist <= range_limit
 	if not beaten:
 		beaten = moves.evades(attempt, dist, rng, 50.0, moves.side_fraction(offset), mass_ratio)

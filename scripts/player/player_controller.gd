@@ -108,6 +108,9 @@ signal fence_bounced(impact_mps: float)
 ## wall_normal points away from the wall; is_fence is true for a chain-link bounce.
 ## Fires once per contact, not every frame spent pressed against the wall.
 signal wall_impact(impact_mps: float, wall_normal: Vector3, is_fence: bool)
+## Active tackle lunge ended without a down or fumble (whiff timeout or
+## non-down/non-fumble contact).
+signal tackle_lunge_missed(attempt: int, tackle_node: Tackle, defense_tuning: DefenseAITuning)
 
 const EventsBus := preload("res://scripts/autoload/events.gd")
 ## A QB whose run is less upfield than this (dot with upfield, a little under 0 so a
@@ -272,6 +275,7 @@ var _lunge_attempt := 0
 var _lunge_nearby_defenders := 0
 var _lunge_resolved := false
 var _lunge_connected_down := false
+var _lunge_miss_notified := false
 var _chest_height := 0.0
 
 
@@ -572,6 +576,7 @@ func start_tackle_lunge(target_dir: Vector3, carrier: Node3D, tackle_node: Tackl
 	_lunge_nearby_defenders = nearby_defenders
 	_lunge_resolved = false
 	_lunge_connected_down = false
+	_lunge_miss_notified = false
 	if l_tuning.lunge_windup_s > 0.0:
 		lunge_phase = LungePhase.WINDUP
 		_lunge_time_left_s = l_tuning.lunge_windup_s
@@ -605,6 +610,13 @@ func _reset_tackle_lunge() -> void:
 	_lunge_nearby_defenders = 0
 	_lunge_resolved = false
 	_lunge_connected_down = false
+	_lunge_miss_notified = false
+
+
+func _lunge_knockback_or_flat_velocity() -> Vector3:
+	if wall_moves.state == WallMoves.State.AIRBORNE:
+		return velocity
+	return Vector3(velocity.x, 0.0, velocity.z)
 
 
 func _step_tackle_lunge(dir: Vector3, held: bool, delta: float) -> Vector3:
@@ -621,6 +633,8 @@ func _step_tackle_lunge(dir: Vector3, held: bool, delta: float) -> Vector3:
 				_lunge_time_left_s = _lunge_tuning.lunge_active_s
 				flat = _lunge_dir * _lunge_tuning.lunge_speed_mps
 				_check_lunge_contact(flat.length())
+				if lunge_phase == LungePhase.NONE:
+					return _lunge_knockback_or_flat_velocity()
 			else:
 				var run := movement.step(dir, false, delta)
 				var cap := tuning.top_speed_mps * _lunge_tuning.lunge_whiff_speed_scale
@@ -629,13 +643,19 @@ func _step_tackle_lunge(dir: Vector3, held: bool, delta: float) -> Vector3:
 			flat = _lunge_dir * _lunge_tuning.lunge_speed_mps
 			_check_lunge_contact(flat.length())
 			if lunge_phase == LungePhase.NONE:
-				return Vector3(flat.x, fall, flat.z)
+				return _lunge_knockback_or_flat_velocity()
 			_lunge_time_left_s -= delta
 			if _lunge_time_left_s <= 0.0001:
-				if not _lunge_connected_down and _lunge_tuning.lunge_whiff_recover_s > 0.0:
-					lunge_phase = LungePhase.RECOVER
-					_lunge_time_left_s = _lunge_tuning.lunge_whiff_recover_s
-					movement.sync_velocity(flat * _lunge_tuning.lunge_whiff_speed_scale)
+				if not _lunge_connected_down:
+					if not _lunge_miss_notified:
+						_lunge_miss_notified = true
+						tackle_lunge_missed.emit(_lunge_attempt, _lunge_tackle, _lunge_defense_tuning)
+					if _lunge_tuning.lunge_whiff_recover_s > 0.0:
+						lunge_phase = LungePhase.RECOVER
+						_lunge_time_left_s = _lunge_tuning.lunge_whiff_recover_s
+						movement.sync_velocity(flat * _lunge_tuning.lunge_whiff_speed_scale)
+					else:
+						_reset_tackle_lunge()
 				else:
 					_reset_tackle_lunge()
 		LungePhase.RECOVER:
@@ -673,11 +693,17 @@ func _check_lunge_contact(speed_mps: float) -> void:
 	if _lunge_carrier is CharacterBody3D:
 		c.speed_mps = (_lunge_carrier as CharacterBody3D).velocity.length()
 	t.speed_mps = speed_mps
+	var attempt := _lunge_attempt
+	var t_node := _lunge_tackle
+	var d_tuning := _lunge_defense_tuning
 	var outcome := _lunge_tackle.attempt_tackle(_lunge_carrier, c, self, t,
-			_lunge_attempt, _lunge_nearby_defenders)
+			attempt, _lunge_nearby_defenders)
 	if Tackle.is_down_outcome(outcome) or outcome == Tackle.Outcome.FUMBLE:
 		_lunge_connected_down = true
 		_reset_tackle_lunge()
+	elif not _lunge_miss_notified:
+		_lunge_miss_notified = true
+		tackle_lunge_missed.emit(attempt, t_node, d_tuning)
 
 
 ## Swat or pick: a defender leaps toward where an opponent's pass or pitch comes

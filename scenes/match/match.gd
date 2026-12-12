@@ -1700,6 +1700,9 @@ func _human_tackles(chosen: PlayerController) -> void:
 	var action := _gameplay_input.action
 	if action not in [&"tackle", &"dive_tackle", &"strip"]:
 		return
+	if chosen.is_in_tackle_lunge():
+		_gameplay_input.clear()
+		return
 	var carrier := ball.holder as PlayerController
 	if carrier == null:
 		carrier = ball.holder.get_parent() as PlayerController
@@ -1708,13 +1711,14 @@ func _human_tackles(chosen: PlayerController) -> void:
 		nearby = Tackle.count_nearby_defenders(carrier, chosen, rosters[human_team],
 				tackle.tuning.gang_tackle_radius_m)
 	if action != &"strip" and carrier != null and tackle != null and tackle.tuning != null \
-			and tackle.tuning.lunge_active_s > 0.0 and human_tackle.recover_s <= 0.0 \
-			and not chosen.is_in_tackle_lunge():
+			and tackle.tuning.lunge_active_s > 0.0 and human_tackle.recover_s <= 0.0:
 		var dist_yd := Vector2(chosen.global_position.x - carrier.global_position.x,
 				chosen.global_position.z - carrier.global_position.z).length() / ArenaData.YARDS_TO_METERS
 		if action == &"dive_tackle" or dist_yd > setup.defense_ai.wrap_range_yd:
 			var attempt := Tackle.Attempt.DIVE if action == &"dive_tackle" \
 					else (Tackle.Attempt.BIG_HIT if _gameplay_input.turbo else Tackle.Attempt.WRAP)
+			if not chosen.tackle_lunge_missed.is_connected(_on_human_tackle_lunge_missed):
+				chosen.tackle_lunge_missed.connect(_on_human_tackle_lunge_missed)
 			if chosen.start_tackle_lunge(carrier.global_position - chosen.global_position,
 					carrier, tackle, setup.defense_ai, attempt, nearby):
 				_gameplay_input.clear()
@@ -1724,6 +1728,10 @@ func _human_tackles(chosen: PlayerController) -> void:
 					action == &"dive_tackle", _gameplay_input.turbo, nearby)
 	if outcome != Tackle.Outcome.NONE:
 		_gameplay_input.clear()
+
+
+func _on_human_tackle_lunge_missed(attempt: int, tackle_node: Tackle, defense_tuning: DefenseAITuning) -> void:
+	human_tackle.apply_lunge_miss_cooldown(attempt, tackle_node, defense_tuning)
 
 
 ## Puts a team's bodies on the play's formation spots and returns them by role.

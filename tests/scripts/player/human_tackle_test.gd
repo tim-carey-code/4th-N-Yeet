@@ -155,6 +155,10 @@ func test_missed_dive_tackle_applies_speed_debuff_and_dive_cooldown() -> void:
 	_tackle.tuning.stumble_shift = 0.0
 	_tackle.tuning.wrap_shift = 0.0
 	_tackle.tuning.big_hit_shift = 0.0
+	_tackle.tuning.broken_tackle_shift = 0.0
+	_tackle.tuning.stumble_shift = 0.0
+	_tackle.tuning.wrap_shift = 0.0
+	_tackle.tuning.big_hit_shift = 0.0
 	_tackle.tuning.dive_tackle_cooldown_s = 1.5
 	_tackle.tuning.dive_recover_s = 0.85
 	_tackle.tuning.dive_recover_speed_scale = 0.45
@@ -288,3 +292,83 @@ func test_lunge_into_carrier_iframes_whiffs_and_enters_recovery() -> void:
 		tackler.physics_step(dt)
 	assert_int(_downs).is_equal(0)
 	assert_int(tackler.lunge_phase).is_equal(PlayerController.LungePhase.RECOVER)
+
+
+func test_lunge_whiff_and_non_down_contact_apply_human_tackle_cooldowns() -> void:
+	_tackle.tuning.lunge_windup_s = 0.0
+	_tackle.tuning.lunge_active_s = 0.1
+	_tackle.tuning.lunge_speed_mps = 11.0
+	_tackle.tuning.lunge_whiff_recover_s = 0.4
+	_tackle.tuning.lunge_reach_m = 1.6
+	_tackle.tuning.dive_tackle_cooldown_s = 1.5
+	_tuning.missed_tackle_recover_s = 0.6
+
+	var ht := HumanTackle.new()
+	var tackler := _body(0.0)
+	var far_carrier := _body(20.0)
+	tackler.tackle_lunge_missed.connect(ht.apply_lunge_miss_cooldown)
+
+	var dt := 1.0 / 60.0
+	assert_bool(tackler.start_tackle_lunge(Vector3(0, 0, 1), far_carrier, _tackle, _tuning, Tackle.Attempt.DIVE)).is_true()
+	for _i in 8:
+		tackler.physics_step(dt)
+	assert_float(ht.recover_s).is_equal_approx(1.5, 0.001)
+
+	# Wrap lunge non-down contact uses missed_tackle_recover_s.
+	ht.recover_s = 0.0
+	_tackle.tuning.broken_tackle_base = 1.0
+	_tackle.tuning.stumble_base = 0.0
+	_tackle.tuning.wrap_base = 0.0
+	_tackle.tuning.big_hit_base = 0.0
+	_tackle.tuning.broken_tackle_shift = 0.0
+	_tackle.tuning.stumble_shift = 0.0
+	_tackle.tuning.wrap_shift = 0.0
+	_tackle.tuning.big_hit_shift = 0.0
+	var tackler2 := _body(0.0)
+	var near_carrier := _body(0.0)
+	near_carrier.global_position = Vector3(0.0, 0.0, 1.0)
+	tackler2.tackle_lunge_missed.connect(ht.apply_lunge_miss_cooldown)
+	assert_bool(tackler2.start_tackle_lunge(Vector3(0, 0, 1), near_carrier, _tackle, _tuning, Tackle.Attempt.WRAP)).is_true()
+	tackler2.physics_step(dt)
+	assert_float(ht.recover_s).is_equal_approx(0.6, 0.001)
+
+
+func test_lunge_broken_tackle_with_knockback_moves_tackler_away_from_carrier() -> void:
+	_tackle.tuning.broken_tackle_base = 0.0
+	_tackle.tuning.stumble_base = 0.0
+	_tackle.tuning.wrap_base = 1.0
+	_tackle.tuning.big_hit_base = 0.0
+	_tackle.tuning.broken_tackle_shift = 0.0
+	_tackle.tuning.stumble_shift = 0.0
+	_tackle.tuning.wrap_shift = 0.0
+	_tackle.tuning.big_hit_shift = 0.0
+	_tackle.tuning.wrap_fumble_chance = 0.0
+	_tackle.tuning.lunge_windup_s = 0.0
+	_tackle.tuning.lunge_active_s = 0.25
+	_tackle.tuning.lunge_speed_mps = 11.0
+	_tackle.tuning.lunge_whiff_recover_s = 0.5
+	_tackle.tuning.lunge_reach_m = 1.6
+	_tackle.tuning.yeet_auto_break_first = true
+	_tackle.tuning.yeet_armor_knockback_mps = 6.0
+
+	var meter := YeetMeter.new()
+	meter.tuning = YeetMeterTuning.new()
+	meter.tuning.max_value = 100.0
+	meter.tuning.max_active_plays = 3
+	meter.tuning.rating_bonus = 0.0
+	meter.add_points(0, 100.0)
+	meter.activate(0)
+	_tackle.yeet = meter
+	_tackle.team_of = func(_n: Node3D) -> int: return 0
+	_bus.match_phase_changed.emit(MatchStateMachine.Phase.LIVE, MatchStateMachine.Phase.PRE_SNAP, false)
+
+	var tackler := _body(0.0)
+	var carrier := _body(0.0)
+	carrier.global_position = Vector3(0.0, 0.0, 1.0)
+	carrier.human_controlled = true
+
+	var dt := 1.0 / 60.0
+	assert_bool(tackler.start_tackle_lunge(Vector3(0, 0, 1), carrier, _tackle, _tuning, Tackle.Attempt.DIVE)).is_true()
+	tackler.physics_step(dt)
+	assert_int(tackler.lunge_phase).is_equal(PlayerController.LungePhase.NONE)
+	assert_float(tackler.velocity.z).is_less(-1.0)

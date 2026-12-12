@@ -56,6 +56,9 @@ extends Resource
 @export var spin_evade_chance_dive: float = 0.0
 ## Spin: seconds of invincibility frames (guaranteed evade) from the start of a spin.
 @export var spin_iframe_s: float = 0.0
+## Spin: a defender within this distance during i-frames is evaded; farther
+## defenders are not, in meters.
+@export var spin_iframe_range_m: float = 0.0
 ## Spin: a pinned carrier spins free of a wall pin (GDD 05: "unless they break
 ## free with spin"). Cancels the pin timer.
 @export var spin_breaks_wall_pin: bool = true
@@ -193,6 +196,8 @@ func validate() -> PackedStringArray:
 		errors.append("spin cooldown cannot be negative")
 	if not is_finite(spin_iframe_s) or spin_iframe_s < 0.0:
 		errors.append("spin i-frame duration cannot be negative")
+	if not is_finite(spin_iframe_range_m) or spin_iframe_range_m < 0.0:
+		errors.append("spin i-frame range cannot be negative")
 	if dive_min_speed_mps < 0.0:
 		errors.append("dive min speed cannot be negative")
 	if dive_extra_reach_m < 0.0:

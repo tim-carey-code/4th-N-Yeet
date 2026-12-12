@@ -732,3 +732,41 @@ func test_juke_and_spin_iframes_guarantee_evade_and_reward_ankle_breaker() -> vo
 	assert_int(beats.size()).is_equal(2)
 	assert_int(beats[1]).is_equal(CarrierMoves.State.SPIN)
 	assert_int(ankle_breaks[0]).is_equal(2)
+
+
+func test_juke_and_spin_iframes_do_not_evade_outside_range() -> void:
+	var c := PlayerController.new()
+	c.events = _bus
+	c.human_controlled = false
+	add_child(c)
+	_nodes.append(c)
+	c.carrier_tuning = (c.carrier_tuning as CarrierMoveTuning).duplicate()
+	c.carrier_tuning.juke_evade_chance = 0.0
+	c.carrier_tuning.spin_evade_chance_wrap = 0.0
+	c.carrier_tuning.spin_evade_chance_big_hit = 0.0
+	c.carrier_tuning.spin_evade_chance_dive = 0.0
+	c.carrier_tuning.juke_iframe_s = 0.22
+	c.carrier_tuning.juke_freeze_range_m = 2.0
+	c.carrier_tuning.spin_iframe_s = 0.22
+	c.carrier_tuning.spin_iframe_range_m = 2.0
+	c.carrier_moves = CarrierMoves.new(c.carrier_tuning)
+
+	_force_only(Tackle.Outcome.WRAP)
+	_tackle.tuning.wrap_fumble_chance = 0.0
+	_tackle.tuning.lunge_reach_m = 1.6
+	_start_live_play()
+
+	c.global_position = Vector3.ZERO
+	_defender.global_position = Vector3(0.0, 0.0, 3.0)
+
+	c.carrier_moves.start_spin(Vector3(0, 0, 8.0))
+	assert_bool(c.carrier_moves.is_evading()).is_true()
+	var o_spin := _tackle.attempt_tackle(c, _even_carrier(), _defender, _even_tackler(), Tackle.Attempt.WRAP)
+	assert_int(o_spin).is_equal(Tackle.Outcome.WRAP)
+
+	c.carrier_moves.reset()
+	_start_live_play()
+	c.carrier_moves.start_juke(1, Vector3(0, 0, 8.0))
+	assert_bool(c.carrier_moves.is_evading()).is_true()
+	var o_juke := _tackle.attempt_tackle(c, _even_carrier(), _defender, _even_tackler(), Tackle.Attempt.WRAP)
+	assert_int(o_juke).is_equal(Tackle.Outcome.WRAP)
