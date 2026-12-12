@@ -67,6 +67,9 @@ func test_top_speed_peak_matches_the_tuned_top_speed() -> void:
 	var base := load("res://data/players/movement_tuning.tres") as MovementTuning
 	var top := (load("res://data/players/rating_mapping.tres") as RatingMapping) \
 			.movement_tuning_for(base, data).top_speed_mps
+	# The drill body counts as the carrier, so the carrier speed cap applies.
+	var cap := (load("res://data/players/movement_mode_tuning.tres") as MovementModeTuning).carrier_speed_cap
+	top *= cap
 	assert_float(_value(lines, "peak_speed")).is_equal_approx(top, top * 0.02)
 
 

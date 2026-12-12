@@ -44,6 +44,8 @@ func after_test() -> void:
 
 func _body(z: float, x := 0.0) -> PlayerController:
 	var b := PlayerController.new()
+	# These tests measure the base movement, not the role speed cap.
+	b.mode_tuning = null
 	b.events = _bus
 	b.human_controlled = false
 	b.set_physics_process(false)
@@ -564,6 +566,8 @@ func test_blocker_ai_reaches_tackle_or_block_and_drive_dir_at_capsule_contact() 
 	var ai_tuning: OffenseAITuning = load("res://data/difficulty/offense_ai_default.tres")
 	var blocker := capsule_scene.instantiate() as PlayerController
 	var defender := capsule_scene.instantiate() as PlayerController
+	blocker.mode_tuning = null
+	defender.mode_tuning = null
 	for b: PlayerController in [blocker, defender]:
 		b.events = _bus
 		b.human_controlled = false

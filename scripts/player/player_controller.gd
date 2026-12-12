@@ -128,6 +128,9 @@ const DEFAULT_WALL_TUNING := preload("res://data/players/wall_move_tuning.tres")
 const DEFAULT_DEFENSE_TUNING := preload("res://data/players/defense_move_tuning.tres")
 const DEFAULT_CARRIER_TUNING := preload("res://data/players/carrier_move_tuning.tres")
 const DEFAULT_CATCH_STRIDE_TUNING := preload("res://data/players/catch_stride_tuning.tres")
+const DEFAULT_MODE_TUNING := preload("res://data/players/movement_mode_tuning.tres")
+const DEFAULT_CUT_TABLE := preload("res://data/players/cut_table_tuning.tres")
+const DEFAULT_MOMENTUM_TUNING := preload("res://data/players/momentum_carry_tuning.tres")
 ## carrier_move_refused reason: this body does not hold the ball.
 const NOT_CARRYING := -1
 ## A wall seen during a wall run counts as the same wall when its normal is at
@@ -148,6 +151,12 @@ const FACING_MIN_MPS := 0.5
 @export var carrier_tuning: CarrierMoveTuning = DEFAULT_CARRIER_TUNING
 @export var catch_stride_tuning: CatchStrideTuning = DEFAULT_CATCH_STRIDE_TUNING
 @export var defense_tuning: DefenseMoveTuning = DEFAULT_DEFENSE_TUNING
+## Role speed caps, direction cones and the capped turn rate (#607). Null turns it off.
+@export var mode_tuning: MovementModeTuning = DEFAULT_MODE_TUNING
+## Angle-banded cuts (#608). Null keeps the single Plant/Cut.
+@export var cut_table: CutTableTuning = DEFAULT_CUT_TABLE
+## Momentum that carries through a cut and fades out (#608). Null turns it off.
+@export var momentum_tuning: MomentumCarryTuning = DEFAULT_MOMENTUM_TUNING
 ## True: read the input actions. False: follow move_command/turbo_command (AI).
 @export var human_controlled := true
 ## Put in front of every action name (couch co-op, see the header).
@@ -332,6 +341,7 @@ func _ready() -> void:
 	for e in errors:
 		push_error("PlayerController: invalid movement tuning: %s" % e)
 	movement = PlayerMovement.new(tuning)
+	_wire_movement_modes()
 	if wall_tuning == null:
 		push_error("PlayerController: no wall move tuning")
 	else:
@@ -349,6 +359,35 @@ func _ready() -> void:
 	_bus().match_phase_changed.connect(_on_match_phase_changed)
 
 
+## Hands the opt-in movement tunings (#607, #608) to PlayerMovement, after
+## checking them like the other tunings. A null tuning leaves that part off.
+func _wire_movement_modes() -> void:
+	if mode_tuning != null:
+		for e in mode_tuning.validate():
+			push_error("PlayerController: invalid movement mode tuning: %s" % e)
+		movement.mode_tuning = mode_tuning
+		movement.mode = MovementModeTuning.Mode.LIMITED_TURN
+	if cut_table != null:
+		for e in cut_table.validate():
+			push_error("PlayerController: invalid cut table: %s" % e)
+		movement.cut_table = cut_table
+	if momentum_tuning != null:
+		for e in momentum_tuning.validate():
+			push_error("PlayerController: invalid momentum carry tuning: %s" % e)
+		movement.momentum_carry = MomentumCarry.new(momentum_tuning)
+
+
+## Each step, tells PlayerMovement which way the body faces (the model looks
+## along +Z), whether he carries the ball and how agile he is.
+func _update_movement_modes() -> void:
+	if movement == null or mode_tuning == null:
+		return
+	var face := Vector3(global_basis.z.x, 0.0, global_basis.z.z)
+	movement.facing_dir = face.normalized() if face.length_squared() > 0.0001 else Vector3.ZERO
+	movement.role_speed_cap = mode_tuning.speed_cap_for_role(is_carrier())
+	movement.agility_share = RatingMapping.rating_share(player_data.agility) if player_data != null else 0.5
+
+
 func _exit_tree() -> void:
 	if _bus().match_phase_changed.is_connected(_on_match_phase_changed):
 		_bus().match_phase_changed.disconnect(_on_match_phase_changed)
@@ -362,6 +401,7 @@ func _physics_process(delta: float) -> void:
 ## wall moves, then move the body. Public so tests can step it.
 func physics_step(delta: float) -> void:
 	_since_wall_jump_s += delta
+	_update_movement_modes()
 	if _tackle_sliding:
 		_step_tackle_slide(delta)
 		return
