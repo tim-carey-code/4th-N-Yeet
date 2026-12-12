@@ -547,6 +547,16 @@ func _start_dive_recover(tackler_node: Node3D) -> void:
 
 
 ## True while this tackler has an active post-dive speed debuff.
+## The speed cap Tackle puts on this body (#514, #535): the lower of the hurdle
+## knockdown / get-up scale and the post-dive slowdown, or 1 when neither holds him.
+## Blocking applies it each frame so its own reset never frees a slowed tackler.
+func hold_scale_for(body: Variant) -> float:
+	var scale := hurdle_hold_scale(body)
+	if is_dive_recovering(body) and tuning != null:
+		scale = minf(scale, tuning.dive_recover_speed_scale)
+	return scale
+
+
 func is_dive_recovering(body: Variant) -> bool:
 	if typeof(body) != TYPE_OBJECT or not is_instance_valid(body):
 		return false

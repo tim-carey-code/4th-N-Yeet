@@ -236,3 +236,26 @@ func test_getup_end_and_release_do_not_clear_block_held_defender_scale() -> void
 	assert_float(defender.movement.hold_scale).is_equal(0.0)
 	_tackle._release_hurdled()
 	assert_float(defender.movement.hold_scale).is_equal_approx(held_scale, 0.001)
+
+
+func test_missed_dive_slowdown_survives_the_blocking_step() -> void:
+	# #535: Blocking resets an unengaged defender's hold_scale every frame; the
+	# post-dive slowdown must survive it, like the hurdle knockdown does.
+	var pair := _live_blocking_pair()
+	var blocking: Blocking = pair["blocking"]
+	var blocker: PlayerController = pair["blocker"]
+	var defender: PlayerController = pair["defender"]
+	var blockers: Array[PlayerController] = [blocker]
+	var defenders: Array[PlayerController] = [defender]
+	blocker.global_position = Vector3(10.0, 0.0, 0.0)
+	_tackle.tuning.dive_recover_s = 0.85
+	_tackle.tuning.dive_recover_speed_scale = 0.45
+	_tackle._start_dive_recover(defender)
+	assert_bool(_tackle.is_dive_recovering(defender)).is_true()
+	blocking.step(DT, blockers, defenders, Vector3(0.0, 0.0, -20.0))
+	assert_float(defender.movement.hold_scale).is_equal_approx(0.45, 0.001)
+	assert_float(_tackle.hold_scale_for(defender)).is_equal_approx(0.45, 0.001)
+	_tick(1.0)
+	assert_bool(_tackle.is_dive_recovering(defender)).is_false()
+	blocking.step(DT, blockers, defenders, Vector3(0.0, 0.0, -20.0))
+	assert_float(defender.movement.hold_scale).is_equal(1.0)

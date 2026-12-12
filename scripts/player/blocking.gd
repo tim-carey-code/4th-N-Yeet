@@ -400,11 +400,12 @@ func _apply_scales(blockers: Array[PlayerController], defenders: Array[PlayerCon
 		var downed_body = _downed[id]["body"]
 		if is_instance_valid(downed_body) and downed_body.movement != null:
 			downed_body.movement.hold_scale = tuning.downed_speed_scale
-	# A tackler knocked down by a hurdle stays down / slowed while getting up (#514).
+	# A tackler knocked down by a hurdle (#514) or slowed after a missed dive (#535)
+	# keeps Tackle's cap.
 	if tackle != null and is_instance_valid(tackle):
 		for d in defenders:
-			if is_instance_valid(d) and d.movement != null and tackle.is_getting_up_from_hurdle(d):
-				d.movement.hold_scale = minf(d.movement.hold_scale, tackle.hurdle_hold_scale(d))
+			if is_instance_valid(d) and d.movement != null:
+				d.movement.hold_scale = minf(d.movement.hold_scale, tackle.hold_scale_for(d))
 
 
 func _end(id: int, shed: bool, announce := true) -> void:
@@ -414,8 +415,8 @@ func _end(id: int, shed: bool, announce := true) -> void:
 		return
 	for body in [e.blocker, e.defender]:
 		if is_instance_valid(body) and body.movement != null:
-			if tackle != null and is_instance_valid(tackle) and tackle.is_getting_up_from_hurdle(body):
-				body.movement.hold_scale = tackle.hurdle_hold_scale(body)
+			if tackle != null and is_instance_valid(tackle):
+				body.movement.hold_scale = tackle.hold_scale_for(body)
 			else:
 				body.movement.hold_scale = 1.0
 	if shed:
