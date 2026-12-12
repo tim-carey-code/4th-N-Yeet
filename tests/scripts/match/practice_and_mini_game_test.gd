@@ -159,7 +159,7 @@ func test_mini_game_timed_round_ends_and_shows_summary() -> void:
 	assert_bool(m.mini_game_hud.is_summary_visible()).is_true()
 
 
-func test_practice_hud_buttons_are_focusable_and_use_input_actions() -> void:
+func test_practice_hud_buttons_never_take_focus_and_use_input_actions() -> void:
 	var mode := PRACTICE_MODE.duplicate() as MatchMode
 	mode.practice_spot_step_yd = 10.0
 	var m := _spawn_match(mode, true)
@@ -171,7 +171,7 @@ func test_practice_hud_buttons_are_focusable_and_use_input_actions() -> void:
 		m.practice_hud.get_spot_fwd_button(),
 		m.practice_hud.get_swap_button(),
 	]:
-		assert_int(btn.focus_mode).is_equal(Control.FOCUS_ALL)
+		assert_int(btn.focus_mode).is_equal(Control.FOCUS_NONE)
 		assert_bool(btn.text.contains("{button}")).is_false()
 		assert_bool(btn.text.contains("{step}")).is_false()
 	assert_str(m.practice_hud.get_spot_fwd_button().text).contains("+10 YD")
@@ -191,3 +191,25 @@ func test_practice_hud_buttons_are_focusable_and_use_input_actions() -> void:
 	var prev_off := m.offense_team
 	m._unhandled_input(swap)
 	assert_int(m.offense_team).is_equal(1 - prev_off)
+
+
+## The practice controls must not share a default key or button with any other
+## action, or a juke (R / Q) would also reset the play or swap sides (#489 review).
+func test_practice_bindings_share_no_key_or_button_with_other_actions() -> void:
+	var defaults := load("res://data/input/default_bindings.tres") as InputDefaults
+	var owner := {}
+	for action: StringName in defaults.actions:
+		if String(action).begins_with("practice_"):
+			continue
+		var entry: Dictionary = defaults.actions[action]
+		for device: String in ["keyboard", "controller"]:
+			for binding: String in entry.get(device, PackedStringArray()):
+				owner[binding] = action
+	for action: StringName in defaults.actions:
+		if not String(action).begins_with("practice_"):
+			continue
+		var entry: Dictionary = defaults.actions[action]
+		for device: String in ["keyboard", "controller"]:
+			for binding: String in entry.get(device, PackedStringArray()):
+				assert_bool(owner.has(binding)).override_failure_message(
+						"%s shares %s with %s" % [action, binding, owner.get(binding)]).is_false()

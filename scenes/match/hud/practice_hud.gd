@@ -115,7 +115,10 @@ func _build() -> void:
 func _make_btn(parent: Container, on_pressed: Callable) -> Button:
 	var btn := Button.new()
 	btn.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
-	btn.focus_mode = Control.FOCUS_ALL
+	# Never focusable (#489 review): a focused button would take the d-pad (focus moves)
+	# and A (ui_accept, which is also jump) during a live play. Pads use the
+	# practice_* actions shown in each label; mouse clicks still work.
+	btn.focus_mode = Control.FOCUS_NONE
 	var normal := StyleBoxFlat.new()
 	normal.bg_color = tuning.button_color
 	normal.set_content_margin_all(6)
