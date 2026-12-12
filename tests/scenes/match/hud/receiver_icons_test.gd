@@ -26,6 +26,8 @@ func before_test() -> void:
 	_ball.set_physics_process(false)
 	_ball.set_process(false)
 	_cam = Camera3D.new()
+	# Projected right after it is placed, with no physics tick in between (#548).
+	_cam.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	add_child(_cam)
 	_cam.look_at_from_position(Vector3(0, 15, -20), Vector3(0, 0, 5))
 	_cam.current = true

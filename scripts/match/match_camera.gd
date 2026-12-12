@@ -145,6 +145,8 @@ func snap_to_target() -> void:
 	_look_target = desired_look_target()
 	global_position = desired_position()
 	_aim_at(_look_target)
+	# A jump cut, not a glide: skip the interpolation from the old pose (#548).
+	reset_physics_interpolation()
 	_initialized = true
 
 

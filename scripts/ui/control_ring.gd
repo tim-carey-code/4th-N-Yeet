@@ -30,6 +30,8 @@ static func attach(target: PlayerController, ring_tuning: ControlRingTuning = nu
 
 func _ready() -> void:
 	top_level = true
+	# Moved every rendered frame to the drawn spot of its body, so no tick interpolation (#548).
+	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	for e in tuning.validate():
 		push_error("ControlRing: invalid tuning: %s" % e)
@@ -59,7 +61,7 @@ func refresh() -> void:
 	visible = is_instance_valid(body) and body.human_controlled
 	if not visible:
 		return
-	var p := body.global_position
+	var p := body.get_global_transform_interpolated().origin if body.is_inside_tree() else body.global_position
 	global_transform = Transform3D(Basis.IDENTITY, Vector3(p.x, tuning.height_m, p.z))
 	_material.set_shader_parameter(&"turbo_fraction", clampf(body.get_turbo(), 0.0, 1.0))
 	_material.set_shader_parameter(&"turbo_active", body.is_turbo_active())
