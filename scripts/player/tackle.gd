@@ -25,6 +25,9 @@ signal carrier_down(carrier: Node3D, outcome: int)
 ## hit landed (a HitTier.Tier value) and how fast the bodies met. Juice and
 ## sound read this; nothing in the rules does.
 signal hit_landed(carrier: Node3D, tackler: Node3D, outcome: int, tier: int, closing_speed_mps: float)
+## The same moment as hit_landed, as the shared contact record (#554). Consumers read
+## this; hit_landed stays for older listeners.
+signal contact_made(event: ContactEvent)
 ## A carrier move made the tackler whiff (juke, spin, stiff arm, hurdle or
 ## truck); `move` is CarrierMoves.State. For the shove, the SFX and the HUD.
 signal move_beat_tackle(carrier: Node3D, tackler: Node3D, move: int)
@@ -287,6 +290,7 @@ func attempt_tackle(carrier_node: Node3D, carrier: TackleParticipant,
 			var tier := HitTier.classify(closing, tackler_advantage(contest_carrier, tackler, tuning),
 					outcome, hit_tier_tuning)
 			hit_landed.emit(carrier_node, tackler_node, outcome, tier, closing)
+			contact_made.emit(ContactEvent.tackle(tackler_node, carrier_node, outcome, tier, closing))
 		_mark_down(carrier_node, outcome)
 		if outcome == Outcome.BIG_HIT:
 			_knock_back(carrier_node, tackler_node)

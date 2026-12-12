@@ -48,7 +48,15 @@ func speed_ok(approach_speed_mps: float) -> bool:
 func angle_ok(heading: Vector2, to_target: Vector2) -> bool:
 	if tuning == null or heading.length_squared() < 1e-9 or to_target.length_squared() < 1e-9:
 		return false
-	return absf(rad_to_deg(heading.angle_to(to_target))) <= tuning.cone_half_angle_deg
+	return angle_deg(heading, to_target) <= tuning.cone_half_angle_deg
+
+
+## Unsigned angle in degrees between two planar directions (0 when either is zero).
+## ContactEvent reports its angle with this, so the gate and the record agree.
+static func angle_deg(heading: Vector2, to_target: Vector2) -> float:
+	if heading.length_squared() < 1e-9 or to_target.length_squared() < 1e-9:
+		return 0.0
+	return absf(rad_to_deg(heading.angle_to(to_target)))
 
 
 ## Decides one contact. On true the pair's cooldown starts, so the same pair is
