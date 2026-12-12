@@ -37,6 +37,11 @@ var tackle_log: Array = []
 ## attempt: Tackle.Attempt) -> Tackle.Outcome. Return Outcome.NONE when no
 ## attempt was made (the defender is human-controlled, the play isn't live).
 var tackle_resolver: Callable = Callable()
+## Per-pair cooldown for tackle attempts (#555); null means off. A defender who has
+## just tried the same carrier waits out the pair's cooldown, on top of his own
+## recover and grace timers. The speed and cone checks are not used here: the
+## tackle chooser already gates by range and closing speed.
+var contact_gate: ContactGate = null
 ## Live play (#464): resolves a strip attempt on the live Tackle node. Called as
 ## (defender_role, carrier: TackleParticipant, tackler: TackleParticipant) ->
 ## Tackle.Outcome (NONE when no attempt was made). With none set (the headless
@@ -264,6 +269,8 @@ func _try_tackles(offense: OffenseView, ctx: DefenseContext) -> void:
 	for b in brains:
 		if b.contact_grace_s > 0.0:
 			continue
+		if contact_gate != null and not contact_gate.pair_ready(b.role, carrier_role, elapsed_s):
+			continue
 		var to_carrier := carrier_pos - b.position_yd
 		var dist := to_carrier.length()
 		var point_blank := dist <= tuning.contact_overlap_yd
@@ -304,6 +311,8 @@ func _try_tackles(offense: OffenseView, ctx: DefenseContext) -> void:
 						nearby += 1
 			outcome = Tackle.resolve_contest(carrier, tackler, tackle_tuning, rng, attempt, nearby)
 		tackle_log.append([b.role, attempt, outcome])
+		if contact_gate != null:
+			contact_gate.mark(b.role, carrier_role, elapsed_s)
 		if Tackle.is_down_outcome(outcome):
 			status = Status.TACKLED
 			tackle_spot_yd = carrier_pos

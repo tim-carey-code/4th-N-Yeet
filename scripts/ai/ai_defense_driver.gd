@@ -18,6 +18,7 @@ class_name AIDefenseDriver
 extends Node
 
 const EventsBus := preload("res://scripts/autoload/events.gd")
+const CONTACT_GATE_TUNING := "res://data/match/contact_gate_tuning.tres"
 
 ## The bus to listen on. Null means the Events autoload. Set before entering the tree.
 var events: EventsBus = null
@@ -127,6 +128,7 @@ func prepare() -> bool:
 		return false
 	coord.tackle_resolver = _resolve_tackle
 	coord.strip_resolver = _resolve_strip
+	coord.contact_gate = ContactGate.new(load(CONTACT_GATE_TUNING) as ContactGateTuning)
 	coordinator = coord
 	_sync_brains()
 	coord.match_up_view(_fill_view())
