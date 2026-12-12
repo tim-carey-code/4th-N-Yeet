@@ -43,6 +43,8 @@ const MAX_LEVEL_TOLERANCE_M := 0.5
 @export var loose_rest_speed_mps: float = 0.25
 ## GUESS: a loose ball hitting the ground slower than this, in m/s, does not rebound.
 @export var loose_bounce_gate_mps: float = 1.0
+## Maximum lateral/upward oblong football bounce kick speed (m/s) on turf impact (0 = off).
+@export var oblong_bounce_kick_mps: float = 0.0
 ## Share of the pitch's velocity a dropped lateral keeps when it comes loose.
 @export_range(0.0, 1.0) var drop_speed_keep: float = 0.65
 ## How close (flat) a player must be to a loose ball to pick it up, in meters.
@@ -91,7 +93,7 @@ func validate() -> PackedStringArray:
 		if float(get(key)) <= 0.0:
 			errors.append("%s must be positive" % key)
 	for key: String in ["loose_linear_damp", "loose_angular_damp", "loose_rest_speed_mps",
-			"loose_bounce_gate_mps"]:
+			"loose_bounce_gate_mps", "oblong_bounce_kick_mps"]:
 		var v := float(get(key))
 		if not is_finite(v) or v < 0.0:
 			errors.append("%s must be finite and nonnegative" % key)

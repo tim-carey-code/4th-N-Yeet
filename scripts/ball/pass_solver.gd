@@ -14,7 +14,8 @@ const MIN_DISTANCE_M: float = 0.01
 
 ## Launch velocity to hit `to` from `from` at launch `speed` under `gravity`
 ## (m/s^2, positive). high_arc picks the high root; otherwise the low (bullet) root.
-static func solve(from: Vector3, to: Vector3, speed: float, gravity: float, high_arc: bool) -> PassSolution:
+static func solve(from: Vector3, to: Vector3, speed: float, gravity: float, high_arc: bool,
+		air_drag: float = 0.0) -> PassSolution:
 	var offset := to - from
 	var flat := Vector2(offset.x, offset.z)
 	var d := flat.length()
@@ -32,11 +33,48 @@ static func solve(from: Vector3, to: Vector3, speed: float, gravity: float, high
 	var angle := atan(tan_angle)
 	var horizontal := speed * cos(angle)
 	var dir := flat / d
+	var t := d / horizontal
+	var vy := speed * sin(angle)
+
+	if air_drag > 0.0:
+		# Refine flight time `t` so the horizontal drag trajectory + gravity still hits `to` at `speed`.
+		var cur_t := t
+		for _i in 12:
+			var decay := 1.0 - exp(-air_drag * cur_t)
+			if decay <= 1e-6 or cur_t <= 1e-6:
+				return PassSolution.invalid(to)
+			var req_h := d * air_drag / decay
+			var req_vy := (h + 0.5 * gravity * cur_t * cur_t) / cur_t
+			var req_v2 := req_h * req_h + req_vy * req_vy
+			var err := req_v2 - v2
+			if absf(err) <= 0.01:
+				horizontal = req_h
+				vy = req_vy
+				t = cur_t
+				break
+			var dt := 0.002
+			var t_next := cur_t + dt
+			var decay2 := 1.0 - exp(-air_drag * t_next)
+			var req_h2 := d * air_drag / decay2
+			var req_vy2 := (h + 0.5 * gravity * t_next * t_next) / t_next
+			var deriv := (req_h2 * req_h2 + req_vy2 * req_vy2 - req_v2) / dt
+			if absf(deriv) < 1e-6:
+				return PassSolution.invalid(to)
+			cur_t = cur_t - err / deriv
+			if cur_t <= 0.0:
+				return PassSolution.invalid(to)
+			if _i == 11:
+				var f_decay := 1.0 - exp(-air_drag * cur_t)
+				horizontal = d * air_drag / maxf(f_decay, 1e-6)
+				vy = (h + 0.5 * gravity * cur_t * cur_t) / cur_t
+				if absf(horizontal * horizontal + vy * vy - v2) > maxf(v2 * 0.05, 1.0):
+					return PassSolution.invalid(to)
+				t = cur_t
 
 	var s := PassSolution.new()
 	s.valid = true
-	s.velocity = Vector3(dir.x * horizontal, speed * sin(angle), dir.y * horizontal)
-	s.flight_time = d / horizontal
+	s.velocity = Vector3(dir.x * horizontal, vy, dir.y * horizontal)
+	s.flight_time = t
 	s.target = to
 	return s
 
@@ -44,7 +82,8 @@ static func solve(from: Vector3, to: Vector3, speed: float, gravity: float, high
 ## A lob to `to` that travels downfield at `ground_speed` (m/s), peaking at least
 ## `min_apex_m` above the ground (y = 0). When the plain arc would peak lower, the
 ## lob is floated higher and so travels downfield slower.
-static func solve_lob(from: Vector3, to: Vector3, ground_speed: float, gravity: float, min_apex_m: float) -> PassSolution:
+static func solve_lob(from: Vector3, to: Vector3, ground_speed: float, gravity: float, min_apex_m: float,
+		air_drag: float = 0.0) -> PassSolution:
 	var offset := to - from
 	var flat := Vector2(offset.x, offset.z)
 	var d := flat.length()
@@ -68,7 +107,7 @@ static func solve_lob(from: Vector3, to: Vector3, ground_speed: float, gravity: 
 			return PassSolution.invalid(to)
 
 	var dir := flat / d
-	var horizontal := d / t
+	var horizontal := d * air_drag / maxf(1.0 - exp(-air_drag * t), 1e-6) if air_drag > 0.0 else d / t
 	var s := PassSolution.new()
 	s.valid = true
 	s.velocity = Vector3(dir.x * horizontal, vy, dir.y * horizontal)
@@ -81,18 +120,18 @@ static func solve_lob(from: Vector3, to: Vector3, ground_speed: float, gravity: 
 ## the ball arrives. See _lead() for how the lead is refined and checked.
 static func solve_lead(from: Vector3, receiver_pos: Vector3, receiver_vel: Vector3,
 		speed: float, gravity: float, high_arc: bool, iterations: int,
-		tolerance_s: float, target_range_m: float = INF) -> PassSolution:
+		tolerance_s: float, target_range_m: float = INF, air_drag: float = 0.0) -> PassSolution:
 	var solver := func(target: Vector3) -> PassSolution:
-		return solve(from, target, speed, gravity, high_arc)
+		return solve(from, target, speed, gravity, high_arc, air_drag)
 	return _lead(solver, from, receiver_pos, receiver_vel, speed, iterations, tolerance_s, target_range_m)
 
 
 ## Like solve_lob(), but aims where a moving receiver will be when the ball arrives.
 static func solve_lob_lead(from: Vector3, receiver_pos: Vector3, receiver_vel: Vector3,
 		ground_speed: float, gravity: float, min_apex_m: float, iterations: int,
-		tolerance_s: float, target_range_m: float = INF) -> PassSolution:
+		tolerance_s: float, target_range_m: float = INF, air_drag: float = 0.0) -> PassSolution:
 	var solver := func(target: Vector3) -> PassSolution:
-		return solve_lob(from, target, ground_speed, gravity, min_apex_m)
+		return solve_lob(from, target, ground_speed, gravity, min_apex_m, air_drag)
 	return _lead(solver, from, receiver_pos, receiver_vel, ground_speed, iterations, tolerance_s, target_range_m)
 
 
@@ -106,10 +145,10 @@ static func throw_to(from: Vector3, receiver_pos: Vector3, receiver_vel: Vector3
 	var s: PassSolution
 	if is_lob:
 		s = solve_lob_lead(from, receiver_pos, receiver_vel, tuning.lob_speed, g,
-				tuning.lob_min_apex_m, tuning.lead_iterations, tuning.lead_tolerance_s, target_limit)
+				tuning.lob_min_apex_m, tuning.lead_iterations, tuning.lead_tolerance_s, target_limit, tuning.air_drag)
 	else:
 		s = solve_lead(from, receiver_pos, receiver_vel, tuning.bullet_speed, g,
-				false, tuning.lead_iterations, tuning.lead_tolerance_s, target_limit)
+				false, tuning.lead_iterations, tuning.lead_tolerance_s, target_limit, tuning.air_drag)
 	if s.valid:
 		var offset := Vector2(s.target.x - from.x, s.target.z - from.z)
 		var out_of_range := not allow_underthrow and offset.length() > max_range_m
@@ -119,8 +158,17 @@ static func throw_to(from: Vector3, receiver_pos: Vector3, receiver_vel: Vector3
 
 
 ## Ball position `t` seconds after release, for checks and camera tracking.
-static func position_at(from: Vector3, velocity: Vector3, gravity: float, t: float) -> Vector3:
-	return from + velocity * t + Vector3(0.0, -0.5 * gravity * t * t, 0.0)
+static func position_at(from: Vector3, velocity: Vector3, gravity: float, t: float, air_drag: float = 0.0) -> Vector3:
+	if air_drag <= 0.0:
+		return from + velocity * t + Vector3(0.0, -0.5 * gravity * t * t, 0.0)
+	var decay := (1.0 - exp(-air_drag * t)) / air_drag
+	return Vector3(from.x + velocity.x * decay, from.y + velocity.y * t - 0.5 * gravity * t * t, from.z + velocity.z * decay)
+
+
+## Ball velocity `t` seconds after release.
+static func velocity_at(velocity: Vector3, gravity: float, t: float, air_drag: float = 0.0) -> Vector3:
+	var horiz := exp(-air_drag * t) if air_drag > 0.0 else 1.0
+	return Vector3(velocity.x * horiz, velocity.y - gravity * t, velocity.z * horiz)
 
 
 ## Solves a bank pass (#458) off the vertical sideline plane `x = wall_x` to a
@@ -147,7 +195,7 @@ static func solve_bank_pass(from: Vector3, target_pos: Vector3, target_vel: Vect
 		if dx_from * dx_land <= 0.0 or absf(dx_land) < MIN_DISTANCE_M:
 			return PassSolution.invalid(land)
 		var mirrored := Vector3(wall_x + dx_land / restitution, land.y, land.z)
-		var s := solve(from, mirrored, speed, g, false)
+		var s := solve(from, mirrored, speed, g, false, tuning.air_drag)
 		if s.valid:
 			s.target = land
 		return s
@@ -165,16 +213,24 @@ static func solve_bank_pass(from: Vector3, target_pos: Vector3, target_vel: Vect
 	if absf(sol.velocity.x) < 1e-6:
 		return PassSolution.invalid(sol.target)
 
-	var bounce_t := (wall_x - from.x) / sol.velocity.x
+	var bounce_t := 0.0
+	if tuning.air_drag > 0.0:
+		var ratio := tuning.air_drag * (wall_x - from.x) / sol.velocity.x
+		if ratio >= 1.0:
+			return PassSolution.invalid(sol.target)
+		bounce_t = -log(1.0 - ratio) / tuning.air_drag
+	else:
+		bounce_t = (wall_x - from.x) / sol.velocity.x
 	if bounce_t <= 0.0 or bounce_t >= sol.flight_time:
 		return PassSolution.invalid(sol.target)
 
-	var bounce_pos := position_at(from, sol.velocity, g, bounce_t)
+	var bounce_pos := position_at(from, sol.velocity, g, bounce_t, tuning.air_drag)
 	bounce_pos.x = wall_x
+	var v_at_bounce := velocity_at(sol.velocity, g, bounce_t, tuning.air_drag)
 	sol.is_bank = true
 	sol.bounce_time = bounce_t
 	sol.bounce_point = bounce_pos
-	sol.post_bounce_velocity = Vector3(-restitution * sol.velocity.x, sol.velocity.y - g * bounce_t, sol.velocity.z)
+	sol.post_bounce_velocity = Vector3(-restitution * v_at_bounce.x, v_at_bounce.y, v_at_bounce.z)
 	return sol
 
 

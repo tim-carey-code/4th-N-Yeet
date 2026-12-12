@@ -633,3 +633,16 @@ func test_runner_nudge_happens_once_per_touch() -> void:
 	_ball.advance(STEP)
 	assert_vector(loose.linear_velocity).is_equal(Vector3.ZERO)
 	assert_float(first.length()).is_greater(0.0)
+
+
+func test_oblong_bounce_kick_is_deterministic_and_bounded() -> void:
+	var r1 := RandomNumberGenerator.new()
+	var r2 := RandomNumberGenerator.new()
+	r1.seed = 12345
+	r2.seed = 12345
+	var k1 := Ball.oblong_bounce_kick(5.0, 1.8, r1)
+	var k2 := Ball.oblong_bounce_kick(5.0, 1.8, r2)
+	assert_vector(k1).is_equal_approx(k2, Vector3.ONE * 0.0001)
+	assert_float(Vector2(k1.x, k1.z).length()).is_between(0.1, 1.801)
+	assert_float(k1.y).is_greater(0.0)
+	assert_vector(Ball.oblong_bounce_kick(5.0, 0.0, r1)).is_equal(Vector3.ZERO)
