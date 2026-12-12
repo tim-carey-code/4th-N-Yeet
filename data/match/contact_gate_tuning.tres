@@ -1,0 +1,13 @@
+[gd_resource type="Resource" script_class="ContactGateTuning" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/player/contact_gate_tuning.gd" id="1_gate"]
+
+[resource]
+script = ExtResource("1_gate")
+; GUESSES for the game-designer (issue #555): every number below is a first try.
+; Approach speed in m/s; a contact below it does nothing.
+min_approach_speed_mps = 0.5
+; Half-angle of the cone around the line from actor to target, in degrees.
+cone_half_angle_deg = 100.0
+; Seconds before the same actor can hit the same target again.
+cooldown_s = 0.1
