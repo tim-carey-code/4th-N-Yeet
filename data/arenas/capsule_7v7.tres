@@ -1,6 +1,19 @@
-[gd_resource type="Resource" script_class="ArenaData" load_steps=2 format=3]
+[gd_resource type="Resource" script_class="ArenaData" load_steps=5 format=3]
 
 [ext_resource type="Script" uid="uid://b854thuy4f4i5" path="res://scripts/match/arena_data.gd" id="1_arena"]
+[ext_resource type="Script" path="res://scripts/match/prop_data.gd" id="2_prop"]
+[ext_resource type="PackedScene" path="res://scenes/props/traffic_cone.tscn" id="3_cone"]
+
+[sub_resource type="Resource" id="Resource_cone_a"]
+script = ExtResource("2_prop")
+position = Vector2(15.0, -6.0)
+scene = ExtResource("3_cone")
+
+[sub_resource type="Resource" id="Resource_cone_b"]
+script = ExtResource("2_prop")
+position = Vector2(-15.0, 6.0)
+yaw_deg = 40.0
+scene = ExtResource("3_cone")
 
 [resource]
 script = ExtResource("1_arena")
@@ -14,3 +27,4 @@ yard_marker_spacing_yd = 10.0
 wall_height_m = 3.0
 corner_no_wall_moves_m = 2.0
 wall_surfaces = PackedInt32Array(0, 0, 1, 1)
+props = Array[ExtResource("2_prop")]([SubResource("Resource_cone_a"), SubResource("Resource_cone_b")])

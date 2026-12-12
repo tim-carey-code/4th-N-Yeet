@@ -189,6 +189,7 @@ func test_jumbotrons_stand_behind_the_ends_and_face_the_field() -> void:
 func test_jumbotrons_shrink_on_a_narrow_arena_and_still_face_the_field() -> void:
 	var arena: ArenaData = load(CAPSULE_7V7).duplicate()
 	arena.field_width_yd = 15.0
+	arena.props = []  # the capsule's cones stand on the wide apron
 	_field.arena = arena
 	assert_bool(_field.build()).is_true()
 	var d := _field.get_node("Built/Dressing")

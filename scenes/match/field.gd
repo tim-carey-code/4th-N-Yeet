@@ -53,6 +53,9 @@ const DEFAULT_ARENA := preload("res://data/arenas/capsule_7v7.tres")
 ## scenes/match/arena_dressing.gd. It never has collision. Turn off for physics
 ## tests or tools that only want the blockout.
 @export var dressing_enabled: bool = true
+## Builds the arena's knockable street props (issue #557). They have physics but
+## never block a player or the ball. Turn off for tests that want a bare field.
+@export var props_enabled: bool = true
 
 var _built: Node3D
 ## The one yellow first-down line; see set_active_first_down_yd().
@@ -88,6 +91,8 @@ func build() -> bool:
 	_build_ground()
 	_build_lines()
 	_build_walls()
+	if props_enabled:
+		_build_props()
 	if dressing_enabled:
 		_built.add_child(ArenaDressing.create(arena))
 		_built.add_child(ArenaSkyline.create(arena))
@@ -154,6 +159,16 @@ static func allows_wall_moves(collider: Variant) -> bool:
 	if not surface_allows_wall_moves(surface):
 		return false
 	return bool((collider as Node).get_meta(WALL_MOVES_META, true))
+
+
+func _build_props() -> void:
+	var holder := Node3D.new()
+	holder.name = "Props"
+	_built.add_child(holder)
+	for data: PropData in arena.props:
+		var prop := StreetProp.create(data)
+		if prop != null:
+			holder.add_child(prop)
 
 
 func _build_ground() -> void:

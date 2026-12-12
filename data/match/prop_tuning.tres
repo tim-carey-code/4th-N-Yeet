@@ -1,0 +1,11 @@
+[gd_resource type="Resource" script_class="PropTuning" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/match/prop_tuning.gd" id="1_tune"]
+
+[resource]
+script = ExtResource("1_tune")
+sensor_radius_m = 0.45
+min_touch_speed_mps = 0.5
+push_transfer = 0.8
+max_push_speed_mps = 9.0
+pop_speed_mps = 2.0
