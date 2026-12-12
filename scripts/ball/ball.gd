@@ -289,8 +289,14 @@ func lateral() -> bool:
 	var aim := Lateral.lead_aim(from, target.global_position + Vector3.UP * tuning.catch_height_m,
 			target.get_velocity(), lateral_tuning, pass_tuning)
 	var pressured := Lateral.is_threatened(carrier, catchers, lateral_tuning)
-	var to := Lateral.pitch_target(from, aim, direction, pressured, lateral_tuning, rng)
 	var gravity := pass_tuning.ball_gravity()
+	# A carrier running upfield may pitch to where his teammate will be, ahead of the
+	# release point but never ahead of the carrier when the ball arrives (#477).
+	var rough := PassSolver.solve_lob(from, aim, lateral_tuning.pitch_speed_mps, gravity,
+			from.y + lateral_tuning.pitch_min_rise_m)
+	var allow := Lateral.forward_allowance_m(carrier.get_velocity(), direction,
+			rough.flight_time if rough.valid else 0.0, lateral_tuning)
+	var to := Lateral.pitch_target(from, aim, direction, pressured, lateral_tuning, rng, allow)
 	var solution := PassSolver.solve_lob(from, to, lateral_tuning.pitch_speed_mps,
 			gravity, from.y + lateral_tuning.pitch_min_rise_m)
 	if not solution.valid:

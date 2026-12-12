@@ -84,6 +84,10 @@ const MAX_LEVEL_TOLERANCE_M := 0.5
 ## his run. The ball is aimed where he will be when it arrives, up to this long ahead of him.
 ## 0 turns the lead off and aims at where he is now.
 @export var lead_max_time_s: float = 1.5
+## GUESS (game-designer to tune): the most a pitch may land upfield of where it was thrown
+## from, in metres, when the carrier is running upfield. 0 keeps "never forward of the
+## release point".
+@export var max_forward_allow_m: float = 4.0
 ## GUESS: a designed toss catch counts within catch_radius_m times this (1 to 3),
 ## since the runner is moving at speed when the ball arrives.
 @export var toss_reach_multiplier: float = 1.6
@@ -136,6 +140,8 @@ func validate() -> PackedStringArray:
 		errors.append("runner_nudge_radius_m must be positive")
 	if not is_finite(toss_lead_time_s) or toss_lead_time_s < 0.0:
 		errors.append("toss_lead_time_s must be finite and nonnegative")
+	if not is_finite(max_forward_allow_m) or max_forward_allow_m < 0.0:
+		errors.append("max_forward_allow_m must be finite and nonnegative")
 	if not is_finite(lead_max_time_s) or lead_max_time_s < 0.0:
 		errors.append("lead_max_time_s must be finite and nonnegative")
 	return errors

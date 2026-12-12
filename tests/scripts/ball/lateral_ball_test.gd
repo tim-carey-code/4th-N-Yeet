@@ -725,3 +725,48 @@ func test_validate_rejects_a_negative_lead_time() -> void:
 	var t := _ball.lateral_tuning.duplicate() as LateralTuning
 	t.lead_max_time_s = -0.1
 	assert_bool(t.validate().is_empty()).is_false()
+
+
+func test_a_carrier_running_upfield_leads_a_back_who_runs_upfield_with_him() -> void:
+	var carrier := _c(OFFENSE, Vector3(0, 0, 10))
+	carrier.velocity = Vector3(0, 0, 5.4)
+	var back := _c(OFFENSE, Vector3(-3, 0, 8))
+	back.velocity = Vector3(-1.0, 0, 4.8)
+	_ball.lateral_tuning.pitch_scatter_m = 0.0
+	_live(carrier)
+	assert_bool(_ball.lateral()).is_true()
+	var flight := _ball.flight_time_left()
+	var landing := _ball.position_in(flight)
+	var arrives := Vector2(-3.0, 8.0) + Vector2(-1.0, 4.8) * flight
+	assert_float(Vector2(landing.x, landing.z).distance_to(arrives)).is_less(0.35)
+	assert_float(landing.z).is_greater(10.0)  # ahead of the release point, behind the carrier's own run
+
+
+func test_the_forward_allowance_is_capped() -> void:
+	var carrier := _c(OFFENSE, Vector3(0, 0, 0))
+	carrier.velocity = Vector3(0, 0, 12.0)
+	var back := _c(OFFENSE, Vector3(-3, 0, -1))
+	back.velocity = Vector3(0, 0, 12.0)
+	_ball.lateral_tuning.pitch_scatter_m = 0.0
+	_live(carrier)
+	assert_bool(_ball.lateral()).is_true()
+	var landing := _ball.position_in(_ball.flight_time_left())
+	assert_float(landing.z).is_less_equal(_ball.lateral_tuning.max_forward_allow_m + 0.001)
+
+
+func test_a_forward_allowance_of_zero_keeps_the_release_point_rule() -> void:
+	_ball.lateral_tuning.max_forward_allow_m = 0.0
+	var carrier := _c(OFFENSE, Vector3(0, 0, 10))
+	carrier.velocity = Vector3(0, 0, 5.4)
+	var back := _c(OFFENSE, Vector3(-3, 0, 8))
+	back.velocity = Vector3(-1.0, 0, 4.8)
+	_ball.lateral_tuning.pitch_scatter_m = 0.0
+	_live(carrier)
+	assert_bool(_ball.lateral()).is_true()
+	assert_float(_ball.position_in(_ball.flight_time_left()).z).is_less_equal(10.0 + 0.001)
+
+
+func test_validate_rejects_a_negative_forward_allowance() -> void:
+	var t := _ball.lateral_tuning.duplicate() as LateralTuning
+	t.max_forward_allow_m = -1.0
+	assert_bool(t.validate().is_empty()).is_false()

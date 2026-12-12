@@ -58,13 +58,24 @@ static func lead_aim(from: Vector3, target_pos: Vector3, target_vel: Vector3,
 	return target_pos + lead
 
 
-## Scatter the landing on the field plane without aiming forward of release.
+## How far upfield of the release point a pitch may land (#477): never forward of where
+## the carrier will be when the ball arrives, so a runner pitching to a teammate who runs
+## upfield with him can lead him. A standing or backpedalling carrier gets 0.
+static func forward_allowance_m(carrier_vel: Vector3, holding_dir: int, flight_time_s: float,
+		tuning: LateralTuning) -> float:
+	var forward_speed := maxf(carrier_vel.z * float(holding_dir), 0.0)
+	return minf(forward_speed * maxf(flight_time_s, 0.0), tuning.max_forward_allow_m)
+
+
+## Scatter the landing on the field plane without aiming forward of where the carrier
+## will be (release point plus allow_forward_m, 0 for a carrier who is not running upfield).
 static func pitch_target(from: Vector3, aim: Vector3, holding_dir: int, pressured: bool,
-		tuning: LateralTuning, rng: RandomNumberGenerator) -> Vector3:
+		tuning: LateralTuning, rng: RandomNumberGenerator, allow_forward_m := 0.0) -> Vector3:
 	# Clamp both the level tolerance and the scatter to the legal side of the
 	# release point. Projection can only reduce the scatter from the legal aim.
-	if (aim.z - from.z) * holding_dir > 0.0:
-		aim.z = from.z
+	var limit_z := from.z + allow_forward_m * float(holding_dir)
+	if (aim.z - limit_z) * holding_dir > 0.0:
+		aim.z = limit_z
 	var distance_share := minf(_flat(aim - from).length() / tuning.max_range_m, 1.0)
 	var radius := tuning.pitch_scatter_m * distance_share
 	if pressured:
@@ -74,8 +85,8 @@ static func pitch_target(from: Vector3, aim: Vector3, holding_dir: int, pressure
 	var angle := rng.randf() * TAU
 	var offset := radius * sqrt(rng.randf())
 	var target := aim + Vector3(cos(angle) * offset, 0.0, sin(angle) * offset)
-	if (target.z - from.z) * holding_dir > 0.0:
-		target.z = from.z
+	if (target.z - limit_z) * holding_dir > 0.0:
+		target.z = limit_z
 	return target
 
 
