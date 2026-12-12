@@ -245,10 +245,10 @@ func test_tackling_a_carrier_mid_style_move_forces_a_fumble() -> void:
 	_tackle.tuning.big_hit_fumble_chance = 0.4
 	# Standard carry: 0.4 fumble chance; mid-style-move: 0.4 * 2.5 = 1.0 (guaranteed fumble).
 	_tackle.fumble_rng.seed = 1
-	_carrier.carrier_moves.start_spin(Vector3(0, 0, 8), true)
-	# Disable spin evasion so the tackle lands.
 	_carrier.carrier_moves.tuning = _carrier.carrier_moves.tuning.duplicate()
 	_carrier.carrier_moves.tuning.spin_evade_chance_wrap = 0.0
+	_carrier.carrier_moves.tuning.spin_iframe_s = 0.0
+	_carrier.carrier_moves.start_spin(Vector3(0, 0, 8), true)
 	assert_int(_hit(Tackle.Attempt.WRAP)).is_equal(Tackle.Outcome.FUMBLE)
 
 

@@ -108,6 +108,9 @@ signal fence_bounced(impact_mps: float)
 ## wall_normal points away from the wall; is_fence is true for a chain-link bounce.
 ## Fires once per contact, not every frame spent pressed against the wall.
 signal wall_impact(impact_mps: float, wall_normal: Vector3, is_fence: bool)
+## Active tackle lunge ended without a down or fumble (whiff timeout or
+## non-down/non-fumble contact).
+signal tackle_lunge_missed(attempt: int, tackle_node: Tackle, defense_tuning: DefenseAITuning)
 
 const EventsBus := preload("res://scripts/autoload/events.gd")
 ## A QB whose run is less upfield than this (dot with upfield, a little under 0 so a
@@ -259,6 +262,20 @@ var _wall_pull_mps := 0.0
 var _since_wall_jump_s := INF
 var _body_radius := 0.0
 var _catcher: BallCatcher = null
+var _lunge_tuning: TackleTuning = null
+## 3-phase active tackle lunge (issue #571): wind-up, locked lunge, whiff recovery.
+enum LungePhase { NONE, WINDUP, ACTIVE, RECOVER }
+var lunge_phase := LungePhase.NONE
+var _lunge_time_left_s := 0.0
+var _lunge_dir := Vector3.ZERO
+var _lunge_carrier: Node3D = null
+var _lunge_tackle: Tackle = null
+var _lunge_defense_tuning: DefenseAITuning = null
+var _lunge_attempt := 0
+var _lunge_nearby_defenders := 0
+var _lunge_resolved := false
+var _lunge_connected_down := false
+var _lunge_miss_notified := false
 var _chest_height := 0.0
 
 
@@ -374,29 +391,32 @@ func physics_step(delta: float) -> void:
 			_tick_carrier_moves(delta)
 		_:
 			var style_held := read_style_input() if human_controlled else style_command
-			var flat := _carrier_step(movement.step(dir, held, delta), delta, held, style_held)
-			var fall := velocity.y
-			if is_on_floor():
-				fall = 0.0
+			if lunge_phase != LungePhase.NONE:
+				velocity = _step_tackle_lunge(dir, held, delta)
 			else:
-				fall -= tuning.gravity_mps2 * delta
-			velocity = Vector3(flat.x, fall, flat.z)
-			var leapt := false
-			if catch_pressed or (jump_pressed and pass_incoming()) \
-					or (not human_controlled and ai_wants_wall_catch()):
-				leapt = try_wall_catch()
-			if swat_pressed and not leapt:
-				if try_swat() and buffered:
-					gameplay_input.clear()
-			elif leapt or (jump_pressed and _try_wall_run(delta, held)):
-				if buffered and jump_pressed and gameplay_input.action == &"jump":
-					gameplay_input.clear()
-			elif buffered:
-				if gameplay_input.action == &"jump" and carrier_moves.check_hurdle() == CarrierMoves.Check.OK \
-						and _try_standing_jump(gameplay_input.style):
-					gameplay_input.clear()
-			elif jump_pressed:
-				_try_standing_jump(style_held)
+				var flat := _carrier_step(movement.step(dir, held, delta), delta, held, style_held)
+				var fall := velocity.y
+				if is_on_floor():
+					fall = 0.0
+				else:
+					fall -= tuning.gravity_mps2 * delta
+				velocity = Vector3(flat.x, fall, flat.z)
+				var leapt := false
+				if catch_pressed or (jump_pressed and pass_incoming()) \
+						or (not human_controlled and ai_wants_wall_catch()):
+					leapt = try_wall_catch()
+				if swat_pressed and not leapt:
+					if try_swat() and buffered:
+						gameplay_input.clear()
+				elif leapt or (jump_pressed and _try_wall_run(delta, held)):
+					if buffered and jump_pressed and gameplay_input.action == &"jump":
+						gameplay_input.clear()
+				elif buffered:
+					if gameplay_input.action == &"jump" and carrier_moves.check_hurdle() == CarrierMoves.Check.OK \
+							and _try_standing_jump(gameplay_input.style):
+						gameplay_input.clear()
+				elif jump_pressed:
+					_try_standing_jump(style_held)
 	var pushed := velocity
 	move_and_slide()
 	_bounce_off_fences(pushed)
@@ -413,7 +433,7 @@ func physics_step(delta: float) -> void:
 		var leaper := get_catcher()
 		if leaper != null:
 			leaper.end_leap()
-	if wall_moves.state == WallMoves.State.NONE:
+	if wall_moves.state == WallMoves.State.NONE and lunge_phase != LungePhase.ACTIVE:
 		movement.sync_velocity(velocity - carrier_moves.last_extra)
 	if carrier_moves.consume_dive_landing():
 		dive_landed.emit()
@@ -422,7 +442,9 @@ func physics_step(delta: float) -> void:
 	if carrier_moves.consume_taunt_completed():
 		taunt_completed.emit()
 	var flat_now := Vector3(velocity.x, 0.0, velocity.z)
-	if wall_moves.state == WallMoves.State.NONE:
+	if lunge_phase == LungePhase.WINDUP or lunge_phase == LungePhase.ACTIVE:
+		flat_now = _lunge_dir * (_lunge_tuning.lunge_speed_mps if _lunge_tuning != null else 1.0)
+	elif wall_moves.state == WallMoves.State.NONE:
 		# A juke slides sideways: keep facing the run instead of turning (#391).
 		flat_now -= carrier_moves.last_extra
 	var pocket_locked := wall_moves.state == WallMoves.State.NONE and is_qb \
@@ -528,6 +550,160 @@ func read_turbo_input() -> bool:
 func read_swat_input() -> bool:
 	var action := StringName(action_prefix + "swat")
 	return InputMap.has_action(action) and Input.is_action_pressed(action)
+
+
+## Starts a 3-phase active tackle lunge (wind-up, locked lunge, whiff recovery).
+func start_tackle_lunge(target_dir: Vector3, carrier: Node3D, tackle_node: Tackle,
+		p_defense_tuning: DefenseAITuning = null, attempt: int = Tackle.Attempt.DIVE,
+		nearby_defenders: int = 0) -> bool:
+	if lunge_phase != LungePhase.NONE or wall_moves.state != WallMoves.State.NONE:
+		return false
+	var l_tuning: TackleTuning = tackle_node.tuning if tackle_node != null and tackle_node.tuning != null \
+			else (tackle.tuning if tackle != null else null)
+	if l_tuning == null or l_tuning.lunge_active_s <= 0.0 or l_tuning.lunge_speed_mps <= 0.0:
+		return false
+	var flat_dir := Vector3(target_dir.x, 0.0, target_dir.z)
+	if flat_dir.length_squared() < 0.0001:
+		flat_dir = Vector3(sin(_base_facing_yaw), 0.0, cos(_base_facing_yaw))
+	else:
+		flat_dir = flat_dir.normalized()
+	_lunge_dir = flat_dir
+	_lunge_carrier = carrier
+	_lunge_tackle = tackle_node
+	_lunge_defense_tuning = p_defense_tuning
+	_lunge_tuning = l_tuning
+	_lunge_attempt = attempt
+	_lunge_nearby_defenders = nearby_defenders
+	_lunge_resolved = false
+	_lunge_connected_down = false
+	_lunge_miss_notified = false
+	if l_tuning.lunge_windup_s > 0.0:
+		lunge_phase = LungePhase.WINDUP
+		_lunge_time_left_s = l_tuning.lunge_windup_s
+	else:
+		lunge_phase = LungePhase.ACTIVE
+		_lunge_time_left_s = l_tuning.lunge_active_s
+	return true
+
+
+func is_lunging() -> bool:
+	return lunge_phase == LungePhase.WINDUP or lunge_phase == LungePhase.ACTIVE
+
+
+func is_lunge_recovering() -> bool:
+	return lunge_phase == LungePhase.RECOVER
+
+
+func is_in_tackle_lunge() -> bool:
+	return lunge_phase != LungePhase.NONE
+
+
+func _reset_tackle_lunge() -> void:
+	lunge_phase = LungePhase.NONE
+	_lunge_time_left_s = 0.0
+	_lunge_dir = Vector3.ZERO
+	_lunge_carrier = null
+	_lunge_tackle = null
+	_lunge_defense_tuning = null
+	_lunge_tuning = null
+	_lunge_attempt = 0
+	_lunge_nearby_defenders = 0
+	_lunge_resolved = false
+	_lunge_connected_down = false
+	_lunge_miss_notified = false
+
+
+func _lunge_knockback_or_flat_velocity() -> Vector3:
+	if wall_moves.state == WallMoves.State.AIRBORNE:
+		return velocity
+	return Vector3(velocity.x, 0.0, velocity.z)
+
+
+func _step_tackle_lunge(dir: Vector3, held: bool, delta: float) -> Vector3:
+	var fall := 0.0 if is_on_floor() else velocity.y - tuning.gravity_mps2 * delta
+	if _lunge_tuning == null:
+		_reset_tackle_lunge()
+		return Vector3(0.0, fall, 0.0)
+	var flat := Vector3.ZERO
+	match lunge_phase:
+		LungePhase.WINDUP:
+			_lunge_time_left_s -= delta
+			if _lunge_time_left_s <= 0.0001:
+				lunge_phase = LungePhase.ACTIVE
+				_lunge_time_left_s = _lunge_tuning.lunge_active_s
+				flat = _lunge_dir * _lunge_tuning.lunge_speed_mps
+				_check_lunge_contact(flat.length())
+				if lunge_phase == LungePhase.NONE:
+					return _lunge_knockback_or_flat_velocity()
+			else:
+				var run := movement.step(dir, false, delta)
+				var cap := tuning.top_speed_mps * _lunge_tuning.lunge_whiff_speed_scale
+				flat = run.limit_length(cap)
+		LungePhase.ACTIVE:
+			flat = _lunge_dir * _lunge_tuning.lunge_speed_mps
+			_check_lunge_contact(flat.length())
+			if lunge_phase == LungePhase.NONE:
+				return _lunge_knockback_or_flat_velocity()
+			_lunge_time_left_s -= delta
+			if _lunge_time_left_s <= 0.0001:
+				if not _lunge_connected_down:
+					if not _lunge_miss_notified:
+						_lunge_miss_notified = true
+						tackle_lunge_missed.emit(_lunge_attempt, _lunge_tackle, _lunge_defense_tuning)
+					if _lunge_tuning.lunge_whiff_recover_s > 0.0:
+						lunge_phase = LungePhase.RECOVER
+						_lunge_time_left_s = _lunge_tuning.lunge_whiff_recover_s
+						movement.sync_velocity(flat * _lunge_tuning.lunge_whiff_speed_scale)
+					else:
+						_reset_tackle_lunge()
+				else:
+					_reset_tackle_lunge()
+		LungePhase.RECOVER:
+			var run := movement.step(dir, held, delta)
+			var cap := tuning.top_speed_mps * _lunge_tuning.lunge_whiff_speed_scale
+			flat = run.limit_length(cap)
+			_lunge_time_left_s -= delta
+			if _lunge_time_left_s <= 0.0001:
+				_reset_tackle_lunge()
+	return Vector3(flat.x, fall, flat.z)
+
+
+func _check_lunge_contact(speed_mps: float) -> void:
+	if _lunge_resolved or _lunge_tackle == null or not is_instance_valid(_lunge_tackle) \
+			or _lunge_carrier == null or not is_instance_valid(_lunge_carrier):
+		return
+	var to_carrier := Vector3(_lunge_carrier.global_position.x - global_position.x, 0.0,
+			_lunge_carrier.global_position.z - global_position.z)
+	var dist := to_carrier.length()
+	if dist > _lunge_tuning.lunge_reach_m:
+		return
+	if dist > 0.4 and to_carrier.dot(_lunge_dir) < 0.0:
+		return
+	_lunge_resolved = true
+	var c := TackleParticipant.new()
+	var t := TackleParticipant.new()
+	if _lunge_defense_tuning != null:
+		c.mass_kg = _lunge_defense_tuning.carrier_mass_kg
+		c.break_tackle = _lunge_defense_tuning.carrier_break_tackle
+		c.strength = _lunge_defense_tuning.carrier_strength
+		t.mass_kg = _lunge_defense_tuning.default_mass_kg
+	else:
+		c.mass_kg = 95.0
+		t.mass_kg = 95.0
+	if _lunge_carrier is CharacterBody3D:
+		c.speed_mps = (_lunge_carrier as CharacterBody3D).velocity.length()
+	t.speed_mps = speed_mps
+	var attempt := _lunge_attempt
+	var t_node := _lunge_tackle
+	var d_tuning := _lunge_defense_tuning
+	var outcome := _lunge_tackle.attempt_tackle(_lunge_carrier, c, self, t,
+			attempt, _lunge_nearby_defenders)
+	if Tackle.is_down_outcome(outcome) or outcome == Tackle.Outcome.FUMBLE:
+		_lunge_connected_down = true
+		_reset_tackle_lunge()
+	elif not _lunge_miss_notified:
+		_lunge_miss_notified = true
+		tackle_lunge_missed.emit(attempt, t_node, d_tuning)
 
 
 ## Swat or pick: a defender leaps toward where an opponent's pass or pitch comes
@@ -667,6 +843,7 @@ func seconds_since_wall_jump() -> float:
 ## gravity arc, so the movement step does not overwrite the launch, and lands
 ## through the usual landing check. Never counts as a wall jump.
 func apply_knockback(launch: Vector3) -> void:
+	_reset_tackle_lunge()
 	velocity = launch
 	wall_moves.state = WallMoves.State.AIRBORNE
 	_wall_jump_airborne = false
@@ -705,6 +882,7 @@ func _on_match_phase_changed(phase: int, _previous: int, _is_try: bool) -> void:
 	_live = phase == MatchStateMachine.Phase.LIVE
 	if not _live:
 		_style_run = false
+		_reset_tackle_lunge()
 		carrier_moves.reset()
 		_carry_left_s = 0.0
 		_recover_left_s = 0.0

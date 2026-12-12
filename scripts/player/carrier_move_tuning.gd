@@ -33,6 +33,8 @@ extends Resource
 ## Juke: chance a tackle attempt inside the window and range whiffs, 0 to 1.
 ## Same for wraps, big hits and dive tackles. Guess.
 @export var juke_evade_chance: float = 0.0
+## Juke: seconds of invincibility frames (guaranteed evade) from the start of a juke.
+@export var juke_iframe_s: float = 0.0
 ## Juke: relative chances of the two plain looks, the side-step cut and the side
 ## hop (#391). Looks only: both move and evade the same. Guesses.
 @export var juke_side_step_weight: float = 1.0
@@ -52,6 +54,11 @@ extends Resource
 @export var spin_evade_chance_big_hit: float = 0.0
 ## Spin: chance a dive tackle attempt during the spin whiffs. Guess.
 @export var spin_evade_chance_dive: float = 0.0
+## Spin: seconds of invincibility frames (guaranteed evade) from the start of a spin.
+@export var spin_iframe_s: float = 0.0
+## Spin: a defender within this distance during i-frames is evaded; farther
+## defenders are not, in meters.
+@export var spin_iframe_range_m: float = 0.0
 ## Spin: a pinned carrier spins free of a wall pin (GDD 05: "unless they break
 ## free with spin"). Cancels the pin timer.
 @export var spin_breaks_wall_pin: bool = true
@@ -179,12 +186,18 @@ func validate() -> PackedStringArray:
 		errors.append("juke freeze window cannot be negative")
 	if juke_freeze_range_m < 0.0:
 		errors.append("juke freeze range cannot be negative")
+	if not is_finite(juke_iframe_s) or juke_iframe_s < 0.0:
+		errors.append("juke i-frame duration cannot be negative")
 	if spin_duration_s <= 0.0:
 		errors.append("spin duration must be positive")
 	if spin_speed_cost < 0.0 or spin_speed_cost > 1.0:
 		errors.append("spin speed cost must be between 0 and 1")
 	if spin_cooldown_s < 0.0:
 		errors.append("spin cooldown cannot be negative")
+	if not is_finite(spin_iframe_s) or spin_iframe_s < 0.0:
+		errors.append("spin i-frame duration cannot be negative")
+	if not is_finite(spin_iframe_range_m) or spin_iframe_range_m < 0.0:
+		errors.append("spin i-frame range cannot be negative")
 	if dive_min_speed_mps < 0.0:
 		errors.append("dive min speed cannot be negative")
 	if dive_extra_reach_m < 0.0:
