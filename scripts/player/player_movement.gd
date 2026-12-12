@@ -23,6 +23,11 @@ var _turbo_active := false
 ## tackler. Its own factor, so it never fights the Yeet speed_scale.
 var _burst_scale := 1.0
 var _burst_left_s := 0.0
+## Plant/Cut state: brief foot-plant speed drop before bursting out of sharp (>90°) cuts.
+var _plant_left_s := 0.0
+var _plant_dir := Vector3.ZERO
+var _plant_start_speed := 0.0
+var _plant_turn_sign := 0.0
 
 
 func _init(p_tuning: MovementTuning = null) -> void:
@@ -41,7 +46,9 @@ func step(direction: Vector3, turbo_held: bool, delta: float) -> Vector3:
 	var target_speed := tuning.top_speed_mps * speed_scale * burst * amount
 	if _turbo_active:
 		target_speed *= tuning.turbo_multiplier
-	if amount <= 0.0:
+	if _plant_left_s > 0.0:
+		velocity = _step_plant(direction, amount, target_speed, delta)
+	elif amount <= 0.0:
 		velocity = velocity.move_toward(Vector3.ZERO, tuning.deceleration() * delta)
 	else:
 		velocity = _steer(direction / amount, target_speed, delta)
@@ -74,13 +81,54 @@ func _steer(direction: Vector3, target_speed: float, delta: float) -> Vector3:
 		var launch := maxf(acceleration * (delta - stop_time), target_speed * tuning.launch_speed_share)
 		return direction * minf(launch, target_speed)
 
-	var turn_limit := deg_to_rad(tuning.cut_turn_rate_deg_s) * delta
+	if tuning.plant_duration_s > 0.0 and absf(angle) > deg_to_rad(tuning.plant_angle_deg) \
+			and speed >= tuning.plant_min_speed_mps:
+		_plant_left_s = maxf(tuning.plant_duration_s - delta, 0.0)
+		_plant_dir = direction
+		_plant_start_speed = speed
+		_plant_turn_sign = signf(angle)
+		return heading * (speed * tuning.plant_speed_scale)
+
+	var turbo_top := tuning.top_speed_mps * maxf(tuning.turbo_multiplier, 1.001)
+	var sprint_share := clampf((speed - tuning.top_speed_mps) / maxf(turbo_top - tuning.top_speed_mps, 0.001), 0.0, 1.0)
+	var effective_turn_deg_s := tuning.cut_turn_rate_deg_s * lerpf(1.0, tuning.sprint_turn_rate_scale, sprint_share)
+	var turn_limit := deg_to_rad(effective_turn_deg_s) * delta
 	var turn := clampf(angle, -turn_limit, turn_limit)
 	# Scale the loss to the angle actually turned. A shallow weave spends much
 	# less speed than a square cut, regardless of the number of physics steps.
 	var retained := speed * pow(tuning.cut_speed_retention, absf(turn) / (PI * 0.5))
 	var rate := acceleration if retained < target_speed else tuning.deceleration()
 	return heading.rotated(Vector3.UP, turn) * move_toward(retained, target_speed, rate * delta)
+
+
+func _step_plant(direction: Vector3, amount: float, target_speed: float, delta: float) -> Vector3:
+	if amount > 0.0:
+		_plant_dir = direction / amount
+	_plant_left_s = maxf(_plant_left_s - delta, 0.0)
+	var plant_speed := minf(_plant_start_speed * tuning.plant_speed_scale, target_speed)
+	if _plant_left_s > 0.0001:
+		var cur_dir := velocity.normalized() if velocity.length_squared() > 0.0001 else _plant_dir
+		var angle := cur_dir.signed_angle_to(_plant_dir, Vector3.UP)
+		var step_turn := clampf(angle, -PI * delta / maxf(tuning.plant_duration_s, 0.01),
+				PI * delta / maxf(tuning.plant_duration_s, 0.01))
+		return cur_dir.rotated(Vector3.UP, step_turn) * plant_speed
+	_plant_left_s = 0.0
+	_plant_turn_sign = 0.0
+	if tuning.cut_boost_scale > 1.0 and tuning.cut_boost_duration_s > 0.0 \
+			and (_burst_left_s <= 0.0 or tuning.cut_boost_scale >= _burst_scale):
+		start_burst(tuning.cut_boost_scale, tuning.cut_boost_duration_s)
+	var exit_speed := maxf(plant_speed, target_speed * tuning.launch_speed_share)
+	return _plant_dir * minf(exit_speed, target_speed)
+
+
+## True while the player is in the brief Plant/Cut state before exploding out of a sharp cut.
+func is_planting() -> bool:
+	return _plant_left_s > 0.0
+
+
+## Sign of the active Plant/Cut turn (+1 left, -1 right, 0 when not planting).
+func plant_turn_sign() -> float:
+	return _plant_turn_sign if _plant_left_s > 0.0 else 0.0
 
 
 ## Speed on the field plane, in m/s.
@@ -128,6 +176,8 @@ func burst_time_left() -> float:
 func reset_burst() -> void:
 	_burst_scale = 1.0
 	_burst_left_s = 0.0
+	_plant_left_s = 0.0
+	_plant_turn_sign = 0.0
 
 
 ## Takes on a velocity the body really moved at (after walls stop it), so the
