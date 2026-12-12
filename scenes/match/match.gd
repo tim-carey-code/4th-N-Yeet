@@ -1513,6 +1513,7 @@ func _finish_pre_snap_shifts() -> void:
 
 func _settle_shift_body(body: PlayerController, target: Vector3, dir: int) -> void:
 	body.global_position = target
+	body.reset_physics_interpolation()
 	body.velocity = Vector3.ZERO
 	if body.movement != null:
 		body.movement.velocity = Vector3.ZERO
@@ -1745,6 +1746,7 @@ func _line_up(team: int, play: Play, dir: int, animate_shift := false) -> Dictio
 			_pre_snap_shifts.erase(body)
 			_pre_snap_dirs.erase(body)
 			body.global_position = target
+			body.reset_physics_interpolation()
 			body.velocity = Vector3.ZERO
 			body.movement.velocity = Vector3.ZERO
 			body.move_command = Vector3.ZERO

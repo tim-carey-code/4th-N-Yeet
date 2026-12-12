@@ -30,6 +30,9 @@ func _make_camera(arena_path: String = ARENA_7V7) -> MatchCamera:
 	var cam := CAMERA_SCENE.instantiate() as MatchCamera
 	cam.arena = load(arena_path) as ArenaData
 	cam.set_physics_process(false)
+	# These tests project points right after moving the camera, with no physics
+	# tick in between, so they read its transform directly (#548).
+	cam.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	_add(cam)
 	return cam
 

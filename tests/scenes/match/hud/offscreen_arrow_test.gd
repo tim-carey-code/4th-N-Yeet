@@ -11,6 +11,8 @@ var _target: Node3D
 
 func before_test() -> void:
 	_camera = Camera3D.new()
+	# Projected right after it is placed, with no physics tick in between (#548).
+	_camera.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	add_child(_camera)
 	_camera.global_position = Vector3(0, 10, -12)
 	_camera.look_at(Vector3(0, 1, 6))

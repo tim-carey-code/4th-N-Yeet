@@ -20,6 +20,8 @@ var _points: Array[Dictionary] = []
 
 
 func _ready() -> void:
+	# The shadow and trail are placed every rendered frame, not per tick (#548).
+	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	if tuning == null:
 		tuning = load(TUNING_PATH) as BallFlightFxTuning
 	if tuning == null:
@@ -71,7 +73,10 @@ func refresh(delta: float = 0.0) -> void:
 	if _ball == null or not is_instance_valid(_ball) or _shadow == null:
 		_hide()
 		return
-	var pos := _ball.global_position
+	# The ball is interpolated between physics ticks (#548), so its drawn spot is
+	# not its tick position; follow the drawn one so the shadow does not lag.
+	var pos := _ball.get_global_transform_interpolated().origin if _ball.is_inside_tree() \
+			else _ball.global_position
 	var flying := _ball.is_in_flight()
 	var airborne := flying or (_ball.state == Ball.State.LOOSE
 			and pos.y > tuning.loose_min_altitude_m)

@@ -177,8 +177,11 @@ func enter(which := Which.CURRENT) -> bool:
 			n.set("visible", false)
 	_speed_index = tuning.default_speed_index
 	_camera_mode = CameraMode.FOLLOW
+	_set_replayed_interpolation(false)
 	_camera = Camera3D.new()
 	_camera.name = "ReplayCamera"
+	# Driven from _process, not the physics tick (#548).
+	_camera.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	_camera.fov = _source_camera.fov
 	add_child(_camera)
 	_follow_offset = _source_camera.global_position - ball.global_position
@@ -217,6 +220,7 @@ func close() -> void:
 		viewport.size_changed.disconnect(_on_viewport_resized)
 	if ball != null and is_instance_valid(ball):
 		ReplayRecorder.apply(_saved_frame, ball, rosters)
+	_set_replayed_interpolation(true)
 	for i in _hud_nodes.size():
 		if is_instance_valid(_hud_nodes[i]) and i < _saved_hud_visible.size():
 			_hud_nodes[i].set("visible", _saved_hud_visible[i])
@@ -360,6 +364,25 @@ func _update_camera() -> void:
 	_camera.global_position = focus + dir * _distance
 	if _camera.is_inside_tree() and not _camera.global_position.is_equal_approx(focus):
 		_camera.look_at(focus, Vector3.UP)
+
+
+## The replay sets bodies and the ball straight from recorded frames each
+## rendered frame, so physics interpolation (#548) would smear them toward the
+## last tick. Turn it off while replaying; turning it back on also cuts the
+## nodes to their restored pose with no glide.
+func _set_replayed_interpolation(on: bool) -> void:
+	var mode := Node.PHYSICS_INTERPOLATION_MODE_INHERIT if on else Node.PHYSICS_INTERPOLATION_MODE_OFF
+	var nodes: Array[Node3D] = []
+	for roster: Array in rosters:
+		for body: Node3D in roster:
+			if is_instance_valid(body):
+				nodes.append(body)
+	if ball != null and is_instance_valid(ball):
+		nodes.append(ball)
+	for n: Node3D in nodes:
+		n.physics_interpolation_mode = mode
+		if on:
+			n.reset_physics_interpolation()
 
 
 func _clip_of(which: Which) -> ReplayClip:
