@@ -1,0 +1,20 @@
+[gd_resource type="Resource" script_class="MovementModeTuning" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/player/movement_mode_tuning.gd" id="1_mode"]
+
+[resource]
+script = ExtResource("1_mode")
+; GUESS (game-designer to tune): non-carrier roles stay slightly under carrier top speed.
+default_role_speed_cap = 0.78
+; GUESS (game-designer to tune): carrier top-speed share.
+carrier_speed_cap = 0.98
+; GUESS (game-designer to tune): LIMITED_TURN standing turn caps at min/max agility.
+limited_turn_deg_s_min = 360.0
+limited_turn_deg_s_max = 600.0
+; GUESS (game-designer to tune): standing turn cap halves at full speed.
+limited_turn_speed_floor_scale = 0.5
+; GUESS (game-designer to tune): forward / lateral / backpedal cone thresholds.
+forward_cone_deg = 65.0
+side_cone_deg = 120.0
+side_speed_scale = 0.92
+backpedal_speed_scale = 0.85
