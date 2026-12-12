@@ -22,6 +22,8 @@ var hold_scale := 1.0
 var mode_tuning: MovementModeTuning = null
 var mode: int = MovementModeTuning.Mode.FREE_RUN
 var role_speed_cap: float = 1.0
+## Normalized 0..1 agility share used to compute LIMITED_TURN upper turn caps (minf,
+## never multiplied onto RatingMapping's turn rate). Set via set_agility_rating().
 var agility_share: float = 0.5
 ## Optional facing direction on the field plane for directional speed cones.
 var facing_dir: Vector3 = Vector3.ZERO
@@ -197,6 +199,18 @@ func reset_burst() -> void:
 	_burst_left_s = 0.0
 	_plant_left_s = 0.0
 	_plant_turn_sign = 0.0
+
+
+## Applies role_speed_cap from mode_tuning for carrier vs non-carrier roles (#607).
+func apply_role_speed_cap(is_carrier: bool) -> void:
+	role_speed_cap = mode_tuning.speed_cap_for_role(is_carrier) if mode_tuning != null else 1.0
+
+
+## Derives agility_share (0..1) from a PlayerData agility rating so LIMITED_TURN
+## caps match the player's RatingMapping scale without double-multiplying.
+func set_agility_rating(rating: int) -> void:
+	agility_share = clampf(float(rating - PlayerData.RATING_MIN)
+			/ float(PlayerData.RATING_MAX - PlayerData.RATING_MIN), 0.0, 1.0)
 
 
 ## Takes on a velocity the body really moved at (after walls stop it), so the

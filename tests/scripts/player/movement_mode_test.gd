@@ -3,16 +3,19 @@ extends GdUnitTestSuite
 
 const MOVE_TUNING_PATH := "res://data/players/movement_tuning.tres"
 const MODE_TUNING_PATH := "res://data/players/movement_mode_tuning.tres"
+const RATING_MAP_PATH := "res://data/players/rating_mapping.tres"
 const DT := 1.0 / 60.0
 const DOWNFIELD := Vector3(0, 0, 1)
 
 var _move_tuning: MovementTuning
 var _mode_tuning: MovementModeTuning
+var _rating_map: RatingMapping
 
 
 func before_test() -> void:
 	_move_tuning = (load(MOVE_TUNING_PATH) as MovementTuning).duplicate() as MovementTuning
 	_mode_tuning = (load(MODE_TUNING_PATH) as MovementModeTuning).duplicate() as MovementModeTuning
+	_rating_map = load(RATING_MAP_PATH) as RatingMapping
 
 
 func test_mode_tuning_resource_loads_and_validates() -> void:
@@ -56,22 +59,46 @@ func test_limited_turn_mode_caps_turn_rate_and_scales_with_agility_and_speed() -
 	assert_float(turned_deg).is_less_equal(expected_max)
 
 
-func test_role_speed_cap_and_directional_cones_scale_top_speed() -> void:
+func test_apply_role_speed_cap_and_directional_cones_scale_top_speed() -> void:
 	var m := PlayerMovement.new(_move_tuning)
 	m.mode_tuning = _mode_tuning
-	m.role_speed_cap = _mode_tuning.default_role_speed_cap
+	m.apply_role_speed_cap(false)
+	assert_float(m.role_speed_cap).is_equal_approx(_mode_tuning.default_role_speed_cap, 0.001)
 	m.facing_dir = DOWNFIELD
-	# Sideways (90 deg) should cap at top_speed * role_speed_cap * side_speed_scale.
+	# Sideways (90 deg) should cap at top_speed * default_role_speed_cap * side_speed_scale.
 	for _i in 90:
 		m.step(Vector3(1, 0, 0), false, DT)
 	var expected_side := _move_tuning.top_speed_mps * _mode_tuning.default_role_speed_cap * _mode_tuning.side_speed_scale
 	assert_float(m.get_speed()).is_equal_approx(expected_side, 0.05)
 
-	# Backpedal (180 deg) should cap at backpedal_speed_scale.
+	# Carrier cap + backpedal (180 deg).
 	var back := PlayerMovement.new(_move_tuning)
 	back.mode_tuning = _mode_tuning
-	back.role_speed_cap = 1.0
+	back.apply_role_speed_cap(true)
+	assert_float(back.role_speed_cap).is_equal_approx(_mode_tuning.carrier_speed_cap, 0.001)
 	back.facing_dir = DOWNFIELD
 	for _i in 90:
 		back.step(-DOWNFIELD, false, DT)
-	assert_float(back.get_speed()).is_equal_approx(_move_tuning.top_speed_mps * _mode_tuning.backpedal_speed_scale, 0.05)
+	var expected_back := _move_tuning.top_speed_mps * _mode_tuning.carrier_speed_cap * _mode_tuning.backpedal_speed_scale
+	assert_float(back.get_speed()).is_equal_approx(expected_back, 0.05)
+
+
+func test_set_agility_rating_caps_without_double_multiplying_rating_mapping() -> void:
+	var pd := PlayerData.new()
+	pd.agility = PlayerData.RATING_MIN
+	var rated_tuning := _rating_map.movement_tuning_for(_move_tuning, pd)
+	rated_tuning.plant_duration_s = 0.0
+
+	var m := PlayerMovement.new(rated_tuning)
+	m.mode_tuning = _mode_tuning
+	m.mode = MovementModeTuning.Mode.LIMITED_TURN
+	m.set_agility_rating(pd.agility)
+	assert_float(m.agility_share).is_equal_approx(0.0, 0.001)
+
+	# With RatingMapping at min agility (540 deg/s) and LIMITED_TURN cap at full speed (216 deg/s),
+	# the cap is minf(540, 216) = 216 deg/s rather than multiplying both.
+	m.velocity = DOWNFIELD * rated_tuning.top_speed_mps
+	var out := m.step(Vector3(1, 0, 0), false, DT)
+	var turned_deg := rad_to_deg(DOWNFIELD.angle_to(out.normalized()))
+	var expected_cap := _mode_tuning.turn_cap_deg_s(0.0, 1.0) * DT
+	assert_float(turned_deg).is_equal_approx(expected_cap, 0.1)

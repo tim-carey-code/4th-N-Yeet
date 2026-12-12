@@ -4,26 +4,31 @@
 class_name MovementModeTuning
 extends Resource
 
-enum Mode { FREE_RUN, LIMITED_TURN, ENGAGED, STOP }
+enum Mode { FREE_RUN, LIMITED_TURN, STOP }
 
 ## Default top-speed cap share for non-carrier roles (route runners, blockers, etc.).
 @export_range(0.1, 1.0) var default_role_speed_cap: float = 0.78
 ## Top-speed cap share for the ball carrier.
-@export_range(0.1, 1.0) var carrier_speed_cap: float = 0.98
+@export_range(0.1, 1.0) var carrier_speed_cap: float = 0.92
 ## Turn cap in LIMITED_TURN mode at minimum agility and standing still (deg/s).
 @export var limited_turn_deg_s_min: float = 360.0
 ## Turn cap in LIMITED_TURN mode at maximum agility and standing still (deg/s).
 @export var limited_turn_deg_s_max: float = 600.0
 ## Fraction of standing turn cap remaining when at full speed in LIMITED_TURN mode.
-@export_range(0.1, 1.0) var limited_turn_speed_floor_scale: float = 0.5
+@export_range(0.1, 1.0) var limited_turn_speed_floor_scale: float = 0.6
 ## Angle from facing within which movement counts as forward (degrees).
-@export_range(10.0, 90.0) var forward_cone_deg: float = 65.0
+@export_range(10.0, 90.0) var forward_cone_deg: float = 70.0
 ## Angle from facing up to which movement counts as lateral/side-step (degrees).
-@export_range(65.0, 170.0) var side_cone_deg: float = 120.0
+@export_range(70.0, 170.0) var side_cone_deg: float = 120.0
 ## Speed multiplier when moving laterally relative to facing.
 @export_range(0.1, 1.0) var side_speed_scale: float = 0.92
 ## Speed multiplier when backpedaling relative to facing.
 @export_range(0.1, 1.0) var backpedal_speed_scale: float = 0.85
+
+
+## Role top-speed cap share for carrier vs non-carrier roles.
+func speed_cap_for_role(is_carrier: bool) -> float:
+	return carrier_speed_cap if is_carrier else default_role_speed_cap
 
 
 ## Turn-rate cap (deg/s) for LIMITED_TURN mode, scaled by agility (0..1) and speed (0..1).
