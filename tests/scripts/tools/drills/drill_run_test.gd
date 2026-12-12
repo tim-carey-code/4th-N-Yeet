@@ -6,7 +6,8 @@
 extends GdUnitTestSuite
 
 const CATALOG_PATH := "res://data/drills/drill_metrics.tres"
-const SHIPPED: Array[StringName] = [&"top_speed", &"stop", &"cut_45", &"cut_90", &"cut_180"]
+## Every drill in the catalog has a file, except wall_catch (needs a hook, see docs/tools/drills.md).
+const NEEDS_HOOK: Array[StringName] = [&"wall_catch"]
 
 var _main: Node
 var _out := ""
@@ -29,7 +30,10 @@ func after_test() -> void:
 func test_shipped_drills_load_and_validate() -> void:
 	var catalog := load(CATALOG_PATH) as DrillMetricCatalog
 	var defs: Dictionary = _main.load_definitions(catalog)
-	for id in SHIPPED:
+	for id in catalog.drill_ids():
+		if NEEDS_HOOK.has(id):
+			assert_bool(defs.has(id)).is_false()
+			continue
 		assert_bool(defs.has(id)).is_true()
 		assert_array((defs[id] as DrillDefinition).validate(catalog)).is_empty()
 
@@ -66,6 +70,31 @@ func test_top_speed_peak_matches_the_tuned_top_speed() -> void:
 	assert_float(_value(lines, "peak_speed")).is_equal_approx(top, top * 0.02)
 
 
+func test_juke_records_a_move_window_and_cooldown() -> void:
+	var lines := await _run_one("juke")
+	assert_float(_value(lines, "move_frames")).is_between(5.0, 60.0)
+	assert_float(_value(lines, "cooldown_frames")).is_greater(_value(lines, "move_frames") - 1.0)
+	assert_float(_value(lines, "entry_speed")).is_greater(5.0)
+
+
+func test_wall_run_starts_on_the_wall() -> void:
+	var lines := await _run_one("wall_run")
+	assert_float(_value(lines, "run_frames")).is_between(10.0, 120.0)
+
+
+func test_tackle_front_makes_contact() -> void:
+	var lines := await _run_one("tackle_front")
+	assert_float(_value(lines, "frames_to_contact")).is_greater(0.0)
+	assert_float(_value(lines, "closing_speed")).is_greater(5.0)
+	assert_float(_value(lines, "outcome")).is_greater(0.0)
+
+
+func test_pursuit_catches_the_carrier() -> void:
+	var lines := await _run_one("pursuit_angle")
+	assert_float(_value(lines, "missed")).is_equal(0.0)
+	assert_float(_value(lines, "frames_to_intercept")).is_greater(0.0)
+
+
 func test_same_run_twice_is_byte_identical() -> void:
 	var args := PackedStringArray(["--drill", "cut_45", "--arena", "7v7", "--preset", "high",
 			"--reps", "1", "--trace"])
@@ -81,6 +110,13 @@ func test_same_run_twice_is_byte_identical() -> void:
 		for file in DirAccess.get_files_at(dir):
 			DirAccess.remove_absolute(dir.path_join(file))
 		DirAccess.remove_absolute(dir)
+
+
+func _run_one(drill: String) -> PackedStringArray:
+	var code: int = await _main.run_from_args(PackedStringArray([
+		"--drill", drill, "--arena", "7v7", "--preset", "mid", "--reps", "1", "--out", _out]))
+	assert_int(code).is_equal(0)
+	return FileAccess.get_file_as_string(_out.path_join(drill + ".csv")).split("\n", false)
 
 
 func _value(lines: PackedStringArray, metric: String) -> float:

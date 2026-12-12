@@ -11,6 +11,11 @@ func _trace(speeds: Array, headings: Array = [], planting: Array = [], top: floa
 		t.headings_deg.append(headings[i] if i < headings.size() else 0.0)
 		t.positions.append(Vector3(0.0, 0.0, float(i)))
 		t.planting.append(planting[i] if i < planting.size() else 0)
+		t.move_states.append(0)
+		t.wall_states.append(0)
+		t.evading.append(0)
+		t.on_floor.append(1)
+		t.dive_recover_s.append(0.0)
 	return t
 
 
@@ -89,3 +94,56 @@ func test_cut_45_has_no_plant_metrics() -> void:
 
 func test_unknown_drill_measures_nothing() -> void:
 	assert_dict(DrillMeasure.measure(&"nope", _trace([1.0]), _def([]))).is_empty()
+
+
+func test_juke_window_cooldown_and_evade_frames() -> void:
+	var t := _trace([8.0, 8.0, 8.0, 8.0, 8.0, 8.0, 8.0, 8.0, 8.0, 8.0, 8.0, 8.0])
+	for i in [2, 3, 4]:
+		t.move_states[i] = CarrierMoves.State.JUKE
+	for i in [8, 9]:
+		t.move_states[i] = CarrierMoves.State.JUKE
+	for i in [2, 3]:
+		t.evading[i] = 1
+	var m := DrillMeasure.measure(&"juke", t, _def([[1, &"juke", 1.0]]))
+	assert_int(m[&"move_frames"]).is_equal(3)
+	assert_int(m[&"cooldown_frames"]).is_equal(6)
+	assert_int(m[&"evade_start_frame"]).is_equal(0)
+	assert_int(m[&"evade_end_frame"]).is_equal(1)
+	assert_float(m[&"entry_speed"]).is_equal(8.0)
+
+
+func test_move_that_never_starts_gives_no_metrics() -> void:
+	var t := _trace([8.0, 8.0, 8.0])
+	assert_dict(DrillMeasure.measure(&"spin", t, _def([[1, &"spin", 1.0]]))).is_empty()
+
+
+func test_hurdle_airtime_and_height() -> void:
+	var t := _trace([8.0, 8.0, 8.0, 8.0, 8.0, 8.0])
+	for i in [2, 3, 4]:
+		t.on_floor[i] = 0
+	t.positions[3] = Vector3(0.0, 0.5, 3.0)
+	var m := DrillMeasure.measure(&"hurdle", t, _def([[1, &"jump", 1.0]]))
+	assert_int(m[&"airtime_frames"]).is_equal(3)
+	assert_float(m[&"peak_height"]).is_equal_approx(0.5, 0.0001)
+
+
+func test_wall_run_window() -> void:
+	var t := _trace([7.0, 7.0, 7.0, 7.0, 7.0, 6.0])
+	for i in [1, 2, 3]:
+		t.wall_states[i] = WallMoves.State.WALL_RUN
+	var m := DrillMeasure.measure(&"wall_run", t, _def([]))
+	assert_int(m[&"run_frames"]).is_equal(3)
+	assert_float(m[&"entry_speed"]).is_equal(7.0)
+	assert_float(m[&"exit_speed"]).is_equal(7.0)
+
+
+func test_tackle_without_contact_reads_minus_one() -> void:
+	var m := DrillMeasure.measure(&"tackle_back", _trace([8.0, 8.0]), _def([]))
+	assert_int(m[&"frames_to_contact"]).is_equal(-1)
+
+
+func test_pursuit_missed_flag() -> void:
+	var t := _trace([8.0, 8.0, 8.0])
+	assert_int(DrillMeasure.measure(&"pursuit_angle", t, _def([]))[&"missed"]).is_equal(1)
+	t.contact_frame = 2
+	assert_int(DrillMeasure.measure(&"pursuit_angle", t, _def([]))[&"missed"]).is_equal(0)
