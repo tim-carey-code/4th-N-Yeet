@@ -1117,6 +1117,165 @@ func test_human_qb_turbo_run_upfield_diagonal_faces_run_direction() -> void:
 	assert_float(absf(wrapf(body.rotation.y - atan2(flat.x, flat.z), -PI, PI))).is_less(0.05)
 
 
+## A QB holding the ball behind the line, live, attacking +Z (#654): [body, ball, bus].
+func _pocket_qb(human: bool) -> Array:
+	var bus: Node = auto_free((load("res://scripts/autoload/events.gd") as GDScript).new())
+	var ball := auto_free((load("res://scenes/match/ball.tscn") as PackedScene).instantiate()) as Ball
+	ball.events = bus
+	ball.team = 0
+	ball.human_team = 0 if human else -1
+	ball.arena = load("res://data/arenas/capsule_7v7.tres")
+	add_child(ball)
+	ball.set_physics_process(false)
+	ball.set_process(false)
+	var body := _player()
+	body.human_controlled = human
+	body.is_qb = true
+	body.ball = ball
+	var catcher := BallCatcher.new()
+	catcher.team = 0
+	body.add_child(catcher)
+	ball.attack_dir = 1
+	ball.line_of_scrimmage_z = 0.0
+	body.global_position = Vector3(0.0, 0.0, -5.0)
+	bus.match_phase_changed.emit(MatchStateMachine.Phase.PRE_SNAP, MatchStateMachine.Phase.PLAY_CALL, false)
+	ball.give_to(catcher)
+	bus.match_phase_changed.emit(MatchStateMachine.Phase.LIVE, MatchStateMachine.Phase.PRE_SNAP, false)
+	return [body, ball, bus]
+
+
+## Steps the body and its model together, as a live frame does.
+func _step_with_visual(body: PlayerController, frames: int) -> void:
+	var visual := _visual(body)
+	for i in frames:
+		body.physics_step(FRAME)
+		visual._physics_process(FRAME)
+		visual.animation_tree.advance(FRAME)
+
+
+func _facing_error(body: PlayerController, yaw: float) -> float:
+	return absf(wrapf(body.rotation.y - yaw, -PI, PI))
+
+
+## #654: a human QB who took the stick (his drop is cancelled, so drop_progress is 1)
+## and backs up in the pocket faces upfield and backpedals with the dropback clip,
+## not the forward run clip (the moonwalk). Running upfield again goes back to the run.
+func test_human_qb_backing_up_after_his_drop_backpedals_instead_of_moonwalking() -> void:
+	var body := _pocket_qb(true)[0] as PlayerController
+	var visual := _visual(body)
+	body.drop_steps = 5
+	body.drop_progress = 1.0
+	assert_bool(visual.is_dropping_back()).is_false()
+	Input.action_press(&"move_down")
+	_step_with_visual(body, 30)
+	Input.action_release(&"move_down")
+	assert_float(body.velocity.z).is_less(-PlayerController.FACING_MIN_MPS)
+	assert_float(_facing_error(body, 0.0)).is_less(0.01)
+	assert_bool(visual.is_pocket_backpedaling()).is_true()
+	assert_str(String(visual.active_move_clip())).is_equal(String(PlayerVisual.QB_DROPBACK))
+	assert_str(String(visual.animation_tree.get(PlayerVisual.MOVE_CURRENT_STATE_PARAM))) \
+			.is_equal(String(PlayerVisual.QB_DROPBACK))
+
+	Input.action_press(&"move_up")
+	_step_with_visual(body, 40)
+	Input.action_release(&"move_up")
+	assert_float(body.velocity.z).is_greater(PlayerController.FACING_MIN_MPS)
+	assert_bool(visual.is_pocket_backpedaling()).is_false()
+	assert_str(String(visual.active_move_clip())).is_empty()
+
+
+## #654: a CPU QB rolling out sideways behind the line faces his run, like a human
+## QB, instead of crab-walking while he faces upfield.
+func test_cpu_qb_rolling_out_sideways_faces_his_run() -> void:
+	var body := _pocket_qb(false)[0] as PlayerController
+	body.move_command = Vector3(1.0, 0.0, 0.0)
+	_step_with_visual(body, 40)
+	assert_bool(body.is_pocket_locked()).is_true()
+	assert_bool(body.is_pocket_scrambling()).is_true()
+	assert_float(_facing_error(body, atan2(1.0, 0.0))).is_less(0.05)
+	assert_str(String(_visual(body).active_move_clip())).is_empty()
+
+
+## #654: once scrambling sideways, a run that drifts a little back of square keeps
+## facing the run (no 90-degree flip back upfield at the edge); only a clear pull
+## back past the relock angle turns him upfield again, onto the backpedal.
+func test_pocket_scramble_holds_through_a_slight_drift_back_and_relocks_on_a_clear_pull() -> void:
+	var body := _pocket_qb(false)[0] as PlayerController
+	body.move_command = Vector3(1.0, 0.0, 0.0)
+	_step_with_visual(body, 40)
+	assert_bool(body.is_pocket_scrambling()).is_true()
+
+	body.move_command = Vector3(1.0, 0.0, -0.1).normalized()
+	_step_with_visual(body, 40)
+	var flat := Vector3(body.velocity.x, 0.0, body.velocity.z)
+	assert_float(flat.normalized().dot(Vector3.BACK)).is_less(PlayerController.POCKET_BACKWARD_DOT)
+	assert_bool(body.is_pocket_scrambling()).is_true()
+	assert_float(_facing_error(body, atan2(flat.x, flat.z))).is_less(0.05)
+
+	body.move_command = Vector3(0.4, 0.0, -1.0).normalized()
+	_step_with_visual(body, 40)
+	assert_bool(body.is_pocket_scrambling()).is_false()
+	assert_float(_facing_error(body, 0.0)).is_less(0.01)
+	assert_str(String(_visual(body).active_move_clip())).is_equal(String(PlayerVisual.QB_DROPBACK))
+
+
+## #654: the scramble release never carries over to the next snap.
+func test_pocket_scramble_is_cleared_when_the_play_ends() -> void:
+	var body := _pocket_qb(false)[0] as PlayerController
+	body.move_command = Vector3(1.0, 0.0, 0.0)
+	_step_with_visual(body, 40)
+	assert_bool(body.is_pocket_scrambling()).is_true()
+	# The body listens on the match bus it was built with (the Events autoload here).
+	body._on_match_phase_changed(MatchStateMachine.Phase.WHISTLE, MatchStateMachine.Phase.LIVE, false)
+	assert_bool(body.is_pocket_scrambling()).is_false()
+
+
+## #654: the procedural drop footwork is a fallback only. While the authored
+## qb_dropback clip plays, DropbackMotion does not pose the hips on top of it.
+func test_dropback_footwork_does_not_pose_over_the_authored_clip() -> void:
+	var body := _player()
+	var visual := _visual(body)
+	var skeleton := visual.find_child("Skeleton3D", true, false) as Skeleton3D
+	var hips := skeleton.find_bone(DropbackMotion.HIPS_BONE)
+	body.drop_steps = 7
+	body.drop_progress = 0.25
+	for i in 10:
+		visual._physics_process(FRAME)
+		visual.animation_tree.advance(FRAME)
+	assert_str(String(visual.active_move_clip())).is_equal(String(PlayerVisual.QB_DROPBACK))
+	assert_bool(visual.dropback_motion.is_active()).is_true()
+	visual.animation_tree.advance(0.0)
+	var with_footwork := skeleton.get_bone_pose_rotation(hips)
+	visual.dropback_motion.step(0.0, false, 0, false, visual.drop)
+	visual.animation_tree.advance(0.0)
+	assert_float(with_footwork.angle_to(skeleton.get_bone_pose_rotation(hips))).is_less(0.001)
+
+
+## #654: on a model without the dropback clip, a pocket backpedal after the drop
+## falls back to the coded footwork, and the run clip holds still under it.
+func test_pocket_backpedal_without_the_clip_uses_the_coded_footwork() -> void:
+	var body := _pocket_qb(true)[0] as PlayerController
+	var visual := _visual(body)
+	visual._move_clips_ready[PlayerVisual.QB_DROPBACK] = false
+	Input.action_press(&"move_down")
+	_step_with_visual(body, 30)
+	Input.action_release(&"move_down")
+	assert_bool(visual.is_pocket_backpedaling()).is_true()
+	assert_str(String(visual.active_move_clip())).is_empty()
+	assert_bool(visual.dropback_motion.is_active()).is_true()
+	assert_float(visual.blend_position).is_equal(0.0)
+
+
+func test_backpedal_tuning_defaults_are_valid_and_bad_values_are_caught() -> void:
+	assert_array(Array(QBDropTuning.new().validate())).is_empty()
+	assert_array(Array(PlayerVisual.DEFAULT_DROP.validate())).is_empty()
+	var bad := QBDropTuning.new()
+	bad.backpedal_cos = 0.5
+	bad.backpedal_clip_base_mps = 0.0
+	bad.backpedal_max_scale = 0.5
+	assert_int(bad.validate().size()).is_equal(3)
+
+
 func test_throw_motion_tuning_data_is_valid_and_bad_values_are_caught() -> void:
 	var t := ThrowMotion.DEFAULT_TUNING
 	assert_array(t.validate()).is_empty()
