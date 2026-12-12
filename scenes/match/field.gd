@@ -31,6 +31,8 @@ const WALL_COLLISION_MASK := (1 << (LAYER_WALL_CONCRETE - 1)) | (1 << (LAYER_WAL
 const NOT_A_WALL := -1
 const NO_WALL_MOVES_GROUP := &"no_wall_moves"
 const WALL_MOVES_META := &"wall_moves_allowed"
+## Every hotspot panel joins this group, so tests and tools can find them.
+const WALL_HOTSPOT_GROUP := &"wall_hotspot_panels"
 
 # Blockout look only, not gameplay tuning.
 const WALL_THICKNESS_M := 0.3
@@ -45,6 +47,14 @@ const FIRST_DOWN_COLOR := Color(1.0, 0.85, 0.1)
 ## The line of scrimmage (#538): blue, so it never reads as the yellow line to gain.
 const SCRIMMAGE_COLOR := Color(0.2, 0.45, 1.0)
 const SURFACE_COLORS: Array[Color] = [Color(0.55, 0.52, 0.5), Color(0.75, 0.2, 0.2), Color(0.6, 0.65, 0.7)]
+## The hotspot panels (issue #516): an amber glow band on the wall, no text.
+const HOTSPOT_COLOR := Color(1.0, 0.55, 0.1)
+const HOTSPOT_EMISSION_ENERGY := 1.6
+const HOTSPOT_BAND_HEIGHT_M := 1.5
+## Bottom of the band above the turf.
+const HOTSPOT_BAND_LIFT_M := 0.5
+## The panel sits this far off the wall face, so it never z-fights with it.
+const HOTSPOT_FACE_OFFSET_M := 0.03
 
 const DEFAULT_ARENA := preload("res://data/arenas/capsule_7v7.tres")
 
@@ -91,6 +101,7 @@ func build() -> bool:
 	_build_ground()
 	_build_lines()
 	_build_walls()
+	_build_hotspots()
 	if props_enabled:
 		_build_props()
 	if dressing_enabled:
@@ -270,9 +281,90 @@ func _build_walls() -> void:
 	_wall(walls, "RightSide", ArenaData.Wall.RIGHT_SIDE, Vector3(-w / 2.0 - t / 2.0, h / 2.0, 0), Vector3.BACK, l, 0.0, c, h)
 
 
+## Which Vector3 component runs along a wall's inside face: end walls run along
+## X, sidelines along Z. The value WallHotspot.contact_at() indexes with.
+func _wall_hotspot_axis(wall: int) -> int:
+	return 2 if wall == ArenaData.Wall.LEFT_SIDE or wall == ArenaData.Wall.RIGHT_SIDE else 0
+
+
+## A point `from_start_m` meters along a wall from its home-end corner (side
+## walls) or left-sideline corner (end walls), as a world coordinate on the
+## wall's axis.
+func _wall_axis_coord(wall: int, from_start_m: float) -> float:
+	if wall == ArenaData.Wall.LEFT_SIDE or wall == ArenaData.Wall.RIGHT_SIDE:
+		return -arena.total_length_m() / 2.0 + from_start_m
+	return -arena.total_width_m() / 2.0 + from_start_m
+
+
+## This wall's hotspot spans as world-coordinate (start, end) pairs along its
+## axis, for WallHotspot.contact_at(). Empty when the wall has no hotspots.
+func _wall_hotspot_spans(wall: int) -> PackedFloat32Array:
+	var spans := PackedFloat32Array()
+	for spot: WallHotspot in arena.hotspots:
+		if spot == null or spot.side != wall:
+			continue
+		var span := arena.hotspot_span_m(spot)
+		spans.append(_wall_axis_coord(wall, span.x))
+		spans.append(_wall_axis_coord(wall, span.y))
+	return spans
+
+
+## One emissive panel per hotspot, on the wall's inside face (issue #516).
+## Blockout look only: a glow band, no text or art. Under _built, so an arena
+## rebuild takes the panels down with the walls.
+func _build_hotspots() -> void:
+	if arena.hotspots.is_empty():
+		return
+	var holder := Node3D.new()
+	holder.name = "Hotspots"
+	_built.add_child(holder)
+	var l := arena.total_length_m()
+	var w := arena.total_width_m()
+	var mid_y := HOTSPOT_BAND_LIFT_M + HOTSPOT_BAND_HEIGHT_M / 2.0
+	for i in arena.hotspots.size():
+		var spot := arena.hotspots[i]
+		if spot == null:
+			continue
+		var span := arena.hotspot_span_m(spot)
+		var start := _wall_axis_coord(spot.side, span.x)
+		var end := _wall_axis_coord(spot.side, span.y)
+		var center := (start + end) / 2.0
+		var panel := MeshInstance3D.new()
+		panel.name = "Hotspot%d" % i
+		var quad := QuadMesh.new()
+		quad.size = Vector2(absf(end - start), HOTSPOT_BAND_HEIGHT_M)
+		panel.mesh = quad
+		panel.material_override = _hotspot_material()
+		panel.add_to_group(WALL_HOTSPOT_GROUP)
+		panel.set_meta(&"hotspot_index", i)
+		match spot.side:
+			ArenaData.Wall.HOME_END:
+				panel.position = Vector3(center, mid_y, -l / 2.0 + HOTSPOT_FACE_OFFSET_M)
+			ArenaData.Wall.AWAY_END:
+				panel.position = Vector3(center, mid_y, l / 2.0 - HOTSPOT_FACE_OFFSET_M)
+				panel.rotation.y = PI
+			ArenaData.Wall.LEFT_SIDE:
+				panel.position = Vector3(w / 2.0 - HOTSPOT_FACE_OFFSET_M, mid_y, center)
+				panel.rotation.y = -PI / 2.0
+			ArenaData.Wall.RIGHT_SIDE:
+				panel.position = Vector3(-w / 2.0 + HOTSPOT_FACE_OFFSET_M, mid_y, center)
+				panel.rotation.y = PI / 2.0
+		holder.add_child(panel)
+
+
+func _hotspot_material() -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.albedo_color = HOTSPOT_COLOR
+	m.emission_enabled = true
+	m.emission = HOTSPOT_COLOR
+	m.emission_energy_multiplier = HOTSPOT_EMISSION_ENERGY
+	return m
+
+
 ## One wall as three segments along `along` (a unit X or Z axis): corner, middle,
 ## corner. `inner_len` is the inside length; `overlap` extends the corner
-## segments outward to close the corners.
+## segments outward to close the corners. The wall's hotspot spans are stamped
+## onto every segment, so a contact point on any of them can be tested.
 func _wall(parent: Node3D, wall_name: String, wall: int, center: Vector3, along: Vector3,
 		inner_len: float, overlap: float, corner: float, height: float) -> void:
 	var surface := arena.wall_surfaces[wall]
@@ -283,13 +375,16 @@ func _wall(parent: Node3D, wall_name: String, wall: int, center: Vector3, along:
 	var mid_len := inner_len - 2.0 * corner
 	var corner_len := corner + overlap
 	var corner_offset := inner_len / 2.0 - corner + corner_len / 2.0
-	_segment(group, "Middle", surface, center, along, mid_len, height, true)
-	_segment(group, "CornerA", surface, center - along * corner_offset, along, corner_len, height, false)
-	_segment(group, "CornerB", surface, center + along * corner_offset, along, corner_len, height, false)
+	var spans := _wall_hotspot_spans(wall)
+	var axis := _wall_hotspot_axis(wall)
+	_segment(group, "Middle", surface, center, along, mid_len, height, true, spans, axis)
+	_segment(group, "CornerA", surface, center - along * corner_offset, along, corner_len, height, false, spans, axis)
+	_segment(group, "CornerB", surface, center + along * corner_offset, along, corner_len, height, false, spans, axis)
 
 
 func _segment(parent: Node3D, seg_name: String, surface: int, center: Vector3, along: Vector3,
-		length: float, height: float, moves_allowed: bool) -> void:
+		length: float, height: float, moves_allowed: bool, hotspot_spans: PackedFloat32Array = PackedFloat32Array(),
+		hotspot_axis: int = -1) -> void:
 	var body := StaticBody3D.new()
 	body.name = seg_name
 	body.position = center
@@ -299,6 +394,9 @@ func _segment(parent: Node3D, seg_name: String, surface: int, center: Vector3, a
 	body.set_meta(WALL_MOVES_META, moves_allowed)
 	if not moves_allowed:
 		body.add_to_group(NO_WALL_MOVES_GROUP)
+	if not hotspot_spans.is_empty():
+		body.set_meta(WallHotspot.SPANS_META, hotspot_spans)
+		body.set_meta(WallHotspot.AXIS_META, hotspot_axis)
 	var size := Vector3(WALL_THICKNESS_M, height, WALL_THICKNESS_M) + along.abs() * (length - WALL_THICKNESS_M)
 	var shape := CollisionShape3D.new()
 	var box := BoxShape3D.new()
