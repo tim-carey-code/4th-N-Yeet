@@ -131,3 +131,17 @@ func test_the_pitch_back_runs_on_past_the_qb_after_the_toss() -> void:
 	for i in 30:
 		coord.step(DT, [] as Array[Vector2])
 	assert_float((coord.brains[&"HB"].position_yd.y - start_y) * float(coord.attack_dir)).is_greater(3.0)
+
+
+func test_option_plays_count_as_qb_runs_for_the_spy_tendency() -> void:
+	for play: Play in PLAYS:
+		assert_bool(play.is_qb_run).override_failure_message(play.display_name).is_true()
+
+
+func test_the_pitch_back_never_trails_outside_the_walls() -> void:
+	var coord := _coord(PLAYS[0])
+	var limit := coord.arena.field_width_yd / 2.0 + coord.arena.apron_yd - 1.0
+	coord.qb.position_yd = Vector2(limit + 0.5, coord.qb.position_yd.y)
+	for i in 30:
+		coord.step(DT, [] as Array[Vector2])
+	assert_float(absf(coord.brains[&"HB"].position_yd.x)).is_less_equal(limit + 0.2)

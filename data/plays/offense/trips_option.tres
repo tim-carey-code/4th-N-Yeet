@@ -51,5 +51,6 @@ script = ExtResource("3_play")
 display_name = "Trips Option"
 category = 0
 is_option_play = true
+is_qb_run = true
 formation = ExtResource("2_form")
 assignments = Array[ExtResource("1_asg")]([SubResource("Resource_tr1"), SubResource("Resource_tr2"), SubResource("Resource_tr3"), SubResource("Resource_tr4"), SubResource("Resource_tr5"), SubResource("Resource_tr6"), SubResource("Resource_tr7")])

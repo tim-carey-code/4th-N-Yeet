@@ -654,3 +654,15 @@ func test_preferred_lateral_target_ahead_of_the_carrier_falls_back() -> void:
 	_ball.preferred_lateral_target = ahead
 	assert_bool(_ball.lateral()).is_true()
 	assert_array(_log.back()).is_equal(["lateraled", carrier, behind])
+
+
+func test_preferred_lateral_target_is_cleared_after_the_pitch_and_after_the_play() -> void:
+	var carrier := _c(OFFENSE, Vector3(0, 0, 10))
+	var back := _c(OFFENSE, Vector3(5, 0, 8))
+	_live(carrier)
+	_ball.preferred_lateral_target = back
+	assert_bool(_ball.lateral()).is_true()
+	assert_object(_ball.preferred_lateral_target).is_null()
+	_ball.preferred_lateral_target = back
+	_bus.match_phase_changed.emit(MatchStateMachine.Phase.WHISTLE, MatchStateMachine.Phase.LIVE, false)
+	assert_object(_ball.preferred_lateral_target).is_null()

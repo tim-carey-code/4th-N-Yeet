@@ -51,5 +51,6 @@ script = ExtResource("3_play")
 display_name = "Spread Option"
 category = 0
 is_option_play = true
+is_qb_run = true
 formation = ExtResource("2_form")
 assignments = Array[ExtResource("1_asg")]([SubResource("Resource_sp1"), SubResource("Resource_sp2"), SubResource("Resource_sp3"), SubResource("Resource_sp4"), SubResource("Resource_sp5"), SubResource("Resource_sp6"), SubResource("Resource_sp7")])

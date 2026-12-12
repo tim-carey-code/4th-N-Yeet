@@ -297,6 +297,7 @@ func lateral() -> bool:
 	_start_flight(from, solution.velocity, gravity, solution.flight_time, target)
 	_designed_toss_catch_chance = -1.0
 	state = State.LATERAL
+	preferred_lateral_target = null  # only the first pitch of an option run goes to the back
 	lateraled.emit(carrier, target)
 	return true
 
@@ -1188,8 +1189,10 @@ func _try_recover() -> void:
 		recovered.emit(best, best.team != team)
 
 
-func _on_phase_changed(phase: int, _previous: int, _is_try: bool) -> void:
+func _on_phase_changed(phase: int, previous: int, _is_try: bool) -> void:
 	_live = phase == MatchStateMachine.Phase.LIVE
+	if previous == MatchStateMachine.Phase.LIVE:
+		preferred_lateral_target = null  # an option run's pitch back is for that play only (#477)
 	if not _live:
 		# A throw-away still in the air when the play ends must not carry over.
 		_throwing_away = false

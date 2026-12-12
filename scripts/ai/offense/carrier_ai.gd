@@ -71,6 +71,8 @@ func step_carrier(delta: float, ctx: OffenseContext, tuning: OffenseAITuning) ->
 		if not is_carrying and ctx.ball_carrier_role == ctx.qb_role and ctx.qb_role != &"":
 			var spot := ctx.qb_position_yd + Vector2(pitch_side * pitch_width_yd,
 					-float(ctx.attack_dir) * pitch_depth_yd)
+			# Never trail outside the walls when the QB runs the edge along a sideline.
+			spot.x = clampf(spot.x, -(ctx.half_width_yd - 1.0), ctx.half_width_yd - 1.0)
 			var base_speed := speed_yd_s
 			speed_yd_s = base_speed * pitch_speed_scale
 			steer_toward(spot, delta, tuning.waypoint_arrival_yd * 0.5)
