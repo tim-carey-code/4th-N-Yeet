@@ -46,6 +46,7 @@ const TACKLE_WRAP_DEFENDER_SCENE := preload("res://assets/animations/tackle_wrap
 const TACKLE_WRAP_CARRIER_SCENE := preload("res://assets/animations/tackle_wrap_carrier.glb")
 const DEFAULT_STANCE := preload("res://data/players/stance_tuning.tres")
 const STANCE_THREE_POINT_SCENE := preload("res://assets/animations/stance_three_point.glb")
+const DEFAULT_UPPER_BODY := preload("res://data/players/upper_body_tuning.tres")
 const IDLE := &"Idle_A"
 const JOG := &"Jog"
 const SPRINT := &"Sprint"
@@ -148,6 +149,14 @@ var dropback_motion: DropbackMotion
 var _stance_blend := 0.0
 var _stance_yaw := 0.0
 var _stance_pose := Transform3D.IDENTITY
+## Upper-body layer (#549): an authored clip on the spine and arms only, over the run
+## clips. Catch hands play when a pass is about to arrive; play_upper_body() plays any
+## clip in UpperBodyLayer.CLIPS (docs/upper-body-layer.md).
+@export var upper_body_tuning: UpperBodyTuning = DEFAULT_UPPER_BODY
+var upper_body := UpperBodyLayer.new()
+var _upper_body_ready := false
+## A catch is already under way for the pass in the air, so it plays once per throw.
+var _catch_hands_played := false
 ## Pre-snap stances (#525): the role the stance is picked from, whether the play is
 ## in its pre-snap phase, the crouch's pose code, and the stance clip's state.
 var stance_role: StringName = &""
@@ -201,6 +210,7 @@ func _ready() -> void:
 		return
 	_ensure_tackle_wrap_clips()
 	_ensure_stance_clip()
+	_ensure_upper_body_clips()
 	animation_tree = AnimationTree.new()
 	animation_tree.name = "AnimationTree"
 	add_child(animation_tree)
@@ -209,6 +219,8 @@ func _ready() -> void:
 	animation_tree.active = true
 	animation_tree.set(TACKLE_TRANSITION_PARAM, "locomotion")
 	animation_tree.set(STANCE_TRANSITION_PARAM, "none")
+	for e in upper_body_tuning.validate():
+		push_error("PlayerVisual: invalid upper-body tuning: %s" % e)
 	for e in stance_tuning.validate():
 		push_error("PlayerVisual: invalid stance tuning: %s" % e)
 	if controller != null:
@@ -267,6 +279,7 @@ func _physics_process(delta: float) -> void:
 	_step_throw(delta)
 	_step_dropback(delta)
 	_step_pre_snap(delta)
+	_step_upper_body(delta)
 	_apply_wall_pose()
 	var diving := controller.carrier_moves.state == CarrierMoves.State.DIVE
 	_step_action(delta, diving)
@@ -1130,8 +1143,116 @@ func _build_tree() -> AnimationNodeBlendTree:
 	root.connect_node(&"tackle", 2, &"tackle_wrap_carrier_clip")
 	root.connect_node(&"stance", 0, &"tackle")
 	root.connect_node(&"stance", 1, &"stance_clip")
-	root.connect_node(&"output", 0, &"stance")
+	_add_upper_body_nodes(root)
+	root.connect_node(&"upper_body", 0, &"stance")
+	root.connect_node(&"output", 0, &"upper_body")
 	return root
+
+
+## The upper-body layer's nodes (#549): a one-shot node filtered to the spine subtree
+## (input 0 is the run, stance and tackle result, input 1 the layer clip), fed by a
+## clip selector with one input per layer clip. The legs keep input 0 whatever plays.
+func _add_upper_body_nodes(root: AnimationNodeBlendTree) -> void:
+	var select := AnimationNodeTransition.new()
+	select.xfade_time = 0.0
+	select.allow_transition_to_self = true
+	var names := UpperBodyLayer.clip_names()
+	select.input_count = names.size()
+	for i in names.size():
+		select.set_input_name(i, names[i])
+		root.add_node(StringName("upper_%s_clip" % names[i]), _clip(names[i]))
+	root.add_node(UpperBodyLayer.CLIP_SELECT_NODE, select)
+	for i in names.size():
+		root.connect_node(UpperBodyLayer.CLIP_SELECT_NODE, i, StringName("upper_%s_clip" % names[i]))
+	var shot := AnimationNodeOneShot.new()
+	shot.fadein_time = upper_body_tuning.fade_in_s
+	shot.fadeout_time = upper_body_tuning.fade_out_s
+	shot.filter_enabled = true
+	for path in UpperBodyLayer.filter_paths(find_child("Skeleton3D", true, false) as Skeleton3D,
+			_skeleton_path(), upper_body_tuning.root_bone):
+		shot.set_filter_path(NodePath(path), true)
+	root.add_node(UpperBodyLayer.NODE, shot)
+	root.connect_node(UpperBodyLayer.NODE, 1, UpperBodyLayer.CLIP_SELECT_NODE)
+
+
+## The skeleton's path from the animation player's root node, e.g. "Armature/Skeleton3D".
+func _skeleton_path() -> String:
+	var skeleton := find_child("Skeleton3D", true, false) as Skeleton3D
+	var root := animation_player.get_node_or_null(animation_player.root_node) if animation_player != null else null
+	if skeleton == null or root == null:
+		return ""
+	return String(root.get_path_to(skeleton))
+
+
+## Adds the upper-body layer's clips to the player's library, retargeted to this
+## model's skeleton. A missing clip file just leaves that clip out.
+func _ensure_upper_body_clips() -> void:
+	_upper_body_ready = false
+	var path := _skeleton_path()
+	if path == "":
+		return
+	var lib := animation_player.get_animation_library(&"")
+	if lib == null:
+		lib = AnimationLibrary.new()
+		animation_player.add_animation_library(&"", lib)
+	_upper_body_ready = true
+	for clip_name in UpperBodyLayer.clip_names():
+		if lib.has_animation(clip_name):
+			continue
+		var anim := UpperBodyLayer.load_clip(clip_name, path)
+		if anim == null:
+			_upper_body_ready = false
+			continue
+		lib.add_animation(clip_name, anim)
+
+
+## Plays a layer clip (one of UpperBodyLayer.CLIPS) on the upper body while the legs
+## keep running. Restarts it if it is already playing. False when the layer is not
+## set up or the clip is unknown. Public so later throw and stiff-arm hooks and tests
+## can drive it.
+func play_upper_body(clip_name: StringName) -> bool:
+	if animation_tree == null or not _upper_body_ready or not animation_player.has_animation(clip_name):
+		return false
+	var length := animation_player.get_animation(clip_name).length
+	if not upper_body.play(clip_name, length):
+		return false
+	animation_tree.set(UpperBodyLayer.CLIP_PARAM, String(clip_name))
+	animation_tree.set(UpperBodyLayer.ONE_SHOT_PARAM, AnimationNodeOneShot.ONE_SHOT_REQUEST_FIRE)
+	return true
+
+
+## Drops the layer clip, fading it out.
+func stop_upper_body() -> void:
+	upper_body.stop()
+	if animation_tree != null:
+		animation_tree.set(UpperBodyLayer.ONE_SHOT_PARAM, AnimationNodeOneShot.ONE_SHOT_REQUEST_FADE_OUT)
+
+
+func _step_upper_body(delta: float) -> void:
+	upper_body.step(delta)
+	if controller == null or not _upper_body_ready:
+		return
+	if not controller.pass_incoming():
+		_catch_hands_played = false
+		return
+	if _catch_hands_played or controller.is_wall_catching() \
+			or controller.carrier_moves.state == CarrierMoves.State.DIVE \
+			or (tackle_motion != null and tackle_motion.is_active()):
+		return
+	var ball := controller.incoming_ball
+	var left := ball.flight_time_left()
+	var landing := ball.position_in(left)
+	var gap := Vector2(landing.x - controller.global_position.x, landing.z - controller.global_position.z)
+	try_start_catch_hands(left, gap.length())
+
+
+## Plays the catch hands once per pass when it is about to arrive close to this body
+## (UpperBodyLayer.catch_should_start). True when they started. Public for tests.
+func try_start_catch_hands(time_left_s: float, landing_dist_m: float) -> bool:
+	if _catch_hands_played or not UpperBodyLayer.catch_should_start(time_left_s, landing_dist_m, upper_body_tuning):
+		return false
+	_catch_hands_played = play_upper_body(upper_body_tuning.catch_clip)
+	return _catch_hands_played
 
 
 func _ensure_tackle_wrap_clips() -> void:
