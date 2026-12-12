@@ -198,7 +198,7 @@ func test_flight_path_is_unchanged_by_spin() -> void:
 	for i in plain.size():
 		var t := minf((i + 1) * STEP, solution.flight_time)
 		assert_vector(plain[i]).is_equal_approx(
-			PassSolver.position_at(from, solution.velocity, gravity, t), Vector3.ONE * 0.0001)
+			PassSolver.position_at(from, solution.velocity, gravity, t, _ball.pass_tuning.air_drag), Vector3.ONE * 0.0001)
 	# The landing point is the aim point, spin or no spin.
 	assert_vector(plain[plain.size() - 1]).is_equal_approx(aim, Vector3.ONE * 0.0001)
 	assert_vector(spun[spun.size() - 1]).is_equal_approx(aim, Vector3.ONE * 0.0001)

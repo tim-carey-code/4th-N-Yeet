@@ -173,7 +173,6 @@ var _tipped := false
 var _bank_bounced := false
 var _loose_prev_vy := 0.0
 var _flight_air_drag := 0.0
-var _loose_rng := RandomNumberGenerator.new()
 var _bounce_point := Vector3.ZERO
 var _bounce_time := 0.0
 var _post_bounce_velocity := Vector3.ZERO
@@ -800,7 +799,7 @@ func _release_away(from: Vector3, landing: Vector3, solution: PassSolution) -> v
 		_settle_thrown_away(landing)
 		return
 	_throwing_away = true
-	_start_flight(from, solution.velocity, pass_tuning.ball_gravity(), solution.flight_time)
+	_start_flight(from, solution.velocity, pass_tuning.ball_gravity(), solution.flight_time, null, pass_tuning.air_drag)
 	state = State.IN_FLIGHT
 
 
@@ -858,7 +857,7 @@ func advance(delta: float) -> void:
 					_arrive()
 		State.LOOSE:
 			if _loose_body != null:
-				_settle_loose_body()
+				_settle_loose_body(delta)
 				global_transform = _loose_body.global_transform
 			_record_los_crossing(global_position)
 			_try_recover()
@@ -1332,23 +1331,33 @@ func _set_loose(on: bool, velocity := Vector3.ZERO) -> void:
 ## gate does not rebound, and a grounded ball slower than the rest cutoff is
 ## stopped and put to sleep so it stays still (#547). Numbers: LateralTuning.
 ## Above the gate, an oblong football bounce adds a seeded lateral/upward kick (#494).
-func _settle_loose_body() -> void:
+func _settle_loose_body(delta: float) -> void:
 	var body := _loose_body
 	var v := body.linear_velocity
 	if _loose_prev_vy < 0.0 and v.y > 0.0:
-		if -_loose_prev_vy < lateral_tuning.loose_bounce_gate_mps:
+		var impact_vy := -_loose_prev_vy
+		if impact_vy < lateral_tuning.loose_bounce_gate_mps:
 			v.y = 0.0
 			body.linear_velocity = v
 		elif lateral_tuning.oblong_bounce_kick_mps > 0.0:
-			var kick := oblong_bounce_kick(-_loose_prev_vy, lateral_tuning.oblong_bounce_kick_mps, _loose_rng)
-			v += kick
+			var kick := oblong_bounce_kick(impact_vy, lateral_tuning.oblong_bounce_kick_mps, rng)
+			v.x += kick.x
+			v.z += kick.z
+			v.y = minf(v.y + kick.y, impact_vy * minf(lateral_tuning.loose_bounce + 0.04, 0.82))
 			body.linear_velocity = v
 	_loose_prev_vy = v.y
-	if body.get_contact_count() > 0 and v.length() < lateral_tuning.loose_rest_speed_mps:
-		body.linear_velocity = Vector3.ZERO
-		body.angular_velocity = Vector3.ZERO
-		_loose_prev_vy = 0.0
-		body.sleeping = true
+	if body.get_contact_count() > 0:
+		if lateral_tuning.loose_friction > 0.0 and delta > 0.0:
+			var roll_damp := exp(-lateral_tuning.loose_friction * 4.0 * delta)
+			v.x *= roll_damp
+			v.z *= roll_damp
+			body.linear_velocity = v
+			body.angular_velocity *= roll_damp
+		if v.length() < lateral_tuning.loose_rest_speed_mps:
+			body.linear_velocity = Vector3.ZERO
+			body.angular_velocity = Vector3.ZERO
+			_loose_prev_vy = 0.0
+			body.sleeping = true
 
 
 ## Seeded oblong-football bounce kick on a turf impact faster than loose_bounce_gate_mps (#494).
@@ -1356,7 +1365,7 @@ static func oblong_bounce_kick(impact_speed_mps: float, max_kick_mps: float,
 		random: RandomNumberGenerator) -> Vector3:
 	if max_kick_mps <= 0.0 or impact_speed_mps <= 0.0 or random == null:
 		return Vector3.ZERO
-	var scale := clampf(impact_speed_mps / 6.0, 0.25, 1.0)
+	var scale := clampf(impact_speed_mps / 6.0, 0.0, 1.0)
 	var angle := random.randf_range(0.0, TAU)
 	var flat := max_kick_mps * scale * random.randf_range(0.35, 1.0)
 	var up := max_kick_mps * scale * random.randf_range(0.15, 0.45)
