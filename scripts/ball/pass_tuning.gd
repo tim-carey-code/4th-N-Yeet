@@ -12,6 +12,8 @@ extends Resource
 @export var bullet_speed: float = 0.0
 ## Ball gravity as a multiple of the project's default gravity.
 @export var gravity_scale: float = 1.0
+## Horizontal aerodynamic drag coefficient (1/s) during forward pass flight (0 = none).
+@export var air_drag: float = 0.0
 ## Passes that would stay in the air longer than this, in seconds, are not thrown.
 @export var max_flight_time: float = 0.0
 ## Refinement passes when leading a moving receiver.
@@ -133,6 +135,8 @@ func validate() -> PackedStringArray:
 		errors.append("tip_up_share must be between 0 and 1, and above 0 while tips are on")
 	if not is_finite(tip_deflect_deg) or tip_deflect_deg < 0.0 or tip_deflect_deg > 90.0:
 		errors.append("tip_deflect_deg must be between 0 and 90")
+	if not is_finite(air_drag) or air_drag < 0.0:
+		errors.append("air_drag must be finite and nonnegative")
 	if not is_finite(tip_catch_scale) or tip_catch_scale <= 0.0:
 		errors.append("tip_catch_scale must be finite and positive")
 	return errors

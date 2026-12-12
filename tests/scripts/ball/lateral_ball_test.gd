@@ -666,3 +666,16 @@ func test_preferred_lateral_target_is_cleared_after_the_pitch_and_after_the_play
 	_ball.preferred_lateral_target = back
 	_bus.match_phase_changed.emit(MatchStateMachine.Phase.WHISTLE, MatchStateMachine.Phase.LIVE, false)
 	assert_object(_ball.preferred_lateral_target).is_null()
+
+
+func test_oblong_bounce_kick_is_deterministic_and_bounded() -> void:
+	var r1 := RandomNumberGenerator.new()
+	var r2 := RandomNumberGenerator.new()
+	r1.seed = 12345
+	r2.seed = 12345
+	var k1 := Ball.oblong_bounce_kick(5.0, 1.8, r1)
+	var k2 := Ball.oblong_bounce_kick(5.0, 1.8, r2)
+	assert_vector(k1).is_equal_approx(k2, Vector3.ONE * 0.0001)
+	assert_float(Vector2(k1.x, k1.z).length()).is_between(0.1, 1.801)
+	assert_float(k1.y).is_greater(0.0)
+	assert_vector(Ball.oblong_bounce_kick(5.0, 0.0, r1)).is_equal(Vector3.ZERO)

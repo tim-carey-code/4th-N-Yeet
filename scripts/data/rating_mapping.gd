@@ -16,6 +16,10 @@ extends Resource
 @export var cut_turn_rate_deg_s_max: float = 1080.0
 @export var cut_speed_retention_min: float = 0.65
 @export var cut_speed_retention_max: float = 0.92
+## Turbo carve width at Agility 40 and 99 (#492), as the share of the cut turn rate kept at
+## full turbo speed. Both 0 keeps the base tuning's sprint_turn_rate_scale.
+@export var sprint_turn_rate_scale_min: float = 0.0
+@export var sprint_turn_rate_scale_max: float = 0.0
 ## Weight that counts as "average" and how much heavier players accelerate
 ## slower: share of time added per +100 lb (GDD 08: heavy = slower to accelerate).
 @export var average_weight_lb: float = 0.0
@@ -52,6 +56,8 @@ func movement_tuning_for(base: MovementTuning, player: PlayerData) -> MovementTu
 	var agility := rating_share(player.agility)
 	t.cut_turn_rate_deg_s = lerpf(cut_turn_rate_deg_s_min, cut_turn_rate_deg_s_max, agility)
 	t.cut_speed_retention = lerpf(cut_speed_retention_min, cut_speed_retention_max, agility)
+	if sprint_turn_rate_scale_max > 0.0:
+		t.sprint_turn_rate_scale = lerpf(sprint_turn_rate_scale_min, sprint_turn_rate_scale_max, agility)
 	return t
 
 
@@ -90,6 +96,11 @@ func validate() -> PackedStringArray:
 			or cut_speed_retention_min <= 0.0 or cut_speed_retention_max > 1.0 \
 			or cut_speed_retention_max < cut_speed_retention_min:
 		errors.append("cut speed retention range must satisfy 0 < min <= max <= 1")
+	var carve_off := sprint_turn_rate_scale_min == 0.0 and sprint_turn_rate_scale_max == 0.0
+	if not carve_off and (not is_finite(sprint_turn_rate_scale_min) or not is_finite(sprint_turn_rate_scale_max)
+			or sprint_turn_rate_scale_min <= 0.0 or sprint_turn_rate_scale_max > 1.0
+			or sprint_turn_rate_scale_max < sprint_turn_rate_scale_min):
+		errors.append("sprint turn rate scale range must be both 0 or satisfy 0 < min <= max <= 1")
 	if average_weight_lb <= 0.0:
 		errors.append("average weight must be positive")
 	if weight_accel_penalty_per_100lb < 0.0:

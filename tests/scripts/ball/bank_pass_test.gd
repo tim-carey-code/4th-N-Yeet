@@ -110,12 +110,13 @@ func test_solve_bank_pass_hits_wall_x_and_bounces_to_stationary_target() -> void
 	assert_float(s.bounce_point.x).is_equal_approx(wall_x, 0.001)
 	assert_float(s.bounce_time).is_between(0.01, s.flight_time - 0.01)
 
-	var pre_hit := PassSolver.position_at(from, s.velocity, g, s.bounce_time)
+	var pre_hit := PassSolver.position_at(from, s.velocity, g, s.bounce_time, t.air_drag)
 	assert_float(pre_hit.distance_to(s.bounce_point)).is_less(0.01)
-	assert_float(s.post_bounce_velocity.x).is_equal_approx(-t.bank_pass_restitution * s.velocity.x, 0.001)
+	var v_hit := PassSolver.velocity_at(s.velocity, g, s.bounce_time, t.air_drag)
+	assert_float(s.post_bounce_velocity.x).is_equal_approx(-t.bank_pass_restitution * v_hit.x, 0.001)
 
 	var dt_after := s.flight_time - s.bounce_time
-	var landed := PassSolver.position_at(s.bounce_point, s.post_bounce_velocity, g, dt_after)
+	var landed := PassSolver.position_at(s.bounce_point, s.post_bounce_velocity, g, dt_after, t.air_drag)
 	assert_float(landed.distance_to(target)).is_less(TOLERANCE_M)
 
 
@@ -134,7 +135,7 @@ func test_solve_bank_pass_leads_a_moving_receiver_off_negative_wall() -> void:
 
 	var receiver_then := receiver_pos + receiver_vel * s.flight_time
 	assert_float(s.target.distance_to(receiver_then)).is_less(0.15)
-	var landed := PassSolver.position_at(s.bounce_point, s.post_bounce_velocity, g, s.flight_time - s.bounce_time)
+	var landed := PassSolver.position_at(s.bounce_point, s.post_bounce_velocity, g, s.flight_time - s.bounce_time, t.air_drag)
 	assert_float(landed.distance_to(receiver_then)).is_less(0.2)
 
 

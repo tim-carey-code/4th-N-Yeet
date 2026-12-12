@@ -15,3 +15,6 @@ Import-ready `.glb` files in `assets/`; Blender Python scripts in `scripts/` or 
 
 ## Must ask a human before
 Changing the shared skeleton or base body (affects every player).
+
+## Studio map
+See [`studio/STUDIO.md`](../STUDIO.md): routing table (Model and rig row) and review gates. Its PRs pass the **Art and animation** gate.

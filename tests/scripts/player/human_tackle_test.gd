@@ -240,6 +240,7 @@ func test_lunge_connects_within_reach_and_resolves_once() -> void:
 	_tackle.tuning.stumble_shift = 0.0
 	_tackle.tuning.wrap_shift = 0.0
 	_tackle.tuning.big_hit_shift = 0.0
+	_tackle.tuning.dive_attempt_whiff_bonus = 0.0
 	_tackle.tuning.wrap_fumble_chance = 0.0
 	_tackle.tuning.lunge_windup_s = 0.05
 	_tackle.tuning.lunge_active_s = 0.25
@@ -342,6 +343,7 @@ func test_lunge_broken_tackle_with_knockback_moves_tackler_away_from_carrier() -
 	_tackle.tuning.stumble_shift = 0.0
 	_tackle.tuning.wrap_shift = 0.0
 	_tackle.tuning.big_hit_shift = 0.0
+	_tackle.tuning.dive_attempt_whiff_bonus = 0.0
 	_tackle.tuning.wrap_fumble_chance = 0.0
 	_tackle.tuning.lunge_windup_s = 0.0
 	_tackle.tuning.lunge_active_s = 0.25
