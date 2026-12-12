@@ -42,6 +42,8 @@ const END_ZONE_COLOR := Color(0.12, 0.3, 0.5)
 const APRON_COLOR := Color(0.3, 0.3, 0.3)
 const CHALK_COLOR := Color(0.95, 0.95, 0.95)
 const FIRST_DOWN_COLOR := Color(1.0, 0.85, 0.1)
+## The line of scrimmage (#538): blue, so it never reads as the yellow line to gain.
+const SCRIMMAGE_COLOR := Color(0.2, 0.45, 1.0)
 const SURFACE_COLORS: Array[Color] = [Color(0.55, 0.52, 0.5), Color(0.75, 0.2, 0.2), Color(0.6, 0.65, 0.7)]
 
 const DEFAULT_ARENA := preload("res://data/arenas/capsule_7v7.tres")
@@ -55,6 +57,8 @@ const DEFAULT_ARENA := preload("res://data/arenas/capsule_7v7.tres")
 var _built: Node3D
 ## The one yellow first-down line; see set_active_first_down_yd().
 var first_down_marker: MeshInstance3D
+## The one blue line of scrimmage; see set_line_of_scrimmage_yd() (#538).
+var scrimmage_marker: MeshInstance3D
 
 
 func _ready() -> void:
@@ -203,6 +207,11 @@ func _build_lines() -> void:
 		Vector3(0, LINE_LIFT_M * 2.0, 0), FIRST_DOWN_COLOR)
 	first_down_marker.add_to_group(&"first_down_lines")
 	first_down_marker.visible = false
+	# Under the yellow line (same height would z-fight) and over the yard chalk.
+	scrimmage_marker = _plane(lines, "ScrimmageMarker", Vector2(field_w, LINE_WIDTH_M * 2.0),
+		Vector3(0, LINE_LIFT_M * 1.5, 0), SCRIMMAGE_COLOR)
+	scrimmage_marker.add_to_group(&"scrimmage_lines")
+	scrimmage_marker.visible = false
 
 
 ## Shows the single yellow first-down marker at `yards` from the home goal line,
@@ -215,6 +224,18 @@ func set_active_first_down_yd(yards: float) -> void:
 	if on_field:
 		first_down_marker.position.z = z_for_yards(yards)
 		first_down_marker.set_meta(&"yards_from_home_goal", yards)
+
+
+## Shows the single blue line of scrimmage at `yards` from the home goal line, or
+## hides it when `yards` is outside the field (tries, before the first play).
+func set_line_of_scrimmage_yd(yards: float) -> void:
+	if scrimmage_marker == null:
+		return
+	var on_field := yards > 0.001 and yards < arena.field_length_yd - 0.001
+	scrimmage_marker.visible = on_field
+	if on_field:
+		scrimmage_marker.position.z = z_for_yards(yards)
+		scrimmage_marker.set_meta(&"yards_from_home_goal", yards)
 
 
 func _build_walls() -> void:
