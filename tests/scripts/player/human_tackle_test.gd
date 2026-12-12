@@ -372,7 +372,8 @@ func test_lunge_broken_tackle_with_knockback_moves_tackler_away_from_carrier() -
 	var dt := 1.0 / 60.0
 	assert_bool(tackler.start_tackle_lunge(Vector3(0, 0, 1), carrier, _tackle, _tuning, Tackle.Attempt.DIVE)).is_true()
 	tackler.physics_step(dt)
-	assert_int(tackler.lunge_phase).is_equal(PlayerController.LungePhase.NONE)
+	# The knockback keeps the lunge's whiff recovery (RECOVER), not a clean reset.
+	assert_int(tackler.lunge_phase).is_equal(PlayerController.LungePhase.RECOVER)
 	assert_float(tackler.velocity.z).is_less(-1.0)
 
 
@@ -399,5 +400,5 @@ func test_lunge_non_yeet_broken_tackle_applies_and_preserves_knockback() -> void
 	var dt := 1.0 / 60.0
 	assert_bool(tackler.start_tackle_lunge(Vector3(0, 0, 1), carrier, _tackle, _tuning, Tackle.Attempt.WRAP)).is_true()
 	tackler.physics_step(dt)
-	assert_int(tackler.lunge_phase).is_equal(PlayerController.LungePhase.NONE)
+	assert_int(tackler.lunge_phase).is_equal(PlayerController.LungePhase.RECOVER)
 	assert_float(tackler.velocity.z).is_equal_approx(-4.0, 0.05)
