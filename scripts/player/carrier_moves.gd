@@ -62,6 +62,8 @@ var _freeze_is_style := false
 var _side := Vector3.ZERO
 var _dive_velocity := Vector3.ZERO
 var _dive_landed := false
+var _dive_cooldown := 0.0
+var _dive_recover_left_s := 0.0
 var _arm_cooldown := 0.0
 var _taunt_cooldown := 0.0
 var _taunt_completed := false
@@ -106,6 +108,8 @@ func check_spin(speed_mps: float) -> Check:
 func check_dive(speed_mps: float) -> Check:
 	if state != State.NONE and state != State.TAUNT:
 		return Check.BUSY
+	if _dive_cooldown > 0.0:
+		return Check.COOLDOWN
 	if speed_mps < tuning.dive_min_speed_mps:
 		return Check.TOO_SLOW
 	return Check.OK
@@ -189,6 +193,8 @@ func start_dive(run_velocity: Vector3, style := false) -> void:
 	state = State.DIVE
 	is_style_move = style
 	_move_time = 0.0
+	_dive_cooldown = tuning.dive_cooldown_s
+	_dive_recover_left_s = 0.0
 
 
 ## Starts a stiff arm. Returns the run velocity after the speed cost. Call
@@ -242,6 +248,8 @@ func start_taunt() -> void:
 func step(run_velocity: Vector3, delta: float) -> Vector3:
 	_juke_cooldown = maxf(_juke_cooldown - delta, 0.0)
 	_spin_cooldown = maxf(_spin_cooldown - delta, 0.0)
+	_dive_cooldown = maxf(_dive_cooldown - delta, 0.0)
+	_dive_recover_left_s = maxf(_dive_recover_left_s - delta, 0.0)
 	_arm_cooldown = maxf(_arm_cooldown - delta, 0.0)
 	_taunt_cooldown = maxf(_taunt_cooldown - delta, 0.0)
 	if _combo_left_s > 0.0:
@@ -279,6 +287,7 @@ func step(run_velocity: Vector3, delta: float) -> Vector3:
 				state = State.NONE
 				is_style_move = false
 				_dive_landed = true
+				_dive_recover_left_s = tuning.dive_recover_s
 		State.TAUNT:
 			out = run_velocity * (1.0 - tuning.taunt_speed_cost)
 			_move_time += delta
@@ -286,6 +295,8 @@ func step(run_velocity: Vector3, delta: float) -> Vector3:
 				state = State.NONE
 				is_style_move = false
 				_taunt_completed = true
+	if state == State.NONE and _dive_recover_left_s > 0.0:
+		out = out * tuning.dive_recover_speed_scale
 	last_extra = out - run_velocity
 	return out
 
@@ -306,6 +317,8 @@ func _contact_duration() -> float:
 func consume_dive_landing() -> bool:
 	var landed := _dive_landed
 	_dive_landed = false
+	_dive_cooldown = 0.0
+	_dive_recover_left_s = 0.0
 	return landed
 
 
@@ -365,6 +378,14 @@ func juke_cooldown_left() -> float:
 
 func spin_cooldown_left() -> float:
 	return _spin_cooldown
+
+
+func dive_cooldown_left() -> float:
+	return _dive_cooldown
+
+
+func dive_recover_left() -> float:
+	return _dive_recover_left_s
 
 
 ## Stiff arm and truck share this cooldown.
@@ -473,6 +494,8 @@ func reset() -> void:
 	_freeze_left = 0.0
 	_freeze_is_style = false
 	_dive_landed = false
+	_dive_cooldown = 0.0
+	_dive_recover_left_s = 0.0
 	_arm_cooldown = 0.0
 	_taunt_cooldown = 0.0
 	_taunt_completed = false

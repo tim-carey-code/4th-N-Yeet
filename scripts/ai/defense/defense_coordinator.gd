@@ -310,7 +310,10 @@ func _try_tackles(offense: OffenseView, ctx: DefenseContext) -> void:
 			tackled_by_role = b.role
 			tackle_outcome = outcome
 			return
-		b.recover_s = tuning.missed_tackle_recover_s
+		if attempt == Tackle.Attempt.DIVE and tackle_tuning != null:
+			b.recover_s = maxf(tuning.missed_tackle_recover_s, tackle_tuning.dive_tackle_cooldown_s)
+		else:
+			b.recover_s = tuning.missed_tackle_recover_s
 		if point_blank:
 			b.contact_grace_s = tuning.contact_grace_s
 
