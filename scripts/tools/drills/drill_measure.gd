@@ -25,6 +25,20 @@ static func measure(drill_id: StringName, trace: DrillTrace, def: DrillDefinitio
 			return _stop(trace, def)
 		&"cut_45", &"cut_90", &"cut_180":
 			return _cut(drill_id, trace, def)
+		&"juke", &"spin", &"stiff_arm":
+			return _carrier_move(drill_id, trace, def)
+		&"hurdle":
+			return _hurdle(trace, def)
+		&"dive":
+			return _dive(trace, def)
+		&"wall_run":
+			return _wall_run(trace)
+		&"wall_jump":
+			return _wall_jump(trace)
+		&"tackle_front", &"tackle_side", &"tackle_back":
+			return _tackle(trace)
+		&"pursuit_angle":
+			return _pursuit(trace)
 	return {}
 
 
@@ -96,4 +110,155 @@ static func _cut(drill_id: StringName, t: DrillTrace, def: DrillDefinition) -> D
 		var window := DrillMetrics.first_window(t.planting, turn)
 		m[&"plant_on_frame"] = window.x - turn if window.x >= 0 else -1
 		m[&"plant_off_frame"] = window.y - turn + 1 if window.x >= 0 else -1
+	return m
+
+
+## CarrierMoves.State for each move drill.
+const MOVE_STATE := {
+	&"juke": CarrierMoves.State.JUKE,
+	&"spin": CarrierMoves.State.SPIN,
+	&"stiff_arm": CarrierMoves.State.STIFF_ARM,
+}
+
+
+## 1 where the state equals `value`, else 0.
+static func flags_equal(states: PackedInt32Array, value: int) -> PackedByteArray:
+	var out := PackedByteArray()
+	out.resize(states.size())
+	for i in states.size():
+		out[i] = 1 if states[i] == value else 0
+	return out
+
+
+## 1 where the body was off the turf.
+static func flags_airborne(on_floor: PackedByteArray) -> PackedByteArray:
+	var out := PackedByteArray()
+	out.resize(on_floor.size())
+	for i in on_floor.size():
+		out[i] = 0 if on_floor[i] == 1 else 1
+	return out
+
+
+static func heights_of(positions: PackedVector3Array) -> PackedFloat64Array:
+	var out := PackedFloat64Array()
+	out.resize(positions.size())
+	for i in positions.size():
+		out[i] = positions[i].y
+	return out
+
+
+## First frame of the window at or after `from`: the window of `flags`.
+static func window_from(flags: PackedByteArray, from: int) -> Vector2i:
+	return DrillMetrics.first_window(flags, maxi(from, 0))
+
+
+static func _at(values: PackedFloat64Array, i: int) -> float:
+	return values[clampi(i, 0, values.size() - 1)]
+
+
+## Juke, spin and stiff arm. The window is the frames the move state is on.
+## Cooldown is the frames from the move's start to the start of the next one,
+## asked for as soon as possible (the definition pulses the button).
+static func _carrier_move(drill_id: StringName, t: DrillTrace, def: DrillDefinition) -> Dictionary:
+	var flags := flags_equal(t.move_states, MOVE_STATE[drill_id])
+	var w := window_from(flags, 0)
+	var m := {}
+	if w.x < 0:
+		return m
+	var start := w.x
+	m[&"move_frames"] = DrillMetrics.window_frames(w)
+	m[&"entry_speed"] = _at(t.speeds, start - 1)
+	m[&"exit_speed"] = _at(t.speeds, w.y + 1)
+	var again := window_from(flags, w.y + 1)
+	m[&"cooldown_frames"] = again.x - start if again.x >= 0 else -1
+	if drill_id == &"stiff_arm":
+		m[&"active_start_frame"] = 0
+		m[&"active_end_frame"] = DrillMetrics.window_frames(w) - 1
+	else:
+		var ev := window_from(t.evading, start - 1)
+		m[&"evade_start_frame"] = ev.x - start if ev.x >= 0 else -1
+		m[&"evade_end_frame"] = ev.y - start if ev.x >= 0 else -1
+	if drill_id == &"juke":
+		var h := deg_to_rad(_at(t.headings_deg, start - 1))
+		m[&"sideways_shift"] = DrillMetrics.lateral_shift(t.positions, start - 1, w.y + 1,
+				Vector3(sin(h), 0.0, cos(h)))
+	return m
+
+
+static func _hurdle(t: DrillTrace, def: DrillDefinition) -> Dictionary:
+	var press := last_command_frame(def, &"jump")
+	var w := window_from(flags_airborne(t.on_floor), maxi(press, 0))
+	var m := {}
+	if w.x < 0:
+		return m
+	m[&"airtime_frames"] = DrillMetrics.window_frames(w)
+	m[&"peak_height"] = DrillMetrics.peak_height(heights_of(t.positions), w.x - 1, w.y)
+	m[&"distance"] = DrillMetrics.path_length(t.positions, w.x - 1, w.y + 1)
+	m[&"landing_speed"] = _at(t.speeds, w.y + 1)
+	return m
+
+
+static func _dive(t: DrillTrace, def: DrillDefinition) -> Dictionary:
+	var w := window_from(flags_equal(t.move_states, CarrierMoves.State.DIVE), 0)
+	var m := {}
+	if w.x < 0:
+		return m
+	m[&"airtime_frames"] = DrillMetrics.window_frames(w)
+	m[&"distance"] = DrillMetrics.path_length(t.positions, w.x - 1, w.y + 1)
+	var rec := PackedByteArray()
+	rec.resize(t.dive_recover_s.size())
+	for i in rec.size():
+		rec[i] = 1 if t.dive_recover_s[i] > 0.0 else 0
+	var r := window_from(rec, w.x)
+	m[&"recover_frames"] = DrillMetrics.window_frames(r)
+	return m
+
+
+static func _wall_run(t: DrillTrace) -> Dictionary:
+	var w := window_from(flags_equal(t.wall_states, WallMoves.State.WALL_RUN), 0)
+	var m := {}
+	if w.x < 0:
+		return m
+	m[&"entry_speed"] = _at(t.speeds, w.x - 1)
+	m[&"run_frames"] = DrillMetrics.window_frames(w)
+	m[&"height_gain"] = DrillMetrics.peak_height(heights_of(t.positions), w.x - 1, w.y)
+	m[&"exit_speed"] = _at(t.speeds, w.y + 1)
+	return m
+
+
+static func _wall_jump(t: DrillTrace) -> Dictionary:
+	var run := window_from(flags_equal(t.wall_states, WallMoves.State.WALL_RUN), 0)
+	var m := {}
+	if run.x < 0:
+		return m
+	var a := window_from(flags_equal(t.wall_states, WallMoves.State.AIRBORNE), run.x)
+	if a.x < 0:
+		return m
+	m[&"launch_speed"] = t.speeds[a.x]
+	m[&"airtime_frames"] = DrillMetrics.window_frames(a)
+	m[&"distance"] = DrillMetrics.path_length(t.positions, a.x, a.y + 1)
+	return m
+
+
+static func _tackle(t: DrillTrace) -> Dictionary:
+	var m := {}
+	if t.contact_frame < 0:
+		m[&"frames_to_contact"] = -1
+		return m
+	m[&"frames_to_contact"] = t.contact_frame
+	m[&"closing_speed"] = float(t.contact.get(&"closing_speed", 0.0))
+	m[&"contact_angle"] = float(t.contact.get(&"angle_deg", 0.0))
+	m[&"hit_tier"] = int(t.contact.get(&"tier", -1))
+	m[&"outcome"] = int(t.contact.get(&"outcome", -1))
+	m[&"knockback"] = DrillMetrics.path_length(t.positions, t.contact_frame, t.size() - 1)
+	return m
+
+
+static func _pursuit(t: DrillTrace) -> Dictionary:
+	var m := {}
+	m[&"lead_angle"] = t.lead_angle_deg
+	m[&"missed"] = 1 if t.contact_frame < 0 else 0
+	m[&"frames_to_intercept"] = t.contact_frame
+	m[&"intercept_distance"] = DrillMetrics.path_length(t.positions, 0, t.contact_frame) \
+			if t.contact_frame >= 0 else DrillMetrics.path_length(t.positions)
 	return m

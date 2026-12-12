@@ -363,9 +363,9 @@ description = "Frames from landing until the body can move"
 [sub_resource type="Resource" id="Resource_gcirm"]
 script = ExtResource("1_wd13s")
 drill = &"wall_run"
-metric = &"min_entry_speed"
+metric = &"entry_speed"
 unit = &"m/s"
-description = "Lowest entry speed that starts a wall run"
+description = "Speed when the wall run starts"
 
 [sub_resource type="Resource" id="Resource_oli1b"]
 script = ExtResource("1_wd13s")
@@ -470,7 +470,7 @@ script = ExtResource("1_wd13s")
 drill = &"tackle_front"
 metric = &"knockback"
 unit = &"m"
-description = "Distance the carrier is knocked back"
+description = "Distance the carrier travels in the 30 frames after contact"
 
 [sub_resource type="Resource" id="Resource_i3x3q"]
 script = ExtResource("1_wd13s")
@@ -512,7 +512,7 @@ script = ExtResource("1_wd13s")
 drill = &"tackle_side"
 metric = &"knockback"
 unit = &"m"
-description = "Distance the carrier is knocked back"
+description = "Distance the carrier travels in the 30 frames after contact"
 
 [sub_resource type="Resource" id="Resource_c3bm0"]
 script = ExtResource("1_wd13s")
@@ -554,14 +554,14 @@ script = ExtResource("1_wd13s")
 drill = &"tackle_back"
 metric = &"knockback"
 unit = &"m"
-description = "Distance the carrier is knocked back"
+description = "Distance the carrier travels in the 30 frames after contact"
 
 [sub_resource type="Resource" id="Resource_hwgi7"]
 script = ExtResource("1_wd13s")
 drill = &"pursuit_angle"
 metric = &"lead_angle"
 unit = &"deg"
-description = "Angle the defender leads the carrier by"
+description = "Largest angle the defender aims ahead of the carrier"
 
 [sub_resource type="Resource" id="Resource_mtcxq"]
 script = ExtResource("1_wd13s")

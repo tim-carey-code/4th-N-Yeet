@@ -1,0 +1,33 @@
+[gd_resource type="Resource" script_class="DrillDefinition" format=3]
+
+[ext_resource type="Script" path="res://scripts/tools/drills/drill_body_spec.gd" id="1_body"]
+[ext_resource type="Script" path="res://scripts/tools/drills/drill_command.gd" id="2_cmd"]
+[ext_resource type="Script" path="res://scripts/tools/drills/drill_definition.gd" id="3_def"]
+
+[sub_resource type="Resource" id="Body_0"]
+script = ExtResource("1_body")
+start = Vector3(0, 0, -15)
+facing_deg = 0.0
+
+[sub_resource type="Resource" id="Body_1"]
+script = ExtResource("1_body")
+start = Vector3(0, 0, -21)
+facing_deg = 0.0
+chase_target = 0
+
+[sub_resource type="Resource" id="Cmd_0"]
+script = ExtResource("2_cmd")
+frame = 0
+command = &"move"
+value = 0.0
+
+[resource]
+script = ExtResource("3_def")
+id = &"tackle_back"
+display_name = "Tackle from behind"
+bodies = Array[ExtResource("1_body")]([SubResource("Body_0"), SubResource("Body_1")])
+commands = Array[ExtResource("2_cmd")]([SubResource("Cmd_0")])
+max_frames = 400
+tackle_range_m = 1.6
+tackle_attempt = 0
+frames_after_contact = 30
