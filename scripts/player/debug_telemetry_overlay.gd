@@ -21,7 +21,9 @@
 # eat a click meant for the game.
 #
 # Every number comes from the live nodes and tuning the game itself uses —
-# nothing is copied here — so the panel stays true during balance playtests.
+# nothing is copied here — and is read through TelemetrySampler, the same
+# reader the headless drill logger (#616) uses, so the panel stays true during
+# balance playtests.
 # The feed listens to the same signals MatchYeetMeter feeds the meter from and
 # computes each row's fill the same way YeetMeter.add_event() does
 # (fill_for(event) × style_fill_multiplier), so the numbers agree by
@@ -55,6 +57,9 @@ var _body_provider: Callable
 var _ball: Ball = null
 var _tackle: Tackle = null
 var _meter: YeetMeter = null
+## The one reader of the live nodes, shared with the headless drill logger
+## (#616). Reused every frame: sample() rewrites it in place.
+var _sampler := TelemetrySampler.new()
 
 var _enabled := false
 ## The panel and its labels, built on toggle-on and freed on toggle-off.
@@ -142,77 +147,69 @@ func refresh() -> void:
 	if body == null or not is_instance_valid(body):
 		_show_placeholders()
 		return
-	_refresh_speed(body)
-	_refresh_move(body)
-	_refresh_wall(body)
-	_refresh_tackle()
-	_refresh_ball()
+	_sampler.sample(body, _ball, _tackle)
+	_refresh_speed(_sampler)
+	_refresh_move(_sampler)
+	_refresh_wall(_sampler)
+	_refresh_tackle(_sampler)
+	_refresh_ball(_sampler)
 	_refresh_meter(body)
 
 
-func _refresh_speed(body: PlayerController) -> void:
-	var m := body.movement
-	if m == null or m.tuning == null:
+func _refresh_speed(t: TelemetrySampler) -> void:
+	if not t.has_movement:
 		_labels["Speed"].text = "SPD -"
 		_labels["Turbo"].text = "TURBO -"
 		_labels["Scales"].text = "-"
 		return
-	var speed := m.get_speed()
-	var top := m.tuning.top_speed_mps
-	var pct := speed / top * 100.0 if top > 0.0 else 0.0
-	_labels["Speed"].text = "SPD %0.2f / %0.2f m/s  (%0.0f%% top)" % [speed, top, pct]
-	_labels["Turbo"].text = "TURBO %0.0f%%%s" % [m.turbo * 100.0,
-			"  active" if m.is_turbo_active() else ""]
+	_labels["Speed"].text = "SPD %0.2f / %0.2f m/s  (%0.0f%% top)" \
+			% [t.speed, t.top_speed, t.speed_fraction * 100.0]
+	_labels["Turbo"].text = "TURBO %0.0f%%%s" % [t.turbo * 100.0,
+			"  active" if t.turbo_active else ""]
 	# The multipliers the current top speed is built from. Turbo's own
 	# multiplier only bites while turbo runs; the others apply as they are.
-	var turbo_scale := m.tuning.turbo_multiplier if m.is_turbo_active() else 1.0
 	_labels["Scales"].text = "yeet x%0.2f  turbo x%0.2f  hold x%0.2f" \
-			% [m.speed_scale, turbo_scale, m.hold_scale]
+			% [t.speed_scale, t.turbo_scale, t.hold_scale]
 
 
-func _refresh_move(body: PlayerController) -> void:
-	var mv := body.carrier_moves
-	if mv == null:
+func _refresh_move(t: TelemetrySampler) -> void:
+	if not t.has_moves:
 		_labels["Move"].text = "MOVE -"
 		return
-	var line := "MOVE %s" % _carrier_state_name(mv.state)
-	if mv.state != CarrierMoves.State.NONE:
-		line += "  %0.2fs left" % mv.move_time_left_s()
-		if mv.is_style_move:
+	var line := "MOVE %s" % _carrier_state_name(t.move_state)
+	if t.move_state != CarrierMoves.State.NONE:
+		line += "  %0.2fs left" % t.move_time_left_s
+		if t.is_style_move:
 			line += "  STYLE"
-	if mv.combo_count > 0:
-		line += "  combo %d (%0.1fs)" % [mv.combo_count, mv.combo_time_left()]
+	if t.combo_count > 0:
+		line += "  combo %d (%0.1fs)" % [t.combo_count, t.combo_time_left_s]
 	_labels["Move"].text = line
 
 
-func _refresh_wall(body: PlayerController) -> void:
-	var wm := body.wall_moves
-	if wm == null:
+func _refresh_wall(t: TelemetrySampler) -> void:
+	if not t.has_wall:
 		_labels["Wall"].text = "WALL -"
 		return
-	var line := "WALL %s" % _wall_state_name(wm.state)
-	if wm.state == WallMoves.State.WALL_RUN:
-		line += "  %0.2fs" % wm.wall_run_time()
+	var line := "WALL %s" % _wall_state_name(t.wall_state)
+	if t.wall_state == WallMoves.State.WALL_RUN:
+		line += "  %0.2fs" % t.wall_run_time_s
 	_labels["Wall"].text = line
 
 
-func _refresh_tackle() -> void:
-	if _tackle == null:
+func _refresh_tackle(t: TelemetrySampler) -> void:
+	if not t.has_tackle:
 		_labels["Tackle"].text = "PIN -"
 		return
-	var pin := _tackle.get_wall_pin_elapsed()
-	_labels["Tackle"].text = "PIN %0.2fs" % pin if pin > 0.0 else "PIN -"
+	_labels["Tackle"].text = "PIN %0.2fs" % t.pin_elapsed_s if t.pin_elapsed_s > 0.0 else "PIN -"
 
 
-func _refresh_ball() -> void:
-	if _ball == null:
+func _refresh_ball(t: TelemetrySampler) -> void:
+	if not t.has_ball:
 		_labels["Ball"].text = "BALL -"
 		return
-	var line := "BALL %s" % _ball_state_name(_ball.state)
-	if _ball.holder != null and is_instance_valid(_ball.holder):
-		var catcher := _catcher_of(_ball.holder)
-		if catcher != null:
-			line += "  t%d" % catcher.team
+	var line := "BALL %s" % _ball_state_name(t.ball_state)
+	if t.ball_holder_team != TelemetrySampler.NO_TEAM:
+		line += "  t%d" % t.ball_holder_team
 	_labels["Ball"].text = line
 
 
@@ -485,12 +482,6 @@ func _check_name(reason: int) -> String:
 	return str(reason)
 
 
-## The body's BallCatcher child, found by the same child scan
-## DebugVisualizer._catcher_of() uses; PlayerController keeps its own
-## reference private.
+## The body's BallCatcher child (see TelemetrySampler.catcher_of).
 func _catcher_of(body: Node3D) -> BallCatcher:
-	for child in body.get_children():
-		var catcher := child as BallCatcher
-		if catcher != null:
-			return catcher
-	return null
+	return TelemetrySampler.catcher_of(body)
