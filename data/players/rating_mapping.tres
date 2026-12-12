@@ -12,6 +12,9 @@ cut_turn_rate_deg_s_min = 540.0
 cut_turn_rate_deg_s_max = 1080.0
 cut_speed_retention_min = 0.65
 cut_speed_retention_max = 0.92
+; GUESS (#492, game-designer to tune): turbo carve scale at Agility 40 and 99.
+sprint_turn_rate_scale_min = 0.34
+sprint_turn_rate_scale_max = 0.58
 ; GUESS: average weight and the heavy-player acceleration penalty (GDD 08 only
 ; says heavy players accelerate slower).
 average_weight_lb = 220.0
