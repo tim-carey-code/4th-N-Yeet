@@ -50,10 +50,14 @@ var view := OffenseView.new()
 
 var _connected_bus: EventsBus = null
 var _watched_ball: Ball = null
+var _watched_tackle: Tackle = null
 var _target_role: StringName = &""
 ## True from the snap until the play is whistled.
 var _live := false
 var _scramble := TurnoverScramble.new()
+var _resolving_direct_tackle := false
+var _lunge_connected: Dictionary = {}
+var _lunge_attempts: Dictionary = {}
 
 
 ## Sets the next defensive play and makes this driver active. Call before PRE_SNAP.
@@ -66,6 +70,8 @@ func setup(p_play: Play, p_arena: ArenaData, p_tuning: DefenseAITuning, p_ball: 
 		push_error("AIDefenseDriver: needs a defensive play")
 		deactivate()
 		return false
+	_disconnect_lunge_signals()
+	_lunge_attempts.clear()
 	play = p_play
 	arena = p_arena
 	tuning = p_tuning
@@ -75,7 +81,7 @@ func setup(p_play: Play, p_arena: ArenaData, p_tuning: DefenseAITuning, p_ball: 
 	team = p_team
 	los_yd = p_los_yd
 	offense_attack_dir = p_offense_attack_dir
-	tackle = p_tackle
+	_watch_tackle(p_tackle)
 	ball_x_yd = p_ball_x_yd
 	seed_value = p_seed
 	offense_driver = p_offense_driver
@@ -88,6 +94,8 @@ func setup(p_play: Play, p_arena: ArenaData, p_tuning: DefenseAITuning, p_ball: 
 func deactivate() -> void:
 	active = false
 	_live = false
+	_disconnect_lunge_signals()
+	_lunge_attempts.clear()
 	_stop_bodies()
 	coordinator = null
 
@@ -99,10 +107,13 @@ func _enter_tree() -> void:
 
 func _exit_tree() -> void:
 	_scramble.prepare(null)
+	_disconnect_lunge_signals()
+	_lunge_attempts.clear()
 	if _connected_bus != null:
 		_connected_bus.match_phase_changed.disconnect(_on_phase_changed)
 		_connected_bus = null
 	_watch(null)
+	_watch_tackle(null)
 
 
 func _physics_process(delta: float) -> void:
@@ -115,6 +126,9 @@ func prepare() -> bool:
 	coordinator = null
 	_live = false
 	_target_role = &""
+	_lunge_attempts.clear()
+	if _watched_tackle != tackle:
+		_watch_tackle(tackle)
 	if play == null or arena == null or tuning == null:
 		return false
 	_scramble.prepare(ball)
@@ -153,6 +167,9 @@ func step(delta: float) -> void:
 	for b in coordinator.brains:
 		var body: PlayerController = players.get(b.role)
 		if body == null or not is_instance_valid(body) or body.human_controlled:
+			continue
+		if body.is_in_tackle_lunge():
+			body.swat_command = false
 			continue
 		var amount := b.velocity_yd.length() / b.speed_yd_s if b.speed_yd_s > 0.0 else 0.0
 		var dir := b.velocity_yd.normalized() * minf(amount, 1.0)
@@ -228,6 +245,8 @@ func _resolve_tackle(role: StringName, carrier: TackleParticipant, tackler: Tack
 		attempt: Tackle.Attempt) -> Tackle.Outcome:
 	if tackle == null:
 		return Tackle.Outcome.NONE
+	if _watched_tackle != tackle:
+		_watch_tackle(tackle)
 	var tackler_body: PlayerController = players.get(role)
 	var carrier_body: PlayerController = offense_players.get(view.carrier_role)
 	if tackler_body == null or carrier_body == null:
@@ -244,8 +263,31 @@ func _resolve_tackle(role: StringName, carrier: TackleParticipant, tackler: Tack
 		if d > tuning.human_overlap_yd * ArenaData.YARDS_TO_METERS:
 			return Tackle.Outcome.NONE
 		tackler.speed_mps = Vector2(tackler_body.velocity.x, tackler_body.velocity.z).length()
-		return tackle.attempt_tackle(carrier_body, carrier, tackler_body, tackler, Tackle.Attempt.WRAP, nearby)
-	return tackle.attempt_tackle(carrier_body, carrier, tackler_body, tackler, attempt, nearby)
+		_resolving_direct_tackle = true
+		var human_outcome := tackle.attempt_tackle(carrier_body, carrier, tackler_body, tackler, Tackle.Attempt.WRAP, nearby)
+		_resolving_direct_tackle = false
+		return human_outcome
+	if tackler_body.is_in_tackle_lunge() or tackler_body.is_lunge_recovering():
+		return Tackle.Outcome.NONE
+	if tackle.tuning != null and tackle.tuning.lunge_active_s > 0.0 and tackle.tuning.lunge_speed_mps > 0.0:
+		var to_carrier := Vector3(carrier_body.global_position.x - tackler_body.global_position.x,
+				0.0, carrier_body.global_position.z - tackler_body.global_position.z)
+		var dist_yd := to_carrier.length() / ArenaData.YARDS_TO_METERS
+		var wants_lunge := attempt == Tackle.Attempt.DIVE \
+				or (tuning != null and dist_yd > tuning.wrap_range_yd)
+		if wants_lunge:
+			if tackle.blocking != null and tackle.blocking.blocks_tackle(tackler_body, carrier_body):
+				return Tackle.Outcome.NONE
+			if tackle.is_hurdled(tackler_body):
+				return Tackle.Outcome.NONE
+			_ensure_lunge_miss_connected(tackler_body)
+			if tackler_body.start_tackle_lunge(to_carrier, carrier_body, tackle, tuning, attempt, nearby):
+				_lunge_attempts[tackler_body.get_instance_id()] = attempt
+			return Tackle.Outcome.NONE
+	_resolving_direct_tackle = true
+	var outcome := tackle.attempt_tackle(carrier_body, carrier, tackler_body, tackler, attempt, nearby)
+	_resolving_direct_tackle = false
+	return outcome
 
 
 ## A defender's strip (#464) on the live Tackle node. Humans are never auto-stripped for.
@@ -301,6 +343,96 @@ func _watch(p_ball: Ball) -> void:
 	if p_ball != null:
 		p_ball.thrown.connect(_on_thrown)
 		p_ball.pump_faked.connect(_on_pump_faked)
+
+
+func _watch_tackle(p_tackle: Tackle) -> void:
+	if _watched_tackle != null and is_instance_valid(_watched_tackle) \
+			and _watched_tackle.tackle_resolved.is_connected(_on_tackle_resolved):
+		_watched_tackle.tackle_resolved.disconnect(_on_tackle_resolved)
+	tackle = p_tackle
+	_watched_tackle = p_tackle
+	if p_tackle != null and not p_tackle.tackle_resolved.is_connected(_on_tackle_resolved):
+		p_tackle.tackle_resolved.connect(_on_tackle_resolved)
+
+
+func _defense_role_of(body: Node) -> StringName:
+	if body == null or not is_instance_valid(body):
+		return &""
+	for role: StringName in players:
+		if players[role] == body:
+			return role
+	return &""
+
+
+func _brain_for(role: StringName) -> DefenderAI:
+	if coordinator == null:
+		return null
+	for b in coordinator.brains:
+		if b.role == role:
+			return b
+	return null
+
+
+func _ensure_lunge_miss_connected(body: PlayerController) -> void:
+	var id := body.get_instance_id()
+	if _lunge_connected.has(id):
+		return
+	var cb := _on_tackle_lunge_missed.bind(body)
+	if not body.tackle_lunge_missed.is_connected(cb):
+		body.tackle_lunge_missed.connect(cb)
+	_lunge_connected[id] = [body, cb]
+
+
+func _disconnect_lunge_signals() -> void:
+	for id: int in _lunge_connected:
+		var entry: Array = _lunge_connected[id]
+		var body: PlayerController = entry[0]
+		var cb: Callable = entry[1]
+		if is_instance_valid(body) and body.tackle_lunge_missed.is_connected(cb):
+			body.tackle_lunge_missed.disconnect(cb)
+	_lunge_connected.clear()
+
+
+func _on_tackle_lunge_missed(attempt: int, tackle_node: Tackle, defense_tuning: DefenseAITuning,
+		body: PlayerController) -> void:
+	if is_instance_valid(body):
+		_lunge_attempts.erase(body.get_instance_id())
+	if coordinator == null or not is_instance_valid(body):
+		return
+	var role := _defense_role_of(body)
+	var brain := _brain_for(role)
+	if brain == null:
+		return
+	var d_tuning := defense_tuning if defense_tuning != null else tuning
+	if d_tuning == null:
+		return
+	var cd := d_tuning.missed_tackle_recover_s
+	var t_node := tackle_node if tackle_node != null else tackle
+	if attempt == Tackle.Attempt.DIVE and t_node != null and t_node.tuning != null:
+		cd = maxf(cd, t_node.tuning.dive_tackle_cooldown_s)
+	brain.recover_s = maxf(brain.recover_s, cd)
+
+
+func _on_tackle_resolved(carrier_node: Node3D, tackler_node: Node3D, outcome: int) -> void:
+	if _resolving_direct_tackle or not active or coordinator == null \
+			or coordinator.status != DefenseCoordinator.Status.LIVE:
+		return
+	var role := _defense_role_of(tackler_node)
+	if role == &"":
+		return
+	var id := tackler_node.get_instance_id()
+	if _lunge_attempts.has(id):
+		var attempt: int = _lunge_attempts[id]
+		_lunge_attempts.erase(id)
+		coordinator.tackle_log.append([role, attempt, outcome])
+		if coordinator.contact_gate != null and view.carrier_role != &"":
+			coordinator.contact_gate.mark(role, view.carrier_role, coordinator.elapsed_s)
+	if Tackle.is_down_outcome(outcome):
+		coordinator.status = DefenseCoordinator.Status.TACKLED
+		coordinator.tackled_by_role = role
+		coordinator.tackle_outcome = outcome as Tackle.Outcome
+		if carrier_node != null and is_instance_valid(carrier_node) and arena != null:
+			coordinator.tackle_spot_yd = LiveBallPort.world_to_yd(carrier_node.global_position, arena)
 
 
 func _on_thrown(receiver: BallCatcher, _is_lob: bool) -> void:
