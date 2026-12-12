@@ -15,3 +15,6 @@ PR reviews, decision records in `docs/decisions/`, refactor issues.
 
 ## Must ask a human before
 Changing autoloads, the match state machine, or the Godot version.
+
+## Studio map
+See [`studio/STUDIO.md`](../STUDIO.md): routing table (Match rules and architecture row) and review gates. Its PRs pass the **Code** gate.

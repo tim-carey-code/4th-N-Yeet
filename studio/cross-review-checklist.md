@@ -4,6 +4,9 @@ Used by both bots (see `AGENTS.md`, "Cross-review"). Same rules as the `review-p
 
 Start the review with `Cross-Model Review (bot)` and the head SHA reviewed.
 
+## Discipline gates
+Find the PR's disciplines from the paths it changes and apply each one's blocking checks from the "Review gates" table in `studio/STUDIO.md`. A missed gate check is a blocking finding. Name the gates you applied in the review.
+
 ## Blocking (any one means REQUEST_CHANGES)
 1. **AGENTS.md rules.** One issue, one PR, branch name, only paths the author's role owns, shared files (`project.godot`, autoloads, other roles' `.tscn`, binaries) respected, nothing from the "Never" list.
 2. **No hard-coded numbers.** Rules, balance, teams and plays live in `data/`. No hard-coded team size (7v7 and 11v11 must both work).

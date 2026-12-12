@@ -34,6 +34,10 @@ jobs:
           # The PR merge commit plus its first parent (the base), to list changed files.
           fetch-depth: 2
 
+      # Cheap (a second), so it also runs on docs-only PRs: studio/ and .claude/ edits are docs-only here.
+      - name: Check studio/STUDIO.md matches roles and skills
+        run: tools/ci/check_studio.sh
+
       # Docs-only PRs skip every step below, so the required check still reports green.
       - name: Check for non-docs changes
         id: changes

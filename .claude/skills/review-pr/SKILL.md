@@ -8,7 +8,8 @@ description: Review a pull request or diff against the studio rules and Definiti
 The Lead Engineer reviews every code PR; the Art Director reviews anything visual (`docs/gdd/02-studio-setup-two-ceos-and-an-ai-dev-team.md`). A review is advice to the CEOs: it never merges.
 
 1. Read the linked issue, its acceptance criteria and the GDD page it cites. Read any `docs/decisions/` record it touches.
-2. Check the diff against `AGENTS.md`:
+2. Find the PR's disciplines (code, rules and balance, AI, UI, art, audio, build, release) from the paths it changes, and run each discipline's gate from the table in `studio/STUDIO.md` on top of the checks below. Name the gates you ran in the review.
+3. Check the diff against `AGENTS.md`:
    - [ ] Branch name and one-issue scope are right.
    - [ ] The PR only changes paths its role owns (`AGENTS.md`, "Who owns which path"), and follows "Shared files": `project.godot` and autoloads in their own PR, no edits to another role's `.tscn`, no binary another open PR also changes.
    - [ ] No edits to the rules files (`AGENTS.md`, `CLAUDE.md`, `studio/`, `.claude/`, `.github/`) without a CEO asking for them.
@@ -24,5 +25,5 @@ The Lead Engineer reviews every code PR; the Art Director reviews anything visua
    - [ ] Workflow changes follow CLAUDE.md "CI cost": PR and manual triggers only, no `paths-ignore` (docs-only PRs skip inside the job), `ubuntu-latest`, 10-minute timeout, and export builds only by hand or on a release tag.
    - [ ] UI or performance changes: desktop Deck-readiness check at 1280x800 with the Steam Deck preset, text at least 9 px, controller-only pass noted. No claim of a real Deck test.
    - [ ] Nothing on the "Never" list.
-3. Flag, do not decide, anything that needs a human: changes to autoloads, the match state machine or the Godot version, rule changes without a decision record, and every approval gate in GDD page 02.
-4. Write the review as: **Verdict** (approve / request changes), **Must fix** (numbered, with file:line), **Nice to have**, **Needs a CEO**.
+4. Flag, do not decide, anything that needs a human: changes to autoloads, the match state machine or the Godot version, rule changes without a decision record, and every approval gate in GDD page 02.
+5. Write the review as: **Verdict** (approve / request changes), **Must fix** (numbered, with file:line), **Nice to have**, **Needs a CEO**.

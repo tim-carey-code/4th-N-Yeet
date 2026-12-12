@@ -15,3 +15,6 @@ Store copy drafts and a build checklist per release.
 
 ## Must ask a human before
 Publishing anything: the store page, pricing, the release itself.
+
+## Studio map
+See [`studio/STUDIO.md`](../STUDIO.md): routing table (Release row) and review gates. Its PRs pass the **Release** gate.

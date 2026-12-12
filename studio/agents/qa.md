@@ -15,3 +15,6 @@ Test suites under `tests/`, bug reports as issues, weekly sim reports.
 
 ## Must ask a human before
 Marking a milestone's exit criteria as passed.
+
+## Studio map
+See [`studio/STUDIO.md`](../STUDIO.md): routing table (Test plan and triage row) and review gates. Its PRs pass the **All** gate.
