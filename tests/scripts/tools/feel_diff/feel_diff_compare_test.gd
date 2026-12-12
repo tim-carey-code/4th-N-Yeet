@@ -141,3 +141,23 @@ func test_baseline_same_run_passes_exactly_and_min_max_change_fails() -> void:
 	var never_same := "top_speed,7v7,mid,1,1,frames_to_90pct,-1,frames\ntop_speed,7v7,mid,2,2,frames_to_90pct,20,frames\n"
 	var gn: Array[Dictionary] = FeelDiffLoader.load_ours(OURS_HEAD + never_same, c)["groups"]
 	assert_str(FeelDiffCompare.compare_all(gn, FeelDiffLoader.rows_from_groups(gn), c, exact)[0]["status"]).is_equal("PASS")
+
+
+func test_baseline_mixed_never_with_different_rep_counts_fails() -> void:
+	var c := _catalog()
+	var two := OURS_HEAD + "top_speed,7v7,mid,1,1,frames_to_90pct,-1,frames\ntop_speed,7v7,mid,2,2,frames_to_90pct,20,frames\n"
+	var four := two + "top_speed,7v7,mid,3,3,frames_to_90pct,-1,frames\ntop_speed,7v7,mid,4,4,frames_to_90pct,20,frames\n"
+	var g2: Array[Dictionary] = FeelDiffLoader.load_ours(two, c)["groups"]
+	var g4: Array[Dictionary] = FeelDiffLoader.load_ours(four, c)["groups"]
+	var rows := FeelDiffCompare.compare_all(g4, FeelDiffLoader.rows_from_groups(g2), c, FeelDiffToleranceTable.exact())
+	assert_str(rows[0]["status"]).is_equal("FAIL")
+
+
+func test_two_reference_rows_for_one_metric_are_each_used_once() -> void:
+	var ref := "top_speed,peak_speed,10,7v7,*\ntop_speed,peak_speed,20,11v11,*\n"
+	var ours := "top_speed,7v7,mid,1,1,peak_speed,10,m/s\n"
+	var rows := _run(ours, ref)
+	var statuses := []
+	for r in rows:
+		statuses.append(r["status"])
+	assert_array(statuses).is_equal(["PASS", "MISSING"])

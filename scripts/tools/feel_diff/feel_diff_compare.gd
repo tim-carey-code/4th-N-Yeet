@@ -24,27 +24,34 @@ static func compare_all(groups: Array[Dictionary], ref_rows: Array[Dictionary],
 	var sorted := groups.duplicate()
 	sorted.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
 		return _sort_key(a, order) < _sort_key(b, order))
+	# Candidates per drill/metric, each remembered by its index in ref_rows so
+	# "used" never depends on how a Dictionary compares.
 	var by_metric := {}
-	for r in ref_rows:
-		var k := "%s/%s" % [r["drill"], r["metric"]]
+	var by_metric_idx := {}
+	for i in ref_rows.size():
+		var k := "%s/%s" % [ref_rows[i]["drill"], ref_rows[i]["metric"]]
 		if not by_metric.has(k):
 			by_metric[k] = []
-		by_metric[k].append(r)
+			by_metric_idx[k] = []
+		by_metric[k].append(ref_rows[i])
+		by_metric_idx[k].append(i)
 	var used := {}
 	var results: Array[Dictionary] = []
 	for g in sorted:
 		var spec := catalog.find(g["drill"], g["metric"])
-		var ref := find_reference(by_metric.get("%s/%s" % [g["drill"], g["metric"]], []), g["arena"], g["preset"])
-		if ref.is_empty():
+		var k := "%s/%s" % [g["drill"], g["metric"]]
+		var pick := find_reference_index(by_metric.get(k, []), g["arena"], g["preset"])
+		if pick < 0:
 			results.append(_row(g, {}, "NO_REF", "", "", "", "no reference row"))
 			continue
-		used[ref] = true
-		results.append(compare_group(g, ref, spec, table.resolve(spec)))
+		var ref_index: int = by_metric_idx[k][pick]
+		used[ref_index] = true
+		results.append(compare_group(g, ref_rows[ref_index], spec, table.resolve(spec)))
 	# Reference rows nothing matched: we have no number for them.
 	var missing: Array[Dictionary] = []
-	for r in ref_rows:
-		if not used.has(r):
-			missing.append(r)
+	for i in ref_rows.size():
+		if not used.has(i):
+			missing.append(ref_rows[i])
 	missing.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
 		return _sort_key(a, order) < _sort_key(b, order))
 	for r in missing:
@@ -57,16 +64,23 @@ static func compare_all(groups: Array[Dictionary], ref_rows: Array[Dictionary],
 ## The most specific reference row for an arena and preset: exact both, then
 ## exact preset, then exact arena, then "*" and "*". Empty when none fits.
 static func find_reference(candidates: Array, arena: String, preset: String) -> Dictionary:
-	var best := {}
+	var i := find_reference_index(candidates, arena, preset)
+	return candidates[i] if i >= 0 else {}
+
+
+## Same, but returns the index into `candidates`, or -1 when none fits.
+static func find_reference_index(candidates: Array, arena: String, preset: String) -> int:
+	var best := -1
 	var best_score := -1
-	for r: Dictionary in candidates:
+	for i in candidates.size():
+		var r: Dictionary = candidates[i]
 		if r["arena"] != "*" and r["arena"] != arena:
 			continue
 		if r["preset"] != "*" and r["preset"] != preset:
 			continue
 		var score := (1 if r["arena"] != "*" else 0) + (2 if r["preset"] != "*" else 0)
 		if score > best_score:
-			best = r
+			best = i
 			best_score = score
 	return best
 
@@ -87,7 +101,7 @@ static func compare_group(g: Dictionary, ref: Dictionary, spec: DrillMetricSpec,
 	# Reps that disagree on whether it happens: only a baseline with the same split can pass.
 	if frames and never > 0 and never < g["n"]:
 		var split := "%d of %d never" % [never, g["n"]]
-		if not baseline or ref.get("never_n", -1) != never:
+		if not baseline or ref.get("never_n", -1) != never or ref.get("n", -1) != g["n"]:
 			return _row(g, ref, "FAIL", tol_text, "", "", split)
 	var ours_never: bool = frames and never == g["n"]
 	if ours_never or ref["never"]:
