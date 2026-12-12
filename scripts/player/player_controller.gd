@@ -202,6 +202,9 @@ var is_qb := false
 var drop_steps := 0
 var drop_progress := 1.0
 var pocket_set := false
+## The pocket QB has turned to face his scramble (#654); kept until his run points
+## clearly back again, he slows to a stop or leaves the pocket.
+var _pocket_scrambling := false
 ## While true a human body follows move_command (the QB's auto drop) until the stick
 ## is pushed past AUTO_MOVE_STICK_DEADZONE, which latches auto_move_cancelled.
 var auto_move := false
@@ -464,26 +467,33 @@ func physics_step(delta: float) -> void:
 	elif wall_moves.state == WallMoves.State.NONE:
 		# A juke slides sideways: keep facing the run instead of turning (#391).
 		flat_now -= carrier_moves.last_extra
-	var pocket_locked := wall_moves.state == WallMoves.State.NONE and is_qb \
-			and ball != null and is_instance_valid(ball) \
-			and ball.state == Ball.State.HELD and is_instance_valid(ball.holder) \
-			and (ball.holder == self or ball.holder.get_parent() == self) \
-			and not ball.forward_passes_disabled and _is_behind_los_for_pocket()
+	var pocket_locked := is_pocket_locked()
 	var spin_angle := carrier_moves.spin_angle()
 	_base_facing_yaw = rotation.y - spin_angle
 	var has_target_yaw := false
 	var target_yaw := _base_facing_yaw
+	if not pocket_locked:
+		_pocket_scrambling = false
 	if pocket_locked:
 		var upfield := LiveBallPort.yd_dir_to_world(Vector2(0.0, float(ball.attack_dir)))
-		var flat_dir := flat_now.normalized() if flat_now.length() >= FACING_MIN_MPS else Vector3.ZERO
-		# Running backwards (the dropback) never releases the lock, turbo or not;
-		# only a run sideways or forward past the tuned angles does.
+		var moving := flat_now.length() >= FACING_MIN_MPS
+		var flat_dir := flat_now.normalized() if moving else Vector3.ZERO
 		var upfield_dot := flat_dir.dot(upfield)
-		var scrambling := human_controlled and flat_now.length() >= FACING_MIN_MPS \
-				and upfield_dot > POCKET_BACKWARD_DOT \
-				and (absf(flat_dir.cross(upfield).y) > tuning.pocket_scramble_side_sin \
-				or (held and upfield_dot < tuning.pocket_scramble_turbo_cos))
-		if scrambling:
+		if not moving:
+			_pocket_scrambling = false
+		elif _pocket_scrambling:
+			# Once turned to his run he keeps facing it through a slight drift behind
+			# square, so the facing does not flip at the edge (#654); a clear pull back
+			# turns him upfield again.
+			_pocket_scrambling = upfield_dot >= tuning.pocket_relock_dot
+		else:
+			# Running backwards (the dropback) never releases the lock, turbo or not;
+			# only a run sideways or forward past the tuned angles does. Human and CPU
+			# alike, so a CPU rollout faces his run instead of crab-walking (#654).
+			_pocket_scrambling = upfield_dot > POCKET_BACKWARD_DOT \
+					and (absf(flat_dir.cross(upfield).y) > tuning.pocket_scramble_side_sin \
+					or (held and upfield_dot < tuning.pocket_scramble_turbo_cos))
+		if _pocket_scrambling:
 			target_yaw = atan2(flat_now.x, flat_now.z)
 		else:
 			# Keep the QB facing upfield while in the pocket / dropping back (#418).
@@ -501,6 +511,21 @@ func physics_step(delta: float) -> void:
 	rotation.y = _base_facing_yaw + spin_angle
 	if movement.turbo != before:
 		turbo_changed.emit(movement.turbo)
+
+
+## True while he is the QB holding the ball behind the line with a forward pass
+## still open, on his feet: he faces upfield unless he scrambles (#418, #654).
+func is_pocket_locked() -> bool:
+	return wall_moves.state == WallMoves.State.NONE and is_qb \
+			and ball != null and is_instance_valid(ball) \
+			and ball.state == Ball.State.HELD and is_instance_valid(ball.holder) \
+			and (ball.holder == self or ball.holder.get_parent() == self) \
+			and not ball.forward_passes_disabled and _is_behind_los_for_pocket()
+
+
+## True while a pocket QB has turned to face his scramble instead of upfield (#654).
+func is_pocket_scrambling() -> bool:
+	return _pocket_scrambling
 
 
 func _is_behind_los_for_pocket() -> bool:
@@ -961,6 +986,7 @@ func _on_match_phase_changed(phase: int, _previous: int, _is_try: bool) -> void:
 		carrier_moves.reset()
 		_carry_left_s = 0.0
 		_recover_left_s = 0.0
+		_pocket_scrambling = false
 		movement.reset_burst()
 	if phase == MatchStateMachine.Phase.PLAY_CALL:
 		refill_turbo()

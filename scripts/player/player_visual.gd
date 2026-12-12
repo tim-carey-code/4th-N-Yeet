@@ -91,7 +91,6 @@ const DROPBACK_SCALE_PARAM := "parameters/qb_dropback_scale/scale"
 const MOVE_XFADE_S := 0.08
 const JUKE_CLIP_SCALE := 1.3
 const SPIN_CLIP_SCALE := 1.3
-const DROPBACK_BASE_SPEED_MPS := 1.8
 const TACKLE_TRANSITION_PARAM := "parameters/tackle/transition_request"
 const STANCE_TRANSITION_PARAM := "parameters/stance/transition_request"
 
@@ -386,8 +385,10 @@ func _physics_process(delta: float) -> void:
 	_refresh_style()
 	_step_plant(delta)
 	var planting := _plant_blend > 0.05
-	# While the drop's footwork is posed in code the locomotion clip holds still (#439).
-	apply(0.0 if is_dropping_back() else controller.get_speed(), airborne, down)
+	# While the drop's footwork is posed in code the locomotion clip holds still (#439),
+	# and so does a pocket backpedal after the drop (#654).
+	var backpedaling := is_dropping_back() or is_pocket_backpedaling()
+	apply(0.0 if backpedaling else controller.get_speed(), airborne, down)
 	if planting and not airborne and not down and animation_tree != null:
 		time_scale = minf(time_scale, 0.25)
 		animation_tree.set(SCALE_PARAM, time_scale)
@@ -395,7 +396,8 @@ func _physics_process(delta: float) -> void:
 	# The wall run, action poses and authored move clips have their own lean, so run motion eases out.
 	step_motion(delta, controller.get_speed(), _yaw_rate(delta),
 			airborne or controller.is_wall_running(),
-			down or is_in_action() or is_in_line_play() or is_in_flair() or tackle_active or _move_clip != &"")
+			down or is_in_action() or is_in_line_play() or is_in_flair() or tackle_active or _move_clip != &"" \
+			or backpedaling)
 	if yeet_trail != null and is_instance_valid(yeet_trail):
 		yeet_trail.bind_events(controller.events)
 		yeet_trail.step(delta, controller, tuning)
@@ -1028,12 +1030,32 @@ func is_dropping_back() -> bool:
 			and not is_winding_up() and not is_following_through()
 
 
+## True while a pocket QB moves back against his upfield facing after the drop, or
+## with no drop at all (#654): a human QB who took the stick, or a CPU QB drifting
+## back. He backpedals with the dropback clip instead of moonwalking on the run clip.
+func is_pocket_backpedaling() -> bool:
+	if controller == null or not controller.is_pocket_locked() or is_winding_up() or is_following_through():
+		return false
+	var flat := Vector3(controller.velocity.x, 0.0, controller.velocity.z)
+	if flat.length() < PlayerController.FACING_MIN_MPS:
+		return false
+	var yaw := controller.rotation.y
+	var facing := Vector3(sin(yaw), 0.0, cos(yaw))
+	return flat.normalized().dot(facing) < drop.backpedal_cos
+
+
 ## Footwork and the pocket stance (#439). The stance eases in once the QB is set
-## and drops at once for a throw, whose windup carries on from its yaw.
+## and drops at once for a throw, whose windup carries on from its yaw. The coded
+## footwork is the fallback for a model without the dropback clip: the mixer hook
+## only poses it while that clip is not playing.
 func _step_dropback(delta: float) -> void:
 	var left := controller.player_data != null and controller.player_data.dominant_hand == PlayerData.Hand.LEFT
 	if dropback_motion != null:
-		dropback_motion.step(delta, is_dropping_back(), controller.drop_steps, left, drop)
+		var dropping := is_dropping_back()
+		var backpedal := not dropping and is_pocket_backpedaling()
+		# A backpedal with no drop on the play steps like a square 3-step drop.
+		var steps := controller.drop_steps if controller.drop_steps > 0 or not backpedal else 3
+		dropback_motion.step(delta, dropping or backpedal, steps, left, drop)
 	var set_now := controller.pocket_set and not is_winding_up() and not is_following_through()
 	if set_now:
 		_stance_blend = minf(_stance_blend + delta / maxf(drop.stance_in_s, 0.001), 1.0)
@@ -1686,7 +1708,7 @@ func _wanted_move_clip() -> StringName:
 				return juke_clip if _has_move_clip(juke_clip) else &""
 			CarrierMoves.State.SPIN:
 				return SPIN_MOVE if _has_move_clip(SPIN_MOVE) else &""
-	if is_dropping_back():
+	if is_dropping_back() or is_pocket_backpedaling():
 		return QB_DROPBACK if _has_move_clip(QB_DROPBACK) else &""
 	return &""
 
@@ -1696,7 +1718,8 @@ func _sync_move_clip() -> void:
 		return
 	var wanted := _wanted_move_clip()
 	if wanted == QB_DROPBACK and controller != null:
-		var drop_scale := clampf(controller.get_speed() / DROPBACK_BASE_SPEED_MPS, 1.0, 2.5)
+		var drop_scale := clampf(controller.get_speed() / drop.backpedal_clip_base_mps,
+				1.0, drop.backpedal_max_scale)
 		animation_tree.set(DROPBACK_SCALE_PARAM, drop_scale)
 	if wanted != _move_clip:
 		_move_clip = wanted
