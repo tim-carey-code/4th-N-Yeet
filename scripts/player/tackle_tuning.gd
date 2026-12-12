@@ -144,6 +144,14 @@ extends Resource
 ## Forward reach in meters in front of the tackler during the active lunge.
 @export var lunge_reach_m: float = 0.0
 
+## Broken-tackle knockback & stumble speed dip (issue #572).
+## Flat knockback speed, in m/s, applied to the bounced defender on a broken tackle (0 disables).
+@export var broken_tackle_knockback_mps: float = 0.0
+## Seconds of movement speed dip applied to the carrier after a STUMBLE outcome (0 disables).
+@export var stumble_recover_s: float = 0.0
+## Share of top speed kept while recovering from a stumble (0 to 1).
+@export var stumble_speed_scale: float = 1.0
+
 
 ## Problems with these values, one line each. Empty means valid.
 func validate() -> PackedStringArray:
@@ -201,6 +209,13 @@ func validate() -> PackedStringArray:
 			errors.append("tackle lunge values must be finite and not negative")
 	if not is_finite(lunge_whiff_speed_scale) or lunge_whiff_speed_scale < 0.0 or lunge_whiff_speed_scale > 1.0:
 		errors.append("lunge whiff speed scale must be between 0 and 1")
+
+	if not is_finite(broken_tackle_knockback_mps) or broken_tackle_knockback_mps < 0.0:
+		errors.append("broken tackle knockback must be finite and not negative")
+	if not is_finite(stumble_recover_s) or stumble_recover_s < 0.0:
+		errors.append("stumble recover duration must be finite and not negative")
+	if not is_finite(stumble_speed_scale) or stumble_speed_scale < 0.0 or stumble_speed_scale > 1.0:
+		errors.append("stumble speed scale must be between 0 and 1")
 	for c: float in [wrap_fumble_chance, big_hit_fumble_chance, big_hit_attempt_fumble_bonus,
 			fumble_carry_share, strip_base_chance, low_turbo_threshold,
 			low_turbo_fumble_bonus]:

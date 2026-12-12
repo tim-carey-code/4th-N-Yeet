@@ -96,6 +96,8 @@ var arena: ArenaData = null
 var _hurdled: Dictionary = {}
 ## Tacklers recovering from a non-down dive tackle: instance id -> {body, left_s}.
 var _dive_recovering: Dictionary = {}
+## Carriers recovering from a STUMBLE outcome (#572): instance id -> {body, left_s}.
+var _stumbling: Dictionary = {}
 var _live := false
 var _down_this_play := false
 var _pin_carrier: Node3D = null
@@ -252,14 +254,17 @@ func attempt_tackle(carrier_node: Node3D, carrier: TackleParticipant,
 		contest_carrier = TackleParticipant.create(carrier.mass_kg, carrier.speed_mps,
 				minf(carrier.break_tackle * bt_scale, 100.0),
 				carrier.strength, carrier.tackling, carrier.hit_power)
-	if not _evaded_by_move(carrier_node, tackler_node, attempt, contest_carrier, tackler):
+	var evaded := _evaded_by_move(carrier_node, tackler_node, attempt, contest_carrier, tackler)
+	var armor_bounced := false
+	if not evaded:
 		outcome = resolve_contest(contest_carrier, tackler, tuning, rng, attempt, nearby_defenders)
 		if is_down_outcome(outcome):
 			var gang_bypass := nearby_defenders > 0 and tuning.gang_tackle_bypass_armor
 			if _is_human_controlled(carrier_node) and tuning.yeet_auto_break_first:
 				if not gang_bypass and _has_yeet_armor(carrier_node, carrier_team):
 					_armor_charges_left -= 1
-					_knock_back_defender(carrier_node, tackler_node)
+					_knock_back_defender(carrier_node, tackler_node, tuning.yeet_armor_knockback_mps)
+					armor_bounced = true
 					outcome = Outcome.BROKEN_TACKLE
 			elif yeet != null and yeet.consume_unstoppable(carrier_team):
 				outcome = Outcome.BROKEN_TACKLE
@@ -291,11 +296,18 @@ func attempt_tackle(carrier_node: Node3D, carrier: TackleParticipant,
 					outcome, hit_tier_tuning)
 			hit_landed.emit(carrier_node, tackler_node, outcome, tier, closing)
 			contact_made.emit(ContactEvent.tackle(tackler_node, carrier_node, outcome, tier, closing))
+		if outcome == Outcome.WRAP and not (carrier_node is PlayerController and (carrier_node as PlayerController).is_tackle_sliding()):
+			TackleMotion.start_paired_slide(carrier_node, tackler_node, outcome)
 		_mark_down(carrier_node, outcome)
 		if outcome == Outcome.BIG_HIT:
 			_knock_back(carrier_node, tackler_node)
-	elif attempt == Attempt.DIVE and outcome != Outcome.NONE and outcome != Outcome.FUMBLE:
-		_start_dive_recover(tackler_node)
+	else:
+		if outcome == Outcome.BROKEN_TACKLE and not evaded and not armor_bounced:
+			_knock_back_defender(carrier_node, tackler_node, tuning.broken_tackle_knockback_mps)
+		elif outcome == Outcome.STUMBLE:
+			_start_stumble(carrier_node)
+		if attempt == Attempt.DIVE and outcome != Outcome.NONE and outcome != Outcome.FUMBLE:
+			_start_dive_recover(tackler_node)
 	return outcome
 
 
@@ -424,6 +436,8 @@ func step_wall_pin(delta: float, carrier_node: Variant, defender_node: Variant,
 	_pin_elapsed_s += delta
 	if _pin_elapsed_s >= tuning.wall_pin_duration_s:
 		wall_pinned.emit(carrier, defender)
+		if not (carrier is PlayerController and (carrier as PlayerController).is_tackle_sliding()):
+			TackleMotion.start_paired_slide(carrier, defender, Outcome.WALL_PIN)
 		_mark_down(carrier, Outcome.WALL_PIN)
 		return true
 	return false
@@ -543,7 +557,19 @@ func _physics_process(delta: float) -> void:
 			_sync_hold(body)
 		else:
 			_sync_hold(body)
-	if _hurdled.is_empty() and _dive_recovering.is_empty():
+	for id: int in _stumbling.keys():
+		var entry: Dictionary = _stumbling[id]
+		var body = entry["body"]
+		if not is_instance_valid(body):
+			_stumbling.erase(id)
+			continue
+		entry["left_s"] = float(entry["left_s"]) - delta
+		if float(entry["left_s"]) <= 0.0:
+			_stumbling.erase(id)
+			_sync_hold(body)
+		else:
+			_sync_hold(body)
+	if _hurdled.is_empty() and _dive_recovering.is_empty() and _stumbling.is_empty():
 		set_physics_process(false)
 
 
@@ -560,14 +586,29 @@ func _start_dive_recover(tackler_node: Node3D) -> void:
 	set_physics_process(true)
 
 
+## Starts post-stumble speed dip for a carrier after a STUMBLE outcome (#572).
+func _start_stumble(carrier_node: Node3D) -> void:
+	if tuning == null or tuning.stumble_recover_s <= 0.0 or tuning.stumble_speed_scale >= 1.0 \
+			or carrier_node == null or not is_instance_valid(carrier_node):
+		return
+	_stumbling[carrier_node.get_instance_id()] = {
+		"body": carrier_node,
+		"left_s": tuning.stumble_recover_s,
+	}
+	_sync_hold(carrier_node)
+	set_physics_process(true)
+
+
 ## True while this tackler has an active post-dive speed debuff.
-## The speed cap Tackle puts on this body (#514, #535): the lower of the hurdle
-## knockdown / get-up scale and the post-dive slowdown, or 1 when neither holds him.
+## The speed cap Tackle puts on this body (#514, #535, #572): the lower of the hurdle
+## knockdown / get-up scale, post-dive slowdown, and stumble speed dip, or 1 when none apply.
 ## Blocking applies it each frame so its own reset never frees a slowed tackler.
 func hold_scale_for(body: Variant) -> float:
 	var scale := hurdle_hold_scale(body)
 	if is_dive_recovering(body) and tuning != null:
 		scale = minf(scale, tuning.dive_recover_speed_scale)
+	if is_stumbling(body) and tuning != null:
+		scale = minf(scale, tuning.stumble_speed_scale)
 	return scale
 
 
@@ -577,7 +618,14 @@ func is_dive_recovering(body: Variant) -> bool:
 	return _dive_recovering.has(body.get_instance_id())
 
 
-## Puts every hurdled or dive-recovering tackler back to normal speed now.
+## True while this carrier is recovering from a STUMBLE outcome (#572).
+func is_stumbling(body: Variant) -> bool:
+	if typeof(body) != TYPE_OBJECT or not is_instance_valid(body):
+		return false
+	return _stumbling.has(body.get_instance_id())
+
+
+## Puts every hurdled, dive-recovering, or stumbling player back to normal speed now.
 func _release_hurdled() -> void:
 	var to_sync: Array[Node3D] = []
 	for id: int in _hurdled.keys():
@@ -588,8 +636,13 @@ func _release_hurdled() -> void:
 		var body = _dive_recovering[id]["body"]
 		if is_instance_valid(body) and not to_sync.has(body):
 			to_sync.append(body)
+	for id: int in _stumbling.keys():
+		var body = _stumbling[id]["body"]
+		if is_instance_valid(body) and not to_sync.has(body):
+			to_sync.append(body)
 	_hurdled.clear()
 	_dive_recovering.clear()
+	_stumbling.clear()
 	for body in to_sync:
 		_sync_hold(body)
 	set_physics_process(false)
@@ -604,6 +657,8 @@ func _sync_hold(body: Node3D) -> void:
 		scale = minf(scale, hurdle_hold_scale(body))
 	if is_dive_recovering(body) and tuning != null:
 		scale = minf(scale, tuning.dive_recover_speed_scale)
+	if is_stumbling(body) and tuning != null:
+		scale = minf(scale, tuning.stumble_speed_scale)
 	_set_hold(body, scale)
 
 
@@ -662,9 +717,9 @@ static func _is_human_controlled(node: Variant) -> bool:
 			and (node as Object).get(&"human_controlled") == true
 
 
-## Yeet Mode first-tackle armor bounces the defender back (#459).
-func _knock_back_defender(carrier_node: Node3D, tackler_node: Node3D) -> void:
-	if tuning.yeet_armor_knockback_mps <= 0.0 or tackler_node == null \
+## Knocks the defender back away from the carrier at speed_mps (#459, #572).
+func _knock_back_defender(carrier_node: Node3D, tackler_node: Node3D, speed_mps: float) -> void:
+	if speed_mps <= 0.0 or tackler_node == null \
 			or not is_instance_valid(tackler_node) or not tackler_node.has_method(&"apply_knockback"):
 		return
 	var wall := tackler_node.get(&"wall_moves") as WallMoves
@@ -676,7 +731,7 @@ func _knock_back_defender(carrier_node: Node3D, tackler_node: Node3D) -> void:
 	away.y = 0.0
 	if away.length_squared() < 0.0001:
 		away = carrier_node.global_basis.x if carrier_node != null and is_instance_valid(carrier_node) else Vector3.BACK
-	var v := away.normalized() * tuning.yeet_armor_knockback_mps
+	var v := away.normalized() * speed_mps
 	tackler_node.call(&"apply_knockback", v)
 
 

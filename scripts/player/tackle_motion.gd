@@ -95,6 +95,36 @@ func reset() -> void:
 	current = CarrierPose.neutral()
 	_blend_age_s = INF
 	_blend_s = 1.0
+	if _body != null:
+		_body.stop_tackle_slide()
+
+
+## Starts a paired momentum slide and front-anchor lerp on both carrier and
+## tackler for wrap / wall-pin takedowns (#572).
+static func start_paired_slide(carrier_node: Node3D, tackler_node: Node3D, outcome: int,
+		t: TackleMotionTuning = DEFAULT_TUNING) -> void:
+	if outcome != Tackle.Outcome.WRAP and outcome != Tackle.Outcome.WALL_PIN:
+		return
+	if t == null or t.tackle_slide_decel_mps2 <= 0.0:
+		return
+	if not (carrier_node is PlayerController) or not (tackler_node is PlayerController):
+		return
+	var carrier := carrier_node as PlayerController
+	var tackler := tackler_node as PlayerController
+	var m_c := carrier.player_data.mass_kg() if carrier.player_data != null else 95.0
+	var m_t := tackler.player_data.mass_kg() if tackler.player_data != null else 95.0
+	var v_c := Vector3(carrier.velocity.x, 0.0, carrier.velocity.z)
+	var v_t := Vector3(tackler.velocity.x, 0.0, tackler.velocity.z)
+	var combined_vel := (v_c * m_c + v_t * m_t) / maxf(m_c + m_t, 1.0)
+	var facing := Vector3(tackler.global_basis.z.x, 0.0, tackler.global_basis.z.z)
+	if facing.length_squared() < 0.0001:
+		facing = Vector3(carrier.global_basis.z.x, 0.0, carrier.global_basis.z.z)
+	if facing.length_squared() < 0.0001:
+		facing = Vector3.BACK
+	var anchor_offset := -facing.normalized() * t.tackle_anchor_distance_m
+	carrier.start_tackle_slide(combined_vel, t.tackle_slide_decel_mps2)
+	tackler.start_tackle_slide(combined_vel, t.tackle_slide_decel_mps2,
+			carrier, anchor_offset, t.tackle_anchor_lerp_s)
 
 
 ## Starts a tackler lunge/engage pose. Public so tests can drive it directly.
@@ -335,6 +365,10 @@ func _on_tackle_attempted(carrier: Node3D, tackler: Node3D, attempt: int) -> voi
 
 
 func _on_tackle_resolved(carrier: Node3D, tackler: Node3D, outcome: int) -> void:
+	if (outcome == Tackle.Outcome.WRAP or outcome == Tackle.Outcome.WALL_PIN) \
+			and carrier is PlayerController and tackler is PlayerController \
+			and not (carrier as PlayerController).is_tackle_sliding():
+		start_paired_slide(carrier, tackler, outcome, tuning)
 	if _is_me(tackler):
 		resolve_tackler(outcome)
 	if _is_me(carrier) and Tackle.is_down_outcome(outcome as Tackle.Outcome):
@@ -342,6 +376,9 @@ func _on_tackle_resolved(carrier: Node3D, tackler: Node3D, outcome: int) -> void
 
 
 func _on_wall_pinned(carrier: Node3D, defender: Node3D) -> void:
+	if carrier is PlayerController and defender is PlayerController \
+			and not (carrier as PlayerController).is_tackle_sliding():
+		start_paired_slide(carrier, defender, Tackle.Outcome.WALL_PIN, tuning)
 	if _is_me(defender):
 		resolve_tackler(Tackle.Outcome.WALL_PIN, Tackle.Attempt.WRAP)
 	if _is_me(carrier):
