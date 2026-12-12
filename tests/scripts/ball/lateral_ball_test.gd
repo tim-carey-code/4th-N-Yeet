@@ -578,3 +578,58 @@ func test_toss_reach_multiplier_comes_from_tuning() -> void:
 	_ball.lateral_tuning.toss_reach_multiplier = 1.0
 	_fly()
 	assert_int(_ball.state).is_equal(Ball.State.LOOSE)
+
+
+# Runner nudge (#556): a fast runner brushing a loose ball adds some of their velocity.
+func _brush(factor: float, runner_velocity: Vector3) -> Vector3:
+	_ball.lateral_tuning.runner_nudge_factor = factor
+	_loose_at(Vector3(0, 0.1, 0))
+	var loose: RigidBody3D = _ball.get_node("Loose")
+	loose.freeze = false
+	loose.linear_velocity = Vector3.ZERO
+	var runner := _c(DEFENSE, Vector3(0, 0, 1.4))
+	runner.velocity = runner_velocity
+	_ball.advance(STEP)
+	return loose.linear_velocity
+
+
+func test_runner_nudge_is_off_by_default() -> void:
+	assert_float(_ball.lateral_tuning.runner_nudge_factor).is_equal(0.0)
+	assert_vector(_brush(0.0, Vector3(0, 0, -8))).is_equal(Vector3.ZERO)
+
+
+func test_runner_nudge_follows_runner_when_on() -> void:
+	var v := _brush(0.5, Vector3(0, 0, -8))
+	assert_float(v.z).is_equal_approx(-4.0, 0.001)
+
+
+func test_runner_nudge_scales_with_speed() -> void:
+	var slow := _brush(0.5, Vector3(0, 0, -6)).length()
+	after_test()
+	before_test()
+	var fast := _brush(0.5, Vector3(0, 0, -12)).length()
+	assert_float(fast).is_greater(slow)
+
+
+func test_runner_nudge_scales_with_angle() -> void:
+	_ball.lateral_tuning.runner_nudge_factor = 0.5
+	var head_on := LooseNudge.nudge(Vector3(0, 0, -8), Vector3(0, 0, 1.4), Vector3.ZERO, _ball.lateral_tuning)
+	var graze := LooseNudge.nudge(Vector3(-5.6, 0, -5.6), Vector3(0, 0, 1.4), Vector3.ZERO, _ball.lateral_tuning)
+	var away := LooseNudge.nudge(Vector3(0, 0, 8), Vector3(0, 0, 1.4), Vector3.ZERO, _ball.lateral_tuning)
+	# Same speed (8 m/s), but a 45 degree graze pushes less than a head-on brush.
+	assert_float(graze.length()).is_less(head_on.length())
+	assert_float(graze.length()).is_greater(0.0)
+	assert_vector(away).is_equal(Vector3.ZERO)
+
+
+func test_runner_nudge_ignores_slow_runner() -> void:
+	assert_vector(_brush(0.5, Vector3(0, 0, -2))).is_equal(Vector3.ZERO)
+
+
+func test_runner_nudge_happens_once_per_touch() -> void:
+	var first := _brush(0.5, Vector3(0, 0, -8))
+	var loose: RigidBody3D = _ball.get_node("Loose")
+	loose.linear_velocity = Vector3.ZERO
+	_ball.advance(STEP)
+	assert_vector(loose.linear_velocity).is_equal(Vector3.ZERO)
+	assert_float(first.length()).is_greater(0.0)
