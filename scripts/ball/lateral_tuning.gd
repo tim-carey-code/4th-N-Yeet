@@ -35,12 +35,28 @@ const MAX_LEVEL_TOLERANCE_M := 0.5
 @export_range(0.0, 1.0) var loose_friction: float = 0.5
 ## Mass of the loose ball, in kilograms.
 @export var loose_mass_kg: float = 0.42
+## GUESS (tune by feel, #547): linear damping of the loose ball, per second (0 = none).
+@export var loose_linear_damp: float = 0.15
+## GUESS: angular damping of the loose ball, per second. Stops endless rolling spin.
+@export var loose_angular_damp: float = 0.8
+## GUESS: a loose ball touching the ground and slower than this, in m/s, comes to rest and stays still.
+@export var loose_rest_speed_mps: float = 0.25
+## GUESS: a loose ball hitting the ground slower than this, in m/s, does not rebound.
+@export var loose_bounce_gate_mps: float = 1.0
 ## Share of the pitch's velocity a dropped lateral keeps when it comes loose.
 @export_range(0.0, 1.0) var drop_speed_keep: float = 0.65
 ## How close (flat) a player must be to a loose ball to pick it up, in meters.
 @export var recover_radius_m: float = 1.0
 ## A loose ball higher than this can't be picked up yet, in meters.
 @export var recover_height_m: float = 1.0
+## GUESS (#556, playtest to tune): share of a passing runner's flat velocity added to
+## a loose ball on a brush. 0 turns the feature off (default).
+@export_range(0.0, 1.0) var runner_nudge_factor: float = 0.0
+## GUESS: a runner must be at least this fast to nudge the loose ball, in m/s.
+@export var runner_nudge_min_speed_mps: float = 5.0
+## GUESS: how close (flat) a runner must pass to nudge the loose ball, in meters.
+## Inside recover_radius_m the runner picks the ball up instead.
+@export var runner_nudge_radius_m: float = 1.6
 
 @export_group("AI")
 ## Distance in meters at which an opponent pressures the pitch and prompts AI to pitch.
@@ -74,6 +90,11 @@ func validate() -> PackedStringArray:
 			"recover_height_m", "ai_threat_radius_m", "ai_decision_interval_s"]:
 		if float(get(key)) <= 0.0:
 			errors.append("%s must be positive" % key)
+	for key: String in ["loose_linear_damp", "loose_angular_damp", "loose_rest_speed_mps",
+			"loose_bounce_gate_mps"]:
+		var v := float(get(key))
+		if not is_finite(v) or v < 0.0:
+			errors.append("%s must be finite and nonnegative" % key)
 	if not is_finite(pitch_min_rise_m) or pitch_min_rise_m < 0.0:
 		errors.append("pitch_min_rise_m must be finite and nonnegative")
 	if not is_finite(pitch_scatter_m) or pitch_scatter_m < 0.0:
@@ -101,6 +122,12 @@ func validate() -> PackedStringArray:
 		errors.append("toss_reach_multiplier must be between 1 and 3")
 	if toss_low_accuracy_threshold < 0 or toss_low_accuracy_threshold > 99:
 		errors.append("toss_low_accuracy_threshold must be between 0 and 99")
+	if runner_nudge_factor < 0.0 or runner_nudge_factor > 1.0:
+		errors.append("runner_nudge_factor must be between 0 and 1")
+	if not is_finite(runner_nudge_min_speed_mps) or runner_nudge_min_speed_mps < 0.0:
+		errors.append("runner_nudge_min_speed_mps must be finite and nonnegative")
+	if not is_finite(runner_nudge_radius_m) or runner_nudge_radius_m <= 0.0:
+		errors.append("runner_nudge_radius_m must be positive")
 	if not is_finite(toss_lead_time_s) or toss_lead_time_s < 0.0:
 		errors.append("toss_lead_time_s must be finite and nonnegative")
 	return errors

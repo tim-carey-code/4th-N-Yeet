@@ -47,6 +47,15 @@ func test_tuning_loads_valid() -> void:
 	assert_int(bad.validate().size()).is_equal(4)
 
 
+func test_loose_damping_and_cutoffs_reject_negatives() -> void:
+	for key: String in ["loose_linear_damp", "loose_angular_damp", "loose_rest_speed_mps", "loose_bounce_gate_mps"]:
+		var bad: LateralTuning = _t.duplicate()
+		bad.set(key, -0.1)
+		assert_int(bad.validate().size()).is_equal(1)
+		bad.set(key, 0.0)
+		assert_array(Array(bad.validate())).is_empty()
+
+
 func test_picks_nearest_trailing_teammate() -> void:
 	var carrier := _c(OFFENSE, Vector3(0, 0, 10))
 	var far := _c(OFFENSE, Vector3(0, 0, 2))

@@ -396,6 +396,70 @@ func test_loose_ball_falls_and_bounces_under_physics() -> void:
 	assert_float(_ball.global_position.z).is_greater(0.1)
 
 
+func _add_ground() -> void:
+	var ground := StaticBody3D.new()
+	var shape := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = Vector3(40, 1, 40)
+	shape.shape = box
+	ground.add_child(shape)
+	ground.collision_layer = 1 << (Field.LAYER_GROUND - 1)
+	add_child(ground)
+	ground.global_position = Vector3(0, -0.5, 0)
+	_nodes.append(ground)
+
+
+func test_loose_ball_applies_damping_from_data() -> void:
+	_ball.lateral_tuning.loose_linear_damp = 0.7
+	_ball.lateral_tuning.loose_angular_damp = 1.9
+	_loose_at(Vector3(0, 0.1, 5))
+	var body: RigidBody3D = _ball.get_node("Loose")
+	assert_float(body.linear_damp).is_equal_approx(0.7, 0.0001)
+	assert_float(body.angular_damp).is_equal_approx(1.9, 0.0001)
+	assert_int(body.linear_damp_mode).is_equal(RigidBody3D.DAMP_MODE_REPLACE)
+
+
+func test_dropped_loose_ball_comes_to_rest_and_stays_still() -> void:
+	_add_ground()
+	var carrier := _c(OFFENSE, Vector3(-10, 0, -10))
+	_live(carrier)
+	_ball.global_position = Vector3(0, 2, 0)
+	_ball.fumble(Vector3(0, 0, 3))
+	_ball.set_physics_process(true)
+	var body: RigidBody3D = _ball.get_node("Loose")
+	for i in 360:
+		await get_tree().physics_frame
+	var rest_pos := _ball.global_position
+	assert_float(body.linear_velocity.length()).is_equal(0.0)
+	assert_float(body.angular_velocity.length()).is_equal(0.0)
+	for i in 60:
+		await get_tree().physics_frame
+		assert_float(_ball.global_position.distance_to(rest_pos)).is_less(0.001)
+
+
+func test_slow_impact_does_not_rebound_with_a_bounce_gate() -> void:
+	_add_ground()
+	var carrier := _c(OFFENSE, Vector3(-10, 0, -10))
+	_live(carrier)
+	_ball.lateral_tuning.loose_bounce_gate_mps = 100.0
+	_ball.global_position = Vector3(0, 2, 0)
+	_ball.fumble(Vector3.ZERO)
+	_ball.set_physics_process(true)
+	var rose := false
+	var last_y := 2.0
+	var landed := false
+	for i in 120:
+		await get_tree().physics_frame
+		var y := _ball.global_position.y
+		if y < 0.4:
+			landed = true
+		if landed and y > last_y + 0.01:
+			rose = true
+		last_y = y
+	assert_bool(landed).is_true()
+	assert_bool(rose).is_false()
+
+
 func test_defense_that_recovers_cannot_throw_a_forward_pass() -> void:
 	var qb := _c(OFFENSE, Vector3(0, 0, -5))
 	var wr := _c(OFFENSE, Vector3(0, 0, 12))
@@ -514,3 +578,58 @@ func test_toss_reach_multiplier_comes_from_tuning() -> void:
 	_ball.lateral_tuning.toss_reach_multiplier = 1.0
 	_fly()
 	assert_int(_ball.state).is_equal(Ball.State.LOOSE)
+
+
+# Runner nudge (#556): a fast runner brushing a loose ball adds some of their velocity.
+func _brush(factor: float, runner_velocity: Vector3) -> Vector3:
+	_ball.lateral_tuning.runner_nudge_factor = factor
+	_loose_at(Vector3(0, 0.1, 0))
+	var loose: RigidBody3D = _ball.get_node("Loose")
+	loose.freeze = false
+	loose.linear_velocity = Vector3.ZERO
+	var runner := _c(DEFENSE, Vector3(0, 0, 1.4))
+	runner.velocity = runner_velocity
+	_ball.advance(STEP)
+	return loose.linear_velocity
+
+
+func test_runner_nudge_is_off_by_default() -> void:
+	assert_float(_ball.lateral_tuning.runner_nudge_factor).is_equal(0.0)
+	assert_vector(_brush(0.0, Vector3(0, 0, -8))).is_equal(Vector3.ZERO)
+
+
+func test_runner_nudge_follows_runner_when_on() -> void:
+	var v := _brush(0.5, Vector3(0, 0, -8))
+	assert_float(v.z).is_equal_approx(-4.0, 0.001)
+
+
+func test_runner_nudge_scales_with_speed() -> void:
+	var slow := _brush(0.5, Vector3(0, 0, -6)).length()
+	after_test()
+	before_test()
+	var fast := _brush(0.5, Vector3(0, 0, -12)).length()
+	assert_float(fast).is_greater(slow)
+
+
+func test_runner_nudge_scales_with_angle() -> void:
+	_ball.lateral_tuning.runner_nudge_factor = 0.5
+	var head_on := LooseNudge.nudge(Vector3(0, 0, -8), Vector3(0, 0, 1.4), Vector3.ZERO, _ball.lateral_tuning)
+	var graze := LooseNudge.nudge(Vector3(-5.6, 0, -5.6), Vector3(0, 0, 1.4), Vector3.ZERO, _ball.lateral_tuning)
+	var away := LooseNudge.nudge(Vector3(0, 0, 8), Vector3(0, 0, 1.4), Vector3.ZERO, _ball.lateral_tuning)
+	# Same speed (8 m/s), but a 45 degree graze pushes less than a head-on brush.
+	assert_float(graze.length()).is_less(head_on.length())
+	assert_float(graze.length()).is_greater(0.0)
+	assert_vector(away).is_equal(Vector3.ZERO)
+
+
+func test_runner_nudge_ignores_slow_runner() -> void:
+	assert_vector(_brush(0.5, Vector3(0, 0, -2))).is_equal(Vector3.ZERO)
+
+
+func test_runner_nudge_happens_once_per_touch() -> void:
+	var first := _brush(0.5, Vector3(0, 0, -8))
+	var loose: RigidBody3D = _ball.get_node("Loose")
+	loose.linear_velocity = Vector3.ZERO
+	_ball.advance(STEP)
+	assert_vector(loose.linear_velocity).is_equal(Vector3.ZERO)
+	assert_float(first.length()).is_greater(0.0)

@@ -24,10 +24,10 @@ The field is 50 yards between goal lines plus two 8-yard end zones, 32 yards wid
 **Physics approach**
 
 - **Players are kinematic** (`CharacterBody3D`), moved by our own code using ratings for speed and acceleration. Rigid-body players feel floaty and are hard to control.
-- **Contact is resolved by rules, then shown by animation.** When a tackler reaches a carrier, a contest compares momentum (mass x speed) plus ratings and picks an outcome: broken tackle, stumble, wrap, or big hit. The outcome plays a paired animation. Big hits blend into a short ragdoll (`PhysicalBoneSimulator3D`) for the arcade wow.
+- **Contact is resolved by rules, then shown by animation.** When a tackler reaches a carrier, a contest compares momentum (mass x speed) plus ratings and picks an outcome: broken tackle, stumble, wrap, or big hit. The outcome plays a paired animation. Big hits use authored animated reactions, not ragdolls (`docs/decisions/0017-animated-reactions-not-ragdolls.md`).
 - **Passes fly on a solved arc**, not a free rigid body. At throw time we compute the landing point (receiver's predicted position + lead) and solve a parabola for the chosen speed. This keeps passes fair and lets the camera track them.
 - **Loose balls** (fumbles, tipped passes, dropped laterals) switch to a rigid body with an oblong collision shape and high bounce for chaos.
-- **Jolt physics** (built into Godot 4) for collisions and ragdolls.
+- **Jolt physics** (built into Godot 4) for collisions and the loose ball.
 
 **Starting tuning values** (designer agent owns these as data; CEOs tune by feel):
 

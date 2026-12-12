@@ -171,6 +171,7 @@ var _bank_active := false
 ## True while a tipped pass (#476) is on its deflected arc; a pass tips once.
 var _tipped := false
 var _bank_bounced := false
+var _loose_prev_vy := 0.0
 var _bounce_point := Vector3.ZERO
 var _bounce_time := 0.0
 var _post_bounce_velocity := Vector3.ZERO
@@ -855,9 +856,12 @@ func advance(delta: float) -> void:
 					_arrive()
 		State.LOOSE:
 			if _loose_body != null:
+				_settle_loose_body()
 				global_transform = _loose_body.global_transform
 			_record_los_crossing(global_position)
 			_try_recover()
+			if state == State.LOOSE:
+				_nudge_from_runners()
 
 
 func _physics_process(delta: float) -> void:
@@ -1129,6 +1133,34 @@ func _drop_lateral() -> void:
 	fumble(current_velocity * lateral_tuning.drop_speed_keep)
 
 
+## Runners that were inside the nudge radius last frame, so a brush nudges once (#556).
+var _nudge_touching: Dictionary = {}
+
+
+## A fast runner passing close to the loose ball adds some of their velocity to it,
+## once per touch. Does nothing while runner_nudge_factor is 0.
+func _nudge_from_runners() -> void:
+	if lateral_tuning == null or lateral_tuning.runner_nudge_factor <= 0.0 or _loose_body == null:
+		return
+	var touching: Dictionary = {}
+	for node: Variant in _catchers():
+		if not is_instance_valid(node) or not (node is BallCatcher):
+			continue
+		var c := node as BallCatcher
+		var d := Vector2(global_position.x - c.global_position.x,
+			global_position.z - c.global_position.z).length()
+		if d > lateral_tuning.runner_nudge_radius_m:
+			continue
+		var id := c.get_instance_id()
+		touching[id] = true
+		if _nudge_touching.has(id):
+			continue
+		var push := LooseNudge.nudge(c.get_velocity(), c.global_position, global_position, lateral_tuning)
+		if push != Vector3.ZERO:
+			_loose_body.linear_velocity += push
+	_nudge_touching = touching
+
+
 func _try_recover() -> void:
 	if not _live or global_position.y > lateral_tuning.recover_height_m:
 		return
@@ -1264,6 +1296,7 @@ func _reset_visual_spin() -> void:
 ## Turns the Loose rigid body on (taking over from here with this velocity) or
 ## off (frozen, out of every collision).
 func _set_loose(on: bool, velocity := Vector3.ZERO) -> void:
+	_nudge_touching.clear()
 	if _loose_body == null:
 		return
 	if on:
@@ -1272,6 +1305,13 @@ func _set_loose(on: bool, velocity := Vector3.ZERO) -> void:
 		mat.friction = lateral_tuning.loose_friction
 		_loose_body.physics_material_override = mat
 		_loose_body.mass = lateral_tuning.loose_mass_kg
+		_loose_body.linear_damp_mode = RigidBody3D.DAMP_MODE_REPLACE
+		_loose_body.angular_damp_mode = RigidBody3D.DAMP_MODE_REPLACE
+		_loose_body.linear_damp = lateral_tuning.loose_linear_damp
+		_loose_body.angular_damp = lateral_tuning.loose_angular_damp
+		_loose_body.contact_monitor = true
+		_loose_body.max_contacts_reported = 4
+		_loose_prev_vy = velocity.y
 		_loose_body.global_transform = global_transform
 		_loose_body.collision_layer = 1 << (Field.LAYER_BALL - 1)
 		_loose_body.freeze = false
@@ -1283,6 +1323,23 @@ func _set_loose(on: bool, velocity := Vector3.ZERO) -> void:
 		_loose_body.collision_layer = 0
 		_loose_body.linear_velocity = Vector3.ZERO
 		_loose_body.angular_velocity = Vector3.ZERO
+
+
+## After each physics step: a ball that hit the ground slower than the bounce
+## gate does not rebound, and a grounded ball slower than the rest cutoff is
+## stopped and put to sleep so it stays still (#547). Numbers: LateralTuning.
+func _settle_loose_body() -> void:
+	var body := _loose_body
+	var v := body.linear_velocity
+	if _loose_prev_vy < 0.0 and v.y > 0.0 and -_loose_prev_vy < lateral_tuning.loose_bounce_gate_mps:
+		v.y = 0.0
+		body.linear_velocity = v
+	_loose_prev_vy = v.y
+	if body.get_contact_count() > 0 and v.length() < lateral_tuning.loose_rest_speed_mps:
+		body.linear_velocity = Vector3.ZERO
+		body.angular_velocity = Vector3.ZERO
+		_loose_prev_vy = 0.0
+		body.sleeping = true
 
 
 func _catchers() -> Array:

@@ -29,7 +29,7 @@ Every character flows through one fixed path: concept image, Meshy 3D model, Ble
 | Wall | Wall run L/R, wall jump, wall plant, wall throw | Blender (custom) |
 | Line | Pass block, run block, pancake, rush moves (swim, bull rush) | Mixamo + Blender |
 | Defense | Wrap tackle, big hit, dive tackle, tackle from behind, strip, swat, interception, wall pin | Mixamo + Blender |
-| Reactions | Get tackled (front, side, back), get trucked, fumble, get up (front, back) | Mixamo + ragdoll |
+| Reactions | Get tackled (front, side, back), get trucked, fumble, get up (front, back) | Mixamo |
 | Celebrations | 8 to 12 TD celebrations and taunts | Mixamo |
 
 **Audio pipeline**
