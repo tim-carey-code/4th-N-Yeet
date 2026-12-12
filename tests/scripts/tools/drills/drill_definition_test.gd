@@ -107,6 +107,12 @@ func test_three_presets_use_the_rating_mapping_endpoints() -> void:
 		assert_object(preset).is_not_null()
 		assert_array(preset.validate()).is_empty()
 		assert_int(preset.rating).is_equal(expected[id])
+		# The tackle contest inputs come from the preset's ratings (#670
+		# cleanup): speed, agility and the four tackle ratings.
+		for rating_name in [&"speed", &"agility", &"break_tackle", &"tackling",
+				&"strength", &"hit_power"]:
+			assert_bool(preset.rating_names.has(rating_name)) \
+					.override_failure_message("%s does not name %s" % [id, rating_name]).is_true()
 	assert_int(PlayerData.RATING_MIN).is_equal(40)
 	assert_int(PlayerData.RATING_MAX).is_equal(99)
 
@@ -114,11 +120,13 @@ func test_three_presets_use_the_rating_mapping_endpoints() -> void:
 func test_preset_apply_sets_only_its_ratings() -> void:
 	var preset := load(PRESET_DIR + "high.tres") as DrillRatingPreset
 	var data := PlayerData.new()
-	var strength_before := data.strength
+	var catching_before := data.catching
+	var awareness_before := data.awareness
 	preset.apply_to(data)
-	assert_int(data.speed).is_equal(99)
-	assert_int(data.agility).is_equal(99)
-	assert_int(data.strength).is_equal(strength_before)
+	for rating_name in preset.rating_names:
+		assert_int(data.get_rating(rating_name)).is_equal(99)
+	assert_int(data.catching).is_equal(catching_before)
+	assert_int(data.awareness).is_equal(awareness_before)
 
 
 func test_preset_validate_flags_bad_values() -> void:

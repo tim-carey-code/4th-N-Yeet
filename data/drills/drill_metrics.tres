@@ -581,7 +581,7 @@ script = ExtResource("1_wd13s")
 drill = &"pursuit_angle"
 metric = &"intercept_distance"
 unit = &"m"
-description = "Distance the carrier ran before the intercept"
+description = "Distance the pursuing defender ran before the intercept (or the timeout)"
 
 [sub_resource type="Resource" id="Resource_pi07h"]
 script = ExtResource("1_wd13s")

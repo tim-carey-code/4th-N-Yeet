@@ -51,7 +51,7 @@ downfield, +90 is toward +x); `strength` 0 releases the stick.
 | Wall | `wall_run`, `wall_jump` | The body starts a few metres in from the +x wall (`anchor_right_wall`, so any arena width works), runs at 20 degrees to it and jumps once it is within 1.3 m (`when_wall_within_m`). `wall_jump` presses jump again 15 frames into the run (`from_wall_run_start`). |
 | Ball | `wall_catch` | A receiver runs the wall (anchored, so any arena width works) with `incoming_ball` set; on the lob frame the runner solves an overhead lob to his predicted spot (`lob_frame`, `lob_height_m`) and launches it through `Ball.launch_solved_pass` (#669). The receiver plants and leaps on the controller's own AI. The ball runs fixture catch tuning (`data/drills/fixtures/wall_catch_ball_tuning.tres`) so every seed catches. A rep ends when `Ball.wall_caught` fired for the receiver and he landed (`end_when_wall_caught`). |
 | Tackle | `tackle_front`, `tackle_side`, `tackle_back` | A tackler chases the carrier with turbo held (`chase_target`); at 1.6 m the runner calls `Tackle.attempt_tackle` once (WRAP) and records 30 frames more. Side chases with the CPU pursuit aim (`chase_lead`). |
-| Pursuit | `pursuit_angle` | The same chase with the lead aim, no tackle. Reads `Pursuit.intercept_point` and the default defense AI tuning, read only. |
+| Pursuit | `pursuit_angle` | The same chase with the lead aim, no tackle. Reads `Pursuit.intercept_point` and the default defense AI tuning, read only. `intercept_distance` is the pursuing defender's path through contact, or through the timeout on a miss (#670 cleanup; it used to measure the carrier's path — refresh any baseline before comparing). |
 
 Things worth knowing when reading the numbers:
 
@@ -101,7 +101,10 @@ Every drill runs at three rating levels so phase 4's rating-driven speeds are
 measured without new drills: `low` 40, `mid` 70, `high` 99
 (`data/drills/presets/`). These are `PlayerData.RATING_MIN`, the midpoint and
 `RATING_MAX`, which are the 0%, 50% and 100% points of `RatingMapping`. A
-preset sets `speed` and `agility`.
+preset sets `speed`, `agility` and the tackle ratings (`break_tackle`,
+`tackling`, `strength`, `hit_power`), and the tackle drills build their
+contest inputs from those ratings through
+`RatingMapping.tackle_participant_for()` (#670 cleanup).
 
 ## Metrics CSV
 

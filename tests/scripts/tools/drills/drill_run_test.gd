@@ -82,6 +82,9 @@ func test_tackle_front_makes_contact() -> void:
 	assert_float(_value(lines, "frames_to_contact")).is_greater(0.0)
 	assert_float(_value(lines, "closing_speed")).is_greater(5.0)
 	assert_float(_value(lines, "outcome")).is_greater(0.0)
+	# The head-on meeting closes well past the SOLID edge, and since #669 the
+	# tier reads the real closing speed (the wrap cap is SOLID).
+	assert_float(_value(lines, "hit_tier")).is_greater_equal(1.0)
 
 
 func test_pursuit_catches_the_carrier() -> void:

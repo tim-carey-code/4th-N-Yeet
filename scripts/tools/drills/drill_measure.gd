@@ -279,6 +279,9 @@ static func _pursuit(t: DrillTrace) -> Dictionary:
 	m[&"lead_angle"] = t.lead_angle_deg
 	m[&"missed"] = 1 if t.contact_frame < 0 else 0
 	m[&"frames_to_intercept"] = t.contact_frame
-	m[&"intercept_distance"] = DrillMetrics.path_length(t.positions, 0, t.contact_frame) \
-			if t.contact_frame >= 0 else DrillMetrics.path_length(t.positions)
+	# The pursuing defender's path (body 1) through contact, or through the
+	# timeout on a miss (#670 cleanup): this metric used to measure the
+	# carrier's path.
+	m[&"intercept_distance"] = DrillMetrics.path_length(t.other_positions, 0, t.contact_frame) \
+			if t.contact_frame >= 0 else DrillMetrics.path_length(t.other_positions)
 	return m

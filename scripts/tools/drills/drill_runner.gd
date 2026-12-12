@@ -104,6 +104,7 @@ func _build_world(arena: ArenaData, preset: DrillRatingPreset, seed_value: int) 
 	_tackle.name = "DrillTackle"
 	_tackle.events = _events
 	_tackle.rng.seed = seed_value
+	_tackle.fumble_rng.seed = seed_value
 	_world.add_child(_tackle)
 	_bodies.clear()
 	_wall_x = arena.total_width_m() / 2.0
@@ -318,8 +319,11 @@ func _check_contact() -> void:
 	var seen: Array = []
 	var on_contact := func(e: ContactEvent) -> void: seen.append(e)
 	_tackle.contact_made.connect(on_contact)
-	var c_part := TackleParticipant.create(95.0, carrier.movement.get_speed())
-	var t_part := TackleParticipant.create(110.0, tackler.movement.get_speed(), 50.0, 50.0, 75.0, 75.0)
+	# Contest inputs from the bodies' ratings at their current speeds (#670
+	# cleanup): the preset's tackle ratings sit on PlayerData and flow through
+	# the rating mapping, instead of fixed participant numbers.
+	var c_part := _participant_of(carrier)
+	var t_part := _participant_of(tackler)
 	var outcome := _tackle.attempt_tackle(carrier, c_part, tackler, t_part,
 			_def.tackle_attempt as Tackle.Attempt, 0)
 	_tackle.contact_made.disconnect(on_contact)
@@ -330,6 +334,12 @@ func _check_contact() -> void:
 		# closing_speed and angle are this runner's own measurement just before
 		# the call. The event's tier comes from Tackle's own contact snapshot,
 		# taken before the paired slide equalizes the velocities (#669).
+
+
+## The tackle contest inputs of one body: its ratings at its current speed.
+func _participant_of(body: PlayerController) -> TackleParticipant:
+	return body.rating_mapping.tackle_participant_for(body.player_data,
+			body.movement.get_speed())
 
 
 func _end_reason() -> String:
