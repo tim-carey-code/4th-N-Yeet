@@ -147,3 +147,32 @@ func test_pursuit_missed_flag() -> void:
 	assert_int(DrillMeasure.measure(&"pursuit_angle", t, _def([]))[&"missed"]).is_equal(1)
 	t.contact_frame = 2
 	assert_int(DrillMeasure.measure(&"pursuit_angle", t, _def([]))[&"missed"]).is_equal(0)
+
+
+func test_wall_catch_window_airtime_and_landing() -> void:
+	# leap starts on entry 2 (still on the floor there), airborne 3-5, caught
+	# on 5, first grounded sample on 6.
+	var t := _trace([8.0, 8.0, 8.0, 6.0, 5.0, 4.0, 5.5, 5.5])
+	t.leap_frame = 2
+	t.caught_frame = 5
+	for i in [3, 4, 5]:
+		t.on_floor[i] = 0
+	var m := DrillMeasure.measure(&"wall_catch", t, _def([]))
+	assert_int(m[&"catch_window_frames"]).is_equal(4)
+	assert_int(m[&"airtime_frames"]).is_equal(3)
+	assert_float(m[&"landing_speed"]).is_equal(5.5)
+
+
+func test_wall_catch_that_never_catches_reads_minus_one() -> void:
+	var t := _trace([8.0, 8.0, 8.0, 6.0, 6.0, 6.0])
+	t.leap_frame = 1
+	for i in [2, 3, 4]:
+		t.on_floor[i] = 0
+	var m := DrillMeasure.measure(&"wall_catch", t, _def([]))
+	assert_int(m[&"catch_window_frames"]).is_equal(-1)
+	assert_int(m[&"airtime_frames"]).is_equal(3)
+
+
+func test_wall_catch_without_a_leap_measures_nothing() -> void:
+	var t := _trace([8.0, 8.0])
+	assert_dict(DrillMeasure.measure(&"wall_catch", t, _def([]))).is_empty()

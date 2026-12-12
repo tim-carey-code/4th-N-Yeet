@@ -414,21 +414,21 @@ script = ExtResource("1_wd13s")
 drill = &"wall_catch"
 metric = &"catch_window_frames"
 unit = &"frames"
-description = "Frames the catch window stays open"
+description = "Frames from leap start through catch resolution"
 
 [sub_resource type="Resource" id="Resource_2igwk"]
 script = ExtResource("1_wd13s")
 drill = &"wall_catch"
 metric = &"airtime_frames"
 unit = &"frames"
-description = "Frames off the ground during the catch"
+description = "Frames off the ground through the leap"
 
 [sub_resource type="Resource" id="Resource_s1vxx"]
 script = ExtResource("1_wd13s")
 drill = &"wall_catch"
 metric = &"landing_speed"
 unit = &"m/s"
-description = "Speed on landing"
+description = "Speed of the first grounded sample after the leap"
 
 [sub_resource type="Resource" id="Resource_c2dpe"]
 script = ExtResource("1_wd13s")

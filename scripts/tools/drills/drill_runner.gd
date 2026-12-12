@@ -16,18 +16,23 @@ extends Node
 
 const PLAYER_SCENE := preload("res://scenes/match/player_capsule.tscn")
 const FIELD_SCENE := preload("res://scenes/match/field.tscn")
+const BALL_SCENE := preload("res://scenes/match/ball.tscn")
 const EventsBus := preload("res://scripts/autoload/events.gd")
 ## Frames the bodies stand still on the turf before frame 0, so they are on the
 ## floor and the match is live when the timeline starts.
 const SETTLE_FRAMES := 5
 ## Spawn height above the turf, as the dev sandbox does.
 const SPAWN_LIFT_M := 0.1
+## The lob aim keeps this much clearance from every wall, as the wall-catch
+## demo does.
+const AIM_WALL_MARGIN_M := 0.6
 
 signal finished(result: Dictionary)
 
 var _world: Node3D
 var _events: EventsBus
 var _tackle: Tackle
+var _ball: Ball
 var _bodies: Array[PlayerController] = []
 var _def: DrillDefinition
 var _trace: DrillTrace
@@ -43,8 +48,12 @@ var _dynamic_fired: Array[bool] = []
 ## [command, frame] pairs: a one-shot button command is released next frame.
 var _releases: Array = []
 var _wall_x := 0.0
+## Half the field's width/length minus the aim margin, for the lob aim clamp.
+var _half_width_m := 0.0
+var _half_length_m := 0.0
 var _wall_run_start := -1
 var _contact_run_frame := -1
+var _lob_thrown := false
 var _move_seen := false
 var _idle_frames := 0
 var _lead_angle := 0.0
@@ -67,6 +76,7 @@ func run(def: DrillDefinition, arena: ArenaData, preset: DrillRatingPreset,
 	_sort_commands()
 	_wall_run_start = -1
 	_contact_run_frame = -1
+	_lob_thrown = false
 	_move_seen = false
 	_idle_frames = 0
 	_lead_angle = 0.0
@@ -97,6 +107,8 @@ func _build_world(arena: ArenaData, preset: DrillRatingPreset, seed_value: int) 
 	_world.add_child(_tackle)
 	_bodies.clear()
 	_wall_x = arena.total_width_m() / 2.0
+	_half_width_m = _wall_x - AIM_WALL_MARGIN_M
+	_half_length_m = arena.total_length_m() / 2.0 - AIM_WALL_MARGIN_M
 	if _defense_tuning == null:
 		_defense_tuning = load("res://data/difficulty/defense_ai_default.tres") as DefenseAITuning
 	for spec in _def.bodies:
@@ -116,11 +128,82 @@ func _build_world(arena: ArenaData, preset: DrillRatingPreset, seed_value: int) 
 		body.global_position = start + Vector3(0.0, SPAWN_LIFT_M, 0.0)
 		body.rotation.y = deg_to_rad(spec.facing_deg)
 		_bodies.append(body)
+	# Wall catch (#669): a ball the runner throws on the lob frame. Body 0 is
+	# the receiver, body 1 the passer holding the ball until then. The capsule
+	# scene spawns without a catcher, so each body gets a real same-team one,
+	# the way the wall-catch demo's Receiver carries one.
+	if _def.lob_frame >= 0:
+		for body in _bodies:
+			var catcher := BallCatcher.new()
+			catcher.name = "Catcher"
+			catcher.team = 0
+			body.rating_mapping.apply_to_catcher(catcher, body.player_data)
+			body.add_child(catcher)
+		_ball = BALL_SCENE.instantiate() as Ball
+		_ball.name = "DrillBall"
+		_ball.events = _events
+		_ball.rng.seed = seed_value
+		_ball.team = 0
+		if _def.ball_tuning != null:
+			_ball.tuning = _def.ball_tuning
+		_world.add_child(_ball)
+		_bodies[0].incoming_ball = _ball
+		_bodies[0].wall_catch_started.connect(_on_wall_catch_started)
+		_ball.wall_caught.connect(_on_wall_caught)
+		_ball.give_to(_bodies[1])
 	_events.match_phase_changed.emit(MatchStateMachine.Phase.LIVE, MatchStateMachine.Phase.PRE_SNAP, false)
+
+
+## Wall catch drill: on the lob frame, solve an overhead lob to body 0's
+## predicted spot the way the wall-catch demo does, and launch it IN_FLIGHT
+## through the public Ball hook (#669).
+func _throw_lob() -> void:
+	if _ball == null or _lob_thrown or _frame < _def.lob_frame:
+		return
+	_lob_thrown = true
+	var receiver := _bodies[0]
+	var passer := _bodies[1]
+	# Lead the receiver at the speed he is running right now, so the ball meets
+	# him wherever the preset's acceleration has got him to.
+	var run := Vector3(receiver.velocity.x, 0.0, receiver.velocity.z)
+	var from := passer.global_position + Vector3.UP * _ball.tuning.release_height_m
+	var g := _ball.pass_tuning.ball_gravity()
+	var s: PassSolution = null
+	var lead := 1.0
+	for i in 4:
+		var aim := receiver.global_position + run * lead
+		aim.x = clampf(aim.x, -_half_width_m, _half_width_m)
+		aim.z = clampf(aim.z, -_half_length_m, _half_length_m)
+		aim.y = _def.lob_height_m
+		s = PassSolver.solve_lob(from, aim, _ball.pass_tuning.lob_speed, g,
+				_ball.pass_tuning.lob_min_apex_m)
+		if s.valid:
+			lead = s.flight_time
+	if s == null or not s.valid:
+		push_warning("DrillRunner: no lob solution for %s" % _def.id)
+		return
+	_ball.launch_solved_pass(from, s.velocity, g, s.flight_time)
+
+
+func _on_wall_catch_started(_wall_normal: Vector3) -> void:
+	# Overwritten per leap, so with re-leaps the window runs from the leap the
+	# catch came from. The entry is the state sampled at the start of the frame
+	# the signal fired in, like contact_frame.
+	if _trace != null:
+		_trace.leap_frame = _trace.size() - 1
+
+
+func _on_wall_caught(catcher: BallCatcher) -> void:
+	if _trace == null or _bodies.is_empty() or catcher == null:
+		return
+	var body := catcher.get_parent() as PlayerController
+	if body == _bodies[0] and _trace.caught_frame < 0:
+		_trace.caught_frame = _trace.size() - 1
 
 
 func _teardown() -> void:
 	_bodies.clear()
+	_ball = null
 	if _world != null:
 		remove_child(_world)
 		_world.free()
@@ -148,6 +231,7 @@ func _physics_process(_delta: float) -> void:
 		return
 	_chase()
 	_check_contact()
+	_throw_lob()
 	_apply_commands()
 	_frame += 1
 
@@ -258,6 +342,11 @@ func _end_reason() -> String:
 		return "move_finished"
 	if _contact_run_frame >= 0 and _frame >= _contact_run_frame + _def.frames_after_contact:
 		return "contact"
+	# Wall catch (#669): a rep succeeds only after Ball.wall_caught fired for
+	# the receiver and the receiver landed (leap over, back on the turf).
+	if _def.end_when_wall_caught and _trace.caught_frame >= 0 and _frame > _trace.caught_frame \
+			and _sampler.on_floor and _sampler.wall_state != WallMoves.State.WALL_CATCH:
+		return "wall_caught"
 	return ""
 
 
@@ -327,7 +416,7 @@ func _apply(c: DrillCommand, value: float = NAN) -> void:
 func _result(ended: String) -> Dictionary:
 	_trace.lead_angle_deg = _lead_angle
 	var ok := ended != "max_frames" or not (_def.end_when_stopped or _def.end_when_move_finished \
-			or _def.tackle_range_m > 0.0)
+			or _def.tackle_range_m > 0.0 or _def.end_when_wall_caught)
 	return {
 		"metrics": DrillMeasure.measure(_def.id, _trace, _def),
 		"frames": _frame,

@@ -129,8 +129,7 @@ func _throw() -> void:
 	if s == null or not s.valid:
 		push_warning("WallCatchDemo: no lob for %s" % play["name"])
 		return
-	_ball._start_flight(from, s.velocity, g, s.flight_time)
-	_ball.state = Ball.State.IN_FLIGHT
+	_ball.launch_solved_pass(from, s.velocity, g, s.flight_time)
 
 
 func _camera_target() -> Vector3:

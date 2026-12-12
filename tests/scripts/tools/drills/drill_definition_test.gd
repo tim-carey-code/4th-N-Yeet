@@ -34,6 +34,49 @@ func test_unknown_drill_id_is_flagged() -> void:
 	assert_int(_drill(&"made_up").validate(catalog).size()).is_equal(1)
 
 
+func test_wall_catch_options_need_a_full_setup() -> void:
+	var catalog := load(CATALOG_PATH) as DrillMetricCatalog
+	var d := _drill(&"wall_catch")
+	d.bodies.append(DrillBodySpec.new())
+	d.lob_frame = 60
+	d.max_frames = 300
+	# no height, no fixture tuning
+	var errors := d.validate(catalog)
+	assert_int(errors.size()).is_equal(2)
+	d.lob_height_m = 3.3
+	assert_int(d.validate(catalog).size()).is_equal(1)
+	d.ball_tuning = BallTuning.new()
+	assert_array(d.validate(catalog)).is_empty()
+	# one body only: no passer
+	d.bodies.clear()
+	d.bodies.append(DrillBodySpec.new())
+	assert_int(d.validate(catalog).size()).is_equal(1)
+
+
+func test_wall_catch_option_without_a_lob_frame_is_flagged() -> void:
+	var catalog := load(CATALOG_PATH) as DrillMetricCatalog
+	var d := _drill()
+	d.lob_height_m = 3.3
+	assert_int(d.validate(catalog).size()).is_equal(1)
+	d.lob_height_m = 0.0
+	d.ball_tuning = BallTuning.new()
+	assert_int(d.validate(catalog).size()).is_equal(1)
+	d.ball_tuning = null
+	d.end_when_wall_caught = true
+	assert_int(d.validate(catalog).size()).is_equal(1)
+
+
+func test_lob_past_max_frames_is_flagged() -> void:
+	var catalog := load(CATALOG_PATH) as DrillMetricCatalog
+	var d := _drill(&"wall_catch")
+	d.bodies.append(DrillBodySpec.new())
+	d.max_frames = 300
+	d.lob_frame = 300
+	d.lob_height_m = 3.3
+	d.ball_tuning = BallTuning.new()
+	assert_int(d.validate(catalog).size()).is_equal(1)
+
+
 func test_body_count_limits() -> void:
 	var catalog := load(CATALOG_PATH) as DrillMetricCatalog
 	var none := _drill()

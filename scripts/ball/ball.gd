@@ -349,6 +349,17 @@ func pitch_designed_toss(target: BallCatcher) -> bool:
 	return true
 
 
+## Launches an already-solved pass (issue #669): starts the flight from `from`
+## along `velocity` under `gravity` for `flight_time` seconds and puts the ball
+## IN_FLIGHT in one call, with no throw windup and no signal. Tools and tests
+## solve their lob with PassSolver and hand the solution here, the way the
+## wall-catch demo and the drill runner do.
+func launch_solved_pass(from: Vector3, velocity: Vector3, gravity: float,
+		flight_time: float, air_drag := 0.0) -> void:
+	_start_flight(from, velocity, gravity, flight_time, null, air_drag)
+	state = State.IN_FLIGHT
+
+
 ## Knocks the ball loose with this velocity: the Loose rigid body takes over
 ## and anyone can pick it up. The play stays live.
 func fumble(velocity := Vector3.ZERO) -> void:

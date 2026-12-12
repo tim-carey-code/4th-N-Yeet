@@ -39,7 +39,7 @@ engine's own frame step).
 
 ## Drills so far
 
-Sixteen of the 17 v1 drills. Each is a `DrillDefinition` in `data/drills/`. A
+All 17 v1 drills. Each is a `DrillDefinition` in `data/drills/`. A
 command's `move` value is the stick heading in degrees about the up axis (0 is
 downfield, +90 is toward +x); `strength` 0 releases the stick.
 
@@ -49,6 +49,7 @@ downfield, +90 is toward +x); `strength` 0 releases the stick.
 | Carrier moves | `juke`, `spin`, `stiff_arm` | Run to top speed, then press the move every 2 frames (`repeat_every`) so the second start gives the cooldown. Juke is measured with the right juke only. |
 | Jump and dive | `hurdle`, `dive` | Run to top speed, press once. A drill ends when the move and the landing are done (`end_when_move_finished`). |
 | Wall | `wall_run`, `wall_jump` | The body starts a few metres in from the +x wall (`anchor_right_wall`, so any arena width works), runs at 20 degrees to it and jumps once it is within 1.3 m (`when_wall_within_m`). `wall_jump` presses jump again 15 frames into the run (`from_wall_run_start`). |
+| Ball | `wall_catch` | A receiver runs the wall (anchored, so any arena width works) with `incoming_ball` set; on the lob frame the runner solves an overhead lob to his predicted spot (`lob_frame`, `lob_height_m`) and launches it through `Ball.launch_solved_pass` (#669). The receiver plants and leaps on the controller's own AI. The ball runs fixture catch tuning (`data/drills/fixtures/wall_catch_ball_tuning.tres`) so every seed catches. A rep ends when `Ball.wall_caught` fired for the receiver and he landed (`end_when_wall_caught`). |
 | Tackle | `tackle_front`, `tackle_side`, `tackle_back` | A tackler chases the carrier with turbo held (`chase_target`); at 1.6 m the runner calls `Tackle.attempt_tackle` once (WRAP) and records 30 frames more. Side chases with the CPU pursuit aim (`chase_lead`). |
 | Pursuit | `pursuit_angle` | The same chase with the lead aim, no tackle. Reads `Pursuit.intercept_point` and the default defense AI tuning, read only. |
 
@@ -69,9 +70,11 @@ Things worth knowing when reading the numbers:
 - Plant metrics read `PlayerMovement.is_planting()`. A 90 degree cut at today's
   tuning does not plant and a 180 reverses by braking, so those rows read -1
   ("never happened").
-- `wall_catch` is not a drill yet. It needs a ball in flight toward the body
-  (`incoming_ball`) and there is no small way to set that up without touching
-  gameplay code. Its metrics stay in the catalog; the run skips it.
+- `wall_catch` numbers: `catch_window_frames` runs from the leap start through
+  the catch resolution, `airtime_frames` are the off-floor frames through the
+  leap, and `landing_speed` is the speed of the first grounded sample after it.
+  A rep succeeds only after `Ball.wall_caught` fired for the receiver and the
+  receiver landed; a rep that never catches fails its end condition.
 
 To add a drill: add its metrics to `data/drills/drill_metrics.tres`, a
 `DrillDefinition` file with the same id, and a case in `DrillMeasure.measure()`
