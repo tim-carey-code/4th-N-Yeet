@@ -236,6 +236,7 @@ var _whistled_in_flight := false
 ## spotted where he was hit. Valid while _has_down_spot.
 var _down_spot := Vector3.ZERO
 var _has_down_spot := false
+var _down_carrier: Node3D = null
 var _connected_bus: EventsBus = null
 var _los_marker: Marker3D
 ## The called play's route arrows, shown to the human's offense before the snap (#276).
@@ -767,6 +768,7 @@ func _build() -> void:
 	tackle.carrier_down.connect(func(carrier: Node3D, outcome: int) -> void:
 		if outcome == Tackle.Outcome.BIG_HIT:
 			_mark_drive_play(DriveLog.FLAG_BIG_HIT)
+		_down_carrier = carrier
 		_down_spot = carrier.global_position
 		_has_down_spot = true
 		_start_tackle_down_hold())
@@ -1147,6 +1149,7 @@ func _on_phase_changed(phase: int, _previous: int, is_try: bool) -> void:
 			_incomplete = false
 			_whistled_in_flight = false
 			_has_down_spot = false
+			_down_carrier = null
 			_tackle_hold_left_s = 0.0
 			if not is_try:
 				_begin_drive_play()
@@ -1567,6 +1570,8 @@ func _clamp_to_los() -> void:
 
 
 func _clamp_body(body: PlayerController, dir: int, is_defense: bool) -> void:
+	if body.is_tackle_sliding():
+		return
 	var at := LiveBallPort.world_to_yd(body.global_position, setup.arena)
 	var kept := PreSnapAudibles.clamp_to_defense_side(at, los_field_yd, dir, pre_snap_tuning.los_gap_yd) \
 			if is_defense \
@@ -1841,6 +1846,9 @@ func _spot() -> void:
 		var at: Vector3 = ball.holder.global_position if ball.holder != null and is_instance_valid(ball.holder) \
 				else ball.global_position
 		if _has_down_spot:
+			if is_instance_valid(_down_carrier) and _down_carrier is PlayerController \
+					and (_down_carrier as PlayerController).is_tackle_sliding():
+				_down_spot = _down_carrier.global_position
 			at = _down_spot
 		spot = to_team_yd(LiveBallPort.world_to_yd(at, setup.arena).y, offense_team)
 		defense_has_ball = ball.holder != null and ball.holding_team() != offense_team

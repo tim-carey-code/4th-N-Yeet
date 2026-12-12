@@ -374,3 +374,30 @@ func test_lunge_broken_tackle_with_knockback_moves_tackler_away_from_carrier() -
 	tackler.physics_step(dt)
 	assert_int(tackler.lunge_phase).is_equal(PlayerController.LungePhase.NONE)
 	assert_float(tackler.velocity.z).is_less(-1.0)
+
+
+func test_lunge_non_yeet_broken_tackle_applies_and_preserves_knockback() -> void:
+	_tackle.tuning.broken_tackle_base = 1.0
+	_tackle.tuning.stumble_base = 0.0
+	_tackle.tuning.wrap_base = 0.0
+	_tackle.tuning.big_hit_base = 0.0
+	_tackle.tuning.broken_tackle_shift = 0.0
+	_tackle.tuning.stumble_shift = 0.0
+	_tackle.tuning.wrap_shift = 0.0
+	_tackle.tuning.big_hit_shift = 0.0
+	_tackle.tuning.lunge_windup_s = 0.0
+	_tackle.tuning.lunge_active_s = 0.25
+	_tackle.tuning.lunge_speed_mps = 11.0
+	_tackle.tuning.lunge_whiff_recover_s = 0.5
+	_tackle.tuning.lunge_reach_m = 1.6
+	_tackle.tuning.broken_tackle_knockback_mps = 4.0
+
+	var tackler := _body(0.0)
+	var carrier := _body(0.0)
+	carrier.global_position = Vector3(0.0, 0.0, 1.0)
+
+	var dt := 1.0 / 60.0
+	assert_bool(tackler.start_tackle_lunge(Vector3(0, 0, 1), carrier, _tackle, _tuning, Tackle.Attempt.WRAP)).is_true()
+	tackler.physics_step(dt)
+	assert_int(tackler.lunge_phase).is_equal(PlayerController.LungePhase.NONE)
+	assert_float(tackler.velocity.z).is_equal_approx(-4.0, 0.05)

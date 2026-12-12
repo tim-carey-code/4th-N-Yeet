@@ -115,3 +115,6 @@ tackler_big_hit_fall_s = 0.32
 carrier_big_hit_impact = SubResource("Pose_carrier_big_hit_impact")
 carrier_big_hit_down = SubResource("Pose_carrier_big_hit_down")
 carrier_big_hit_fall_s = 0.30
+tackle_anchor_lerp_s = 0.08
+tackle_anchor_distance_m = 0.75
+tackle_slide_decel_mps2 = 14.0

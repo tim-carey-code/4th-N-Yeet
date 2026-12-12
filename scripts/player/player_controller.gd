@@ -277,6 +277,12 @@ var _lunge_resolved := false
 var _lunge_connected_down := false
 var _lunge_miss_notified := false
 var _chest_height := 0.0
+var _tackle_sliding := false
+var _tackle_slide_decel_mps2 := 0.0
+var _tackle_anchor_carrier: Node3D = null
+var _tackle_anchor_offset := Vector3.ZERO
+var _tackle_anchor_lerp_s := 0.0
+var _tackle_anchor_elapsed_s := 0.0
 
 
 ## Swaps who this body is mid-match (difficulty rating bonus and comeback
@@ -345,6 +351,9 @@ func _physics_process(delta: float) -> void:
 ## wall moves, then move the body. Public so tests can step it.
 func physics_step(delta: float) -> void:
 	_since_wall_jump_s += delta
+	if _tackle_sliding:
+		_step_tackle_slide(delta)
+		return
 	var before := movement.turbo
 	var stick := read_move_input() if human_controlled else move_command
 	if human_controlled and auto_move:
@@ -556,7 +565,7 @@ func read_swat_input() -> bool:
 func start_tackle_lunge(target_dir: Vector3, carrier: Node3D, tackle_node: Tackle,
 		p_defense_tuning: DefenseAITuning = null, attempt: int = Tackle.Attempt.DIVE,
 		nearby_defenders: int = 0) -> bool:
-	if lunge_phase != LungePhase.NONE or wall_moves.state != WallMoves.State.NONE:
+	if _tackle_sliding or lunge_phase != LungePhase.NONE or wall_moves.state != WallMoves.State.NONE:
 		return false
 	var l_tuning: TackleTuning = tackle_node.tuning if tackle_node != null and tackle_node.tuning != null \
 			else (tackle.tuning if tackle != null else null)
@@ -849,6 +858,64 @@ func apply_knockback(launch: Vector3) -> void:
 	_wall_jump_airborne = false
 
 
+## True while locked in a paired takedown slide (steering disabled, #572).
+func is_tackle_sliding() -> bool:
+	return _tackle_sliding
+
+
+## Enters a paired takedown slide (#572): disables steering and decelerates along
+## slide_velocity. Tacklers also pass anchor_carrier, anchor_offset, and
+## anchor_lerp_s to smoothly close to the carrier's front anchor point.
+func start_tackle_slide(slide_velocity: Vector3, decel_mps2: float,
+		anchor_carrier: Node3D = null, anchor_offset: Vector3 = Vector3.ZERO,
+		anchor_lerp_s: float = 0.0) -> void:
+	_reset_tackle_lunge()
+	_tackle_sliding = true
+	_tackle_slide_decel_mps2 = maxf(decel_mps2, 0.0)
+	_tackle_anchor_carrier = anchor_carrier
+	_tackle_anchor_offset = anchor_offset
+	_tackle_anchor_lerp_s = maxf(anchor_lerp_s, 0.0)
+	_tackle_anchor_elapsed_s = 0.0
+	if wall_moves != null and wall_moves.state != WallMoves.State.NONE:
+		wall_moves.land()
+	velocity = Vector3(slide_velocity.x, velocity.y, slide_velocity.z)
+	if movement != null:
+		movement.sync_velocity(velocity)
+
+
+## Ends the paired takedown slide (on next PRE_SNAP or reset).
+func stop_tackle_slide() -> void:
+	_tackle_sliding = false
+	_tackle_slide_decel_mps2 = 0.0
+	_tackle_anchor_carrier = null
+	_tackle_anchor_offset = Vector3.ZERO
+	_tackle_anchor_lerp_s = 0.0
+	_tackle_anchor_elapsed_s = 0.0
+
+
+func _step_tackle_slide(delta: float) -> void:
+	var flat := Vector3(velocity.x, 0.0, velocity.z)
+	flat = flat.move_toward(Vector3.ZERO, _tackle_slide_decel_mps2 * delta)
+	var fall := velocity.y
+	if is_on_floor():
+		fall = 0.0
+	elif tuning != null:
+		fall -= tuning.gravity_mps2 * delta
+	velocity = Vector3(flat.x, fall, flat.z)
+	move_and_slide()
+	if movement != null:
+		movement.sync_velocity(velocity)
+	if _tackle_anchor_carrier != null and is_instance_valid(_tackle_anchor_carrier):
+		var target_pos := _tackle_anchor_carrier.global_position + _tackle_anchor_offset
+		target_pos.y = global_position.y
+		if _tackle_anchor_lerp_s > 0.0 and _tackle_anchor_elapsed_s < _tackle_anchor_lerp_s:
+			_tackle_anchor_elapsed_s = minf(_tackle_anchor_elapsed_s + delta, _tackle_anchor_lerp_s)
+			var share := clampf(_tackle_anchor_elapsed_s / _tackle_anchor_lerp_s, 0.0, 1.0)
+			global_position = global_position.lerp(target_pos, share)
+		else:
+			global_position = target_pos
+
+
 func is_turbo_active() -> bool:
 	return movement.is_turbo_active()
 
@@ -891,6 +958,8 @@ func _on_match_phase_changed(phase: int, _previous: int, _is_try: bool) -> void:
 		refill_turbo()
 	if phase == MatchStateMachine.Phase.PRE_SNAP:
 		_base_facing_yaw = rotation.y
+	if phase != MatchStateMachine.Phase.LIVE and phase != MatchStateMachine.Phase.WHISTLE:
+		stop_tackle_slide()
 
 
 ## True while he runs with Turbo and Style held: a signature style run (issue #394).

@@ -63,3 +63,6 @@ lunge_speed_mps = 11.0
 lunge_whiff_recover_s = 0.5
 lunge_whiff_speed_scale = 0.35
 lunge_reach_m = 1.6
+broken_tackle_knockback_mps = 4.0
+stumble_recover_s = 0.35
+stumble_speed_scale = 0.6

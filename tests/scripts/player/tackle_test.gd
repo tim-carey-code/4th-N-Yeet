@@ -562,9 +562,11 @@ func test_gang_tackle_does_not_disable_cpu_unstoppable() -> void:
 	var tackler := _fake_body(1, false, Vector3(1.0, 0.0, 0.0))
 	_start_live_play()
 	# Even with nearby_defenders = 1, CPU unstoppable is NOT disabled by gang_tackle_bypass_armor.
+	# It resolves to BROKEN_TACKLE with broken_tackle_knockback_mps (not yeet_armor_knockback_mps).
 	assert_int(_tackle.attempt_tackle(cpu_carrier, _even_carrier(), tackler, _even_tackler(),
 			Tackle.Attempt.WRAP, 1)).is_equal(Tackle.Outcome.BROKEN_TACKLE)
-	assert_int(tackler.knockback_count).is_equal(0)
+	assert_int(tackler.knockback_count).is_equal(1)
+	assert_float(tackler.knocked_back.length()).is_equal_approx(_tackle.tuning.broken_tackle_knockback_mps, 0.001)
 
 
 # --- Wall-slam tackles (issue #475) ---
@@ -770,3 +772,65 @@ func test_juke_and_spin_iframes_do_not_evade_outside_range() -> void:
 	assert_bool(c.carrier_moves.is_evading()).is_true()
 	var o_juke := _tackle.attempt_tackle(c, _even_carrier(), _defender, _even_tackler(), Tackle.Attempt.WRAP)
 	assert_int(o_juke).is_equal(Tackle.Outcome.WRAP)
+
+
+# --- Broken-tackle knockback & stumble speed dip (issue #572) ---
+
+func test_broken_tackle_and_stumble_tuning_validation() -> void:
+	var t := load(TUNING_PATH).duplicate() as TackleTuning
+	assert_array(t.validate()).is_empty()
+	t.broken_tackle_knockback_mps = -1.0
+	assert_array(t.validate()).is_not_empty()
+	t = load(TUNING_PATH).duplicate() as TackleTuning
+	t.stumble_recover_s = -0.1
+	assert_array(t.validate()).is_not_empty()
+	t = load(TUNING_PATH).duplicate() as TackleTuning
+	t.stumble_speed_scale = 1.2
+	assert_array(t.validate()).is_not_empty()
+	t = load(TUNING_PATH).duplicate() as TackleTuning
+	t.stumble_speed_scale = -0.1
+	assert_array(t.validate()).is_not_empty()
+
+
+func test_broken_tackle_knocks_back_tackler() -> void:
+	_force_only(Tackle.Outcome.BROKEN_TACKLE)
+	var carrier := _fake_body(0, false, Vector3.ZERO)
+	var tackler := _fake_body(1, false, Vector3(1.0, 0.0, 0.0))
+	_start_live_play()
+	assert_int(_tackle.attempt_tackle(carrier, _even_carrier(), tackler, _even_tackler())) \
+			.is_equal(Tackle.Outcome.BROKEN_TACKLE)
+	assert_int(tackler.knockback_count).is_equal(1)
+	assert_float(tackler.knocked_back.length()).is_equal_approx(_tackle.tuning.broken_tackle_knockback_mps, 0.001)
+	assert_float(tackler.knocked_back.x).is_greater(0.0)
+
+
+func test_stumble_applies_carrier_speed_dip_and_clears_on_recover_and_phase_change() -> void:
+	_force_only(Tackle.Outcome.STUMBLE)
+	var carrier := auto_free(preload("res://scenes/match/player_capsule.tscn").instantiate()) as PlayerController
+	carrier.human_controlled = false
+	add_child(carrier)
+	var tackler := _fake_body(1, false, Vector3(1.0, 0.0, 0.0))
+	_start_live_play()
+	assert_int(_tackle.attempt_tackle(carrier, _even_carrier(), tackler, _even_tackler())) \
+			.is_equal(Tackle.Outcome.STUMBLE)
+	assert_bool(_tackle.is_stumbling(carrier)).is_true()
+	assert_float(carrier.movement.hold_scale).is_equal_approx(_tackle.tuning.stumble_speed_scale, 0.001)
+	assert_float(_tackle.hold_scale_for(carrier)).is_equal_approx(_tackle.tuning.stumble_speed_scale, 0.001)
+
+	# Halfway through recovery: still slowed.
+	_tackle._physics_process(0.15)
+	assert_bool(_tackle.is_stumbling(carrier)).is_true()
+	assert_float(carrier.movement.hold_scale).is_equal_approx(_tackle.tuning.stumble_speed_scale, 0.001)
+
+	# Past stumble_recover_s (0.35 s): speed dip clears cleanly.
+	_tackle._physics_process(0.25)
+	assert_bool(_tackle.is_stumbling(carrier)).is_false()
+	assert_float(carrier.movement.hold_scale).is_equal(1.0)
+
+	# Phase change clears an active stumble immediately.
+	assert_int(_tackle.attempt_tackle(carrier, _even_carrier(), tackler, _even_tackler())) \
+			.is_equal(Tackle.Outcome.STUMBLE)
+	assert_bool(_tackle.is_stumbling(carrier)).is_true()
+	_bus.match_phase_changed.emit(MatchStateMachine.Phase.WHISTLE, MatchStateMachine.Phase.LIVE, false)
+	assert_bool(_tackle.is_stumbling(carrier)).is_false()
+	assert_float(carrier.movement.hold_scale).is_equal(1.0)

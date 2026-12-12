@@ -38,6 +38,14 @@ extends Resource
 @export var carrier_big_hit_down: CarrierPose
 @export var carrier_big_hit_fall_s: float = 0.0
 
+@export_group("Paired Tackle Slide (#572)")
+## Seconds to smoothly pull the tackler to the carrier's front anchor point (0 disables).
+@export var tackle_anchor_lerp_s: float = 0.0
+## Distance in meters from the carrier's center to the tackler's anchor point (0 disables).
+@export var tackle_anchor_distance_m: float = 0.0
+## Horizontal deceleration during the paired takedown slide, in m/s^2 (0 disables).
+@export var tackle_slide_decel_mps2: float = 0.0
+
 
 ## Problems with these values, one line each. Empty means valid.
 func validate() -> PackedStringArray:
@@ -58,4 +66,9 @@ func validate() -> PackedStringArray:
 			"carrier_big_hit_fall_s"]:
 		if float(get(key)) <= 0.0:
 			errors.append("%s must be above 0" % key)
+	for key: String in [
+			"tackle_anchor_lerp_s", "tackle_anchor_distance_m", "tackle_slide_decel_mps2"]:
+		var val := float(get(key))
+		if not is_finite(val) or val < 0.0:
+			errors.append("%s must be finite and not negative" % key)
 	return errors

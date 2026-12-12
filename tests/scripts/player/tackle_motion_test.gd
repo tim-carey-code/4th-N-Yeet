@@ -59,7 +59,10 @@ func test_tuning_is_valid_and_catches_mistakes() -> void:
 			["blend_in_s", 0.0],
 			["wrap_clip_s", 0.0],
 			["tackler_dive_engage", null],
-			["carrier_big_hit_down", null]]:
+			["carrier_big_hit_down", null],
+			["tackle_anchor_lerp_s", -0.01],
+			["tackle_anchor_distance_m", -0.1],
+			["tackle_slide_decel_mps2", -1.0]]:
 		var t := _tuning.duplicate() as TackleMotionTuning
 		t.set(bad[0], bad[1])
 		assert_array(t.validate()).override_failure_message("%s was accepted" % bad[0]).is_not_empty()
@@ -239,6 +242,85 @@ func test_reset_and_pre_snap_phase_restore_standing_cleanly() -> void:
 	assert_bool(_tackler_vis.tackle_motion.is_active()).is_false()
 	assert_str(String(_tackler_vis.animation_tree.get("parameters/tackle/current_state"))) \
 			.is_equal("locomotion")
+
+
+func test_wrap_tackle_starts_paired_slide_with_combined_momentum_and_anchor_lerp() -> void:
+	_carrier.global_position = Vector3(0.0, 0.0, 0.0)
+	_carrier.velocity = Vector3(0.0, 0.0, 8.0)
+	_tackler.global_position = Vector3(0.0, 0.0, 1.5)
+	_tackler.rotation.y = PI # facing -Z toward carrier
+	_tackler.velocity = Vector3(0.0, 0.0, -4.0)
+
+	_tackle.tackle_attempted.emit(_carrier, _tackler, Tackle.Attempt.WRAP)
+	_tackle.tackle_resolved.emit(_carrier, _tackler, Tackle.Outcome.WRAP)
+
+	assert_bool(_carrier.is_tackle_sliding()).is_true()
+	assert_bool(_tackler.is_tackle_sliding()).is_true()
+	# Equal default mass (95 kg): combined momentum velocity is (8 - 4) / 2 = +2.0 m/s in Z.
+	assert_float(_carrier.velocity.z).is_equal_approx(2.0, 0.01)
+	assert_float(_tackler.velocity.z).is_equal_approx(2.0, 0.01)
+
+	# Steering is disabled during the paired slide; tackler lerps to carrier's front anchor (+0.75 m Z).
+	_carrier.move_command = Vector3(1.0, 0.0, 0.0)
+	_tackler.move_command = Vector3(-1.0, 0.0, 0.0)
+	for i in ceili(_tuning.tackle_anchor_lerp_s / FRAME) + 1:
+		_carrier.physics_step(FRAME)
+		_tackler.physics_step(FRAME)
+	assert_float(_carrier.velocity.x).is_equal_approx(0.0, 0.001)
+	assert_float(_tackler.velocity.x).is_equal_approx(0.0, 0.001)
+	assert_float(_carrier.global_position.z).is_greater(0.0)
+	assert_float(_tackler.global_position.z).is_equal_approx(
+			_carrier.global_position.z + _tuning.tackle_anchor_distance_m, 0.02)
+
+	# Slide decelerates to rest.
+	for i in 20:
+		_carrier.physics_step(FRAME)
+		_tackler.physics_step(FRAME)
+	assert_float(Vector2(_carrier.velocity.x, _carrier.velocity.z).length()).is_equal_approx(0.0, 0.001)
+	assert_float(Vector2(_tackler.velocity.x, _tackler.velocity.z).length()).is_equal_approx(0.0, 0.001)
+
+	# PRE_SNAP clears the paired slide.
+	_bus.match_phase_changed.emit(MatchStateMachine.Phase.PRE_SNAP, MatchStateMachine.Phase.PLAY_CALL, false)
+	_carrier._on_match_phase_changed(MatchStateMachine.Phase.PRE_SNAP, MatchStateMachine.Phase.PLAY_CALL, false)
+	_tackler._on_match_phase_changed(MatchStateMachine.Phase.PRE_SNAP, MatchStateMachine.Phase.PLAY_CALL, false)
+	assert_bool(_carrier.is_tackle_sliding()).is_false()
+	assert_bool(_tackler.is_tackle_sliding()).is_false()
+
+
+func test_play_call_clears_tackle_slide_so_formation_preview_does_not_drag_tackler() -> void:
+	_carrier.global_position = Vector3(-5.0, 0.0, 5.0)
+	_carrier.velocity = Vector3(0.0, 0.0, 6.0)
+	_tackler.global_position = Vector3(-5.0, 0.0, 6.0)
+	_tackler.rotation.y = PI
+	_tackler.velocity = Vector3(0.0, 0.0, -2.0)
+
+	_tackle.tackle_attempted.emit(_carrier, _tackler, Tackle.Attempt.WRAP)
+	_tackle.tackle_resolved.emit(_carrier, _tackler, Tackle.Outcome.WRAP)
+	assert_bool(_carrier.is_tackle_sliding()).is_true()
+	assert_bool(_tackler.is_tackle_sliding()).is_true()
+
+	# WHISTLE preserves the slide.
+	_carrier._on_match_phase_changed(MatchStateMachine.Phase.WHISTLE, MatchStateMachine.Phase.LIVE, false)
+	_tackler._on_match_phase_changed(MatchStateMachine.Phase.WHISTLE, MatchStateMachine.Phase.LIVE, false)
+	assert_bool(_carrier.is_tackle_sliding()).is_true()
+	assert_bool(_tackler.is_tackle_sliding()).is_true()
+
+	# PLAY_CALL clears the slide so Match._preview_formations can line players up without re-anchoring.
+	_carrier._on_match_phase_changed(MatchStateMachine.Phase.PLAY_CALL, MatchStateMachine.Phase.WHISTLE, false)
+	_tackler._on_match_phase_changed(MatchStateMachine.Phase.PLAY_CALL, MatchStateMachine.Phase.WHISTLE, false)
+	assert_bool(_carrier.is_tackle_sliding()).is_false()
+	assert_bool(_tackler.is_tackle_sliding()).is_false()
+
+	var preview_pos := Vector3(10.0, 0.0, -10.0)
+	_tackler.global_position = preview_pos
+	_tackler.velocity = Vector3.ZERO
+	_tackler.movement.sync_velocity(Vector3.ZERO)
+	_tackler.move_command = Vector3.ZERO
+	for i in 10:
+		_carrier.physics_step(FRAME)
+		_tackler.physics_step(FRAME)
+	var flat_pos := Vector2(_tackler.global_position.x, _tackler.global_position.z)
+	assert_vector(flat_pos).is_equal_approx(Vector2(preview_pos.x, preview_pos.z), Vector2(0.001, 0.001))
 
 
 func _arm_extension(skeleton: Skeleton3D, side: String) -> float:
