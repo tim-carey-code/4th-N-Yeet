@@ -34,6 +34,8 @@ var speed_scale := 1.0
 ## Turbo's own multiplier while turbo runs, 1.0 otherwise.
 var turbo_scale := 1.0
 var hold_scale := 1.0
+## True during the foot-plant of a sharp cut.
+var planting := false
 
 # Carrier moves (CarrierMoves).
 var has_moves := false
@@ -109,6 +111,7 @@ func _read_body(body: PlayerController) -> void:
 		speed_scale = m.speed_scale
 		turbo_scale = m.tuning.turbo_multiplier if turbo_active else 1.0
 		hold_scale = m.hold_scale
+		planting = m.is_planting()
 	if m != null:
 		velocity = m.velocity
 		var flat := Vector2(velocity.x, velocity.z)
@@ -140,6 +143,7 @@ func _reset() -> void:
 	speed_scale = 1.0
 	turbo_scale = 1.0
 	hold_scale = 1.0
+	planting = false
 	has_moves = false
 	move_state = CarrierMoves.State.NONE
 	move_time_left_s = 0.0

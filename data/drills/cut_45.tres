@@ -1,0 +1,25 @@
+[gd_resource type="Resource" script_class="DrillDefinition" format=3]
+
+[ext_resource type="Script" path="res://scripts/tools/drills/drill_body_spec.gd" id="1_yo5ju"]
+[ext_resource type="Script" path="res://scripts/tools/drills/drill_command.gd" id="2_64u4q"]
+[ext_resource type="Script" path="res://scripts/tools/drills/drill_definition.gd" id="3_vcfim"]
+
+[sub_resource type="Resource" id="Resource_xcpcm"]
+script = ExtResource("1_yo5ju")
+start = Vector3(0, 0, -25)
+
+[sub_resource type="Resource" id="Resource_f2h5x"]
+script = ExtResource("2_64u4q")
+
+[sub_resource type="Resource" id="Resource_5s8j8"]
+script = ExtResource("2_64u4q")
+frame = 150
+value = 45.0
+
+[resource]
+script = ExtResource("3_vcfim")
+id = &"cut_45"
+display_name = "Cut 45"
+bodies = Array[ExtResource("1_yo5ju")]([SubResource("Resource_xcpcm")])
+commands = Array[ExtResource("2_64u4q")]([SubResource("Resource_f2h5x"), SubResource("Resource_5s8j8")])
+max_frames = 330
