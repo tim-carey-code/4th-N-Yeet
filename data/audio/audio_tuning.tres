@@ -21,3 +21,6 @@ block_hit_cooldown_sec = 0.25
 move_cue_cooldown_sec = 0.12
 ; GUESSES (#471)
 contact_cue_cooldown_sec = 0.15
+; GUESSES (#550)
+footstep_cooldown_sec = 0.09
+impact_cue_cooldown_sec = 0.1

@@ -34,6 +34,11 @@ Cues are listed in `data/audio/sfx_catalog.tres` (`SfxCatalog`) and played by `A
 | `hurdle` | `hurdle.wav` | A hurdle starts | `PlayerController.hurdled` | SFX | Generated, CC0 |
 | `wall_jump` | `wall_jump.wav` | A wall jump kicks off | `PlayerController.wall_jumped` | SFX | Generated, CC0 |
 | `fence_bounce` | `fence_bounce.wav` | A player bounces off a chain-link fence | `PlayerController.fence_bounced` | SFX | Generated, CC0 |
+| `footstep_turf` | `footstep_turf.wav` | A foot plants: rows of the animation event table (#550) keyed to the Jog and Sprint clips | `PlayerVisual.anim_event`, at most one per `footstep_cooldown_sec` over all runners | SFX | Generated, CC0 |
+| `land_turf` | `land_turf.wav` | A runner touches down after being airborne | `PlayerVisual.anim_event` (trigger `land`), `impact_cue_cooldown_sec` | SFX | Generated, CC0 |
+| `wall_touch` | `wall_touch.wav` | A wall run or wall catch begins | `PlayerVisual.anim_event` (trigger `wall_touch`), `impact_cue_cooldown_sec` | SFX | Generated, CC0 |
+
+The three #550 cues are scripted synthesis from `tools/audio/gen_placeholder_sfx.py` (appended at the end, earlier files byte-identical); cue levels (-20, -12, -12 dB) and the cooldowns are first guesses for the audio designer. Which cue and particle each event uses, and when, is data: `data/players/anim_event_table.tres`.
 
 The new cues (#247) are quieter than the hits (peaks about -17 dBFS to -12 dBFS, cue levels -8 dB to -11 dB) because they fire often. The move and wall cues share `move_cue_cooldown_sec` and the block pop has its own `block_hit_cooldown_sec` (both in `data/audio/audio_tuning.tres`), so a juke-spin chain or the blocks that start at the snap do not pile up. The first nine files are byte-identical to the ones before #247: the new generators are at the end of the script.
 

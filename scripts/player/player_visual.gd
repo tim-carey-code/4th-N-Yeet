@@ -28,6 +28,12 @@
 # CarrierMoves.State.DIVE is active), tackle / big-hit / dive-tackle lunges,
 # strip-ball swipe, and brief carrier hit-react recoil on Tackle signals.
 #
+# Animation events (#550): footsteps, landings and wall touches are rows in
+# data/players/anim_event_table.tres, keyed to the gait clip's phase (read through the
+# stride-matched time scale) or to a state change. This node fires them as `anim_event`;
+# MatchSfx plays their cue and TurfDust shows their particles. None fire in the air,
+# while down or standing.
+#
 # Juke, spin, hurdle and stiff arm (#391) are CarrierMotion's: it poses the bones
 # over the clips and hands this node the whole-body part.
 class_name PlayerVisual
@@ -37,9 +43,14 @@ extends Node3D
 ## Style trick throws (#388): chosen from where the pass is going.
 enum Trick { NONE, BEHIND_BACK, THROUGH_LEGS }
 
+## A data event fired (#550): the table row, where it happened in the world and the
+## runner's ground speed in m/s.
+signal anim_event(event: AnimEvent, world_pos: Vector3, speed_mps: float)
+
 enum Action { NONE, DIVE, TACKLE, BIG_HIT, DIVE_TACKLE, STRIP, HIT_REACT, BIG_HIT_REACT }
 
 const DEFAULT_TUNING := preload("res://data/players/player_visual_tuning.tres")
+const DEFAULT_ANIM_EVENTS := preload("res://data/players/anim_event_table.tres")
 const DEFAULT_FLAIR := preload("res://data/players/flair_tuning.tres")
 const DEFAULT_WALL_REACT := preload("res://data/players/wall_react_tuning.tres")
 const DEFAULT_DROP := preload("res://data/players/qb_drop_tuning.tres")
@@ -64,6 +75,8 @@ static var _wrap_clip_cache: Dictionary = {}
 static var _stance_clip_cache: Animation = null
 
 @export var tuning: PlayerVisualTuning = DEFAULT_TUNING
+## Footsteps, landings and wall touches as data (#550).
+@export var anim_events: AnimEventTable = DEFAULT_ANIM_EVENTS
 ## Style runs, taunts and celebrations (issue #394).
 @export var flair: FlairTuning = DEFAULT_FLAIR
 ## Wall and fence reaction pose numbers (#551).
@@ -77,6 +90,11 @@ static var _stance_clip_cache: Animation = null
 
 var animation_player: AnimationPlayer
 var animation_tree: AnimationTree
+## Walks the step phase and picks the event rows it crosses (#550).
+var event_clock := AnimEventClock.new()
+## Shows the events' particle bursts at the feet (#550).
+var turf_dust: TurfDust
+var _was_airborne := false
 
 ## The values last sent to the tree, for tests and the demo readout.
 var blend_position := 0.0
@@ -201,6 +219,14 @@ func _ready() -> void:
 		controller.wall_impact.connect(_on_wall_impact)
 		controller.taunted.connect(_on_taunted)
 		controller.celebrated.connect(_on_celebrated)
+		controller.wall_run_started.connect(_on_wall_touch)
+		controller.wall_catch_started.connect(_on_wall_touch)
+	for e in anim_events.validate():
+		push_error("PlayerVisual: invalid anim event table: %s" % e)
+	event_clock.set_table(anim_events)
+	turf_dust = TurfDust.new()
+	turf_dust.name = "TurfDust"
+	add_child(turf_dust)
 	yeet_trail = YeetTrail.new()
 	yeet_trail.name = "YeetTrail"
 	add_child(yeet_trail)
@@ -251,6 +277,10 @@ func _exit_tree() -> void:
 			controller.taunted.disconnect(_on_taunted)
 		if controller.celebrated.is_connected(_on_celebrated):
 			controller.celebrated.disconnect(_on_celebrated)
+		if controller.wall_run_started.is_connected(_on_wall_touch):
+			controller.wall_run_started.disconnect(_on_wall_touch)
+		if controller.wall_catch_started.is_connected(_on_wall_touch):
+			controller.wall_catch_started.disconnect(_on_wall_touch)
 	if is_instance_valid(_watched_ball):
 		_watched_ball.throw_started.disconnect(_on_throw_started)
 		_watched_ball.throw_aimed.disconnect(_on_throw_aimed)
@@ -300,6 +330,7 @@ func _physics_process(delta: float) -> void:
 	_refresh_style()
 	# While the drop's footwork is posed in code the locomotion clip holds still (#439).
 	apply(0.0 if is_dropping_back() else controller.get_speed(), airborne, down)
+	_step_anim_events(delta, airborne, down)
 	# The wall run and action poses have their own lean, so run motion eases out.
 	step_motion(delta, controller.get_speed(), _yaw_rate(delta),
 			airborne or controller.is_wall_running(),
@@ -307,6 +338,44 @@ func _physics_process(delta: float) -> void:
 	if yeet_trail != null and is_instance_valid(yeet_trail):
 		yeet_trail.bind_events(controller.events)
 		yeet_trail.step(delta, controller, tuning)
+
+
+## Fires the data events (#550): the gait rows the step phase crossed this frame, and
+## the landing row on the frame a runner touches down. Public so tests can drive it.
+func _step_anim_events(delta: float, airborne: bool, down: bool) -> void:
+	if airborne:
+		_was_airborne = true
+		return
+	if _was_airborne:
+		_was_airborne = false
+		_fire_trigger(AnimEventTable.LAND)
+	var speed := controller.get_speed() if controller != null else 0.0
+	var clip := event_clock.clip_for_speed(speed)
+	var length_s := 0.0
+	if clip != &"" and animation_player != null and animation_player.has_animation(clip):
+		length_s = animation_player.get_animation(clip).length
+	elif clip != &"":
+		length_s = 2.0 / maxf(tuning.stride_hz, 0.01)
+	for e in event_clock.step(delta, length_s, time_scale, speed, true, down):
+		_fire_event(e, speed)
+
+
+func _on_wall_touch(_wall_normal: Vector3 = Vector3.ZERO) -> void:
+	_fire_trigger(AnimEventTable.WALL_TOUCH)
+
+
+func _fire_trigger(trigger: StringName) -> void:
+	var speed := controller.get_speed() if controller != null else 0.0
+	for e in anim_events.events_for(trigger):
+		if speed >= e.min_speed_mps:
+			_fire_event(e, speed)
+
+
+func _fire_event(e: AnimEvent, speed_mps: float) -> void:
+	var pos := controller.global_position if controller != null else global_position
+	if e.particle_id != &"" and turf_dust != null:
+		turf_dust.burst(anim_events.find_particle(e.particle_id), pos)
+	anim_event.emit(e, pos, speed_mps)
 
 
 ## Active Yeet Mode afterimage ghost count, for tests (#450).

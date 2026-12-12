@@ -102,6 +102,24 @@ func bind_player(body: PlayerController) -> void:
 	body.hurdled.connect(func() -> void: cd.call(&"hurdle"))
 	body.wall_jumped.connect(func() -> void: cd.call(&"wall_jump"))
 	body.fence_bounced.connect(func(_impact_mps: float) -> void: cd.call(&"fence_bounce"))
+	# Footsteps, landings and wall touches come from the body's visual (#550).
+	var visual := body.get_node_or_null("Visual") as PlayerVisual
+	if visual != null:
+		bind_visual(visual)
+
+
+## Plays the sound cue of each data event a PlayerVisual fires (#550). The cue and the
+## moment are in the animation event table; this only adds the cooldown.
+func bind_visual(visual: PlayerVisual) -> void:
+	visual.anim_event.connect(_on_anim_event)
+
+
+func _on_anim_event(event: AnimEvent, _world_pos: Vector3, _speed_mps: float) -> void:
+	if event.cue_id == &"":
+		return
+	var cooldown := tuning.footstep_cooldown_sec if event.clip != AnimEventTable.LAND \
+			and event.clip != AnimEventTable.WALL_TOUCH else tuning.impact_cue_cooldown_sec
+	_cue_limited(event.cue_id, cooldown)
 
 
 func _on_phase_changed(phase: int, previous: int, _is_try: bool) -> void:
