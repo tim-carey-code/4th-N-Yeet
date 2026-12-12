@@ -80,6 +80,10 @@ const MAX_LEVEL_TOLERANCE_M := 0.5
 @export_range(0.0, 1.0) var toss_defense_yeet_penalty: float = 0.03
 ## GUESS: seconds to lead the swinging RB when aiming a designed toss pitch.
 @export var toss_lead_time_s: float = 0.22
+## GUESS (game-designer to tune): the most a pitch leads a running teammate, in seconds of
+## his run. The ball is aimed where he will be when it arrives, up to this long ahead of him.
+## 0 turns the lead off and aims at where he is now.
+@export var lead_max_time_s: float = 1.5
 ## GUESS: a designed toss catch counts within catch_radius_m times this (1 to 3),
 ## since the runner is moving at speed when the ball arrives.
 @export var toss_reach_multiplier: float = 1.6
@@ -132,4 +136,6 @@ func validate() -> PackedStringArray:
 		errors.append("runner_nudge_radius_m must be positive")
 	if not is_finite(toss_lead_time_s) or toss_lead_time_s < 0.0:
 		errors.append("toss_lead_time_s must be finite and nonnegative")
+	if not is_finite(lead_max_time_s) or lead_max_time_s < 0.0:
+		errors.append("lead_max_time_s must be finite and nonnegative")
 	return errors

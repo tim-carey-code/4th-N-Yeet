@@ -286,7 +286,8 @@ func lateral() -> bool:
 	if target == null:
 		return false
 	var from := holder.global_position + Vector3.UP * tuning.catch_height_m
-	var aim := target.global_position + Vector3.UP * tuning.catch_height_m
+	var aim := Lateral.lead_aim(from, target.global_position + Vector3.UP * tuning.catch_height_m,
+			target.get_velocity(), lateral_tuning, pass_tuning)
 	var pressured := Lateral.is_threatened(carrier, catchers, lateral_tuning)
 	var to := Lateral.pitch_target(from, aim, direction, pressured, lateral_tuning, rng)
 	var gravity := pass_tuning.ball_gravity()

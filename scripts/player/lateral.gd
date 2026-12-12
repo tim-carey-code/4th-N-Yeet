@@ -40,6 +40,24 @@ static func can_take(carrier: BallCatcher, candidate: BallCatcher, holding_dir: 
 			and candidate.global_position.distance_to(carrier.global_position) <= tuning.max_range_m
 
 
+## Where to aim a pitch so it arrives where a running teammate will be, not where he is
+## now (#477). Solves the flight time for the lob, moves the aim along his velocity by
+## that time, and caps the lead at tuning.lead_max_time_s of his run. Falls back to his
+## current spot (no lead) if he is standing, the lead is off or the solve fails.
+static func lead_aim(from: Vector3, target_pos: Vector3, target_vel: Vector3,
+		tuning: LateralTuning, pass_tuning: PassTuning) -> Vector3:
+	var vel := _flat(target_vel)
+	if tuning.lead_max_time_s <= 0.0 or vel.length_squared() < 0.0001:
+		return target_pos
+	var solution := PassSolver.solve_lob_lead(from, target_pos, vel, tuning.pitch_speed_mps,
+			pass_tuning.ball_gravity(), from.y + tuning.pitch_min_rise_m,
+			pass_tuning.lead_iterations, pass_tuning.lead_tolerance_s, tuning.max_range_m)
+	if not solution.valid:
+		return target_pos
+	var lead := _flat(solution.target - target_pos).limit_length(vel.length() * tuning.lead_max_time_s)
+	return target_pos + lead
+
+
 ## Scatter the landing on the field plane without aiming forward of release.
 static func pitch_target(from: Vector3, aim: Vector3, holding_dir: int, pressured: bool,
 		tuning: LateralTuning, rng: RandomNumberGenerator) -> Vector3:
