@@ -58,7 +58,7 @@ extends Resource
 @export var gravity_mps2: float = 0.0
 ## Maximum angular rate at which player facing turns toward movement, in rad/s (0 = instant).
 @export var facing_turn_rate_rad_per_s: float = 0.0
-## A human QB behind the line keeps facing upfield (#418) until his run is this
+## A QB behind the line, human or CPU (#654), keeps facing upfield (#418) until his run is this
 ## far sideways: the sine of the angle off upfield (0.707 is 45 degrees).
 ## Guess, game-designer to tune.
 @export var pocket_scramble_side_sin: float = 0.0
@@ -66,6 +66,12 @@ extends Resource
 ## is more than this far off upfield: the cosine of the angle (0.707 is 45 degrees).
 ## Guess, game-designer to tune.
 @export var pocket_scramble_turbo_cos: float = 0.0
+## Once a QB has turned to face his scramble, he keeps facing his run until it points
+## further back than this (dot with upfield; -0.35 is about 110 degrees off upfield),
+## so a run that drifts a little behind square does not flip him back upfield (#654).
+## Must sit behind PlayerController.POCKET_BACKWARD_DOT, where the release starts.
+## Guess, game-designer to tune.
+@export_range(-1.0, 0.0) var pocket_relock_dot: float = -0.35
 
 
 ## Acceleration toward a faster target speed, in m/s^2.
@@ -93,6 +99,9 @@ func validate() -> PackedStringArray:
 	if not is_finite(pocket_scramble_turbo_cos) or pocket_scramble_turbo_cos < -1.0 \
 			or pocket_scramble_turbo_cos > 1.0:
 		errors.append("pocket scramble turbo cos must be between -1 and 1")
+	if not is_finite(pocket_relock_dot) or pocket_relock_dot < -1.0 \
+			or pocket_relock_dot > PlayerController.POCKET_BACKWARD_DOT:
+		errors.append("pocket relock dot must be between -1 and the pocket backward dot")
 	if time_to_stop_s <= 0.0:
 		errors.append("time to stop must be positive")
 	if not is_finite(cut_turn_rate_deg_s) or cut_turn_rate_deg_s <= 0.0:

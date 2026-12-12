@@ -16,3 +16,6 @@ hip_open_deg = 28.0
 thigh_swing = 0.55
 shin_bend = 0.45
 crossover = 0.35
+backpedal_cos = -0.1
+backpedal_clip_base_mps = 1.8
+backpedal_max_scale = 2.5

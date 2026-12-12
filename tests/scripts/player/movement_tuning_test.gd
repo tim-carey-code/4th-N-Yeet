@@ -43,6 +43,17 @@ func test_turbo_multiplier_below_one_is_invalid() -> void:
 	assert_bool(tuning.validate().has("turbo multiplier must be at least 1")).is_true()
 
 
+func test_pocket_relock_dot_must_sit_behind_the_scramble_release() -> void:
+	var tuning := (load(TUNING_PATH) as MovementTuning).duplicate() as MovementTuning
+	assert_float(tuning.pocket_relock_dot).is_less(PlayerController.POCKET_BACKWARD_DOT)
+	assert_float(MovementTuning.new().pocket_relock_dot).is_less(PlayerController.POCKET_BACKWARD_DOT)
+	const MSG := "pocket relock dot must be between -1 and the pocket backward dot"
+	tuning.pocket_relock_dot = 0.0
+	assert_bool(tuning.validate().has(MSG)).is_true()
+	tuning.pocket_relock_dot = -1.5
+	assert_bool(tuning.validate().has(MSG)).is_true()
+
+
 func test_invalid_cut_and_reversal_values_are_reported() -> void:
 	var tuning := (load(TUNING_PATH) as MovementTuning).duplicate() as MovementTuning
 	tuning.cut_turn_rate_deg_s = 0.0
