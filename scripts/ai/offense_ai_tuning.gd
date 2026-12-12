@@ -95,6 +95,19 @@ extends Resource
 ## Where the QB and the back meet for a handoff (#230): 0 is the QB's spot at the
 ## snap, 1 the back's, 0.5 halfway between them.
 @export_range(0.0, 1.0) var handoff_mesh_share: float = 0.5
+## Option run (#477), all GUESSES for the game-designer: how far outside the QB the
+## pitch back trails, and how far behind him, in yards.
+@export var option_pitch_width_yd: float = 3.5
+@export var option_pitch_depth_yd: float = 1.5
+## The pitch back runs this much faster than his usual speed while he gets into the pitch
+## spot, so he can swing outside a QB who is already running the edge. A GUESS.
+@export var option_back_speed_scale: float = 1.3
+## Only a defender this close to the QB counts as the edge defender he reads.
+@export var option_read_radius_yd: float = 8.0
+## A defender this close to the QB (or to the back) has committed to him.
+@export var option_commit_yd: float = 2.5
+## The QB decides by this many seconds after the snap, read or no read.
+@export var option_max_read_s: float = 1.6
 ## GUESS (game-designer to confirm): seconds after the snap before the QB pitches a designed toss sweep (#384).
 @export var toss_release_delay_s: float = 0.15
 ## Run plays (#382): the back walks to the mesh point at this multiple of his
@@ -202,6 +215,13 @@ func validate() -> PackedStringArray:
 		errors.append("handoff_mesh_share must be between 0 and 1")
 	if toss_release_delay_s < 0.0:
 		errors.append("toss_release_delay_s cannot be negative")
+	for key: String in ["option_pitch_width_yd", "option_read_radius_yd", "option_commit_yd", "option_max_read_s"]:
+		if float(get(key)) <= 0.0:
+			errors.append("%s must be positive" % key)
+	if option_back_speed_scale < 1.0 or option_back_speed_scale > 3.0:
+		errors.append("option_back_speed_scale must be between 1 and 3")
+	if option_pitch_depth_yd < 0.0:
+		errors.append("option_pitch_depth_yd cannot be negative")
 	if handoff_carrier_speed_scale < 1.0 or handoff_carrier_speed_scale > 3.0:
 		errors.append("handoff_carrier_speed_scale must be between 1 and 3")
 	return errors

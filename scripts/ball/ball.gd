@@ -143,6 +143,9 @@ var receivers_by_slot: Array[BallCatcher] = []
 ## The team the local human plays; pass buttons only work while this team has
 ## the ball. -1 means no human (AI vs AI), so the ball ignores input.
 var human_team: int = -1
+## The teammate a pitch goes to first when he can take it (#477): the option back.
+## Null leaves the pitch to the nearest trailing or level teammate.
+var preferred_lateral_target: BallCatcher = null
 ## True on a run try: no forward pass may be thrown (docs/gdd/03). Laterals are
 ## still allowed. The match sets it before each snap.
 var forward_passes_disabled := false
@@ -274,14 +277,26 @@ func lateral() -> bool:
 		return false
 	var catchers := _catchers()
 	var direction := holding_dir()
-	var target := Lateral.pick_target(carrier, catchers, direction, lateral_tuning)
+	var target: BallCatcher = null
+	if preferred_lateral_target != null and is_instance_valid(preferred_lateral_target) \
+			and Lateral.can_take(carrier, preferred_lateral_target, direction, lateral_tuning):
+		target = preferred_lateral_target
+	else:
+		target = Lateral.pick_target(carrier, catchers, direction, lateral_tuning)
 	if target == null:
 		return false
 	var from := holder.global_position + Vector3.UP * tuning.catch_height_m
-	var aim := target.global_position + Vector3.UP * tuning.catch_height_m
+	var aim := Lateral.lead_aim(from, target.global_position + Vector3.UP * tuning.catch_height_m,
+			target.get_velocity(), lateral_tuning, pass_tuning)
 	var pressured := Lateral.is_threatened(carrier, catchers, lateral_tuning)
-	var to := Lateral.pitch_target(from, aim, direction, pressured, lateral_tuning, rng)
 	var gravity := pass_tuning.ball_gravity()
+	# A carrier running upfield may pitch to where his teammate will be, ahead of the
+	# release point but never ahead of the carrier when the ball arrives (#477).
+	var rough := PassSolver.solve_lob(from, aim, lateral_tuning.pitch_speed_mps, gravity,
+			from.y + lateral_tuning.pitch_min_rise_m)
+	var allow := Lateral.forward_allowance_m(carrier.get_velocity(), direction,
+			rough.flight_time if rough.valid else 0.0, lateral_tuning)
+	var to := Lateral.pitch_target(from, aim, direction, pressured, lateral_tuning, rng, allow)
 	var solution := PassSolver.solve_lob(from, to, lateral_tuning.pitch_speed_mps,
 			gravity, from.y + lateral_tuning.pitch_min_rise_m)
 	if not solution.valid:
@@ -290,6 +305,7 @@ func lateral() -> bool:
 	_start_flight(from, solution.velocity, gravity, solution.flight_time, target)
 	_designed_toss_catch_chance = -1.0
 	state = State.LATERAL
+	preferred_lateral_target = null  # only the first pitch of an option run goes to the back
 	lateraled.emit(carrier, target)
 	return true
 
@@ -1181,8 +1197,10 @@ func _try_recover() -> void:
 		recovered.emit(best, best.team != team)
 
 
-func _on_phase_changed(phase: int, _previous: int, _is_try: bool) -> void:
+func _on_phase_changed(phase: int, previous: int, _is_try: bool) -> void:
 	_live = phase == MatchStateMachine.Phase.LIVE
+	if previous == MatchStateMachine.Phase.LIVE:
+		preferred_lateral_target = null  # an option run's pitch back is for that play only (#477)
 	if not _live:
 		# A throw-away still in the air when the play ends must not carry over.
 		_throwing_away = false

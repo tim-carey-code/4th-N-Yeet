@@ -635,6 +635,39 @@ func test_runner_nudge_happens_once_per_touch() -> void:
 	assert_float(first.length()).is_greater(0.0)
 
 
+func test_preferred_lateral_target_gets_the_pitch_over_a_nearer_teammate() -> void:
+	var carrier := _c(OFFENSE, Vector3(0, 0, 10))
+	var lineman := _c(OFFENSE, Vector3(1, 0, 10))
+	var back := _c(OFFENSE, Vector3(5, 0, 8))
+	_live(carrier)
+	_ball.preferred_lateral_target = back
+	assert_bool(_ball.lateral()).is_true()
+	assert_array(_log.back()).is_equal(["lateraled", carrier, back])
+	assert_object(lineman).is_not_null()
+
+
+func test_preferred_lateral_target_ahead_of_the_carrier_falls_back() -> void:
+	var carrier := _c(OFFENSE, Vector3(0, 0, 10))
+	var behind := _c(OFFENSE, Vector3(2, 0, 8))
+	var ahead := _c(OFFENSE, Vector3(5, 0, 14))
+	_live(carrier)
+	_ball.preferred_lateral_target = ahead
+	assert_bool(_ball.lateral()).is_true()
+	assert_array(_log.back()).is_equal(["lateraled", carrier, behind])
+
+
+func test_preferred_lateral_target_is_cleared_after_the_pitch_and_after_the_play() -> void:
+	var carrier := _c(OFFENSE, Vector3(0, 0, 10))
+	var back := _c(OFFENSE, Vector3(5, 0, 8))
+	_live(carrier)
+	_ball.preferred_lateral_target = back
+	assert_bool(_ball.lateral()).is_true()
+	assert_object(_ball.preferred_lateral_target).is_null()
+	_ball.preferred_lateral_target = back
+	_bus.match_phase_changed.emit(MatchStateMachine.Phase.WHISTLE, MatchStateMachine.Phase.LIVE, false)
+	assert_object(_ball.preferred_lateral_target).is_null()
+
+
 func test_oblong_bounce_kick_is_deterministic_and_bounded() -> void:
 	var r1 := RandomNumberGenerator.new()
 	var r2 := RandomNumberGenerator.new()
@@ -646,3 +679,94 @@ func test_oblong_bounce_kick_is_deterministic_and_bounded() -> void:
 	assert_float(Vector2(k1.x, k1.z).length()).is_between(0.1, 1.801)
 	assert_float(k1.y).is_greater(0.0)
 	assert_vector(Ball.oblong_bounce_kick(5.0, 0.0, r1)).is_equal(Vector3.ZERO)
+
+
+var _pitch_flight_s := 0.0
+
+
+func _landing_of_a_pitch_to_a_runner(vel: Vector3) -> Vector3:
+	var carrier := _c(OFFENSE, Vector3(0, 0, 10))
+	var back := _c(OFFENSE, Vector3(4, 0, 8))
+	back.velocity = vel
+	_ball.lateral_tuning.pitch_scatter_m = 0.0
+	_live(carrier)
+	assert_bool(_ball.lateral()).is_true()
+	_pitch_flight_s = _ball.flight_time_left()
+	return _ball.position_in(_pitch_flight_s)
+
+
+func test_a_pitch_leads_a_running_teammate_to_where_he_will_be() -> void:
+	var vel := Vector3(5.0, 0.0, -1.0)  # runs outward and a little back
+	var landing := _landing_of_a_pitch_to_a_runner(vel)
+	# He is at (4, 8) when the ball leaves; the ball should meet him where he gets to.
+	var arrives := Vector3(4.0, 0.0, 8.0) + vel * _pitch_flight_s
+	assert_float(Vector2(landing.x, landing.z).distance_to(Vector2(arrives.x, arrives.z))).is_less(0.35)
+	assert_float(landing.x).is_greater(4.0 + 1.0)
+
+
+func test_a_pitch_to_a_standing_teammate_lands_on_him() -> void:
+	var landing := _landing_of_a_pitch_to_a_runner(Vector3.ZERO)
+	assert_float(landing.x).is_equal_approx(4.0, 0.001)
+	assert_float(landing.z).is_equal_approx(8.0, 0.001)
+
+
+func test_the_lead_never_puts_a_pitch_ahead_of_the_release_point() -> void:
+	var landing := _landing_of_a_pitch_to_a_runner(Vector3(3.0, 0.0, 6.0))  # runs downfield
+	assert_float(landing.z).is_less_equal(10.0 + 0.001)
+
+
+func test_a_lead_of_zero_keeps_the_old_aim() -> void:
+	_ball.lateral_tuning.lead_max_time_s = 0.0
+	var landing := _landing_of_a_pitch_to_a_runner(Vector3(5.0, 0.0, 0.0))
+	assert_float(landing.x).is_equal_approx(4.0, 0.001)
+
+
+func test_validate_rejects_a_negative_lead_time() -> void:
+	var t := _ball.lateral_tuning.duplicate() as LateralTuning
+	t.lead_max_time_s = -0.1
+	assert_bool(t.validate().is_empty()).is_false()
+
+
+func test_a_carrier_running_upfield_leads_a_back_who_runs_upfield_with_him() -> void:
+	var carrier := _c(OFFENSE, Vector3(0, 0, 10))
+	carrier.velocity = Vector3(0, 0, 5.4)
+	var back := _c(OFFENSE, Vector3(-3, 0, 8))
+	back.velocity = Vector3(-1.0, 0, 4.8)
+	_ball.lateral_tuning.pitch_scatter_m = 0.0
+	_live(carrier)
+	assert_bool(_ball.lateral()).is_true()
+	var flight := _ball.flight_time_left()
+	var landing := _ball.position_in(flight)
+	var arrives := Vector2(-3.0, 8.0) + Vector2(-1.0, 4.8) * flight
+	assert_float(Vector2(landing.x, landing.z).distance_to(arrives)).is_less(0.35)
+	assert_float(landing.z).is_greater(10.0)  # ahead of the release point, behind the carrier's own run
+
+
+func test_the_forward_allowance_is_capped() -> void:
+	var carrier := _c(OFFENSE, Vector3(0, 0, 0))
+	carrier.velocity = Vector3(0, 0, 12.0)
+	var back := _c(OFFENSE, Vector3(-3, 0, -1))
+	back.velocity = Vector3(0, 0, 12.0)
+	_ball.lateral_tuning.pitch_scatter_m = 0.0
+	_live(carrier)
+	assert_bool(_ball.lateral()).is_true()
+	var landing := _ball.position_in(_ball.flight_time_left())
+	assert_float(landing.z).is_less_equal(_ball.lateral_tuning.max_forward_allow_m + 0.001)
+
+
+func test_a_forward_allowance_of_zero_keeps_the_release_point_rule() -> void:
+	_ball.lateral_tuning.max_forward_allow_m = 0.0
+	var carrier := _c(OFFENSE, Vector3(0, 0, 10))
+	carrier.velocity = Vector3(0, 0, 5.4)
+	var back := _c(OFFENSE, Vector3(-3, 0, 8))
+	back.velocity = Vector3(-1.0, 0, 4.8)
+	_ball.lateral_tuning.pitch_scatter_m = 0.0
+	_live(carrier)
+	assert_bool(_ball.lateral()).is_true()
+	assert_float(_ball.position_in(_ball.flight_time_left()).z).is_less_equal(10.0 + 0.001)
+
+
+func test_validate_rejects_a_negative_forward_allowance() -> void:
+	var t := _ball.lateral_tuning.duplicate() as LateralTuning
+	t.max_forward_allow_m = -1.0
+	assert_bool(t.validate().is_empty()).is_false()

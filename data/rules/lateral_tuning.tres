@@ -34,4 +34,8 @@ toss_low_accuracy_threshold = 50
 toss_low_accuracy_penalty = 0.1
 toss_defense_yeet_penalty = 0.03
 toss_lead_time_s = 0.22
+; GUESS (#477, game-designer to tune): most a pitch leads a running teammate, in seconds.
+lead_max_time_s = 1.5
+; GUESS (#477, game-designer to tune): most a pitch may land upfield of the release point.
+max_forward_allow_m = 4.0
 toss_reach_multiplier = 1.6

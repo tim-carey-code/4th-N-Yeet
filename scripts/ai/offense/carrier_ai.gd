@@ -11,6 +11,14 @@ var design_path_complete: bool = false
 ## Run play: he comes up to this spot to meet the QB before the handoff (#230).
 var mesh_point_yd: Vector2 = Vector2.ZERO
 var has_mesh := false
+## Option run (#477): while the QB holds the ball he trails outside and behind him
+## (pitch_side is +1 or -1 in field x), ready for the pitch.
+var pitch_trail := false
+var pitch_side := 1.0
+var pitch_width_yd := 0.0
+var pitch_depth_yd := 0.0
+var pitch_speed_scale := 1.0
+var _pitch_path_trimmed := false
 
 
 ## Computes the unit steering direction from the carrier potential field.
@@ -59,6 +67,25 @@ func step_carrier(delta: float, ctx: OffenseContext, tuning: OffenseAITuning) ->
 	if attack_thrown_ball(delta, ctx, tuning):
 		return
 	var is_carrying := ctx.ball_carrier_role == role
+	if pitch_trail:
+		if not is_carrying and ctx.ball_carrier_role == ctx.qb_role and ctx.qb_role != &"":
+			var spot := ctx.qb_position_yd + Vector2(pitch_side * pitch_width_yd,
+					-float(ctx.attack_dir) * pitch_depth_yd)
+			# Never trail outside the walls when the QB runs the edge along a sideline.
+			spot.x = clampf(spot.x, -(ctx.half_width_yd - 1.0), ctx.half_width_yd - 1.0)
+			var base_speed := speed_yd_s
+			speed_yd_s = base_speed * pitch_speed_scale
+			steer_toward(spot, delta, tuning.waypoint_arrival_yd * 0.5)
+			speed_yd_s = base_speed
+			return
+		if is_carrying and not _pitch_path_trimmed:
+			# Pitched or handed the ball: skip the designed points he has already passed.
+			_pitch_path_trimmed = true
+			while current_waypoint < waypoints_yd.size() \
+					and (waypoints_yd[current_waypoint].y - position_yd.y) * float(ctx.attack_dir) <= 0.0:
+				current_waypoint += 1
+			if current_waypoint >= waypoints_yd.size():
+				design_path_complete = true
 	# Before the handoff he walks to the mesh point and waits for the ball there.
 	if has_mesh:
 		if is_carrying:
