@@ -115,8 +115,8 @@ func _exit_tree() -> void:
 			_tackle.carrier_down.disconnect(_on_carrier_down)
 		if _tackle.wall_slam_tackle.is_connected(_on_wall_slam_tackle):
 			_tackle.wall_slam_tackle.disconnect(_on_wall_slam_tackle)
-		if _tackle.hit_landed.is_connected(_on_hit_landed):
-			_tackle.hit_landed.disconnect(_on_hit_landed)
+		if _tackle.contact_made.is_connected(_on_contact_made):
+			_tackle.contact_made.disconnect(_on_contact_made)
 	if _sacks != null and is_instance_valid(_sacks) and _sacks.sacked.is_connected(_on_sacked):
 		_sacks.sacked.disconnect(_on_sacked)
 
@@ -136,7 +136,7 @@ func bind_tackle(tackle: Tackle) -> void:
 	tackle.forced_fumble.connect(_on_forced_fumble)
 	tackle.carrier_down.connect(_on_carrier_down)
 	tackle.wall_slam_tackle.connect(_on_wall_slam_tackle)
-	tackle.hit_landed.connect(_on_hit_landed)
+	tackle.contact_made.connect(_on_contact_made)
 
 
 func bind_sacks(sacks: SackDetector) -> void:
@@ -259,10 +259,11 @@ func _on_wall_slam_tackle(_carrier: Node3D, _tackler: Node3D, _wall: int) -> voi
 
 
 ## Every wrap and big hit gets hit-stop and shake scaled to its tier (#470).
-func _on_hit_landed(_carrier: Node3D, _tackler: Node3D, _outcome: int, tier: int,
-		_closing_speed_mps: float) -> void:
-	_hit_juice(tier)
-	_hit_cam(tier)
+func _on_contact_made(event: ContactEvent) -> void:
+	if event.kind != ContactEvent.Kind.TACKLE:
+		return
+	_hit_juice(event.tier)
+	_hit_cam(event.tier)
 
 
 func _on_sacked(_passer: Node3D, _tackler: Node3D, _loss_yd: float) -> void:

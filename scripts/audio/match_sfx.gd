@@ -79,7 +79,7 @@ func bind_ball(ball: Ball) -> void:
 
 func bind_tackle(tackle: Tackle) -> void:
 	tackle.carrier_down.connect(_on_carrier_down)
-	tackle.hit_landed.connect(_on_hit_landed)
+	tackle.contact_made.connect(_on_contact_made)
 	tackle.tackle_resolved.connect(_on_tackle_resolved)
 	tackle.wall_pinned.connect(func(_carrier: Node3D, _defender: Node3D) -> void: _cue(&"wall_hit"))
 	tackle.move_beat_tackle.connect(func(_carrier: Node3D, _tackler: Node3D, _move: int) -> void:
@@ -89,8 +89,9 @@ func bind_tackle(tackle: Tackle) -> void:
 
 ## Block contact (#247): one soft pop, however many blocks start at once.
 func bind_blocking(blocking: Blocking) -> void:
-	blocking.block_engaged.connect(func(_blocker: PlayerController, _defender: PlayerController,
-			_hold_s: float) -> void: _cue_limited(&"block_hit", tuning.block_hit_cooldown_sec))
+	blocking.contact_made.connect(func(event: ContactEvent) -> void:
+		if event.kind == ContactEvent.Kind.BLOCK:
+			_cue_limited(&"block_hit", tuning.block_hit_cooldown_sec))
 
 
 ## One player's own moves (#247): bind every body of both rosters.
@@ -162,11 +163,12 @@ const HIT_LAYERS := {HitTier.Tier.MONSTER: &"hit_thud"}
 
 
 ## A wrap or big hit puts the carrier down: the cue (and any layer) for its tier.
-func _on_hit_landed(_carrier: Node3D, _tackler: Node3D, _outcome: int, tier: int,
-		_closing_speed_mps: float) -> void:
-	_cue(HIT_CUES.get(tier, &"tackle"))
-	if HIT_LAYERS.has(tier):
-		_cue(HIT_LAYERS[tier])
+func _on_contact_made(event: ContactEvent) -> void:
+	if event.kind != ContactEvent.Kind.TACKLE:
+		return
+	_cue(HIT_CUES.get(event.tier, &"tackle"))
+	if HIT_LAYERS.has(event.tier):
+		_cue(HIT_LAYERS[event.tier])
 
 
 ## A wall pin downs the carrier with no hit tier; wraps and big hits sound from

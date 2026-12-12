@@ -35,6 +35,8 @@ extends Node
 
 ## A block started: the defender is held for hold_s seconds.
 signal block_engaged(blocker: PlayerController, defender: PlayerController, hold_s: float)
+## The same moment as block_engaged, as the shared contact record (#554).
+signal contact_made(event: ContactEvent)
 ## A block ended. shed is true when the defender beat it on time, false when
 ## the two came apart or the play moved on.
 signal block_ended(blocker: PlayerController, defender: PlayerController, shed: bool)
@@ -372,6 +374,7 @@ func _start_new(blockers: Array[PlayerController], defenders: Array[PlayerContro
 		engagements[d.get_instance_id()] = e
 		busy_blockers[b.get_instance_id()] = true
 		block_engaged.emit(b, d, e.hold_s)
+		contact_made.emit(ContactEvent.block(b, d, e.hold_s))
 		if run_play:
 			_roll_pushback(b, d)
 
