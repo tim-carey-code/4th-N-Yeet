@@ -219,6 +219,10 @@ var _knockdown_forward := false
 var _watched_blocking: Blocking = null
 ## Shadow/afterimage trail behind running user-controlled players in Yeet Mode (#450).
 var yeet_trail: YeetTrail = null
+## Foot-plant crouch & lean pose during PlayerMovement.is_planting().
+var _plant_blend := 0.0
+var _plant_sign := 0.0
+var _plant_pose := Transform3D.IDENTITY
 
 
 func _ready() -> void:
@@ -351,8 +355,13 @@ func _physics_process(delta: float) -> void:
 	var down := diving or tackle_down
 	var airborne := controller.is_airborne() or controller.is_wall_catching()
 	_refresh_style()
+	_step_plant(delta)
+	var planting := _plant_blend > 0.05
 	# While the drop's footwork is posed in code the locomotion clip holds still (#439).
 	apply(0.0 if is_dropping_back() else controller.get_speed(), airborne, down)
+	if planting and not airborne and not down and animation_tree != null:
+		time_scale = minf(time_scale, 0.25)
+		animation_tree.set(SCALE_PARAM, time_scale)
 	_step_anim_events(delta, airborne, down)
 	# The wall run and action poses have their own lean, so run motion eases out.
 	step_motion(delta, controller.get_speed(), _yaw_rate(delta),
@@ -1203,6 +1212,27 @@ func _ease(current: float, goal: float, delta: float) -> float:
 	return lerpf(current, goal, 1.0 - exp(-hz * delta))
 
 
+func _step_plant(delta: float) -> void:
+	var planting := controller != null and controller.movement != null and controller.movement.is_planting()
+	if planting:
+		_plant_sign = controller.movement.plant_turn_sign()
+	_plant_blend = _ease(_plant_blend, 1.0 if planting else 0.0, delta)
+	if not planting and _plant_blend < 0.01:
+		_plant_blend = 0.0
+	_plant_pose = plant_pose(_plant_blend, _plant_sign, tuning.pivot_height_m)
+
+
+## Procedural foot-plant pose when cutting sharply (>90°): drops hips slightly
+## to load the legs and leans into the cut direction.
+static func plant_pose(blend: float, turn_sign: float, pivot_height_m: float) -> Transform3D:
+	var k := clampf(blend, 0.0, 1.0)
+	if k <= 0.0:
+		return Transform3D.IDENTITY
+	var basis := Basis.from_euler(Vector3(deg_to_rad(12.0) * k, 0.0, deg_to_rad(-14.0) * turn_sign * k))
+	var pivot := Vector3(0.0, pivot_height_m, 0.0)
+	return Transform3D(basis, pivot - basis * pivot + Vector3(0.0, -0.16 * k, 0.0))
+
+
 ## Immediately clears any active tackle or downed pose back to standing (#421).
 func reset_tackle_motion() -> void:
 	if tackle_motion != null:
@@ -1229,7 +1259,7 @@ func _write_transform() -> void:
 	if tackle_motion != null and tackle_motion.is_active() \
 			and _action in [Action.TACKLE, Action.BIG_HIT, Action.DIVE_TACKLE, Action.HIT_REACT, Action.BIG_HIT_REACT]:
 		action_pose = Transform3D.IDENTITY
-	transform = _wall_pose * _react_pose * _stance_pose * _stance_drop_pose * _throw_pose * action_pose * _line_pose * _flair_pose * carrier_pose * tackle_pose * motion * _rest
+	transform = _wall_pose * _react_pose * _stance_pose * _stance_drop_pose * _throw_pose * action_pose * _line_pose * _flair_pose * _plant_pose * carrier_pose * tackle_pose * motion * _rest
 
 
 func _build_tree() -> AnimationNodeBlendTree:

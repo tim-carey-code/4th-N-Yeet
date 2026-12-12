@@ -10,6 +10,9 @@ var phase := 0.0
 ## The clip the last step used (&"" when it did not step).
 var clip: StringName = &""
 var _table: AnimEventTable
+## Reused every step, so a runner does not allocate per frame; valid until the next step.
+var _fired: Array[AnimEvent] = []
+var _crossed: Array[AnimEvent] = []
 
 
 func _init(table: AnimEventTable = null) -> void:
@@ -27,24 +30,26 @@ func clip_for_speed(speed_mps: float) -> StringName:
 	return &"Sprint" if speed_mps >= _table.sprint_clip_speed_mps else &"Jog"
 
 
-## Moves the phase one frame and returns the rows it crossed. `clip_length_s` is the
+## Moves the phase one frame and returns the rows it crossed (an array reused by the
+## next step). `clip_length_s` is the
 ## gait clip's length, `time_scale` the playback rate the tree runs it at (0 in the
 ## air, so the phase holds). Nothing fires, and the phase holds, while airborne, down,
 ## below walking pace or with no time passing (a paused game).
 func step(delta: float, clip_length_s: float, time_scale: float, speed_mps: float,
 		grounded: bool, down: bool) -> Array[AnimEvent]:
 	clip = &""
-	var none: Array[AnimEvent] = []
+	_fired.clear()
 	if _table == null or delta <= 0.0 or clip_length_s <= 0.0 or time_scale <= 0.0 \
 			or not grounded or down:
-		return none
+		return _fired
 	clip = clip_for_speed(speed_mps)
 	if clip == &"":
-		return none
+		return _fired
 	var advance := delta * time_scale / clip_length_s
-	var fired: Array[AnimEvent] = []
-	for e in _table.crossed(clip, phase, advance):
+	_crossed.clear()
+	_table.crossed_into(_crossed, clip, phase, advance)
+	for e in _crossed:
 		if speed_mps >= e.min_speed_mps:
-			fired.append(e)
+			_fired.append(e)
 	phase = fposmod(phase + advance, 1.0)
-	return fired
+	return _fired

@@ -282,9 +282,9 @@ func test_match_sfx_ball_and_tackle_cues() -> void:
 	parts[1].free()
 
 
-## A hit as the Tackle reports it: hit_landed, then carrier_down.
+## A hit as the Tackle reports it: contact_made, then carrier_down.
 func _hit(tackle: Tackle, outcome: int, tier: int) -> void:
-	tackle.hit_landed.emit(null, null, outcome, tier, 10.0)
+	tackle.contact_made.emit(ContactEvent.tackle(null, null, outcome, tier, 10.0))
 	tackle.carrier_down.emit(null, outcome)
 
 
@@ -387,10 +387,10 @@ func test_five_blocks_at_the_snap_make_one_soft_pop() -> void:
 	var blocking := Blocking.new()
 	sfx.bind_blocking(blocking)
 	for i in 5:
-		blocking.block_engaged.emit(null, null, 1.0)
+		blocking.contact_made.emit(ContactEvent.block(null, null, 1.0))
 	assert_array(rec.log).is_equal(["block_hit"])
 	now[0] += sfx.tuning.block_hit_cooldown_sec + 0.01
-	blocking.block_engaged.emit(null, null, 1.0)
+	blocking.contact_made.emit(ContactEvent.block(null, null, 1.0))
 	assert_array(rec.log).is_equal(["block_hit", "block_hit"])
 	blocking.free()
 	sfx.free()

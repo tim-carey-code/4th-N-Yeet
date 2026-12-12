@@ -694,6 +694,72 @@ func test_an_early_tackle_retries_when_the_defenders_recovery_ends() -> void:
 	assert_str(String(_match._gameplay_input.action)).is_empty()
 
 
+func test_pressing_tackle_mid_lunge_clears_input_without_falling_through() -> void:
+	await _make(60.0, 1, 1, true)
+	_human_to_pre_snap()
+	assert_bool(_run(300, _phase_is(Phase.LIVE))).is_true()
+	var carrier: PlayerController = _match.rosters[0][0]
+	var defender: PlayerController = _match.rosters[1][0]
+	_match.ball.give_to(carrier)
+	_match.human_control.current = defender
+	_match.tackle.tuning.lunge_windup_s = 0.05
+	_match.tackle.tuning.lunge_active_s = 0.25
+	_match.tackle.tuning.lunge_speed_mps = 11.0
+	_match.tackle.tuning.lunge_reach_m = 1.6
+	defender.global_position = carrier.global_position + Vector3(0.5, 0.0, 0.0)
+
+	var attempts := [0]
+	_match.tackle.tackle_resolved.connect(func(_c: Node3D, _t: Node3D, _o: int) -> void:
+		attempts[0] += 1)
+
+	assert_bool(defender.start_tackle_lunge(carrier.global_position - defender.global_position,
+			carrier, _match.tackle, _match.setup.defense_ai, Tackle.Attempt.DIVE)).is_true()
+	assert_bool(defender.is_in_tackle_lunge()).is_true()
+
+	Input.action_press(&"tackle")
+	_match._sample_gameplay_input(STEP)
+	Input.action_release(&"tackle")
+	_match._human_tackles(defender)
+	assert_int(attempts[0]).is_equal(0)
+	assert_str(String(_match._gameplay_input.action)).is_empty()
+
+
+func test_lunge_whiff_sets_human_tackle_recover_and_gates_next_lunge() -> void:
+	await _make(60.0, 1, 1, true)
+	_human_to_pre_snap()
+	assert_bool(_run(300, _phase_is(Phase.LIVE))).is_true()
+	var carrier: PlayerController = _match.rosters[0][0]
+	var defender: PlayerController = _match.rosters[1][0]
+	_match.ball.give_to(carrier)
+	_match.human_control.current = defender
+	_match.tackle.tuning.lunge_windup_s = 0.0
+	_match.tackle.tuning.lunge_active_s = 0.05
+	_match.tackle.tuning.lunge_speed_mps = 11.0
+	_match.tackle.tuning.lunge_whiff_recover_s = 0.4
+	_match.tackle.tuning.lunge_reach_m = 1.6
+	_match.tackle.tuning.dive_tackle_cooldown_s = 1.5
+	_match.setup.defense_ai.missed_tackle_recover_s = 0.6
+	defender.global_position = carrier.global_position + Vector3(15.0, 0.0, 0.0)
+
+	Input.action_press(&"dive_tackle")
+	_match._sample_gameplay_input(STEP)
+	Input.action_release(&"dive_tackle")
+	_match._human_tackles(defender)
+	assert_bool(defender.is_in_tackle_lunge()).is_true()
+
+	for _i in 6:
+		defender.physics_step(STEP)
+	assert_float(_match.human_tackle.recover_s).is_equal_approx(1.5, 0.001)
+
+	# Clear lunge state and verify human_tackle.recover_s > 0 gates a new lunge.
+	defender._reset_tackle_lunge()
+	Input.action_press(&"dive_tackle")
+	_match._sample_gameplay_input(STEP)
+	Input.action_release(&"dive_tackle")
+	_match._human_tackles(defender)
+	assert_bool(defender.is_in_tackle_lunge()).is_false()
+
+
 func test_the_play_clock_snaps_a_human_offense_that_never_presses() -> void:
 	await _make(60.0, 1, 0, true)
 	_human_to_pre_snap()

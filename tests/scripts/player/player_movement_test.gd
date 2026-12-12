@@ -213,3 +213,28 @@ func test_sync_velocity_keeps_wall_stop() -> void:
 	_run(DOWNFIELD, false, 2.0)
 	_move.sync_velocity(Vector3(0, -3, 0))
 	assert_float(_move.get_speed()).is_equal(0.0)
+
+
+func test_sharp_cut_over_90_deg_triggers_plant_then_cut_boost() -> void:
+	_move.sync_velocity(DOWNFIELD * _tuning.top_speed_mps)
+	var sharp := DOWNFIELD.rotated(Vector3.UP, deg_to_rad(120.0))
+	# First step into the >90 deg cut enters the 0.1s Plant/Cut state and drops speed.
+	var v1 := _move.step(sharp, false, DT)
+	assert_bool(_move.is_planting()).is_true()
+	assert_float(v1.length()).is_less(_tuning.top_speed_mps * 0.7)
+	# Step through the 0.1s plant window: finishes planting and bursts out in the new direction.
+	_run(sharp, false, _tuning.plant_duration_s)
+	assert_bool(_move.is_planting()).is_false()
+	assert_float(_move.burst_scale()).is_equal_approx(_tuning.cut_boost_scale, 0.001)
+	assert_float(_move.velocity.normalized().dot(sharp)).is_greater(0.99)
+
+
+func test_turbo_sprint_carves_wider_than_base_run() -> void:
+	var base := PlayerMovement.new(_tuning)
+	var turbo := PlayerMovement.new(_tuning)
+	base.sync_velocity(DOWNFIELD * _tuning.top_speed_mps)
+	turbo.sync_velocity(DOWNFIELD * (_tuning.top_speed_mps * _tuning.turbo_multiplier))
+	var angled := DOWNFIELD.rotated(Vector3.UP, deg_to_rad(60.0))
+	var v_base := base.step(angled, false, DT).normalized()
+	var v_turbo := turbo.step(angled, true, DT).normalized()
+	assert_float(DOWNFIELD.angle_to(v_turbo)).is_less(DOWNFIELD.angle_to(v_base))

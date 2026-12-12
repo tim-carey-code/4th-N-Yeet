@@ -12,11 +12,13 @@ var _bus: Node
 var _blocking: Blocking
 var _nodes: Array = []
 var _engaged: Array = []
+var _records: Array[ContactEvent] = []
 var _ended: Array = []
 
 
 func before_test() -> void:
 	_engaged.clear()
+	_records.clear()
 	_ended.clear()
 	_bus = EventsScript.new()
 	_blocking = Blocking.new()
@@ -25,6 +27,7 @@ func before_test() -> void:
 	add_child(_blocking)
 	_blocking.block_engaged.connect(func(b: PlayerController, d: PlayerController, s: float) -> void:
 		_engaged.append([b, d, s]))
+	_blocking.contact_made.connect(func(e: ContactEvent) -> void: _records.append(e))
 	_blocking.block_ended.connect(func(b: PlayerController, d: PlayerController, shed: bool) -> void:
 		_ended.append([b, d, shed]))
 	_bus.match_phase_changed.emit(Phase.LIVE, Phase.PRE_SNAP, false)
@@ -116,6 +119,11 @@ func test_a_defender_running_into_a_blocker_is_held_for_the_hold_window() -> voi
 		assert_float(_flat_speed(defender)).is_less_equal(cap)
 	assert_int(_engaged.size()).is_equal(1)
 	assert_float(_engaged[0][2]).is_equal_approx(hold, 0.0001)
+	# The shared record (#554) comes with the same block.
+	assert_int(_records.size()).is_equal(1)
+	assert_int(_records[0].kind).is_equal(ContactEvent.Kind.BLOCK)
+	assert_float(_records[0].hold_s).is_equal_approx(hold, 0.0001)
+	assert_object(_records[0].actor).is_same(_engaged[0][0])
 	# Unblocked, the same run gets him well past the held speed.
 	var free_runner := _body(0.0, 30.0)
 	free_runner.move_command = Vector3(0, 0, -1)

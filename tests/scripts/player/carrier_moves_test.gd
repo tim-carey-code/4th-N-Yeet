@@ -457,3 +457,30 @@ func test_combo_resets_on_reset() -> void:
 func test_negative_combo_window_is_invalid() -> void:
 	_tuning.combo_window_s = -0.1
 	assert_array(_tuning.validate()).is_not_empty()
+
+
+# --- Juke & Spin i-frames (#571) ---
+
+func test_juke_and_spin_iframe_tuning_validation() -> void:
+	assert_float(_tuning.juke_iframe_s).is_greater(0.0)
+	assert_float(_tuning.spin_iframe_s).is_greater(0.0)
+	_tuning.juke_iframe_s = -0.05
+	_tuning.spin_iframe_s = -0.05
+	assert_int(_tuning.validate().size()).is_equal(2)
+
+
+func test_juke_and_spin_iframes_tick_down_and_reset() -> void:
+	assert_bool(_moves.is_evading()).is_false()
+	_moves.start_juke(1, RUN)
+	assert_bool(_moves.is_evading()).is_true()
+	_run_for(_tuning.juke_iframe_s * 0.5)
+	assert_bool(_moves.is_evading()).is_true()
+	_run_for(_tuning.juke_iframe_s * 0.5 + 0.02)
+	assert_bool(_moves.is_evading()).is_false()
+
+	_run_for(_tuning.juke_cooldown_s)
+	_moves.start_spin(RUN)
+	assert_bool(_moves.is_evading()).is_true()
+	_moves.reset()
+	assert_bool(_moves.is_evading()).is_false()
+	assert_int(_moves.evading_move()).is_equal(CarrierMoves.State.NONE)
