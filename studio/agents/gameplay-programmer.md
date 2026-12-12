@@ -15,3 +15,6 @@ GDScript systems under `scripts/player/`, `scripts/ball/` and `scripts/franchise
 
 ## Must ask a human before
 Changing a button mapping or a default control.
+
+## Studio map
+See [`studio/STUDIO.md`](../STUDIO.md): routing table (Gameplay code row) and review gates. Its PRs pass the **Code** gate.

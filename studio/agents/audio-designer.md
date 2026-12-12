@@ -15,3 +15,6 @@ Audio assets, announcer line list, bus layout doc in `docs/gdd/13-*`.
 
 ## Must ask a human before
 Any music or voice licence, or any AI-generated voice.
+
+## Studio map
+See [`studio/STUDIO.md`](../STUDIO.md): routing table (Audio row) and review gates. Its PRs pass the **Audio** gate.

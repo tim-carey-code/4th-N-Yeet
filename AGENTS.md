@@ -1,5 +1,7 @@
 # AGENTS.md: rules for every agent and human in this repo
 
+Read [`studio/STUDIO.md`](studio/STUDIO.md) first: it says who does what, who reviews it and which skill to use. This file holds the rules and wins on any conflict.
+
 This is 4th N Yeet, a 3D arcade football game in Godot 4.7 (GDScript). Read `docs/gdd/` for the design and `docs/decisions/` for settled choices before changing a rule.
 
 ## Who decides

@@ -15,3 +15,6 @@ AI code under `scripts/ai/`, sim reports (500-game runs) after each AI change.
 
 ## Must ask a human before
 Changing a difficulty profile's numbers that players will feel.
+
+## Studio map
+See [`studio/STUDIO.md`](../STUDIO.md): routing table (AI row) and review gates. Its PRs pass the **AI** gate.

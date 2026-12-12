@@ -15,3 +15,6 @@ Balance changes as data edits with a short rationale; play `.tres` files.
 
 ## Must ask a human before
 Changing a rule in `docs/gdd/03-rules-of-the-game.md` (writes a decision record first).
+
+## Studio map
+See [`studio/STUDIO.md`](../STUDIO.md): routing table (Rules and balance row) and review gates. Its PRs pass the **Rules and balance** gate.

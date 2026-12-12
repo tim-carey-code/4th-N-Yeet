@@ -15,3 +15,6 @@ Scenes under `scenes/menus/` and `scenes/match/hud/`, UI art in `assets/ui/`, in
 
 ## Must ask a human before
 Changing the default controller layout or any accessibility default.
+
+## Studio map
+See [`studio/STUDIO.md`](../STUDIO.md): routing table (UI row) and review gates. Its PRs pass the **UI** gate.

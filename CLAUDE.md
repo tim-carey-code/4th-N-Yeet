@@ -1,6 +1,6 @@
 # CLAUDE.md
 
-Read [`AGENTS.md`](AGENTS.md) first. It holds the rules for every agent and human in this repo; this file only adds Claude Code specifics.
+Read [`studio/STUDIO.md`](studio/STUDIO.md) first (who does what, who reviews it, which skill to use), then [`AGENTS.md`](AGENTS.md). It holds the rules for every agent and human in this repo; this file only adds Claude Code specifics.
 
 ## Studio agents
 Each studio role is a Claude Code subagent in `.claude/agents/` (producer, game-designer, lead-engineer, gameplay-programmer, ai-programmer, ui-ux-engineer, tools-engineer, art-director, technical-artist, audio-designer, qa, release-manager). Each one reads its role file in `studio/agents/` before working. Hand a task to the role that owns it.

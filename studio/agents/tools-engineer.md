@@ -16,3 +16,6 @@ Editor plugins under `addons/`, CI workflow files, build scripts.
 ## Must ask a human before
 - Adding a CI trigger or runner that goes against the CI cost rules in `CLAUDE.md`, such as export builds on PRs or on every merge.
 - Changing signing, store depots or release channels.
+
+## Studio map
+See [`studio/STUDIO.md`](../STUDIO.md): routing table (Build and CI row) and review gates. Its PRs pass the **Build and CI** gate.
