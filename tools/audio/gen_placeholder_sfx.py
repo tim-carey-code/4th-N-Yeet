@@ -299,6 +299,36 @@ def tackle_whiff():
     return norm(fade_out(sw, 0.05), 0.2)
 
 
+# --- Footsteps, landings and wall touches (issue #550). Appended after the older
+# cues so the shared noise generator keeps every earlier file byte-identical.
+
+def footstep_turf():
+    """A cleat on turf: a short dull scuff and a soft low thump."""
+    d = 0.12
+    n = t(d)
+    scuff = bandpass(noise(d), 400, 2500) * env(d, 0.004, 0.02)
+    thump = np.sin(2 * np.pi * 95 * n) * env(d, 0.003, 0.025)
+    return norm(fade_out(scuff + 0.8 * thump, 0.035), 0.12)
+
+
+def land_turf():
+    """Both feet land: a heavier thump with a turf crunch."""
+    d = 0.22
+    n = t(d)
+    crunch = bandpass(noise(d), 300, 2000) * env(d, 0.004, 0.04)
+    thump = np.sin(2 * np.pi * 70 * n) * env(d, 0.004, 0.06)
+    return norm(fade_out(crunch + 1.1 * thump, 0.05), 0.2)
+
+
+def wall_touch():
+    """A hand or shoulder meets padding or fence: a short low slap."""
+    d = 0.14
+    n = t(d)
+    slap = bandpass(noise(d), 250, 1400) * env(d, 0.003, 0.03)
+    body = np.sin(2 * np.pi * 120 * n) * env(d, 0.003, 0.035)
+    return norm(fade_out(slap + 0.8 * body, 0.04), 0.16)
+
+
 CUES = {
     "whistle": whistle, "snap": snap, "throw": throw, "catch": catch,
     "tackle": tackle, "big_hit": big_hit, "wall_hit": wall_hit,
@@ -308,6 +338,7 @@ CUES = {
     "dive": dive, "hurdle": hurdle, "wall_jump": wall_jump, "fence_bounce": fence_bounce,
     "tackle_light": tackle_light, "big_hit_monster": big_hit_monster, "hit_thud": hit_thud,
     "stumble": stumble, "tackle_whiff": tackle_whiff,
+    "footstep_turf": footstep_turf, "land_turf": land_turf, "wall_touch": wall_touch,
 }
 
 

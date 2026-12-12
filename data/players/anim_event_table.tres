@@ -1,0 +1,87 @@
+[gd_resource type="Resource" script_class="AnimEventTable" load_steps=14 format=3]
+
+[ext_resource type="Script" path="res://scripts/player/anim_event_table.gd" id="1_tab"]
+[ext_resource type="Script" path="res://scripts/player/anim_event.gd" id="2_evt"]
+[ext_resource type="Script" path="res://scripts/player/anim_particle.gd" id="3_par"]
+
+; GUESSES (#550): every phase, speed gate and particle number below is a first guess,
+; to be tuned by eye and ear in a live match. The two foot plants of a gait loop are
+; assumed half a loop apart (phase 0.05 and 0.55); check them against the Jog and
+; Sprint clips' foot contacts.
+
+[sub_resource type="Resource" id="Dust_step"]
+script = ExtResource("3_par")
+id = &"turf_dust"
+amount = 4
+lifetime_s = 0.35
+size_m = 0.1
+speed_mps = 0.8
+spread_deg = 45.0
+gravity_mps2 = -1.5
+color = Color(0.62, 0.56, 0.42, 0.45)
+
+[sub_resource type="Resource" id="Dust_land"]
+script = ExtResource("3_par")
+id = &"land_puff"
+amount = 10
+lifetime_s = 0.5
+size_m = 0.16
+speed_mps = 1.6
+spread_deg = 80.0
+gravity_mps2 = -1.0
+color = Color(0.62, 0.56, 0.42, 0.6)
+
+[sub_resource type="Resource" id="Evt_jog_a"]
+script = ExtResource("2_evt")
+clip = &"Jog"
+phase = 0.05
+cue_id = &"footstep_turf"
+particle_id = &"turf_dust"
+min_speed_mps = 0.0
+
+[sub_resource type="Resource" id="Evt_jog_b"]
+script = ExtResource("2_evt")
+clip = &"Jog"
+phase = 0.55
+cue_id = &"footstep_turf"
+particle_id = &"turf_dust"
+min_speed_mps = 0.0
+
+[sub_resource type="Resource" id="Evt_sprint_a"]
+script = ExtResource("2_evt")
+clip = &"Sprint"
+phase = 0.05
+cue_id = &"footstep_turf"
+particle_id = &"turf_dust"
+min_speed_mps = 0.0
+
+[sub_resource type="Resource" id="Evt_sprint_b"]
+script = ExtResource("2_evt")
+clip = &"Sprint"
+phase = 0.55
+cue_id = &"footstep_turf"
+particle_id = &"turf_dust"
+min_speed_mps = 0.0
+
+[sub_resource type="Resource" id="Evt_land"]
+script = ExtResource("2_evt")
+clip = &"land"
+phase = 0.0
+cue_id = &"land_turf"
+particle_id = &"land_puff"
+min_speed_mps = 0.0
+
+[sub_resource type="Resource" id="Evt_wall"]
+script = ExtResource("2_evt")
+clip = &"wall_touch"
+phase = 0.0
+cue_id = &"wall_touch"
+particle_id = &""
+min_speed_mps = 0.0
+
+[resource]
+script = ExtResource("1_tab")
+events = Array[ExtResource("2_evt")]([SubResource("Evt_jog_a"), SubResource("Evt_jog_b"), SubResource("Evt_sprint_a"), SubResource("Evt_sprint_b"), SubResource("Evt_land"), SubResource("Evt_wall")])
+particles = Array[ExtResource("3_par")]([SubResource("Dust_step"), SubResource("Dust_land")])
+gait_min_speed_mps = 1.0
+sprint_clip_speed_mps = 5.0

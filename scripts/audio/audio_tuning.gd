@@ -27,6 +27,12 @@ extends Resource
 ## MatchSfx (#471), so a pile-up of grabs is not a burst. A guess for the Audio Designer.
 @export_range(0.0, 5.0) var contact_cue_cooldown_sec: float = 0.15
 
+## Least seconds between two footstep cues from MatchSfx (#550), over every runner on
+## the field, so fourteen sets of cleats are a soft patter and not a rattle. A guess.
+@export_range(0.0, 5.0) var footstep_cooldown_sec: float = 0.09
+## Least seconds between two landing or wall-touch cues (#550). A guess.
+@export_range(0.0, 5.0) var impact_cue_cooldown_sec: float = 0.1
+
 ## Crowd reactions (MatchCrowd, issue #249). First guesses for the Audio Designer.
 ## Least seconds between two plays of the same reaction (cheer, gasp, boo).
 @export_range(0.0, 60.0) var crowd_reaction_cooldown_sec: float = 4.0

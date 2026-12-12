@@ -22,7 +22,9 @@ const REQUIRED := [&"whistle", &"snap", &"throw", &"catch", &"tackle", &"big_hit
 		&"wall_hit", &"crowd_bed", &"score_sting",
 		# On-field gameplay cues (#247).
 		&"fumble", &"incomplete", &"lateral", &"block_hit", &"move_beat", &"juke", &"spin",
-		&"dive", &"hurdle", &"wall_jump", &"fence_bounce"]
+		&"dive", &"hurdle", &"wall_jump", &"fence_bounce",
+		# Footsteps, landings and wall touches (#550).
+		&"footstep_turf", &"land_turf", &"wall_touch"]
 
 const UI_CUES := [&"ui_focus", &"ui_confirm", &"ui_cancel",
 		&"audible_chime", &"play_clock_tick", &"yeet_cash_in"]
