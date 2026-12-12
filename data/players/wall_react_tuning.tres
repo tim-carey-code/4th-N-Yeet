@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="WallReactTuning" format=3]
+
+[ext_resource type="Script" path="res://scripts/player/wall_react_tuning.gd" id="1_wr"]
+
+[resource]
+script = ExtResource("1_wr")
+min_impact_mps = 3.0
+full_impact_mps = 8.0
+duration_s = 0.45
+attack_fraction = 0.3
+cooldown_s = 0.25
+fence_whip_deg = 22.0
+fence_shift_m = 0.12
+wall_brace_deg = 18.0
+wall_squash = 0.08
+wall_drop_m = 0.08

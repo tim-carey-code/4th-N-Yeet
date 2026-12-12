@@ -165,6 +165,32 @@ func test_running_into_chainlink_bounces_back() -> void:
 	assert_float(bounced_x).is_less(-1.0)
 
 
+func test_wall_impact_fires_once_for_a_fence_bounce() -> void:
+	await _check_wall_impact(ArenaData.WallSurface.CHAINLINK)
+
+
+func test_wall_impact_fires_once_for_a_hard_wall() -> void:
+	await _check_wall_impact(ArenaData.WallSurface.CONCRETE)
+
+
+func _check_wall_impact(surface: int) -> void:
+	await _setup(2.0, 0.0, _toward_left(90.0), surface)
+	var impacts: Array[float] = []
+	var fences: Array[bool] = []
+	_player.wall_impact.connect(func(s: float, n: Vector3, f: bool) -> void:
+		impacts.append(s)
+		fences.append(f)
+		assert_float(absf(n.x)).is_greater(0.5))
+	# A fence throws the runner back, so a later second contact is a new hit: stop at the first.
+	for i in roundi(1.0 / _dt):
+		_player.physics_step(_dt)
+		if not impacts.is_empty():
+			break
+	assert_int(impacts.size()).is_equal(1)
+	assert_float(impacts[0]).is_greater(3.0)
+	assert_bool(fences[0]).is_equal(surface == ArenaData.WallSurface.CHAINLINK)
+
+
 func test_running_into_concrete_does_not_bounce() -> void:
 	await _setup(2.0, 0.0, _toward_left(90.0), ArenaData.WallSurface.CONCRETE)
 	var hits := [0]
