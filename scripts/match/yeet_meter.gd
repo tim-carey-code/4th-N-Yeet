@@ -22,7 +22,7 @@ signal ended(team: int)
 
 ## What fills the meter.
 enum Event { TOUCHDOWN, WALL_CATCH, MOVE_BEAT_TACKLE, HURDLE_OR_TRUCK, BIG_HIT, FORCED_FUMBLE,
-		INTERCEPTION, SACK, WALL_JUKE, LATERAL, TAUNT, WALL_SLAM }
+		INTERCEPTION, SACK, WALL_JUKE, LATERAL, TAUNT, WALL_SLAM, HOTSPOT }
 
 ## The kind key each event pays under (the `awarded` signal and the HUD's trick names).
 const EVENT_KINDS := {
@@ -38,6 +38,7 @@ const EVENT_KINDS := {
 	Event.LATERAL: &"lateral",
 	Event.TAUNT: &"taunt",
 	Event.WALL_SLAM: &"wall_slam",
+	Event.HOTSPOT: &"hotspot",
 }
 
 var tuning: YeetMeterTuning
@@ -145,6 +146,7 @@ func fill_for(event: int) -> float:
 		Event.LATERAL: return tuning.fill_lateral
 		Event.TAUNT: return tuning.fill_taunt
 		Event.WALL_SLAM: return tuning.fill_wall_slam
+		Event.HOTSPOT: return tuning.fill_hotspot
 	return 0.0
 
 

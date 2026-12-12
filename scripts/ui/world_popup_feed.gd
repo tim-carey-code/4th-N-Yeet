@@ -12,6 +12,7 @@ const DEFAULT_TUNING := preload("res://data/ui/world_popup_tuning.tres")
 var _tackle: Tackle = null
 var _ball: Ball = null
 var _sacks: SackDetector = null
+var _bound_players: Array[PlayerController] = []
 ## Active popups: [{label: Label3D, age: float, base_color: Color, outline_color: Color}].
 var _active: Array[Dictionary] = []
 
@@ -44,6 +45,27 @@ func bind(tackle: Tackle, ball: Ball, sacks: SackDetector = null) -> void:
 		_sacks.sacked.connect(_on_sacked)
 
 
+## Hears wall hotspot hits (issue #516) from the bodies, for the popup burst.
+func bind_rosters(rosters: Array) -> void:
+	_unbind_rosters()
+	for team_roster: Variant in rosters:
+		for body: Variant in team_roster:
+			var player := body as PlayerController
+			if player == null:
+				continue
+			player.hotspot_hit.connect(_on_hotspot_hit)
+			_bound_players.append(player)
+
+
+func _unbind_rosters() -> void:
+	for player in _bound_players:
+		if is_instance_valid(player):
+			for conn in player.hotspot_hit.get_connections():
+				if conn["callable"].get_object() == self:
+					player.hotspot_hit.disconnect(conn["callable"])
+	_bound_players.clear()
+
+
 func unbind() -> void:
 	if _tackle != null and is_instance_valid(_tackle):
 		if _tackle.carrier_down.is_connected(_on_carrier_down):
@@ -65,6 +87,7 @@ func unbind() -> void:
 		if _sacks.sacked.is_connected(_on_sacked):
 			_sacks.sacked.disconnect(_on_sacked)
 	_sacks = null
+	_unbind_rosters()
 
 
 func active_count() -> int:
@@ -200,6 +223,11 @@ func _on_intercepted(catcher: BallCatcher) -> void:
 func _on_sacked(passer: Node3D, _tackler: Node3D, _loss_yd: float) -> void:
 	if is_instance_valid(passer):
 		spawn(_t(&"HUD_POPUP_SACK"), passer.global_position, tuning.big_hit_color)
+
+
+func _on_hotspot_hit(carrier: Node3D) -> void:
+	if is_instance_valid(carrier):
+		spawn(_t(&"HUD_POPUP_HOTSPOT"), carrier.global_position, tuning.highlight_color)
 
 
 static func _move_key(move: int) -> StringName:

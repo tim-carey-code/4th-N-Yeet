@@ -8,7 +8,10 @@ extends Node
 ## Ball; a completed style pass too, #461), big hits, forced fumbles and moves that beat a tackler (the Tackle),
 ## each credited to the team that made the play (a move chained with others on
 ## the carry fills more, see YeetMeter.combo_multiplier), and sacks (the SackDetector,
-## #226) credited to the sacker's team.
+## #226) credited to the sacker's team. A wall run or wall jump touching a
+## hotspot pays one big fill per play (issue #516) and opens a short window:
+## the carrier's next move that beats a tackle pays hotspot_combo_bonus and
+## announces itself on hotspot_combo_paid for the bigger banner.
 ##
 ## Cashing in: the human presses the yeet button (the `yeet` action of their
 ## slot) while the offense is lined up or the play is live; CPU teams cash in
@@ -40,6 +43,7 @@ const AWARD_KINDS := {
 var events: EventsBus = null
 var tuning: YeetMeterTuning = preload("res://data/rules/yeet_meter_tuning.tres")
 var style_rules: StyleAwardRules = preload("res://data/rules/style_award_rules.tres")
+var hotspot_tuning: WallHotspotTuning = preload("res://data/rules/wall_hotspot_tuning.tres")
 ## The team a human plays, or -1 for none. Humans cash in by button, CPUs by themselves.
 var human_team := -1
 ## The InputService slot of that human.
@@ -64,6 +68,17 @@ var _live_s := 0.0
 ## Per team: did it make a style play this play (any style award), for the Style TD bonus.
 var _style_this_play: Array[bool] = []
 
+## A carrier move beat a tackle inside the hotspot combo window (issue #516):
+## the bonus is paid and juice raises the bigger HOTSPOT <MOVE>! banner. A
+## hand-off between match nodes, so it stays off the Events bus.
+signal hotspot_combo_paid(carrier: Node3D, move: int)
+
+## Set once a hotspot was paid this play: one award per play (issue #516).
+var _hotspot_paid_this_play := false
+## Seconds left of the hotspot combo window, and the carrier it belongs to.
+var _hotspot_combo_left_s := 0.0
+var _hotspot_carrier: Node3D = null
+
 
 func _ready() -> void:
 	for e in tuning.validate():
@@ -73,6 +88,11 @@ func _ready() -> void:
 	else:
 		for e in style_rules.validate():
 			push_error("style_award_rules: %s" % e)
+	if hotspot_tuning == null:
+		push_error("wall_hotspot_tuning: missing")
+	else:
+		for e in hotspot_tuning.validate():
+			push_error("wall_hotspot_tuning: %s" % e)
 	if meter == null:
 		meter = YeetMeter.new(tuning)
 	_reset_play_style_tracking()
@@ -99,6 +119,7 @@ func _physics_process(delta: float) -> void:
 	_sync_active_speed_scales()
 	_tick_play_clock(delta)
 	_tick_style_runs(delta)
+	_tick_hotspot_window(delta)
 	if human_team < 0 or (_phase != Phase.PRE_SNAP and _phase != Phase.LIVE):
 		return
 	var action := InputService.action_name(human_slot, &"yeet")
@@ -116,6 +137,7 @@ func bind_rosters(rosters: Array) -> void:
 			if player == null:
 				continue
 			player.taunt_completed.connect(_on_taunt_completed.bind(player))
+			player.hotspot_hit.connect(_on_hotspot_hit)
 			_bound_players.append(player)
 
 
@@ -264,9 +286,10 @@ func _on_taunt_completed(player: PlayerController) -> void:
 func _unbind_rosters() -> void:
 	for player in _bound_players:
 		if is_instance_valid(player):
-			for conn in player.taunt_completed.get_connections():
-				if conn["callable"].get_object() == self:
-					player.taunt_completed.disconnect(conn["callable"])
+			for announced: Signal in [player.taunt_completed, player.hotspot_hit]:
+				for conn in announced.get_connections():
+					if conn["callable"].get_object() == self:
+						announced.disconnect(conn["callable"])
 	_bound_players.clear()
 
 
@@ -284,6 +307,11 @@ func _on_forced_fumble(_carrier: Node3D, tackler: Node3D, _velocity: Vector3) ->
 
 
 func _on_move_beat_tackle(carrier: Node3D, _tackler: Node3D, move: int) -> void:
+	if _hotspot_combo_left_s > 0.0 and carrier == _hotspot_carrier \
+			and _event_for_move(move) >= 0:
+		_hotspot_combo_left_s = 0.0
+		_hotspot_carrier = null
+		_pay_hotspot_combo(carrier, move)
 	var event := _event_for_move(move)
 	if event >= 0:
 		var moves: CarrierMoves = carrier.get("carrier_moves") as CarrierMoves if is_instance_valid(carrier) else null
@@ -295,6 +323,40 @@ func _on_move_beat_tackle(carrier: Node3D, _tackler: Node3D, move: int) -> void:
 					YeetMeter.EVENT_KINDS.get(event, &""), true)
 		else:
 			meter.add_event(team_of(carrier), event, styled, combo)
+
+
+## A wall run or wall jump touched a hotspot (issue #516): the carrier's team
+## gets one big fill per play and a short combo window opens for that carrier.
+func _on_hotspot_hit(carrier: Node3D) -> void:
+	if _hotspot_paid_this_play:
+		return
+	var team := team_of(carrier)
+	if team < 0:
+		return
+	_hotspot_paid_this_play = true
+	_hotspot_carrier = carrier
+	_hotspot_combo_left_s = hotspot_tuning.hotspot_combo_s if hotspot_tuning != null else 0.0
+	meter.add_event(team, YeetMeter.Event.HOTSPOT)
+
+
+## Closes the hotspot combo window when its seconds run out.
+func _tick_hotspot_window(delta: float) -> void:
+	if _hotspot_combo_left_s <= 0.0:
+		return
+	_hotspot_combo_left_s = maxf(_hotspot_combo_left_s - delta, 0.0)
+	if _hotspot_combo_left_s == 0.0:
+		_hotspot_carrier = null
+
+
+## Pays the hotspot combo bonus (issue #516) on top of the move's own fill and
+## tells juice to raise the bigger HOTSPOT <MOVE>! banner.
+func _pay_hotspot_combo(carrier: Node3D, move: int) -> void:
+	var team := team_of(carrier)
+	if team < 0:
+		return
+	if tuning.hotspot_combo_bonus > 0.0:
+		meter.add_points(team, tuning.hotspot_combo_bonus, &"hotspot_combo", true)
+	hotspot_combo_paid.emit(carrier, move)
 
 
 ## A wall jump's i-frames made a tackler whiff (#277): the carrier's team.
@@ -522,6 +584,9 @@ func _reset_play_style_tracking() -> void:
 		_style_run_awarded_this_play[i] = 0.0
 		_taunts_this_play[i] = 0
 	_turnover_or_score_this_play = false
+	_hotspot_paid_this_play = false
+	_hotspot_combo_left_s = 0.0
+	_hotspot_carrier = null
 
 
 func _ensure_play_style_capacity(team: int) -> void:
