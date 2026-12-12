@@ -19,8 +19,12 @@ extends Resource
 @export var time_to_stop_s: float = 0.0
 ## Maximum heading change per second during a running cut.
 @export var cut_turn_rate_deg_s: float = 720.0
-## Multiplier on cut_turn_rate_deg_s at full turbo sprint (carving wider at top speed).
+## Multiplier on cut_turn_rate_deg_s at full turbo top speed (carving wider at speed, #492).
 @export var sprint_turn_rate_scale: float = 1.0
+## Share of top_speed_mps where the carve starts (#492). Below it a runner turns at the full
+## cut rate; the rate then eases down to sprint_turn_rate_scale at full turbo speed. 1.0
+## starts it at top speed, so only turbo carves.
+@export_range(0.0, 1.0) var carve_start_speed_share: float = 1.0
 ## Share of speed retained through a 90-degree cut before acceleration.
 @export var cut_speed_retention: float = 0.8
 ## Sharp stick pulls above this angle (and below reversal_angle_deg) trigger a
@@ -95,6 +99,8 @@ func validate() -> PackedStringArray:
 		errors.append("cut turn rate must be finite and positive")
 	if not is_finite(sprint_turn_rate_scale) or sprint_turn_rate_scale <= 0.0 or sprint_turn_rate_scale > 1.0:
 		errors.append("sprint turn rate scale must be above 0 and at most 1")
+	if not is_finite(carve_start_speed_share) or carve_start_speed_share < 0.0 or carve_start_speed_share > 1.0:
+		errors.append("carve start speed share must be between 0 and 1")
 	if not is_finite(cut_speed_retention) or cut_speed_retention <= 0.0 or cut_speed_retention > 1.0:
 		errors.append("cut speed retention must be above 0 and at most 1")
 	if not is_finite(plant_angle_deg) or plant_angle_deg < 45.0 or plant_angle_deg > 180.0:

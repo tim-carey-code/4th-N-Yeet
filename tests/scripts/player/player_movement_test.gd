@@ -132,10 +132,18 @@ func test_refill_between_plays_fills_bar() -> void:
 	assert_float(_move.turbo).is_equal(1.0)
 
 
+## Turn rate at top speed without turbo: the carve (#492) has already eased it down.
+func _top_speed_turn_rate_deg_s() -> float:
+	var turbo_top := _tuning.top_speed_mps * _tuning.turbo_multiplier
+	var from := _tuning.top_speed_mps * _tuning.carve_start_speed_share
+	var share := clampf((_tuning.top_speed_mps - from) / maxf(turbo_top - from, 0.001), 0.0, 1.0)
+	return _tuning.cut_turn_rate_deg_s * lerpf(1.0, _tuning.sprint_turn_rate_scale, share)
+
+
 func test_running_cuts_finish_quickly_with_more_speed_than_a_standing_start() -> void:
 	for degrees: float in [45.0, 90.0]:
 		var direction := DOWNFIELD.rotated(Vector3.UP, deg_to_rad(degrees))
-		var steps := ceili(degrees / (_tuning.cut_turn_rate_deg_s * DT))
+		var steps := ceili(degrees / (_top_speed_turn_rate_deg_s() * DT))
 		var from_rest := PlayerMovement.new(_tuning)
 		_move.sync_velocity(DOWNFIELD * _tuning.top_speed_mps)
 		for i in steps:
@@ -143,7 +151,7 @@ func test_running_cuts_finish_quickly_with_more_speed_than_a_standing_start() ->
 			from_rest.step(direction, false, DT)
 		assert_float(_move.velocity.normalized().dot(direction)).is_greater(0.999)
 		assert_float(_move.get_speed()).is_greater(_tuning.top_speed_mps * 0.75)
-		assert_float(_move.get_speed()).is_greater(from_rest.get_speed() * 2.0)
+		assert_float(_move.get_speed()).is_greater(from_rest.get_speed() * 1.5)
 
 
 func test_a_gentle_weave_keeps_nearly_full_speed() -> void:
@@ -167,7 +175,8 @@ func test_high_agility_turns_sooner_and_retains_more_speed() -> void:
 		low.step(Vector3.RIGHT, false, DT)
 		high.step(Vector3.RIGHT, false, DT)
 	assert_float(high.velocity.normalized().x).is_greater(low.velocity.normalized().x)
-	for i in 6:
+	# The carve (#492) widens the arc at speed, so the slow turner needs more steps.
+	for i in 14:
 		low.step(Vector3.RIGHT, false, DT)
 		high.step(Vector3.RIGHT, false, DT)
 	assert_float(low.velocity.normalized().x).is_greater(0.999)
@@ -238,3 +247,65 @@ func test_turbo_sprint_carves_wider_than_base_run() -> void:
 	var v_base := base.step(angled, false, DT).normalized()
 	var v_turbo := turbo.step(angled, true, DT).normalized()
 	assert_float(DOWNFIELD.angle_to(v_turbo)).is_less(DOWNFIELD.angle_to(v_base))
+
+
+## Heading change in one step at a given speed (turbo as asked), turning toward 60 degrees off.
+func _turn_in_one_step(tuning: MovementTuning, speed: float, turbo: bool) -> float:
+	var m := PlayerMovement.new(tuning)
+	m.sync_velocity(DOWNFIELD * speed)
+	var angled := DOWNFIELD.rotated(Vector3.UP, deg_to_rad(60.0))
+	return DOWNFIELD.angle_to(m.step(angled, turbo, DT).normalized())
+
+
+func test_below_the_carve_start_a_runner_turns_at_the_full_cut_rate() -> void:
+	var slow := _tuning.top_speed_mps * _tuning.carve_start_speed_share * 0.9
+	var full := deg_to_rad(_tuning.cut_turn_rate_deg_s) * DT
+	assert_float(_turn_in_one_step(_tuning, slow, false)).is_equal_approx(full, 0.001)
+
+
+func test_the_carve_widens_from_half_speed_to_turbo() -> void:
+	var half := _turn_in_one_step(_tuning, _tuning.top_speed_mps * _tuning.carve_start_speed_share, false)
+	var top := _turn_in_one_step(_tuning, _tuning.top_speed_mps, false)
+	var turbo_speed := _tuning.top_speed_mps * _tuning.turbo_multiplier
+	var turbo := _turn_in_one_step(_tuning, turbo_speed, true)
+	assert_float(top).is_less(half)
+	assert_float(turbo).is_less(top)
+	var expected := deg_to_rad(_tuning.cut_turn_rate_deg_s * _tuning.sprint_turn_rate_scale) * DT
+	assert_float(turbo).is_equal_approx(expected, 0.001)
+
+
+func test_a_carve_start_of_one_keeps_non_turbo_running_at_the_full_rate() -> void:
+	_tuning.carve_start_speed_share = 1.0
+	var full := deg_to_rad(_tuning.cut_turn_rate_deg_s) * DT
+	assert_float(_turn_in_one_step(_tuning, _tuning.top_speed_mps, false)).is_equal_approx(full, 0.001)
+
+
+func test_high_agility_carves_tighter_at_turbo_through_the_mapping() -> void:
+	var mapping := preload("res://data/players/rating_mapping.tres")
+	var player := PlayerData.new()
+	player.agility = PlayerData.RATING_MIN
+	var low := mapping.movement_tuning_for(_tuning, player)
+	player.agility = PlayerData.RATING_MAX
+	var high := mapping.movement_tuning_for(_tuning, player)
+	assert_float(high.sprint_turn_rate_scale).is_greater(low.sprint_turn_rate_scale)
+	var speed := _tuning.top_speed_mps * _tuning.turbo_multiplier
+	assert_float(_turn_in_one_step(high, speed, true)).is_greater(_turn_in_one_step(low, speed, true))
+
+
+func test_a_mapping_with_no_carve_range_keeps_the_base_scale() -> void:
+	var mapping := (preload("res://data/players/rating_mapping.tres") as RatingMapping).duplicate() as RatingMapping
+	mapping.sprint_turn_rate_scale_min = 0.0
+	mapping.sprint_turn_rate_scale_max = 0.0
+	var player := PlayerData.new()
+	assert_float(mapping.movement_tuning_for(_tuning, player).sprint_turn_rate_scale) \
+			.is_equal(_tuning.sprint_turn_rate_scale)
+	assert_array(mapping.validate()).is_empty()
+
+
+func test_validate_rejects_a_bad_carve_start_and_a_bad_agility_carve_range() -> void:
+	_tuning.carve_start_speed_share = 1.5
+	assert_bool(_tuning.validate().is_empty()).is_false()
+	var mapping := (preload("res://data/players/rating_mapping.tres") as RatingMapping).duplicate() as RatingMapping
+	mapping.sprint_turn_rate_scale_min = 0.6
+	mapping.sprint_turn_rate_scale_max = 0.4
+	assert_bool(mapping.validate().is_empty()).is_false()

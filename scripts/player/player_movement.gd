@@ -90,7 +90,9 @@ func _steer(direction: Vector3, target_speed: float, delta: float) -> Vector3:
 		return heading * (speed * tuning.plant_speed_scale)
 
 	var turbo_top := tuning.top_speed_mps * maxf(tuning.turbo_multiplier, 1.001)
-	var sprint_share := clampf((speed - tuning.top_speed_mps) / maxf(turbo_top - tuning.top_speed_mps, 0.001), 0.0, 1.0)
+	# The carve eases in from carve_start_speed_share of top speed up to full turbo speed (#492).
+	var carve_from := tuning.top_speed_mps * tuning.carve_start_speed_share
+	var sprint_share := clampf((speed - carve_from) / maxf(turbo_top - carve_from, 0.001), 0.0, 1.0)
 	var effective_turn_deg_s := tuning.cut_turn_rate_deg_s * lerpf(1.0, tuning.sprint_turn_rate_scale, sprint_share)
 	var turn_limit := deg_to_rad(effective_turn_deg_s) * delta
 	var turn := clampf(angle, -turn_limit, turn_limit)

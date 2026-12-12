@@ -9,7 +9,9 @@ time_to_top_speed_s = 0.65
 launch_speed_share = 0.28
 time_to_stop_s = 0.25
 cut_turn_rate_deg_s = 720.0
-sprint_turn_rate_scale = 0.72
+sprint_turn_rate_scale = 0.42
+; GUESS (#492, game-designer to tune): the carve starts at half of top speed.
+carve_start_speed_share = 0.5
 cut_speed_retention = 0.85
 plant_angle_deg = 95.0
 plant_min_speed_mps = 3.5
