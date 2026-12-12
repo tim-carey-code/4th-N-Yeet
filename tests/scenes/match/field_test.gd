@@ -367,3 +367,28 @@ func test_field_surface_decals_do_not_change_arena_size() -> void:
 		assert_float(absf(d.position.x)).is_less(arena.total_width_m() / 2.0)
 		assert_float(absf(d.position.z)).is_less(arena.total_length_m() / 2.0)
 	decals.free()
+
+
+func test_one_blue_scrimmage_marker_hidden_until_set() -> void:
+	var arena := _build_fixed_line_arena()
+	assert_int(_lines_in_group(_field, &"scrimmage_lines").size()).is_equal(1)
+	assert_bool(_field.scrimmage_marker.visible).is_false()
+	_field.set_line_of_scrimmage_yd(35.0)
+	assert_bool(_field.scrimmage_marker.visible).is_true()
+	assert_float(_field.scrimmage_marker.position.z).is_equal_approx(
+		-arena.field_length_m() / 2.0 + ArenaData.yd_to_m(35.0), MM)
+	_field.set_line_of_scrimmage_yd(50.0)
+	assert_float(_field.scrimmage_marker.position.z).is_equal_approx(
+		-arena.field_length_m() / 2.0 + ArenaData.yd_to_m(50.0), MM)
+	# Outside the field (a try) hides it again.
+	_field.set_line_of_scrimmage_yd(-1.0)
+	assert_bool(_field.scrimmage_marker.visible).is_false()
+
+
+func test_scrimmage_marker_is_blue_and_does_not_share_a_height_with_the_yellow_line() -> void:
+	_build_fixed_line_arena()
+	var mat := _field.scrimmage_marker.material_override as StandardMaterial3D
+	assert_object(mat).is_not_null()
+	assert_float(mat.albedo_color.b).is_greater(mat.albedo_color.r)
+	assert_float(_field.scrimmage_marker.position.y).is_not_equal(_field.first_down_marker.position.y)
+	assert_float(_field.scrimmage_marker.position.y).is_greater(0.0)

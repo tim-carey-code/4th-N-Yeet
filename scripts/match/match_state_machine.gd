@@ -56,6 +56,9 @@ var clock: MatchClock = null
 ## The rules that decide the game length modes. Null means a timed game with no
 ## overtime, mercy rule or "First to X". Set it before the match starts.
 var rules: MatchRules = null
+## When true (Practice / Mini-Games), periods and games never end automatically
+## and touchdowns do not trigger tries.
+var never_end_game := false
 
 var _phase: Phase = Phase.NONE
 var _is_try := false
@@ -149,6 +152,16 @@ func continue_match() -> bool:
 	return _request(&"period_continued", _phase, _change_phase.bind(Phase.PLAY_CALL))
 
 
+## Forces a transition to phase (used by Practice instant reset and Mini-Game round end).
+func reset_to_phase(phase: Phase) -> void:
+	_pending.clear()
+	_is_try = false
+	_announcing = true
+	_change_phase(phase)
+	_announcing = false
+	_run_pending()
+
+
 ## Runs action if the machine is in from_phase, else announces a rejection.
 ## While a change is being announced the request is queued and checked when it
 ## runs, so this returns true for it.
@@ -170,7 +183,7 @@ func _do_start() -> void:
 	_is_try = false
 	# Rules state from an earlier match must not leak: only the mode counts here.
 	if clock != null and rules != null:
-		clock.untimed = rules.game_length == RulesConfig.GameLength.FIRST_TO
+		clock.untimed = never_end_game or rules.game_length == RulesConfig.GameLength.FIRST_TO
 	_change_phase(Phase.PLAY_CALL)
 
 
@@ -193,6 +206,9 @@ func _do_resolve(outcome: int) -> void:
 		else:
 			period_end = rules.decide_period_end(period_end, quarter, _is_try) as MatchClock.PeriodEnd
 		_sync_clock_mode()
+	if never_end_game:
+		_is_try = false
+		period_end = MatchClock.PeriodEnd.NONE
 	_bus().match_play_resolved.emit(outcome, was_try)
 	match period_end:
 		MatchClock.PeriodEnd.QUARTER:
@@ -209,7 +225,7 @@ func _do_resolve(outcome: int) -> void:
 ## so a clock reused for a second match starts timed again.
 func _sync_clock_mode() -> void:
 	if clock != null and rules != null:
-		clock.untimed = rules.is_untimed()
+		clock.untimed = never_end_game or rules.is_untimed()
 
 
 func _change_phase(phase: Phase) -> void:

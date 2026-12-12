@@ -188,3 +188,82 @@ func test_f1_and_back_button_toggle_panel() -> void:
 	pad.pressed = true
 	lab._unhandled_input(pad)
 	assert_bool(lab.is_panel_open()).is_false()
+
+
+# Throw Practice / infinite ball (dev lab).
+
+func _press(action: StringName, pressed: bool) -> void:
+	var ev := InputEventAction.new()
+	ev.action = action
+	ev.pressed = pressed
+	Input.parse_input_event(ev)
+
+
+func test_throw_practice_is_on_by_default_with_ball_and_receivers() -> void:
+	var lab := _spawn_lab()
+	await get_tree().process_frame
+	assert_bool(lab.is_throw_practice()).is_true()
+	assert_bool(lab.get_throw_practice_toggle().button_pressed).is_true()
+	var ball := lab.get_ball()
+	assert_object(ball).is_not_null()
+	assert_int(ball.state).is_equal(Ball.State.HELD)
+	assert_object(ball.holder).is_same(lab.get_carrier())
+	assert_object(lab.get_carrier().ball).is_same(ball)
+	assert_int(lab.get_receivers().size()).is_equal(3)
+	assert_int(ball.receivers_by_slot.size()).is_equal(3)
+
+
+func test_real_throw_then_fresh_ball_and_old_ball_cleaned_up() -> void:
+	var lab := _spawn_lab()
+	await get_tree().process_frame
+	var first := lab.get_ball()
+	assert_bool(first.throw_to_slot(1, false)).is_true()
+	# Windup, then release into flight on the real throw path.
+	for i in 40:
+		await get_tree().physics_frame
+	assert_bool(first.state == Ball.State.IN_FLIGHT or first.state == Ball.State.HELD).is_true()
+	# Fresh ball arrives after the refill delay.
+	for i in 90:
+		await get_tree().physics_frame
+	var second := lab.get_ball()
+	assert_object(second).is_not_same(first)
+	assert_int(second.state).is_equal(Ball.State.HELD)
+	assert_object(second.holder).is_same(lab.get_carrier())
+	assert_int(lab.get_spent_ball_count()).is_equal(1)
+	# The spent ball is freed after its lifetime.
+	for i in 330:
+		await get_tree().physics_frame
+	assert_int(lab.get_spent_ball_count()).is_equal(0)
+	assert_bool(is_instance_valid(first)).is_false()
+
+
+func test_spent_balls_are_capped() -> void:
+	var lab := _spawn_lab()
+	await get_tree().process_frame
+	for i in 8:
+		lab.get_ball().throw_to_slot(0, true)
+		for t in 60:
+			await get_tree().physics_frame
+	assert_int(lab.get_spent_ball_count()).is_less_equal(SandboxLab.MAX_SPENT_BALLS)
+
+
+func test_toggle_off_removes_ball_and_receivers() -> void:
+	var lab := _spawn_lab()
+	await get_tree().process_frame
+	lab.get_throw_practice_toggle().button_pressed = false
+	assert_bool(lab.is_throw_practice()).is_false()
+	assert_object(lab.get_ball()).is_null()
+	assert_object(lab.get_carrier().ball).is_null()
+	assert_int(lab.get_receivers().size()).is_equal(0)
+	lab.get_throw_practice_toggle().button_pressed = true
+	assert_object(lab.get_ball()).is_not_null()
+
+
+func test_panel_open_blocks_passes() -> void:
+	var lab := _spawn_lab()
+	await get_tree().process_frame
+	lab.set_panel_open(true)
+	assert_bool(lab.get_ball().forward_passes_disabled).is_true()
+	assert_bool(lab.get_ball().throw_to_slot(0, false)).is_false()
+	lab.set_panel_open(false)
+	assert_bool(lab.get_ball().forward_passes_disabled).is_false()

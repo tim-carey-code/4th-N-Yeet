@@ -49,4 +49,5 @@ display_name = "Post Wheel"
 category = 2
 formation = ExtResource("2_gt4pw")
 assignments = Array[ExtResource("1_po5tw")]([SubResource("Resource_po5t1"), SubResource("Resource_po5t2"), SubResource("Resource_po5t3"), SubResource("Resource_po5t4"), SubResource("Resource_po5t5"), SubResource("Resource_po5t6"), SubResource("Resource_po5t7")])
+drop_steps = 7
 read_order = Array[StringName]([&"SL", &"WR1", &"WR2"])

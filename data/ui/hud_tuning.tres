@@ -5,7 +5,9 @@
 [resource]
 script = ExtResource("1_hud")
 scoreboard_font_size = 28
-score_bug_font_size = 22
+scoreboard_score_font_size = 34
+scoreboard_detail_font_size = 22
+scoreboard_logo_px = 56
 icon_font_size = 22
 text_outline_px = 6
 text_color = Color(1, 1, 1, 1)
@@ -40,3 +42,8 @@ yeet_overcharge_color = Color(0.75, 0.35, 1, 1)
 yeet_super_ready_color = Color(1, 0.55, 0.95, 1)
 yeet_super_active_color = Color(1, 0.15, 0.55, 1)
 yeet_bottom_margin_frac = 0.025
+offscreen_arrow_size_px = 40
+offscreen_arrow_margin_px = Vector2i(48, 120)
+offscreen_arrow_target_height_m = 1.0
+offscreen_arrow_color = Color(1, 0.55, 0.15, 1)
+offscreen_arrow_outline_color = Color(0, 0, 0, 1)

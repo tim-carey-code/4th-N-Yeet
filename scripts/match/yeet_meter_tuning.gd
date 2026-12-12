@@ -42,6 +42,13 @@ extends Resource
 ## Style moves (hold LT + move) fill faster (GDD 05). Multiplies a move's fill.
 ## Guess.
 @export var style_fill_multiplier: float = 1.5
+## Chained carrier moves (CarrierMoves.combo_count, #452) fill faster: each move
+## in a chain after the first adds this much to the fill multiplier. 0 turns
+## the combo bonus off. Guess.
+@export var combo_fill_step: float = 0.25
+## The most the combo bonus can multiply a move's fill by. Stacks with
+## style_fill_multiplier. Guess.
+@export var combo_fill_max_multiplier: float = 2.0
 
 @export_group("Decay (guesses)")
 ## Points a team's meter loses at the end of a play in which it gained nothing
@@ -88,6 +95,10 @@ func validate() -> PackedStringArray:
 			errors.append("%s cannot be negative" % key)
 	if style_fill_multiplier < 1.0:
 		errors.append("style fill multiplier must be at least 1")
+	if combo_fill_step < 0.0:
+		errors.append("combo fill step cannot be negative")
+	if combo_fill_max_multiplier < 1.0:
+		errors.append("combo fill max multiplier must be at least 1")
 	if activation_share <= 0.0 or activation_share > 1.0:
 		errors.append("activation share must be above 0 and at most 1")
 	if rating_bonus < 0.0:

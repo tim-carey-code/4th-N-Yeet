@@ -17,5 +17,6 @@ turbo_drain_per_s = 0.25
 turbo_walk_refill_per_s = 0.05
 walk_speed_share = 0.25
 gravity_mps2 = 20.0
+facing_turn_rate_rad_per_s = 14.0
 pocket_scramble_side_sin = 0.707
 pocket_scramble_turbo_cos = 0.707

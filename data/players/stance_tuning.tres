@@ -1,0 +1,36 @@
+[gd_resource type="Resource" script_class="StanceTuning" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/player/stance_tuning.gd" id="1_stance"]
+
+[resource]
+script = ExtResource("1_stance")
+role_stances = {
+"C": &"three_point",
+"DE": &"three_point",
+"DL": &"three_point",
+"DT": &"three_point",
+"G": &"three_point",
+"T": &"three_point",
+"TE": &"three_point",
+"QB": &"qb_set",
+"CB": &"two_point",
+"FS": &"two_point",
+"HB": &"two_point",
+"LB": &"two_point",
+"RB": &"two_point",
+"S": &"two_point",
+"SL": &"two_point",
+"SS": &"two_point",
+"WR": &"two_point"
+}
+break_speed_mps = 0.6
+blend_in_s = 0.25
+release_s = 0.15
+clip_xfade_s = 0.12
+two_point_knee_bend_deg = 28.0
+two_point_drop_m = 0.14
+two_point_lean_deg = 22.0
+qb_knee_bend_deg = 40.0
+qb_drop_m = 0.25
+qb_lean_deg = 14.0
+qb_arm_reach = 1.0

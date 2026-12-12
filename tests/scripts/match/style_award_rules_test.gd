@@ -15,6 +15,7 @@ func test_script_defaults_are_zero_and_fail_validation() -> void:
 	assert_float(rules.lateral_chain_bonus).is_equal(0.0)
 	assert_float(rules.fourth_down_stop).is_equal(0.0)
 	assert_float(rules.bank_pass).is_equal(0.0)
+	assert_float(rules.style_pass).is_equal(0.0)
 	assert_float(rules.wall_slam).is_equal(0.0)
 	assert_float(rules.taunt_completed).is_equal(0.0)
 	assert_float(rules.wall_juke).is_equal(0.0)
@@ -40,6 +41,7 @@ func test_award_for_maps_every_award_enum() -> void:
 	assert_float(rules.award_for(StyleAwardRules.Award.WALL_SLAM)).is_equal_approx(rules.wall_slam, 0.0001)
 	assert_float(rules.award_for(StyleAwardRules.Award.TAUNT_COMPLETED)).is_equal_approx(rules.taunt_completed, 0.0001)
 	assert_float(rules.award_for(StyleAwardRules.Award.WALL_JUKE)).is_equal_approx(rules.wall_juke, 0.0001)
+	assert_float(rules.award_for(StyleAwardRules.Award.STYLE_PASS)).is_equal_approx(rules.style_pass, 0.0001)
 	assert_float(rules.award_for(-1)).is_equal(0.0)
 
 

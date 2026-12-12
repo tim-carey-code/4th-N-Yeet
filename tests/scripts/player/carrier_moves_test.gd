@@ -44,6 +44,13 @@ func test_empty_tuning_is_invalid() -> void:
 	assert_array(Array(CarrierMoveTuning.new().validate())).is_not_empty()
 
 
+func test_bad_ankle_breaker_values_are_reported() -> void:
+	_tuning.ankle_breaker_speed_scale = 0.9
+	_tuning.ankle_breaker_duration_s = -1.0
+	_tuning.ankle_breaker_turbo_refund = 1.5
+	assert_int(_tuning.validate().size()).is_equal(3)
+
+
 func test_bad_chance_is_invalid() -> void:
 	_tuning.juke_evade_chance = 1.5
 	assert_array(Array(_tuning.validate())).is_not_empty()
@@ -183,6 +190,22 @@ func test_dive_needs_speed_and_ignores_steering() -> void:
 	var out := _moves.step(Vector3(5, 0, 0), DT)
 	assert_float(out.x).is_equal(0.0)
 	assert_float(out.z).is_greater(RUN.z)
+
+
+func test_dive_has_cooldown_and_post_dive_speed_debuff() -> void:
+	_moves.start_dive(RUN)
+	_run_for(_tuning.dive_duration_s + 0.05)
+	assert_int(_moves.state).is_equal(CarrierMoves.State.NONE)
+	assert_int(_moves.check_dive(8.0)).is_equal(CarrierMoves.Check.COOLDOWN)
+	# Immediately after finishing the dive, run velocity is debuffed.
+	var debuffed := _moves.step(RUN, DT)
+	assert_float(debuffed.length()).is_equal_approx(RUN.length() * _tuning.dive_recover_speed_scale, 0.001)
+	# Once recovery expires, normal run speed returns, while cooldown still waits.
+	_run_for(_tuning.dive_recover_s + 0.05)
+	var recovered := _moves.step(RUN, DT)
+	assert_float(recovered.length()).is_equal_approx(RUN.length(), 0.001)
+	_run_for(_tuning.dive_cooldown_s)
+	assert_int(_moves.check_dive(8.0)).is_equal(CarrierMoves.Check.OK)
 
 
 func test_reset_clears_moves_and_cooldowns() -> void:

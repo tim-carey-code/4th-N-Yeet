@@ -12,6 +12,7 @@ enum Award {
 	WALL_SLAM,
 	TAUNT_COMPLETED,
 	WALL_JUKE,
+	STYLE_PASS,
 	QUICK_SIX,
 	STYLE_TOUCHDOWN,
 }
@@ -29,6 +30,8 @@ enum Award {
 @export var lateral_chain_bonus: float = 0.0
 ## Style points awarded for a pass completed off an arena wall (bank pass).
 @export var bank_pass: float = 0.0
+## Style points awarded for a completed style pass (wall throw or Style held, #461).
+@export var style_pass: float = 0.0
 ## Style points awarded when a wall jump's i-frames beat a tackle.
 @export var wall_juke: float = 0.0
 ## Multiplier applied to styled carrier moves (must be at least 1.0).
@@ -59,6 +62,7 @@ func award_for(award: int) -> float:
 		Award.WALL_SLAM: return wall_slam
 		Award.TAUNT_COMPLETED: return taunt_completed
 		Award.WALL_JUKE: return wall_juke
+		Award.STYLE_PASS: return style_pass
 		Award.QUICK_SIX: return quick_six
 		Award.STYLE_TOUCHDOWN: return style_touchdown
 	return 0.0
@@ -73,6 +77,7 @@ func validate() -> PackedStringArray:
 		"taunt_completed",
 		"lateral_chain_bonus",
 		"bank_pass",
+		"style_pass",
 		"wall_juke",
 		"fourth_down_stop",
 		"wall_slam",

@@ -98,6 +98,15 @@ extends Resource
 ## When true, a gang tackle (2+ defenders) overwhelms Yeet Mode first-tackle armor.
 @export var gang_tackle_bypass_armor: bool = false
 
+## Hurdle knockdown (issue #514): a hurdle that beats a tackle puts the beaten
+## tackler on the turf. 0 for hurdle_knockdown_s turns the whole thing off.
+## Seconds the tackler is flat on the turf (no movement, no tackles).
+@export var hurdle_knockdown_s: float = 0.0
+## Seconds he then spends getting up, at hurdle_getup_speed_scale of his speed.
+@export var hurdle_getup_s: float = 0.0
+## Share of his speed while getting up (0 to 1).
+@export var hurdle_getup_speed_scale: float = 0.0
+
 ## Wall-slam tackles (issue #475): a tackle that drives the carrier into a
 ## sideline wall. Guesses for the game-designer.
 ## Turns wall slams on.
@@ -111,6 +120,15 @@ extends Resource
 ## How much the tackler's hit power moves that multiplier: at hit power 100 it
 ## grows by this share of itself, at 0 it shrinks by it (0 ignores hit power).
 @export var wall_slam_hit_power_scale: float = 0.0
+
+## Dive tackle recovery & cooldown: a missed/broken dive tackle slows the
+## tackler down while getting up and puts dive tackles on cooldown.
+## Seconds before another dive tackle may be attempted after a miss.
+@export var dive_tackle_cooldown_s: float = 0.0
+## Seconds of movement speed debuff after a non-down dive tackle (0 disables).
+@export var dive_recover_s: float = 0.0
+## Share of top speed kept while recovering from a dive tackle (0 to 1).
+@export var dive_recover_speed_scale: float = 1.0
 
 
 ## Problems with these values, one line each. Empty means valid.
@@ -152,6 +170,18 @@ func validate() -> PackedStringArray:
 		errors.append("wall slam hit power scale must be between 0 and 1")
 	if yeet_armor_charges < 0:
 		errors.append("yeet armor charges cannot be negative")
+	for h: float in [hurdle_knockdown_s, hurdle_getup_s, hurdle_getup_speed_scale]:
+		if not is_finite(h) or h < 0.0:
+			errors.append("hurdle knockdown values must be finite and not negative")
+	if hurdle_getup_speed_scale > 1.0:
+		errors.append("hurdle getup speed scale cannot be more than 1")
+	if hurdle_knockdown_s > 0.0 and hurdle_getup_s > 0.0 and hurdle_getup_speed_scale <= 0.0:
+		errors.append("a hurdle getup needs a positive getup speed scale")
+	for d: float in [dive_tackle_cooldown_s, dive_recover_s, dive_recover_speed_scale]:
+		if not is_finite(d) or d < 0.0:
+			errors.append("dive tackle cooldown and recovery values must be finite and not negative")
+	if dive_recover_speed_scale > 1.0:
+		errors.append("dive recover speed scale cannot be more than 1")
 	for c: float in [wrap_fumble_chance, big_hit_fumble_chance, big_hit_attempt_fumble_bonus,
 			fumble_carry_share, strip_base_chance, low_turbo_threshold,
 			low_turbo_fumble_bonus]:

@@ -44,6 +44,15 @@ var fov_punch_deg: float = 0.0
 
 var _look_target: Vector3 = Vector3.ZERO
 var _initialized: bool = false
+## Wall-play swing (#522): 0 is the normal shot, 1 the side view along the wall.
+var _wall_swing: float = 0.0
+## The last wall's normal (flat, pointing out of the wall toward the field), kept
+## so the camera can swing back out smoothly after the play ends.
+var _wall_normal: Vector3 = Vector3.ZERO
+## The touchdown scorer the celebration close-up frames (#539), or null.
+var _celebration_node: Node3D = null
+## Celebration close-up: 0 is the normal shot, 1 the low shot in front of the scorer.
+var _celebration: float = 0.0
 
 
 func _ready() -> void:
@@ -130,6 +139,9 @@ func snap_to_target() -> void:
 	if tuning == null:
 		return
 	fov = desired_fov()
+	_wall_swing = 0.0
+	_celebration = 0.0
+	_celebration_node = null
 	_look_target = desired_look_target()
 	global_position = desired_position()
 	_aim_at(_look_target)
@@ -143,6 +155,8 @@ func step_camera(delta: float) -> void:
 	if not _initialized:
 		snap_to_target()
 		return
+	_update_wall_swing(delta)
+	_update_celebration(delta)
 	var target_pos := desired_position()
 	var target_look := desired_look_target()
 	var pos_alpha := 1.0 - exp(-tuning.position_smooth_hz * delta)
@@ -151,6 +165,85 @@ func step_camera(delta: float) -> void:
 	global_position = clamp_to_arena(global_position.lerp(target_pos, pos_alpha))
 	_look_target = _look_target.lerp(target_look, look_alpha)
 	_aim_at(_look_target)
+
+
+## Frames a touchdown scorer in a low close-up in front of him (#539); null ends it.
+## It eases in over celebration_in_s; the next play-call cut (snap_to_target) clears it.
+func set_celebration_shot(scorer: Node3D) -> void:
+	_celebration_node = scorer if scorer != null and is_instance_valid(scorer) else null
+	if _celebration_node == null:
+		_celebration = 0.0
+
+
+## How far the shot is swung to the celebration close-up right now, 0 to 1.
+func celebration_amount() -> float:
+	return _celebration
+
+
+func _update_celebration(delta: float) -> void:
+	if _celebration_node != null and not is_instance_valid(_celebration_node):
+		_celebration_node = null
+	if tuning == null or _celebration_node == null or tuning.celebration_strength <= 0.0:
+		_celebration = 0.0
+		return
+	if tuning.celebration_in_s <= 0.0:
+		_celebration = 1.0
+	else:
+		_celebration = move_toward(_celebration, 1.0, delta / tuning.celebration_in_s)
+
+
+## True while the celebration close-up is on and its scorer is still in the tree.
+func _celebrating() -> bool:
+	return _celebration > 0.0 and _celebration_node != null and is_instance_valid(_celebration_node) \
+			and _celebration_node.is_inside_tree()
+
+
+## How far the shot is swung to the side view right now, 0 to 1.
+func wall_swing_amount() -> float:
+	return _wall_swing
+
+
+## Eases the swing toward the side view while `active` (the carrier is wall running
+## or wall jumping), and back out when not. `normal` is the wall's flat normal. Public
+## so tests can drive it; step_camera feeds it from the ball carrier.
+func step_wall_swing(delta: float, active: bool, normal: Vector3) -> void:
+	if tuning == null or delta <= 0.0:
+		return
+	if active and normal.length_squared() > 0.0001:
+		_wall_normal = Vector3(normal.x, 0.0, normal.z).normalized()
+	if tuning.wall_swing_strength <= 0.0:
+		_wall_swing = 0.0
+		return
+	var goal := 1.0 if active else 0.0
+	var seconds := tuning.wall_swing_in_s if goal > _wall_swing else tuning.wall_swing_out_s
+	if seconds <= 0.0:
+		_wall_swing = goal
+	else:
+		_wall_swing = move_toward(_wall_swing, goal, delta / seconds)
+
+
+## Feeds the swing from the ball carrier's body: wall running, or in the air from a
+## wall jump. Nobody carrying (a pass in flight, a loose ball) swings back out.
+func _update_wall_swing(delta: float) -> void:
+	var body := _carrier_body()
+	var active := false
+	var normal := Vector3.ZERO
+	if body != null and body.wall_moves != null:
+		active = body.is_wall_running() or body.is_wall_jump_airborne()
+		normal = body.wall_moves.wall_normal
+	step_wall_swing(delta, active, normal)
+
+
+## The player body holding the ball, or null.
+func _carrier_body() -> PlayerController:
+	if ball == null or not is_instance_valid(ball) or ball.state != Ball.State.HELD:
+		return null
+	var holder: Variant = ball.holder
+	if holder == null or not is_instance_valid(holder):
+		return null
+	if holder is PlayerController:
+		return holder as PlayerController
+	return (holder as Node).get_parent() as PlayerController if holder is Node else null
 
 
 ## True when the ball is actively flying or loose on the turf.
@@ -210,6 +303,21 @@ func desired_position() -> Vector3:
 	var k := distance_scale()
 	var raw := Vector3(focus.x, maxf((height + extra_lift) * k, tuning.min_height_m),
 			focus.z - dir * (back + extra_back) * k)
+	var swing := smoothstep(0.0, 1.0, _wall_swing) * tuning.wall_swing_strength
+	if swing > 0.0 and _wall_normal.length_squared() > 0.0001:
+		var side := Vector3(focus.x + _wall_normal.x * tuning.wall_swing_side_m * k,
+				maxf(tuning.wall_swing_height_m * k, tuning.min_height_m),
+				focus.z - dir * tuning.wall_swing_back_m * k)
+		raw = raw.lerp(side, swing)
+	if _celebrating():
+		var at := _celebration_node.global_position
+		# In front of the scorer and toward the middle of the field, low, so he and his
+		# teammates face the camera.
+		var side_sign := -1.0 if at.x > 0.0 else 1.0
+		var close := Vector3(at.x + side_sign * tuning.celebration_side_m,
+				maxf(tuning.celebration_height_m, tuning.min_height_m),
+				at.z + dir * tuning.celebration_front_m)
+		raw = raw.lerp(close, smoothstep(0.0, 1.0, _celebration) * tuning.celebration_strength)
 	return clamp_to_arena(raw)
 
 
@@ -233,7 +341,12 @@ func desired_look_target() -> Vector3:
 				look_y = clampf(focus.y, tuning.look_height_m, tuning.field_look_max_y_m)
 			_:
 				look_y = clampf(focus.y, tuning.look_height_m, tuning.field_look_max_y_m)
-	return Vector3(focus.x, look_y, focus.z + dir * ahead)
+	var look := Vector3(focus.x, look_y, focus.z + dir * ahead)
+	if _celebrating():
+		var at := _celebration_node.global_position
+		look = look.lerp(Vector3(at.x, tuning.celebration_look_height_m, at.z),
+				smoothstep(0.0, 1.0, _celebration) * tuning.celebration_strength)
+	return look
 
 
 ## Clamps a world position inside the arena walls (by wall_margin_m) and above min_height_m.

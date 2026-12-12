@@ -299,6 +299,16 @@ func test_team_of_reads_the_catcher() -> void:
 	assert_int(MatchYeetMeter.team_of(null)).is_equal(-1)
 
 
+func test_a_completed_style_pass_fills_the_catchers_team_as_a_style_play() -> void:
+	var ball := Ball.new()
+	add_child(ball)
+	_freeable.append(ball)
+	_node.bind_ball(ball)
+	ball.style_passed.emit(_rosters[0][0].get_catcher(), 15.0)
+	assert_float(_node.meter.get_value(0)).is_equal_approx(_node.style_rules.style_pass, 0.0001)
+	assert_float(_node.meter.get_value(1)).is_equal(0.0)
+
+
 func test_leaving_the_tree_lets_go_of_the_ball_and_tackle() -> void:
 	var ball := Ball.new()
 	add_child(ball)
@@ -309,6 +319,7 @@ func test_leaving_the_tree_lets_go_of_the_ball_and_tackle() -> void:
 	assert_int(ball.wall_caught.get_connections().size()).is_equal(0)
 	assert_int(ball.intercepted.get_connections().size()).is_equal(0)
 	assert_int(ball.lateral_caught.get_connections().size()).is_equal(0)
+	assert_int(ball.style_passed.get_connections().size()).is_equal(0)
 	assert_int(ball.recovered.get_connections().size()).is_equal(0)
 	assert_int((_rosters[0][0] as PlayerController).taunt_completed.get_connections().size()).is_equal(0)
 	assert_int(_tackle.carrier_down.get_connections().size()).is_equal(0)
@@ -369,6 +380,21 @@ func test_a_styled_move_that_beats_a_tackler_pays_the_style_multiplier() -> void
 	_tackle.move_beat_tackle.emit(carrier, _rosters[1][0], CarrierMoves.State.SPIN)
 	assert_float(_node.meter.get_value(0)).is_equal_approx(
 			_node.tuning.fill_move_beat_tackle * _node.tuning.style_fill_multiplier, 0.0001)
+
+
+func test_a_chained_move_that_beats_a_tackler_fills_more_than_a_lone_move() -> void:
+	var lone: PlayerController = _rosters[0][0]
+	lone.carrier_moves.start_spin(Vector3(0, 0, 8))
+	_tackle.move_beat_tackle.emit(lone, _rosters[1][0], CarrierMoves.State.SPIN)
+	var lone_fill := _node.meter.get_value(0)
+	var chained: PlayerController = _rosters[1][0]
+	chained.carrier_moves.start_juke(1, Vector3(0, 0, 8))
+	chained.carrier_moves.start_spin(Vector3(0, 0, 8))
+	chained.carrier_moves.start_spin(Vector3(0, 0, 8))
+	assert_int(chained.carrier_moves.combo_count).is_equal(3)
+	_tackle.move_beat_tackle.emit(chained, _rosters[0][0], CarrierMoves.State.SPIN)
+	assert_float(_node.meter.get_value(1)).is_equal_approx(
+			lone_fill * _node.meter.combo_multiplier(3), 0.0001)
 
 
 func test_a_wall_slam_tackle_fills_the_tacklers_team_as_a_style_play() -> void:

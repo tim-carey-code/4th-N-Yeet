@@ -49,6 +49,8 @@ var quarter_length_override_sec := 0.0
 var untimed := false
 ## False to stop _process from advancing the clock (tests call advance()).
 var auto_advance := true
+## False disables the play clock countdown (used in Practice mode).
+var play_clock_enabled := true
 
 var _phase: int = MatchStateMachine.Phase.NONE
 var _quarter := 1
@@ -96,13 +98,15 @@ func advance(delta: float) -> void:
 			if not untimed:
 				_game_clock = maxf(_game_clock - delta, 0.0)
 		MatchStateMachine.Phase.PLAY_CALL:
-			if _auto_picked:
+			if not play_clock_enabled or _auto_picked:
 				return
 			_play_clock = maxf(_play_clock - delta, 0.0)
 			if _play_clock <= 0.0:
 				_auto_picked = true
 				_bus().match_play_clock_expired.emit(_phase)
 		MatchStateMachine.Phase.PRE_SNAP:
+			if not play_clock_enabled:
+				return
 			_play_clock = maxf(_play_clock - delta, 0.0)
 			if _play_clock <= 0.0 and not _snap_sent:
 				_snap_sent = true

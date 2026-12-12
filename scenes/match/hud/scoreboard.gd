@@ -1,11 +1,13 @@
-# The scoreboard (issue #27, docs/gdd/11): scores, quarter, game clock, play
-# clock, down and distance, ball spot and timeouts. Between plays it shows the
-# full board; during live play only a small score bug.
+# The scoreboard (issue #27, docs/gdd/11; redesigned in #528): one slim bar across
+# the top with each team's logo and score, the quarter, the game clock and the down
+# and distance. Between plays a small details row under it adds the ball spot, the
+# play clock and the timeouts.
 # - Clocks, quarter and timeouts come from an injected MatchClock (#30).
 # - Phases come from Events.match_phase_changed.
 # - Scores and downs come from the rules (#22): Events.match_scored and
 #   Events.match_downs_changed call on_scored() and on_downs_changed().
-# - On a try there is no down: the board shows TRY instead of down and spot.
+# - On a try there is no down: the bar shows TRY instead of down and spot.
+# - Team logos come from the two TeamUniforms given to set_teams().
 # Every word goes through the hud translation table.
 class_name Scoreboard
 extends Control
@@ -29,8 +31,11 @@ var _phase: int = MatchStateMachine.Phase.NONE
 var _is_try := false
 var _connected_bus: EventsBus = null
 var _labels: Dictionary = {}
-var _board: PanelContainer
-var _bug: PanelContainer
+var _stack: VBoxContainer
+var _bar: PanelContainer
+var _details: PanelContainer
+var _badges: Array[TeamBadge] = []
+var _teams: Array[TeamUniforms] = []
 
 
 func _enter_tree() -> void:
@@ -100,29 +105,38 @@ func get_label(label_name: StringName) -> Label:
 	return _labels.get(label_name)
 
 
-func is_board_shown() -> bool:
-	return _board.visible
+## The bar with the logos, scores, quarter, clock and down: shown from the play call
+## through live play.
+func is_bar_shown() -> bool:
+	return _bar.visible
 
 
-func is_bug_shown() -> bool:
-	return _bug.visible
+## The details row (ball on, play clock, timeouts): shown only between plays.
+func is_details_shown() -> bool:
+	return _details.visible
+
+
+## Sets the two teams whose logos show, [home, visitor]. Empty: the HOME and AWAY words.
+func set_teams(teams: Array[TeamUniforms]) -> void:
+	_teams = teams
+	_apply_teams()
+
+
+## The badge of a team (0 home, 1 visitor), for tests and restyling.
+func get_badge(team: int) -> TeamBadge:
+	return _badges[team] if team >= 0 and team < _badges.size() else null
 
 
 ## Writes the model into the labels.
 func refresh() -> void:
-	if _board == null:
+	if _bar == null:
 		return
-	var home := tr(&"HUD_HOME")
-	var away := tr(&"HUD_AWAY")
 	var quarter := HudFormat.period_text(model.quarter, model.quarters_per_game, model.overtime,
 		model.first_to_points)
-	var game_clock := HudFormat.clock_text(model.game_clock_sec)
-	_put(&"home_name", home)
 	_put(&"home_score", str(model.scores[0]))
-	_put(&"away_name", away)
 	_put(&"away_score", str(model.scores[1]))
 	_put(&"quarter", quarter)
-	_put(&"game_clock", game_clock)
+	_put(&"game_clock", HudFormat.clock_text(model.game_clock_sec))
 	_put(&"play_clock_title", tr(&"HUD_PLAY_CLOCK"))
 	_put(&"play_clock", HudFormat.play_clock_text(model.play_clock_sec))
 	# The play clock only runs while picking a play and on the line.
@@ -142,12 +156,11 @@ func refresh() -> void:
 		{"spot": HudFormat.spot_text(model.spot_yd, arena.field_length_yd)}) if downs_known else "")
 	get_label(&"down_distance").visible = downs_known or _is_try
 	get_label(&"ball_on").visible = downs_known
-	# No game clock in "First to X" and overtime: hide it and use the bug without it.
+	# No game clock in "First to X" and overtime.
 	get_label(&"game_clock").visible = not model.untimed
-	_put(&"bug", tr(&"HUD_SCORE_BUG_NO_CLOCK_FMT" if model.untimed else &"HUD_SCORE_BUG_FMT").format({"home": home, "home_score": model.scores[0],
-		"away": away, "away_score": model.scores[1], "quarter": quarter, "clock": game_clock}))
-	_board.visible = _phase != MatchStateMachine.Phase.NONE and _phase != MatchStateMachine.Phase.LIVE
-	_bug.visible = _phase == MatchStateMachine.Phase.LIVE
+	var started := _phase != MatchStateMachine.Phase.NONE
+	_bar.visible = started
+	_details.visible = started and _phase != MatchStateMachine.Phase.LIVE
 
 
 func _on_phase_changed(phase: int, _previous: int, is_try: bool) -> void:
@@ -161,23 +174,47 @@ func _on_timeout_used(team: int, timeouts_left: int) -> void:
 
 
 func _build() -> void:
-	# Two centered rows so the board stays narrow on a 16:10 Steam Deck screen:
-	# score and clocks on top, the down and the spot under them.
-	_board = _panel(&"Board")
-	var rows := VBoxContainer.new()
-	rows.name = &"Rows"
-	_board.add_child(rows)
-	for row_labels: Array in [
-			[&"home_name", &"home_score", &"away_name", &"away_score", &"quarter", &"game_clock",
-				&"play_clock_title", &"play_clock"],
-			[&"down_distance", &"ball_on", &"timeouts"]]:
-		var row := HBoxContainer.new()
-		row.alignment = BoxContainer.ALIGNMENT_CENTER
-		rows.add_child(row)
-		for label_name: StringName in row_labels:
-			row.add_child(_label(label_name))
-	_bug = _panel(&"Bug")
-	_bug.add_child(_label(&"bug"))
+	# A centered stack: the bar on top, the details row under it between plays.
+	_stack = VBoxContainer.new()
+	_stack.name = &"Stack"
+	_stack.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_stack.alignment = BoxContainer.ALIGNMENT_BEGIN
+	add_child(_stack)
+	_bar = _panel(&"Bar")
+	var bar_row := HBoxContainer.new()
+	bar_row.name = &"BarRow"
+	bar_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	_bar.add_child(bar_row)
+	_badges.clear()
+	var home_badge := _badge(&"HomeBadge", &"HUD_HOME")
+	var away_badge := _badge(&"AwayBadge", &"HUD_AWAY")
+	_badges.append(home_badge)
+	_badges.append(away_badge)
+	bar_row.add_child(home_badge)
+	for label_name: StringName in [&"home_score", &"quarter", &"game_clock", &"down_distance", &"away_score"]:
+		bar_row.add_child(_label(label_name))
+	bar_row.add_child(away_badge)
+	_details = _panel(&"Details")
+	var details_row := HBoxContainer.new()
+	details_row.name = &"DetailsRow"
+	details_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	_details.add_child(details_row)
+	for label_name: StringName in [&"ball_on", &"play_clock_title", &"play_clock", &"timeouts"]:
+		details_row.add_child(_label(label_name))
+	_apply_teams()
+
+
+func _badge(badge_name: StringName, fallback: StringName) -> TeamBadge:
+	var b := TeamBadge.new()
+	b.name = badge_name
+	b.fallback_key = fallback
+	b.tuning = tuning
+	return b
+
+
+func _apply_teams() -> void:
+	for i in _badges.size():
+		_badges[i].team = _teams[i] if i < _teams.size() else null
 
 
 func _on_viewport_resized() -> void:
@@ -189,24 +226,31 @@ func apply_sizes(screen_height: float) -> void:
 	var k := screen_height / HudTuning.REFERENCE_HEIGHT_PX
 	var margin := screen_height * tuning.margin_frac
 	for label_name: StringName in _labels:
-		var font_px := tuning.score_bug_font_size if label_name == &"bug" else tuning.scoreboard_font_size
+		var font_px := tuning.scoreboard_font_size
+		if label_name == &"home_score" or label_name == &"away_score":
+			font_px = tuning.scoreboard_score_font_size
+		elif _details.is_ancestor_of(_labels[label_name]):
+			font_px = tuning.scoreboard_detail_font_size
 		_labels[label_name].add_theme_font_size_override(&"font_size", maxi(1, roundi(font_px * k)))
 		_labels[label_name].add_theme_constant_override(&"outline_size", roundi(tuning.text_outline_px * k))
-	for panel: PanelContainer in [_board, _bug]:
+	for badge in _badges:
+		badge.apply_size(tuning.scoreboard_logo_px * k, roundi(tuning.text_outline_px * k * 0.5))
+	for panel: PanelContainer in [_bar, _details]:
 		var box := panel.get_theme_stylebox(&"panel") as StyleBoxFlat
 		box.set_corner_radius_all(roundi(tuning.panel_corner_px * k))
 		box.content_margin_left = tuning.panel_padding_px.x * k
 		box.content_margin_right = tuning.panel_padding_px.x * k
 		box.content_margin_top = tuning.panel_padding_px.y * k
 		box.content_margin_bottom = tuning.panel_padding_px.y * k
-	for row in _board.get_node(^"Rows").get_children():
+	for row in [_bar.get_node(^"BarRow"), _details.get_node(^"DetailsRow")]:
 		(row as HBoxContainer).add_theme_constant_override(&"separation", roundi(tuning.label_gap_px * k))
-	# Board: top center. Bug: top left.
-	_board.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP, Control.PRESET_MODE_MINSIZE)
-	_board.offset_top = margin
-	_board.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	_bug.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT, Control.PRESET_MODE_MINSIZE)
-	_bug.position = Vector2(margin, margin)
+	_stack.add_theme_constant_override(&"separation", roundi(tuning.label_gap_px * k * 0.3))
+	# Top center, growing both ways; each panel keeps its own width.
+	_stack.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP, Control.PRESET_MODE_MINSIZE)
+	_stack.offset_top = margin
+	_stack.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_bar.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	_details.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 
 
 func _panel(panel_name: StringName) -> PanelContainer:
@@ -216,7 +260,7 @@ func _panel(panel_name: StringName) -> PanelContainer:
 	var box := StyleBoxFlat.new()
 	box.bg_color = tuning.panel_color
 	p.add_theme_stylebox_override(&"panel", box)
-	add_child(p)
+	_stack.add_child(p)
 	return p
 
 
