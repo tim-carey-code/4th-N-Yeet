@@ -7,6 +7,8 @@
 # - Scores and downs come from the rules (#22): Events.match_scored and
 #   Events.match_downs_changed call on_scored() and on_downs_changed().
 # - On a try there is no down: the bar shows TRY instead of down and spot.
+# - Each team's style total (#545) comes from Events.yeet_meter_awarded, shown under its
+#   score once it has any, the same number the style ticker shows for the human's team.
 # - Team logos come from the two TeamUniforms given to set_teams().
 # Every word goes through the hud translation table.
 class_name Scoreboard
@@ -17,6 +19,8 @@ const EventsBus := preload("res://scripts/autoload/events.gd")
 @export var tuning: HudTuning = preload("res://data/ui/hud_tuning.tres")
 ## The field, for ball-spot text (own / opp / midfield) and "& Goal".
 @export var arena: ArenaData = preload("res://data/arenas/capsule_7v7.tres")
+## The style ticker's tuning, for the points shown per meter point (#545).
+@export var style_tuning: StyleTickerTuning = preload("res://data/ui/style_ticker_tuning.tres")
 
 ## The bus to listen on. Null means the Events autoload; tests pass their own.
 ## Set it before the scoreboard enters the tree.
@@ -44,6 +48,7 @@ func _enter_tree() -> void:
 	_connected_bus.match_timeout_used.connect(_on_timeout_used)
 	_connected_bus.match_scored.connect(on_scored)
 	_connected_bus.match_downs_changed.connect(on_downs_changed)
+	_connected_bus.yeet_meter_awarded.connect(on_style_awarded)
 
 
 func _exit_tree() -> void:
@@ -52,6 +57,7 @@ func _exit_tree() -> void:
 		_connected_bus.match_timeout_used.disconnect(_on_timeout_used)
 		_connected_bus.match_scored.disconnect(on_scored)
 		_connected_bus.match_downs_changed.disconnect(on_downs_changed)
+		_connected_bus.yeet_meter_awarded.disconnect(on_style_awarded)
 		_connected_bus = null
 
 
@@ -100,6 +106,13 @@ func on_downs_changed(offense: int, down: int, spot_yd: float, line_to_gain_yd: 
 	model.set_downs(offense, down, spot_yd, line_to_gain_yd)
 
 
+## A team earned Yeet Meter points (Events.yeet_meter_awarded, #545): adds them to its
+## style total, scaled like the style ticker's.
+func on_style_awarded(team: int, _kind: StringName, amount: float, _style: bool) -> void:
+	if amount > 0.0:
+		model.add_style_points(team, amount * style_tuning.display_points_per_point)
+
+
 ## The label with this name, for tests and for the HUD to restyle.
 func get_label(label_name: StringName) -> Label:
 	return _labels.get(label_name)
@@ -135,6 +148,11 @@ func refresh() -> void:
 		model.first_to_points)
 	_put(&"home_score", str(model.scores[0]))
 	_put(&"away_score", str(model.scores[1]))
+	for team in 2:
+		var style_label := get_label(&"home_style" if team == 0 else &"away_style")
+		style_label.text = tr(&"HUD_STYLE_TOTAL_FMT").format(
+			{"points": StyleTicker.format_points(model.style_points[team])})
+		style_label.visible = model.style_points[team] > 0.0
 	_put(&"quarter", quarter)
 	_put(&"game_clock", HudFormat.clock_text(model.game_clock_sec))
 	_put(&"play_clock_title", tr(&"HUD_PLAY_CLOCK"))
@@ -191,8 +209,10 @@ func _build() -> void:
 	_badges.append(home_badge)
 	_badges.append(away_badge)
 	bar_row.add_child(home_badge)
-	for label_name: StringName in [&"home_score", &"quarter", &"game_clock", &"down_distance", &"away_score"]:
+	bar_row.add_child(_score_column(&"HomeScoreCol", &"home_score", &"home_style"))
+	for label_name: StringName in [&"quarter", &"game_clock", &"down_distance"]:
 		bar_row.add_child(_label(label_name))
+	bar_row.add_child(_score_column(&"AwayScoreCol", &"away_score", &"away_style"))
 	bar_row.add_child(away_badge)
 	_details = _panel(&"Details")
 	var details_row := HBoxContainer.new()
@@ -202,6 +222,24 @@ func _build() -> void:
 	for label_name: StringName in [&"ball_on", &"play_clock_title", &"play_clock", &"timeouts"]:
 		details_row.add_child(_label(label_name))
 	_apply_teams()
+
+
+## A score with the team's style total under it (#545).
+func _score_column(col_name: StringName, score_name: StringName, style_name: StringName) -> VBoxContainer:
+	var col := VBoxContainer.new()
+	col.name = col_name
+	col.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	col.alignment = BoxContainer.ALIGNMENT_CENTER
+	col.add_theme_constant_override(&"separation", 0)
+	var score := _label(score_name)
+	score.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	col.add_child(score)
+	var style := _label(style_name)
+	style.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	style.add_theme_color_override(&"font_color", style_tuning.total_color)
+	style.visible = false
+	col.add_child(style)
+	return col
 
 
 func _badge(badge_name: StringName, fallback: StringName) -> TeamBadge:
@@ -229,6 +267,8 @@ func apply_sizes(screen_height: float) -> void:
 		var font_px := tuning.scoreboard_font_size
 		if label_name == &"home_score" or label_name == &"away_score":
 			font_px = tuning.scoreboard_score_font_size
+		elif label_name == &"home_style" or label_name == &"away_style":
+			font_px = tuning.scoreboard_style_font_size
 		elif _details.is_ancestor_of(_labels[label_name]):
 			font_px = tuning.scoreboard_detail_font_size
 		_labels[label_name].add_theme_font_size_override(&"font_size", maxi(1, roundi(font_px * k)))

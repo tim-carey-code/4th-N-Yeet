@@ -166,10 +166,48 @@ func test_board_fits_a_steam_deck_screen() -> void:
 	_board.model.set_timeouts(0, 3)
 	_board.model.set_timeouts(1, 3)
 	_board.model.set_clocks(5, 900.0, 40.0)
+	_bus.yeet_meter_awarded.emit(0, &"wall_slam", 9999.0, true)
+	_bus.yeet_meter_awarded.emit(1, &"wall_slam", 9999.0, true)
 	_board.apply_sizes(800.0)
 	var width := (_board.get_node(^"Stack/Bar") as Control).get_combined_minimum_size().x
 	assert_float(width).is_less(1280.0 * 0.9)
 	assert_float((_board.get_node(^"Stack/Details") as Control).get_combined_minimum_size().x).is_less(1280.0 * 0.9)
+	_board.apply_sizes(1080.0)
+	assert_float((_board.get_node(^"Stack/Bar") as Control).get_combined_minimum_size().x).is_less(1920.0 * 0.9)
+
+
+func test_style_totals_are_hidden_until_a_team_has_points() -> void:
+	_phase(Phase.PLAY_CALL)
+	assert_bool(_board.get_label(&"home_style").visible).is_false()
+	assert_bool(_board.get_label(&"away_style").visible).is_false()
+	_bus.yeet_meter_awarded.emit(0, &"wall_slam", 0.0, true)
+	_bus.yeet_meter_awarded.emit(1, &"wall_slam", -5.0, true)
+	assert_bool(_board.get_label(&"home_style").visible).is_false()
+	assert_bool(_board.get_label(&"away_style").visible).is_false()
+
+
+func test_style_total_shows_under_the_team_that_earned_it() -> void:
+	_phase(Phase.PLAY_CALL)
+	_bus.yeet_meter_awarded.emit(0, &"wall_slam", 12.0, true)
+	var points := 12.0 * _board.style_tuning.display_points_per_point
+	assert_bool(_board.get_label(&"home_style").visible).is_true()
+	assert_str(_text(&"home_style")).is_equal("STYLE %s" % StyleTicker.format_points(points))
+	assert_bool(_board.get_label(&"away_style").visible).is_false()
+	_bus.yeet_meter_awarded.emit(1, &"big_hit", 5.0, false)
+	assert_bool(_board.get_label(&"away_style").visible).is_true()
+	assert_str(_text(&"away_style")).is_equal("STYLE %s" % StyleTicker.format_points(
+		5.0 * _board.style_tuning.display_points_per_point))
+
+
+func test_style_totals_add_up_with_thousands_separators() -> void:
+	_phase(Phase.PLAY_CALL)
+	var k := _board.style_tuning.display_points_per_point
+	_bus.yeet_meter_awarded.emit(0, &"lateral", 6.0, true)
+	_bus.yeet_meter_awarded.emit(0, &"wall_catch", 7.0, true)
+	assert_str(_text(&"home_style")).is_equal("STYLE %s" % StyleTicker.format_points(13.0 * k))
+	_bus.yeet_meter_awarded.emit(0, &"wall_slam", 100.0, true)
+	assert_str(_text(&"home_style")).is_equal("STYLE %s" % StyleTicker.format_points(113.0 * k))
+	assert_str(_text(&"home_style")).contains(",")
 
 
 func _rules() -> MatchRules:

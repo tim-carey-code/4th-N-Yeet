@@ -8,6 +8,8 @@ signal changed
 
 var scores: Array[int] = [0, 0]
 var timeouts_left: Array[int] = [0, 0]
+## Each team's style points this game, in the ticker's display points (#545).
+var style_points: Array[float] = [0.0, 0.0]
 var quarter := 1
 var quarters_per_game := 4
 var game_clock_sec := 0.0
@@ -30,6 +32,14 @@ func set_scores(score_0: int, score_1: int) -> void:
 	if scores[0] == score_0 and scores[1] == score_1:
 		return
 	scores = [score_0, score_1]
+	changed.emit()
+
+
+## Adds style points to a team's total. Zero or less and unknown teams are ignored.
+func add_style_points(team: int, points: float) -> void:
+	if team < 0 or team > 1 or points <= 0.0:
+		return
+	style_points[team] += points
 	changed.emit()
 
 
