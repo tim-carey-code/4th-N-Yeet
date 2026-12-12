@@ -1392,3 +1392,31 @@ func test_drive_chart_distinguishes_downs_safety_and_a_pick_six() -> void:
 	assert_array(drives[2]["plays"][0]["flags"]).contains([
 		String(DriveLog.FLAG_INTERCEPTION), String(DriveLog.FLAG_TOUCHDOWN),
 	])
+
+
+# --- Pre-snap stances (#525) ---
+
+func _visual_of(body: PlayerController) -> PlayerVisual:
+	return body.get_node_or_null("Visual") as PlayerVisual
+
+
+func test_everyone_takes_their_role_stance_in_pre_snap_and_breaks_on_the_snap() -> void:
+	await _make(180.0, 1, 0, true)
+	_human_to_pre_snap()
+	assert_int(_match.get_phase()).is_equal(Phase.PRE_SNAP)
+	for bodies: Dictionary in [_match._off_bodies, _match._def_bodies]:
+		assert_bool(bodies.is_empty()).is_false()
+		for role: StringName in bodies:
+			var visual := _visual_of(bodies[role] as PlayerController)
+			assert_object(visual).is_not_null()
+			assert_bool(visual._pre_snap).is_true()
+			assert_str(String(visual.stance_role)).is_equal(String(role))
+	var qb := _visual_of(_match._off_bodies[&"QB"] as PlayerController)
+	assert_str(String(qb.stance_tuning.stance_for(qb.stance_role))).is_equal("qb_set")
+	var center := _visual_of(_match._off_bodies[&"C"] as PlayerController)
+	assert_str(String(center.stance_tuning.stance_for(center.stance_role))).is_equal("three_point")
+	_press_snap()
+	assert_int(_match.get_phase()).is_equal(Phase.LIVE)
+	for bodies: Dictionary in [_match._off_bodies, _match._def_bodies]:
+		for role: StringName in bodies:
+			assert_bool(_visual_of(bodies[role] as PlayerController)._pre_snap).is_false()

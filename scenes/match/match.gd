@@ -1100,10 +1100,21 @@ func _paint(body: PlayerController, colors: UniformColors) -> void:
 
 # --- Match flow ---
 
+## Everyone on the field takes their pre-snap stance in PRE_SNAP and breaks out of it
+## on the snap (#525). Each body's role was set when the formation lined up.
+func _set_pre_snap_stances(on: bool) -> void:
+	for bodies: Dictionary in [_off_bodies, _def_bodies]:
+		for role: StringName in bodies:
+			var visual := (bodies[role] as PlayerController).get_node_or_null("Visual") as PlayerVisual
+			if visual != null:
+				visual.set_pre_snap(on, role)
+
+
 func _on_phase_changed(phase: int, _previous: int, is_try: bool) -> void:
 	if phase == Phase.WHISTLE:
 		_drive_live_seconds = _phase_time
 	_phase = phase
+	_set_pre_snap_stances(phase == Phase.PRE_SNAP)
 	if phase != Phase.PRE_SNAP:
 		# The play clock can snap mid-shift: put everyone on the spot first.
 		_finish_pre_snap_shifts()
@@ -1741,6 +1752,9 @@ func _line_up(team: int, play: Play, dir: int, animate_shift := false) -> Dictio
 			var visual := body.get_node_or_null("Visual") as PlayerVisual
 			if visual != null:
 				visual.reset_tackle_motion()
+		var stance_visual := body.get_node_or_null("Visual") as PlayerVisual
+		if stance_visual != null:
+			stance_visual.stance_role = slot.role
 		out[slot.role] = body
 	return out
 
