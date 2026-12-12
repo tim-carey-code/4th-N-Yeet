@@ -14,3 +14,6 @@ Thumbs.db
 
 # gdUnit4 test reports
 /reports/
+
+# DeepSeek Harness local profile bundles (machine-local)
+.dsh/
