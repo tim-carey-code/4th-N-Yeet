@@ -35,6 +35,14 @@ const MAX_LEVEL_TOLERANCE_M := 0.5
 @export_range(0.0, 1.0) var loose_friction: float = 0.5
 ## Mass of the loose ball, in kilograms.
 @export var loose_mass_kg: float = 0.42
+## GUESS (tune by feel, #547): linear damping of the loose ball, per second (0 = none).
+@export var loose_linear_damp: float = 0.15
+## GUESS: angular damping of the loose ball, per second. Stops endless rolling spin.
+@export var loose_angular_damp: float = 0.8
+## GUESS: a loose ball touching the ground and slower than this, in m/s, comes to rest and stays still.
+@export var loose_rest_speed_mps: float = 0.25
+## GUESS: a loose ball hitting the ground slower than this, in m/s, does not rebound.
+@export var loose_bounce_gate_mps: float = 1.0
 ## Share of the pitch's velocity a dropped lateral keeps when it comes loose.
 @export_range(0.0, 1.0) var drop_speed_keep: float = 0.65
 ## How close (flat) a player must be to a loose ball to pick it up, in meters.
@@ -74,6 +82,11 @@ func validate() -> PackedStringArray:
 			"recover_height_m", "ai_threat_radius_m", "ai_decision_interval_s"]:
 		if float(get(key)) <= 0.0:
 			errors.append("%s must be positive" % key)
+	for key: String in ["loose_linear_damp", "loose_angular_damp", "loose_rest_speed_mps",
+			"loose_bounce_gate_mps"]:
+		var v := float(get(key))
+		if not is_finite(v) or v < 0.0:
+			errors.append("%s must be finite and nonnegative" % key)
 	if not is_finite(pitch_min_rise_m) or pitch_min_rise_m < 0.0:
 		errors.append("pitch_min_rise_m must be finite and nonnegative")
 	if not is_finite(pitch_scatter_m) or pitch_scatter_m < 0.0:

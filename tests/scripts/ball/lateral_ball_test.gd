@@ -396,6 +396,70 @@ func test_loose_ball_falls_and_bounces_under_physics() -> void:
 	assert_float(_ball.global_position.z).is_greater(0.1)
 
 
+func _add_ground() -> void:
+	var ground := StaticBody3D.new()
+	var shape := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = Vector3(40, 1, 40)
+	shape.shape = box
+	ground.add_child(shape)
+	ground.collision_layer = 1 << (Field.LAYER_GROUND - 1)
+	add_child(ground)
+	ground.global_position = Vector3(0, -0.5, 0)
+	_nodes.append(ground)
+
+
+func test_loose_ball_applies_damping_from_data() -> void:
+	_ball.lateral_tuning.loose_linear_damp = 0.7
+	_ball.lateral_tuning.loose_angular_damp = 1.9
+	_loose_at(Vector3(0, 0.1, 5))
+	var body: RigidBody3D = _ball.get_node("Loose")
+	assert_float(body.linear_damp).is_equal_approx(0.7, 0.0001)
+	assert_float(body.angular_damp).is_equal_approx(1.9, 0.0001)
+	assert_int(body.linear_damp_mode).is_equal(RigidBody3D.DAMP_MODE_REPLACE)
+
+
+func test_dropped_loose_ball_comes_to_rest_and_stays_still() -> void:
+	_add_ground()
+	var carrier := _c(OFFENSE, Vector3(-10, 0, -10))
+	_live(carrier)
+	_ball.global_position = Vector3(0, 2, 0)
+	_ball.fumble(Vector3(0, 0, 3))
+	_ball.set_physics_process(true)
+	var body: RigidBody3D = _ball.get_node("Loose")
+	for i in 360:
+		await get_tree().physics_frame
+	var rest_pos := _ball.global_position
+	assert_float(body.linear_velocity.length()).is_equal(0.0)
+	assert_float(body.angular_velocity.length()).is_equal(0.0)
+	for i in 60:
+		await get_tree().physics_frame
+		assert_float(_ball.global_position.distance_to(rest_pos)).is_less(0.001)
+
+
+func test_slow_impact_does_not_rebound_with_a_bounce_gate() -> void:
+	_add_ground()
+	var carrier := _c(OFFENSE, Vector3(-10, 0, -10))
+	_live(carrier)
+	_ball.lateral_tuning.loose_bounce_gate_mps = 100.0
+	_ball.global_position = Vector3(0, 2, 0)
+	_ball.fumble(Vector3.ZERO)
+	_ball.set_physics_process(true)
+	var rose := false
+	var last_y := 2.0
+	var landed := false
+	for i in 120:
+		await get_tree().physics_frame
+		var y := _ball.global_position.y
+		if y < 0.4:
+			landed = true
+		if landed and y > last_y + 0.01:
+			rose = true
+		last_y = y
+	assert_bool(landed).is_true()
+	assert_bool(rose).is_false()
+
+
 func test_defense_that_recovers_cannot_throw_a_forward_pass() -> void:
 	var qb := _c(OFFENSE, Vector3(0, 0, -5))
 	var wr := _c(OFFENSE, Vector3(0, 0, 12))
