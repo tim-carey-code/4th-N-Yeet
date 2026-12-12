@@ -93,4 +93,4 @@ Beyond your role file's "Must ask a human before" list, every agent stops and as
 - Merged by a CEO.
 
 ## Role files
-Each agent's scope and sign-off rules are in `studio/agents/`.
+Every agent reads its role file in `studio/agents/` (matching the path owner in "Who owns which path" above) before working. The `.claude/agents/` wrappers are Claude Code's adapter over these same files; other harnesses follow the role files directly.
