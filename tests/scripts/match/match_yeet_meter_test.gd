@@ -669,3 +669,113 @@ func test_a_score_with_no_live_play_is_not_a_quick_six() -> void:
 	var kinds := _award_kinds()
 	_bus.match_scored.emit(1, MatchScore.Kind.TOUCHDOWN, 6, 0, 6)
 	assert_array(kinds).not_contains([[1, &"quick_six"]])
+
+
+# --- Wall hotspots (issue #516) ---
+
+func test_a_hotspot_hit_fills_the_carriers_team_once_per_play() -> void:
+	var carrier: PlayerController = _rosters[0][0]
+	carrier.hotspot_hit.emit(carrier)
+	assert_float(_node.meter.get_value(0)).is_equal_approx(_node.tuning.fill_hotspot, 0.0001)
+	# One award per play: a second contact on the same play pays nothing.
+	carrier.hotspot_hit.emit(carrier)
+	assert_float(_node.meter.get_value(0)).is_equal_approx(_node.tuning.fill_hotspot, 0.0001)
+
+
+func test_a_hotspot_hit_opens_the_combo_window_for_that_carrier() -> void:
+	var carrier: PlayerController = _rosters[0][0]
+	var combos: Array = []
+	_node.hotspot_combo_paid.connect(func(c: Node3D, m: int) -> void: combos.append([c, m]))
+	carrier.hotspot_hit.emit(carrier)
+	_tackle.move_beat_tackle.emit(carrier, _rosters[1][0], CarrierMoves.State.HURDLE)
+	assert_float(_node.meter.get_value(0)).is_equal_approx(
+			_node.tuning.fill_hotspot + _node.tuning.fill_hurdle_or_truck + _node.tuning.hotspot_combo_bonus, 0.0001)
+	assert_array(combos).has_size(1)
+	assert_object(combos[0][0]).is_same(carrier)
+	assert_int(combos[0][1]).is_equal(CarrierMoves.State.HURDLE)
+	# The window closed with the combo: a second move pays only its own fill.
+	var before := _node.meter.get_value(0)
+	_tackle.move_beat_tackle.emit(carrier, _rosters[1][0], CarrierMoves.State.JUKE)
+	assert_float(_node.meter.get_value(0)).is_equal_approx(before + _node.tuning.fill_move_beat_tackle, 0.0001)
+	assert_array(combos).has_size(1)
+
+
+func test_the_combo_bonus_is_announced_as_a_style_play() -> void:
+	var carrier: PlayerController = _rosters[0][0]
+	var awards := _award_kinds()
+	carrier.hotspot_hit.emit(carrier)
+	_tackle.move_beat_tackle.emit(carrier, _rosters[1][0], CarrierMoves.State.HURDLE)
+	assert_array(awards).contains([[0, &"hotspot"]])
+	assert_array(awards).contains([[0, &"hotspot_combo"]])
+	assert_bool(_node.had_style_play(0)).is_true()
+
+
+func test_the_combo_window_belongs_to_its_carrier_only() -> void:
+	var carrier: PlayerController = _rosters[0][0]
+	var other: PlayerController = _rosters[1][0]
+	carrier.hotspot_hit.emit(carrier)
+	var before := _node.meter.get_value(1)
+	_tackle.move_beat_tackle.emit(other, _rosters[0][0], CarrierMoves.State.SPIN)
+	assert_float(_node.meter.get_value(1)).is_equal_approx(before + _node.tuning.fill_move_beat_tackle, 0.0001)
+
+
+func test_the_combo_window_expires_after_its_seconds() -> void:
+	var carrier: PlayerController = _rosters[0][0]
+	var combos: Array = []
+	_node.hotspot_combo_paid.connect(func(_c: Node3D, _m: int) -> void: combos.append(1))
+	carrier.hotspot_hit.emit(carrier)
+	_node._physics_process(_node.hotspot_tuning.hotspot_combo_s + 0.1)
+	var before := _node.meter.get_value(0)
+	_tackle.move_beat_tackle.emit(carrier, _rosters[1][0], CarrierMoves.State.JUKE)
+	assert_float(_node.meter.get_value(0)).is_equal_approx(before + _node.tuning.fill_move_beat_tackle, 0.0001)
+	assert_array(combos).is_empty()
+
+
+func test_a_move_that_cannot_beat_a_tackle_never_pays_the_combo() -> void:
+	var carrier: PlayerController = _rosters[0][0]
+	var combos: Array = []
+	_node.hotspot_combo_paid.connect(func(_c: Node3D, _m: int) -> void: combos.append(1))
+	carrier.hotspot_hit.emit(carrier)
+	# A dive is not a move that beats a tackle: nothing at all.
+	_tackle.move_beat_tackle.emit(carrier, _rosters[1][0], CarrierMoves.State.DIVE)
+	assert_float(_node.meter.get_value(0)).is_equal_approx(_node.tuning.fill_hotspot, 0.0001)
+	assert_array(combos).is_empty()
+
+
+func test_a_zero_combo_window_turns_the_combo_off() -> void:
+	var custom := _node.hotspot_tuning.duplicate() as WallHotspotTuning
+	custom.hotspot_combo_s = 0.0
+	_node.hotspot_tuning = custom
+	var carrier: PlayerController = _rosters[0][0]
+	var combos: Array = []
+	_node.hotspot_combo_paid.connect(func(_c: Node3D, _m: int) -> void: combos.append(1))
+	carrier.hotspot_hit.emit(carrier)
+	_tackle.move_beat_tackle.emit(carrier, _rosters[1][0], CarrierMoves.State.JUKE)
+	assert_array(combos).is_empty()
+
+
+func test_the_hotspot_award_and_window_reset_next_play() -> void:
+	var carrier: PlayerController = _rosters[0][0]
+	carrier.hotspot_hit.emit(carrier)
+	_phase(Phase.PLAY_CALL, Phase.LIVE)
+	assert_bool(_node._hotspot_paid_this_play).is_false()
+	assert_float(_node._hotspot_combo_left_s).is_equal(0.0)
+	assert_object(_node._hotspot_carrier).is_null()
+	# The next play can earn it again.
+	carrier.hotspot_hit.emit(carrier)
+	assert_float(_node.meter.get_value(0)).is_equal_approx(_node.tuning.fill_hotspot * 2.0, 0.0001)
+
+
+func test_a_hotspot_hit_without_a_team_pays_nothing() -> void:
+	var plain := Node3D.new()
+	_node._on_hotspot_hit(plain)
+	plain.free()
+	assert_float(_node.meter.get_value(0)).is_equal(0.0)
+	assert_bool(_node._hotspot_paid_this_play).is_false()
+
+
+func test_unbinding_lets_go_of_the_hotspot_signal() -> void:
+	var carrier: PlayerController = _rosters[0][0]
+	remove_child(_node)
+	assert_int(carrier.hotspot_hit.get_connections().size()).is_equal(0)
+	add_child(_node)

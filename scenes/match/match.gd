@@ -962,6 +962,10 @@ func _build() -> void:
 			juice.bind_ball(ball)
 			juice.bind_tackle(tackle)
 			juice.bind_sacks(sack_detector)
+			# Wall hotspot hits (#516): the HOTSPOT banner on the hit, the bigger
+			# HOTSPOT <MOVE>! banner when the combo move lands.
+			juice.bind_rosters(rosters)
+			juice.bind_yeet_meter(yeet_meter)
 		landing_ring = PassLandingRing.new()
 		landing_ring.name = "PassLandingRing"
 		for kit: UniformColors in kits:
@@ -976,6 +980,8 @@ func _build() -> void:
 		world_popups.name = "WorldPopupFeed"
 		add_child(world_popups)
 		world_popups.bind(tackle, ball, sack_detector)
+		# Wall hotspot hits (#516): the popup burst over the runner.
+		world_popups.bind_rosters(rosters)
 		if human_team >= 0:
 			var layer := CanvasLayer.new()
 			layer.name = "PlayPickerLayer"

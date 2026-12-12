@@ -36,6 +36,12 @@ const BANNER_PRIORITY := {
 	&"HUD_BANNER_WALL_CATCH": 1,
 	&"HUD_BANNER_BIG_HIT": 1,
 	&"HUD_BANNER_SACK": 2,
+	&"HUD_BANNER_HOTSPOT": 1,
+	&"HUD_BANNER_HOTSPOT_JUKE": 1,
+	&"HUD_BANNER_HOTSPOT_SPIN": 1,
+	&"HUD_BANNER_HOTSPOT_STIFF_ARM": 1,
+	&"HUD_BANNER_HOTSPOT_HURDLE": 1,
+	&"HUD_BANNER_HOTSPOT_TRUCK": 1,
 }
 
 ## The bus to listen on. Null means the Events autoload; tests pass their own.
@@ -59,6 +65,8 @@ var _ball: Ball = null
 var _tackle: Tackle = null
 var _sacks: SackDetector = null
 var _bound_bus: EventsBus = null
+var _yeet_meter: MatchYeetMeter = null
+var _bound_players: Array[PlayerController] = []
 ## Effect id -> { "scale": float, "end": real seconds }.
 var _time_effects: Dictionary = {}
 var _shake_amp := 0.0
@@ -119,6 +127,11 @@ func _exit_tree() -> void:
 			_tackle.contact_made.disconnect(_on_contact_made)
 	if _sacks != null and is_instance_valid(_sacks) and _sacks.sacked.is_connected(_on_sacked):
 		_sacks.sacked.disconnect(_on_sacked)
+	_unbind_rosters()
+	if _yeet_meter != null and is_instance_valid(_yeet_meter) \
+			and _yeet_meter.hotspot_combo_paid.is_connected(_on_hotspot_combo):
+		_yeet_meter.hotspot_combo_paid.disconnect(_on_hotspot_combo)
+	_yeet_meter = null
 
 
 func _process(_delta: float) -> void:
@@ -142,6 +155,35 @@ func bind_tackle(tackle: Tackle) -> void:
 func bind_sacks(sacks: SackDetector) -> void:
 	_sacks = sacks
 	sacks.sacked.connect(_on_sacked)
+
+
+## Hears wall hotspot hits (issue #516) from the bodies, for the HOTSPOT banner.
+func bind_rosters(rosters: Array) -> void:
+	_unbind_rosters()
+	for team_roster: Variant in rosters:
+		for body: Variant in team_roster:
+			var player := body as PlayerController
+			if player == null:
+				continue
+			player.hotspot_hit.connect(_on_hotspot_hit)
+			_bound_players.append(player)
+
+
+## The meter reports a hotspot combo (a windowed move beat a tackle, issue #516):
+## the bigger HOTSPOT <MOVE>! banner.
+func bind_yeet_meter(meter: MatchYeetMeter) -> void:
+	_yeet_meter = meter
+	if _yeet_meter != null and is_instance_valid(_yeet_meter):
+		_yeet_meter.hotspot_combo_paid.connect(_on_hotspot_combo)
+
+
+func _unbind_rosters() -> void:
+	for player in _bound_players:
+		if is_instance_valid(player):
+			for conn in player.hotspot_hit.get_connections():
+				if conn["callable"].get_object() == self:
+					player.hotspot_hit.disconnect(conn["callable"])
+	_bound_players.clear()
 
 
 ## Ends every effect now: time_scale back to 1.0, no shake or lean, banner gone
@@ -271,6 +313,29 @@ func _on_sacked(_passer: Node3D, _tackler: Node3D, _loss_yd: float) -> void:
 	# longer of the two.
 	_hit_juice(hit_tiers.sack_tier)
 	_show_banner(&"HUD_BANNER_SACK")
+
+
+## A wall run or wall jump touched a hotspot (issue #516).
+func _on_hotspot_hit(_carrier: Node3D) -> void:
+	_show_banner(&"HUD_BANNER_HOTSPOT")
+
+
+## A windowed move beat a tackle inside the hotspot combo window (issue #516):
+## the bigger banner names the move, e.g. HOTSPOT HURDLE!
+func _on_hotspot_combo(_carrier: Node3D, move: int) -> void:
+	var key := _hotspot_move_key(move)
+	if key != &"":
+		_show_banner(key)
+
+
+static func _hotspot_move_key(move: int) -> StringName:
+	match move:
+		CarrierMoves.State.JUKE: return &"HUD_BANNER_HOTSPOT_JUKE"
+		CarrierMoves.State.SPIN: return &"HUD_BANNER_HOTSPOT_SPIN"
+		CarrierMoves.State.STIFF_ARM: return &"HUD_BANNER_HOTSPOT_STIFF_ARM"
+		CarrierMoves.State.HURDLE: return &"HUD_BANNER_HOTSPOT_HURDLE"
+		CarrierMoves.State.TRUCK: return &"HUD_BANNER_HOTSPOT_TRUCK"
+	return &""
 
 
 func _hit_juice(tier: int) -> void:

@@ -36,6 +36,10 @@ extends Resource
 @export var fill_taunt: float = 12.0
 ## A tackle that drives the carrier into a sideline wall, credited to the tackler (#475). Guess.
 @export var fill_wall_slam: float = 15.0
+## Touching a wall-run hotspot (issue #516): a big fill, paid once per play.
+## Between a wall catch and a touchdown: a hotspot wall run is a deliberate risk.
+## Guess.
+@export var fill_hotspot: float = 0.0
 ## Maximum taunt Yeet awards a team can earn in a single play (#270). Prevents
 ## farming the meter by taunting repeatedly on one play.
 @export var max_taunts_per_play: int = 1
@@ -49,6 +53,10 @@ extends Resource
 ## The most the combo bonus can multiply a move's fill by. Stacks with
 ## style_fill_multiplier. Guess.
 @export var combo_fill_max_multiplier: float = 2.0
+## Meter points a carrier move that beats a tackle inside the hotspot combo
+## window pays on top of its own fill (issue #516). 0 turns the bonus off.
+## Guess.
+@export var hotspot_combo_bonus: float = 0.0
 
 @export_group("Decay (guesses)")
 ## Points a team's meter loses at the end of a play in which it gained nothing
@@ -90,7 +98,8 @@ func validate() -> PackedStringArray:
 		errors.append("max value must be positive")
 	for key: String in ["fill_touchdown", "fill_wall_catch", "fill_move_beat_tackle",
 			"fill_hurdle_or_truck", "fill_big_hit", "fill_forced_fumble", "fill_interception",
-			"fill_sack", "fill_wall_juke", "fill_lateral", "fill_taunt", "fill_wall_slam", "decay_per_idle_play"]:
+			"fill_sack", "fill_wall_juke", "fill_lateral", "fill_taunt", "fill_wall_slam",
+			"fill_hotspot", "hotspot_combo_bonus", "decay_per_idle_play"]:
 		if float(get(key)) < 0.0:
 			errors.append("%s cannot be negative" % key)
 	if style_fill_multiplier < 1.0:

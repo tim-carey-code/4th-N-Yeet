@@ -185,6 +185,9 @@ func test_wall_surface_reads_from_physics_layer() -> void:
 func test_chainlink_wall_blocks_wall_moves() -> void:
 	var arena: ArenaData = (load(CAPSULE_7V7) as ArenaData).duplicate()
 	arena.wall_surfaces = PackedInt32Array([0, 1, 2, 2])
+	# The chain-link sidelines invalidate the shipped hotspots (issue #516
+	# validation); this fixture only cares about the surface rules.
+	arena.hotspots = []
 	_field.arena = arena
 	assert_bool(_field.build()).is_true()
 	var chain: Node = _field.get_node("Built/Walls/RightSide/Middle")
@@ -392,3 +395,85 @@ func test_scrimmage_marker_is_blue_and_does_not_share_a_height_with_the_yellow_l
 	assert_float(mat.albedo_color.b).is_greater(mat.albedo_color.r)
 	assert_float(_field.scrimmage_marker.position.y).is_not_equal(_field.first_down_marker.position.y)
 	assert_float(_field.scrimmage_marker.position.y).is_greater(0.0)
+
+
+# --- Wall hotspots (issue #516) ---
+
+func _hotspot_panels() -> Array[MeshInstance3D]:
+	var out: Array[MeshInstance3D] = []
+	for node in _field.get_node("Built/Hotspots").get_children():
+		out.append(node as MeshInstance3D)
+	return out
+
+
+func test_hotspot_panels_are_drawn_on_both_sidelines() -> void:
+	var arena := _build(CAPSULE_7V7)
+	var panels := _hotspot_panels()
+	assert_int(panels.size()).is_equal(2)
+	var hw := arena.total_width_m() / 2.0
+	for panel in panels:
+		var i: int = panel.get_meta(&"hotspot_index")
+		var span := arena.hotspot_span_m(arena.hotspots[i])
+		var quad := panel.mesh as QuadMesh
+		assert_float(quad.size.x).is_equal_approx(absf(span.y - span.x), MM)
+		# On a sideline inner face, just off the wall to avoid z-fighting.
+		assert_float(absf(panel.position.x)).is_equal_approx(hw - Field.HOTSPOT_FACE_OFFSET_M, MM)
+		# Centered on midfield (world z 0), inside the wall's height.
+		assert_float(absf(panel.position.z)).is_less(0.001)
+		assert_float(panel.position.y).is_greater(Field.HOTSPOT_BAND_LIFT_M)
+		assert_float(panel.position.y + Field.HOTSPOT_BAND_HEIGHT_M / 2.0).is_less(arena.wall_height_m)
+		# The quad normal points inward: rotated a quarter turn on the sidelines.
+		assert_float(absf(absf(panel.rotation.y) - PI / 2.0)).is_less(0.001)
+	# One panel per side: the left sideline is +X (facing downfield), right is -X.
+	assert_float(panels[0].position.x).is_greater(0.0)
+	assert_float(panels[1].position.x).is_less(0.0)
+
+
+func test_hotspot_panels_glow_without_text() -> void:
+	_build(CAPSULE_7V7)
+	for panel in _hotspot_panels():
+		var mat := panel.material_override as StandardMaterial3D
+		assert_object(mat).is_not_null()
+		assert_bool(mat.emission_enabled).is_true()
+		assert_float(mat.emission_energy_multiplier).is_greater(1.0)
+
+
+func test_hotspot_spans_are_stamped_on_the_wall_bodies() -> void:
+	var arena := _build(CAPSULE_7V7)
+	var seg: Node = _field.get_node("Built/Walls/LeftSide/Middle")
+	assert_int(seg.get_meta(WallHotspot.AXIS_META)).is_equal(2)
+	var spans: PackedFloat32Array = seg.get_meta(WallHotspot.SPANS_META)
+	assert_int(spans.size()).is_equal(2)
+	var span := arena.hotspot_span_m(arena.hotspots[0])
+	var hl := arena.total_length_m() / 2.0
+	assert_float(spans[0]).is_equal_approx(-hl + span.x, MM)
+	assert_float(spans[1]).is_equal_approx(-hl + span.y, MM)
+	assert_bool(WallHotspot.contact_at(seg, Vector3(0, 1.0, 0.0))).is_true()
+	assert_bool(WallHotspot.contact_at(seg, Vector3(0, 1.0, hl - 1.0))).is_false()
+	# Every sideline segment carries the spans, but a corner contact never
+	# matches: validation keeps the spans out of the corner zones.
+	var corner: Node = _field.get_node("Built/Walls/LeftSide/CornerA")
+	assert_array(Array(corner.get_meta(WallHotspot.SPANS_META) as PackedFloat32Array)).is_equal(
+			Array(seg.get_meta(WallHotspot.SPANS_META) as PackedFloat32Array))
+	assert_bool(WallHotspot.contact_at(corner, Vector3(0, 1.0, -hl + arena.corner_no_wall_moves_m / 2.0))).is_false()
+
+
+func test_an_arena_without_hotspots_stamps_nothing_and_draws_nothing() -> void:
+	var arena: ArenaData = (load(CAPSULE_7V7) as ArenaData).duplicate()
+	arena.hotspots = []
+	_field.arena = arena
+	assert_bool(_field.build()).is_true()
+	assert_object(_field.get_node_or_null("Built/Hotspots")).is_null()
+	for seg in _segments():
+		assert_object(seg.get_meta(WallHotspot.SPANS_META, null)).is_null()
+	# An invalid hotspot blocks the whole build, like any bad arena data. A fresh
+	# spot, not the loaded one: mutating a loaded sub-resource would leak into
+	# every other test.
+	var bad: ArenaData = (load(CAPSULE_7V7) as ArenaData).duplicate()
+	var spot := WallHotspot.new()
+	spot.side = ArenaData.Wall.LEFT_SIDE
+	spot.center_yd = 1.0
+	spot.width_yd = 6.0
+	bad.hotspots = [spot]
+	_field.arena = bad
+	assert_bool(_field.build()).is_false()
