@@ -1,0 +1,12 @@
+[gd_resource type="Resource" script_class="UpperBodyTuning" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/player/upper_body_tuning.gd" id="1_upper"]
+
+[resource]
+script = ExtResource("1_upper")
+root_bone = &"Spine"
+fade_in_s = 0.08
+fade_out_s = 0.15
+catch_clip = &"catch_hands"
+catch_contact_s = 0.2
+catch_trigger_radius_m = 3.0
