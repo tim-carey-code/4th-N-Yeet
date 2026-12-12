@@ -15,6 +15,6 @@ An authored clip plays on the spine, arms and head while the run clips keep the 
 1. Put the armature-only `.glb` in `assets/animations/` (tracks on `Skeleton3D:<Bone>`), as the batch-2 clips are.
 2. Add an entry to `UpperBodyLayer.CLIPS` (layer clip name, file, the clip's name inside it).
 3. Call `PlayerVisual.play_upper_body(&"name")` at the moment the move starts, from the existing hook (`_on_throw_started`, the stiff-arm start in `CarrierMotion`, ...). Put its trigger numbers in `UpperBodyTuning`.
-4. Read `PlayerVisual.upper_body.active_clip()` to know whether the arms are busy. The IK work (#553) should use it to blend hand targets in and out.
+4. Read `PlayerVisual.upper_body.active_clip()` to know whether the arms are busy. The catch reach IK (#553, `docs/catch-reach-ik.md`) reads it to know when the arms are free.
 
 A clip that owns the whole body (a juke or spin) is not a layer clip; it goes in the main tree.
