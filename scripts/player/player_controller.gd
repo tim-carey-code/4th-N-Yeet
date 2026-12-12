@@ -73,6 +73,11 @@ signal wall_jumped
 signal wall_catch_started(wall_normal: Vector3)
 ## Landed after a wall catch leap (caught or not).
 signal wall_catch_landed
+## This body's wall run or wall jump touched a wall hotspot (issue #516): the
+## contact point landed inside a hotspot span on a wall that allows wall moves.
+## Fires when the contact enters a span, not every frame spent inside one; the
+## match pays the award once per play.
+signal hotspot_hit(body: Node3D)
 ## A juke started to this side (-1 left, +1 right).
 signal juked(side: int)
 ## A spin started.
@@ -239,6 +244,9 @@ var _jump_locked := false
 var _wall_catch_was_held := false
 ## Touching a wall after the last move (#551), so wall_impact fires once per contact.
 var _in_wall_contact := false
+## True while the current wall contact is inside a hotspot span (issue #516):
+## hotspot_hit fires on the transition in, so a run along the span signals once.
+var _hotspot_inside := false
 var _juke_was_held := 0
 var _spin_was_held := false
 var _dive_was_held := false
@@ -1133,6 +1141,7 @@ func _try_wall_run(delta: float, turbo_held: bool = false) -> bool:
 	wall_moves.start_wall_run(velocity, normal)
 	velocity = _wall_run_velocity(delta)
 	wall_run_started.emit(normal)
+	_check_hotspot_contact(hit)
 	return true
 
 
@@ -1157,6 +1166,7 @@ func _try_air_wall_jump(turbo_held: bool) -> bool:
 		return false
 	velocity = wall_moves.air_wall_jump(velocity, normal)
 	_start_wall_jump_flight()
+	_check_hotspot_contact(hit)
 	return true
 
 
@@ -1164,6 +1174,7 @@ func _start_wall_jump_flight() -> void:
 	_wall_jump_airborne = true
 	_assisted_wall_run = false
 	_since_wall_jump_s = 0.0
+	_hotspot_inside = false
 	if movement.add_turbo(wall_tuning.wall_jump_turbo_refund) > 0.0:
 		turbo_changed.emit(movement.turbo)
 	wall_jumped.emit()
@@ -1184,10 +1195,26 @@ func _wall_run_step(jump_pressed: bool, delta: float) -> void:
 		velocity = wall_moves.lose_wall(velocity)
 		velocity = wall_moves.air_step(velocity, delta)
 		wall_run_ended.emit()
+		_hotspot_inside = false
 		return
 	velocity = _wall_run_velocity(delta)
+	_check_hotspot_contact(hit)
 	if wall_moves.state == WallMoves.State.NONE:
 		wall_run_ended.emit()
+
+
+## Fires hotspot_hit when a wall contact point enters a hotspot span (issue
+## #516). Only the transition in fires, so a run along the span signals once;
+## the span is stamped on the wall segment, so no Field lookup is needed.
+func _check_hotspot_contact(hit: Dictionary) -> void:
+	if hit.is_empty():
+		return
+	var collider: Variant = hit.get("collider")
+	var point := hit.get("position") as Vector3
+	var touching := Field.allows_wall_moves(collider) and WallHotspot.contact_at(collider, point)
+	if touching and not _hotspot_inside:
+		hotspot_hit.emit(self)
+	_hotspot_inside = touching
 
 
 ## The wall run's step, plus the pull onto the wall while an assisted run is
