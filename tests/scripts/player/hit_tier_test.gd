@@ -4,6 +4,8 @@
 extends GdUnitTestSuite
 
 const EventsScript := preload("res://scripts/autoload/events.gd")
+const PLAYER_SCENE := preload("res://scenes/match/player_capsule.tscn")
+const FRAME := 1.0 / 60.0
 
 var _t: HitTierTuning
 
@@ -110,3 +112,91 @@ func test_a_real_tackle_reports_the_tier() -> void:
 	remove_child(tackle)
 	tackle.free()
 	bus.free()
+
+
+## A forced WRAP between two real controllers whose TackleMotion listens, so the
+## paired slide starts during tackle_resolved and gives both bodies the same
+## planar velocity (#669). Returns [outcome, tier, closing, ContactEvent,
+## carrier, tackler].
+func _wrap_with_paired_slide(carrier_vz: float, tackler_vz: float) -> Array:
+	var bus: Node = EventsScript.new()
+	var tackle: Tackle = Tackle.new()
+	tackle.events = bus
+	add_child(tackle)
+	bus.match_phase_changed.emit(MatchStateMachine.Phase.LIVE, MatchStateMachine.Phase.PRE_SNAP, false)
+	tackle.tuning = tackle.tuning.duplicate()
+	tackle.tuning.broken_tackle_base = 0.0
+	tackle.tuning.stumble_base = 0.0
+	tackle.tuning.wrap_base = 1.0
+	tackle.tuning.big_hit_base = 0.0
+	tackle.tuning.broken_tackle_shift = 0.0
+	tackle.tuning.stumble_shift = 0.0
+	tackle.tuning.big_hit_shift = 0.0
+	tackle.tuning.wrap_fumble_chance = 0.0
+	tackle.tuning.big_hit_fumble_chance = 0.0
+	var got: Array = []
+	tackle.hit_landed.connect(func(_c: Node3D, _t2: Node3D, outcome: int, tier: int, closing: float) -> void:
+		got.append([outcome, tier, closing]))
+	var records: Array[ContactEvent] = []
+	tackle.contact_made.connect(func(e: ContactEvent) -> void: records.append(e))
+	var carrier: PlayerController = auto_free(PLAYER_SCENE.instantiate()) as PlayerController
+	var tackler: PlayerController = auto_free(PLAYER_SCENE.instantiate()) as PlayerController
+	carrier.human_controlled = false
+	tackler.human_controlled = false
+	carrier.tackle = tackle
+	tackler.tackle = tackle
+	add_child(carrier)
+	add_child(tackler)
+	# Head-on down z: the tackler runs straight at the carrier (toward -z), so
+	# the approach angle is 0 and the closing speed is the sum of their speeds.
+	carrier.global_position = Vector3.ZERO
+	tackler.global_position = Vector3(0.0, 0.0, 6.0)
+	carrier.velocity = Vector3(0.0, 0.0, carrier_vz)
+	tackler.velocity = Vector3(0.0, 0.0, -tackler_vz)
+	# One visual step so each PlayerVisual's TackleMotion connects to the tackle.
+	var vis_c := carrier.get_node("Visual") as PlayerVisual
+	var vis_t := tackler.get_node("Visual") as PlayerVisual
+	vis_c._physics_process(FRAME)
+	vis_t._physics_process(FRAME)
+	var c_part := TackleParticipant.create(95.0, carrier_vz)
+	var d_part := TackleParticipant.create(95.0, tackler_vz)
+	var outcome := tackle.attempt_tackle(carrier, c_part, tackler, d_part)
+	var event: ContactEvent = records[0] if records.size() > 0 else null
+	remove_child(tackle)
+	tackle.free()
+	bus.free()
+	return [outcome, got, event, carrier, tackler]
+
+
+func test_a_slow_wrap_through_the_paired_slide_stays_light() -> void:
+	# 3.5 + 1.0 = 4.5 m/s closing: under the SOLID edge even with the full
+	# advantage bonus, and the faster carrier keeps the advantage negative.
+	var result := _wrap_with_paired_slide(3.5, 1.0)
+	assert_int(result[0]).is_equal(Tackle.Outcome.WRAP)
+	assert_array(result[1]).is_not_empty()
+	assert_int(result[1][0][0]).is_equal(Tackle.Outcome.WRAP)
+	assert_int(result[1][0][1]).is_equal(HitTier.Tier.LIGHT)
+	assert_float(result[1][0][2]).is_equal_approx(4.5, 0.001)
+	# The shared record carries the same pre-slide numbers (#554).
+	assert_object(result[2]).is_not_null()
+	assert_int(result[2].tier).is_equal(HitTier.Tier.LIGHT)
+	assert_float(result[2].closing_speed_mps).is_equal_approx(4.5, 0.001)
+	assert_float(result[2].angle_deg).is_less(1.0)
+	# The paired slide really fired: both bodies now slide at one velocity.
+	assert_bool((result[3] as PlayerController).is_tackle_sliding()).is_true()
+	assert_bool((result[4] as PlayerController).is_tackle_sliding()).is_true()
+
+
+func test_a_fast_wrap_through_the_paired_slide_reaches_the_wrap_cap() -> void:
+	# 8 + 7 = 15 m/s closing: past the MONSTER edge, capped to wrap_max_tier.
+	var result := _wrap_with_paired_slide(8.0, 7.0)
+	assert_int(result[0]).is_equal(Tackle.Outcome.WRAP)
+	assert_array(result[1]).is_not_empty()
+	assert_int(result[1][0][1]).is_equal(_t.wrap_max_tier)
+	assert_float(result[1][0][2]).is_equal_approx(15.0, 0.001)
+	assert_float(result[2].closing_speed_mps).is_equal_approx(15.0, 0.001)
+	# The angle is the pre-slide approach (0, straight on), not the slide
+	# heading the equalized velocities would report (~180).
+	assert_float(result[2].angle_deg).is_less(1.0)
+	assert_bool((result[3] as PlayerController).is_tackle_sliding()).is_true()
+	assert_bool((result[4] as PlayerController).is_tackle_sliding()).is_true()

@@ -27,7 +27,7 @@ var hold_s := 0.0
 
 
 static func tackle(p_actor: Node3D, p_target: Node3D, p_outcome: int, p_tier: int,
-		p_closing_speed_mps: float) -> ContactEvent:
+		p_closing_speed_mps: float, p_angle_deg := NAN) -> ContactEvent:
 	var e := ContactEvent.new()
 	e.kind = Kind.TACKLE
 	e.actor = p_actor
@@ -35,7 +35,11 @@ static func tackle(p_actor: Node3D, p_target: Node3D, p_outcome: int, p_tier: in
 	e.outcome = p_outcome
 	e.tier = p_tier
 	e.closing_speed_mps = p_closing_speed_mps
-	e.angle_deg = approach_angle_deg(p_actor, p_target)
+	# NAN (the default) reads the angle from the bodies now. A measured value
+	# rides in when the caller captured it before the bodies' velocities could
+	# change (#669).
+	e.angle_deg = p_angle_deg if not is_nan(p_angle_deg) \
+			else approach_angle_deg(p_actor, p_target)
 	return e
 
 

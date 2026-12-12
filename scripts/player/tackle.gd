@@ -286,16 +286,22 @@ func attempt_tackle(carrier_node: Node3D, carrier: TackleParticipant,
 		tackle_resolved.emit(carrier_node, tackler_node, outcome)
 		_emit_forced_fumble(carrier_node, tackler_node)
 		return outcome
+	# The contact telemetry is measured BEFORE tackle_resolved fires: the
+	# paired-slide listener (#572) then gives both bodies the same planar
+	# velocity, so reading the bodies afterwards reports zero relative speed
+	# and every wrap read LIGHT (issue #669). The signal order is unchanged.
+	var closing := HitTier.closing_speed(carrier_node, tackler_node,
+			contest_carrier.speed_mps if contest_carrier != null else 0.0,
+			tackler.speed_mps if tackler != null else 0.0)
+	var approach_deg := ContactEvent.approach_angle_deg(tackler_node, carrier_node)
 	tackle_resolved.emit(carrier_node, tackler_node, outcome)
 	if is_down_outcome(outcome):
 		if outcome == Outcome.WRAP or outcome == Outcome.BIG_HIT:
-			var closing := HitTier.closing_speed(carrier_node, tackler_node,
-					contest_carrier.speed_mps if contest_carrier != null else 0.0,
-					tackler.speed_mps if tackler != null else 0.0)
 			var tier := HitTier.classify(closing, tackler_advantage(contest_carrier, tackler, tuning),
 					outcome, hit_tier_tuning)
 			hit_landed.emit(carrier_node, tackler_node, outcome, tier, closing)
-			contact_made.emit(ContactEvent.tackle(tackler_node, carrier_node, outcome, tier, closing))
+			contact_made.emit(ContactEvent.tackle(tackler_node, carrier_node, outcome, tier,
+					closing, approach_deg))
 		if outcome == Outcome.WRAP and not (carrier_node is PlayerController and (carrier_node as PlayerController).is_tackle_sliding()):
 			TackleMotion.start_paired_slide(carrier_node, tackler_node, outcome)
 		_mark_down(carrier_node, outcome)

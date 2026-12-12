@@ -6,8 +6,6 @@
 extends GdUnitTestSuite
 
 const CATALOG_PATH := "res://data/drills/drill_metrics.tres"
-## Every drill in the catalog has a file, except wall_catch (needs a hook, see docs/tools/drills.md).
-const NEEDS_HOOK: Array[StringName] = [&"wall_catch"]
 
 var _main: Node
 var _out := ""
@@ -31,9 +29,6 @@ func test_shipped_drills_load_and_validate() -> void:
 	var catalog := load(CATALOG_PATH) as DrillMetricCatalog
 	var defs: Dictionary = _main.load_definitions(catalog)
 	for id in catalog.drill_ids():
-		if NEEDS_HOOK.has(id):
-			assert_bool(defs.has(id)).is_false()
-			continue
 		assert_bool(defs.has(id)).is_true()
 		assert_array((defs[id] as DrillDefinition).validate(catalog)).is_empty()
 
@@ -87,12 +82,22 @@ func test_tackle_front_makes_contact() -> void:
 	assert_float(_value(lines, "frames_to_contact")).is_greater(0.0)
 	assert_float(_value(lines, "closing_speed")).is_greater(5.0)
 	assert_float(_value(lines, "outcome")).is_greater(0.0)
+	# The head-on meeting closes well past the SOLID edge, and since #669 the
+	# tier reads the real closing speed (the wrap cap is SOLID).
+	assert_float(_value(lines, "hit_tier")).is_greater_equal(1.0)
 
 
 func test_pursuit_catches_the_carrier() -> void:
 	var lines := await _run_one("pursuit_angle")
 	assert_float(_value(lines, "missed")).is_equal(0.0)
 	assert_float(_value(lines, "frames_to_intercept")).is_greater(0.0)
+
+
+func test_wall_catch_leaps_catches_and_lands() -> void:
+	var lines := await _run_one("wall_catch")
+	assert_float(_value(lines, "catch_window_frames")).is_greater(0.0)
+	assert_float(_value(lines, "airtime_frames")).is_between(1.0, 120.0)
+	assert_float(_value(lines, "landing_speed")).is_greater(0.0)
 
 
 func test_same_run_twice_is_byte_identical() -> void:

@@ -5,3 +5,4 @@
 [resource]
 script = ExtResource("1_dtgo4")
 id = &"mid"
+rating_names = Array[StringName]([&"speed", &"agility", &"break_tackle", &"tackling", &"strength", &"hit_power"])
