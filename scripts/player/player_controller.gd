@@ -957,8 +957,7 @@ func _on_match_phase_changed(phase: int, _previous: int, _is_try: bool) -> void:
 		refill_turbo()
 	if phase == MatchStateMachine.Phase.PRE_SNAP:
 		_base_facing_yaw = rotation.y
-	if phase != MatchStateMachine.Phase.LIVE and phase != MatchStateMachine.Phase.WHISTLE \
-			and phase != MatchStateMachine.Phase.PLAY_CALL:
+	if phase != MatchStateMachine.Phase.LIVE and phase != MatchStateMachine.Phase.WHISTLE:
 		stop_tackle_slide()
 
 

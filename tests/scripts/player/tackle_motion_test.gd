@@ -287,6 +287,42 @@ func test_wrap_tackle_starts_paired_slide_with_combined_momentum_and_anchor_lerp
 	assert_bool(_tackler.is_tackle_sliding()).is_false()
 
 
+func test_play_call_clears_tackle_slide_so_formation_preview_does_not_drag_tackler() -> void:
+	_carrier.global_position = Vector3(-5.0, 0.0, 5.0)
+	_carrier.velocity = Vector3(0.0, 0.0, 6.0)
+	_tackler.global_position = Vector3(-5.0, 0.0, 6.0)
+	_tackler.rotation.y = PI
+	_tackler.velocity = Vector3(0.0, 0.0, -2.0)
+
+	_tackle.tackle_attempted.emit(_carrier, _tackler, Tackle.Attempt.WRAP)
+	_tackle.tackle_resolved.emit(_carrier, _tackler, Tackle.Outcome.WRAP)
+	assert_bool(_carrier.is_tackle_sliding()).is_true()
+	assert_bool(_tackler.is_tackle_sliding()).is_true()
+
+	# WHISTLE preserves the slide.
+	_carrier._on_match_phase_changed(MatchStateMachine.Phase.WHISTLE, MatchStateMachine.Phase.LIVE, false)
+	_tackler._on_match_phase_changed(MatchStateMachine.Phase.WHISTLE, MatchStateMachine.Phase.LIVE, false)
+	assert_bool(_carrier.is_tackle_sliding()).is_true()
+	assert_bool(_tackler.is_tackle_sliding()).is_true()
+
+	# PLAY_CALL clears the slide so Match._preview_formations can line players up without re-anchoring.
+	_carrier._on_match_phase_changed(MatchStateMachine.Phase.PLAY_CALL, MatchStateMachine.Phase.WHISTLE, false)
+	_tackler._on_match_phase_changed(MatchStateMachine.Phase.PLAY_CALL, MatchStateMachine.Phase.WHISTLE, false)
+	assert_bool(_carrier.is_tackle_sliding()).is_false()
+	assert_bool(_tackler.is_tackle_sliding()).is_false()
+
+	var preview_pos := Vector3(10.0, 0.0, -10.0)
+	_tackler.global_position = preview_pos
+	_tackler.velocity = Vector3.ZERO
+	_tackler.movement.sync_velocity(Vector3.ZERO)
+	_tackler.move_command = Vector3.ZERO
+	for i in 10:
+		_carrier.physics_step(FRAME)
+		_tackler.physics_step(FRAME)
+	var flat_pos := Vector2(_tackler.global_position.x, _tackler.global_position.z)
+	assert_vector(flat_pos).is_equal_approx(Vector2(preview_pos.x, preview_pos.z), Vector2(0.001, 0.001))
+
+
 func _arm_extension(skeleton: Skeleton3D, side: String) -> float:
 	var at := func(bone: String) -> Vector3:
 		return skeleton.get_bone_global_pose(skeleton.find_bone(side + bone)).origin
