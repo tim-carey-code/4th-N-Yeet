@@ -1,0 +1,11 @@
+[gd_resource type="Resource" script_class="MomentumCarryTuning" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/player/momentum_carry_tuning.gd" id="1_carry"]
+
+[resource]
+script = ExtResource("1_carry")
+; GUESS (game-designer to tune): capped entry carry with 0.25s linear window and 0.85 per-step decay.
+max_carry_mps = 9.5
+window_s = 0.25
+decay_per_60hz_step = 0.85
+surface_factor = 1.0

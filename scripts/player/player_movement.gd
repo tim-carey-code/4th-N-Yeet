@@ -28,6 +28,10 @@ var _plant_left_s := 0.0
 var _plant_dir := Vector3.ZERO
 var _plant_start_speed := 0.0
 var _plant_turn_sign := 0.0
+## Optional data-driven cut table & decaying momentum carry (#608).
+var cut_table: CutTableTuning = null
+var momentum_carry: MomentumCarry = null
+var _active_cut_band: CutBand = null
 
 
 func _init(p_tuning: MovementTuning = null) -> void:
@@ -81,8 +85,23 @@ func _steer(direction: Vector3, target_speed: float, delta: float) -> Vector3:
 		var launch := maxf(acceleration * (delta - stop_time), target_speed * tuning.launch_speed_share)
 		return direction * minf(launch, target_speed)
 
-	if tuning.plant_duration_s > 0.0 and absf(angle) > deg_to_rad(tuning.plant_angle_deg) \
+	if cut_table != null:
+		var band := cut_table.pick_band(rad_to_deg(absf(angle)))
+		if band != null and speed >= cut_table.min_speed_mps and band.duration_s > 0.0:
+			_active_cut_band = band
+			_plant_left_s = maxf(band.duration_s - delta, 0.0)
+			_plant_dir = direction
+			_plant_start_speed = speed
+			_plant_turn_sign = signf(angle)
+			if momentum_carry != null:
+				momentum_carry.capture(velocity)
+			var base_vel := heading * (speed * band.speed_scale)
+			if momentum_carry != null and momentum_carry.is_active():
+				return (base_vel + momentum_carry.step(delta, target_speed)).limit_length(maxf(target_speed, speed))
+			return base_vel
+	elif tuning.plant_duration_s > 0.0 and absf(angle) > deg_to_rad(tuning.plant_angle_deg) \
 			and speed >= tuning.plant_min_speed_mps:
+		_active_cut_band = null
 		_plant_left_s = maxf(tuning.plant_duration_s - delta, 0.0)
 		_plant_dir = direction
 		_plant_start_speed = speed
@@ -107,20 +126,35 @@ func _step_plant(direction: Vector3, amount: float, target_speed: float, delta: 
 	if amount > 0.0:
 		_plant_dir = direction / amount
 	_plant_left_s = maxf(_plant_left_s - delta, 0.0)
-	var plant_speed := minf(_plant_start_speed * tuning.plant_speed_scale, target_speed)
+	var scale := _active_cut_band.speed_scale if _active_cut_band != null else tuning.plant_speed_scale
+	var duration := _active_cut_band.duration_s if _active_cut_band != null else tuning.plant_duration_s
+	var boost_scale := _active_cut_band.exit_boost_scale if _active_cut_band != null else tuning.cut_boost_scale
+	var boost_dur := _active_cut_band.exit_boost_duration_s if _active_cut_band != null else tuning.cut_boost_duration_s
+	var plant_speed := minf(_plant_start_speed * scale, target_speed)
 	if _plant_left_s > 0.0001:
 		var cur_dir := velocity.normalized() if velocity.length_squared() > 0.0001 else _plant_dir
 		var angle := cur_dir.signed_angle_to(_plant_dir, Vector3.UP)
-		var step_turn := clampf(angle, -PI * delta / maxf(tuning.plant_duration_s, 0.01),
-				PI * delta / maxf(tuning.plant_duration_s, 0.01))
-		return cur_dir.rotated(Vector3.UP, step_turn) * plant_speed
+		var step_turn := clampf(angle, -PI * delta / maxf(duration, 0.01),
+				PI * delta / maxf(duration, 0.01))
+		var base_vel := cur_dir.rotated(Vector3.UP, step_turn) * plant_speed
+		if momentum_carry != null and momentum_carry.is_active():
+			return (base_vel + momentum_carry.step(delta, target_speed)).limit_length(maxf(target_speed, _plant_start_speed))
+		return base_vel
 	_plant_left_s = 0.0
 	_plant_turn_sign = 0.0
-	if tuning.cut_boost_scale > 1.0 and tuning.cut_boost_duration_s > 0.0 \
-			and (_burst_left_s <= 0.0 or tuning.cut_boost_scale >= _burst_scale):
-		start_burst(tuning.cut_boost_scale, tuning.cut_boost_duration_s)
+	_active_cut_band = null
+	if momentum_carry != null:
+		momentum_carry.clear()
+	if boost_scale > 1.0 and boost_dur > 0.0 \
+			and (_burst_left_s <= 0.0 or boost_scale >= _burst_scale):
+		start_burst(boost_scale, boost_dur)
 	var exit_speed := maxf(plant_speed, target_speed * tuning.launch_speed_share)
 	return _plant_dir * minf(exit_speed, target_speed)
+
+
+## Active CutBand id when inside a table-driven cut, or &"" otherwise (#608).
+func active_cut_band_id() -> StringName:
+	return _active_cut_band.id if _plant_left_s > 0.0 and _active_cut_band != null else &""
 
 
 ## True while the player is in the brief Plant/Cut state before exploding out of a sharp cut.
@@ -180,6 +214,9 @@ func reset_burst() -> void:
 	_burst_left_s = 0.0
 	_plant_left_s = 0.0
 	_plant_turn_sign = 0.0
+	_active_cut_band = null
+	if momentum_carry != null:
+		momentum_carry.clear()
 
 
 ## Takes on a velocity the body really moved at (after walls stop it), so the
