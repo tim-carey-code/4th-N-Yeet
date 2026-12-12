@@ -58,6 +58,10 @@ const TACKLE_WRAP_DEFENDER_SCENE := preload("res://assets/animations/tackle_wrap
 const TACKLE_WRAP_CARRIER_SCENE := preload("res://assets/animations/tackle_wrap_carrier.glb")
 const DEFAULT_STANCE := preload("res://data/players/stance_tuning.tres")
 const STANCE_THREE_POINT_SCENE := preload("res://assets/animations/stance_three_point.glb")
+const JUKE_LEFT_SCENE := preload("res://assets/animations/juke_left.glb")
+const JUKE_RIGHT_SCENE := preload("res://assets/animations/juke_right.glb")
+const SPIN_MOVE_SCENE := preload("res://assets/animations/spin_move.glb")
+const QB_DROPBACK_SCENE := preload("res://assets/animations/qb_dropback.glb")
 const DEFAULT_UPPER_BODY := preload("res://data/players/upper_body_tuning.tres")
 const DEFAULT_CATCH_REACH := preload("res://data/players/catch_reach_tuning.tres")
 const IDLE := &"Idle_A"
@@ -68,13 +72,32 @@ const TACKLE_WRAP_CARRIER := &"tackle_wrap_carrier"
 ## The batch-2 three-point stance clip, as named in the player's animation library (#525).
 const STANCE_THREE_POINT := &"stance_three_point"
 const STANCE_SOURCE_CLIP := &"StanceThreePoint"
+## Batch-2 carrier move and QB dropback clips, as named in the player's library (#578).
+const JUKE_LEFT := &"juke_left"
+const JUKE_RIGHT := &"juke_right"
+const SPIN_MOVE := &"spin_move"
+const QB_DROPBACK := &"qb_dropback"
+const MOVE_CLIPS := {
+	JUKE_LEFT: {"scene": JUKE_LEFT_SCENE, "source": &"JukeLeft", "loop": false},
+	JUKE_RIGHT: {"scene": JUKE_RIGHT_SCENE, "source": &"JukeRight", "loop": false},
+	SPIN_MOVE: {"scene": SPIN_MOVE_SCENE, "source": &"SpinMove", "loop": false},
+	QB_DROPBACK: {"scene": QB_DROPBACK_SCENE, "source": &"QBDropback", "loop": true},
+}
 const BLEND_PARAM := "parameters/locomotion/blend_position"
 const SCALE_PARAM := "parameters/time_scale/scale"
+const MOVE_TRANSITION_PARAM := "parameters/move/transition_request"
+const MOVE_CURRENT_STATE_PARAM := "parameters/move/current_state"
+const DROPBACK_SCALE_PARAM := "parameters/qb_dropback_scale/scale"
+const MOVE_XFADE_S := 0.08
+const JUKE_CLIP_SCALE := 1.3
+const SPIN_CLIP_SCALE := 1.3
+const DROPBACK_BASE_SPEED_MPS := 1.8
 const TACKLE_TRANSITION_PARAM := "parameters/tackle/transition_request"
 const STANCE_TRANSITION_PARAM := "parameters/stance/transition_request"
 
 static var _wrap_clip_cache: Dictionary = {}
 static var _stance_clip_cache: Animation = null
+static var _move_clip_cache: Dictionary = {}
 
 @export var tuning: PlayerVisualTuning = DEFAULT_TUNING
 ## Footsteps, landings and wall touches as data (#550).
@@ -113,6 +136,9 @@ var run_style: RunStyleTuning
 
 var _sprint_clip: StringName = SPRINT
 var _tackle_clip: StringName = &""
+var _move_clip: StringName = &""
+var _move_clips_ready: Dictionary = {}
+var _suppress_carrier_procedural := false
 var _stride_phase := 0.0
 var _amplitude := 0.0
 var _last_speed := 0.0
@@ -259,6 +285,7 @@ func _ready() -> void:
 		return
 	_ensure_tackle_wrap_clips()
 	_ensure_stance_clip()
+	_ensure_move_clips()
 	_ensure_upper_body_clips()
 	animation_tree = AnimationTree.new()
 	animation_tree.name = "AnimationTree"
@@ -266,8 +293,7 @@ func _ready() -> void:
 	animation_tree.anim_player = animation_tree.get_path_to(animation_player)
 	animation_tree.tree_root = _build_tree()
 	animation_tree.active = true
-	animation_tree.set(TACKLE_TRANSITION_PARAM, "locomotion")
-	animation_tree.set(STANCE_TRANSITION_PARAM, "none")
+	_init_tree_params()
 	for e in upper_body_tuning.validate():
 		push_error("PlayerVisual: invalid upper-body tuning: %s" % e)
 	for e in catch_reach_tuning.validate():
@@ -285,10 +311,12 @@ func _ready() -> void:
 		animation_tree.mixer_applied.connect(func() -> void:
 			if tackle_motion.active_clip() != &"":
 				return
-			carrier_motion.pose_bones(skeleton)
+			if not _is_carrier_procedural_suppressed():
+				carrier_motion.pose_bones(skeleton)
 			throw_motion.pose_bones(skeleton)
 			tackle_motion.pose_bones(skeleton)
-			dropback_motion.pose_bones(skeleton)
+			if _move_clip != QB_DROPBACK:
+				dropback_motion.pose_bones(skeleton)
 			stance_motion.pose_bones(skeleton, stance_tuning)
 			catch_reach.pose_bones(skeleton))
 	apply(0.0, false, false)
@@ -350,6 +378,7 @@ func _physics_process(delta: float) -> void:
 	if tackle_motion != null:
 		tackle_motion.step(delta)
 	_sync_tackle_clip()
+	_sync_move_clip()
 	var tackle_active := tackle_motion != null and tackle_motion.is_active()
 	var tackle_down := tackle_motion != null and tackle_motion.is_grounded_or_falling()
 	var down := diving or tackle_down
@@ -363,10 +392,10 @@ func _physics_process(delta: float) -> void:
 		time_scale = minf(time_scale, 0.25)
 		animation_tree.set(SCALE_PARAM, time_scale)
 	_step_anim_events(delta, airborne, down)
-	# The wall run and action poses have their own lean, so run motion eases out.
+	# The wall run, action poses and authored move clips have their own lean, so run motion eases out.
 	step_motion(delta, controller.get_speed(), _yaw_rate(delta),
 			airborne or controller.is_wall_running(),
-			down or is_in_action() or is_in_line_play() or is_in_flair() or tackle_active)
+			down or is_in_action() or is_in_line_play() or is_in_flair() or tackle_active or _move_clip != &"")
 	if yeet_trail != null and is_instance_valid(yeet_trail):
 		yeet_trail.bind_events(controller.events)
 		yeet_trail.step(delta, controller, tuning)
@@ -1189,9 +1218,11 @@ func _refresh_style() -> void:
 		_sprint_clip = wanted
 		if animation_tree != null:
 			animation_tree.tree_root = _build_tree()
+			_move_clip = &""
 			_tackle_clip = &""
-			animation_tree.set(TACKLE_TRANSITION_PARAM, "locomotion")
+			_init_tree_params()
 			_sync_tackle_clip()
+			_sync_move_clip()
 
 
 ## Turn rate of the body's facing in radians per second, leaving out a carrier
@@ -1252,6 +1283,7 @@ func _write_transform() -> void:
 	var pivot := Vector3(0.0, tuning.pivot_height_m, 0.0)
 	var motion := Transform3D(rotation_basis, pivot - rotation_basis * pivot + Vector3(0.0, bob_m, 0.0))
 	var carrier_pose := carrier_motion.body_transform(tuning.pivot_height_m) if carrier_motion != null \
+			and not _is_carrier_procedural_suppressed() \
 			else Transform3D.IDENTITY
 	var tackle_pose := tackle_motion.body_transform(tuning.pivot_height_m) if tackle_motion != null \
 			else Transform3D.IDENTITY
@@ -1259,7 +1291,22 @@ func _write_transform() -> void:
 	if tackle_motion != null and tackle_motion.is_active() \
 			and _action in [Action.TACKLE, Action.BIG_HIT, Action.DIVE_TACKLE, Action.HIT_REACT, Action.BIG_HIT_REACT]:
 		action_pose = Transform3D.IDENTITY
-	transform = _wall_pose * _react_pose * _stance_pose * _stance_drop_pose * _throw_pose * action_pose * _line_pose * _flair_pose * _plant_pose * carrier_pose * tackle_pose * motion * _rest
+	# The SpinMove clip carries the full 360 on Hips; cancel the controller's spin_angle()
+	# so the visual does not spin twice (#578).
+	var spin_undo := Transform3D(Basis(Vector3.UP, -controller.carrier_moves.spin_angle()), Vector3.ZERO) \
+			if _move_clip == SPIN_MOVE and controller != null and controller.carrier_moves != null \
+			else Transform3D.IDENTITY
+	transform = spin_undo * _wall_pose * _react_pose * _stance_pose * _stance_drop_pose * _throw_pose * action_pose * _line_pose * _flair_pose * _plant_pose * carrier_pose * tackle_pose * motion * _rest
+
+
+func _init_tree_params() -> void:
+	animation_tree.set(MOVE_TRANSITION_PARAM, "locomotion")
+	animation_tree.set("parameters/juke_left_scale/scale", JUKE_CLIP_SCALE)
+	animation_tree.set("parameters/juke_right_scale/scale", JUKE_CLIP_SCALE)
+	animation_tree.set("parameters/spin_move_scale/scale", SPIN_CLIP_SCALE)
+	animation_tree.set(DROPBACK_SCALE_PARAM, 1.0)
+	animation_tree.set(TACKLE_TRANSITION_PARAM, "locomotion")
+	animation_tree.set(STANCE_TRANSITION_PARAM, "three_point" if _stance_clip_on else "none")
 
 
 func _build_tree() -> AnimationNodeBlendTree:
@@ -1271,6 +1318,15 @@ func _build_tree() -> AnimationNodeBlendTree:
 	space.add_blend_point(_clip(JOG), tuning.jog_speed_mps, -1, JOG)
 	space.add_blend_point(_clip(_sprint_clip), tuning.sprint_speed_mps, -1, SPRINT)
 	var scale_node := AnimationNodeTimeScale.new()
+	var move_node := AnimationNodeTransition.new()
+	move_node.xfade_time = MOVE_XFADE_S
+	move_node.allow_transition_to_self = true
+	move_node.input_count = 5
+	move_node.set_input_name(0, &"locomotion")
+	move_node.set_input_name(1, JUKE_LEFT)
+	move_node.set_input_name(2, JUKE_RIGHT)
+	move_node.set_input_name(3, SPIN_MOVE)
+	move_node.set_input_name(4, QB_DROPBACK)
 	var tackle_node := AnimationNodeTransition.new()
 	tackle_node.xfade_time = 0.06
 	tackle_node.allow_transition_to_self = true
@@ -1281,6 +1337,15 @@ func _build_tree() -> AnimationNodeBlendTree:
 	var root := AnimationNodeBlendTree.new()
 	root.add_node(&"locomotion", space)
 	root.add_node(&"time_scale", scale_node)
+	root.add_node(&"juke_left_clip", _clip(JUKE_LEFT))
+	root.add_node(&"juke_right_clip", _clip(JUKE_RIGHT))
+	root.add_node(&"spin_move_clip", _clip(SPIN_MOVE))
+	root.add_node(&"qb_dropback_clip", _clip(QB_DROPBACK))
+	root.add_node(&"juke_left_scale", AnimationNodeTimeScale.new())
+	root.add_node(&"juke_right_scale", AnimationNodeTimeScale.new())
+	root.add_node(&"spin_move_scale", AnimationNodeTimeScale.new())
+	root.add_node(&"qb_dropback_scale", AnimationNodeTimeScale.new())
+	root.add_node(&"move", move_node)
 	root.add_node(&"tackle_wrap_defender_clip", _clip(TACKLE_WRAP_DEFENDER))
 	root.add_node(&"tackle_wrap_carrier_clip", _clip(TACKLE_WRAP_CARRIER))
 	root.add_node(&"tackle", tackle_node)
@@ -1293,7 +1358,16 @@ func _build_tree() -> AnimationNodeBlendTree:
 	root.add_node(&"stance_clip", _clip(STANCE_THREE_POINT))
 	root.add_node(&"stance", stance_node)
 	root.connect_node(&"time_scale", 0, &"locomotion")
-	root.connect_node(&"tackle", 0, &"time_scale")
+	root.connect_node(&"juke_left_scale", 0, &"juke_left_clip")
+	root.connect_node(&"juke_right_scale", 0, &"juke_right_clip")
+	root.connect_node(&"spin_move_scale", 0, &"spin_move_clip")
+	root.connect_node(&"qb_dropback_scale", 0, &"qb_dropback_clip")
+	root.connect_node(&"move", 0, &"time_scale")
+	root.connect_node(&"move", 1, &"juke_left_scale")
+	root.connect_node(&"move", 2, &"juke_right_scale")
+	root.connect_node(&"move", 3, &"spin_move_scale")
+	root.connect_node(&"move", 4, &"qb_dropback_scale")
+	root.connect_node(&"tackle", 0, &"move")
 	root.connect_node(&"tackle", 1, &"tackle_wrap_defender_clip")
 	root.connect_node(&"tackle", 2, &"tackle_wrap_carrier_clip")
 	root.connect_node(&"stance", 0, &"tackle")
@@ -1527,6 +1601,121 @@ func _sync_tackle_clip() -> void:
 	_tackle_clip = wanted
 	var target := String(wanted) if wanted != &"" else "locomotion"
 	animation_tree.set(TACKLE_TRANSITION_PARAM, target)
+
+
+## Adds the batch-2 juke, spin and QB dropback clips to the player's library,
+## retargeted from `Skeleton3D:<Bone>` to this model's skeleton (#578). Missing
+## clips are left unready so procedural fallback stays active.
+func _ensure_move_clips() -> void:
+	_move_clips_ready.clear()
+	if animation_player == null:
+		return
+	var skel_path := _skeleton_path()
+	if skel_path == "":
+		return
+	var lib := animation_player.get_animation_library(&"")
+	if lib == null:
+		lib = AnimationLibrary.new()
+		animation_player.add_animation_library(&"", lib)
+	for clip_name: StringName in MOVE_CLIPS:
+		if lib.has_animation(clip_name):
+			_move_clips_ready[clip_name] = true
+			continue
+		var anim := _load_move_clip(clip_name, skel_path)
+		if anim != null:
+			lib.add_animation(clip_name, anim)
+			_move_clips_ready[clip_name] = true
+
+
+static func _load_move_clip(clip_name: StringName, skeleton_path: String) -> Animation:
+	if not MOVE_CLIPS.has(clip_name):
+		return null
+	if not _move_clip_cache.has(clip_name):
+		var entry: Dictionary = MOVE_CLIPS[clip_name]
+		var scene := entry["scene"] as PackedScene
+		var source := entry["source"] as StringName
+		var loop := entry["loop"] as bool
+		var anim: Animation = null
+		if scene != null:
+			var root := scene.instantiate()
+			var ap := root.find_child("AnimationPlayer", true, false) as AnimationPlayer
+			if ap != null and ap.has_animation(source):
+				anim = ap.get_animation(source).duplicate() as Animation
+				anim.loop_mode = Animation.LOOP_LINEAR if loop else Animation.LOOP_NONE
+			root.free()
+		_move_clip_cache[clip_name] = anim
+	var cached := _move_clip_cache[clip_name] as Animation
+	if cached == null:
+		return null
+	var out := cached.duplicate() as Animation
+	for i in out.get_track_count():
+		var path := String(out.track_get_path(i))
+		if path.begins_with("Skeleton3D:"):
+			out.track_set_path(i, NodePath(skeleton_path + ":" + path.get_slice(":", 1)))
+	return out
+
+
+## Name of the authored move or dropback clip currently driving the skeleton,
+## or &"" when locomotion (or procedural fallback) is in control (#578).
+func active_move_clip() -> StringName:
+	return _move_clip
+
+
+func _has_move_clip(clip_name: StringName) -> bool:
+	return _move_clips_ready.get(clip_name, false) \
+			and animation_player != null and animation_player.has_animation(clip_name)
+
+
+func _is_carrier_move_clip_active() -> bool:
+	return _move_clip == JUKE_LEFT or _move_clip == JUKE_RIGHT or _move_clip == SPIN_MOVE
+
+
+func _is_carrier_procedural_suppressed() -> bool:
+	return _is_carrier_move_clip_active() or _suppress_carrier_procedural
+
+
+func _wanted_move_clip() -> StringName:
+	if controller == null:
+		return &""
+	if tackle_motion != null and tackle_motion.active_clip() != &"":
+		return &""
+	if controller.carrier_moves != null:
+		match controller.carrier_moves.state:
+			CarrierMoves.State.JUKE:
+				var juke_clip := JUKE_LEFT if controller.carrier_moves.juke_side < 0 else JUKE_RIGHT
+				return juke_clip if _has_move_clip(juke_clip) else &""
+			CarrierMoves.State.SPIN:
+				return SPIN_MOVE if _has_move_clip(SPIN_MOVE) else &""
+	if is_dropping_back():
+		return QB_DROPBACK if _has_move_clip(QB_DROPBACK) else &""
+	return &""
+
+
+func _sync_move_clip() -> void:
+	if animation_tree == null:
+		return
+	var wanted := _wanted_move_clip()
+	if wanted == QB_DROPBACK and controller != null:
+		var drop_scale := clampf(controller.get_speed() / DROPBACK_BASE_SPEED_MPS, 1.0, 2.5)
+		animation_tree.set(DROPBACK_SCALE_PARAM, drop_scale)
+	if wanted != _move_clip:
+		_move_clip = wanted
+		var target := String(wanted) if wanted != &"" else "locomotion"
+		animation_tree.set(MOVE_TRANSITION_PARAM, target)
+	if _is_carrier_move_clip_active():
+		_suppress_carrier_procedural = true
+	elif _suppress_carrier_procedural:
+		var unclipped_move := controller != null and controller.carrier_moves != null \
+				and (controller.carrier_moves.state == CarrierMoves.State.JUKE \
+				or controller.carrier_moves.state == CarrierMoves.State.SPIN)
+		if unclipped_move or carrier_motion == null or not carrier_motion.is_active():
+			_suppress_carrier_procedural = false
+		elif carrier_motion.motion in [
+				CarrierMotion.Motion.HURDLE,
+				CarrierMotion.Motion.STYLE_HURDLE,
+				CarrierMotion.Motion.STIFF_ARM,
+				CarrierMotion.Motion.STYLE_STIFF_ARM]:
+			_suppress_carrier_procedural = false
 
 
 func _clip(clip_name: StringName) -> AnimationNodeAnimation:

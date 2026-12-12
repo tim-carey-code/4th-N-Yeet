@@ -1334,3 +1334,162 @@ func test_plant_pose_drops_and_leans_into_the_cut() -> void:
 	var right_plant := PlayerVisual.plant_pose(1.0, -1.0, _tuning.pivot_height_m)
 	assert_float(left_plant.origin.y).is_less(0.0)
 	assert_float((left_plant.basis * Vector3.UP).x * (right_plant.basis * Vector3.UP).x).is_less(0.0)
+
+
+# --- Authored juke, spin, and QB dropback clips (issue #578) ---
+
+func test_move_and_dropback_clips_load_and_retarget_to_skeleton() -> void:
+	var visual := _visual(_player())
+	var base := visual.animation_player.get_animation(PlayerVisual.IDLE)
+	var expected_prefix := String(base.track_get_path(0)).get_slice(":", 0) + ":"
+	for clip: StringName in [
+			PlayerVisual.JUKE_LEFT,
+			PlayerVisual.JUKE_RIGHT,
+			PlayerVisual.SPIN_MOVE,
+			PlayerVisual.QB_DROPBACK]:
+		assert_bool(visual.animation_player.has_animation(clip)) \
+				.override_failure_message("missing clip %s" % clip).is_true()
+		var anim := visual.animation_player.get_animation(clip)
+		assert_int(anim.get_track_count()).is_greater(0)
+		for i in anim.get_track_count():
+			assert_str(String(anim.track_get_path(i))).starts_with(expected_prefix)
+		var expected_loop := Animation.LOOP_LINEAR if clip == PlayerVisual.QB_DROPBACK else Animation.LOOP_NONE
+		assert_int(anim.loop_mode).is_equal(expected_loop)
+	var root := visual.animation_tree.tree_root as AnimationNodeBlendTree
+	var move_node := root.get_node(&"move") as AnimationNodeTransition
+	assert_object(move_node).is_not_null()
+	assert_float(move_node.xfade_time).is_between(0.08, 0.10)
+	visual.animation_tree.advance(0.0)
+	assert_str(String(visual.animation_tree.get(PlayerVisual.MOVE_CURRENT_STATE_PARAM))).is_equal("locomotion")
+
+
+func test_juke_left_and_right_clips_transition_and_return_to_locomotion() -> void:
+	var body := _player()
+	body.carrier_moves_need_ball = false
+	var visual := _visual(body)
+	var skeleton := visual.find_child("Skeleton3D", true, false) as Skeleton3D
+	var hips := skeleton.find_bone("Hips")
+	visual.apply(0.0, false, false)
+	visual.animation_tree.advance(0.1)
+	var idle_hips := skeleton.get_bone_pose(hips)
+
+	for side_pair: Array in [[-1, PlayerVisual.JUKE_LEFT], [1, PlayerVisual.JUKE_RIGHT]]:
+		var side: int = side_pair[0]
+		var expected_clip: StringName = side_pair[1]
+		body.carrier_moves.reset()
+		body.carrier_moves.start_juke(side, Vector3(0.0, 0.0, 6.0))
+		body.juked.emit(side)
+		for i in 8:
+			visual._physics_process(FRAME)
+			visual.animation_tree.advance(FRAME)
+		assert_str(String(visual.active_move_clip())).is_equal(String(expected_clip))
+		assert_str(String(visual.animation_tree.get(PlayerVisual.MOVE_CURRENT_STATE_PARAM))) \
+				.is_equal(String(expected_clip))
+		assert_bool(visual._is_carrier_procedural_suppressed()).is_true()
+		var juke_hips := skeleton.get_bone_pose(hips)
+		assert_bool(idle_hips.origin.is_equal_approx(juke_hips.origin)
+				and idle_hips.basis.is_equal_approx(juke_hips.basis)).is_false()
+
+		# End juke and verify clean return to locomotion without procedural pop.
+		body.carrier_moves.reset()
+		for i in 12:
+			visual._physics_process(FRAME)
+			visual.animation_tree.advance(FRAME)
+		assert_str(String(visual.active_move_clip())).is_empty()
+		assert_str(String(visual.animation_tree.get(PlayerVisual.MOVE_CURRENT_STATE_PARAM))) \
+				.is_equal("locomotion")
+
+
+func test_spin_move_clip_transitions_cancels_double_spin_and_returns_to_locomotion() -> void:
+	var body := _player()
+	body.carrier_moves_need_ball = false
+	var visual := _visual(body)
+	body.carrier_moves.start_spin(Vector3(0.0, 0.0, 6.0))
+	body.spun.emit()
+	body.carrier_moves.step(Vector3(0.0, 0.0, 6.0), body.carrier_moves.tuning.spin_duration_s * 0.5)
+	for i in 6:
+		visual._physics_process(FRAME)
+		visual.animation_tree.advance(FRAME)
+	assert_str(String(visual.active_move_clip())).is_equal(String(PlayerVisual.SPIN_MOVE))
+	assert_str(String(visual.animation_tree.get(PlayerVisual.MOVE_CURRENT_STATE_PARAM))) \
+			.is_equal(String(PlayerVisual.SPIN_MOVE))
+	assert_bool(visual._is_carrier_procedural_suppressed()).is_true()
+	# Visual counter-rotates against controller's spin_angle() so Hips 360 is not doubled.
+	var expected_undo := wrapf(-body.carrier_moves.spin_angle(), -PI, PI)
+	var visual_yaw := atan2(visual.transform.basis.z.x, visual.transform.basis.z.z)
+	assert_float(absf(wrapf(visual_yaw - expected_undo, -PI, PI))).is_less(0.1)
+
+	body.carrier_moves.reset()
+	for i in 12:
+		visual._physics_process(FRAME)
+		visual.animation_tree.advance(FRAME)
+	assert_str(String(visual.active_move_clip())).is_empty()
+	assert_str(String(visual.animation_tree.get(PlayerVisual.MOVE_CURRENT_STATE_PARAM))) \
+			.is_equal("locomotion")
+
+
+func test_qb_dropback_clip_transitions_and_returns_to_locomotion() -> void:
+	var body := _player()
+	var visual := _visual(body)
+	body.drop_steps = 5
+	body.drop_progress = 0.25
+	assert_bool(visual.is_dropping_back()).is_true()
+	for i in 8:
+		visual._physics_process(FRAME)
+		visual.animation_tree.advance(FRAME)
+	assert_str(String(visual.active_move_clip())).is_equal(String(PlayerVisual.QB_DROPBACK))
+	assert_str(String(visual.animation_tree.get(PlayerVisual.MOVE_CURRENT_STATE_PARAM))) \
+			.is_equal(String(PlayerVisual.QB_DROPBACK))
+
+	# Completing the drop returns cleanly to locomotion.
+	body.drop_progress = 1.0
+	assert_bool(visual.is_dropping_back()).is_false()
+	for i in 12:
+		visual._physics_process(FRAME)
+		visual.animation_tree.advance(FRAME)
+	assert_str(String(visual.active_move_clip())).is_empty()
+	assert_str(String(visual.animation_tree.get(PlayerVisual.MOVE_CURRENT_STATE_PARAM))) \
+			.is_equal("locomotion")
+
+
+func test_missing_move_and_dropback_clips_fall_back_to_procedural_poses() -> void:
+	var body := _player()
+	body.carrier_moves_need_ball = false
+	var visual := _visual(body)
+	var skeleton := visual.find_child("Skeleton3D", true, false) as Skeleton3D
+	visual._move_clips_ready[PlayerVisual.JUKE_LEFT] = false
+	visual._move_clips_ready[PlayerVisual.QB_DROPBACK] = false
+
+	# Without juke_left clip, AnimationTree stays on locomotion and CarrierMotion poses bones.
+	visual.apply(0.0, false, false)
+	visual.animation_tree.advance(0.0)
+	var spine := skeleton.find_bone(CarrierMotion.CHEST_BONE)
+	var idle_spine := skeleton.get_bone_pose_rotation(spine)
+	body.carrier_moves.start_juke(-1, Vector3(0.0, 0.0, 6.0))
+	body.juked.emit(-1)
+	for i in 8:
+		visual._physics_process(FRAME)
+		visual.animation_tree.advance(FRAME)
+	assert_str(String(visual.active_move_clip())).is_empty()
+	assert_str(String(visual.animation_tree.get(PlayerVisual.MOVE_CURRENT_STATE_PARAM))) \
+			.is_equal("locomotion")
+	assert_bool(visual._is_carrier_procedural_suppressed()).is_false()
+	assert_float(idle_spine.angle_to(skeleton.get_bone_pose_rotation(spine))).is_greater(0.05)
+
+	# Without qb_dropback clip, AnimationTree stays on locomotion and DropbackMotion poses hips.
+	body.carrier_moves.reset()
+	visual.carrier_motion.stop()
+	for i in 20:
+		visual._physics_process(FRAME)
+		visual.animation_tree.advance(FRAME)
+	var hips := skeleton.find_bone(DropbackMotion.HIPS_BONE)
+	var idle_hips_rot := skeleton.get_bone_pose_rotation(hips)
+	body.drop_steps = 7
+	body.drop_progress = 0.25
+	for i in 4:
+		visual._physics_process(FRAME)
+		visual.animation_tree.advance(FRAME)
+	assert_str(String(visual.active_move_clip())).is_empty()
+	assert_str(String(visual.animation_tree.get(PlayerVisual.MOVE_CURRENT_STATE_PARAM))) \
+			.is_equal("locomotion")
+	assert_float(idle_hips_rot.angle_to(skeleton.get_bone_pose_rotation(hips))).is_greater(0.05)
