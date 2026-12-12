@@ -25,6 +25,9 @@ signal carrier_down(carrier: Node3D, outcome: int)
 ## hit landed (a HitTier.Tier value) and how fast the bodies met. Juice and
 ## sound read this; nothing in the rules does.
 signal hit_landed(carrier: Node3D, tackler: Node3D, outcome: int, tier: int, closing_speed_mps: float)
+## The same moment as hit_landed, as the shared contact record (#554). Consumers read
+## this; hit_landed stays for older listeners.
+signal contact_made(event: ContactEvent)
 ## A carrier move made the tackler whiff (juke, spin, stiff arm, hurdle or
 ## truck); `move` is CarrierMoves.State. For the shove, the SFX and the HUD.
 signal move_beat_tackle(carrier: Node3D, tackler: Node3D, move: int)
@@ -287,6 +290,7 @@ func attempt_tackle(carrier_node: Node3D, carrier: TackleParticipant,
 			var tier := HitTier.classify(closing, tackler_advantage(contest_carrier, tackler, tuning),
 					outcome, hit_tier_tuning)
 			hit_landed.emit(carrier_node, tackler_node, outcome, tier, closing)
+			contact_made.emit(ContactEvent.tackle(tackler_node, carrier_node, outcome, tier, closing))
 		_mark_down(carrier_node, outcome)
 		if outcome == Outcome.BIG_HIT:
 			_knock_back(carrier_node, tackler_node)
@@ -450,7 +454,17 @@ func _evaded_by_move(carrier_node: Node3D, tackler_node: Node3D, attempt: Attemp
 	if carrier != null and tackler != null and tackler.mass_kg > 0.0:
 		mass_ratio = carrier.mass_kg / tackler.mass_kg
 	var move := moves.evading_move()
-	var beaten := moves.evades(attempt, dist, rng, 50.0, moves.side_fraction(offset), mass_ratio)
+	var beaten := false
+	if moves.is_evading():
+		var lunge_reach := tuning.lunge_reach_m if tuning != null else 0.0
+		var range_limit := lunge_reach
+		if move == CarrierMoves.State.JUKE and moves.tuning != null:
+			range_limit = maxf(moves.tuning.juke_freeze_range_m, lunge_reach)
+		elif move == CarrierMoves.State.SPIN and moves.tuning != null:
+			range_limit = maxf(moves.tuning.spin_iframe_range_m, lunge_reach)
+		beaten = range_limit <= 0.0 or dist <= range_limit
+	if not beaten:
+		beaten = moves.evades(attempt, dist, rng, 50.0, moves.side_fraction(offset), mass_ratio)
 	if beaten:
 		move_beat_tackle.emit(carrier_node, tackler_node, move)
 		if (move == CarrierMoves.State.JUKE or move == CarrierMoves.State.SPIN) \

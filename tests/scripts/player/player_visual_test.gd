@@ -1326,3 +1326,11 @@ func test_yeet_trail_fades_out_over_lifetime_and_clears_when_yeet_ends_or_whistl
 
 	visual.yeet_trail._disconnect_bus()
 	bus.free()
+
+
+func test_plant_pose_drops_and_leans_into_the_cut() -> void:
+	assert_bool(PlayerVisual.plant_pose(0.0, 1.0, _tuning.pivot_height_m).is_equal_approx(Transform3D.IDENTITY)).is_true()
+	var left_plant := PlayerVisual.plant_pose(1.0, 1.0, _tuning.pivot_height_m)
+	var right_plant := PlayerVisual.plant_pose(1.0, -1.0, _tuning.pivot_height_m)
+	assert_float(left_plant.origin.y).is_less(0.0)
+	assert_float((left_plant.basis * Vector3.UP).x * (right_plant.basis * Vector3.UP).x).is_less(0.0)

@@ -86,6 +86,8 @@ func test_a_real_tackle_reports_the_tier() -> void:
 	var got: Array = []
 	tackle.hit_landed.connect(func(_c: Node3D, _t2: Node3D, outcome: int, tier: int, closing: float) -> void:
 		got.append([outcome, tier, closing]))
+	var records: Array[ContactEvent] = []
+	tackle.contact_made.connect(func(e: ContactEvent) -> void: records.append(e))
 	var carrier: CharacterBody3D = auto_free(CharacterBody3D.new())
 	var tackler: CharacterBody3D = auto_free(CharacterBody3D.new())
 	carrier.velocity = Vector3(0, 0, 8)
@@ -97,6 +99,14 @@ func test_a_real_tackle_reports_the_tier() -> void:
 	assert_int(got[0][0]).is_equal(Tackle.Outcome.WRAP)
 	assert_int(got[0][1]).is_equal(_t.wrap_max_tier)
 	assert_float(got[0][2]).is_equal_approx(15.0, 0.001)
+	# The shared record (#554) rides along with the same numbers.
+	assert_int(records.size()).is_equal(1)
+	assert_int(records[0].kind).is_equal(ContactEvent.Kind.TACKLE)
+	assert_int(records[0].outcome).is_equal(got[0][0])
+	assert_int(records[0].tier).is_equal(got[0][1])
+	assert_float(records[0].closing_speed_mps).is_equal_approx(15.0, 0.001)
+	assert_object(records[0].actor).is_same(tackler)
+	assert_object(records[0].target).is_same(carrier)
 	remove_child(tackle)
 	tackle.free()
 	bus.free()

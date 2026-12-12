@@ -78,3 +78,14 @@ func strip(stripper: PlayerController, carrier: PlayerController, tackle: Tackle
 	if outcome != Tackle.Outcome.FUMBLE:
 		recover_s += tackle.tuning.strip_miss_recover_s
 	return outcome
+
+
+## Applies the miss/whiff recovery cooldown after an active tackle lunge ends
+## without a down or fumble.
+func apply_lunge_miss_cooldown(attempt: int, tackle: Tackle, tuning: DefenseAITuning) -> void:
+	if tuning == null:
+		return
+	var cd := tuning.missed_tackle_recover_s
+	if attempt == Tackle.Attempt.DIVE and tackle != null and tackle.tuning != null:
+		cd = maxf(cd, tackle.tuning.dive_tackle_cooldown_s)
+	recover_s = maxf(recover_s, cd)

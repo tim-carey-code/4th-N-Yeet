@@ -56,9 +56,9 @@ func after_test() -> void:
 	DirAccess.remove_absolute(SETTINGS_FILE)
 
 
-## A hit as the Tackle reports it: hit_landed, then carrier_down.
+## A hit as the Tackle reports it: contact_made, then carrier_down.
 func _hit(outcome: int, tier: int) -> void:
-	_tackle.hit_landed.emit(null, null, outcome, tier, 10.0)
+	_tackle.contact_made.emit(ContactEvent.tackle(null, null, outcome, tier, 10.0))
 	_tackle.carrier_down.emit(null, outcome)
 
 
