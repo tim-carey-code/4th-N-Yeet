@@ -1,5 +1,5 @@
 # Tests for ContactGate (issue #555): live and state checks, speed gate, cone,
-# per-pair cooldown, and the AI defense coordinator's use of the gate.
+# per-pair cooldown, and (at the bottom) the DefenseCoordinator's use of the gate.
 extends GdUnitTestSuite
 
 var _t: ContactGateTuning
@@ -70,3 +70,84 @@ func test_cooldown_left_counts_down() -> void:
 	_fire(&"a", &"b", 0.0, 5.0)
 	assert_float(_gate.cooldown_left(&"a", &"b", 0.0)).is_equal_approx(_t.cooldown_s, 0.0001)
 	assert_float(_gate.cooldown_left(&"a", &"b", _t.cooldown_s + 1.0)).is_equal(0.0)
+
+
+# --- DefenseCoordinator wiring (#555) ---
+
+const ARENA_7V7 := "res://data/arenas/capsule_7v7.tres"
+const STEP := 1.0 / 60.0
+
+var _calls: Array[StringName] = []
+
+
+## A coordinator with every defender far away except the first `near` ones, who
+## stand point-blank on a standing carrier. The resolver logs the role and returns
+## `outcome`. Cooldown is 1 s so only the gate (not recover or grace) can block.
+func _wired(near: int, outcome: Tackle.Outcome) -> DefenseCoordinator:
+	var gate_tuning := _t.duplicate() as ContactGateTuning
+	gate_tuning.cooldown_s = 1.0
+	var coord := DefenseCoordinator.new()
+	var t := load("res://data/difficulty/defense_ai_default.tres") as DefenseAITuning
+	assert_bool(coord.setup(load("res://data/plays/defense/cover_3.tres"),
+			load(ARENA_7V7), t, 25.0)).is_true()
+	coord.contact_gate = ContactGate.new(gate_tuning)
+	_calls.clear()
+	coord.tackle_resolver = func(role: StringName, _c: TackleParticipant,
+			_tk: TackleParticipant, _a: Tackle.Attempt) -> Tackle.Outcome:
+		_calls.append(role)
+		return outcome
+	coord.snap()
+	return coord
+
+
+func _place(coord: DefenseCoordinator, near: int) -> OffenseView:
+	for i in coord.brains.size():
+		var b := coord.brains[i]
+		b.position_yd = Vector2(0, 30.5) if i < near else Vector2(-50, 90)
+		b.velocity_yd = Vector2.ZERO
+		b.speed_yd_s = 0.0
+		b.contact_grace_s = 0.0
+		b.recover_s = 0.0
+	var view := OffenseView.new()
+	view.eligible_roles = [&"HB"]
+	view.carrier_role = &"HB"
+	view.positions[&"HB"] = Vector2(0, 30.0)
+	view.velocities[&"HB"] = Vector2.ZERO
+	return view
+
+
+func test_coordinator_blocks_the_same_pair_while_it_cools_down() -> void:
+	var coord := _wired(1, Tackle.Outcome.BROKEN_TACKLE)
+	coord.step_view(STEP, _place(coord, 1))
+	assert_int(_calls.size()).is_equal(1)
+	# His own recover and grace timers are cleared, so only the gate can stop him.
+	coord.step_view(STEP, _place(coord, 1))
+	assert_int(_calls.size()).is_equal(1)
+
+
+func test_coordinator_lets_a_second_defender_try_while_the_first_cools_down() -> void:
+	var coord := _wired(1, Tackle.Outcome.BROKEN_TACKLE)
+	coord.step_view(STEP, _place(coord, 1))
+	assert_int(_calls.size()).is_equal(1)
+	var first: StringName = _calls[0]
+	# A second defender now stands on the carrier too; the first is still gated.
+	coord.step_view(STEP, _place(coord, 2))
+	assert_int(_calls.size()).is_equal(2)
+	assert_bool(_calls[1] != first).is_true()
+
+
+func test_coordinator_fires_again_after_the_cooldown() -> void:
+	var coord := _wired(1, Tackle.Outcome.BROKEN_TACKLE)
+	coord.step_view(STEP, _place(coord, 1))
+	assert_int(_calls.size()).is_equal(1)
+	coord.elapsed_s += 1.0
+	coord.step_view(STEP, _place(coord, 1))
+	assert_int(_calls.size()).is_equal(2)
+
+
+func test_a_none_outcome_starts_no_cooldown() -> void:
+	# A human defender's resolver answers NONE: nothing happened, so no lockout.
+	var coord := _wired(1, Tackle.Outcome.NONE)
+	coord.step_view(STEP, _place(coord, 1))
+	coord.step_view(STEP, _place(coord, 1))
+	assert_int(_calls.size()).is_equal(2)
