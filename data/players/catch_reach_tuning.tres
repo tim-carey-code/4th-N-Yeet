@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="CatchReachTuning" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/player/catch_reach_tuning.gd" id="1_reach"]
+
+[resource]
+script = ExtResource("1_reach")
+enabled = true
+reach_window_s = 0.45
+trigger_radius_m = 3.0
+max_reach_m = 0.75
+hand_spread_m = 0.18
+blend_in_s = 0.12
+blend_out_s = 0.2
+max_influence = 0.85
+elbow_pole = Vector3(0.6, -0.5, -0.4)
+compatible_clips = Array[StringName]([&"catch_hands"])

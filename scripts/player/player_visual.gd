@@ -59,6 +59,7 @@ const TACKLE_WRAP_CARRIER_SCENE := preload("res://assets/animations/tackle_wrap_
 const DEFAULT_STANCE := preload("res://data/players/stance_tuning.tres")
 const STANCE_THREE_POINT_SCENE := preload("res://assets/animations/stance_three_point.glb")
 const DEFAULT_UPPER_BODY := preload("res://data/players/upper_body_tuning.tres")
+const DEFAULT_CATCH_REACH := preload("res://data/players/catch_reach_tuning.tres")
 const IDLE := &"Idle_A"
 const JOG := &"Jog"
 const SPRINT := &"Sprint"
@@ -186,6 +187,10 @@ var upper_body := UpperBodyLayer.new()
 var _upper_body_ready := false
 ## A catch is already under way for the pass in the air, so it plays once per throw.
 var _catch_hands_played := false
+## Catch reach IK (#553): the hands reach for an incoming pass. Switch it off with
+## `enabled = false` in data/players/catch_reach_tuning.tres or set_catch_reach_enabled().
+@export var catch_reach_tuning: CatchReachTuning = DEFAULT_CATCH_REACH
+var catch_reach: CatchReach
 ## Pre-snap stances (#525): the role the stance is picked from, whether the play is
 ## in its pre-snap phase, the crouch's pose code, and the stance clip's state.
 var stance_role: StringName = &""
@@ -261,6 +266,9 @@ func _ready() -> void:
 	animation_tree.set(STANCE_TRANSITION_PARAM, "none")
 	for e in upper_body_tuning.validate():
 		push_error("PlayerVisual: invalid upper-body tuning: %s" % e)
+	for e in catch_reach_tuning.validate():
+		push_error("PlayerVisual: invalid catch reach tuning: %s" % e)
+	catch_reach = CatchReach.new(catch_reach_tuning)
 	for e in stance_tuning.validate():
 		push_error("PlayerVisual: invalid stance tuning: %s" % e)
 	if controller != null:
@@ -277,7 +285,8 @@ func _ready() -> void:
 			throw_motion.pose_bones(skeleton)
 			tackle_motion.pose_bones(skeleton)
 			dropback_motion.pose_bones(skeleton)
-			stance_motion.pose_bones(skeleton, stance_tuning))
+			stance_motion.pose_bones(skeleton, stance_tuning)
+			catch_reach.pose_bones(skeleton))
 	apply(0.0, false, false)
 
 
@@ -326,6 +335,7 @@ func _physics_process(delta: float) -> void:
 	_step_dropback(delta)
 	_step_pre_snap(delta)
 	_step_upper_body(delta)
+	_step_catch_reach(delta)
 	_apply_wall_pose()
 	var diving := controller.carrier_moves.state == CarrierMoves.State.DIVE
 	_step_action(delta, diving)
@@ -1359,6 +1369,36 @@ func _step_upper_body(delta: float) -> void:
 	var landing := ball.position_in(left)
 	var gap := Vector2(landing.x - controller.global_position.x, landing.z - controller.global_position.z)
 	try_start_catch_hands(left, gap.length())
+
+
+## Switches the reach on or off at run time (it is off at once, no blend).
+func set_catch_reach_enabled(on: bool) -> void:
+	catch_reach_tuning.enabled = on
+	if not on and catch_reach != null:
+		catch_reach.weight = 0.0
+
+
+## Whether the hands should reach for the pass in the air right now: the arms are
+## free (no wall catch, dive, tackle clip or other upper-body clip) and it is about
+## to arrive close to this body.
+func _catch_reach_wanted() -> bool:
+	if controller == null or not controller.pass_incoming() or controller.is_wall_catching() \
+			or controller.carrier_moves.state == CarrierMoves.State.DIVE \
+			or (tackle_motion != null and tackle_motion.is_active()):
+		return false
+	var ball := controller.incoming_ball
+	var left := ball.flight_time_left()
+	var landing := ball.position_in(left)
+	var gap := Vector2(landing.x - controller.global_position.x, landing.z - controller.global_position.z)
+	return CatchReach.should_reach(left, gap.length(), upper_body.active_clip(), catch_reach_tuning)
+
+
+func _step_catch_reach(delta: float) -> void:
+	if catch_reach == null or not catch_reach_tuning.enabled:
+		return
+	var want := _catch_reach_wanted()
+	var ball_pos := controller.incoming_ball.global_position if want else Vector3.ZERO
+	catch_reach.step(delta, want, ball_pos, global_basis)
 
 
 ## Plays the catch hands once per pass when it is about to arrive close to this body
