@@ -118,3 +118,5 @@ trailing zeros trimmed, `\n` line ends, no timestamp.
 - `drill_metrics.gd`: node-free maths over per-frame arrays (frames to a
   fraction of top speed, stop time, heading, windows, distances).
 - `drill_csv.gd`: the CSV writer.
+
+To compare these CSVs against a reference or a baseline run, see [feel_diff.md](feel_diff.md).
