@@ -40,6 +40,9 @@ enum Wall {HOME_END, AWAY_END, LEFT_SIDE, RIGHT_SIDE}
 ## Knockable street props (issue #557). They never block runners, and validate()
 ## keeps them off the play lanes.
 @export var props: Array[PropData] = []
+## Glowing bonus spots on wall-run sidelines (issue #516). validate() keeps them
+## off chain-link walls (no wall moves there) and out of the corner zones.
+@export var hotspots: Array[WallHotspot] = []
 
 ## Back strip of each end zone, in meters, where a prop may stand. The rest of the
 ## end zone is a play lane.
@@ -79,6 +82,26 @@ func first_down_lines_m() -> PackedFloat32Array:
 	for yards: float in first_down_lines_yd:
 		lines.append(yd_to_m(yards))
 	return lines
+
+
+## Inside length of one wall (what its wall segments cover), in meters: end
+## walls run wall to wall across the field, sidelines goal-line to goal-line
+## plus both end zones.
+func wall_length_m(wall: int) -> float:
+	match wall:
+		Wall.HOME_END, Wall.AWAY_END:
+			return total_width_m()
+		Wall.LEFT_SIDE, Wall.RIGHT_SIDE:
+			return total_length_m()
+	return 0.0
+
+
+## A hotspot's span on its wall in meters from the wall's home-end corner, as
+## (start, end) along the wall.
+func hotspot_span_m(spot: WallHotspot) -> Vector2:
+	var half := yd_to_m(spot.width_yd) / 2.0
+	var center := yd_to_m(spot.center_yd)
+	return Vector2(center - half, center + half)
 
 
 ## Problems with this arena's data, one line each. Empty means valid.
@@ -125,6 +148,36 @@ func validate() -> PackedStringArray:
 			errors.append("prop %d is on a play lane" % i)
 		elif absf(prop.position.x) > total_width_m() / 2.0 or absf(prop.position.y) > total_length_m() / 2.0:
 			errors.append("prop %d is outside the walls" % i)
+	for i in hotspots.size():
+		var spot := hotspots[i]
+		if spot == null:
+			errors.append("hotspot %d is missing" % i)
+			continue
+		for e in spot.validate():
+			errors.append("hotspot %d: %s" % [i, e])
+		if spot.side < 0 or spot.side >= Wall.size() or wall_surfaces.size() != Wall.size():
+			continue  # The spot's own validate or the surface check reports this.
+		if wall_surfaces[spot.side] == WallSurface.CHAINLINK:
+			errors.append("hotspot %d is on a chain-link wall, which has no wall moves" % i)
+			continue
+		var span := hotspot_span_m(spot)
+		var wall_len := wall_length_m(spot.side)
+		if span.x < 0.0 or span.y > wall_len:
+			errors.append("hotspot %d does not fit on its wall" % i)
+		elif span.x < corner_no_wall_moves_m or span.y > wall_len - corner_no_wall_moves_m:
+			errors.append("hotspot %d reaches into a corner zone" % i)
+	for a in hotspots.size():
+		var first := hotspots[a]
+		if first == null or first.side < 0 or first.side >= Wall.size():
+			continue
+		for b in range(a + 1, hotspots.size()):
+			var second := hotspots[b]
+			if second == null or second.side != first.side:
+				continue
+			var pa := hotspot_span_m(first)
+			var pb := hotspot_span_m(second)
+			if pa.x < pb.y and pb.x < pa.y:
+				errors.append("hotspots %d and %d overlap" % [a, b])
 	return errors
 
 

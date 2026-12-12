@@ -1,6 +1,19 @@
-[gd_resource type="Resource" script_class="ArenaData" load_steps=2 format=3]
+[gd_resource type="Resource" script_class="ArenaData" load_steps=5 format=3]
 
 [ext_resource type="Script" uid="uid://b854thuy4f4i5" path="res://scripts/match/arena_data.gd" id="1_arena"]
+[ext_resource type="Script" path="res://scripts/match/wall_hotspot.gd" id="2_hotspot"]
+
+[sub_resource type="Resource" id="Resource_hotspot_left"]
+script = ExtResource("2_hotspot")
+side = 2
+center_yd = 60.0
+width_yd = 8.0
+
+[sub_resource type="Resource" id="Resource_hotspot_right"]
+script = ExtResource("2_hotspot")
+side = 3
+center_yd = 60.0
+width_yd = 8.0
 
 [resource]
 script = ExtResource("1_arena")
@@ -14,3 +27,4 @@ yard_marker_spacing_yd = 10.0
 wall_height_m = 3.0
 corner_no_wall_moves_m = 2.0
 wall_surfaces = PackedInt32Array(0, 0, 0, 0)
+hotspots = Array[ExtResource("2_hotspot")]([SubResource("Resource_hotspot_left"), SubResource("Resource_hotspot_right")])
