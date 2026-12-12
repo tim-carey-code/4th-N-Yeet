@@ -37,6 +37,13 @@ enum Wall {HOME_END, AWAY_END, LEFT_SIDE, RIGHT_SIDE}
 ## Surface of each wall (WallSurface values), in Wall order: home end, away end,
 ## left sideline, right sideline.
 @export var wall_surfaces: PackedInt32Array = PackedInt32Array()
+## Knockable street props (issue #557). They never block runners, and validate()
+## keeps them off the play lanes.
+@export var props: Array[PropData] = []
+
+## Back strip of each end zone, in meters, where a prop may stand. The rest of the
+## end zone is a play lane.
+const PROP_END_ZONE_EDGE_M: float = 1.0
 
 
 static func yd_to_m(yards: float) -> float:
@@ -107,4 +114,25 @@ func validate() -> PackedStringArray:
 		if yards >= field_length_yd:
 			errors.append("first-down line %s is not inside the field" % yards)
 		previous = yards
+	for i in props.size():
+		var prop := props[i]
+		if prop == null:
+			errors.append("prop %d is missing" % i)
+			continue
+		for e in prop.validate():
+			errors.append("prop %d: %s" % [i, e])
+		if prop_in_play_lane(prop.position):
+			errors.append("prop %d is on a play lane" % i)
+		elif absf(prop.position.x) > total_width_m() / 2.0 or absf(prop.position.y) > total_length_m() / 2.0:
+			errors.append("prop %d is outside the walls" % i)
 	return errors
+
+
+## True if a prop at `spot` (meters from the field centre, x across, z along)
+## would stand on a play lane: between the sidelines, and not in the back strip of
+## an end zone. Props may stand on the apron outside the sidelines and in the
+## last PROP_END_ZONE_EDGE_M of each end zone.
+func prop_in_play_lane(spot: Vector2) -> bool:
+	if absf(spot.x) >= field_width_m() / 2.0:
+		return false
+	return absf(spot.y) < total_length_m() / 2.0 - PROP_END_ZONE_EDGE_M
