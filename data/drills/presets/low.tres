@@ -1,0 +1,8 @@
+[gd_resource type="Resource" script_class="DrillRatingPreset" format=3]
+
+[ext_resource type="Script" path="res://scripts/tools/drills/drill_rating_preset.gd" id="1_4pa2u"]
+
+[resource]
+script = ExtResource("1_4pa2u")
+id = &"low"
+rating = 40
