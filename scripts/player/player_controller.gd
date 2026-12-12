@@ -565,7 +565,7 @@ func read_swat_input() -> bool:
 func start_tackle_lunge(target_dir: Vector3, carrier: Node3D, tackle_node: Tackle,
 		p_defense_tuning: DefenseAITuning = null, attempt: int = Tackle.Attempt.DIVE,
 		nearby_defenders: int = 0) -> bool:
-	if lunge_phase != LungePhase.NONE or wall_moves.state != WallMoves.State.NONE:
+	if _tackle_sliding or lunge_phase != LungePhase.NONE or wall_moves.state != WallMoves.State.NONE:
 		return false
 	var l_tuning: TackleTuning = tackle_node.tuning if tackle_node != null and tackle_node.tuning != null \
 			else (tackle.tuning if tackle != null else null)
@@ -869,6 +869,7 @@ func is_tackle_sliding() -> bool:
 func start_tackle_slide(slide_velocity: Vector3, decel_mps2: float,
 		anchor_carrier: Node3D = null, anchor_offset: Vector3 = Vector3.ZERO,
 		anchor_lerp_s: float = 0.0) -> void:
+	_reset_tackle_lunge()
 	_tackle_sliding = true
 	_tackle_slide_decel_mps2 = maxf(decel_mps2, 0.0)
 	_tackle_anchor_carrier = anchor_carrier
