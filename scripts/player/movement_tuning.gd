@@ -19,8 +19,23 @@ extends Resource
 @export var time_to_stop_s: float = 0.0
 ## Maximum heading change per second during a running cut.
 @export var cut_turn_rate_deg_s: float = 720.0
+## Multiplier on cut_turn_rate_deg_s at full turbo sprint (carving wider at top speed).
+@export var sprint_turn_rate_scale: float = 1.0
 ## Share of speed retained through a 90-degree cut before acceleration.
 @export var cut_speed_retention: float = 0.8
+## Sharp stick pulls above this angle (and below reversal_angle_deg) trigger a
+## brief Plant/Cut state before bursting out in the new direction.
+@export var plant_angle_deg: float = 95.0
+## Minimum running speed (m/s) required to trigger a Plant/Cut.
+@export var plant_min_speed_mps: float = 3.5
+## Seconds spent in the Plant/Cut speed drop (0 disables).
+@export var plant_duration_s: float = 0.0
+## Share of entry speed held during the foot-plant (0 to 1).
+@export var plant_speed_scale: float = 0.55
+## Speed burst multiplier applied when exploding out of a Plant/Cut (1 = none).
+@export var cut_boost_scale: float = 1.15
+## Seconds the post-cut burst lasts.
+@export var cut_boost_duration_s: float = 0.25
 ## Larger turns brake to a stop before accelerating the other way.
 @export var reversal_angle_deg: float = 155.0
 ## Reversal braking relative to ordinary stick-release deceleration.
@@ -78,8 +93,22 @@ func validate() -> PackedStringArray:
 		errors.append("time to stop must be positive")
 	if not is_finite(cut_turn_rate_deg_s) or cut_turn_rate_deg_s <= 0.0:
 		errors.append("cut turn rate must be finite and positive")
+	if not is_finite(sprint_turn_rate_scale) or sprint_turn_rate_scale <= 0.0 or sprint_turn_rate_scale > 1.0:
+		errors.append("sprint turn rate scale must be above 0 and at most 1")
 	if not is_finite(cut_speed_retention) or cut_speed_retention <= 0.0 or cut_speed_retention > 1.0:
 		errors.append("cut speed retention must be above 0 and at most 1")
+	if not is_finite(plant_angle_deg) or plant_angle_deg < 45.0 or plant_angle_deg > 180.0:
+		errors.append("plant angle must be between 45 and 180 degrees")
+	if not is_finite(plant_min_speed_mps) or plant_min_speed_mps < 0.0:
+		errors.append("plant min speed cannot be negative")
+	if not is_finite(plant_duration_s) or plant_duration_s < 0.0:
+		errors.append("plant duration cannot be negative")
+	if not is_finite(plant_speed_scale) or plant_speed_scale <= 0.0 or plant_speed_scale > 1.0:
+		errors.append("plant speed scale must be above 0 and at most 1")
+	if not is_finite(cut_boost_scale) or cut_boost_scale < 1.0:
+		errors.append("cut boost scale must be at least 1")
+	if not is_finite(cut_boost_duration_s) or cut_boost_duration_s < 0.0:
+		errors.append("cut boost duration cannot be negative")
 	if not is_finite(reversal_angle_deg) or reversal_angle_deg <= 90.0 or reversal_angle_deg > 180.0:
 		errors.append("reversal angle must be above 90 and at most 180 degrees")
 	if not is_finite(reversal_brake_multiplier) or reversal_brake_multiplier < 1.0:
