@@ -104,6 +104,10 @@ signal carrier_move_refused(reason: int)
 ## Bounced off a chain-link fence, hitting it at this speed in m/s (for the
 ## rattle sound and camera shake later).
 signal fence_bounced(impact_mps: float)
+## Hit a wall or fence at this speed in m/s into it (#551, for the reaction pose).
+## wall_normal points away from the wall; is_fence is true for a chain-link bounce.
+## Fires once per contact, not every frame spent pressed against the wall.
+signal wall_impact(impact_mps: float, wall_normal: Vector3, is_fence: bool)
 
 const EventsBus := preload("res://scripts/autoload/events.gd")
 ## A QB whose run is less upfield than this (dot with upfield, a little under 0 so a
@@ -230,6 +234,8 @@ var _base_facing_yaw := 0.0
 var _was_human_controlled := true
 var _jump_locked := false
 var _wall_catch_was_held := false
+## Touching a wall after the last move (#551), so wall_impact fires once per contact.
+var _in_wall_contact := false
 var _juke_was_held := 0
 var _spin_was_held := false
 var _dive_was_held := false
@@ -1048,9 +1054,20 @@ func _chest() -> Vector3:
 
 
 func _bounce_off_fences(pushed: Vector3) -> void:
+	var touching := false
+	var hard_normal := Vector3.ZERO
+	var hard_impact := 0.0
 	for i in get_slide_collision_count():
 		var hit := get_slide_collision(i)
-		if Field.surface_of(hit.get_collider()) != ArenaData.WallSurface.CHAINLINK:
+		var surface := Field.surface_of(hit.get_collider())
+		if surface == Field.NOT_A_WALL:
+			continue
+		touching = true
+		if surface != ArenaData.WallSurface.CHAINLINK:
+			var wall_normal := _flat_normal(hit.get_normal())
+			if -pushed.dot(wall_normal) > hard_impact:
+				hard_impact = -pushed.dot(wall_normal)
+				hard_normal = wall_normal
 			continue
 		var normal := _flat_normal(hit.get_normal())
 		if not wall_moves.bounces_off_fence(pushed, normal):
@@ -1058,7 +1075,13 @@ func _bounce_off_fences(pushed: Vector3) -> void:
 		var bounced := wall_moves.fence_bounce(pushed, normal)
 		velocity = Vector3(bounced.x, velocity.y, bounced.z)
 		fence_bounced.emit(-pushed.dot(normal))
+		if not _in_wall_contact:
+			wall_impact.emit(-pushed.dot(normal), normal, true)
+		_in_wall_contact = true
 		return
+	if touching and not _in_wall_contact and hard_impact > 0.0:
+		wall_impact.emit(hard_impact, hard_normal, false)
+	_in_wall_contact = touching
 
 
 static func _flat_normal(n: Vector3) -> Vector3:

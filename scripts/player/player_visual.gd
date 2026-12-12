@@ -41,6 +41,7 @@ enum Action { NONE, DIVE, TACKLE, BIG_HIT, DIVE_TACKLE, STRIP, HIT_REACT, BIG_HI
 
 const DEFAULT_TUNING := preload("res://data/players/player_visual_tuning.tres")
 const DEFAULT_FLAIR := preload("res://data/players/flair_tuning.tres")
+const DEFAULT_WALL_REACT := preload("res://data/players/wall_react_tuning.tres")
 const DEFAULT_DROP := preload("res://data/players/qb_drop_tuning.tres")
 const TACKLE_WRAP_DEFENDER_SCENE := preload("res://assets/animations/tackle_wrap_defender.glb")
 const TACKLE_WRAP_CARRIER_SCENE := preload("res://assets/animations/tackle_wrap_carrier.glb")
@@ -65,6 +66,8 @@ static var _stance_clip_cache: Animation = null
 @export var tuning: PlayerVisualTuning = DEFAULT_TUNING
 ## Style runs, taunts and celebrations (issue #394).
 @export var flair: FlairTuning = DEFAULT_FLAIR
+## Wall and fence reaction pose numbers (#551).
+@export var wall_react: WallReactTuning = DEFAULT_WALL_REACT
 ## Pre-snap stances by role (#525).
 @export var stance_tuning: StanceTuning = DEFAULT_STANCE
 ## The QB's dropback footwork and pocket stance (issue #439).
@@ -122,6 +125,14 @@ var _throw_pose := Transform3D.IDENTITY
 ## The wall run or spring pose last computed (identity when neither), composed
 ## with the run motion in _write_transform().
 var _wall_pose := Transform3D.IDENTITY
+## Wall or fence reaction (#551): seconds since it started (INF when none), what kind,
+## how strong, and the wall's normal in world space.
+var _react_age_s := INF
+var _react_kind := WallReactPose.Kind.WALL
+var _react_scale := 0.0
+var _react_normal := Vector3.ZERO
+var _since_react_s := INF
+var _react_pose := Transform3D.IDENTITY
 ## Current one-shot action (#288) and seconds elapsed since it started.
 var _action: Action = Action.NONE
 var _action_age_s := INF
@@ -187,6 +198,7 @@ func _ready() -> void:
 	_rest = transform
 	if controller != null:
 		controller.wall_jumped.connect(_on_wall_jumped)
+		controller.wall_impact.connect(_on_wall_impact)
 		controller.taunted.connect(_on_taunted)
 		controller.celebrated.connect(_on_celebrated)
 	yeet_trail = YeetTrail.new()
@@ -195,6 +207,8 @@ func _ready() -> void:
 	yeet_trail.bind_events(controller.events if controller != null else null)
 	for e in flair.validate():
 		push_error("PlayerVisual: invalid flair tuning: %s" % e)
+	for e in wall_react.validate():
+		push_error("PlayerVisual: invalid wall react tuning: %s" % e)
 	animation_player = find_child("AnimationPlayer", true, false) as AnimationPlayer
 	if animation_player == null:
 		push_error("PlayerVisual: model has no AnimationPlayer")
@@ -231,6 +245,8 @@ func _ready() -> void:
 
 func _exit_tree() -> void:
 	if controller != null and is_instance_valid(controller):
+		if controller.wall_impact.is_connected(_on_wall_impact):
+			controller.wall_impact.disconnect(_on_wall_impact)
 		if controller.taunted.is_connected(_on_taunted):
 			controller.taunted.disconnect(_on_taunted)
 		if controller.celebrated.is_connected(_on_celebrated):
@@ -271,6 +287,7 @@ func _physics_process(delta: float) -> void:
 	var diving := controller.carrier_moves.state == CarrierMoves.State.DIVE
 	_step_action(delta, diving)
 	_step_flair(delta)
+	_step_wall_react(delta)
 	if carrier_motion != null:
 		carrier_motion.step(delta)
 	if tackle_motion != null:
@@ -923,6 +940,35 @@ func _apply_wall_pose() -> void:
 		_wall_pose = spring_pose(spring_age_s, tuning, away)
 
 
+## A wall or fence hit (#551): start the reaction if it is hard enough and not too soon
+## after the last one. Visual only; the controller's movement is untouched.
+func _on_wall_impact(impact_mps: float, wall_normal: Vector3, is_fence: bool) -> void:
+	var scale := WallReactPose.strength(impact_mps, wall_react)
+	if scale <= 0.0 or _since_react_s < wall_react.duration_s + wall_react.cooldown_s:
+		return
+	_react_age_s = 0.0
+	_since_react_s = 0.0
+	_react_scale = scale
+	_react_kind = WallReactPose.Kind.FENCE if is_fence else WallReactPose.Kind.WALL
+	_react_normal = wall_normal
+
+
+func _step_wall_react(delta: float) -> void:
+	_since_react_s += delta
+	_react_pose = Transform3D.IDENTITY
+	if _react_age_s >= wall_react.duration_s:
+		return
+	_react_age_s += delta
+	var away := controller.global_basis.inverse() * _react_normal
+	_react_pose = WallReactPose.pose(_react_kind, _react_age_s / wall_react.duration_s,
+			_react_scale, away, wall_react, tuning.pivot_height_m)
+
+
+## True while a wall or fence reaction is playing.
+func is_in_wall_react() -> bool:
+	return _react_age_s < wall_react.duration_s
+
+
 func _on_wall_jumped() -> void:
 	spring_age_s = 0.0
 	if controller != null:
@@ -1091,7 +1137,7 @@ func _write_transform() -> void:
 	if tackle_motion != null and tackle_motion.is_active() \
 			and _action in [Action.TACKLE, Action.BIG_HIT, Action.DIVE_TACKLE, Action.HIT_REACT, Action.BIG_HIT_REACT]:
 		action_pose = Transform3D.IDENTITY
-	transform = _wall_pose * _stance_pose * _stance_drop_pose * _throw_pose * action_pose * _line_pose * _flair_pose * carrier_pose * tackle_pose * motion * _rest
+	transform = _wall_pose * _react_pose * _stance_pose * _stance_drop_pose * _throw_pose * action_pose * _line_pose * _flair_pose * carrier_pose * tackle_pose * motion * _rest
 
 
 func _build_tree() -> AnimationNodeBlendTree:
