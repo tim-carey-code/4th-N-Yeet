@@ -41,6 +41,14 @@ const MAX_LEVEL_TOLERANCE_M := 0.5
 @export var recover_radius_m: float = 1.0
 ## A loose ball higher than this can't be picked up yet, in meters.
 @export var recover_height_m: float = 1.0
+## GUESS (#556, playtest to tune): share of a passing runner's flat velocity added to
+## a loose ball on a brush. 0 turns the feature off (default).
+@export_range(0.0, 1.0) var runner_nudge_factor: float = 0.0
+## GUESS: a runner must be at least this fast to nudge the loose ball, in m/s.
+@export var runner_nudge_min_speed_mps: float = 5.0
+## GUESS: how close (flat) a runner must pass to nudge the loose ball, in meters.
+## Inside recover_radius_m the runner picks the ball up instead.
+@export var runner_nudge_radius_m: float = 1.6
 
 @export_group("AI")
 ## Distance in meters at which an opponent pressures the pitch and prompts AI to pitch.
@@ -101,6 +109,12 @@ func validate() -> PackedStringArray:
 		errors.append("toss_reach_multiplier must be between 1 and 3")
 	if toss_low_accuracy_threshold < 0 or toss_low_accuracy_threshold > 99:
 		errors.append("toss_low_accuracy_threshold must be between 0 and 99")
+	if runner_nudge_factor < 0.0 or runner_nudge_factor > 1.0:
+		errors.append("runner_nudge_factor must be between 0 and 1")
+	if not is_finite(runner_nudge_min_speed_mps) or runner_nudge_min_speed_mps < 0.0:
+		errors.append("runner_nudge_min_speed_mps must be finite and nonnegative")
+	if not is_finite(runner_nudge_radius_m) or runner_nudge_radius_m <= 0.0:
+		errors.append("runner_nudge_radius_m must be positive")
 	if not is_finite(toss_lead_time_s) or toss_lead_time_s < 0.0:
 		errors.append("toss_lead_time_s must be finite and nonnegative")
 	return errors

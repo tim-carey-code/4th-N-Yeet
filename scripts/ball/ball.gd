@@ -858,6 +858,8 @@ func advance(delta: float) -> void:
 				global_transform = _loose_body.global_transform
 			_record_los_crossing(global_position)
 			_try_recover()
+			if state == State.LOOSE:
+				_nudge_from_runners()
 
 
 func _physics_process(delta: float) -> void:
@@ -1129,6 +1131,34 @@ func _drop_lateral() -> void:
 	fumble(current_velocity * lateral_tuning.drop_speed_keep)
 
 
+## Runners that were inside the nudge radius last frame, so a brush nudges once (#556).
+var _nudge_touching: Dictionary = {}
+
+
+## A fast runner passing close to the loose ball adds some of their velocity to it,
+## once per touch. Does nothing while runner_nudge_factor is 0.
+func _nudge_from_runners() -> void:
+	if lateral_tuning == null or lateral_tuning.runner_nudge_factor <= 0.0 or _loose_body == null:
+		return
+	var touching: Dictionary = {}
+	for node: Variant in _catchers():
+		if not is_instance_valid(node) or not (node is BallCatcher):
+			continue
+		var c := node as BallCatcher
+		var d := Vector2(global_position.x - c.global_position.x,
+			global_position.z - c.global_position.z).length()
+		if d > lateral_tuning.runner_nudge_radius_m:
+			continue
+		var id := c.get_instance_id()
+		touching[id] = true
+		if _nudge_touching.has(id):
+			continue
+		var push := LooseNudge.nudge(c.get_velocity(), c.global_position, global_position, lateral_tuning)
+		if push != Vector3.ZERO:
+			_loose_body.linear_velocity += push
+	_nudge_touching = touching
+
+
 func _try_recover() -> void:
 	if not _live or global_position.y > lateral_tuning.recover_height_m:
 		return
@@ -1264,6 +1294,7 @@ func _reset_visual_spin() -> void:
 ## Turns the Loose rigid body on (taking over from here with this velocity) or
 ## off (frozen, out of every collision).
 func _set_loose(on: bool, velocity := Vector3.ZERO) -> void:
+	_nudge_touching.clear()
 	if _loose_body == null:
 		return
 	if on:
