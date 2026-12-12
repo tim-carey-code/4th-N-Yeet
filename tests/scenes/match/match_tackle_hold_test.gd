@@ -101,3 +101,29 @@ func test_zero_tackle_down_hold_skips_the_pause() -> void:
 	_match._calls_pending = true
 	_match._tick(STEP)
 	assert_bool(_match._calls_pending).is_false()
+
+
+func test_tackled_carrier_and_tackler_stay_at_tackle_spot_during_hold() -> void:
+	await _make(1.8)
+	_match.offense_team = 0
+	_match.los_field_yd = 20.0
+	var carrier: PlayerController = _match.rosters[0][0]
+	var tackler: PlayerController = _match.rosters[1][0]
+	var down_spot := LiveBallPort.yd_to_world(Vector2(4.0, 38.0), _match.setup.arena)
+	var tackler_spot := LiveBallPort.yd_to_world(Vector2(-2.0, 12.0), _match.setup.arena)
+	carrier.global_position = down_spot
+	tackler.global_position = tackler_spot
+
+	_match.tackle.tackle_attempted.emit(carrier, tackler, Tackle.Attempt.WRAP)
+	_match.tackle.tackle_resolved.emit(carrier, tackler, Tackle.Outcome.WRAP)
+	_match.tackle.carrier_down.emit(carrier, Tackle.Outcome.WRAP)
+	_match._phase = MatchStateMachine.Phase.PLAY_CALL
+	_match._calls_pending = true
+
+	# Stepping through the tackle hold must NOT clamp either player back to the old LOS.
+	for i in 60:
+		_match._tick(STEP)
+		_match._clamp_to_los()
+	assert_bool(_match._calls_pending).is_true()
+	assert_float(carrier.global_position.distance_to(down_spot)).is_less(0.01)
+	assert_float(tackler.global_position.distance_to(tackler_spot)).is_less(0.01)

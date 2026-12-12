@@ -6,6 +6,9 @@ extends Resource
 @export var team_name: String = ""
 ## Three-letter scoreboard tag, unique per team.
 @export var abbreviation: String = ""
+## Small transparent logo for the scoreboard (#528), made by tools/art/make_hud_logos.py.
+## Null: the scoreboard shows a badge in the team's home colour with its tag.
+@export var logo: Texture2D
 ## Dark set, worn when the team is at home.
 @export var home: UniformColors
 ## Light set, worn when the team is the visitor.
