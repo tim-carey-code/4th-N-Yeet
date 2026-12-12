@@ -73,7 +73,7 @@ func test_leading_a_runner_still_respects_the_horizontal_range() -> void:
 	assert_bool(PassSolver.throw_to(QB, target, velocity, t, true, cap).valid).is_false()
 	var underthrow := PassSolver.throw_to(QB, target, velocity, t, true, cap, true)
 	assert_bool(underthrow.valid).is_true()
-	var landing := PassSolver.position_at(QB, underthrow.velocity, t.ball_gravity(), underthrow.flight_time)
+	var landing := PassSolver.position_at(QB, underthrow.velocity, t.ball_gravity(), underthrow.flight_time, t.air_drag)
 	assert_float(Vector2(landing.x, landing.z).length()).is_equal_approx(cap, TOLERANCE_M)
 	assert_float(landing.x).is_greater(0.0)
 
@@ -128,7 +128,7 @@ func _assert_leads(t: PassTuning, receiver: Vector3, running: Vector3, is_lob: b
 	var s := PassSolver.throw_to(QB, receiver, running, t, is_lob)
 	assert_bool(s.valid).is_true()
 	var receiver_then := receiver + running * s.flight_time
-	var ball_then := PassSolver.position_at(QB, s.velocity, g, s.flight_time)
+	var ball_then := PassSolver.position_at(QB, s.velocity, g, s.flight_time, t.air_drag)
 	assert_float(ball_then.distance_to(receiver_then)).is_less(0.25)
 
 
@@ -283,3 +283,17 @@ func test_close_target_above_the_floor_is_reachable() -> void:
 	var s := _assert_finite_lob_lands(QB, Vector3(0, 5, 2), 4.5)
 	# Caught at or after the peak (the target is the peak here, so allow rounding).
 	assert_float(s.velocity.y - 9.8 * 1.15 * s.flight_time).is_less_equal(0.001)
+
+
+func test_aerodynamic_drag_hits_target_and_slows_deep_pass() -> void:
+	var t := _tuning()
+	var g := t.ball_gravity()
+	var target := Vector3(4, 1.5, 35)
+	var s := PassSolver.solve(QB, target, t.bullet_speed, g, false, t.air_drag)
+	assert_bool(s.valid).is_true()
+	var landed := PassSolver.position_at(QB, s.velocity, g, s.flight_time, t.air_drag)
+	assert_float(landed.distance_to(target)).is_less(0.05)
+	var launch_flat := Vector2(s.velocity.x, s.velocity.z).length()
+	var arrival := PassSolver.velocity_at(s.velocity, g, s.flight_time, t.air_drag)
+	var arrival_flat := Vector2(arrival.x, arrival.z).length()
+	assert_float(arrival_flat).is_less(launch_flat * 0.92)
