@@ -549,3 +549,123 @@ func test_awards_reach_the_events_bus_with_their_kind() -> void:
 func test_every_style_award_has_a_kind_key() -> void:
 	for award in StyleAwardRules.Award.values():
 		assert_bool(MatchYeetMeter.AWARD_KINDS.has(award)).is_true()
+
+
+# --- Quick Six and Style TD bonuses (#537) ---
+
+func _award_kinds() -> Array:
+	var kinds: Array = []
+	_bus.yeet_meter_awarded.connect(func(t: int, k: StringName, _a: float, _s: bool) -> void: kinds.append([t, k]))
+	return kinds
+
+
+func _go_live() -> void:
+	_bus.match_phase_changed.emit(Phase.PRE_SNAP, Phase.PLAY_CALL, false)
+	_bus.match_phase_changed.emit(Phase.LIVE, Phase.PRE_SNAP, false)
+
+
+func test_a_touchdown_soon_after_the_snap_pays_a_quick_six() -> void:
+	var kinds := _award_kinds()
+	_go_live()
+	_node._tick_play_clock(_node.style_rules.quick_six_max_s - 0.5)
+	_bus.match_scored.emit(1, MatchScore.Kind.TOUCHDOWN, 6, 0, 6)
+	assert_array(kinds).contains([[1, &"quick_six"]])
+
+
+func test_a_slow_touchdown_pays_no_quick_six() -> void:
+	var kinds := _award_kinds()
+	_go_live()
+	_node._tick_play_clock(_node.style_rules.quick_six_max_s + 0.5)
+	_bus.match_scored.emit(1, MatchScore.Kind.TOUCHDOWN, 6, 0, 6)
+	assert_array(kinds).not_contains([[1, &"quick_six"]])
+
+
+func test_the_play_clock_only_runs_while_the_ball_is_live() -> void:
+	_bus.match_phase_changed.emit(Phase.PRE_SNAP, Phase.PLAY_CALL, false)
+	_node._tick_play_clock(3.0)
+	assert_float(_node.live_seconds()).is_equal(0.0)
+	_bus.match_phase_changed.emit(Phase.LIVE, Phase.PRE_SNAP, false)
+	_node._tick_play_clock(1.5)
+	assert_float(_node.live_seconds()).is_equal_approx(1.5, 0.0001)
+	_bus.match_phase_changed.emit(Phase.PLAY_CALL, Phase.WHISTLE, false)
+	assert_float(_node.live_seconds()).is_equal(0.0)
+
+
+func test_a_touchdown_after_a_style_play_pays_a_style_td() -> void:
+	var kinds := _award_kinds()
+	_go_live()
+	_node.award_style(1, StyleAwardRules.Award.TAUNT_COMPLETED)
+	_node._tick_play_clock(_node.style_rules.quick_six_max_s + 5.0)
+	_bus.match_scored.emit(1, MatchScore.Kind.TOUCHDOWN, 6, 0, 6)
+	assert_array(kinds).contains([[1, &"style_td"]])
+	assert_array(kinds).not_contains([[1, &"quick_six"]])
+
+
+func test_a_plain_touchdown_pays_no_style_td() -> void:
+	var kinds := _award_kinds()
+	_go_live()
+	_node._tick_play_clock(_node.style_rules.quick_six_max_s + 5.0)
+	_bus.match_scored.emit(1, MatchScore.Kind.TOUCHDOWN, 6, 0, 6)
+	assert_array(kinds).not_contains([[1, &"style_td"]])
+
+
+func test_the_quick_six_alone_does_not_count_as_the_style_play() -> void:
+	var kinds := _award_kinds()
+	_go_live()
+	_node._tick_play_clock(1.0)
+	_bus.match_scored.emit(1, MatchScore.Kind.TOUCHDOWN, 6, 0, 6)
+	assert_array(kinds).contains([[1, &"quick_six"]])
+	assert_array(kinds).not_contains([[1, &"style_td"]])
+
+
+func test_the_other_teams_style_play_does_not_earn_a_style_td() -> void:
+	var kinds := _award_kinds()
+	_go_live()
+	_node.award_style(0, StyleAwardRules.Award.TAUNT_COMPLETED)
+	_node._tick_play_clock(_node.style_rules.quick_six_max_s + 5.0)
+	_bus.match_scored.emit(1, MatchScore.Kind.TOUCHDOWN, 6, 0, 6)
+	assert_array(kinds).not_contains([[1, &"style_td"]])
+
+
+func test_style_tracking_resets_for_the_next_play() -> void:
+	var kinds := _award_kinds()
+	_go_live()
+	_node.award_style(1, StyleAwardRules.Award.TAUNT_COMPLETED)
+	assert_bool(_node.had_style_play(1)).is_true()
+	_bus.match_phase_changed.emit(Phase.PLAY_CALL, Phase.WHISTLE, false)
+	assert_bool(_node.had_style_play(1)).is_false()
+	_go_live()
+	_node._tick_play_clock(_node.style_rules.quick_six_max_s + 5.0)
+	_bus.match_scored.emit(1, MatchScore.Kind.TOUCHDOWN, 6, 0, 6)
+	assert_array(kinds).not_contains([[1, &"style_td"]])
+
+
+func test_other_scores_pay_neither_bonus() -> void:
+	var kinds := _award_kinds()
+	_go_live()
+	_node.award_style(0, StyleAwardRules.Award.TAUNT_COMPLETED)
+	_node._tick_play_clock(1.0)
+	_bus.match_scored.emit(0, MatchScore.Kind.SAFETY, 3, 3, 0)
+	assert_array(kinds).not_contains([[0, &"quick_six"]])
+	assert_array(kinds).not_contains([[0, &"style_td"]])
+
+
+func test_zero_values_turn_both_bonuses_off() -> void:
+	var rules := _node.style_rules.duplicate() as StyleAwardRules
+	rules.quick_six = 0.0
+	rules.quick_six_max_s = 0.0
+	rules.style_touchdown = 0.0
+	_node.style_rules = rules
+	var kinds := _award_kinds()
+	_go_live()
+	_node.award_style(1, StyleAwardRules.Award.TAUNT_COMPLETED)
+	_node._tick_play_clock(1.0)
+	_bus.match_scored.emit(1, MatchScore.Kind.TOUCHDOWN, 6, 0, 6)
+	assert_array(kinds).not_contains([[1, &"quick_six"]])
+	assert_array(kinds).not_contains([[1, &"style_td"]])
+
+
+func test_a_score_with_no_live_play_is_not_a_quick_six() -> void:
+	var kinds := _award_kinds()
+	_bus.match_scored.emit(1, MatchScore.Kind.TOUCHDOWN, 6, 0, 6)
+	assert_array(kinds).not_contains([[1, &"quick_six"]])

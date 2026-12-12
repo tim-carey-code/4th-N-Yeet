@@ -14,3 +14,6 @@ wall_juke = 15.0
 style_move_multiplier = 1.5
 fourth_down_stop = 22.0
 wall_slam = 15.0
+quick_six = 20.0
+quick_six_max_s = 6.0
+style_touchdown = 15.0
