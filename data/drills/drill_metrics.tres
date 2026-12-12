@@ -50,7 +50,7 @@ script = ExtResource("1_wd13s")
 drill = &"top_speed"
 metric = &"frames_to_100pct_turbo"
 unit = &"frames"
-description = "Frames from standstill to turbo top speed"
+description = "Frames from the turbo press to turbo top speed, starting at top speed"
 
 [sub_resource type="Resource" id="Resource_lx0dw"]
 script = ExtResource("1_wd13s")
