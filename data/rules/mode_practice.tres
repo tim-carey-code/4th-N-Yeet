@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="MatchMode" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/match/match_mode.gd" id="1_mode"]
+
+[resource]
+script = ExtResource("1_mode")
+id = &"practice"
+title_key = &"HUD_PRACTICE_TITLE"
+description_key = &"HUD_PRACTICE_DESC"
+kind = 1
+untimed = true
+infinite_downs = true
+practice_default_spot_yd = 25.0
+practice_spot_step_yd = 5.0

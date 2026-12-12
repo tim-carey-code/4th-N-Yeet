@@ -1,0 +1,25 @@
+[gd_resource type="Resource" script_class="MiniGameRule" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/match/mini_game_rule.gd" id="1_rule"]
+
+[resource]
+script = ExtResource("1_rule")
+id = &"crush_the_carrier"
+title_key = &"HUD_MINIGAME_CRUSH_TITLE"
+description_key = &"HUD_MINIGAME_CRUSH_DESC"
+challenge_type = 1
+end_condition = 1
+duration_sec = 60.0
+target_reps = 5
+human_on_offense = false
+start_spot_yd = 25.0
+points_per_completion = 0
+points_per_wall_catch = 0
+points_per_touchdown = 0
+points_per_tackle = 10
+points_per_big_hit = 25
+points_per_fumble = 20
+points_per_sack = 15
+bronze_score = 30
+silver_score = 60
+gold_score = 100

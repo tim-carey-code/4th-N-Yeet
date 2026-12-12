@@ -76,6 +76,10 @@ var arena: ArenaData = null
 ## The team (0 or 1) with the first drive of the game. The other team gets the
 ## first drive of the second half. Set it before the match starts.
 var first_offense := 0
+## When true (Practice / Mini-Games), downs never turn over, possession stays on
+## _offense, and each play resets to fixed_spot_yd (if > 0) or drive_start_yd.
+var infinite_downs := false
+var fixed_spot_yd := -1.0
 
 var _score: MatchScore
 var _offense := 0
@@ -149,6 +153,14 @@ func get_spot_yd() -> float:
 ## field length when the goal line is the target.
 func get_line_to_gain_yd() -> float:
 	return _line_to_gain
+
+
+## Spots the ball for Practice / Mini-Game mode without advancing downs.
+func set_practice_spot(offense_team: int, spot_yd: float) -> void:
+	var clamped := clampf(spot_yd, 1.0, arena.field_length_yd - 1.0)
+	fixed_spot_yd = clamped
+	_new_series(offense_team, clamped)
+	_bus().match_downs_changed.emit(_offense, _down, _spot, _line_to_gain)
 
 
 func get_yards_to_go() -> float:
@@ -254,6 +266,14 @@ func spot_ball(spot_yd: float, defense_has_ball: bool) -> bool:
 
 func _judge_play(spot_yd: float, defense_has_ball: bool) -> int:
 	var goal := arena.field_length_yd
+	if infinite_downs:
+		var reset_yd := fixed_spot_yd if fixed_spot_yd > 0.0 else rules.drive_start_yd
+		if not defense_has_ball and spot_yd >= goal:
+			_add_score(_offense, MatchScore.Kind.TOUCHDOWN)
+			_new_series(_offense, reset_yd)
+			return Outcome.TOUCHDOWN
+		_new_series(_offense, reset_yd)
+		return Outcome.NORMAL
 	var defense := 1 - _offense
 	if defense_has_ball:
 		if spot_yd <= 0.0:
@@ -398,7 +418,8 @@ func _on_phase_changed(phase: int, previous: int, is_try: bool) -> void:
 				_game_over = false
 				_overtime_pending = false
 				_in_overtime = false
-				_new_series(first_offense, rules.drive_start_yd)
+				var start_yd := fixed_spot_yd if fixed_spot_yd > 0.0 else rules.drive_start_yd
+				_new_series(first_offense, start_yd)
 			elif _overtime_pending:
 				_begin_overtime()
 			elif previous == Phase.HALF_END:
