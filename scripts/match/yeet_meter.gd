@@ -9,6 +9,10 @@ extends RefCounted
 
 ## A meter's value or active state changed.
 signal changed(team: int)
+## A team earned meter points (#515): the points really added (after the cap), what
+## kind of play paid them (a key like &"wall_slam" the HUD turns into a trick name),
+## and whether it was a style play. Fires after `changed`.
+signal awarded(team: int, kind: StringName, amount: float, style: bool)
 ## A team cashed in.
 signal activated(team: int)
 ## A team cashed in at Tier 2 (Super Yeet, #478).
@@ -19,6 +23,22 @@ signal ended(team: int)
 ## What fills the meter.
 enum Event { TOUCHDOWN, WALL_CATCH, MOVE_BEAT_TACKLE, HURDLE_OR_TRUCK, BIG_HIT, FORCED_FUMBLE,
 		INTERCEPTION, SACK, WALL_JUKE, LATERAL, TAUNT, WALL_SLAM }
+
+## The kind key each event pays under (the `awarded` signal and the HUD's trick names).
+const EVENT_KINDS := {
+	Event.TOUCHDOWN: &"touchdown",
+	Event.WALL_CATCH: &"wall_catch",
+	Event.MOVE_BEAT_TACKLE: &"move_beat_tackle",
+	Event.HURDLE_OR_TRUCK: &"hurdle_or_truck",
+	Event.BIG_HIT: &"big_hit",
+	Event.FORCED_FUMBLE: &"forced_fumble",
+	Event.INTERCEPTION: &"interception",
+	Event.SACK: &"sack",
+	Event.WALL_JUKE: &"wall_juke",
+	Event.LATERAL: &"lateral",
+	Event.TAUNT: &"taunt",
+	Event.WALL_SLAM: &"wall_slam",
+}
 
 var tuning: YeetMeterTuning
 ## Meter off (the GDD 12 gameplay option): nothing fills or activates.
@@ -141,7 +161,7 @@ func add_event(team: int, event: int, style := false, combo := 1) -> float:
 		_taunts_this_play[team] += 1
 	var amount := fill_for(event) * (tuning.style_fill_multiplier if style else 1.0) \
 			* combo_multiplier(combo)
-	return add_points(team, amount)
+	return add_points(team, amount, EVENT_KINDS.get(event, &""), style)
 
 
 ## The fill multiplier for the nth move chained on one carry: 1 for the first
@@ -153,16 +173,19 @@ func combo_multiplier(combo: int) -> float:
 	return clampf(1.0 + tuning.combo_fill_step * float(combo - 1), 1.0, tuning.combo_fill_max_multiplier)
 
 
-## Adds raw points, capped at max_cap(). Returns what was really added.
-func add_points(team: int, points: float) -> float:
+## Adds raw points, capped at max_cap(). Returns what was really added. `kind` and
+## `style` only label the `awarded` signal for the HUD.
+func add_points(team: int, points: float, kind: StringName = &"", style := false) -> float:
 	if not enabled or not _valid(team) or points <= 0.0:
 		return 0.0
 	var before := _values[team]
 	_values[team] = minf(before + points, max_cap())
 	_gained[team] = true
-	if _values[team] != before:
+	var added := _values[team] - before
+	if added != 0.0:
 		changed.emit(team)
-	return _values[team] - before
+		awarded.emit(team, kind, added, style)
+	return added
 
 
 ## Cashes in a full meter: the meter empties and the boost starts. At Tier 2

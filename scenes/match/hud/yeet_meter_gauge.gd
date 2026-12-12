@@ -18,6 +18,9 @@ const TEAM_COUNT := 2
 var events: EventsBus = null
 
 var _fractions: Array[float] = [0.0, 0.0]
+## Meter points (as a share of a full meter) the style ticker is still flying in, per
+## team. The bar and the percentage leave them out until the row lands (#515).
+var _pending: Array[float] = [0.0, 0.0]
 var _active: Array[bool] = [false, false]
 var _super_active: Array[bool] = [false, false]
 var _box: VBoxContainer
@@ -58,6 +61,45 @@ func _notification(what: int) -> void:
 ## The status text of a team's row ("42%", the button to press, or "YEET!").
 func get_status(team: int) -> String:
 	return (_rows[team]["status"] as Label).text
+
+
+## The style ticker took `meter_points` (on the meter's own scale) of a team's meter:
+## the bar leaves them out until release(). A ready or active meter always shows true.
+func hold_back(team: int, meter_points: float) -> void:
+	if team < 0 or team >= TEAM_COUNT:
+		return
+	_pending[team] += meter_points / _meter_max()
+	refresh()
+
+
+## A ticker row landed: the bar takes its points and flashes for `pulse_s` seconds.
+func release(team: int, meter_points: float, pulse_s := 0.0) -> void:
+	if team < 0 or team >= TEAM_COUNT:
+		return
+	_pending[team] = maxf(_pending[team] - meter_points / _meter_max(), 0.0)
+	refresh()
+	if pulse_s > 0.0 and not _rows.is_empty():
+		var bar := get_bar(team)
+		bar.modulate = Color(1.8, 1.8, 1.8)
+		create_tween().tween_property(bar, "modulate", Color.WHITE, pulse_s)
+
+
+## The meter share still held back for a team.
+func pending_fraction(team: int) -> float:
+	return _pending[team]
+
+
+func _meter_max() -> float:
+	return maxf(yeet_tuning.max_value, 0.001) if yeet_tuning != null else 100.0
+
+
+## What the bar shows: the real fill less the held-back share, except a ready or
+## active meter, which always shows true so the button prompt is never late.
+func _shown_fraction(team: int) -> float:
+	var real := _fractions[team]
+	if _active[team] or real >= 1.0:
+		return real
+	return maxf(real - _pending[team], 0.0)
 
 
 ## The meter bar of a team's row, for tests and restyling.
@@ -109,7 +151,7 @@ func refresh() -> void:
 	var max_mult := _tier2_multiplier()
 	for team in TEAM_COUNT:
 		var row: Dictionary = _rows[team]
-		var fill := _fractions[team]
+		var fill := _shown_fraction(team)
 		(row["name"] as Label).text = tr(&"HUD_YEET_FMT").format({"team": tr(&"HUD_HOME" if team == 0 else &"HUD_AWAY")})
 		var bar := row["bar"] as ProgressBar
 		bar.value = minf(fill, 1.0) * 100.0

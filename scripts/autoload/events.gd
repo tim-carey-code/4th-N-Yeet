@@ -144,6 +144,11 @@ signal match_play_clock_expired(phase: int)
 ## 1.0 of a full meter; is_active is true while its cash-in is on.
 signal yeet_meter_changed(team: int, value: float, is_active: bool)
 
+## A team earned Yeet Meter points (#515). `amount` is meter points on the meter's
+## own scale (a full meter is tuning.max_value), `kind` names the play (for example
+## &"wall_slam") and `style` is true for a style play. The style ticker shows it.
+signal yeet_meter_awarded(team: int, kind: StringName, amount: float, style: bool)
+
 ## A team cashed in a full Yeet Meter: its boost runs until the possession
 ## changes (or the tuning's play cap).
 signal yeet_meter_activated(team: int)

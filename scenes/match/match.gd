@@ -873,7 +873,9 @@ func _build() -> void:
 
 	if with_hud:
 		hud = HUD_SCENE.instantiate() as Hud
-		hud.setup(events, clock, ball, camera, setup.arena, rules)
+		hud.setup(events, clock, ball, camera, setup.arena, rules, [setup.home_team, setup.visitor_team])
+		hud.set_style_team(maxi(human_team, 0))
+		hud.get_offscreen_arrow().target_provider = _debug_telemetry_body
 		add_child(hud)
 		momentum_changed.connect(hud.get_momentum_meter().set_momentum)
 		_route_preview = RoutePreview.new()
@@ -1426,13 +1428,15 @@ func _step_pre_snap_shifts(delta: float) -> void:
 		_pre_snap_dirs.erase(body)
 
 
-## Before the snap (PLAY_CALL and PRE_SNAP), keeps every defender at least
-## pre_snap_tuning.los_gap_yd on his side of the line of scrimmage and every
-## offensive player at most offense_los_gap_yd short of it, so nobody can cross
-## the line (a human defender onto the QB, a human receiver past the ball).
+## Before the snap (PLAY_CALL once lined up, and PRE_SNAP), keeps every defender
+## at least pre_snap_tuning.los_gap_yd on his side of the line of scrimmage and
+## every offensive player at most offense_los_gap_yd short of it, so nobody can
+## cross the line (a human defender onto the QB, a human receiver past the ball).
 ## Only the downfield position changes; speed toward the line is dropped.
+## Never clamps while `_calls_pending` is true (tackle hold / TD celebration):
+## teams have not lined up for the next play yet and must stay at the play's end spot.
 func _clamp_to_los() -> void:
-	if _phase != Phase.PRE_SNAP and _phase != Phase.PLAY_CALL:
+	if _phase != Phase.PRE_SNAP and (_phase != Phase.PLAY_CALL or _calls_pending):
 		return
 	var dir := attack_dir_of(offense_team)
 	for body: PlayerController in rosters[1 - offense_team]:

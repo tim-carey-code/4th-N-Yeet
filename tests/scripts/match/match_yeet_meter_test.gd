@@ -531,3 +531,21 @@ func test_a_bank_pass_fills_the_catching_teams_meter() -> void:
 	ball.bank_passed.emit(_rosters[0][0].get_catcher(), ball.pass_tuning.bank_pass_style_bonus)
 	assert_float(_node.meter.get_value(0)).is_equal_approx(_node.style_rules.bank_pass, 0.0001)
 	assert_float(_node.meter.get_value(1)).is_equal(0.0)
+
+
+# --- awarded signal on the bus (issue #515) ---
+
+func test_awards_reach_the_events_bus_with_their_kind() -> void:
+	var awards: Array = []
+	_bus.yeet_meter_awarded.connect(func(t: int, k: StringName, a: float, s: bool) -> void: awards.append([t, k, a, s]))
+	_node.meter.add_event(0, YeetMeter.Event.BIG_HIT)
+	_node.award_style(1, StyleAwardRules.Award.TAUNT_COMPLETED)
+	assert_array(awards).has_size(2)
+	assert_str(awards[0][1]).is_equal("big_hit")
+	assert_str(awards[1][1]).is_equal("taunt")
+	assert_bool(awards[1][3]).is_true()
+
+
+func test_every_style_award_has_a_kind_key() -> void:
+	for award in StyleAwardRules.Award.values():
+		assert_bool(MatchYeetMeter.AWARD_KINDS.has(award)).is_true()

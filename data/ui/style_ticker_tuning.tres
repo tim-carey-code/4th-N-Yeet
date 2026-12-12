@@ -1,0 +1,21 @@
+[gd_resource type="Resource" script_class="StyleTickerTuning" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/ui/style_ticker_tuning.gd" id="1_tick"]
+
+[resource]
+script = ExtResource("1_tick")
+max_rows = 3
+pop_in_s = 0.18
+hold_s = 1.4
+fly_s = 0.6
+row_gap_px = 4
+font_size_px = 26
+total_font_size_px = 22
+top_offset_px = 84
+outline_px = 5
+display_points_per_point = 100.0
+gauge_pulse_s = 0.3
+text_color = Color(1, 1, 1, 1)
+style_color = Color(1, 0.86, 0.25, 1)
+total_color = Color(0.75, 0.95, 1, 1)
+outline_color = Color(0, 0, 0, 1)

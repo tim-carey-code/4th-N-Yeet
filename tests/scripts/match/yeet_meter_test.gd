@@ -404,3 +404,62 @@ func test_turnover_drains_tier2_overcharge_and_awards_opponent_bonus() -> void:
 	var before_opp := _meter.get_value(1)
 	assert_float(_meter.on_turnover(0)).is_equal(0.0)
 	assert_float(_meter.get_value(1)).is_equal_approx(before_opp, 0.0001)
+
+
+# --- awarded signal (issue #515) ---
+
+func _awards() -> Array:
+	var out: Array = []
+	_meter.awarded.connect(func(t: int, k: StringName, a: float, s: bool) -> void: out.append([t, k, a, s]))
+	return out
+
+
+func test_an_event_announces_its_kind_and_points() -> void:
+	var awards := _awards()
+	_meter.add_event(1, Event.WALL_SLAM)
+	assert_array(awards).has_size(1)
+	assert_int(awards[0][0]).is_equal(1)
+	assert_str(awards[0][1]).is_equal("wall_slam")
+	assert_float(awards[0][2]).is_equal_approx(_tuning.fill_wall_slam, 0.001)
+	assert_bool(awards[0][3]).is_false()
+
+
+func test_a_style_event_is_flagged_and_pays_the_multiplier() -> void:
+	var awards := _awards()
+	_meter.add_event(0, Event.WALL_JUKE, true)
+	assert_bool(awards[0][3]).is_true()
+	assert_float(awards[0][2]).is_equal_approx(_tuning.fill_wall_juke * _tuning.style_fill_multiplier, 0.001)
+
+
+func test_add_points_carries_the_given_kind() -> void:
+	var awards := _awards()
+	_meter.add_points(0, 7.0, &"bank_pass", true)
+	assert_str(awards[0][1]).is_equal("bank_pass")
+	assert_bool(awards[0][3]).is_true()
+
+
+func test_the_amount_is_what_was_really_added_after_the_cap() -> void:
+	var awards := _awards()
+	_meter.add_points(0, _meter.max_cap() - 5.0)
+	awards.clear()
+	_meter.add_points(0, 50.0, &"touchdown")
+	assert_array(awards).has_size(1)
+	assert_float(awards[0][2]).is_equal_approx(5.0, 0.001)
+
+
+func test_nothing_is_announced_when_off_full_or_for_nothing() -> void:
+	var awards := _awards()
+	_meter.enabled = false
+	_meter.add_event(0, Event.TOUCHDOWN)
+	_meter.enabled = true
+	_meter.add_points(0, 0.0)
+	_meter.add_points(5, 10.0)
+	_meter.add_points(0, _meter.max_cap())
+	awards.clear()
+	_meter.add_points(0, 10.0)
+	assert_array(awards).is_empty()
+
+
+func test_every_event_has_a_kind_key() -> void:
+	for event in Event.values():
+		assert_bool(YeetMeter.EVENT_KINDS.has(event)).is_true()
