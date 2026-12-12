@@ -26,6 +26,14 @@ extends Resource
 @export_range(0.0, 1.0) var shin_bend: float = 0.45
 ## Sideways cross of the feet on a 5 and 7-step drop, as a share of a full aim.
 @export_range(0.0, 1.0) var crossover: float = 0.35
+## A pocket QB moving more than this far off his facing (the cosine of the angle
+## between his run and where he faces; -0.1 is about 95 degrees) backpedals with
+## the dropback clip instead of the forward run (#654).
+@export_range(-1.0, 0.0) var backpedal_cos: float = -0.1
+## Ground speed the dropback clip's steps were made for, in m/s: it plays at
+## speed / this, from 1x up to backpedal_max_scale (#578, #654).
+@export var backpedal_clip_base_mps: float = 1.8
+@export var backpedal_max_scale: float = 2.5
 
 
 ## Yards of drop for a step count (3, 5 or 7); 0 for anything else.
@@ -63,4 +71,10 @@ func validate() -> PackedStringArray:
 		errors.append("max_cadence must be above 0")
 	if stance_in_s <= 0.0 or stance_out_s <= 0.0:
 		errors.append("stance_in_s and stance_out_s must be above 0")
+	if not is_finite(backpedal_cos) or backpedal_cos < -1.0 or backpedal_cos > 0.0:
+		errors.append("backpedal_cos must be between -1 and 0")
+	if not is_finite(backpedal_clip_base_mps) or backpedal_clip_base_mps <= 0.0:
+		errors.append("backpedal_clip_base_mps must be above 0")
+	if not is_finite(backpedal_max_scale) or backpedal_max_scale < 1.0:
+		errors.append("backpedal_max_scale must be at least 1")
 	return errors
