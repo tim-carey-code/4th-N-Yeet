@@ -43,6 +43,9 @@ func _setup(x_from_left_wall: float, z: float, direction: Vector3, left_surface:
 		var surfaces := PackedInt32Array(arena.wall_surfaces)
 		surfaces[ArenaData.Wall.LEFT_SIDE] = left_surface
 		arena.wall_surfaces = surfaces
+		# A chain-link sideline makes the shipped hotspot on it invalid (issue #516
+		# validation), so the surface-override fixtures run hotspot-free.
+		arena.hotspots = []
 	_field = Field.new()
 	_field.arena = arena
 	add_child(_field)
@@ -197,6 +200,61 @@ func test_running_into_concrete_does_not_bounce() -> void:
 	_player.fence_bounced.connect(func(_s: float) -> void: hits[0] += 1)
 	_step(1.0)
 	assert_int(hits[0]).is_equal(0)
+
+
+# --- Wall hotspots (issue #516) ---
+
+func _hotspot_hits() -> Array:
+	var hits: Array = []
+	_player.hotspot_hit.connect(func(body: Node3D) -> void: hits.append(body))
+	return hits
+
+
+func test_a_wall_run_through_a_hotspot_fires_the_signal_once() -> void:
+	# The shipped capsule hotspot straddles midfield (world z 0), so a run downfield
+	# from there starts inside the span and slides out the far end.
+	await _setup(0.8, 0.0, _toward_left(20.0))
+	var hits := _hotspot_hits()
+	_press_jump()
+	assert_int(_player.last_wall_check).is_equal(WallMoves.Check.OK)
+	assert_bool(_player.is_wall_running()).is_true()
+	assert_int(hits.size()).is_equal(1)
+	assert_bool(hits[0] == _player).is_true()
+	# Running along and out of the span, still one award.
+	_step(_player.wall_tuning.wall_run_duration_s * 0.5)
+	assert_bool(_player.is_wall_running()).is_true()
+	assert_int(hits.size()).is_equal(1)
+
+
+func test_a_wall_run_outside_the_hotspot_spans_fires_nothing() -> void:
+	# Ten meters past the away end of the span, well clear of it.
+	await _setup(0.8, 10.0, _toward_left(20.0))
+	var hits := _hotspot_hits()
+	_press_jump()
+	assert_bool(_player.is_wall_running()).is_true()
+	_step(_player.wall_tuning.wall_run_duration_s * 0.5)
+	assert_int(hits.size()).is_equal(0)
+
+
+func test_hotspot_contact_reads_the_stamped_spans() -> void:
+	await _setup(0.8, 0.0, _toward_left(20.0))
+	var seg: Node = _field.get_node("Built/Walls/LeftSide/Middle")
+	var inside := {"position": Vector3(_half_width, 1.0, 0.0), "collider": seg}
+	var outside := {"position": Vector3(_half_width, 1.0, 10.0), "collider": seg}
+	var hits := _hotspot_hits()
+	# Entering the span fires once, staying inside does not repeat.
+	_player._check_hotspot_contact(inside)
+	_player._check_hotspot_contact(inside)
+	assert_int(hits.size()).is_equal(1)
+	# Leaving resets the latch, so a re-entry fires again.
+	_player._check_hotspot_contact(outside)
+	assert_int(hits.size()).is_equal(1)
+	_player._check_hotspot_contact(inside)
+	assert_int(hits.size()).is_equal(2)
+	# An empty hit and a non-wall collider do nothing.
+	_player._check_hotspot_contact({})
+	_player._check_hotspot_contact({"position": Vector3.ZERO, "collider": null})
+	assert_int(hits.size()).is_equal(2)
 	assert_float(_player.velocity.x).is_greater_equal(-0.01)
 
 

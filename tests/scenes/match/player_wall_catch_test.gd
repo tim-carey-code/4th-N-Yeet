@@ -49,6 +49,9 @@ func _setup(x_from_left_wall: float, z: float, direction: Vector3, left_surface:
 		var surfaces := PackedInt32Array(arena.wall_surfaces)
 		surfaces[ArenaData.Wall.LEFT_SIDE] = left_surface
 		arena.wall_surfaces = surfaces
+		# A chain-link sideline makes the shipped hotspot on it invalid (issue #516
+		# validation), so the surface-override fixtures run hotspot-free.
+		arena.hotspots = []
 	_field = Field.new()
 	_field.arena = arena
 	add_child(_field)

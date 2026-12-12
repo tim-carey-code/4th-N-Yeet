@@ -131,3 +131,112 @@ func test_validate_needs_positive_yard_line_spacing() -> void:
 	var arena: ArenaData = (load(CAPSULE_7V7) as ArenaData).duplicate()
 	arena.yard_marker_spacing_yd = 0.0
 	assert_array(Array(arena.validate())).is_not_empty()
+
+
+# --- Wall hotspots (issue #516) ---
+
+func test_shipped_hotspots_sit_on_both_wall_run_sidelines() -> void:
+	for path: String in [CAPSULE_7V7, STANDARD_11V11]:
+		var arena: ArenaData = load(path)
+		assert_int(arena.hotspots.size()).is_equal(2)
+		for spot: WallHotspot in arena.hotspots:
+			assert_int(spot.side).is_between(ArenaData.Wall.LEFT_SIDE, ArenaData.Wall.RIGHT_SIDE)
+			assert_float(spot.width_yd).is_greater(0.0)
+		assert_array(Array(arena.validate())).is_empty()
+
+
+func test_shipped_hotspots_straddle_midfield_clear_of_the_corners() -> void:
+	var arena: ArenaData = load(CAPSULE_7V7)
+	var corner := arena.corner_no_wall_moves_m
+	for spot: WallHotspot in arena.hotspots:
+		var span := arena.hotspot_span_m(spot)
+		var mid := arena.wall_length_m(spot.side) / 2.0
+		# Centered on midfield, so it reads the same from either end (decision 0014).
+		assert_float((span.x + span.y) / 2.0).is_equal_approx(mid, 0.001)
+		assert_float(span.x).is_greater(corner)
+		assert_float(span.y).is_less(arena.wall_length_m(spot.side) - corner)
+
+
+func test_wall_length_m_covers_side_and_end_walls() -> void:
+	var arena: ArenaData = load(CAPSULE_7V7)
+	assert_float(arena.wall_length_m(ArenaData.Wall.LEFT_SIDE)).is_equal_approx(arena.total_length_m(), 0.001)
+	assert_float(arena.wall_length_m(ArenaData.Wall.RIGHT_SIDE)).is_equal_approx(arena.total_length_m(), 0.001)
+	assert_float(arena.wall_length_m(ArenaData.Wall.HOME_END)).is_equal_approx(arena.total_width_m(), 0.001)
+	assert_float(arena.wall_length_m(-1)).is_equal(0.0)
+
+
+func _with_hotspot(spot: WallHotspot) -> ArenaData:
+	var arena: ArenaData = (load(CAPSULE_7V7) as ArenaData).duplicate()
+	arena.hotspots = [spot]
+	return arena
+
+
+func _midfield_spot(side: int = ArenaData.Wall.LEFT_SIDE) -> WallHotspot:
+	var spot := WallHotspot.new()
+	spot.side = side
+	spot.center_yd = 33.0
+	spot.width_yd = 6.0
+	return spot
+
+
+func test_a_valid_hotspot_passes_validation() -> void:
+	assert_array(Array(_with_hotspot(_midfield_spot()).validate())).is_empty()
+	# End walls work too: the home end wall is 34 yd inside, corner zones 2 m at each end.
+	var spot := _midfield_spot(ArenaData.Wall.HOME_END)
+	spot.center_yd = 17.0
+	spot.width_yd = 4.0
+	assert_array(Array(_with_hotspot(spot).validate())).is_empty()
+
+
+func test_validate_rejects_a_hotspot_on_a_chain_link_wall() -> void:
+	var arena := _with_hotspot(_midfield_spot(ArenaData.Wall.RIGHT_SIDE))
+	var surfaces := PackedInt32Array(arena.wall_surfaces)
+	surfaces[ArenaData.Wall.RIGHT_SIDE] = ArenaData.WallSurface.CHAINLINK
+	arena.wall_surfaces = surfaces
+	var errors := Array(arena.validate())
+	assert_array(errors).is_not_empty()
+	assert_str(errors[0]).contains("chain-link")
+
+
+func test_validate_rejects_hotspots_reaching_into_a_corner_zone() -> void:
+	# Touching the home-end corner zone: the span starts at 0 m, corner zone is 2 m.
+	var near := _midfield_spot()
+	near.center_yd = 3.0
+	assert_array(Array(_with_hotspot(near).validate())).is_not_empty()
+	# Too close to the away-end corner: the capsule side wall is 66 yd inside.
+	var far := _midfield_spot()
+	far.center_yd = 63.0
+	assert_array(Array(_with_hotspot(far).validate())).is_not_empty()
+
+
+func test_validate_rejects_hotspots_that_do_not_fit_their_wall() -> void:
+	var spot := _midfield_spot()
+	spot.center_yd = 63.0
+	spot.width_yd = 8.0
+	assert_array(Array(_with_hotspot(spot).validate())).is_not_empty()
+
+
+func test_validate_reports_a_broken_hotspot() -> void:
+	var arena := _with_hotspot(null)
+	assert_array(Array(arena.validate())).is_not_empty()
+	var zero_width := _midfield_spot()
+	zero_width.width_yd = 0.0
+	assert_array(Array(_with_hotspot(zero_width).validate())).is_not_empty()
+	var bad_side := _midfield_spot()
+	bad_side.side = 9
+	var errors := Array(_with_hotspot(bad_side).validate())
+	assert_array(errors).is_not_empty()
+	assert_str(errors[0]).contains("not a wall")
+
+
+func test_validate_rejects_overlapping_hotspots_on_one_wall() -> void:
+	var arena: ArenaData = (load(CAPSULE_7V7) as ArenaData).duplicate()
+	var other := _midfield_spot()
+	other.center_yd = 36.0
+	arena.hotspots = [_midfield_spot(), other]
+	var errors := Array(arena.validate())
+	assert_array(errors).is_not_empty()
+	assert_str(errors[0]).contains("overlap")
+	# Non-overlapping spots on the same wall are fine.
+	other.center_yd = 45.0
+	assert_array(Array(arena.validate())).is_empty()

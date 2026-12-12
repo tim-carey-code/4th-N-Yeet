@@ -43,7 +43,8 @@ func test_every_event_fills_by_its_tuned_amount() -> void:
 		Event.FORCED_FUMBLE: _tuning.fill_forced_fumble,
 		Event.INTERCEPTION: _tuning.fill_interception, Event.SACK: _tuning.fill_sack,
 		Event.WALL_JUKE: _tuning.fill_wall_juke, Event.LATERAL: _tuning.fill_lateral,
-		Event.TAUNT: _tuning.fill_taunt, Event.WALL_SLAM: _tuning.fill_wall_slam}
+		Event.TAUNT: _tuning.fill_taunt, Event.WALL_SLAM: _tuning.fill_wall_slam,
+		Event.HOTSPOT: _tuning.fill_hotspot}
 	for event: int in expected:
 		var m := YeetMeter.new(_tuning)
 		assert_float(m.add_event(0, event)).is_equal_approx(expected[event], 0.0001)
@@ -463,3 +464,24 @@ func test_nothing_is_announced_when_off_full_or_for_nothing() -> void:
 func test_every_event_has_a_kind_key() -> void:
 	for event in Event.values():
 		assert_bool(YeetMeter.EVENT_KINDS.has(event)).is_true()
+
+
+# --- Wall hotspots (issue #516) ---
+
+func test_a_hotspot_announces_its_kind_and_big_fill() -> void:
+	var awards := _awards()
+	_meter.add_event(0, Event.HOTSPOT)
+	assert_array(awards).has_size(1)
+	assert_str(awards[0][1]).is_equal("hotspot")
+	assert_float(awards[0][2]).is_equal_approx(_tuning.fill_hotspot, 0.001)
+	assert_bool(awards[0][3]).is_false()
+	# A hotspot wall run is a deliberate risk: it pays between a wall catch and a TD.
+	assert_float(_tuning.fill_hotspot).is_greater(_tuning.fill_wall_catch)
+	assert_float(_tuning.fill_hotspot).is_less(_tuning.fill_touchdown)
+
+
+func test_hotspot_fill_and_combo_bonus_cannot_be_negative() -> void:
+	for key: String in ["fill_hotspot", "hotspot_combo_bonus"]:
+		var bad := _tuning.duplicate() as YeetMeterTuning
+		bad.set(key, -1.0)
+		assert_array(Array(bad.validate())).is_not_empty()

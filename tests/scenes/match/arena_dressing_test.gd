@@ -114,6 +114,9 @@ func test_floodlight_towers_and_two_jumbotrons_exist() -> void:
 func test_wall_panels_skip_chainlink_walls() -> void:
 	var arena: ArenaData = load(CAPSULE_7V7).duplicate()
 	arena.wall_surfaces = PackedInt32Array([0, 2, 1, 2])
+	# The chain-link sidelines invalidate the shipped hotspots (issue #516
+	# validation); this fixture only cares about the dressing panels.
+	arena.hotspots = []
 	_field.arena = arena
 	assert_bool(_field.build()).is_true()
 	var panels := _field.get_node("Built/Dressing/WallPanels")
