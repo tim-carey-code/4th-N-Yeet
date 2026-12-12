@@ -674,8 +674,7 @@ func _step_tackle_lunge(dir: Vector3, held: bool, delta: float) -> Vector3:
 				lunge_phase = LungePhase.ACTIVE
 				_lunge_time_left_s = _lunge_tuning.lunge_active_s
 				flat = _lunge_dir * _lunge_tuning.lunge_speed_mps
-				_check_lunge_contact(flat.length())
-				if lunge_phase == LungePhase.NONE:
+				if _check_lunge_contact(flat.length()):
 					return _lunge_knockback_or_flat_velocity()
 			else:
 				var run := movement.step(dir, false, delta)
@@ -683,8 +682,7 @@ func _step_tackle_lunge(dir: Vector3, held: bool, delta: float) -> Vector3:
 				flat = run.limit_length(cap)
 		LungePhase.ACTIVE:
 			flat = _lunge_dir * _lunge_tuning.lunge_speed_mps
-			_check_lunge_contact(flat.length())
-			if lunge_phase == LungePhase.NONE:
+			if _check_lunge_contact(flat.length()):
 				return _lunge_knockback_or_flat_velocity()
 			_lunge_time_left_s -= delta
 			if _lunge_time_left_s <= 0.0001:
@@ -710,17 +708,20 @@ func _step_tackle_lunge(dir: Vector3, held: bool, delta: float) -> Vector3:
 	return Vector3(flat.x, fall, flat.z)
 
 
-func _check_lunge_contact(speed_mps: float) -> void:
+## Checks the lunge's reach and resolves the tackle on contact. Returns true
+## when contact ended the lunge step, so the caller keeps the current velocity
+## (a knockback) instead of the lunge's own.
+func _check_lunge_contact(speed_mps: float) -> bool:
 	if _lunge_resolved or _lunge_tackle == null or not is_instance_valid(_lunge_tackle) \
 			or _lunge_carrier == null or not is_instance_valid(_lunge_carrier):
-		return
+		return false
 	var to_carrier := Vector3(_lunge_carrier.global_position.x - global_position.x, 0.0,
 			_lunge_carrier.global_position.z - global_position.z)
 	var dist := to_carrier.length()
 	if dist > _lunge_tuning.lunge_reach_m:
-		return
+		return false
 	if dist > 0.4 and to_carrier.dot(_lunge_dir) < 0.0:
-		return
+		return false
 	_lunge_resolved = true
 	var c := TackleParticipant.new()
 	var t := TackleParticipant.new()
@@ -738,14 +739,29 @@ func _check_lunge_contact(speed_mps: float) -> void:
 	var attempt := _lunge_attempt
 	var t_node := _lunge_tackle
 	var d_tuning := _lunge_defense_tuning
+	var lunge_tuning := _lunge_tuning
+	var notified_before := _lunge_miss_notified
 	var outcome := _lunge_tackle.attempt_tackle(_lunge_carrier, c, self, t,
 			attempt, _lunge_nearby_defenders)
 	if Tackle.is_down_outcome(outcome) or outcome == Tackle.Outcome.FUMBLE:
 		_lunge_connected_down = true
 		_reset_tackle_lunge()
-	elif not _lunge_miss_notified:
+		return true
+	# A broken tackle knocks this defender back (#575), and apply_knockback()
+	# cancels the lunge. A lunge that failed to bring the carrier down must
+	# still end in RECOVER (#574), so put it back, keep the knockback velocity.
+	var knocked_back := lunge_phase == LungePhase.NONE
+	if knocked_back and lunge_tuning != null and lunge_tuning.lunge_whiff_recover_s > 0.0:
+		_lunge_tuning = lunge_tuning
+		_lunge_resolved = true
+		_lunge_miss_notified = true
+		lunge_phase = LungePhase.RECOVER
+		_lunge_time_left_s = lunge_tuning.lunge_whiff_recover_s
+		movement.sync_velocity(Vector3(velocity.x, 0.0, velocity.z))
+	if not notified_before:
 		_lunge_miss_notified = true
 		tackle_lunge_missed.emit(attempt, t_node, d_tuning)
+	return knocked_back
 
 
 ## Swat or pick: a defender leaps toward where an opponent's pass or pitch comes
