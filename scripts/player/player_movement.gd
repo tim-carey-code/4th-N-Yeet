@@ -85,21 +85,20 @@ func _steer(direction: Vector3, target_speed: float, delta: float) -> Vector3:
 		var launch := maxf(acceleration * (delta - stop_time), target_speed * tuning.launch_speed_share)
 		return direction * minf(launch, target_speed)
 
-	if cut_table != null:
-		var band := cut_table.pick_band(rad_to_deg(absf(angle)))
-		if band != null and speed >= cut_table.min_speed_mps and band.duration_s > 0.0:
-			_active_cut_band = band
-			_plant_left_s = maxf(band.duration_s - delta, 0.0)
-			_plant_dir = direction
-			_plant_start_speed = speed
-			_plant_turn_sign = signf(angle)
-			if momentum_carry != null:
-				momentum_carry.capture(velocity)
-			var base_vel := heading * (speed * band.speed_scale)
-			if momentum_carry != null and momentum_carry.is_active():
-				return (base_vel + momentum_carry.step(delta, target_speed)).limit_length(maxf(target_speed, speed))
-			return base_vel
-	elif tuning.plant_duration_s > 0.0 and absf(angle) > deg_to_rad(tuning.plant_angle_deg) \
+	var band := cut_table.pick_band(rad_to_deg(absf(angle))) if cut_table != null else null
+	if band != null and speed >= cut_table.min_speed_mps and band.duration_s > 0.0:
+		_active_cut_band = band
+		_plant_left_s = maxf(band.duration_s - delta, 0.0)
+		_plant_dir = direction
+		_plant_start_speed = speed
+		_plant_turn_sign = signf(angle)
+		if momentum_carry != null:
+			momentum_carry.capture(velocity)
+		var base_vel := heading * (speed * band.speed_scale)
+		if momentum_carry != null and momentum_carry.is_active():
+			return (base_vel + momentum_carry.step(delta, target_speed)).limit_length(maxf(target_speed, speed))
+		return base_vel
+	if tuning.plant_duration_s > 0.0 and absf(angle) > deg_to_rad(tuning.plant_angle_deg) \
 			and speed >= tuning.plant_min_speed_mps:
 		_active_cut_band = null
 		_plant_left_s = maxf(tuning.plant_duration_s - delta, 0.0)

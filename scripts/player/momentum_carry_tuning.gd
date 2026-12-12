@@ -8,7 +8,7 @@ extends Resource
 ## Duration (seconds) of the linear fade window.
 @export var window_s: float = 0.25
 ## Per-60Hz-step geometric retention factor applied to the carried vector.
-@export_range(0.1, 1.0) var decay_per_60hz_step: float = 0.85
+@export_range(0.1, 1.0) var decay_per_60hz_step: float = 0.88
 ## Default surface multiplier (1.0 = normal turf).
 @export_range(0.1, 2.0) var surface_factor: float = 1.0
 

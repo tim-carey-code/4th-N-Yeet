@@ -7,8 +7,8 @@
 script = ExtResource("2_band")
 id = &"sharp_cut"
 min_angle_deg = 45.0
-max_angle_deg = 94.99
-; GUESS (game-designer to tune): brief carve-plant on 45-95 deg cuts.
+max_angle_deg = 95.0
+; GUESS (game-designer to tune): brief carve-plant on [45, 95) deg cuts.
 duration_s = 0.06
 speed_scale = 0.72
 exit_boost_scale = 1.08
@@ -18,8 +18,8 @@ exit_boost_duration_s = 0.18
 script = ExtResource("2_band")
 id = &"hard_cut"
 min_angle_deg = 95.0
-max_angle_deg = 139.99
-; GUESS (game-designer to tune): standard hard plant-and-cut.
+max_angle_deg = 140.0
+; GUESS (game-designer to tune): standard hard plant-and-cut on [95, 140) deg.
 duration_s = 0.10
 speed_scale = 0.55
 exit_boost_scale = 1.15
@@ -30,7 +30,7 @@ script = ExtResource("2_band")
 id = &"pivot_cut"
 min_angle_deg = 140.0
 max_angle_deg = 180.0
-; GUESS (game-designer to tune): deep pivot cut before reversal brake threshold.
+; GUESS (game-designer to tune): deep pivot cut on [140, 180] deg.
 duration_s = 0.14
 speed_scale = 0.45
 exit_boost_scale = 1.20

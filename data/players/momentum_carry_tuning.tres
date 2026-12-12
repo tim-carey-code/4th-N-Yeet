@@ -4,8 +4,8 @@
 
 [resource]
 script = ExtResource("1_carry")
-; GUESS (game-designer to tune): capped entry carry with 0.25s linear window and 0.85 per-step decay.
+; GUESS (game-designer to tune): capped entry carry with linear fade window and per-step decay.
 max_carry_mps = 9.5
 window_s = 0.25
-decay_per_60hz_step = 0.85
+decay_per_60hz_step = 0.88
 surface_factor = 1.0

@@ -5,7 +5,7 @@ extends Resource
 
 ## Minimum horizontal speed (m/s) required to trigger a table-driven cut.
 @export var min_speed_mps: float = 3.5
-## Ordered angle bands checked when turning.
+## Ordered, contiguous angle bands checked when turning.
 @export var bands: Array[CutBand] = []
 
 
@@ -28,4 +28,10 @@ func validate() -> PackedStringArray:
 			continue
 		for err in band.validate():
 			errors.append("bands[%d]: %s" % [i, err])
+		if i > 0 and bands[i - 1] != null:
+			var prev := bands[i - 1]
+			if band.min_angle_deg < prev.max_angle_deg - 0.001:
+				errors.append("bands[%d] overlaps bands[%d]" % [i, i - 1])
+			elif band.min_angle_deg > prev.max_angle_deg + 0.001:
+				errors.append("gap between bands[%d] and bands[%d]" % [i - 1, i])
 	return errors
