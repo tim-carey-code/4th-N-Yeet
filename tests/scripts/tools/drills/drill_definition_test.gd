@@ -1,0 +1,85 @@
+# Tests for DrillDefinition validation and the rating presets (issue #616).
+extends GdUnitTestSuite
+
+const CATALOG_PATH := "res://data/drills/drill_metrics.tres"
+const PRESET_DIR := "res://data/drills/presets/"
+
+
+func _drill(id: StringName = &"cut_90") -> DrillDefinition:
+	var d := DrillDefinition.new()
+	d.id = id
+	d.bodies.append(DrillBodySpec.new())
+	d.max_frames = 300
+	return d
+
+
+func _command(frame: int, body: int = 0, command: StringName = &"move") -> DrillCommand:
+	var c := DrillCommand.new()
+	c.frame = frame
+	c.body = body
+	c.command = command
+	return c
+
+
+func test_valid_drill_has_no_errors() -> void:
+	var catalog := load(CATALOG_PATH) as DrillMetricCatalog
+	var d := _drill()
+	d.commands.append(_command(0))
+	d.commands.append(_command(60))
+	assert_array(d.validate(catalog)).is_empty()
+
+
+func test_unknown_drill_id_is_flagged() -> void:
+	var catalog := load(CATALOG_PATH) as DrillMetricCatalog
+	assert_int(_drill(&"made_up").validate(catalog).size()).is_equal(1)
+
+
+func test_body_count_limits() -> void:
+	var catalog := load(CATALOG_PATH) as DrillMetricCatalog
+	var none := _drill()
+	none.bodies.clear()
+	assert_int(none.validate(catalog).size()).is_equal(1)
+	var many := _drill()
+	for i in 3:
+		many.bodies.append(DrillBodySpec.new())
+	assert_int(many.validate(catalog).size()).is_equal(1)
+
+
+func test_commands_must_be_in_frame_order_and_target_real_bodies() -> void:
+	var catalog := load(CATALOG_PATH) as DrillMetricCatalog
+	var d := _drill()
+	d.commands.append(_command(60))
+	d.commands.append(_command(10, 0))
+	d.commands.append(_command(70, 5))
+	d.commands.append(_command(80, 0, &"fly"))
+	d.commands.append(_command(300))
+	# out of order, missing body, unknown command, past max_frames
+	assert_int(d.validate(catalog).size()).is_equal(4)
+
+
+func test_three_presets_use_the_rating_mapping_endpoints() -> void:
+	var expected := {"low": 40, "mid": 70, "high": 99}
+	for id: String in expected:
+		var preset := load(PRESET_DIR + id + ".tres") as DrillRatingPreset
+		assert_object(preset).is_not_null()
+		assert_array(preset.validate()).is_empty()
+		assert_int(preset.rating).is_equal(expected[id])
+	assert_int(PlayerData.RATING_MIN).is_equal(40)
+	assert_int(PlayerData.RATING_MAX).is_equal(99)
+
+
+func test_preset_apply_sets_only_its_ratings() -> void:
+	var preset := load(PRESET_DIR + "high.tres") as DrillRatingPreset
+	var data := PlayerData.new()
+	var strength_before := data.strength
+	preset.apply_to(data)
+	assert_int(data.speed).is_equal(99)
+	assert_int(data.agility).is_equal(99)
+	assert_int(data.strength).is_equal(strength_before)
+
+
+func test_preset_validate_flags_bad_values() -> void:
+	var p := DrillRatingPreset.new()
+	p.rating = 120
+	p.rating_names = [&"nonsense"]
+	assert_int(p.validate().size()).is_equal(3)

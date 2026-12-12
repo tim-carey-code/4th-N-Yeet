@@ -1,0 +1,589 @@
+[gd_resource type="Resource" script_class="DrillMetricCatalog" format=3]
+
+[ext_resource type="Script" path="res://scripts/tools/drills/drill_metric_spec.gd" id="1_wd13s"]
+[ext_resource type="Script" path="res://scripts/tools/drills/drill_metric_catalog.gd" id="2_wjyna"]
+
+[sub_resource type="Resource" id="Resource_tx56n"]
+script = ExtResource("1_wd13s")
+drill = &"top_speed"
+metric = &"frames_to_50pct"
+unit = &"frames"
+description = "Frames from standstill to 50% of top speed"
+
+[sub_resource type="Resource" id="Resource_hasw8"]
+script = ExtResource("1_wd13s")
+drill = &"top_speed"
+metric = &"frames_to_90pct"
+unit = &"frames"
+description = "Frames from standstill to 90% of top speed"
+
+[sub_resource type="Resource" id="Resource_1w24p"]
+script = ExtResource("1_wd13s")
+drill = &"top_speed"
+metric = &"frames_to_100pct"
+unit = &"frames"
+description = "Frames from standstill to top speed"
+
+[sub_resource type="Resource" id="Resource_uvggs"]
+script = ExtResource("1_wd13s")
+drill = &"top_speed"
+metric = &"peak_speed"
+unit = &"m/s"
+description = "Highest speed reached, no turbo"
+
+[sub_resource type="Resource" id="Resource_0onyv"]
+script = ExtResource("1_wd13s")
+drill = &"top_speed"
+metric = &"metres_to_90pct"
+unit = &"m"
+description = "Distance covered while reaching 90% of top speed"
+
+[sub_resource type="Resource" id="Resource_xatu7"]
+script = ExtResource("1_wd13s")
+drill = &"top_speed"
+metric = &"peak_speed_turbo"
+unit = &"m/s"
+description = "Highest speed reached with turbo held"
+
+[sub_resource type="Resource" id="Resource_nr7cr"]
+script = ExtResource("1_wd13s")
+drill = &"top_speed"
+metric = &"frames_to_100pct_turbo"
+unit = &"frames"
+description = "Frames from standstill to turbo top speed"
+
+[sub_resource type="Resource" id="Resource_lx0dw"]
+script = ExtResource("1_wd13s")
+drill = &"stop"
+metric = &"frames_to_stopped"
+unit = &"frames"
+description = "Frames from stick release to under 0.5 m/s"
+
+[sub_resource type="Resource" id="Resource_k6syp"]
+script = ExtResource("1_wd13s")
+drill = &"stop"
+metric = &"stop_distance"
+unit = &"m"
+description = "Distance covered from stick release to stopped"
+
+[sub_resource type="Resource" id="Resource_07gtp"]
+script = ExtResource("1_wd13s")
+drill = &"cut_45"
+metric = &"frames_to_heading"
+unit = &"frames"
+description = "Frames from stick turn to heading within 5 degrees of the new line"
+
+[sub_resource type="Resource" id="Resource_edaoj"]
+script = ExtResource("1_wd13s")
+drill = &"cut_45"
+metric = &"min_speed"
+unit = &"m/s"
+description = "Lowest speed during the cut"
+
+[sub_resource type="Resource" id="Resource_x3u5c"]
+script = ExtResource("1_wd13s")
+drill = &"cut_45"
+metric = &"exit_speed"
+unit = &"m/s"
+description = "Speed when the heading is reached"
+
+[sub_resource type="Resource" id="Resource_yw71r"]
+script = ExtResource("1_wd13s")
+drill = &"cut_45"
+metric = &"speed_kept"
+unit = &"pct"
+description = "Exit speed as a percentage of entry speed"
+
+[sub_resource type="Resource" id="Resource_pltu0"]
+script = ExtResource("1_wd13s")
+drill = &"cut_90"
+metric = &"frames_to_heading"
+unit = &"frames"
+description = "Frames from stick turn to heading within 5 degrees of the new line"
+
+[sub_resource type="Resource" id="Resource_gdkrl"]
+script = ExtResource("1_wd13s")
+drill = &"cut_90"
+metric = &"min_speed"
+unit = &"m/s"
+description = "Lowest speed during the cut"
+
+[sub_resource type="Resource" id="Resource_gmdgv"]
+script = ExtResource("1_wd13s")
+drill = &"cut_90"
+metric = &"exit_speed"
+unit = &"m/s"
+description = "Speed when the heading is reached"
+
+[sub_resource type="Resource" id="Resource_8kamx"]
+script = ExtResource("1_wd13s")
+drill = &"cut_90"
+metric = &"speed_kept"
+unit = &"pct"
+description = "Exit speed as a percentage of entry speed"
+
+[sub_resource type="Resource" id="Resource_jb4ve"]
+script = ExtResource("1_wd13s")
+drill = &"cut_90"
+metric = &"plant_on_frame"
+unit = &"frames"
+description = "Frame the plant starts, from the stick turn"
+
+[sub_resource type="Resource" id="Resource_7isw0"]
+script = ExtResource("1_wd13s")
+drill = &"cut_90"
+metric = &"plant_off_frame"
+unit = &"frames"
+description = "Frame the plant ends, from the stick turn"
+
+[sub_resource type="Resource" id="Resource_pw62u"]
+script = ExtResource("1_wd13s")
+drill = &"cut_180"
+metric = &"frames_to_heading"
+unit = &"frames"
+description = "Frames from stick turn to heading within 5 degrees of the new line"
+
+[sub_resource type="Resource" id="Resource_1yia8"]
+script = ExtResource("1_wd13s")
+drill = &"cut_180"
+metric = &"min_speed"
+unit = &"m/s"
+description = "Lowest speed during the cut"
+
+[sub_resource type="Resource" id="Resource_3wnw3"]
+script = ExtResource("1_wd13s")
+drill = &"cut_180"
+metric = &"exit_speed"
+unit = &"m/s"
+description = "Speed when the heading is reached"
+
+[sub_resource type="Resource" id="Resource_b3sle"]
+script = ExtResource("1_wd13s")
+drill = &"cut_180"
+metric = &"speed_kept"
+unit = &"pct"
+description = "Exit speed as a percentage of entry speed"
+
+[sub_resource type="Resource" id="Resource_ap1ga"]
+script = ExtResource("1_wd13s")
+drill = &"cut_180"
+metric = &"plant_on_frame"
+unit = &"frames"
+description = "Frame the plant starts, from the stick turn"
+
+[sub_resource type="Resource" id="Resource_edhwh"]
+script = ExtResource("1_wd13s")
+drill = &"cut_180"
+metric = &"plant_off_frame"
+unit = &"frames"
+description = "Frame the plant ends, from the stick turn"
+
+[sub_resource type="Resource" id="Resource_47y0u"]
+script = ExtResource("1_wd13s")
+drill = &"juke"
+metric = &"move_frames"
+unit = &"frames"
+description = "Frames the move stays active"
+
+[sub_resource type="Resource" id="Resource_0g58v"]
+script = ExtResource("1_wd13s")
+drill = &"juke"
+metric = &"entry_speed"
+unit = &"m/s"
+description = "Speed when the move starts"
+
+[sub_resource type="Resource" id="Resource_5mdvt"]
+script = ExtResource("1_wd13s")
+drill = &"juke"
+metric = &"exit_speed"
+unit = &"m/s"
+description = "Speed when the move ends"
+
+[sub_resource type="Resource" id="Resource_d6nmv"]
+script = ExtResource("1_wd13s")
+drill = &"juke"
+metric = &"cooldown_frames"
+unit = &"frames"
+description = "Frames until the move can be used again"
+
+[sub_resource type="Resource" id="Resource_0wcm8"]
+script = ExtResource("1_wd13s")
+drill = &"juke"
+metric = &"sideways_shift"
+unit = &"m"
+description = "Sideways distance gained by the move"
+
+[sub_resource type="Resource" id="Resource_c8t1w"]
+script = ExtResource("1_wd13s")
+drill = &"juke"
+metric = &"evade_start_frame"
+unit = &"frames"
+description = "First frame of the evade window"
+
+[sub_resource type="Resource" id="Resource_p68xn"]
+script = ExtResource("1_wd13s")
+drill = &"juke"
+metric = &"evade_end_frame"
+unit = &"frames"
+description = "Last frame of the evade window"
+
+[sub_resource type="Resource" id="Resource_4241p"]
+script = ExtResource("1_wd13s")
+drill = &"spin"
+metric = &"move_frames"
+unit = &"frames"
+description = "Frames the move stays active"
+
+[sub_resource type="Resource" id="Resource_rvkxq"]
+script = ExtResource("1_wd13s")
+drill = &"spin"
+metric = &"entry_speed"
+unit = &"m/s"
+description = "Speed when the move starts"
+
+[sub_resource type="Resource" id="Resource_rena5"]
+script = ExtResource("1_wd13s")
+drill = &"spin"
+metric = &"exit_speed"
+unit = &"m/s"
+description = "Speed when the move ends"
+
+[sub_resource type="Resource" id="Resource_lpgiw"]
+script = ExtResource("1_wd13s")
+drill = &"spin"
+metric = &"cooldown_frames"
+unit = &"frames"
+description = "Frames until the move can be used again"
+
+[sub_resource type="Resource" id="Resource_milqs"]
+script = ExtResource("1_wd13s")
+drill = &"spin"
+metric = &"evade_start_frame"
+unit = &"frames"
+description = "First frame of the evade window"
+
+[sub_resource type="Resource" id="Resource_ataag"]
+script = ExtResource("1_wd13s")
+drill = &"spin"
+metric = &"evade_end_frame"
+unit = &"frames"
+description = "Last frame of the evade window"
+
+[sub_resource type="Resource" id="Resource_hq4af"]
+script = ExtResource("1_wd13s")
+drill = &"stiff_arm"
+metric = &"move_frames"
+unit = &"frames"
+description = "Frames the move stays active"
+
+[sub_resource type="Resource" id="Resource_w3v3d"]
+script = ExtResource("1_wd13s")
+drill = &"stiff_arm"
+metric = &"entry_speed"
+unit = &"m/s"
+description = "Speed when the move starts"
+
+[sub_resource type="Resource" id="Resource_irgh2"]
+script = ExtResource("1_wd13s")
+drill = &"stiff_arm"
+metric = &"exit_speed"
+unit = &"m/s"
+description = "Speed when the move ends"
+
+[sub_resource type="Resource" id="Resource_lwjok"]
+script = ExtResource("1_wd13s")
+drill = &"stiff_arm"
+metric = &"cooldown_frames"
+unit = &"frames"
+description = "Frames until the move can be used again"
+
+[sub_resource type="Resource" id="Resource_mee6b"]
+script = ExtResource("1_wd13s")
+drill = &"stiff_arm"
+metric = &"active_start_frame"
+unit = &"frames"
+description = "First frame of the active window"
+
+[sub_resource type="Resource" id="Resource_gwt0f"]
+script = ExtResource("1_wd13s")
+drill = &"stiff_arm"
+metric = &"active_end_frame"
+unit = &"frames"
+description = "Last frame of the active window"
+
+[sub_resource type="Resource" id="Resource_77r3t"]
+script = ExtResource("1_wd13s")
+drill = &"hurdle"
+metric = &"airtime_frames"
+unit = &"frames"
+description = "Frames off the ground"
+
+[sub_resource type="Resource" id="Resource_ny1np"]
+script = ExtResource("1_wd13s")
+drill = &"hurdle"
+metric = &"peak_height"
+unit = &"m"
+description = "Highest point above the start height"
+
+[sub_resource type="Resource" id="Resource_g2bdb"]
+script = ExtResource("1_wd13s")
+drill = &"hurdle"
+metric = &"distance"
+unit = &"m"
+description = "Distance covered in the air"
+
+[sub_resource type="Resource" id="Resource_yye4l"]
+script = ExtResource("1_wd13s")
+drill = &"hurdle"
+metric = &"landing_speed"
+unit = &"m/s"
+description = "Speed on landing"
+
+[sub_resource type="Resource" id="Resource_phy5m"]
+script = ExtResource("1_wd13s")
+drill = &"dive"
+metric = &"airtime_frames"
+unit = &"frames"
+description = "Frames off the ground"
+
+[sub_resource type="Resource" id="Resource_u7dky"]
+script = ExtResource("1_wd13s")
+drill = &"dive"
+metric = &"distance"
+unit = &"m"
+description = "Distance covered by the dive"
+
+[sub_resource type="Resource" id="Resource_iic12"]
+script = ExtResource("1_wd13s")
+drill = &"dive"
+metric = &"recover_frames"
+unit = &"frames"
+description = "Frames from landing until the body can move"
+
+[sub_resource type="Resource" id="Resource_gcirm"]
+script = ExtResource("1_wd13s")
+drill = &"wall_run"
+metric = &"min_entry_speed"
+unit = &"m/s"
+description = "Lowest entry speed that starts a wall run"
+
+[sub_resource type="Resource" id="Resource_oli1b"]
+script = ExtResource("1_wd13s")
+drill = &"wall_run"
+metric = &"run_frames"
+unit = &"frames"
+description = "Frames spent running on the wall"
+
+[sub_resource type="Resource" id="Resource_rfr4o"]
+script = ExtResource("1_wd13s")
+drill = &"wall_run"
+metric = &"height_gain"
+unit = &"m"
+description = "Height gained during the run"
+
+[sub_resource type="Resource" id="Resource_kaq5l"]
+script = ExtResource("1_wd13s")
+drill = &"wall_run"
+metric = &"exit_speed"
+unit = &"m/s"
+description = "Speed when the run ends"
+
+[sub_resource type="Resource" id="Resource_alj5h"]
+script = ExtResource("1_wd13s")
+drill = &"wall_jump"
+metric = &"launch_speed"
+unit = &"m/s"
+description = "Speed at take-off"
+
+[sub_resource type="Resource" id="Resource_ial41"]
+script = ExtResource("1_wd13s")
+drill = &"wall_jump"
+metric = &"airtime_frames"
+unit = &"frames"
+description = "Frames off the wall"
+
+[sub_resource type="Resource" id="Resource_omidq"]
+script = ExtResource("1_wd13s")
+drill = &"wall_jump"
+metric = &"distance"
+unit = &"m"
+description = "Distance covered in the air"
+
+[sub_resource type="Resource" id="Resource_moqx0"]
+script = ExtResource("1_wd13s")
+drill = &"wall_catch"
+metric = &"catch_window_frames"
+unit = &"frames"
+description = "Frames the catch window stays open"
+
+[sub_resource type="Resource" id="Resource_2igwk"]
+script = ExtResource("1_wd13s")
+drill = &"wall_catch"
+metric = &"airtime_frames"
+unit = &"frames"
+description = "Frames off the ground during the catch"
+
+[sub_resource type="Resource" id="Resource_s1vxx"]
+script = ExtResource("1_wd13s")
+drill = &"wall_catch"
+metric = &"landing_speed"
+unit = &"m/s"
+description = "Speed on landing"
+
+[sub_resource type="Resource" id="Resource_c2dpe"]
+script = ExtResource("1_wd13s")
+drill = &"tackle_front"
+metric = &"frames_to_contact"
+unit = &"frames"
+description = "Frames from start to contact"
+
+[sub_resource type="Resource" id="Resource_texu1"]
+script = ExtResource("1_wd13s")
+drill = &"tackle_front"
+metric = &"closing_speed"
+unit = &"m/s"
+description = "Speed the two bodies close at"
+
+[sub_resource type="Resource" id="Resource_boxqc"]
+script = ExtResource("1_wd13s")
+drill = &"tackle_front"
+metric = &"contact_angle"
+unit = &"deg"
+description = "Angle between the two bodies at contact"
+
+[sub_resource type="Resource" id="Resource_6ti5c"]
+script = ExtResource("1_wd13s")
+drill = &"tackle_front"
+metric = &"hit_tier"
+unit = &"enum"
+description = "Hit tier the contact rolled"
+
+[sub_resource type="Resource" id="Resource_op7lj"]
+script = ExtResource("1_wd13s")
+drill = &"tackle_front"
+metric = &"outcome"
+unit = &"enum"
+description = "Tackle outcome"
+
+[sub_resource type="Resource" id="Resource_03cwf"]
+script = ExtResource("1_wd13s")
+drill = &"tackle_front"
+metric = &"knockback"
+unit = &"m"
+description = "Distance the carrier is knocked back"
+
+[sub_resource type="Resource" id="Resource_i3x3q"]
+script = ExtResource("1_wd13s")
+drill = &"tackle_side"
+metric = &"frames_to_contact"
+unit = &"frames"
+description = "Frames from start to contact"
+
+[sub_resource type="Resource" id="Resource_5epih"]
+script = ExtResource("1_wd13s")
+drill = &"tackle_side"
+metric = &"closing_speed"
+unit = &"m/s"
+description = "Speed the two bodies close at"
+
+[sub_resource type="Resource" id="Resource_max1c"]
+script = ExtResource("1_wd13s")
+drill = &"tackle_side"
+metric = &"contact_angle"
+unit = &"deg"
+description = "Angle between the two bodies at contact"
+
+[sub_resource type="Resource" id="Resource_mtdgf"]
+script = ExtResource("1_wd13s")
+drill = &"tackle_side"
+metric = &"hit_tier"
+unit = &"enum"
+description = "Hit tier the contact rolled"
+
+[sub_resource type="Resource" id="Resource_tmrxt"]
+script = ExtResource("1_wd13s")
+drill = &"tackle_side"
+metric = &"outcome"
+unit = &"enum"
+description = "Tackle outcome"
+
+[sub_resource type="Resource" id="Resource_ernpt"]
+script = ExtResource("1_wd13s")
+drill = &"tackle_side"
+metric = &"knockback"
+unit = &"m"
+description = "Distance the carrier is knocked back"
+
+[sub_resource type="Resource" id="Resource_c3bm0"]
+script = ExtResource("1_wd13s")
+drill = &"tackle_back"
+metric = &"frames_to_contact"
+unit = &"frames"
+description = "Frames from start to contact"
+
+[sub_resource type="Resource" id="Resource_3fs6p"]
+script = ExtResource("1_wd13s")
+drill = &"tackle_back"
+metric = &"closing_speed"
+unit = &"m/s"
+description = "Speed the two bodies close at"
+
+[sub_resource type="Resource" id="Resource_hwqx1"]
+script = ExtResource("1_wd13s")
+drill = &"tackle_back"
+metric = &"contact_angle"
+unit = &"deg"
+description = "Angle between the two bodies at contact"
+
+[sub_resource type="Resource" id="Resource_wr6cr"]
+script = ExtResource("1_wd13s")
+drill = &"tackle_back"
+metric = &"hit_tier"
+unit = &"enum"
+description = "Hit tier the contact rolled"
+
+[sub_resource type="Resource" id="Resource_os4cv"]
+script = ExtResource("1_wd13s")
+drill = &"tackle_back"
+metric = &"outcome"
+unit = &"enum"
+description = "Tackle outcome"
+
+[sub_resource type="Resource" id="Resource_t4eje"]
+script = ExtResource("1_wd13s")
+drill = &"tackle_back"
+metric = &"knockback"
+unit = &"m"
+description = "Distance the carrier is knocked back"
+
+[sub_resource type="Resource" id="Resource_hwgi7"]
+script = ExtResource("1_wd13s")
+drill = &"pursuit_angle"
+metric = &"lead_angle"
+unit = &"deg"
+description = "Angle the defender leads the carrier by"
+
+[sub_resource type="Resource" id="Resource_mtcxq"]
+script = ExtResource("1_wd13s")
+drill = &"pursuit_angle"
+metric = &"frames_to_intercept"
+unit = &"frames"
+description = "Frames until the defender reaches the carrier"
+
+[sub_resource type="Resource" id="Resource_obxox"]
+script = ExtResource("1_wd13s")
+drill = &"pursuit_angle"
+metric = &"intercept_distance"
+unit = &"m"
+description = "Distance the carrier ran before the intercept"
+
+[sub_resource type="Resource" id="Resource_pi07h"]
+script = ExtResource("1_wd13s")
+drill = &"pursuit_angle"
+metric = &"missed"
+unit = &"flag"
+description = "1 if the defender never reached the carrier"
+
+[resource]
+script = ExtResource("2_wjyna")
+metrics = Array[ExtResource("1_wd13s")]([SubResource("Resource_tx56n"), SubResource("Resource_hasw8"), SubResource("Resource_1w24p"), SubResource("Resource_uvggs"), SubResource("Resource_0onyv"), SubResource("Resource_xatu7"), SubResource("Resource_nr7cr"), SubResource("Resource_lx0dw"), SubResource("Resource_k6syp"), SubResource("Resource_07gtp"), SubResource("Resource_edaoj"), SubResource("Resource_x3u5c"), SubResource("Resource_yw71r"), SubResource("Resource_pltu0"), SubResource("Resource_gdkrl"), SubResource("Resource_gmdgv"), SubResource("Resource_8kamx"), SubResource("Resource_jb4ve"), SubResource("Resource_7isw0"), SubResource("Resource_pw62u"), SubResource("Resource_1yia8"), SubResource("Resource_3wnw3"), SubResource("Resource_b3sle"), SubResource("Resource_ap1ga"), SubResource("Resource_edhwh"), SubResource("Resource_47y0u"), SubResource("Resource_0g58v"), SubResource("Resource_5mdvt"), SubResource("Resource_d6nmv"), SubResource("Resource_0wcm8"), SubResource("Resource_c8t1w"), SubResource("Resource_p68xn"), SubResource("Resource_4241p"), SubResource("Resource_rvkxq"), SubResource("Resource_rena5"), SubResource("Resource_lpgiw"), SubResource("Resource_milqs"), SubResource("Resource_ataag"), SubResource("Resource_hq4af"), SubResource("Resource_w3v3d"), SubResource("Resource_irgh2"), SubResource("Resource_lwjok"), SubResource("Resource_mee6b"), SubResource("Resource_gwt0f"), SubResource("Resource_77r3t"), SubResource("Resource_ny1np"), SubResource("Resource_g2bdb"), SubResource("Resource_yye4l"), SubResource("Resource_phy5m"), SubResource("Resource_u7dky"), SubResource("Resource_iic12"), SubResource("Resource_gcirm"), SubResource("Resource_oli1b"), SubResource("Resource_rfr4o"), SubResource("Resource_kaq5l"), SubResource("Resource_alj5h"), SubResource("Resource_ial41"), SubResource("Resource_omidq"), SubResource("Resource_moqx0"), SubResource("Resource_2igwk"), SubResource("Resource_s1vxx"), SubResource("Resource_c2dpe"), SubResource("Resource_texu1"), SubResource("Resource_boxqc"), SubResource("Resource_6ti5c"), SubResource("Resource_op7lj"), SubResource("Resource_03cwf"), SubResource("Resource_i3x3q"), SubResource("Resource_5epih"), SubResource("Resource_max1c"), SubResource("Resource_mtdgf"), SubResource("Resource_tmrxt"), SubResource("Resource_ernpt"), SubResource("Resource_c3bm0"), SubResource("Resource_3fs6p"), SubResource("Resource_hwqx1"), SubResource("Resource_wr6cr"), SubResource("Resource_os4cv"), SubResource("Resource_t4eje"), SubResource("Resource_hwgi7"), SubResource("Resource_mtcxq"), SubResource("Resource_obxox"), SubResource("Resource_pi07h")])
