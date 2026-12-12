@@ -59,6 +59,8 @@ var _juke_cooldown := 0.0
 var _spin_cooldown := 0.0
 var _freeze_left := 0.0
 var _freeze_is_style := false
+var _iframe_left_s := 0.0
+var _iframe_move := State.NONE
 var _side := Vector3.ZERO
 var _dive_velocity := Vector3.ZERO
 var _dive_landed := false
@@ -160,6 +162,8 @@ func start_juke(side: int, run_velocity: Vector3, style := false) -> Vector3:
 	_juke_cooldown = tuning.juke_cooldown_s
 	_freeze_left = tuning.juke_freeze_window_s
 	_freeze_is_style = style
+	_iframe_left_s = tuning.juke_iframe_s
+	_iframe_move = State.JUKE
 	juke_side = signi(side)
 	juke_variant = JukeVariant.HEAD_FAKE if style else pick_juke_variant(variant_rng.randf())
 	_record_combo_move()
@@ -181,6 +185,8 @@ func start_spin(run_velocity: Vector3, style := false) -> Vector3:
 	is_style_move = style
 	_move_time = 0.0
 	_spin_cooldown = tuning.spin_cooldown_s
+	_iframe_left_s = tuning.spin_iframe_s
+	_iframe_move = State.SPIN
 	_record_combo_move()
 	return run_velocity * (1.0 - tuning.spin_speed_cost)
 
@@ -262,6 +268,9 @@ func step(run_velocity: Vector3, delta: float) -> Vector3:
 	if flat_run.length_squared() > 0.0001:
 		_heading = flat_run.normalized()
 	_freeze_left = maxf(_freeze_left - delta, 0.0)
+	_iframe_left_s = maxf(_iframe_left_s - delta, 0.0)
+	if _iframe_left_s <= 0.0:
+		_iframe_move = State.NONE
 	var out := run_velocity
 	match state:
 		State.JUKE:
@@ -356,10 +365,21 @@ func is_freezing() -> bool:
 	return _freeze_left > 0.0
 
 
+## True while the carrier has active juke or spin invincibility frames.
+func is_evading() -> bool:
+	return _iframe_left_s > 0.0
+
+
 ## The move a whiff right now is credited to. A juke's freeze window outlasts its
 ## side-step, so a late whiff is still the juke's (#391).
 func evading_move() -> State:
-	return State.JUKE if _is_late_juke() else state
+	if state != State.NONE and state != State.TAUNT:
+		return state
+	if _is_late_juke():
+		return State.JUKE
+	if is_evading():
+		return _iframe_move
+	return state
 
 
 ## True if a whiff right now is credited to a style move (#391).
@@ -493,6 +513,8 @@ func reset() -> void:
 	_spin_cooldown = 0.0
 	_freeze_left = 0.0
 	_freeze_is_style = false
+	_iframe_left_s = 0.0
+	_iframe_move = State.NONE
 	_dive_landed = false
 	_dive_cooldown = 0.0
 	_dive_recover_left_s = 0.0

@@ -176,3 +176,115 @@ func test_missed_dive_tackle_applies_speed_debuff_and_dive_cooldown() -> void:
 
 	ht.advance(1.51)
 	assert_int(ht.attempt(tackler, carrier, _tackle, _tuning, true, false)).is_not_equal(Tackle.Outcome.NONE)
+
+
+# --- 3-phase active tackle lunge (#571) ---
+
+func test_lunge_three_phases_windup_locked_active_and_whiff_recovery() -> void:
+	_tackle.tuning.lunge_windup_s = 0.1
+	_tackle.tuning.lunge_active_s = 0.25
+	_tackle.tuning.lunge_speed_mps = 11.0
+	_tackle.tuning.lunge_whiff_recover_s = 0.5
+	_tackle.tuning.lunge_whiff_speed_scale = 0.35
+	_tackle.tuning.lunge_reach_m = 1.6
+
+	var tackler := _body(0.0)
+	var far_carrier := _body(20.0)
+	var dt := 1.0 / 60.0
+
+	assert_bool(tackler.start_tackle_lunge(Vector3(0, 0, 1), far_carrier, _tackle, _tuning, Tackle.Attempt.DIVE)).is_true()
+	assert_int(tackler.lunge_phase).is_equal(PlayerController.LungePhase.WINDUP)
+	assert_bool(tackler.is_lunging()).is_true()
+
+	# Wind-up slows movement down.
+	tackler.move_command = Vector3(1, 0, 0)
+	for _i in 3:
+		tackler.physics_step(dt)
+	assert_int(tackler.lunge_phase).is_equal(PlayerController.LungePhase.WINDUP)
+	assert_float(Vector2(tackler.velocity.x, tackler.velocity.z).length()).is_less_equal(
+			tackler.tuning.top_speed_mps * _tackle.tuning.lunge_whiff_speed_scale + 0.01)
+
+	# Finish wind-up -> enters ACTIVE with locked forward velocity (ignores sideways move_command).
+	for _i in 4:
+		tackler.physics_step(dt)
+	assert_int(tackler.lunge_phase).is_equal(PlayerController.LungePhase.ACTIVE)
+	assert_float(tackler.velocity.x).is_equal_approx(0.0, 0.01)
+	assert_float(tackler.velocity.z).is_equal_approx(11.0, 0.01)
+
+	# Finish active phase without connecting -> enters RECOVER with speed debuff.
+	for _i in 16:
+		tackler.physics_step(dt)
+	assert_int(tackler.lunge_phase).is_equal(PlayerController.LungePhase.RECOVER)
+	assert_bool(tackler.is_lunge_recovering()).is_true()
+	assert_bool(tackler.is_lunging()).is_false()
+	assert_float(Vector2(tackler.velocity.x, tackler.velocity.z).length()).is_less_equal(
+			tackler.tuning.top_speed_mps * _tackle.tuning.lunge_whiff_speed_scale + 0.01)
+
+	# Finish recovery -> returns to NONE.
+	for _i in 32:
+		tackler.physics_step(dt)
+	assert_int(tackler.lunge_phase).is_equal(PlayerController.LungePhase.NONE)
+	assert_bool(tackler.is_in_tackle_lunge()).is_false()
+
+
+func test_lunge_connects_within_reach_and_resolves_once() -> void:
+	_tackle.tuning.broken_tackle_base = 0.0
+	_tackle.tuning.stumble_base = 0.0
+	_tackle.tuning.wrap_base = 1.0
+	_tackle.tuning.big_hit_base = 0.0
+	_tackle.tuning.broken_tackle_shift = 0.0
+	_tackle.tuning.stumble_shift = 0.0
+	_tackle.tuning.wrap_shift = 0.0
+	_tackle.tuning.big_hit_shift = 0.0
+	_tackle.tuning.wrap_fumble_chance = 0.0
+	_tackle.tuning.lunge_windup_s = 0.05
+	_tackle.tuning.lunge_active_s = 0.25
+	_tackle.tuning.lunge_speed_mps = 11.0
+	_tackle.tuning.lunge_whiff_recover_s = 0.5
+	_tackle.tuning.lunge_whiff_speed_scale = 0.35
+	_tackle.tuning.lunge_reach_m = 1.6
+
+	var resolved := [0]
+	_tackle.tackle_resolved.connect(func(_c: Node3D, _t: Node3D, _o: int) -> void: resolved[0] += 1)
+
+	var tackler := _body(0.0)
+	var carrier := _body(0.0)
+	carrier.global_position = Vector3(0.0, 0.0, 1.2)
+	var dt := 1.0 / 60.0
+
+	assert_bool(tackler.start_tackle_lunge(Vector3(0, 0, 1), carrier, _tackle, _tuning, Tackle.Attempt.DIVE)).is_true()
+	for _i in 10:
+		tackler.physics_step(dt)
+	assert_int(resolved[0]).is_equal(1)
+	assert_int(_downs).is_equal(1)
+	assert_int(tackler.lunge_phase).is_equal(PlayerController.LungePhase.NONE)
+
+
+func test_lunge_into_carrier_iframes_whiffs_and_enters_recovery() -> void:
+	_tackle.tuning.broken_tackle_base = 0.0
+	_tackle.tuning.stumble_base = 0.0
+	_tackle.tuning.wrap_base = 1.0
+	_tackle.tuning.big_hit_base = 0.0
+	_tackle.tuning.wrap_fumble_chance = 0.0
+	_tackle.tuning.lunge_windup_s = 0.0
+	_tackle.tuning.lunge_active_s = 0.1
+	_tackle.tuning.lunge_speed_mps = 11.0
+	_tackle.tuning.lunge_whiff_recover_s = 0.5
+	_tackle.tuning.lunge_whiff_speed_scale = 0.35
+	_tackle.tuning.lunge_reach_m = 1.6
+
+	var tackler := _body(0.0)
+	var carrier := _body(0.0)
+	carrier.global_position = Vector3(0.0, 0.0, 1.0)
+	carrier.carrier_tuning = (carrier.carrier_tuning as CarrierMoveTuning).duplicate()
+	carrier.carrier_tuning.juke_evade_chance = 0.0
+	carrier.carrier_tuning.juke_iframe_s = 0.22
+	carrier.carrier_moves = CarrierMoves.new(carrier.carrier_tuning)
+	carrier.carrier_moves.start_juke(1, Vector3(0, 0, 8.0))
+
+	var dt := 1.0 / 60.0
+	assert_bool(tackler.start_tackle_lunge(Vector3(0, 0, 1), carrier, _tackle, _tuning, Tackle.Attempt.DIVE)).is_true()
+	for _i in 7:
+		tackler.physics_step(dt)
+	assert_int(_downs).is_equal(0)
+	assert_int(tackler.lunge_phase).is_equal(PlayerController.LungePhase.RECOVER)

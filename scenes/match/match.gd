@@ -1707,6 +1707,18 @@ func _human_tackles(chosen: PlayerController) -> void:
 	if action != &"strip" and tackle != null and tackle.tuning != null and human_team >= 0 and human_team < rosters.size():
 		nearby = Tackle.count_nearby_defenders(carrier, chosen, rosters[human_team],
 				tackle.tuning.gang_tackle_radius_m)
+	if action != &"strip" and carrier != null and tackle != null and tackle.tuning != null \
+			and tackle.tuning.lunge_active_s > 0.0 and human_tackle.recover_s <= 0.0 \
+			and not chosen.is_in_tackle_lunge():
+		var dist_yd := Vector2(chosen.global_position.x - carrier.global_position.x,
+				chosen.global_position.z - carrier.global_position.z).length() / ArenaData.YARDS_TO_METERS
+		if action == &"dive_tackle" or dist_yd > setup.defense_ai.wrap_range_yd:
+			var attempt := Tackle.Attempt.DIVE if action == &"dive_tackle" \
+					else (Tackle.Attempt.BIG_HIT if _gameplay_input.turbo else Tackle.Attempt.WRAP)
+			if chosen.start_tackle_lunge(carrier.global_position - chosen.global_position,
+					carrier, tackle, setup.defense_ai, attempt, nearby):
+				_gameplay_input.clear()
+			return
 	var outcome := human_tackle.strip(chosen, carrier, tackle, setup.defense_ai) if action == &"strip" \
 			else human_tackle.attempt(chosen, carrier, tackle, setup.defense_ai,
 					action == &"dive_tackle", _gameplay_input.turbo, nearby)

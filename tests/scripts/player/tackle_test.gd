@@ -673,3 +673,62 @@ func test_no_arena_means_no_wall_slam() -> void:
 	_tackle.arena = null
 	_tackle.attempt_tackle(_carrier, _even_carrier(), _defender, _fast_tackler())
 	assert_array(slams).is_empty()
+
+
+# --- Juke/Spin i-frames & Lunge tuning (#571) ---
+
+func test_lunge_tuning_validation() -> void:
+	var t := _tackle.tuning
+	assert_array(Array(t.validate())).is_empty()
+	t.lunge_windup_s = -0.1
+	t.lunge_active_s = -0.1
+	t.lunge_speed_mps = -1.0
+	t.lunge_whiff_recover_s = -0.1
+	t.lunge_reach_m = -0.5
+	t.lunge_whiff_speed_scale = 1.5
+	assert_int(t.validate().size()).is_equal(6)
+
+
+func test_juke_and_spin_iframes_guarantee_evade_and_reward_ankle_breaker() -> void:
+	var c := PlayerController.new()
+	c.events = _bus
+	c.human_controlled = false
+	add_child(c)
+	_nodes.append(c)
+	c.carrier_tuning = (c.carrier_tuning as CarrierMoveTuning).duplicate()
+	c.carrier_tuning.juke_evade_chance = 0.0
+	c.carrier_tuning.spin_evade_chance_wrap = 0.0
+	c.carrier_tuning.spin_evade_chance_big_hit = 0.0
+	c.carrier_tuning.spin_evade_chance_dive = 0.0
+	c.carrier_tuning.juke_iframe_s = 0.22
+	c.carrier_tuning.spin_iframe_s = 0.22
+	c.carrier_moves = CarrierMoves.new(c.carrier_tuning)
+
+	_force_only(Tackle.Outcome.WRAP)
+	_tackle.tuning.wrap_fumble_chance = 0.0
+	_start_live_play()
+
+	var beats: Array = []
+	var ankle_breaks := [0]
+	_tackle.move_beat_tackle.connect(func(_car: Node3D, _tac: Node3D, m: int) -> void: beats.append(m))
+	c.ankle_broken.connect(func() -> void: ankle_breaks[0] += 1)
+
+	c.global_position = Vector3.ZERO
+	_defender.global_position = Vector3(0.0, 0.0, 1.0)
+	c.carrier_moves.start_juke(1, Vector3(0, 0, 8.0))
+	assert_bool(c.carrier_moves.is_evading()).is_true()
+
+	var o1 := _tackle.attempt_tackle(c, _even_carrier(), _defender, _even_tackler(), Tackle.Attempt.DIVE)
+	assert_int(o1).is_equal(Tackle.Outcome.BROKEN_TACKLE)
+	assert_int(beats.size()).is_equal(1)
+	assert_int(beats[0]).is_equal(CarrierMoves.State.JUKE)
+	assert_int(ankle_breaks[0]).is_equal(1)
+
+	c.carrier_moves.reset()
+	c.carrier_moves.start_spin(Vector3(0, 0, 8.0))
+	assert_bool(c.carrier_moves.is_evading()).is_true()
+	var o2 := _tackle.attempt_tackle(c, _even_carrier(), _defender, _even_tackler(), Tackle.Attempt.BIG_HIT)
+	assert_int(o2).is_equal(Tackle.Outcome.BROKEN_TACKLE)
+	assert_int(beats.size()).is_equal(2)
+	assert_int(beats[1]).is_equal(CarrierMoves.State.SPIN)
+	assert_int(ankle_breaks[0]).is_equal(2)
