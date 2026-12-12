@@ -218,3 +218,31 @@ func test_turf_dust_makes_one_emitter_per_particle() -> void:
 	assert_vector(em.global_position).is_equal(Vector3(3.0, 0.0, 2.0))
 	dust.burst(null, Vector3.ZERO)
 	assert_int(dust.emitter_count()).is_equal(1)
+
+
+func test_the_human_runners_steps_are_not_eaten_by_ai_runners() -> void:
+	var rec := Recorder.new()
+	var sfx := MatchSfx.new()
+	sfx.events = EventsScript.new()
+	sfx.audio = rec
+	add_child(sfx)
+	var now := [0.0]
+	sfx.cooldown_clock = func() -> float: return now[0]
+	var human := _player()
+	human.human_controlled = true
+	var ai := _player()
+	var ai_two := _player()
+	var human_visual := human.get_node("Visual") as PlayerVisual
+	for v: PlayerVisual in [human_visual, ai.get_node("Visual"), ai_two.get_node("Visual")]:
+		sfx.bind_visual(v)
+	var step := TABLE.events_for(&"Jog")[0]
+	# Two AI runners step at once: one cue. The human's step in the same instant still plays.
+	(ai.get_node("Visual") as PlayerVisual).anim_event.emit(step, Vector3.ZERO, 4.0)
+	(ai_two.get_node("Visual") as PlayerVisual).anim_event.emit(step, Vector3.ZERO, 4.0)
+	human_visual.anim_event.emit(step, Vector3.ZERO, 4.0)
+	assert_array(rec.log).is_equal(["footstep_turf", "footstep_turf"])
+	# The human's own steps are still spaced by the cooldown.
+	human_visual.anim_event.emit(step, Vector3.ZERO, 4.0)
+	assert_int(rec.log.size()).is_equal(2)
+	sfx.events.free()
+	sfx.free()

@@ -109,17 +109,22 @@ func bind_player(body: PlayerController) -> void:
 
 
 ## Plays the sound cue of each data event a PlayerVisual fires (#550). The cue and the
-## moment are in the animation event table; this only adds the cooldown.
+## moment are in the animation event table; this only adds the cooldown. The human's
+## runner has a cooldown of its own, so the field of AI runners never eats his steps;
+## everyone else shares one.
 func bind_visual(visual: PlayerVisual) -> void:
-	visual.anim_event.connect(_on_anim_event)
+	visual.anim_event.connect(_on_anim_event.bind(visual))
 
 
-func _on_anim_event(event: AnimEvent, _world_pos: Vector3, _speed_mps: float) -> void:
+func _on_anim_event(event: AnimEvent, _world_pos: Vector3, _speed_mps: float,
+		visual: PlayerVisual) -> void:
 	if event.cue_id == &"":
 		return
 	var cooldown := tuning.footstep_cooldown_sec if event.clip != AnimEventTable.LAND \
 			and event.clip != AnimEventTable.WALL_TOUCH else tuning.impact_cue_cooldown_sec
-	_cue_limited(event.cue_id, cooldown)
+	var own := is_instance_valid(visual) and visual.controller != null \
+			and visual.controller.human_controlled
+	_cue_limited(event.cue_id, cooldown, visual.get_instance_id() if own else 0)
 
 
 func _on_phase_changed(phase: int, previous: int, _is_try: bool) -> void:
@@ -189,11 +194,13 @@ func _cue(cue_id: StringName) -> void:
 
 
 ## Plays the cue unless the same cue played less than cooldown_s ago.
-func _cue_limited(cue_id: StringName, cooldown_s: float) -> void:
+func _cue_limited(cue_id: StringName, cooldown_s: float, owner_id := 0) -> void:
 	var now: float = cooldown_clock.call()
-	if now < float(_next_ok_s.get(cue_id, -INF)):
+	# A cooldown is per cue, and per runner when `owner_id` names one (#550).
+	var key = cue_id if owner_id == 0 else "%s#%d" % [cue_id, owner_id]
+	if now < float(_next_ok_s.get(key, -INF)):
 		return
-	_next_ok_s[cue_id] = now + cooldown_s
+	_next_ok_s[key] = now + cooldown_s
 	_cue(cue_id)
 
 
