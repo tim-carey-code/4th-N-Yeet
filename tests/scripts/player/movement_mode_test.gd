@@ -20,6 +20,7 @@ func before_test() -> void:
 
 func test_mode_tuning_resource_loads_and_validates() -> void:
 	assert_array(Array(_mode_tuning.validate())).is_empty()
+	assert_float(_mode_tuning.speed_cap_for_role(false, true)).is_equal_approx(_mode_tuning.pursuit_speed_cap, 0.001)
 	var bad := _mode_tuning.duplicate() as MovementModeTuning
 	bad.forward_cone_deg = 130.0
 	bad.side_cone_deg = 120.0

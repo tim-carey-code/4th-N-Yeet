@@ -178,6 +178,8 @@ var jump_command := false
 ## AI or script: plant and leap for a wall catch now (held; a press acts once).
 ## AI players also leap by themselves, see the header.
 var wall_catch_command := false
+## Optional override for drills/tests: marks this body as pursuing a carrier.
+var is_pursuing := false
 ## The ball, while a pass may be coming: wall catches only happen while it is
 ## in flight for this player's team. Set by the match; null means none.
 var incoming_ball: Ball = null
@@ -384,8 +386,21 @@ func _update_movement_modes() -> void:
 		return
 	var face := Vector3(global_basis.z.x, 0.0, global_basis.z.z)
 	movement.facing_dir = face.normalized() if face.length_squared() > 0.0001 else Vector3.ZERO
-	movement.role_speed_cap = mode_tuning.speed_cap_for_role(is_carrier())
+	movement.role_speed_cap = mode_tuning.speed_cap_for_role(is_carrier(), is_defending_carrier())
 	movement.agility_share = RatingMapping.rating_share(player_data.agility) if player_data != null else 0.5
+
+
+## True while this body is defending against a live ball carrier (or marked pursuing).
+func is_defending_carrier() -> bool:
+	if is_pursuing:
+		return true
+	if ball == null or not is_instance_valid(ball) or ball.state != Ball.State.HELD:
+		return false
+	var holding := ball.holding_team()
+	if holding < 0:
+		return false
+	var catcher := get_catcher()
+	return catcher != null and catcher.team != holding
 
 
 func _exit_tree() -> void:

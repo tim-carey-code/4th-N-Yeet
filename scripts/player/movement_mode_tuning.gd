@@ -10,6 +10,8 @@ enum Mode { FREE_RUN, LIMITED_TURN, STOP }
 @export_range(0.1, 1.0) var default_role_speed_cap: float = 0.78
 ## Top-speed cap share for the ball carrier.
 @export_range(0.1, 1.0) var carrier_speed_cap: float = 0.92
+## Top-speed cap share for defenders pursuing a ball carrier in the open.
+@export_range(0.1, 1.0) var pursuit_speed_cap: float = 0.95
 ## Turn cap in LIMITED_TURN mode at minimum agility and standing still (deg/s).
 @export var limited_turn_deg_s_min: float = 360.0
 ## Turn cap in LIMITED_TURN mode at maximum agility and standing still (deg/s).
@@ -26,9 +28,13 @@ enum Mode { FREE_RUN, LIMITED_TURN, STOP }
 @export_range(0.1, 1.0) var backpedal_speed_scale: float = 0.85
 
 
-## Role top-speed cap share for carrier vs non-carrier roles.
-func speed_cap_for_role(is_carrier: bool) -> float:
-	return carrier_speed_cap if is_carrier else default_role_speed_cap
+## Role top-speed cap share for carrier, pursuing defender, or other roles.
+func speed_cap_for_role(is_carrier: bool, is_pursuing: bool = false) -> float:
+	if is_carrier:
+		return carrier_speed_cap
+	if is_pursuing:
+		return pursuit_speed_cap
+	return default_role_speed_cap
 
 
 ## Turn-rate cap (deg/s) for LIMITED_TURN mode, scaled by agility (0..1) and speed (0..1).
@@ -56,6 +62,8 @@ func validate() -> PackedStringArray:
 		errors.append("default_role_speed_cap must be in (0, 1]")
 	if not is_finite(carrier_speed_cap) or carrier_speed_cap <= 0.0 or carrier_speed_cap > 1.0:
 		errors.append("carrier_speed_cap must be in (0, 1]")
+	if not is_finite(pursuit_speed_cap) or pursuit_speed_cap <= 0.0 or pursuit_speed_cap > 1.0:
+		errors.append("pursuit_speed_cap must be in (0, 1]")
 	if not is_finite(limited_turn_deg_s_min) or limited_turn_deg_s_min <= 0.0:
 		errors.append("limited_turn_deg_s_min must be positive")
 	if not is_finite(limited_turn_deg_s_max) or limited_turn_deg_s_max < limited_turn_deg_s_min:

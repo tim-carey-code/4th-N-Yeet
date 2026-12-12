@@ -120,3 +120,24 @@ func test_an_unrated_body_has_middle_agility() -> void:
 	var b := _body()
 	b.physics_step(STEP)
 	assert_float(b.movement.agility_share).is_equal(0.5)
+
+
+func test_a_pursuing_defender_closes_on_a_same_rating_carrier_in_the_open() -> void:
+	var carrier := _body(func(x: PlayerController) -> void:
+		x.carrier_moves_need_ball = false
+		x.global_position = Vector3(0.0, 0.0, 3.0))
+	var defender := _body(func(x: PlayerController) -> void:
+		x.is_pursuing = true
+		x.global_position = Vector3(0.0, 0.0, 0.0))
+	carrier.move_command = Vector3(0.0, 0.0, 1.0)
+	carrier.turbo_command = true
+	defender.move_command = Vector3(0.0, 0.0, 1.0)
+	defender.turbo_command = true
+	var initial_gap := carrier.global_position.z - defender.global_position.z
+	for _i in int(2.5 / STEP):
+		carrier.physics_step(STEP)
+		defender.physics_step(STEP)
+	var final_gap := carrier.global_position.z - defender.global_position.z
+	assert_float(defender.movement.role_speed_cap).is_equal_approx(
+			defender.mode_tuning.pursuit_speed_cap, 0.001)
+	assert_float(final_gap).is_less(initial_gap)

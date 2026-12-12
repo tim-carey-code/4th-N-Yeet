@@ -102,7 +102,8 @@ func _build_world(arena: ArenaData, preset: DrillRatingPreset, seed_value: int) 
 	for spec in _def.bodies:
 		var body := PLAYER_SCENE.instantiate() as PlayerController
 		body.human_controlled = false
-		body.carrier_moves_need_ball = false
+		body.carrier_moves_need_ball = spec.chase_target >= 0
+		body.is_pursuing = spec.chase_target >= 0
 		body.events = _events
 		body.tackle = _tackle
 		if preset != null:
@@ -192,7 +193,7 @@ func _chase() -> void:
 		var aim := at
 		if spec.chase_lead and _defense_tuning != null:
 			var tun := me.movement.tuning
-			var speed := tun.top_speed_mps * tun.turbo_multiplier
+			var speed := tun.top_speed_mps * tun.turbo_multiplier * me.movement.role_speed_cap
 			var vel := Vector2(quarry.velocity.x, quarry.velocity.z)
 			aim = Pursuit.intercept_point(from, speed, at, vel,
 					_defense_tuning.pursuit_angle_quality, _defense_tuning.pursuit_lookahead_max_s)
