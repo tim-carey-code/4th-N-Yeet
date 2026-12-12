@@ -457,6 +457,7 @@ drill = &"tackle_front"
 metric = &"hit_tier"
 unit = &"enum"
 description = "Hit tier the contact rolled"
+enum_labels = PackedStringArray("LIGHT", "SOLID", "HEAVY", "MONSTER")
 
 [sub_resource type="Resource" id="Resource_op7lj"]
 script = ExtResource("1_wd13s")
@@ -464,6 +465,7 @@ drill = &"tackle_front"
 metric = &"outcome"
 unit = &"enum"
 description = "Tackle outcome"
+enum_labels = PackedStringArray("NONE", "BROKEN_TACKLE", "STUMBLE", "WRAP", "BIG_HIT", "WALL_PIN", "FUMBLE")
 
 [sub_resource type="Resource" id="Resource_03cwf"]
 script = ExtResource("1_wd13s")
@@ -499,6 +501,7 @@ drill = &"tackle_side"
 metric = &"hit_tier"
 unit = &"enum"
 description = "Hit tier the contact rolled"
+enum_labels = PackedStringArray("LIGHT", "SOLID", "HEAVY", "MONSTER")
 
 [sub_resource type="Resource" id="Resource_tmrxt"]
 script = ExtResource("1_wd13s")
@@ -506,6 +509,7 @@ drill = &"tackle_side"
 metric = &"outcome"
 unit = &"enum"
 description = "Tackle outcome"
+enum_labels = PackedStringArray("NONE", "BROKEN_TACKLE", "STUMBLE", "WRAP", "BIG_HIT", "WALL_PIN", "FUMBLE")
 
 [sub_resource type="Resource" id="Resource_ernpt"]
 script = ExtResource("1_wd13s")
@@ -541,6 +545,7 @@ drill = &"tackle_back"
 metric = &"hit_tier"
 unit = &"enum"
 description = "Hit tier the contact rolled"
+enum_labels = PackedStringArray("LIGHT", "SOLID", "HEAVY", "MONSTER")
 
 [sub_resource type="Resource" id="Resource_os4cv"]
 script = ExtResource("1_wd13s")
@@ -548,6 +553,7 @@ drill = &"tackle_back"
 metric = &"outcome"
 unit = &"enum"
 description = "Tackle outcome"
+enum_labels = PackedStringArray("NONE", "BROKEN_TACKLE", "STUMBLE", "WRAP", "BIG_HIT", "WALL_PIN", "FUMBLE")
 
 [sub_resource type="Resource" id="Resource_t4eje"]
 script = ExtResource("1_wd13s")

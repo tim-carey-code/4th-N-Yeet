@@ -15,5 +15,8 @@ Thumbs.db
 # gdUnit4 test reports
 /reports/
 
+# Local copy of private reference numbers (never commit; docs/decisions/0018)
+/_local_ref/
+
 # DeepSeek Harness local profile bundles (machine-local)
 .dsh/

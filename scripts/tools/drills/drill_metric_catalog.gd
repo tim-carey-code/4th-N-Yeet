@@ -49,6 +49,10 @@ func validate() -> PackedStringArray:
 			continue
 		if not DrillMetricSpec.UNITS.has(spec.unit):
 			errors.append("%s has unknown unit '%s'" % [spec.key(), spec.unit])
+		if spec.unit == &"enum" and spec.enum_labels.is_empty():
+			errors.append("%s is an enum with no enum_labels" % spec.key())
+		if spec.unit != &"enum" and not spec.enum_labels.is_empty():
+			errors.append("%s has enum_labels but unit '%s'" % [spec.key(), spec.unit])
 		if seen.has(spec.key()):
 			errors.append("%s is listed twice" % spec.key())
 		seen[spec.key()] = true
