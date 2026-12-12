@@ -57,10 +57,12 @@ Things worth knowing when reading the numbers:
 - Speeds are the body's run speed (`PlayerMovement.get_speed()`). Juke, spin
   and stiff arm add their motion on top of it, so their exit speed equals the
   entry speed.
-- Tackle `closing_speed` and `contact_angle` are measured just before the call.
-  `hit_tier` and `outcome` are what Tackle rolled. Tackle builds its hit event
-  after the bodies' velocities read zero, so the tier comes out LIGHT at any
-  closing speed; the drill reports it as it is.
+- Tackle `closing_speed` and `contact_angle` are the runner's own measurement
+  just before the call. `hit_tier` and `outcome` are what Tackle rolled. Since
+  #669 Tackle measures the hit's closing speed and angle before
+  `tackle_resolved` fires (the paired slide then gives both bodies the same
+  planar velocity), so the tier reads the real closing speed: a slow wrap stays
+  LIGHT and a fast one reaches the wrap cap.
 - `dive` `recover_frames` reads 0: the controller clears the dive recovery the
   moment the dive lands (the play ends there in a live match).
 - `knockback` is the distance the carrier moves in the 30 frames after contact.

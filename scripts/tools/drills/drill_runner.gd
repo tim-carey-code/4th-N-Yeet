@@ -243,8 +243,9 @@ func _check_contact() -> void:
 	if not seen.is_empty():
 		var e: ContactEvent = seen[0]
 		_trace.contact[&"tier"] = e.tier
-		# closing_speed and angle stay as measured just before the call: by the
-		# time Tackle builds the event the bodies' velocities are already zero.
+		# closing_speed and angle are this runner's own measurement just before
+		# the call. The event's tier comes from Tackle's own contact snapshot,
+		# taken before the paired slide equalizes the velocities (#669).
 
 
 func _end_reason() -> String:
