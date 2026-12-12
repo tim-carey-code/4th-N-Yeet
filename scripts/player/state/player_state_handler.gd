@@ -10,10 +10,15 @@ func enter(_ctx: Variant, _msg: PlayerStateMessage) -> bool:
 	return false
 
 
-## Called when another state attempts to replace or interrupt this state.
-## Returning true allows the interruption; returning false blocks it.
-func exit(_ctx: Variant, _msg: PlayerStateMessage) -> bool:
+## Returns true if another state is allowed to interrupt this state before it
+## finishes naturally.
+func can_interrupt(_ctx: Variant, _msg: PlayerStateMessage) -> bool:
 	return true
+
+
+## Called when leaving this state (via interruption, drop, or stop_and_clear).
+func exit(_ctx: Variant, _msg: PlayerStateMessage) -> void:
+	pass
 
 
 ## Called each simulation step when the player is NOT receiving active input,

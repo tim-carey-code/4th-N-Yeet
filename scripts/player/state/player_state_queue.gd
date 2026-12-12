@@ -8,7 +8,7 @@ signal state_changed(new_id: StringName, old_id: StringName)
 const MAX_CHAINED_ONESHOTS := 16
 
 ## Maximum number of queued state messages (head + queued follow-ups).
-var max_depth: int = 10
+var max_depth: int = 8
 
 var _handlers: Dictionary = {}
 var _queue: Array[PlayerStateMessage] = []
@@ -47,8 +47,8 @@ func queued_ids() -> Array[StringName]:
 	return ids
 
 
-## Replaces the current head (if any) without checking exit() and enters msg.
-func set_state(ctx: Variant, msg: PlayerStateMessage) -> void:
+## Replaces the current head (if any) without checking can_interrupt() and enters msg.
+func replace_head(ctx: Variant, msg: PlayerStateMessage) -> void:
 	if msg == null or msg.is_empty():
 		return
 	var old_id := current_id()
@@ -59,9 +59,9 @@ func set_state(ctx: Variant, msg: PlayerStateMessage) -> void:
 	_enter_head(ctx, old_id)
 
 
-## Pushes msg to the head if the current head allows interruption (exit() == true);
-## otherwise places it directly behind the head and trims any deeper entries.
-func push_state(ctx: Variant, msg: PlayerStateMessage) -> bool:
+## Interrupts the current head with msg if can_interrupt() returns true (calling exit()
+## on the old head); otherwise queues msg directly behind the head and trims deeper entries.
+func interrupt_with(ctx: Variant, msg: PlayerStateMessage) -> bool:
 	if msg == null or msg.is_empty():
 		return false
 	if _queue.is_empty():
@@ -70,8 +70,10 @@ func push_state(ctx: Variant, msg: PlayerStateMessage) -> bool:
 		return true
 	var head := _queue[0]
 	var head_handler := _handler_for(head.id)
-	var can_interrupt := true if head_handler == null else head_handler.exit(ctx, head)
-	if can_interrupt:
+	var allowed := true if head_handler == null else head_handler.can_interrupt(ctx, head)
+	if allowed:
+		if head_handler != null:
+			head_handler.exit(ctx, head)
 		var old_id := head.id
 		_queue.insert(0, msg.duplicate_msg())
 		_trim_to_max_depth()
@@ -85,32 +87,47 @@ func push_state(ctx: Variant, msg: PlayerStateMessage) -> bool:
 	return false
 
 
-## Inserts msg immediately after the current head (or sets as head if empty).
-func insert_next(msg: PlayerStateMessage) -> void:
+## Queues msg immediately after the current head (or sets as head if empty).
+func queue_after_head(msg: PlayerStateMessage) -> bool:
 	if msg == null or msg.is_empty():
-		return
+		return false
 	if _queue.is_empty():
 		_queue.append(msg.duplicate_msg())
-	else:
-		_queue.insert(1, msg.duplicate_msg())
-		_trim_to_max_depth()
+		return true
+	if _queue.size() >= max_depth:
+		return false
+	_queue.insert(1, msg.duplicate_msg())
+	return true
 
 
 ## Appends msg to the tail of the queue if space remains within max_depth.
-func append_state(msg: PlayerStateMessage) -> bool:
+func queue_last(msg: PlayerStateMessage) -> bool:
 	if msg == null or msg.is_empty() or _queue.size() >= max_depth:
 		return false
 	_queue.append(msg.duplicate_msg())
 	return true
 
 
-## Removes all queued entries matching state_id (if index 0 is removed, does not call enter).
-func remove_state(state_id: StringName) -> int:
+## Drops all queued entries matching state_id. If the active head is removed, calls
+## exit() on it and enters the next queued state (or emits state_changed to empty).
+func drop(ctx: Variant, state_id: StringName) -> int:
+	if _queue.is_empty():
+		return 0
+	var head_was_removed := _queue[0].id == state_id
+	var old_head := _queue[0]
 	var removed := 0
 	for i in range(_queue.size() - 1, -1, -1):
 		if _queue[i].id == state_id:
 			_queue.remove_at(i)
 			removed += 1
+	if head_was_removed:
+		var h := _handler_for(old_head.id)
+		if h != null:
+			h.exit(ctx, old_head)
+		if not _queue.is_empty():
+			_enter_head(ctx, old_head.id)
+		else:
+			state_changed.emit(&"", old_head.id)
 	return removed
 
 
@@ -123,7 +140,7 @@ func clear() -> void:
 
 
 ## Calls exit() on the current head, then clears the queue.
-func exit_and_clear(ctx: Variant) -> void:
+func stop_and_clear(ctx: Variant) -> void:
 	var old_id := current_id()
 	if not _queue.is_empty():
 		var h := _handler_for(_queue[0].id)
@@ -134,18 +151,13 @@ func exit_and_clear(ctx: Variant) -> void:
 		state_changed.emit(&"", old_id)
 
 
-## Calls exit() on the head and removes all entries queued behind it, leaving only the head.
-func flush_after_head(ctx: Variant) -> void:
-	if _queue.is_empty():
-		return
-	var h := _handler_for(_queue[0].id)
-	if h != null:
-		h.exit(ctx, _queue[0])
+## Removes all queued entries behind the active head without exiting the head.
+func trim_after_head() -> void:
 	if _queue.size() > 1:
 		_queue.resize(1)
 
 
-## Rewrites every queued message using its handler's mirror() hook.
+## Rewrites every queued message and any pending message using its handler's mirror() hook.
 func mirror_all() -> void:
 	for i in _queue.size():
 		var msg := _queue[i]
@@ -200,7 +212,7 @@ func tick_pending(ctx: Variant, can_deliver: bool = true) -> bool:
 		return false
 	var msg := _pending_msg
 	clear_pending()
-	set_state(ctx, msg)
+	replace_head(ctx, msg)
 	return true
 
 
@@ -244,7 +256,8 @@ func _enter_head(ctx: Variant, old_id: StringName) -> void:
 	_transition_depth += 1
 	if _transition_depth > MAX_CHAINED_ONESHOTS:
 		_transition_depth -= 1
-		push_error("PlayerStateQueue: exceeded max chained one-shot enters")
+		push_error("PlayerStateQueue: exceeded max chained one-shot enters; clearing queue")
+		clear()
 		return
 	var head := _queue[0]
 	state_changed.emit(head.id, old_id)
