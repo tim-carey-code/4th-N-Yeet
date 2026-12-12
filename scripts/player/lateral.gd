@@ -16,19 +16,28 @@ static func pick_target(carrier: BallCatcher, catchers: Array, holding_dir: int,
 	var best: BallCatcher = null
 	var best_d := INF
 	for node: Variant in catchers:
-		if not _usable(node) or node == carrier:
+		if not _usable(node):
 			continue
 		var c := node as BallCatcher
-		if c == null or c.team != carrier.team:
-			continue
-		var ahead := (c.global_position.z - carrier.global_position.z) * holding_dir
-		if ahead > tuning.level_tolerance_m:
+		if not can_take(carrier, c, holding_dir, tuning):
 			continue
 		var d := c.global_position.distance_to(carrier.global_position)
-		if d <= tuning.max_range_m and d < best_d:
+		if d < best_d:
 			best = c
 			best_d = d
 	return best
+
+
+## True if the carrier can pitch to this teammate: a live teammate who is level or
+## behind (never ahead of the carrier) and within range.
+static func can_take(carrier: BallCatcher, candidate: BallCatcher, holding_dir: int,
+		tuning: LateralTuning) -> bool:
+	if not _usable(carrier) or not _usable(candidate) or candidate == carrier \
+			or candidate.team != carrier.team:
+		return false
+	var ahead := (candidate.global_position.z - carrier.global_position.z) * holding_dir
+	return ahead <= tuning.level_tolerance_m \
+			and candidate.global_position.distance_to(carrier.global_position) <= tuning.max_range_m
 
 
 ## Scatter the landing on the field plane without aiming forward of release.

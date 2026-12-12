@@ -179,6 +179,9 @@ func prepare() -> bool:
 				players[role].is_qb = false
 	coord.set_port(port)
 	coordinator = coord
+	# An option run (#477): the human's lateral button pitches to the trailing back first.
+	ball.preferred_lateral_target = catchers.get(coord.carry_role) \
+			if play.is_option_play and coord.carry_role != &"" else null
 	# Any carrier the human doesn't control (only one driver is active).
 	carrier_decision.team = -1
 	carrier_decision.rng.seed = seed_value

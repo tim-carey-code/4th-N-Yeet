@@ -1,0 +1,55 @@
+[gd_resource type="Resource" script_class="Play" format=3]
+
+[ext_resource type="Script" uid="uid://bf3stax0fud10" path="res://scripts/match/play_assignment.gd" id="1_asg"]
+[ext_resource type="Resource" path="res://data/formations/offense_gun_trips.tres" id="2_form"]
+[ext_resource type="Script" uid="uid://b41v7eurf0kju" path="res://scripts/match/play.gd" id="3_play"]
+
+[sub_resource type="Resource" id="Resource_tr1"]
+script = ExtResource("1_asg")
+role = &"C"
+kind = 1
+waypoints_yd = PackedVector2Array()
+
+[sub_resource type="Resource" id="Resource_tr2"]
+script = ExtResource("1_asg")
+role = &"G"
+kind = 1
+waypoints_yd = PackedVector2Array()
+
+[sub_resource type="Resource" id="Resource_tr3"]
+script = ExtResource("1_asg")
+role = &"WR1"
+kind = 1
+waypoints_yd = PackedVector2Array()
+
+[sub_resource type="Resource" id="Resource_tr4"]
+script = ExtResource("1_asg")
+role = &"SL"
+kind = 1
+waypoints_yd = PackedVector2Array()
+
+[sub_resource type="Resource" id="Resource_tr5"]
+script = ExtResource("1_asg")
+role = &"WR2"
+kind = 1
+waypoints_yd = PackedVector2Array()
+
+[sub_resource type="Resource" id="Resource_tr6"]
+script = ExtResource("1_asg")
+role = &"QB"
+kind = 3
+waypoints_yd = PackedVector2Array(-3, 0.5, -7, 2, -11, 4)
+
+[sub_resource type="Resource" id="Resource_tr7"]
+script = ExtResource("1_asg")
+role = &"HB"
+kind = 2
+waypoints_yd = PackedVector2Array(-4, 3, -9, 8, -12, 16)
+
+[resource]
+script = ExtResource("3_play")
+display_name = "Trips Option"
+category = 0
+is_option_play = true
+formation = ExtResource("2_form")
+assignments = Array[ExtResource("1_asg")]([SubResource("Resource_tr1"), SubResource("Resource_tr2"), SubResource("Resource_tr3"), SubResource("Resource_tr4"), SubResource("Resource_tr5"), SubResource("Resource_tr6"), SubResource("Resource_tr7")])

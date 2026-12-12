@@ -17,6 +17,11 @@ var handoff_role: StringName = &""
 ## Designed toss/pitch run play (#384): pitches to handoff_role after toss_release_delay_s.
 var is_toss_play: bool = false
 var toss_timer_s: float = 0.0
+## Option run (#477): he runs drop_waypoints_yd to the edge and reads the edge
+## defender, pitching to handoff_role or keeping. option_side is +1 or -1 (field x).
+var is_option_play: bool = false
+var option_side := 1.0
+var option_time_s := 0.0
 ## Run play: the spot the QB walks to while the carrier comes to meet him (#230).
 var mesh_point_yd: Vector2 = Vector2.ZERO
 var has_mesh := false
@@ -126,7 +131,7 @@ func step_qb(delta: float, ctx: OffenseContext, tuning: OffenseAITuning) -> Deci
 	if state == State.CELEBRATE:
 		velocity_yd = Vector2.ZERO
 		return last_decision
-	if human and handoff_role == &"":
+	if human and (handoff_role == &"" or is_option_play):
 		# A human QB makes no decisions; his drop runs until he takes the stick (#439).
 		if not (is_dropping() and _step_drop(delta, tuning)):
 			velocity_yd = Vector2.ZERO
@@ -150,6 +155,8 @@ func step_qb(delta: float, ctx: OffenseContext, tuning: OffenseAITuning) -> Deci
 
 	# Run play: either pitch a designed toss (#384) or step toward the carrier and hand off.
 	if handoff_role != &"" and ctx.offense_positions.has(handoff_role):
+		if is_option_play:
+			return _step_option(delta, ctx, tuning)
 		if is_toss_play:
 			toss_timer_s += delta
 			if drop_waypoint_index < drop_waypoints_yd.size():
@@ -248,6 +255,67 @@ func step_qb(delta: float, ctx: OffenseContext, tuning: OffenseAITuning) -> Deci
 	# Exhausted all reads with nobody open and no pressure: take off running.
 	# Throw-aways are for a QB under pressure with nowhere to go.
 	return _commit_scramble()
+
+
+## Option run (#477): run the edge path, then pitch or keep from what the edge defender
+## does. A defender who crashes on the QB leaves the back free: pitch. One who widens
+## to the back leaves the QB the lane: keep. No read by option_max_read_s, or at the
+## end of the path, falls back to the nearer of the two. A read can be missed: it goes
+## through the same accuracy roll as a pass read, and a miss takes the wrong choice.
+func _step_option(delta: float, ctx: OffenseContext, tuning: OffenseAITuning) -> Decision:
+	option_time_s += delta
+	var on_path := drop_waypoint_index < drop_waypoints_yd.size()
+	if on_path:
+		if steer_toward(drop_waypoints_yd[drop_waypoint_index], delta, tuning.waypoint_arrival_yd):
+			drop_waypoint_index += 1
+	else:
+		velocity_yd = Vector2.ZERO
+	var back_pos: Vector2 = ctx.offense_positions[handoff_role]
+	var read := _option_read_defender(back_pos, ctx, tuning)
+	var times_up := option_time_s >= tuning.option_max_read_s or drop_waypoint_index >= drop_waypoints_yd.size()
+	var pitch := false
+	if read != Vector2.INF:
+		var d_qb := position_yd.distance_to(read)
+		var d_back := back_pos.distance_to(read)
+		if d_qb <= tuning.option_commit_yd and d_qb <= d_back:
+			pitch = true
+		elif d_back <= tuning.option_commit_yd and d_back < d_qb:
+			pitch = false
+		elif times_up:
+			pitch = d_qb <= d_back
+		else:
+			return Decision.NONE
+	elif not times_up:
+		return Decision.NONE
+	if not _passes_read_check(ctx, tuning):
+		pitch = not pitch
+	if pitch:
+		last_decision = Decision.TOSS
+		target_role = handoff_role
+		velocity_yd = Vector2.ZERO
+		return last_decision
+	return _commit_scramble()
+
+
+## The defender the QB reads: on the pitch side of him, not behind him, within the read
+## radius, and nearest the spot between him and the back. Vector2.INF when there is none.
+func _option_read_defender(back_pos: Vector2, ctx: OffenseContext, tuning: OffenseAITuning) -> Vector2:
+	var mid := position_yd.lerp(back_pos, 0.5)
+	var best := Vector2.INF
+	var best_d := INF
+	for d: Vector2 in ctx.defender_positions:
+		if position_yd.distance_to(d) > tuning.option_read_radius_yd:
+			continue
+		if (d.x - position_yd.x) * option_side < 0.0:
+			continue
+		# A defender well behind the QB cannot be part of the read; the back's own depth counts.
+		if (d.y - position_yd.y) * float(ctx.attack_dir) < -(tuning.option_pitch_depth_yd + 1.0):
+			continue
+		var dist := mid.distance_to(d)
+		if dist < best_d:
+			best_d = dist
+			best = d
+	return best
 
 
 ## Pocket presence (#432): between reads he slides off a close rusher, steps up into a

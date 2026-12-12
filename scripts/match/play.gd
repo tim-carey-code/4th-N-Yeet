@@ -23,6 +23,10 @@ const PASS_CATEGORIES: Array[Play.Category] = [Play.Category.SHORT, Play.Categor
 ## Designed toss/pitch run play (#384): the carrier swings wide immediately on
 ## snap and the QB pitches a high-accuracy toss lateral instead of a close handoff.
 @export var is_toss_play: bool = false
+## Option run (#477): the QB attacks the edge with the CARRY role trailing as the
+## pitch back. A CPU QB reads the edge defender live and pitches or keeps; a human
+## QB pitches with the lateral button. The QB's QB_DROP waypoints are his path.
+@export var is_option_play: bool = false
 ## Deep-coverage defense (e.g. Cover 2 Sink, Prevent) for deep-pass / late-lead situations (#463).
 @export var is_deep_coverage: bool = false
 ## Spy / contain defense (e.g. QB Spy) for QB scramble / pass spam (#463).
@@ -135,6 +139,8 @@ func validate(expected_slots: int = 0) -> PackedStringArray:
 		errors.append("play '%s': drop_depth_yd needs drop_steps and cannot be negative" % display_name)
 	elif drop_steps != 0 and not offense:
 		errors.append("play '%s': a defensive play has no dropback" % display_name)
+	if is_option_play:
+		errors.append_array(_option_errors())
 	var read: Dictionary[StringName, bool] = {}
 	for role: StringName in read_order:
 		if read.has(role):
@@ -148,6 +154,29 @@ func validate(expected_slots: int = 0) -> PackedStringArray:
 			errors.append("play '%s': read order role %s is not an eligible receiver" % [display_name, role])
 		elif assignment == null or assignment.kind != PlayAssignment.Kind.ROUTE:
 			errors.append("play '%s': read order role %s is not running a route" % [display_name, role])
+	return errors
+
+
+## Problems with this play as an option run (#477), one line each.
+func _option_errors() -> PackedStringArray:
+	var errors := PackedStringArray()
+	if not is_offense() or category != Play.Category.RUN:
+		errors.append("play '%s': an option play must be an offense RUN play" % display_name)
+	if is_toss_play:
+		errors.append("play '%s': a play is an option or a toss play, not both" % display_name)
+	var carriers := 0
+	var qb_path := false
+	for assignment: PlayAssignment in assignments:
+		if assignment == null:
+			continue
+		if assignment.kind == PlayAssignment.Kind.CARRY:
+			carriers += 1
+		elif assignment.kind == PlayAssignment.Kind.QB_DROP and not assignment.waypoints_yd.is_empty():
+			qb_path = true
+	if carriers != 1:
+		errors.append("play '%s': an option play needs exactly one CARRY (the pitch back)" % display_name)
+	if not qb_path:
+		errors.append("play '%s': an option play needs a QB_DROP path to the edge" % display_name)
 	return errors
 
 

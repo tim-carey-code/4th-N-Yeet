@@ -143,6 +143,9 @@ var receivers_by_slot: Array[BallCatcher] = []
 ## The team the local human plays; pass buttons only work while this team has
 ## the ball. -1 means no human (AI vs AI), so the ball ignores input.
 var human_team: int = -1
+## The teammate a pitch goes to first when he can take it (#477): the option back.
+## Null leaves the pitch to the nearest trailing or level teammate.
+var preferred_lateral_target: BallCatcher = null
 ## True on a run try: no forward pass may be thrown (docs/gdd/03). Laterals are
 ## still allowed. The match sets it before each snap.
 var forward_passes_disabled := false
@@ -273,7 +276,12 @@ func lateral() -> bool:
 		return false
 	var catchers := _catchers()
 	var direction := holding_dir()
-	var target := Lateral.pick_target(carrier, catchers, direction, lateral_tuning)
+	var target: BallCatcher = null
+	if preferred_lateral_target != null and is_instance_valid(preferred_lateral_target) \
+			and Lateral.can_take(carrier, preferred_lateral_target, direction, lateral_tuning):
+		target = preferred_lateral_target
+	else:
+		target = Lateral.pick_target(carrier, catchers, direction, lateral_tuning)
 	if target == null:
 		return false
 	var from := holder.global_position + Vector3.UP * tuning.catch_height_m

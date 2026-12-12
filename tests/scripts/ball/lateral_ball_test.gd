@@ -633,3 +633,24 @@ func test_runner_nudge_happens_once_per_touch() -> void:
 	_ball.advance(STEP)
 	assert_vector(loose.linear_velocity).is_equal(Vector3.ZERO)
 	assert_float(first.length()).is_greater(0.0)
+
+
+func test_preferred_lateral_target_gets_the_pitch_over_a_nearer_teammate() -> void:
+	var carrier := _c(OFFENSE, Vector3(0, 0, 10))
+	var lineman := _c(OFFENSE, Vector3(1, 0, 10))
+	var back := _c(OFFENSE, Vector3(5, 0, 8))
+	_live(carrier)
+	_ball.preferred_lateral_target = back
+	assert_bool(_ball.lateral()).is_true()
+	assert_array(_log.back()).is_equal(["lateraled", carrier, back])
+	assert_object(lineman).is_not_null()
+
+
+func test_preferred_lateral_target_ahead_of_the_carrier_falls_back() -> void:
+	var carrier := _c(OFFENSE, Vector3(0, 0, 10))
+	var behind := _c(OFFENSE, Vector3(2, 0, 8))
+	var ahead := _c(OFFENSE, Vector3(5, 0, 14))
+	_live(carrier)
+	_ball.preferred_lateral_target = ahead
+	assert_bool(_ball.lateral()).is_true()
+	assert_array(_log.back()).is_equal(["lateraled", carrier, behind])

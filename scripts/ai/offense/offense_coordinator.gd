@@ -168,6 +168,23 @@ func setup(p_play: Play, p_arena: ArenaData, p_tuning: OffenseAITuning,
 func _plan_handoff_mesh() -> void:
 	if qb == null or carry_role == &"" or not brains.has(carry_role):
 		return
+	if play != null and play.is_option_play:
+		qb.is_option_play = true
+		qb.has_mesh = false
+		var edge := qb.drop_waypoints_yd[qb.drop_waypoints_yd.size() - 1].x - qb.position_yd.x \
+				if not qb.drop_waypoints_yd.is_empty() else 0.0
+		if absf(edge) < 0.5:
+			edge = brains[carry_role].position_yd.x - qb.position_yd.x
+		qb.option_side = -1.0 if edge < 0.0 else 1.0
+		var back := brains[carry_role] as CarrierAI
+		if back != null:
+			back.has_mesh = false
+			back.pitch_trail = true
+			back.pitch_side = qb.option_side
+			back.pitch_width_yd = tuning.option_pitch_width_yd
+			back.pitch_depth_yd = tuning.option_pitch_depth_yd
+			back.pitch_speed_scale = tuning.option_back_speed_scale
+		return
 	if play != null and play.is_toss_play:
 		qb.is_toss_play = true
 		qb.toss_timer_s = 0.0
@@ -187,8 +204,9 @@ func _plan_handoff_mesh() -> void:
 
 ## True on a run play from the snap until the QB has handed the ball off.
 func handoff_pending() -> bool:
+	# An option run (#477) has no handoff: the QB keeps the stick and decides.
 	return carry_role != &"" and qb != null and status == PlayStatus.IN_PROGRESS \
-			and ball_carrier_role == qb.role
+			and ball_carrier_role == qb.role and not (play != null and play.is_option_play)
 
 
 ## Uses this football from now on, with the ball in the QB's hands.
