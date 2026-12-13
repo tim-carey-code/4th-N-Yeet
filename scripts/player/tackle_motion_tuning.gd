@@ -17,6 +17,14 @@ extends Resource
 ## Length of the paired Blender wrap clips (tackle_wrap_defender / tackle_wrap_carrier).
 @export var wrap_clip_s: float = 0.0
 
+@export_group("Big Hit Clips (#634)")
+## Length of the paired big-hit clips (tackle_big_hit_defender / tackle_big_hit_carrier).
+@export var big_hit_clip_s: float = 0.0
+## Seconds a big-hit carrier lies on his back before he gets up. A guess.
+@export var carrier_getup_delay_s: float = 0.0
+## Length of the get-up (the get_up clip, played at its own speed).
+@export var carrier_getup_s: float = 0.0
+
 @export_group("Tackler — Dive")
 ## Head-first horizontal extension with arms outstretched toward the legs.
 @export var tackler_dive_engage: CarrierPose
@@ -63,7 +71,7 @@ func validate() -> PackedStringArray:
 	for key: String in [
 			"blend_in_s", "blend_out_s", "engage_timeout_s", "recover_s",
 			"wrap_clip_s", "tackler_dive_fall_s", "tackler_big_hit_fall_s",
-			"carrier_big_hit_fall_s"]:
+			"carrier_big_hit_fall_s", "big_hit_clip_s", "carrier_getup_delay_s", "carrier_getup_s"]:
 		if float(get(key)) <= 0.0:
 			errors.append("%s must be above 0" % key)
 	for key: String in [
