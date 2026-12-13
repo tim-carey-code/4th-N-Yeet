@@ -83,8 +83,9 @@ func test_applier_updates_environment_sun_camera_and_resets() -> void:
 
 	AdvancedVideoApplier.reset_all(gs)
 	AdvancedVideoApplier.apply(gs, root)
-	# Back to the shipped defaults: SSAO off, 60 degree default field of view.
-	assert_bool(world.environment.ssao_enabled).is_false()
+	# Back to the shipped defaults: SSAO & glow on, 60 degree default field of view.
+	assert_bool(world.environment.ssao_enabled).is_true()
+	assert_bool(world.environment.glow_enabled).is_true()
 	assert_float(cam.fov).is_equal_approx(60.0, 0.01)
 
 
@@ -250,9 +251,14 @@ func test_safe_out_of_the_box_defaults() -> void:
 	assert_int(int(gs.get_value(AdvancedVideoApplier.SECTION, &"camera_fov"))).is_equal(0)
 	assert_str(String(gs.get_value(AdvancedVideoApplier.SECTION, &"fps_overlay"))).is_equal("off")
 	assert_int(int(gs.get_value(AdvancedVideoApplier.SECTION, &"max_fps"))).is_equal(0)
+	assert_bool(bool(gs.get_value(AdvancedVideoApplier.SECTION, &"ssao_enabled"))).is_true()
+	assert_str(String(gs.get_value(AdvancedVideoApplier.SECTION, &"ssao_quality"))).is_equal("medium")
+	assert_bool(bool(gs.get_value(AdvancedVideoApplier.SECTION, &"glow_enabled"))).is_true()
+	assert_str(String(gs.get_value(AdvancedVideoApplier.SECTION, &"msaa_3d"))).is_equal("2x")
+	assert_bool(bool(gs.get_value(AdvancedVideoApplier.SECTION, &"debanding"))).is_true()
 	assert_bool(bool(gs.get_value(AdvancedVideoApplier.SECTION, &"sdfgi_enabled"))).is_false()
-	assert_bool(bool(gs.get_value(AdvancedVideoApplier.SECTION, &"ssao_enabled"))).is_false()
 	assert_bool(bool(gs.get_value(AdvancedVideoApplier.SECTION, &"ssr_enabled"))).is_false()
+	assert_bool(bool(gs.get_value(AdvancedVideoApplier.SECTION, &"volumetric_fog"))).is_false()
 	assert_str(String(gs.get_value(AdvancedVideoApplier.SECTION, &"upscaling_mode"))).is_equal("bilinear")
 	assert_int(int(gs.get_value(AdvancedVideoApplier.SECTION, &"sun_elevation_deg"))).is_equal(-1)
 	assert_int(int(gs.get_value(AdvancedVideoApplier.SECTION, &"sun_azimuth_deg"))).is_equal(-1)
@@ -378,9 +384,9 @@ func test_toggle_slider_and_dropdown_change_the_setting() -> void:
 	var section := AdvancedVideoApplier.SECTION
 
 	var check := adv.get_control(&"ssao_enabled") as CheckButton
-	assert_bool(check.button_pressed).is_false()
-	check.button_pressed = true
-	assert_bool(bool(gs.get_value(section, &"ssao_enabled"))).is_true()
+	assert_bool(check.button_pressed).is_true()
+	check.button_pressed = false
+	assert_bool(bool(gs.get_value(section, &"ssao_enabled"))).is_false()
 
 	# The FOV slider walks the allowed list: 0 (Default), 45, 50, ... 95 (index 0 is 0).
 	var slider := adv.get_control(&"camera_fov") as HSlider
