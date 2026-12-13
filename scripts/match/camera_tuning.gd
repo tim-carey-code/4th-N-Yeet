@@ -80,6 +80,17 @@ extends Resource
 ## Seconds to ease in once the touchdown is scored.
 @export var celebration_in_s: float = 0.0
 
+@export_group("Post-play whistle shot (#679)")
+## How far the shot pushes in during the post-play WHISTLE hold, 0 to 1.
+## 0 keeps today's follow framing (every other value here is then ignored).
+@export_range(0.0, 1.0) var whistle_strength: float = 0.0
+## Scale on the follow/flight back distance at the full push-in.
+@export var whistle_back_scale: float = 0.0
+## Scale on the follow/flight height at the full push-in.
+@export var whistle_height_scale: float = 0.0
+## Seconds to ease in once the whistle blows.
+@export var whistle_in_s: float = 0.0
+
 @export_group("Smoothing and bounds")
 ## Exponential position damping rate (Hz). Higher = snappier follow.
 @export var position_smooth_hz: float = 0.0
@@ -142,4 +153,13 @@ func validate() -> PackedStringArray:
 	if celebration_strength > 0.0 and (celebration_front_m <= 0.0 or celebration_height_m <= 0.0
 			or celebration_in_s <= 0.0):
 		errors.append("a celebration shot needs positive front, height and in values")
+	for key: String in ["whistle_back_scale", "whistle_height_scale", "whistle_in_s"]:
+		var v := float(get(key))
+		if not is_finite(v) or v < 0.0:
+			errors.append("%s must be finite and not negative" % key)
+	if whistle_strength < 0.0 or whistle_strength > 1.0:
+		errors.append("whistle_strength must be between 0 and 1")
+	if whistle_strength > 0.0 and (whistle_back_scale <= 0.0 or whistle_height_scale <= 0.0
+			or whistle_in_s <= 0.0):
+		errors.append("a whistle shot needs positive back, height and in values")
 	return errors
