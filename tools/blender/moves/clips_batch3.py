@@ -19,6 +19,8 @@ IDLE_HIPS = (0.005, 0.063, 0.879)
 IDLE_L_FOOT = (0.213, -0.087, ANKLE)
 IDLE_R_FOOT = (-0.146, 0.303, ANKLE)
 IDLE_L_HAND = (0.316, -0.028, 0.947)
+# Where the braking (right) foot sits flat from frame 4 of the stop to the end.
+BRAKE_FOOT = (-0.16, -0.27)
 # Added to every ball-arm wrist in these low, bent-over clips: up (the chest
 # pitches further than the hips), out and forward, and the elbow a little wider,
 # so the forearm sits on the ribs instead of in them.
@@ -99,6 +101,10 @@ def plant_cut(s):
     ball_elbow = {0: (0, -0.1, 0), 1: (-0.1, 0.1, 0.1), 3: (-0.2, 0.3, 0.2),
                   5: (0.1, -0.5, 0), 7: (0.1, -0.4, -0.1), 9: (-0.1, 0.4, 0.1)}
 
+    if s < 0:  # ball arm on the inside of the turn: keep the hand clear of the rising thigh
+        ball[3] = (ball[3][0], ball[3][1], ball[3][2] + 0.10)
+        ball[5] = (ball[5][0], ball[5][1], ball[5][2] + 0.05)
+
     def pose(f, p):
         return arms(p, free[f], free_elbow[f], ball[f], ball_elbow[f])
 
@@ -152,15 +158,15 @@ def run_start():
 
     # 2: pads drop, weight tips over the front foot
     load = feet(torso(-0.02, 0.73, 36, -4),
-                foot(0.15, -0.05, 6, 6), foot(-0.14, 0.30, 34, -6))
+                foot(IDLE_L_FOOT[0], IDLE_L_FOOT[1], 6, 12), foot(IDLE_R_FOOT[0], IDLE_R_FOOT[1], 34, -12))
     arms(load, (0.26, -0.24, 1.12), (0.7, 0.8, -0.3), (0.01, 0.04, -0.04), (-0.1, 0.2, 0))
     # 4: right knee drives through, left pushes
     drive1 = feet(torso(-0.07, 0.77, 40, 6),
-                  foot(0.12, 0.08, 24), ((-0.11, -0.12, 0.33), (-25, 0)))
+                  foot(0.205, 0.08, 24, 8), ((-0.11, -0.12, 0.33), (-25, 0)))
     arms(drive1, (0.20, -0.38, 1.22), (0.8, 0.5, -0.7), (-0.03, 0.15, -0.08), (0, 0.6, 0.1))
     # 5: first step lands under the pads
     step1 = feet(torso(-0.07, 0.76, 39, 6),
-                 foot(0.12, 0.20, 46), foot(-0.11, -0.18))
+                 foot(0.19, 0.20, 46, 4), foot(-0.11, -0.18))
     arms(step1, (0.21, -0.36, 1.18), (0.8, 0.6, -0.7), (-0.03, 0.12, -0.07), (0, 0.5, 0.1))
     # 7: left knee drives through
     drive2 = feet(torso(-0.07, 0.79, 35, -6),
@@ -168,11 +174,11 @@ def run_start():
     arms(drive2, (0.32, 0.14, 1.00), (0.3, 1, -0.3), (0.0, -0.08, 0.05), (0, -0.4, 0))
     # 9: second step lands
     step2 = feet(torso(-0.05, 0.81, 30, -6),
-                 foot(0.11, -0.22), foot(-0.11, 0.21, 44))
+                 foot(0.11, -0.22), foot(-0.11, 0.33, 44))
     arms(step2, (0.30, 0.25, 0.98), (0.3, 1, -0.3), (0.0, -0.11, 0.09), (0, -0.5, 0))
     # 10: into the run
     run = feet(torso(-0.04, 0.83, 27, -4),
-               foot(0.11, -0.14), ((-0.11, 0.33, 0.27), (-45, 0)))
+               foot(0.11, -0.09), ((-0.11, 0.42, 0.27), (-45, 0)))
     arms(run, (0.28, 0.22, 0.98), (0.3, 1, -0.4), (0.0, -0.08, 0.07), (0, -0.4, 0))
 
     keys = [(0.0, idle, "smooth"), (2 / FPS, load, "out"), (4 / FPS, drive1, "linear"),
@@ -184,8 +190,9 @@ def run_start():
 
 # ---------------------------------------------------------------- run stop
 def run_stop():
-    """Running stride into a right-heel dig: hips sit back behind the foot, the
-    chest comes up, a second (left) step squares him up."""
+    """Running stride into a right-heel dig: shoulders and hips sit back behind
+    the foot, which then stays put while the body rides forward over it and a
+    left step squares him up."""
     def torso(hy, hz, pitch, yaw, head=None, roll=0.0):
         return {"hips": (0.0, hy, hz), "hips_rot": (pitch, roll, yaw),
                 "chest": (4, 0, -yaw), "head": (-pitch * 0.7 if head is None else head, 0, 0),
@@ -199,27 +206,29 @@ def run_stop():
     run = feet(torso(0.02, 0.87, 17, 4),
                foot(0.11, -0.16), ((-0.11, 0.30, 0.28), (-45, 0)))
     arms(run, (0.28, 0.20, 0.96), (0.3, 1, -0.4), (0.0, -0.08, 0.06), (0, -0.4, 0))
-    # 2: right heel stabs in front, toes up
-    dig = feet(torso(0.07, 0.81, 4, -8),
-               foot(0.13, 0.12, 22), ((-0.14, -0.38, 0.135), (30, -14)))
-    arms(dig, (0.30, -0.26, 1.10), (0.9, 0.4, -0.3), (-0.02, 0.02, -0.02), (-0.1, 0.1, 0))
-    # 4: the brake: hips drop back behind the heel, the sole rolls flat
-    sit = feet(torso(0.13, 0.70, -3, -14, head=4),
-               foot(0.14, 0.19, 36, 4), foot(-0.16, -0.32, 0, -18))
-    sit["chest"] = (10, 0, 12)
-    arms(sit, (0.46, -0.32, 1.22), (1, 0.3, -0.2), (-0.05, -0.08, -0.04), (-0.3, -0.3, 0))
-    # 6: left heel comes through for the second brake step
-    step = feet(torso(0.10, 0.73, 6, -4),
-                ((0.21, -0.24, 0.125), (20, 14)), foot(-0.17, -0.18, 0, -16))
-    arms(step, (0.48, -0.18, 1.14), (1, 0.4, -0.2), (-0.03, -0.02, -0.08), (-0.2, 0, 0))
-    # 8: both feet down, the chest rocks forward over them
-    catch = feet(torso(0.05, 0.78, 16, 0),
-                 foot(0.22, -0.13, 0, 12), foot(-0.18, 0.06, 6, -14))
-    arms(catch, (0.38, -0.12, 0.98), (0.8, 0.7, -0.4), (0.02, 0.03, -0.09), (0, 0.2, 0))
+    # 2: right heel stabs in front, toes up, shoulders thrown back behind the hips
+    dig = feet(torso(0.06, 0.81, -6, -8, head=8),
+               foot(0.13, 0.12, 22), ((-0.14, -0.30, 0.135), (30, -16)))
+    dig["chest"] = (-4, 0, 8)
+    arms(dig, (0.32, -0.28, 1.14), (0.9, 0.4, -0.3), (-0.02, 0.02, -0.02), (-0.1, 0.1, 0))
+    # 4: the brake: hips drop back behind the heel, the sole rolls flat. From
+    # here the right foot does not move: the body comes over it, not the reverse.
+    sit = feet(torso(0.08, 0.70, -12, -14, head=12),
+               foot(0.14, 0.19, 36, 4), foot(*BRAKE_FOOT, 0, -16))
+    sit["chest"] = (-2, 0, 12)
+    arms(sit, (0.46, -0.34, 1.24), (1, 0.3, -0.2), (-0.05, -0.08, -0.04), (-0.3, -0.3, 0))
+    # 6: left heel comes through for the second brake step, the body rides forward
+    step = feet(torso(-0.02, 0.73, 2, -6),
+                ((0.21, -0.16, 0.125), (20, 14)), foot(*BRAKE_FOOT, 0, -16))
+    arms(step, (0.48, -0.20, 1.14), (1, 0.4, -0.2), (-0.03, -0.02, -0.08), (-0.2, 0, 0))
+    # 8: left foot down level with the right, the chest rocks forward over them
+    catch = feet(torso(-0.11, 0.78, 18, -2),
+                 foot(0.20, -0.20, 0, 12), foot(*BRAKE_FOOT, 0, -16))
+    arms(catch, (0.38, -0.14, 0.98), (0.8, 0.7, -0.4), (0.02, 0.03, -0.09), (0, 0.2, 0))
     # 10: settled, ready to stand or go again
-    ready = feet(torso(0.06, 0.85, 8, 0),
-                 foot(0.22, -0.12, 0, 12), foot(-0.18, 0.11, 0, -12))
-    arms(ready, (0.32, -0.06, 0.95), (0.4, 1, -0.3), (-0.02, 0.02, -0.09), (-0.1, 0.1, 0))
+    ready = feet(torso(-0.12, 0.85, 10, 0),
+                 foot(0.20, -0.20, 0, 12), foot(*BRAKE_FOOT, 0, -16))
+    arms(ready, (0.32, -0.08, 0.95), (0.4, 1, -0.3), (-0.02, 0.02, -0.09), (-0.1, 0.1, 0))
 
     keys = [(0.0, run, "smooth"), (2 / FPS, dig, "out"), (4 / FPS, sit, "out"),
             (6 / FPS, step, "smooth"), (8 / FPS, catch, "smooth"), (10 / FPS, ready, "out")]
