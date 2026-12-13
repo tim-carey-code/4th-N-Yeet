@@ -332,7 +332,7 @@ def export(arm, path):
     arm.select_set(True)
     bpy.context.view_layer.objects.active = arm
     bpy.ops.export_scene.gltf(
-        filepath=path, export_format="GLB", use_selection=True,
+        filepath=path, export_format="GLB", use_selection=True, use_active_scene=True,
         export_animations=True, export_animation_mode="ACTIONS",
         export_optimize_animation_size=False, export_force_sampling=True,
         export_frame_range=False, export_reset_pose_bones=True,

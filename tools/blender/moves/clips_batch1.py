@@ -46,15 +46,16 @@ def hurdle():
     carry(takeoff, (0.34, -0.26, 1.24), (0.9, 0.3, -0.2))
 
     def tuck(hips_z, lean, foot_y, foot_z):
-        p = {"hips": (0, 0.06, hips_z), "hips_rot": (lean, 0, 0), "spine": (6, 0, 0),
-             "chest": (8, 0, 0), "head": (-22, 0, 0),
-             "l_foot": (0.17, foot_y, foot_z), "r_foot": (-0.17, foot_y + 0.06, foot_z - 0.03),
-             "l_foot_rot": (10, 6), "r_foot_rot": (10, -6),
-             "l_knee": (0.35, -1, 0.9), "r_knee": (-0.35, -1, 0.9)}
-        return carry(p, (0.46, -0.14, 1.18), (1.0, 0.3, -0.1))
+        # lead (left) knee a little higher, heels folded under, chest over the knees
+        p = {"hips": (0, 0.06, hips_z), "hips_rot": (lean, 0, 0), "spine": (8, 0, 0),
+             "chest": (10, 0, 0), "head": (-30, 0, 0),
+             "l_foot": (0.18, foot_y - 0.06, foot_z + 0.04), "r_foot": (-0.18, foot_y + 0.14, foot_z - 0.04),
+             "l_foot_rot": (-15, 8), "r_foot_rot": (-35, -8),
+             "l_knee": (0.45, -1, 0.9), "r_knee": (-0.45, -1, 0.4)}
+        return carry(p, (0.48, -0.06, 1.22), (1.0, 0.2, 0.1))
 
-    apex_in = tuck(1.03, 18, -0.32, 0.70)
-    apex_out = tuck(1.04, 21, -0.38, 0.68)
+    apex_in = tuck(1.02, 24, -0.14, 0.70)
+    apex_out = tuck(1.04, 28, -0.18, 0.70)
 
     reach = {"hips": (0, 0.04, 0.93), "hips_rot": (8, 0, 0), "chest": (4, 0, 0),
              "head": (-8, 0, 0),
@@ -207,8 +208,10 @@ def knockdown_fall():
     seat["r_fingers"] = 2.0
 
     flat = down_pose()
-    bounce = dict(down_pose(), hips=(0.0, 0.11, 0.20), neck=(24, 0, 0), head=(22, 0, 0),
-                  l_foot=(0.22, -0.55, 0.17))
+    # the back hits and the legs and free arm jolt up before settling
+    bounce = dict(down_pose(), hips=(0.0, 0.11, 0.22), neck=(26, 0, 0), head=(24, 0, 0),
+                  l_foot=(0.24, -0.52, 0.40), r_foot=(-0.16, -0.38, 0.27),
+                  l_hand=(0.56, 0.24, 0.30))
     end = down_pose()
 
     keys = [(0.0, start, "smooth"), (3 / 30, fold, "out"), (6 / 30, buckle, "linear"),
