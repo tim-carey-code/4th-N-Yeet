@@ -33,6 +33,9 @@ signal contact_made(event: ContactEvent)
 signal move_beat_tackle(carrier: Node3D, tackler: Node3D, move: int)
 ## A style stiff arm beat the tackler and tossed them aside (#391).
 signal tackler_tossed(carrier: Node3D, tackler: Node3D)
+## A BIG_HIT landed right after a forward pass catch and jarred it loose as an
+## incomplete pass instead of a live fumble (#462).
+signal knockout_drop(carrier: Node3D, tackler: Node3D)
 
 ## A hurdle beat the tackler and put him on the turf (issue #514).
 signal tackler_hurdled(carrier: Node3D, tackler: Node3D)
@@ -276,6 +279,27 @@ func attempt_tackle(carrier_node: Node3D, carrier: TackleParticipant,
 			slam_scale = wall_slam_fumble_scale(tackler.hit_power if tackler != null else 50.0, tuning)
 			wall_slam_tackle.emit(carrier_node, tackler_node, wall)
 	var tackler_team := _team_of(tackler_node)
+	if outcome == Outcome.BIG_HIT and carrier_node is PlayerController \
+			and (carrier_node as PlayerController).is_in_knockout_window():
+		var carrier_ctrl := carrier_node as PlayerController
+		var stride_tuning: CatchStrideTuning = carrier_ctrl.catch_stride_tuning
+		if stride_tuning != null and stride_tuning.knockout_drop_chance > 0.0 \
+				and fumble_rng.randf() < stride_tuning.knockout_drop_chance:
+			carrier_ctrl.clear_knockout_window()
+			var ko_closing := HitTier.closing_speed(carrier_node, tackler_node,
+					contest_carrier.speed_mps if contest_carrier != null else 0.0,
+					tackler.speed_mps if tackler != null else 0.0)
+			var ko_approach_deg := ContactEvent.approach_angle_deg(tackler_node, carrier_node)
+			tackle_resolved.emit(carrier_node, tackler_node, Outcome.BIG_HIT)
+			var ko_tier := HitTier.classify(ko_closing, tackler_advantage(contest_carrier, tackler, tuning),
+					Outcome.BIG_HIT, hit_tier_tuning)
+			hit_landed.emit(carrier_node, tackler_node, Outcome.BIG_HIT, ko_tier, ko_closing)
+			contact_made.emit(ContactEvent.tackle(tackler_node, carrier_node, Outcome.BIG_HIT, ko_tier,
+					ko_closing, ko_approach_deg))
+			knockout_drop.emit(carrier_node, tackler_node)
+			_knock_back(carrier_node, tackler_node)
+			_bus().match_play_ended.emit()
+			return Outcome.BIG_HIT
 	var effective_fumble_scale := fumble_scale * slam_scale \
 			* _catch_up_scale(catch_up_offense_fumble_scales, carrier_team) \
 			* _catch_up_scale(catch_up_defense_fumble_scales, tackler_team)

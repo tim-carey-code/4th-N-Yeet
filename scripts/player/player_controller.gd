@@ -162,6 +162,8 @@ var _carry_share := 0.0
 var _carry_left_s := 0.0
 var _carry_total_s := 1.0
 var _recover_left_s := 0.0
+var _yac_boost_left_s := 0.0
+var _knockout_window_left_s := 0.0
 ## AI or script turbo button.
 var turbo_command := false
 ## AI or script Jump button (held). Like the real button, a press acts once.
@@ -368,6 +370,8 @@ func _physics_process(delta: float) -> void:
 ## A tackle slide skips 1, 3 and 4 and does its own single move.
 func physics_step(delta: float) -> void:
 	_since_wall_jump_s += delta
+	_yac_boost_left_s = maxf(_yac_boost_left_s - delta, 0.0)
+	_knockout_window_left_s = maxf(_knockout_window_left_s - delta, 0.0)
 	if _tackle_sliding:
 		_step_tackle_slide(delta)
 		return
@@ -431,7 +435,7 @@ func _phase_plan(delta: float) -> bool:
 			if lunge_phase != LungePhase.NONE:
 				velocity = _step_tackle_lunge(dir, held, delta)
 			else:
-				var flat := _carrier_step(movement.step(dir, held, delta), delta, held, style_held)
+				var flat := _carrier_step(movement.step(dir, held, delta) * yac_speed_scale(), delta, held, style_held)
 				var fall := velocity.y
 				if is_on_floor():
 					fall = 0.0
@@ -566,21 +570,47 @@ func _is_behind_los_for_pocket() -> bool:
 ## near neutral he keeps running the way he was for carry_time_s, fading out,
 ## and a push on the stick takes over smoothly. A hard catch cuts his speed and
 ## holds him to hard_catch_speed_share of top speed for hard_catch_recover_s.
-func on_catch(in_stride: bool) -> void:
+func on_catch(in_stride: bool, is_forward_pass: bool = false) -> void:
 	var t := catch_stride_tuning
 	var flat := Vector3(velocity.x, 0.0, velocity.z)
+	if is_forward_pass and t != null and t.knockout_drop_window_s > 0.0:
+		_knockout_window_left_s = t.knockout_drop_window_s
 	if in_stride:
 		_carry_dir = flat.normalized()
 		_carry_share = t.in_stride_carry_share * clampf(flat.length() / tuning.top_speed_mps, 0.0, 1.0)
 		_carry_left_s = t.carry_time_s
 		_carry_total_s = t.carry_time_s
 		_recover_left_s = 0.0
+		if t != null and t.in_stride_yac_boost_s > 0.0 and t.in_stride_yac_boost_scale > 1.0:
+			_yac_boost_left_s = t.in_stride_yac_boost_s
 		return
+	_yac_boost_left_s = 0.0
 	_carry_left_s = 0.0
 	_recover_left_s = t.hard_catch_recover_s
 	if wall_moves.state == WallMoves.State.NONE:
 		movement.sync_velocity(flat * t.hard_catch_speed_share)
 		velocity = Vector3(movement.velocity.x, velocity.y, movement.velocity.z)
+
+
+## True while the post-catch YAC speed burst is active (#462).
+func is_in_yac_burst() -> bool:
+	return _yac_boost_left_s > 0.0 and catch_stride_tuning != null \
+			and catch_stride_tuning.in_stride_yac_boost_scale > 1.0
+
+
+## Active speed multiplier from the post-catch YAC burst (1.0 when inactive).
+func yac_speed_scale() -> float:
+	return catch_stride_tuning.in_stride_yac_boost_scale if is_in_yac_burst() else 1.0
+
+
+## True while an immediate BIG_HIT can jar a just-caught forward pass loose (#462).
+func is_in_knockout_window() -> bool:
+	return _knockout_window_left_s > 0.0
+
+
+## Clears the post-catch knockout window once resolved or expired (#462).
+func clear_knockout_window() -> void:
+	_knockout_window_left_s = 0.0
 
 
 ## True while the catch carry or the hard-catch recovery still shapes his run.
@@ -1031,6 +1061,8 @@ func _on_match_phase_changed(phase: int, _previous: int, _is_try: bool) -> void:
 		carrier_moves.reset()
 		_carry_left_s = 0.0
 		_recover_left_s = 0.0
+		_yac_boost_left_s = 0.0
+		_knockout_window_left_s = 0.0
 		_pocket_scrambling = false
 		movement.reset_burst()
 	if phase == MatchStateMachine.Phase.PLAY_CALL:
