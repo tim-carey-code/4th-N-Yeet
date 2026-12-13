@@ -17,6 +17,8 @@ Pose keys (all optional):
   l_knee, r_knee   (x, y, z) direction the knee points (default forward).
   l_foot_rot, r_foot_rot  (pitch, yaw) degrees: +pitch lifts the toes,
             yaw turns the toes (+ = left). Default flat, straight ahead.
+  l_foot_roll, r_foot_roll  degrees about the forward axis, same sign as
+            hips_rot roll (-90 turns the sole toward a wall on the left).
   l_hand, r_hand   (x, y, z) wrist position, or None for the idle arm.
   l_elbow, r_elbow (x, y, z) direction the elbow points.
   l_wrist, r_wrist (pitch, roll, yaw) degrees on the hand bone, in the
@@ -194,6 +196,7 @@ class Rig:
                 # pitch about the foot's own side axis after yaw
                 side_axis = (euler_deg((0, 0, yaw)) @ Vector((1, 0, 0)))
                 r = Matrix.Rotation(math.radians(-pitch), 3, side_axis) @ euler_deg((0, 0, yaw))
+                r = euler_deg((0, p.get(s + "_foot_roll", 0), 0)) @ r
                 d = r @ rest_dir
                 set_world(name, aimed(name, d, r @ UP, UP))
             elif name in ("LeftToes", "RightToes"):
@@ -201,8 +204,9 @@ class Rig:
                 pitch, yaw = p.get(s + "_foot_rot", (0, 0))
                 m = m0(name) @ self.idle[name]
                 if pitch < 0:  # heel up: bend the toes so they stay flat on the turf
-                    d = euler_deg((0, 0, yaw)) @ Vector((0, -1, -0.03))
-                    m = aimed(name, d, euler_deg((0, 0, yaw)) @ UP, UP)
+                    roll = euler_deg((0, p.get(s + "_foot_roll", 0), 0))
+                    d = roll @ euler_deg((0, 0, yaw)) @ Vector((0, -1, -0.03))
+                    m = aimed(name, d, roll @ euler_deg((0, 0, yaw)) @ UP, UP)
                 set_world(name, m)
             elif name in ("LeftUpperArm", "RightUpperArm") and \
                     p.get(("l" if name.startswith("Left") else "r") + "_hand") is not None:
@@ -242,6 +246,7 @@ DEFAULTS = {
     "spine": (0, 0, 0), "chest": (0, 0, 0), "upper": (0, 0, 0), "neck": (0, 0, 0), "head": (0, 0, 0),
     "l_foot": (0.095, 0.077, 0.106), "r_foot": (-0.095, 0.077, 0.106),
     "l_foot_rot": (0, 0), "r_foot_rot": (0, 0),
+    "l_foot_roll": 0, "r_foot_roll": 0,
     "l_fingers": 1.0, "r_fingers": 1.0,
     "l_knee": (0.1, -1, 0), "r_knee": (-0.1, -1, 0),
     "l_elbow": (0.3, 1, -0.6), "r_elbow": (-0.3, 1, -0.6),
@@ -327,7 +332,7 @@ def export(arm, path):
     arm.select_set(True)
     bpy.context.view_layer.objects.active = arm
     bpy.ops.export_scene.gltf(
-        filepath=path, export_format="GLB", use_selection=True,
+        filepath=path, export_format="GLB", use_selection=True, use_active_scene=True,
         export_animations=True, export_animation_mode="ACTIONS",
         export_optimize_animation_size=False, export_force_sampling=True,
         export_frame_range=False, export_reset_pose_bones=True,
