@@ -1,4 +1,4 @@
-# Checks the keyframed move clips in assets/animations/ (issues #497, #517): each .glb
+# Checks the keyframed move clips in assets/animations/ (issues #497, #517, #634): each .glb
 # imports with its one named animation, the length and loop flag in the clip
 # notes, tracks only on bones the base_player skeleton has, and no root motion
 # (the hips stay over the origin; the game moves the capsule).
@@ -19,6 +19,11 @@ const CLIPS := {
 	"wall_kick_off": [&"WallKickOff", 0.3333, false],
 	"knockdown_fall": [&"KnockdownFall", 0.5333, false],
 	"get_up": [&"GetUp", 0.5, false],
+	"tackle_dive_air": [&"TackleDiveAir", 0.3, true],
+	"tackle_whiff_land": [&"TackleWhiffLand", 0.5, false],
+	"tackle_big_hit_defender": [&"TackleBigHitDefender", 0.6, false],
+	"tackle_big_hit_carrier": [&"TackleBigHitCarrier", 0.6, false],
+	"broken_tackle_stumble": [&"BrokenTackleStumble", 0.4, false],
 }
 ## How far the hips may drift sideways or back and forth from the origin.
 const MAX_HIPS_DRIFT_M := 0.25
@@ -26,7 +31,8 @@ const MAX_HIPS_DRIFT_M := 0.25
 const MIN_HIPS_HEIGHT_M := 0.4
 const MAX_HIPS_HEIGHT_M := 1.1
 ## The clips that end or start flat on the turf go lower.
-const FLOOR_CLIPS: Array[String] = ["knockdown_fall", "get_up"]
+const FLOOR_CLIPS: Array[String] = ["knockdown_fall", "get_up", "tackle_whiff_land",
+		"tackle_big_hit_carrier"]
 const FLOOR_HIPS_HEIGHT_M := 0.12
 
 
@@ -121,17 +127,36 @@ func test_clips_have_no_root_motion() -> void:
 		root.queue_free()
 
 
-func test_get_up_starts_where_the_knockdown_ends() -> void:
-	var fall: Animation = _clip("knockdown_fall")[0]
-	var rise: Animation = _clip("get_up")[0]
-	for t in fall.get_track_count():
-		if fall.track_get_type(t) != Animation.TYPE_ROTATION_3D:
+## Fails if any bone's rotation differs between the two poses.
+func _assert_same_pose(first: String, first_time: float, second: String, second_time: float) -> void:
+	var a: Animation = _clip(first)[0]
+	var b: Animation = _clip(second)[0]
+	for t in a.get_track_count():
+		if a.track_get_type(t) != Animation.TYPE_ROTATION_3D:
 			continue
-		var other := rise.find_track(fall.track_get_path(t), Animation.TYPE_ROTATION_3D)
+		var other := b.find_track(a.track_get_path(t), Animation.TYPE_ROTATION_3D)
 		if other < 0:
 			continue
-		var from := fall.rotation_track_interpolate(t, fall.length)
-		var to := rise.rotation_track_interpolate(other, 0.0)
+		var from := a.rotation_track_interpolate(t, first_time)
+		var to := b.rotation_track_interpolate(other, second_time)
 		assert_float(from.angle_to(to)).override_failure_message(
-			"%s jumps between the knockdown and the get-up" % fall.track_get_path(t)) \
+			"%s jumps between %s and %s" % [a.track_get_path(t), first, second]) \
 				.is_less_equal(0.05)
+
+
+func test_get_up_starts_where_the_knockdown_ends() -> void:
+	_assert_same_pose("knockdown_fall", CLIPS["knockdown_fall"][1], "get_up", 0.0)
+
+
+func test_get_up_starts_where_the_big_hit_leaves_the_carrier() -> void:
+	_assert_same_pose("tackle_big_hit_carrier", CLIPS["tackle_big_hit_carrier"][1], "get_up", 0.0)
+
+
+func test_whiff_landing_starts_on_the_dive_pose() -> void:
+	_assert_same_pose("tackle_dive_air", 0.0, "tackle_whiff_land", 0.0)
+
+
+func test_big_hit_pair_is_the_same_length() -> void:
+	var defender: Animation = _clip("tackle_big_hit_defender")[0]
+	var carrier: Animation = _clip("tackle_big_hit_carrier")[0]
+	assert_float(defender.length).is_equal_approx(carrier.length, 0.001)
