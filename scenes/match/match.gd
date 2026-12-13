@@ -220,6 +220,7 @@ var _celebration_left_s := 0.0
 var _tackle_hold_left_s := 0.0
 var _spot_pending := false
 var _incomplete := false
+var _fumbled_out_of_bounds := false
 var _drive_play_pending := false
 var _drive_start_yd := 0.0
 var _drive_down := 0
@@ -754,6 +755,8 @@ func _build() -> void:
 	# Catch in stride (#232): the wall catch signal comes just before `caught`.
 	ball.wall_caught.connect(func(c: BallCatcher) -> void: _wall_catcher = c)
 	ball.caught.connect(_on_pass_caught)
+	ball.fumbled_out_of_bounds.connect(func(_spot_pos: Vector3, _team: int) -> void:
+		_fumbled_out_of_bounds = true)
 
 	tackle = Tackle.new()
 	tackle.name = "Tackle"
@@ -1153,6 +1156,7 @@ func _on_phase_changed(phase: int, _previous: int, is_try: bool) -> void:
 		Phase.LIVE:
 			plays_run += 1
 			_incomplete = false
+			_fumbled_out_of_bounds = false
 			_whistled_in_flight = false
 			_has_down_spot = false
 			_down_carrier = null
@@ -1857,7 +1861,7 @@ func _spot() -> void:
 				_down_spot = _down_carrier.global_position
 			at = _down_spot
 		spot = to_team_yd(LiveBallPort.world_to_yd(at, setup.arena).y, offense_team)
-		defense_has_ball = ball.holder != null and ball.holding_team() != offense_team
+		defense_has_ball = (ball.holder != null or _fumbled_out_of_bounds) and ball.holding_team() != offense_team
 	var yards_gained := spot - los_team_yd
 	var def_team := 1 - offense_team
 	if defense_has_ball:

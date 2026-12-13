@@ -66,6 +66,9 @@ signal lateral_caught(catcher: BallCatcher)
 ## The ball came loose (a dropped lateral, later tackle fumbles). The play
 ## stays live; anyone can pick it up.
 signal fumbled
+## A loose ball exited the stadium/arena bounds (#690): blows the whistle
+## immediately at the clamped spot and returns possession to `fumbling_team`.
+signal fumbled_out_of_bounds(spot: Vector3, fumbling_team: int)
 ## A loose ball was picked up. by_defense is true when the player is not on
 ## the team that had the ball at the snap (`team`): a turnover, returnable.
 ## Like `intercepted`, possession is left to the rules (#22).
@@ -118,6 +121,9 @@ enum State { DEAD, HELD, IN_FLIGHT, LATERAL, LOOSE }
 enum Throw { SLOT, WALL, AWAY }
 
 const EventsBus := preload("res://scripts/autoload/events.gd")
+const LOOSE_SPAWN_WALL_INSET_M := 0.25
+const LOOSE_OUT_MARGIN_M := 0.35
+const LOOSE_VOID_Y_M := -0.5
 
 @export var tuning: BallTuning = preload("res://data/rules/ball_tuning.tres")
 @export var pass_tuning: PassTuning = preload("res://data/rules/pass_tuning.tres")
@@ -886,6 +892,13 @@ func advance(delta: float) -> void:
 			if _loose_body != null:
 				_settle_loose_body(delta)
 				global_transform = _loose_body.global_transform
+			if _live and _is_out_of_arena(global_position):
+				global_position = _clamp_inside_arena(global_position, 0.0)
+				_set_loose(false)
+				state = State.DEAD
+				fumbled_out_of_bounds.emit(global_position, holding_team())
+				_bus().match_play_ended.emit()
+				return
 			_record_los_crossing(global_position)
 			_try_recover()
 			if state == State.LOOSE:
@@ -1331,6 +1344,7 @@ func _set_loose(on: bool, velocity := Vector3.ZERO) -> void:
 	if _loose_body == null:
 		return
 	if on:
+		global_position = _clamp_inside_arena(global_position)
 		var mat := PhysicsMaterial.new()
 		mat.bounce = lateral_tuning.loose_bounce
 		mat.friction = lateral_tuning.loose_friction
@@ -1387,6 +1401,23 @@ func _settle_loose_body(delta: float) -> void:
 			body.angular_velocity = Vector3.ZERO
 			_loose_prev_vy = 0.0
 			body.sleeping = true
+
+
+func _clamp_inside_arena(pos: Vector3, inset_m: float = LOOSE_SPAWN_WALL_INSET_M) -> Vector3:
+	if arena == null:
+		return pos
+	var max_x := maxf(arena.total_width_m() * 0.5 - inset_m, 0.0)
+	var max_z := maxf(arena.total_length_m() * 0.5 - inset_m, 0.0)
+	return Vector3(clampf(pos.x, -max_x, max_x), maxf(pos.y, 0.15), clampf(pos.z, -max_z, max_z))
+
+
+func _is_out_of_arena(pos: Vector3) -> bool:
+	if pos.y < LOOSE_VOID_Y_M:
+		return true
+	if arena == null:
+		return false
+	return absf(pos.x) > arena.total_width_m() * 0.5 + LOOSE_OUT_MARGIN_M \
+			or absf(pos.z) > arena.total_length_m() * 0.5 + LOOSE_OUT_MARGIN_M
 
 
 ## Seeded oblong-football bounce kick on a turf impact faster than loose_bounce_gate_mps (#494).
