@@ -795,21 +795,39 @@ func test_loose_ball_exiting_arena_blows_whistle_and_keeps_fumbling_team() -> vo
 	_ball.fumble(Vector3(10.0, 0.0, 0.0))
 	var loose: RigidBody3D = _ball.get_node("Loose")
 	var half_w := arena.total_width_m() * 0.5
-	loose.global_position = Vector3(half_w + 1.0, 0.5, 5.0)
+	loose.global_position = Vector3(half_w + 1.0, 0.5, 14.0)
 	_ball.advance(STEP)
 	assert_int(_ball.state).is_equal(Ball.State.DEAD)
 	assert_int(_whistles).is_equal(1)
 	assert_array(oob_spots).has_size(1)
 	assert_int(oob_spots[0][1]).is_equal(DEFENSE)
-	assert_float((oob_spots[0][0] as Vector3).x).is_equal_approx(half_w, 0.01)
+	assert_float((oob_spots[0][0] as Vector3).x).is_equal_approx(0.0, 0.01)
+	assert_float((oob_spots[0][0] as Vector3).z).is_equal_approx(5.0, 0.01)
 
-	# Falling into the void below the turf also blows the whistle immediately.
+	# Falling into the void below the turf also blows the whistle at the origin.
 	_whistles = 0
 	oob_spots.clear()
 	_live(defender)
 	_ball.fumble(Vector3.ZERO)
-	loose.global_position = Vector3(0.0, -1.0, 5.0)
+	loose.global_position = Vector3(0.0, -1.0, 12.0)
 	_ball.advance(STEP)
 	assert_int(_ball.state).is_equal(Ball.State.DEAD)
 	assert_int(_whistles).is_equal(1)
 	assert_array(oob_spots).has_size(1)
+	assert_float((oob_spots[0][0] as Vector3).z).is_equal_approx(5.0, 0.01)
+
+	# A dropped lateral going out of bounds spots where the lateral happened, not where it rolled.
+	_whistles = 0
+	oob_spots.clear()
+	var pitcher := _c(OFFENSE, Vector3(2.0, 0.0, 10.0))
+	_c(OFFENSE, Vector3(-2.0, 0.0, 7.0))
+	_live(pitcher)
+	assert_bool(_ball.lateral()).is_true()
+	_ball.fumble(Vector3(10.0, 0.0, 0.0))
+	loose.global_position = Vector3(half_w + 1.0, 0.5, 14.0)
+	_ball.advance(STEP)
+	assert_int(_ball.state).is_equal(Ball.State.DEAD)
+	assert_int(_whistles).is_equal(1)
+	assert_array(oob_spots).has_size(1)
+	assert_int(oob_spots[0][1]).is_equal(OFFENSE)
+	assert_float((oob_spots[0][0] as Vector3).z).is_equal_approx(10.0, 0.01)

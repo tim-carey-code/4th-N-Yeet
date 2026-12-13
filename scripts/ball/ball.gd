@@ -213,6 +213,8 @@ var _flight_target: BallCatcher = null
 ## The team of the last player to hold the ball, for while nobody holds it
 ## (pitched or loose). -1 means nobody has held it since the snap.
 var _last_holding_team := -1
+var _loose_origin := Vector3.ZERO
+var _has_loose_origin := false
 @onready var _loose_body: RigidBody3D = get_node_or_null(^"Loose")
 ## The football model, for the cosmetic spiral spin (#216).
 @onready var _mesh: Node3D = get_node_or_null(^"Mesh")
@@ -245,6 +247,7 @@ func give_to(new_holder: Node3D) -> void:
 	_flight_target = null
 	_bank_active = false
 	_bank_bounced = false
+	_has_loose_origin = false
 	_set_loose(false)
 	_reset_visual_spin()
 	holder = new_holder
@@ -308,6 +311,8 @@ func lateral() -> bool:
 	if not solution.valid:
 		return false
 	_record_los_crossing(from)
+	_loose_origin = holder.global_position
+	_has_loose_origin = true
 	_start_flight(from, solution.velocity, gravity, solution.flight_time, target)
 	_designed_toss_catch_chance = -1.0
 	state = State.LATERAL
@@ -349,6 +354,8 @@ func pitch_designed_toss(target: BallCatcher) -> bool:
 	_designed_toss_catch_chance = Lateral.designed_toss_catch_chance(
 			holder_throw_accuracy(), def_yeet, lateral_tuning)
 	_record_los_crossing(from)
+	_loose_origin = holder.global_position
+	_has_loose_origin = true
 	_start_flight(from, solution.velocity, gravity, solution.flight_time, target)
 	state = State.LATERAL
 	lateraled.emit(carrier, target)
@@ -377,6 +384,9 @@ func fumble(velocity := Vector3.ZERO) -> void:
 	_press_slot = -1
 	_flight_target = null
 	_reset_visual_spin()
+	if not _has_loose_origin:
+		_loose_origin = holder.global_position if holder != null and is_instance_valid(holder) else global_position
+		_has_loose_origin = true
 	holder = null
 	state = State.LOOSE
 	_set_loose(true, velocity)
@@ -893,10 +903,12 @@ func advance(delta: float) -> void:
 				_settle_loose_body(delta)
 				global_transform = _loose_body.global_transform
 			if _live and _is_out_of_arena(global_position):
-				global_position = _clamp_inside_arena(global_position, 0.0)
+				var spot := _clamp_inside_arena(_loose_origin if _has_loose_origin else global_position, 0.0)
+				global_position = spot
+				_has_loose_origin = false
 				_set_loose(false)
 				state = State.DEAD
-				fumbled_out_of_bounds.emit(global_position, holding_team())
+				fumbled_out_of_bounds.emit(spot, holding_team())
 				_bus().match_play_ended.emit()
 				return
 			_record_los_crossing(global_position)
@@ -1235,6 +1247,7 @@ func _on_phase_changed(phase: int, previous: int, _is_try: bool) -> void:
 		_pump_held = false
 		_lateral_pending = false
 		_pump_fake_left_s = 0.0
+		_has_loose_origin = false
 	if phase == MatchStateMachine.Phase.PRE_SNAP:
 		_forward_pass_thrown = false
 		_ball_crossed_los = false
