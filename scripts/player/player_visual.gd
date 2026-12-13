@@ -161,6 +161,16 @@ const KNOCKDOWN_FALL_CLIP_SCALE := 1.5
 const RUN_START_FROM_MPS := 0.3
 ## The run stop plays at most this much faster than the stop it fits, and no slower than 0.8x.
 const RUN_STOP_MAX_SCALE := 2.0
+## Share of its play time a cut, run start or run stop clip keeps playing before the stick
+## (a new plant, a release, a re-press) can drop or restart it, so mashing does not cut
+## every clip to its first frames. Hits, wall moves, hurdles, dives and carrier moves still
+## take over at once.
+const MIN_CLIP_SHARE := 0.6
+## Clips a new stick input may not cut short: the juke plays out in full after the move
+## (its clip is longer than the move), the others for MIN_CLIP_SHARE.
+const HELD_CLIPS := [JUKE_LEFT, JUKE_RIGHT, SPIN_MOVE, PLANT_CUT_LEFT, PLANT_CUT_RIGHT, RUN_START, RUN_STOP]
+## What may cut a held clip short only after its hold: locomotion and the stick clips.
+const SOFT_WANTS := [&"", PLANT_CUT_LEFT, PLANT_CUT_RIGHT, RUN_START, RUN_STOP]
 ## When the hurdle clip's feet come down (frame 11 of 30 fps), in seconds.
 const HURDLE_TOUCHDOWN_S := 11.0 / 30.0
 const BLEND_PARAM := "parameters/locomotion/blend_position"
@@ -1962,6 +1972,21 @@ func _wanted_move_clip() -> StringName:
 	return &""
 
 
+## Keeps a juke, spin, cut, run start or run stop clip on screen against new stick input
+## (button mashing) until it has played its hold; anything else takes over at once.
+func _held_move_clip(wanted: StringName) -> StringName:
+	if _move_clip == &"" or not HELD_CLIPS.has(_move_clip) or not SOFT_WANTS.has(wanted):
+		return wanted
+	if wanted == _move_clip and not _timed_restart:
+		return wanted
+	var play_s := _clip_play_s(_move_clip)
+	var hold_s := play_s if _move_clip == JUKE_LEFT or _move_clip == JUKE_RIGHT else play_s * MIN_CLIP_SHARE
+	if _move_clip_age_s < hold_s:
+		_timed_restart = false
+		return _move_clip
+	return wanted
+
+
 ## Starts the sharp cut, run start or run stop clip over the legs (#630): from the
 ## controller's plant, from a standstill into a run, and from a run into a stop.
 ## Every procedural pose they replace stays in code as the fallback.
@@ -2018,7 +2043,7 @@ func _sync_move_clip() -> void:
 		return
 	if (is_left_handed_carrier() and bone_mirror_table != null) != _move_clips_mirrored:
 		_ensure_move_clips(true)
-	var wanted := _wanted_move_clip()
+	var wanted := _held_move_clip(_wanted_move_clip())
 	if wanted == QB_DROPBACK and controller != null:
 		var drop_scale := clampf(controller.get_speed() / drop.backpedal_clip_base_mps,
 				1.0, drop.backpedal_max_scale)

@@ -41,9 +41,13 @@ func _state(body: PlayerController) -> String:
 	return String(_visual(body).animation_tree.get(PlayerVisual.MOVE_CURRENT_STATE_PARAM))
 
 
+## Runs straight at `speed`, long enough for the run start (from the standstill the body
+## spawns in) to have played out.
 func _running(body: PlayerController, speed := 6.0) -> void:
 	body.movement.velocity = Vector3(0.0, 0.0, speed)
-	_frames(body, Vector3(0.0, 0.0, 1.0), 4)
+	_frames(body, Vector3(0.0, 0.0, speed / body.movement.tuning.top_speed_mps), 30)
+	body.movement.velocity = Vector3(0.0, 0.0, speed)
+	_frames(body, Vector3(0.0, 0.0, speed / body.movement.tuning.top_speed_mps), 1)
 
 
 func test_batch_3_clips_load_and_retarget() -> void:
@@ -146,12 +150,16 @@ func test_a_half_tilted_stick_walks_off_without_the_sprint_start() -> void:
 	assert_str(_clip(body)).is_empty()
 
 
-func test_letting_go_of_the_stick_during_the_start_drops_the_clip() -> void:
+func test_letting_go_of_the_stick_during_the_start_drops_the_clip_after_its_hold() -> void:
 	var body := _player()
 	_frames(body, Vector3.ZERO, 3)
 	_frames(body, Vector3(0.0, 0.0, 1.0), 4)
 	assert_str(_clip(body)).is_equal(String(PlayerVisual.RUN_START))
-	_frames(body, Vector3.ZERO, 3)
+	# A quick release (mashing) does not cut it to its first frames...
+	_frames(body, Vector3.ZERO, 2)
+	assert_str(_clip(body)).is_equal(String(PlayerVisual.RUN_START))
+	# ...but once it has played its hold, the release drops it.
+	_frames(body, Vector3.ZERO, 12)
 	assert_str(_clip(body)).is_not_equal(String(PlayerVisual.RUN_START))
 
 
@@ -165,9 +173,10 @@ func test_letting_go_at_speed_plays_the_run_stop_fitted_to_the_stop() -> void:
 	var scale := visual.animation_tree.get("parameters/run_stop_scale/scale") as float
 	var length_s := visual.animation_player.get_animation(PlayerVisual.RUN_STOP).length
 	assert_float(length_s / scale).is_equal_approx(8.0 / body.movement.tuning.deceleration(), 0.05)
-	# Pressing the stick again drops it.
+	# Pressing the stick again at once (mashing) keeps it for its hold, then drops it.
 	_frames(body, Vector3(0.0, 0.0, 1.0), 2)
-	assert_str(_clip(body)).is_not_equal(String(PlayerVisual.RUN_STOP))
+	assert_str(_clip(body)).is_equal(String(PlayerVisual.RUN_STOP))
+	_frames(body, Vector3(0.0, 0.0, 1.0), 14)
 	assert_str(_clip(body)).is_not_equal(String(PlayerVisual.RUN_STOP))
 
 
@@ -222,3 +231,56 @@ func test_the_juke_clips_still_mirror_for_a_left_hander_through_the_opposite_ent
 	var lq: Quaternion = l.track_get_key_value(track_l, 3)
 	var rq: Quaternion = r.track_get_key_value(track_r, 3)
 	assert_float(signf(lq.z)).is_equal(signf(rq.z))
+
+
+func test_mashing_cuts_does_not_restart_the_cut_clip_inside_its_hold() -> void:
+	var body := _player()
+	body.movement.cut_table = null
+	_running(body)
+	var left := Vector3(sin(deg_to_rad(120.0)), 0.0, cos(deg_to_rad(120.0)))
+	var right := Vector3(sin(deg_to_rad(-120.0)), 0.0, cos(deg_to_rad(-120.0)))
+	_frame(body, left)
+	_frames(body, left, 3)
+	assert_str(_clip(body)).is_equal(String(PlayerVisual.PLANT_CUT_LEFT))
+	var visual := _visual(body)
+	var age := visual._move_clip_age_s
+	# A second hard cut straight away: the first clip keeps playing, it does not restart.
+	body.movement.velocity = body.movement.velocity.normalized() * 6.0
+	_frame(body, right)
+	_frames(body, right, 2)
+	assert_str(_clip(body)).is_equal(String(PlayerVisual.PLANT_CUT_LEFT))
+	assert_float(visual._move_clip_age_s).is_greater(age)
+
+
+func test_a_hit_still_takes_over_a_held_clip_at_once() -> void:
+	var body := _player()
+	_frames(body, Vector3.ZERO, 3)
+	_frames(body, Vector3(0.0, 0.0, 1.0), 3)
+	assert_str(_clip(body)).is_equal(String(PlayerVisual.RUN_START))
+	# A stumble is not stick input: it wins straight away.
+	var visual := _visual(body)
+	visual._stumble_age_s = 0.0
+	_frames(body, Vector3(0.0, 0.0, 1.0), 2)
+	assert_str(_clip(body)).is_equal(String(PlayerVisual.BROKEN_TACKLE_STUMBLE))
+
+
+func test_the_juke_clip_plays_out_after_the_shorter_juke_move() -> void:
+	var body := _player()
+	body.carrier_moves_need_ball = false
+	var visual := _visual(body)
+	body.carrier_moves.start_juke(-1, Vector3(0.0, 0.0, 6.0))
+	body.juked.emit(-1)
+	for i in 4:
+		visual._physics_process(FRAME)
+		visual.animation_tree.advance(FRAME)
+	assert_str(_clip(body)).is_equal(String(PlayerVisual.JUKE_LEFT))
+	# The move ends before the clip does: the clip keeps going to its end.
+	body.carrier_moves.reset()
+	for i in 4:
+		visual._physics_process(FRAME)
+		visual.animation_tree.advance(FRAME)
+	assert_str(_clip(body)).is_equal(String(PlayerVisual.JUKE_LEFT))
+	for i in 20:
+		visual._physics_process(FRAME)
+		visual.animation_tree.advance(FRAME)
+	assert_str(_clip(body)).is_empty()
