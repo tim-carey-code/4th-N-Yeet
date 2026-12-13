@@ -376,6 +376,7 @@ func _ready() -> void:
 			push_error("Match: invalid match mode: %s" % e)
 	_rng.seed = seed_value
 	_build()
+	AdvancedVideoApplier.apply(get_node_or_null(^"/root/GameSettings"), self)
 	if auto_start:
 		start.call_deferred()
 

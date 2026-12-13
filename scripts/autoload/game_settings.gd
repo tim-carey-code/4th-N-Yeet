@@ -53,8 +53,10 @@ func _ready() -> void:
 	# Video settings go onto the real window (issue #447). Only here, not in
 	# load_settings(), so tests that build this node alone never touch a window.
 	DisplayApplier.apply(self)
+	AdvancedVideoApplier.apply(self)
 	_bus().setting_changed.connect(_on_setting_changed)
 	_bus().settings_reloaded.connect(DisplayApplier.apply.bind(self))
+	_bus().settings_reloaded.connect(AdvancedVideoApplier.apply.bind(self))
 
 
 func _notification(what: int) -> void:
@@ -65,6 +67,8 @@ func _notification(what: int) -> void:
 func _on_setting_changed(section: StringName, _key: StringName, _value: Variant) -> void:
 	if section == DisplayApplier.SECTION:
 		DisplayApplier.apply(self)
+	elif section == AdvancedVideoApplier.SECTION:
+		AdvancedVideoApplier.apply(self)
 
 
 ## Writes pending changes now, if there are any.

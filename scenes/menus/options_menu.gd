@@ -118,6 +118,8 @@ var _tab_buttons: Dictionary = {}  # tab -> Button
 var _tabs_box: HBoxContainer
 var _controls_area: VBoxContainer
 var _scroll: ScrollContainer
+var _advanced_video_btn: Button
+var _advanced_video_menu: AdvancedVideoMenu
 var _bind_box: HBoxContainer
 var _bind_columns: Array[VBoxContainer] = []
 var _keybind_rows: Dictionary = {}  # action -> KeybindRow
@@ -211,6 +213,22 @@ func _warn_conflicts(conflicts: Array[StringName]) -> void:
 	for action: StringName in conflicts:
 		names.append(_action_title(action))
 	_note_label.text = _t(&"HUD_CTRL_CONFLICT_FMT").format({"actions": ", ".join(names)})
+
+
+## Opens the Advanced Video testing screen (#692) over OptionsMenu.
+func open_advanced_video() -> AdvancedVideoMenu:
+	if _advanced_video_menu != null and is_instance_valid(_advanced_video_menu):
+		return _advanced_video_menu
+	var menu := AdvancedVideoMenu.new()
+	menu.name = &"AdvancedVideoMenu"
+	menu.settings = settings
+	menu.closed.connect(func() -> void:
+		_advanced_video_menu = null
+		if is_instance_valid(_advanced_video_btn):
+			_advanced_video_btn.grab_focus())
+	add_child(menu)
+	_advanced_video_menu = menu
+	return menu
 
 
 ## Shows the screen with the first row focused.
@@ -612,6 +630,13 @@ func _build() -> void:
 			row.stepped.connect(func(direction: int, wrap: bool) -> void: step(key, direction, wrap))
 			tab_box.add_child(row)
 			_rows[key] = row
+		if tab == VIDEO_TAB:
+			_advanced_video_btn = Button.new()
+			_advanced_video_btn.name = &"AdvancedVideo"
+			_advanced_video_btn.text = "Advanced Video (%d Options)..." % AdvancedVideoApplier.SETTING_DEFS.size()
+			_style_button(_advanced_video_btn)
+			_advanced_video_btn.pressed.connect(open_advanced_video)
+			tab_box.add_child(_advanced_video_btn)
 	var audio_box := VBoxContainer.new()
 	audio_box.name = &"AudioRows"
 	_vbox.add_child(audio_box)
