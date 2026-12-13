@@ -1375,6 +1375,7 @@ func _try_wall_run(delta: float, turbo_held: bool = false) -> bool:
 	if last_wall_check != WallMoves.Check.OK:
 		wall_run_refused.emit(last_wall_check)
 		return false
+	_wall_catch_run = false  # an ordinary wall run is never a catch climb
 	_assisted_wall_run = turbo_held
 	var gap := maxf((hit["position"] as Vector3 - global_position).dot(-normal) - _body_radius, 0.0)
 	_wall_pull_mps = gap / wall_tuning.wall_assist_steps_s if turbo_held else 0.0
@@ -1411,6 +1412,7 @@ func _try_air_wall_jump(turbo_held: bool) -> bool:
 
 
 func _start_wall_jump_flight() -> void:
+	_wall_catch_run = false  # a second Jump press ends a catch climb as a plain kick-off
 	_wall_jump_airborne = true
 	_assisted_wall_run = false
 	_since_wall_jump_s = 0.0

@@ -550,3 +550,20 @@ func test_a_cpu_receiver_waits_for_the_pass_to_get_close_before_climbing() -> vo
 	assert_float(started_left).is_less_equal(_player.wall_tuning.wall_catch_cpu_start_s + 0.05)
 	assert_float(run_s).is_less(_player.wall_tuning.wall_run_duration_s + 0.12)
 	assert_array(_log).contains_exactly([["wall_caught", _catcher], ["caught", _catcher]])
+
+
+## A second Jump press during the catch climb kicks off as a plain wall jump. That
+## must end the catch climb: the next ordinary wall run is not a catch run.
+func test_a_second_jump_press_ends_the_catch_climb_for_good() -> void:
+	await _setup(0.8, 0.0, Vector3(1, 0, 4), ArenaData.WallSurface.CONCRETE)
+	_throw_over_player(_over_head(), 0.9, 0.0, 2.6)
+	_player.jump_command = true
+	_player.physics_step(_dt)
+	assert_bool(_player._wall_catch_run).is_true()
+	_player.jump_command = false  # release, then press again: a new press
+	_player.physics_step(_dt)
+	assert_bool(_player.is_wall_running()).is_true()
+	_player.jump_command = true
+	_player.physics_step(_dt)
+	assert_bool(_player.is_wall_running()).is_false()
+	assert_bool(_player._wall_catch_run).is_false()
