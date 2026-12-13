@@ -1830,6 +1830,23 @@ func test_human_qb_in_the_pocket_turns_to_face_left_and_right() -> void:
 		assert_str(String(visual.active_move_clip())).is_equal(String(PlayerVisual.QB_SCRAMBLE_RUN))
 
 
+## #704: running left or right in the pocket his chest stays upfield (the torso
+## twist), and standing still he lets it go.
+func test_a_scrambling_pocket_qb_keeps_his_chest_upfield() -> void:
+	var body := _pocket_qb(true)[0] as PlayerController
+	var visual := _visual(body)
+	body.drop_steps = 5
+	body.drop_progress = 1.0
+	Input.action_press(&"move_left")
+	_step_with_visual(body, 30)
+	Input.action_release(&"move_left")
+	assert_bool(visual.is_pocket_twist_on()).is_true()
+	assert_float(visual.torso_twist.target_weight()).is_equal(1.0)
+	_step_with_visual(body, 60)
+	assert_bool(visual.is_pocket_twist_on()).is_false()
+	assert_float(visual.torso_twist.target_weight()).is_equal(0.0)
+
+
 ## #704: with turbo, the same slide turns him to face his run and leaves the shuffle.
 func test_human_qb_sliding_sideways_with_turbo_turns_and_runs() -> void:
 	var body := _pocket_qb(true)[0] as PlayerController

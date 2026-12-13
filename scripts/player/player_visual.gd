@@ -381,6 +381,7 @@ var catch_reach: CatchReach
 ## `enabled = false` in data/players/torso_twist_tuning.tres.
 @export var torso_twist_tuning: TorsoTwistTuning = DEFAULT_TORSO_TWIST
 var torso_twist: TorsoTwist
+var _pocket_twist_on := false
 ## Pre-snap stances (#525): the role the stance is picked from, whether the play is
 ## in its pre-snap phase, the crouch's pose code, and the stance clip's state.
 var stance_role: StringName = &""
@@ -1929,7 +1930,27 @@ func _step_torso_twist(delta: float) -> void:
 		return
 	var suppressed := controller.carrier_moves.state == CarrierMoves.State.DIVE \
 			or (tackle_motion != null and tackle_motion.is_active())
+	_aim_pocket_twist()
 	torso_twist.step(delta, global_basis, suppressed)
+
+
+## #704: a pocket QB who has turned to his run keeps his chest and eyes upfield,
+## ready to throw, while his legs run. A throw or crossing the line lets it go.
+func _aim_pocket_twist() -> void:
+	var want := controller.is_pocket_scrambling() and controller.is_pocket_locked() \
+			and not _pre_snap and (throw_motion == null or not throw_motion.is_active()) \
+			and controller.ball != null and is_instance_valid(controller.ball)
+	if want:
+		torso_twist.look_toward(Vector3(0.0, 0.0, float(controller.ball.attack_dir)))
+		torso_twist.set_weight(1.0)
+	elif _pocket_twist_on:
+		torso_twist.release()
+	_pocket_twist_on = want
+
+
+## Is the pocket QB's chest twisted upfield (#704)? Public for tests.
+func is_pocket_twist_on() -> bool:
+	return _pocket_twist_on
 
 
 ## Plays the catch hands once per pass when it is about to arrive close to this body
