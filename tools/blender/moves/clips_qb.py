@@ -35,7 +35,7 @@ DROP_YAW = -60.0
 # at the right collarbone, right hand on top of it, left hand under its front.
 # Shared by the dropback and the first frame of every throw and the pitch.
 # An aim is (fingers direction, palm direction) as one 6-tuple.
-CARRY_BALL = (-0.10, -0.32, 1.34)
+CARRY_BALL = (-0.12, -0.24, 1.46)
 CARRY_R_AIM = (0.3, -0.9, 0.1, 0.35, -0.35, -0.85)
 CARRY_L_AIM = (-0.4, -0.9, 0.0, -0.3, 0.3, 0.9)
 CARRY_R_ELBOW = (-0.6, 0.2, -1.0)
@@ -61,11 +61,29 @@ CARRY_R = wrist_for(CARRY_BALL, CARRY_R_AIM)
 CARRY_L = wrist_for(CARRY_BALL, CARRY_L_AIM)
 
 
+def lifted(dx, dy, dz):
+    """Both wrists for the ball lifted off the carriage by (dx, dy, dz) in the
+    chest frame: the off hand stays on the ball while it starts up to the ear."""
+    ball = tuple(a + b for a, b in zip(CARRY_BALL, (dx, dy, dz)))
+    return wrist_for(ball, CARRY_R_AIM), wrist_for(ball, CARRY_L_AIM)
+
+
+# The ball on its way from the carriage to the cock by the right ear (about
+# (-0.48, 0.14, 1.77) in the chest frame), with the off hand still on it.
+LIFT_1 = lifted(-0.14, 0.06, 0.18)          # bullet and on-the-run frame 1
+LOB_LIFT_1 = lifted(-0.06, 0.02, 0.08)      # lob frames 1 and 2
+LOB_LIFT_2 = lifted(-0.14, 0.07, 0.18)
+# the off elbow swings out in front so the forearm clears the chest
+LIFT_L_ELBOW = (0.5, -1.0, -0.2)
+
+
 # Throwing hand aims through an overhand throw (upper chest's rest frame).
 AIM_COCK = (0.0, 0.3, 1.0, -1.0, 0.1, 0.3)          # fingers up, palm out
 AIM_LAYBACK = (-0.1, 0.8, 0.6, -0.4, -0.3, 0.85)    # fingers back, palm up
 AIM_RELEASE = (-0.05, -0.55, 0.85, -0.15, -1.0, -0.3)  # palm at the target
 AIM_LOB_RELEASE = (0.0, -0.3, 0.95, -0.1, -1.0, 0.2)
+# halfway from the layback to the lob release: the arm is already coming through
+AIM_LOB_COMING = (-0.05, 0.25, 0.8, -0.25, -0.65, 0.5)
 AIM_SNAP = (0.0, -1.0, -0.3, -0.85, -0.1, -0.5)     # wrist turned over
 AIM_FINISH = (0.2, -0.3, -1.0, -0.7, 0.5, -0.1)     # thumb down by the left hip
 # Off hand: pointing at the target (+X in the chest frame at full coil), tucked.
@@ -169,15 +187,20 @@ def yaw_dir(yaw, z=0.0):
     return (math.sin(y), -math.cos(y), z)
 
 
+# Share of the hips and spine forward pitch the neck and head take back out to
+# keep the face level (the rest head already tips a little forward).
+EYES_LEVEL = 0.8
+
+
 def eyes(p, target_yaw=0.0, target_pitch=0.0):
     """Neck and head turn so the face points along world yaw target_yaw (0 =
-    upfield, -Y) and stays level, undoing the hips and spine turns (each of
-    neck and head turns at most 50 degrees)."""
+    upfield, -Y), undoing the hips and spine turns, and pitches up by
+    target_pitch degrees (+ looks up; 0 keeps the face level)."""
     hp, _, hy = p.get("hips_rot", (0, 0, 0))
     yaw = hy + sum(p.get(k, (0, 0, 0))[2] for k in ("spine", "chest", "upper"))
     pitch = hp + sum(p.get(k, (0, 0, 0))[0] for k in ("spine", "chest", "upper"))
     need = max(-95.0, min(95.0, target_yaw - yaw))
-    lift = target_pitch - pitch
+    lift = -target_pitch - EYES_LEVEL * pitch
     p["neck"] = (lift * 0.4, 0, need * 0.45)
     p["head"] = (lift * 0.6, 0, need * 0.55)
     return p
@@ -325,11 +348,11 @@ def qb_dropback():
              "spine": (2, 0, -4 * swing), "chest": (3, 2, 5 - 6 * swing),
              "upper": (1, 0, -2 * swing)}
         drop_legs(p, t)
-        eyes(p, 0.0, 0.0)
+        eyes(p, 0.0, -3.0)  # 3 degrees down keeps the face level over the stride
         carriage(p, (0.012 * math.sin(w), 0.01 * math.cos(step), 0.015 * math.cos(step - 0.6)))
         keys.append((t, p, "linear"))
     return dict(action="QBDropback", duration=DROP_T, loop=True, keys=keys,
-                marks={"left foot lands": 0, "right foot lands (t = 0.25 s)": 7.5})
+                marks={"left foot lands": 0, "right foot lands": 10})
 
 
 # ---------------------------------------------------------------- set stance
@@ -393,19 +416,19 @@ def qb_throw_bullet():
         r_raise={0: 0.0, 4: 0.0, 5: 8.0, 7: 30.0, 8: 38.0, 11: 36.0},
         l_knee={0: yaw_dir(-30, 0.1), 2: yaw_dir(-30, 0.4), 4: yaw_dir(-25, 0.1), 11: yaw_dir(-25, 0.1)},
         r_knee={0: yaw_dir(-76, 0.1), 4: yaw_dir(-70, 0.0), 8: yaw_dir(-35, -0.3), 11: yaw_dir(-35, -0.3)},
-        r={0: CARRY_R, 2: (-0.40, 0.11, 1.67), 4: (-0.40, 0.14, 1.68), 5: (-0.24, -0.19, 1.82),
+        r={0: CARRY_R, 1: LIFT_1[0], 2: (-0.40, 0.11, 1.67), 4: (-0.40, 0.14, 1.68), 5: (-0.24, -0.19, 1.82),
            6: (-0.18, -0.42, 1.50), 8: (-0.09, -0.38, 1.25), 11: (-0.12, -0.36, 1.25)},
-        r_elbow={0: CARRY_R_ELBOW, 2: (-1, 0.15, -0.25), 4: (-1, -0.45, -0.1), 5: (-1, 0.0, -0.2),
-                 6: (-0.8, 0.2, -0.8), 8: (-0.5, 0.4, -1), 11: (-0.6, 0.4, -1)},
-        r_aim={0: CARRY_R_AIM, 2: AIM_COCK, 4: AIM_LAYBACK, 5: AIM_RELEASE, 6: AIM_SNAP, 8: AIM_FINISH,
-               11: AIM_FINISH},
-        l={0: CARRY_L, 2: (0.58, -0.08, 1.40), 4: (0.55, -0.16, 1.34), 5: (0.36, -0.10, 1.16),
+        r_elbow={0: CARRY_R_ELBOW, 1: CARRY_R_ELBOW, 2: (-1, 0.15, -0.25), 4: (-1, -0.45, -0.1),
+                 5: (-1, 0.0, -0.2), 6: (-0.8, 0.2, -0.8), 8: (-0.5, 0.4, -1), 11: (-0.6, 0.4, -1)},
+        r_aim={0: CARRY_R_AIM, 1: CARRY_R_AIM, 2: AIM_COCK, 4: AIM_LAYBACK, 5: AIM_RELEASE, 6: AIM_SNAP,
+               8: AIM_FINISH, 11: AIM_FINISH},
+        l={0: CARRY_L, 1: LIFT_1[1], 2: (0.58, -0.08, 1.40), 4: (0.55, -0.16, 1.34), 5: (0.36, -0.10, 1.16),
            7: (0.31, 0.02, 1.10), 11: (0.29, -0.06, 1.12)},
-        l_elbow={0: CARRY_L_ELBOW, 2: (0.1, 0.3, -1), 4: (0.4, 0.3, -1), 5: (0.7, 1, -0.6),
-                 7: (0.5, 1, -0.5), 11: (0.6, 0.8, -0.7)},
-        l_aim={0: CARRY_L_AIM, 2: L_POINT, 4: L_POINT, 5: L_TUCK, 11: L_TUCK},
+        l_elbow={0: CARRY_L_ELBOW, 1: LIFT_L_ELBOW, 2: (0.1, 0.3, -1), 4: (0.4, 0.3, -1),
+                 5: (0.7, 1, -0.6), 7: (0.5, 1, -0.5), 11: (0.6, 0.8, -0.7)},
+        l_aim={0: CARRY_L_AIM, 1: CARRY_L_AIM, 2: L_POINT, 4: L_POINT, 5: L_TUCK, 11: L_TUCK},
         r_fingers={0: CARRY_FINGERS, 4: CARRY_FINGERS, 5: 0.7, 6: 0.4, 11: 0.9},
-        l_fingers={0: CARRY_FINGERS, 2: 0.3, 4: 0.4, 5: 1.6, 11: 1.4},
+        l_fingers={0: CARRY_FINGERS, 1: CARRY_FINGERS, 2: 0.3, 4: 0.4, 5: 1.6, 11: 1.4},
     )
     return standing_throw("qb_throw_bullet", "QBThrowBullet", n, rel, k)
 
@@ -426,7 +449,7 @@ def qb_throw_lob():
                15: (6, 4, 10)},
         upper={0: (1, 0, 0), 3: (-5, -3, -10), 6: (-3, -1, -10), 7: (2, 5, 8), 10: (7, 3, 14),
                15: (4, 1, 8)},
-        look_pitch={0: 0, 3: 8, 7: 10, 15: 3},
+        look_pitch={0: 0, 3: 8, 7: 18, 9: 12, 15: 4},
         l_ball={0: SET_L_BALL, 2: SET_L_BALL, 6: (0.01, -0.58), 15: (0.01, -0.58)},
         l_yaw={0: SET_L_YAW, 6: -22.0, 15: -22.0},
         l_raise={0: 0.0, 2: 10.0, 3: 8.0, 5: 2.0, 6: 0.0, 15: 0.0},
@@ -435,20 +458,22 @@ def qb_throw_lob():
         r_raise={0: 0.0, 6: 0.0, 7: 8.0, 10: 32.0, 11: 38.0, 15: 36.0},
         l_knee={0: yaw_dir(-30, 0.1), 3: yaw_dir(-30, 0.5), 6: yaw_dir(-22, 0.1), 15: yaw_dir(-22, 0.1)},
         r_knee={0: yaw_dir(-76, 0.1), 6: yaw_dir(-70, 0.0), 11: yaw_dir(-35, -0.3), 15: yaw_dir(-35, -0.3)},
-        r={0: CARRY_R, 3: (-0.40, 0.18, 1.71), 5: (-0.42, 0.19, 1.72), 6: (-0.38, 0.10, 1.76),
+        r={0: CARRY_R, 1: LOB_LIFT_1[0], 2: LOB_LIFT_2[0], 3: (-0.40, 0.18, 1.71), 5: (-0.32, 0.18, 1.78),
+           6: (-0.04, 0.15, 1.89),
            7: (-0.22, -0.12, 1.90), 8: (-0.18, -0.35, 1.70), 11: (-0.10, -0.39, 1.27),
            15: (-0.12, -0.36, 1.27)},
-        r_elbow={0: CARRY_R_ELBOW, 3: (-1, 0.25, -0.2), 5: (-1, 0.0, -0.15), 6: (-1, -0.45, -0.15),
+        r_elbow={0: CARRY_R_ELBOW, 2: CARRY_R_ELBOW, 3: (-1, 0.25, -0.2), 5: (-1, -0.2, -0.15), 6: (-1, 0.0, -0.3),
                  7: (-1, -0.1, -0.5), 8: (-0.9, 0.2, -0.7), 11: (-0.4, 0.4, -1), 15: (-0.5, 0.4, -1)},
-        r_aim={0: CARRY_R_AIM, 3: AIM_COCK, 5: AIM_COCK, 6: AIM_LAYBACK, 7: AIM_LOB_RELEASE, 8: AIM_SNAP,
+        r_aim={0: CARRY_R_AIM, 2: CARRY_R_AIM, 3: AIM_COCK, 5: AIM_LAYBACK, 6: AIM_LOB_COMING,
+               7: AIM_LOB_RELEASE, 8: AIM_SNAP,
                11: AIM_FINISH, 15: AIM_FINISH},
-        l={0: CARRY_L, 3: (0.56, -0.12, 1.50), 6: (0.56, -0.18, 1.42), 7: (0.42, -0.14, 1.22),
+        l={0: CARRY_L, 1: LOB_LIFT_1[1], 2: LOB_LIFT_2[1], 3: (0.56, -0.12, 1.50), 6: (0.56, -0.18, 1.42), 7: (0.42, -0.14, 1.22),
            10: (0.31, 0.02, 1.10), 15: (0.29, -0.06, 1.12)},
-        l_elbow={0: CARRY_L_ELBOW, 3: (0.1, 0.3, -1), 6: (0.3, 0.3, -1), 7: (0.6, 0.8, -0.7),
+        l_elbow={0: CARRY_L_ELBOW, 1: LIFT_L_ELBOW, 2: LIFT_L_ELBOW, 3: (0.1, 0.3, -1), 6: (0.3, 0.3, -1), 7: (0.6, 0.8, -0.7),
                  10: (0.5, 1, -0.5), 15: (0.6, 0.8, -0.7)},
-        l_aim={0: CARRY_L_AIM, 3: L_POINT, 6: L_POINT, 7: L_TUCK, 15: L_TUCK},
+        l_aim={0: CARRY_L_AIM, 2: CARRY_L_AIM, 3: L_POINT, 6: L_POINT, 7: L_TUCK, 15: L_TUCK},
         r_fingers={0: CARRY_FINGERS, 6: CARRY_FINGERS, 7: 0.7, 8: 0.4, 15: 0.9},
-        l_fingers={0: CARRY_FINGERS, 3: 0.3, 6: 0.4, 7: 1.4, 15: 1.4},
+        l_fingers={0: CARRY_FINGERS, 2: CARRY_FINGERS, 3: 0.3, 6: 0.4, 7: 1.4, 15: 1.4},
     )
     return standing_throw("qb_throw_lob", "QBThrowLob", n, rel, k)
 
@@ -508,19 +533,19 @@ def qb_throw_on_run():
                12: (3, 2, 2)},
         upper={0: (0, 0, 0), 2: (-3, -3, -24), 4: (0, 0, -18), 5: (5, 4, 6), 7: (8, 2, 12),
                12: (2, 0, 2)},
-        r={0: CARRY_R, 2: (-0.40, 0.11, 1.64), 4: (-0.40, 0.14, 1.65), 5: (-0.24, -0.20, 1.79),
+        r={0: CARRY_R, 1: LIFT_1[0], 2: (-0.40, 0.11, 1.64), 4: (-0.40, 0.14, 1.65), 5: (-0.24, -0.20, 1.79),
            6: (-0.18, -0.42, 1.48), 8: (-0.09, -0.38, 1.25), 12: (-0.14, -0.24, 1.30)},
-        r_elbow={0: CARRY_R_ELBOW, 2: (-1, 0.15, -0.25), 4: (-1, -0.45, -0.1), 5: (-1, 0.0, -0.2),
-                 6: (-0.8, 0.2, -0.8), 8: (-0.5, 0.4, -1), 12: (-0.7, 0.4, -1)},
-        r_aim={0: CARRY_R_AIM, 2: AIM_COCK, 4: AIM_LAYBACK, 5: AIM_RELEASE, 6: AIM_SNAP, 8: AIM_FINISH,
-               12: (0.2, -0.8, -0.5, -0.8, 0.0, -0.3)},
-        l={0: CARRY_L, 2: (0.56, -0.12, 1.36), 4: (0.54, -0.18, 1.30), 5: (0.36, -0.10, 1.14),
+        r_elbow={0: CARRY_R_ELBOW, 1: CARRY_R_ELBOW, 2: (-1, 0.15, -0.25), 4: (-1, -0.45, -0.1),
+                 5: (-1, 0.0, -0.2), 6: (-0.8, 0.2, -0.8), 8: (-0.5, 0.4, -1), 12: (-0.7, 0.4, -1)},
+        r_aim={0: CARRY_R_AIM, 1: CARRY_R_AIM, 2: AIM_COCK, 4: AIM_LAYBACK, 5: AIM_RELEASE, 6: AIM_SNAP,
+               8: AIM_FINISH, 12: (0.2, -0.8, -0.5, -0.8, 0.0, -0.3)},
+        l={0: CARRY_L, 1: LIFT_1[1], 2: (0.56, -0.12, 1.36), 4: (0.54, -0.18, 1.30), 5: (0.36, -0.10, 1.14),
            7: (0.31, 0.04, 1.08), 12: (0.27, -0.20, 1.08)},
-        l_elbow={0: CARRY_L_ELBOW, 2: (0.1, 0.3, -1), 4: (0.4, 0.3, -1), 5: (0.7, 1, -0.6),
-                 7: (0.5, 1, -0.5), 12: (0.6, 0.6, -0.8)},
-        l_aim={0: CARRY_L_AIM, 2: L_POINT, 4: L_POINT, 5: L_TUCK, 12: L_TUCK},
+        l_elbow={0: CARRY_L_ELBOW, 1: LIFT_L_ELBOW, 2: (0.1, 0.3, -1), 4: (0.4, 0.3, -1),
+                 5: (0.7, 1, -0.6), 7: (0.5, 1, -0.5), 12: (0.6, 0.6, -0.8)},
+        l_aim={0: CARRY_L_AIM, 1: CARRY_L_AIM, 2: L_POINT, 4: L_POINT, 5: L_TUCK, 12: L_TUCK},
         r_fingers={0: CARRY_FINGERS, 4: CARRY_FINGERS, 5: 0.7, 6: 0.4, 12: 1.0},
-        l_fingers={0: CARRY_FINGERS, 2: 0.3, 4: 0.4, 5: 1.6, 12: 1.2},
+        l_fingers={0: CARRY_FINGERS, 1: CARRY_FINGERS, 2: 0.3, 4: 0.4, 5: 1.6, 12: 1.2},
     )
     return upper_body_clip("QBThrowOnRun", n, n / FPS, rel, k, 0.0)
 

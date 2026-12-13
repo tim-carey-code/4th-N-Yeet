@@ -12,19 +12,19 @@ blender --background --python tools/blender/moves/build.py -- \
 
 | File | Action | Length | Loop | Ball release | Key frames (30 fps, from 0) |
 | --- | --- | --- | --- | --- | --- |
-| `qb_dropback.glb` | `QBDropback` | 0.5 s (15 f) | yes | none | left foot lands 0, right foot lands at 0.25 s (between 7 and 8) |
-| `qb_throw_bullet.glb` | `QBThrowBullet` | 0.367 s (11 f) | no | **frame 5** (0.167 s) | cock 2, left foot plants 4, release 5, arm across the body 8 |
-| `qb_throw_lob.glb` | `QBThrowLob` | 0.5 s (15 f) | no | **frame 7** (0.233 s) | full cock 3 to 5, left foot plants 6, release 7, follow-through 10 to 15 |
-| `qb_throw_on_run.glb` | `QBThrowOnRun` | 0.4 s (12 f) | no | **frame 5** (0.167 s) | spine coiled 2, release 5, follow-through 7 to 8 |
+| `qb_dropback.glb` | `QBDropback` | 0.5 s (15 f) | yes | none | left foot on the turf 0 to 4, right foot on the turf 10 to 12 |
+| `qb_throw_bullet.glb` | `QBThrowBullet` | 0.367 s (11 f) | no | **frame 5** (0.167 s) | both hands lift the ball 1, cock 2, left foot plants 4, release 5, arm across the body 8 |
+| `qb_throw_lob.glb` | `QBThrowLob` | 0.5 s (15 f) | no | **frame 7** (0.233 s) | both hands lift the ball 1 to 2, cock 3, layback 5, left foot plants 6, release 7, follow-through 10 to 15 |
+| `qb_throw_on_run.glb` | `QBThrowOnRun` | 0.4 s (12 f) | no | **frame 5** (0.167 s) | both hands lift the ball 1, spine coiled 2, release 5, follow-through 7 to 8 |
 | `qb_pitch_lateral.glb` | `QBPitchLateral` | 0.3 s (9 f) | no | **frame 4** (0.133 s) | gather 2, release 4, hand at the target 6 |
 
 Where the ball is at release (centre of the ball, character space, forward -Y, left +X): bullet (-0.08, -0.68, 1.60), lob (-0.13, -0.63, 1.72), on the run (0.05, -0.66, 1.59), pitch (-0.63, -0.04, 0.98). Every throw goes toward -Y; the pitch goes out to the right (-X).
 
 ## How they move
 
-- **Dropback.** Crossover drop: hips turned 60 degrees right (front left shoulder upfield), head turned back upfield, knees bent (hips 0.77 to 0.81 m). The left foot always crosses over in front of the right. Two steps per 0.5 s loop, each 0.9 m of travel, so it is made for **3.6 m/s** of backwards speed at 1x. Each foot is on the turf 0.15 s of the 0.5 s cycle, with a short float between steps. Both hands hold the ball high at the right collarbone and move together with the steps (about 3 cm).
-- **Bullet.** Starts on the dropback's carriage with the feet set side-on. The ball goes straight up to the ear while the left arm points at the target and the left foot takes a short step (0.17 m). The hips open first, the shoulders follow, and the hand releases above and just ahead of the head. The arm finishes across the body by the left knee, wrist turned over, and the back foot pivots on its ball with the heel up.
-- **Lob.** The same throw, bigger and slower: the weight sits back, the cock is higher, the step is longer (0.25 m), the hand releases higher with the palm facing up and out, and the eyes lift with the ball.
+- **Dropback.** Crossover drop: hips turned 60 degrees right (front left shoulder upfield), head turned back upfield, knees bent (hips 0.77 to 0.81 m). The left foot always crosses over in front of the right. Two steps per 0.5 s loop, each 0.9 m of travel, so it is made for **3.6 m/s** of backwards speed at 1x. Each foot is on the turf 0.15 s of the 0.5 s cycle, with a short float between steps. Both hands hold the ball high at the right collarbone (the ball's centre level with the shoulder joints, 24 cm in front of the chest) and move together with the steps (about 3 cm). The face stays level, within 4 degrees.
+- **Bullet.** Starts on the dropback's carriage with the feet set side-on. Both hands lift the ball off the collarbone together; the left hand lets go at frame 2, as the ball reaches the ear, and points at the target and the left foot takes a short step (0.17 m). The hips open first, the shoulders follow, and the hand releases above and just ahead of the head. The arm finishes across the body by the left knee, wrist turned over, and the back foot pivots on its ball with the heel up.
+- **Lob.** The same throw, bigger and slower: the weight sits back, both hands stay on the ball to frame 2, the cock is higher, the step is longer (0.25 m), and the arm comes over the top over frames 5 to 7 (the ball peaks at 22 m/s against the bullet's 32), releasing higher with the palm facing up and out. The eyes lift with the ball, about 10 degrees above level at release.
 - **On the run.** Built for `UpperBodyLayer` (#549): in game only Spine and below plays, so all of the turn is in the spine, chest and upper chest (about 70 degrees of coil, released square, 30 degrees through). The hips and legs in the file are a 5 m/s scramble stride for the previews only; the game's run clips replace them.
 - **Pitch.** Also upper-body friendly, over the same scramble legs. The right hand pushes the ball off the collarbone out to the right with the thumb turning down, the eyes go to the trailing back, and the left arm lets go and swings out for balance.
 - Ball in the right hand in every clip. Left-handed QBs need #632's mirroring.
@@ -37,10 +37,13 @@ Where the ball is at release (centre of the ball, character space, forward -Y, l
 - The throws and the pitch begin on the dropback's upper body (same carriage, same hips turn, same head turn), so a cross-fade from the dropback is short and clean. The throws end in a follow-through, not a ready pose: blend out to idle or the dropback.
 - Spawn the ball at the release frame above. A throw that is cancelled before its release frame should blend back to the dropback.
 - `qb_throw_on_run` and `qb_pitch_lateral` are meant for `UpperBodyLayer.CLIPS`; the standing throws are full-body move clips.
+- **Slow backpedal floor (left for the wiring PR).** `player_visual.gd` clamps `drop_scale` to at least 1.0, so below 3.6 m/s the dropback still plays at full speed and the feet run faster than the body moves. Add a `backpedal_min_scale` (about 0.3) to `qb_drop_tuning.tres` and use it as the lower clamp, so a slow drop gets slow steps.
+- **Drop-to-throw plant (left for the wiring PR).** The dropback's feet are mid-stride at any moment, and the throws start from a set, side-on stance (left ball at (0.06, -0.33), right at (-0.27, 0.17)), so a straight cross-fade slides the feet. Either add a short plant clip (`qb_drop_set`, about 0.2 s, from the drop stride into the throw stance), or start the throw only once the capsule has stopped and blend the legs over the first 2 to 3 frames while the upper body is already lifting the ball.
 
 ## What still looks rough
 
 - Hand-keyed, so stiffer than motion capture, with simple fingers.
 - The dropback has a short float between steps so the long 0.9 m steps do not cross the thighs through each other; at full speed it reads as a bounding drop.
 - The pitch is one-handed. A two-handed shovel or a basketball-style pitch would need its own clip.
+- The trailing right foot of the dropback is on the turf only 0.1 s (frames 10 to 12): its leg is at full stretch behind the hips, so it reaches the turf a little after the stride timing asks. Moving its line forward to fix that brings back thigh overlaps; a hip drop on that step would be the next thing to try.
 - The previews show a stand-in ball parented to the hand; it is not in the exported files.
