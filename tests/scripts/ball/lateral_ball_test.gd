@@ -396,6 +396,41 @@ func test_loose_ball_falls_and_bounces_under_physics() -> void:
 	assert_float(_ball.global_position.z).is_greater(0.1)
 
 
+# Directional fumble (issue #680): a launch from Tackle's pure function rolls
+# the loose ball downfield, low and within the cone. The oblong bounce kick is
+# zeroed on a duplicated lateral tuning (never the shipped file) so this test
+# is never seed-sensitive; ball.rng.seed is pinned anyway.
+func test_a_directional_fumble_rolls_down_the_hit_line_and_stays_low() -> void:
+	_add_ground()
+	var t := (load("res://data/rules/tackle_tuning.tres") as TackleTuning).duplicate() as TackleTuning
+	t.fumble_scatter_deg = 0.0
+	t.fumble_speed_jitter = 0.0
+	# Stopped carrier hit from -x by a tackler running +x: 2.9 m/s along +x.
+	var launch := Tackle.fumble_launch_velocity(Vector3.ZERO, Vector3(-2.0, 0.0, 0.0),
+			Vector3.ZERO, Vector3(6.0, 0.0, 0.0), Vector3.BACK, 6.0, false, t,
+			RandomNumberGenerator.new())
+	_ball.lateral_tuning = _ball.lateral_tuning.duplicate() as LateralTuning
+	_ball.lateral_tuning.oblong_bounce_kick_mps = 0.0
+	_ball.rng.seed = 5
+	var carrier := _c(OFFENSE, Vector3(-10, 0, -10))
+	_live(carrier)
+	_ball.global_position = Vector3(0, 1.5, 0)
+	_ball.fumble(launch)
+	_ball.set_physics_process(true)
+	var start_y := 1.5
+	var max_y := start_y
+	for i in 240:
+		await get_tree().physics_frame
+		max_y = maxf(max_y, _ball.global_position.y)
+	var end := _ball.global_position
+	var flat := Vector2(end.x, end.z)
+	# Far enough along +x to have cleared the 1.0 m pickup radius, within the
+	# cone, and the arc never climbed more than 0.15 m above its start.
+	assert_float(end.x).is_greater(1.5)
+	assert_float(absf(rad_to_deg(Vector2.RIGHT.angle_to(flat)))).is_less_equal(30.0)
+	assert_float(max_y - start_y).is_less(0.15)
+
+
 func _add_ground() -> void:
 	var ground := StaticBody3D.new()
 	var shape := CollisionShape3D.new()
