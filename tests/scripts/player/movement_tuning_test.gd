@@ -16,7 +16,7 @@ func test_data_file_matches_gdd_starting_values() -> void:
 	assert_float(tuning.time_to_top_speed_s).is_equal_approx(0.65, 0.001)
 	assert_float(tuning.launch_speed_share).is_equal_approx(0.28, 0.001)
 	assert_float(tuning.time_to_stop_s).is_equal_approx(0.25, 0.001)
-	assert_float(tuning.turbo_multiplier).is_equal_approx(1.32, 0.001)
+	assert_float(tuning.turbo_multiplier).is_equal_approx(1.18, 0.001)
 	assert_float(tuning.turbo_drain_per_s).is_equal_approx(0.25, 0.001)
 
 
