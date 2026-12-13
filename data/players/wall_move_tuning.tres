@@ -12,6 +12,7 @@ wall_run_duration_s = 0.5
 wall_run_peak_height_m = 0.5
 standing_jump_height_m = 0.5
 wall_jump_extra_height_m = 0.1
+hurdle_extra_height_m = 0.4
 wall_jump_angle_deg = 45.0
 wall_jump_speed_scale = 0.9
 wall_jump_turbo_refund = 0.1
