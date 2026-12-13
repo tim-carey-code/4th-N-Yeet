@@ -267,6 +267,10 @@ var _wall_jump_airborne := false
 ## Turbo + Jump started the wall run (#259): it springs off after
 ## wall_assist_steps_s without a second press.
 var _assisted_wall_run := false
+## A wall run that springs off toward an incoming pass (wall catch on the run).
+var _wall_catch_run := false
+## Height of the turf the wall catch run started from: where the reach is measured.
+var _wall_catch_plant_y := 0.0
 ## Speed toward the wall that closes the gap during an assisted wall run's steps.
 var _wall_pull_mps := 0.0
 ## Seconds since the last wall jump (issue #277's i-frames); INF before the first.
@@ -887,9 +891,35 @@ func ai_wants_wall_catch() -> bool:
 			or incoming_ball.tuning == null:
 		return false
 	var c := get_catcher()
-	return c != null and wall_moves.should_wall_catch(c.global_position, c.reach_m,
-			incoming_ball.tuning, incoming_ball.position_in,
-			incoming_ball.flight_time_left())
+	return c != null and (_ai_wants_wall_catch_run(c) or wall_moves.should_wall_catch(
+			c.global_position, c.reach_m, incoming_ball.tuning, incoming_ball.position_in,
+			incoming_ball.flight_time_left()))
+
+
+## A CPU receiver already running along a wall starts the wall run early enough
+## to finish it: when the pass will arrive over his head within the time the run
+## and the spring take, and the spring can reach it from where the run will have
+## taken him. (The leap-in-place decision above only fires once the ball is
+## nearly on him, which leaves no time for a run.)
+func _ai_wants_wall_catch_run(c: BallCatcher) -> bool:
+	if wall_tuning == null:
+		return false
+	var left := incoming_ball.flight_time_left()
+	var airtime := wall_moves.wall_catch_airtime()
+	if left < wall_tuning.wall_catch_min_lead_s or left > wall_tuning.wall_run_duration_s + airtime * 0.5:
+		return false
+	var flat := Vector3(velocity.x, 0.0, velocity.z)
+	if flat.length() < tuning.top_speed_mps * wall_tuning.min_speed_share:
+		return false
+	var target := incoming_ball.position_in(left)
+	var standing_top := c.global_position.y + c.reach_m
+	if target.y <= standing_top or target.y > standing_top + wall_tuning.wall_catch_reach_bonus_m:
+		return false
+	var spring_in := maxf(left - airtime * 0.5, wall_tuning.wall_catch_run_min_s)
+	var predicted := c.global_position + flat * spring_in
+	var gap := Vector2(target.x - predicted.x, target.z - predicted.z).length()
+	var snap_s := clampf(left - spring_in, 0.2, airtime)
+	return gap <= wall_tuning.wall_catch_snap_speed_mps * snap_s + incoming_ball.tuning.catch_radius_m
 
 
 ## Plants and leaps for a wall catch if a wall-move wall is within
@@ -908,12 +938,56 @@ func try_wall_catch() -> bool:
 			Field.allows_wall_moves(collider), is_on_floor())
 	if last_wall_check != WallMoves.Check.OK:
 		return false
+	if _start_wall_catch_run(hit, normal, collider):
+		return true
 	velocity = wall_moves.start_wall_catch(velocity, normal)
 	var c := get_catcher()
 	if c != null:
 		c.begin_leap(wall_tuning.wall_catch_reach_bonus_m)
 	wall_catch_started.emit(normal)
 	return true
+
+
+## A receiver already running along the wall with time before the pass arrives
+## wall runs first (the same run as any wall run) and springs off toward the
+## pass in _wall_run_step. Returns false when there is no pass, no time, too much
+## time (the run would end before the pass is near) or no run, and the receiver
+## plants and leaps in place instead.
+func _start_wall_catch_run(hit: Dictionary, normal: Vector3, collider: Object) -> bool:
+	if not pass_incoming():
+		return false
+	var left := incoming_ball.flight_time_left()
+	if left < wall_tuning.wall_catch_min_lead_s \
+			or left > wall_tuning.wall_run_duration_s + wall_moves.wall_catch_airtime() * 0.5:
+		return false
+	if wall_moves.check_wall_run(velocity, normal, Field.surface_of(collider),
+			Field.allows_wall_moves(collider), is_on_floor(), tuning.top_speed_mps) != WallMoves.Check.OK:
+		return false
+	_assisted_wall_run = false
+	_wall_pull_mps = 0.0
+	_wall_catch_run = true
+	_wall_catch_plant_y = global_position.y
+	wall_moves.start_wall_run(velocity, normal)
+	velocity = _wall_run_velocity(get_physics_process_delta_time())
+	wall_run_started.emit(normal)
+	_check_hotspot_contact(hit)
+	return true
+
+
+## Springs off the wall run for a wall catch: snaps toward where the pass will
+## be, leaping with the wall catch reach.
+func _spring_for_wall_catch() -> void:
+	var left := incoming_ball.flight_time_left()
+	var target := incoming_ball.position_in(left)
+	var to_ball := target - global_position
+	var normal := wall_moves.wall_normal
+	_wall_catch_run = false
+	velocity = wall_moves.wall_catch_spring(to_ball, clampf(left, 0.2, wall_moves.wall_catch_airtime()))
+	var c := get_catcher()
+	if c != null:
+		c.begin_leap(wall_tuning.wall_catch_reach_bonus_m, _wall_catch_plant_y)
+	wall_jumped.emit()
+	wall_catch_started.emit(normal)
 
 
 ## Turbo bar, 0.0 to 1.0.
@@ -1321,6 +1395,12 @@ func _start_wall_jump_flight() -> void:
 
 
 func _wall_run_step(jump_pressed: bool, delta: float) -> void:
+	if _wall_catch_run:
+		if not pass_incoming():
+			_wall_catch_run = false
+		elif wall_moves.should_spring_for_catch(incoming_ball.flight_time_left()):
+			_spring_for_wall_catch()
+			return
 	var sprung := _assisted_wall_run and wall_moves.wall_run_time() >= wall_tuning.wall_assist_steps_s
 	if jump_pressed or sprung:
 		velocity = wall_moves.wall_jump()
@@ -1332,6 +1412,7 @@ func _wall_run_step(jump_pressed: bool, delta: float) -> void:
 			and _flat_normal(hit["normal"]).dot(wall_moves.wall_normal) >= SAME_WALL_DOT \
 			and Field.allows_wall_moves(hit["collider"])
 	if not same_wall:
+		_wall_catch_run = false
 		velocity = wall_moves.lose_wall(velocity)
 		velocity = wall_moves.air_step(velocity, delta)
 		wall_run_ended.emit()
@@ -1340,6 +1421,7 @@ func _wall_run_step(jump_pressed: bool, delta: float) -> void:
 	velocity = _wall_run_velocity(delta)
 	_check_hotspot_contact(hit)
 	if wall_moves.state == WallMoves.State.NONE:
+		_wall_catch_run = false
 		wall_run_ended.emit()
 
 

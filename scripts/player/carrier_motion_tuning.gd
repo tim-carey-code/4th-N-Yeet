@@ -37,6 +37,12 @@ extends Resource
 @export var style_hurdle_back_share: float = 0.0
 @export var style_hurdle_return_share: float = 0.0
 
+@export_group("Wall catch")
+## After a wall catch lands: arms thrown out to the sides, feet planted wide.
+## Held for wall_catch_finish_s, then it eases back to the run.
+@export var wall_catch_finish: CarrierPose
+@export var wall_catch_finish_s: float = 0.0
+
 @export_group("Stiff arm")
 @export var stiff_arm: CarrierPose
 @export var stiff_arm_s: float = 0.0
@@ -59,7 +65,7 @@ extends Resource
 func validate() -> PackedStringArray:
 	var errors := PackedStringArray()
 	for key: String in ["juke_step", "juke_hop", "head_fake", "head_fake_cut", "spin_tuck", "hurdle",
-			"style_hurdle", "stiff_arm", "grab", "toss"]:
+			"style_hurdle", "stiff_arm", "grab", "toss", "wall_catch_finish"]:
 		var pose := get(key) as CarrierPose
 		if pose == null:
 			errors.append("%s is missing" % key)
@@ -67,7 +73,7 @@ func validate() -> PackedStringArray:
 		for e in pose.validate():
 			errors.append("%s: %s" % [key, e])
 	for key: String in ["blend_in_s", "blend_out_s", "juke_step_s", "juke_hop_s", "head_fake_s",
-			"stiff_arm_s", "style_stiff_arm_s"]:
+			"stiff_arm_s", "style_stiff_arm_s", "wall_catch_finish_s"]:
 		if float(get(key)) <= 0.0:
 			errors.append("%s must be above 0" % key)
 	for key: String in ["juke_hop_lift_m", "hurdle_lift_m", "style_hurdle_lift_m", "stiff_arm_contact_s"]:

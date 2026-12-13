@@ -64,6 +64,16 @@ extends Resource
 ## Turbo + Jump (#259): seconds of quick wall steps before the player springs
 ## off on their own. Must be shorter than wall_run_duration_s.
 @export var wall_assist_steps_s: float = 0.0
+## Wall catch on the run: a receiver already running along the wall runs up it
+## first, then springs off and snaps toward the pass. Fewest seconds of wall run
+## before that spring. Guess, game-designer to tune.
+@export var wall_catch_run_min_s: float = 0.0
+## A pass arriving sooner than this (seconds) leaves no time for the run, so the
+## receiver plants and leaps in place instead. Guess, game-designer to tune.
+@export var wall_catch_min_lead_s: float = 0.0
+## Fastest flat speed of the spring toward the pass, in m/s. Guess,
+## game-designer to tune.
+@export var wall_catch_snap_speed_mps: float = 0.0
 
 
 ## Problems with these values, one line each. Empty means valid.
@@ -105,4 +115,10 @@ func validate() -> PackedStringArray:
 		errors.append("wall assist reach must be at least the wall reach")
 	if wall_assist_steps_s <= 0.0 or wall_assist_steps_s >= wall_run_duration_s:
 		errors.append("wall assist steps must be over 0 and shorter than the wall run")
+	if wall_catch_run_min_s <= 0.0 or wall_catch_run_min_s >= wall_run_duration_s:
+		errors.append("wall catch run minimum must be over 0 and shorter than the wall run")
+	if wall_catch_min_lead_s <= wall_catch_run_min_s:
+		errors.append("wall catch minimum lead must be longer than the wall catch run minimum")
+	if wall_catch_snap_speed_mps <= 0.0:
+		errors.append("wall catch snap speed must be positive")
 	return errors

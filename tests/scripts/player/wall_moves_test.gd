@@ -234,3 +234,50 @@ func test_assist_tuning_is_sane() -> void:
 	assert_float(_tuning.wall_assist_steps_s).is_less(_tuning.wall_run_duration_s)
 	_tuning.wall_assist_steps_s = _tuning.wall_run_duration_s
 	assert_array(Array(_tuning.validate())).is_not_empty()
+
+
+func test_bad_wall_catch_run_values_are_invalid() -> void:
+	for bad: Array in [["wall_catch_run_min_s", 0.0], ["wall_catch_run_min_s", 0.5],
+			["wall_catch_min_lead_s", 0.1], ["wall_catch_snap_speed_mps", 0.0]]:
+		var t := (load(TUNING_PATH) as WallMoveTuning).duplicate() as WallMoveTuning
+		t.set(bad[0], bad[1])
+		assert_array(Array(t.validate())).override_failure_message("%s accepted" % bad[0]).is_not_empty()
+
+
+func test_the_spring_for_a_catch_waits_for_the_shortest_run_then_for_the_leap_apex() -> void:
+	_wall.start_wall_run(_run_at(20.0, _top_speed), NORMAL)
+	var half := _wall.wall_catch_airtime() * 0.5
+	# Pass is about to arrive, but the run is not long enough yet.
+	assert_bool(_wall.should_spring_for_catch(0.0)).is_false()
+	while _wall.wall_run_time() < _tuning.wall_catch_run_min_s:
+		_wall.wall_run_step(DT)
+	# Pass still far off: keep running up the wall.
+	assert_bool(_wall.should_spring_for_catch(half + 0.2)).is_false()
+	# Pass arrives as the leap tops out: spring now.
+	assert_bool(_wall.should_spring_for_catch(half)).is_true()
+
+
+func test_the_spring_for_a_catch_goes_when_the_run_is_about_to_end() -> void:
+	_wall.start_wall_run(_run_at(20.0, _top_speed), NORMAL)
+	while _wall.state == WallMoves.State.WALL_RUN and not _wall.should_spring_for_catch(5.0):
+		_wall.wall_run_step(DT)
+	assert_int(_wall.state).is_equal(WallMoves.State.WALL_RUN)
+	assert_float(_wall.wall_run_time()).is_greater(_tuning.wall_run_duration_s - 0.05)
+
+
+func test_the_catch_spring_covers_the_gap_never_into_the_wall_and_never_over_the_cap() -> void:
+	_wall.start_wall_run(_run_at(20.0, _top_speed), NORMAL)
+	# Ball 2 m out from the wall and 1 m along, over 0.4 s: 5.6 m/s flat.
+	var v := _wall.wall_catch_spring(Vector3(-2.0, 0.0, 1.0), 0.4)
+	assert_int(_wall.state).is_equal(WallMoves.State.WALL_CATCH)
+	assert_float(Vector2(v.x, v.z).length()).is_equal_approx(Vector2(5.0, 2.5).length(), 0.01)
+	assert_float(v.x).is_less(0.0)
+	assert_float(v.y).is_equal_approx(_wall.jump_up_speed(0.0), 0.001)
+	# A target behind the wall's face is not run into: the into-wall part is dropped.
+	_wall.state = WallMoves.State.WALL_RUN
+	var into := _wall.wall_catch_spring(Vector3(2.0, 0.0, 1.0), 0.4)
+	assert_float(into.dot(NORMAL)).is_greater_equal(-0.001)
+	# A far target is capped.
+	_wall.state = WallMoves.State.WALL_RUN
+	var far := _wall.wall_catch_spring(Vector3(-30.0, 0.0, 0.0), 0.2)
+	assert_float(Vector2(far.x, far.z).length()).is_less_equal(_tuning.wall_catch_snap_speed_mps + 0.001)

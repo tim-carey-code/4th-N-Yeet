@@ -83,8 +83,8 @@ func _step(seconds: float) -> void:
 
 ## A ball (certain catches) flying a flat bullet along +Z that passes over the
 ## player at height_m above the turf, pass_after_s from now, and lands past_m
-## beyond them.
-func _throw_over_player(height_m: float, pass_after_s: float, past_m := 6.0) -> void:
+## beyond them. lead_m moves the whole path that far ahead along +Z.
+func _throw_over_player(height_m: float, pass_after_s: float, past_m := 6.0, lead_m := 0.0) -> void:
 	_ball = BALL_SCENE.instantiate() as Ball
 	_ball.events = _bus
 	_ball.rng.seed = 1
@@ -101,8 +101,8 @@ func _throw_over_player(height_m: float, pass_after_s: float, past_m := 6.0) -> 
 	_ball.incomplete.connect(func() -> void: _log.append(["incomplete"]))
 	var p := _player.global_position
 	var speed := 15.0
-	var from := Vector3(p.x, height_m, p.z - speed * pass_after_s)
-	var to := Vector3(p.x, height_m, p.z + past_m)
+	var from := Vector3(p.x, height_m, p.z + lead_m - speed * pass_after_s)
+	var to := Vector3(p.x, height_m, p.z + lead_m + past_m)
 	var flight := (to.z - from.z) / speed
 	# A straight line at this height: no gravity on the test ball.
 	_ball._start_flight(from, Vector3(0, 0, speed), 0.0, flight)
@@ -338,3 +338,83 @@ func test_jump_without_a_pass_still_wall_runs() -> void:
 	_player.physics_step(_dt)
 	assert_bool(_player.is_wall_catching()).is_false()
 	assert_bool(_player.is_wall_running()).is_true()
+
+
+## A receiver running along the wall with a pass on the way wall runs, springs
+## off and snaps to the pass, and catches it over his head.
+func test_a_receiver_running_the_wall_runs_then_springs_and_catches_the_pass() -> void:
+	await _setup(0.8, 0.0, Vector3(1, 0, 4), ArenaData.WallSurface.CONCRETE)
+	_throw_over_player(_over_head(), 0.65, 0.0, 2.6)
+	var sprang := [0]
+	_player.wall_jumped.connect(func() -> void: sprang[0] += 1)
+	_player.wall_catch_command = true
+	_player.physics_step(_dt)
+	assert_bool(_player.is_wall_running()).is_true()
+	assert_bool(_player.is_wall_catching()).is_false()
+	assert_int(sprang[0]).is_equal(0)
+	_play_out()
+	assert_int(sprang[0]).is_equal(1)
+	assert_array(_log).contains_exactly([["wall_caught", _catcher], ["caught", _catcher]])
+
+
+## The spring never starts before the shortest run, and the reach is measured
+## from the turf the run began on, not from the wall run's height.
+func test_the_spring_waits_for_the_shortest_run_and_reach_is_from_the_turf() -> void:
+	await _setup(0.8, 0.0, Vector3(1, 0, 4), ArenaData.WallSurface.CONCRETE)
+	_throw_over_player(_over_head(), 0.65, 0.0, 2.6)
+	var start_y := _player.global_position.y
+	_player.wall_catch_command = true
+	_player.physics_step(_dt)
+	assert_bool(_player.is_wall_running()).is_true()
+	for i in roundi(_player.wall_tuning.wall_catch_run_min_s / _dt) - 3:
+		_player.physics_step(_dt)
+		_ball.advance(_dt)
+	assert_bool(_player.is_wall_running()).is_true()
+	for i in 600:
+		if _player.is_wall_catching():
+			break
+		_player.physics_step(_dt)
+		_ball.advance(_dt)
+	assert_bool(_player.is_wall_catching()).is_true()
+	assert_float(_catcher.hands_top_y()).is_equal_approx(
+			start_y + _catcher.reach_m + _player.wall_tuning.wall_catch_reach_bonus_m, 0.01)
+
+
+## No time for a run: the pass is nearly there, so he plants and leaps in place.
+func test_a_pass_that_is_nearly_there_plants_and_leaps_instead_of_running() -> void:
+	await _setup(0.8, 0.0, Vector3(1, 0, 4), ArenaData.WallSurface.CONCRETE)
+	_throw_over_player(_over_head(), 0.15, 0.0)
+	_player.wall_catch_command = true
+	_player.physics_step(_dt)
+	assert_bool(_player.is_wall_running()).is_false()
+	assert_bool(_player.is_wall_catching()).is_true()
+
+
+## Standing at the wall there is no run to make: plant and leap, as before.
+func test_a_standing_receiver_plants_and_leaps_even_with_time_to_spare() -> void:
+	await _setup(0.8, 0.0, Vector3.ZERO, ArenaData.WallSurface.CONCRETE)
+	_throw_over_player(_over_head(), 0.7, 0.0)
+	_player.wall_catch_command = true
+	_player.physics_step(_dt)
+	assert_bool(_player.is_wall_running()).is_false()
+	assert_bool(_player.is_wall_catching()).is_true()
+
+
+## The CPU receiver on the run decides early enough to wall run first, not just
+## to leap once the ball is on him.
+func test_ai_receiver_running_the_wall_starts_a_wall_run_and_then_catches() -> void:
+	await _setup(0.8, 0.0, Vector3(1, 0, 4), ArenaData.WallSurface.CONCRETE)
+	_throw_over_player(_over_head(), 0.7, 0.0, 5.0)
+	var sprang := [0]
+	_player.wall_jumped.connect(func() -> void: sprang[0] += 1)
+	var ran_first := false
+	for i in 600:
+		if _ball.state != Ball.State.IN_FLIGHT:
+			break
+		_player.physics_step(_dt)
+		_ball.advance(_dt)
+		if _player.is_wall_running():
+			ran_first = true
+	assert_bool(ran_first).is_true()
+	assert_int(sprang[0]).is_equal(1)
+	assert_array(_log).contains_exactly([["wall_caught", _catcher], ["caught", _catcher]])

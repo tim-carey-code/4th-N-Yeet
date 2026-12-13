@@ -235,6 +235,31 @@ func start_wall_catch(velocity: Vector3, normal: Vector3) -> Vector3:
 	return along * tuning.wall_catch_carry + Vector3.UP * jump_up_speed(0.0)
 
 
+## Wall catch on the run: should the receiver spring off the wall run now? Not
+## before wall_catch_run_min_s of running. After that, when the pass is as far
+## from arriving as the leap's top is from the springboard (so the catch comes at
+## the top of the leap), or when the wall run is about to end.
+func should_spring_for_catch(time_left_s: float) -> bool:
+	if state != State.WALL_RUN or _run_time < tuning.wall_catch_run_min_s:
+		return false
+	return time_left_s <= wall_catch_airtime() * 0.5 \
+			or _run_time >= tuning.wall_run_duration_s - DECISION_STEP_S * 2.0
+
+
+## Springs off the wall run toward a pass (wall catch on the run): flat velocity
+## covers to_ball_flat in time_s, no faster than wall_catch_snap_speed_mps and
+## never into the wall, with the wall catch leap's upward speed. Call during a
+## wall run.
+func wall_catch_spring(to_ball_flat: Vector3, time_s: float) -> Vector3:
+	var flat := Vector3(to_ball_flat.x, 0.0, to_ball_flat.z) / maxf(time_s, 0.05)
+	flat = flat.limit_length(tuning.wall_catch_snap_speed_mps)
+	var into_wall := flat.dot(wall_normal)
+	if into_wall < 0.0:
+		flat -= wall_normal * into_wall
+	state = State.WALL_CATCH
+	return flat + Vector3.UP * jump_up_speed(0.0)
+
+
 ## Seconds from plant to landing for a wall catch leap.
 func wall_catch_airtime() -> float:
 	if gravity_mps2 <= 0.0:
