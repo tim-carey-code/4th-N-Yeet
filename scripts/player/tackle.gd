@@ -344,6 +344,69 @@ static func wall_slam_fumble_scale(hit_power: float, t: TackleTuning) -> float:
 	return maxf(t.wall_slam_fumble_multiplier * (1.0 + t.wall_slam_hit_power_scale * swing), 1.0)
 
 
+## The fumble's flat hit direction (unit, issue #680): the tackler-to-carrier
+## line, blended with the tackler's own run direction by
+## tuning.fumble_hit_velocity_blend, so an angled hit pushes the ball partly
+## along the tackler's path. If the two bodies overlap (the line is under 5 cm)
+## it falls back to the tackler's run, then the carrier's run, then the
+## carrier's facing; no fallback is random. Pure.
+static func fumble_hit_direction(carrier_pos: Vector3, tackler_pos: Vector3,
+		tackler_velocity: Vector3, carrier_velocity: Vector3, carrier_facing: Vector3,
+		t: TackleTuning) -> Vector3:
+	var blend := t.fumble_hit_velocity_blend if t != null else 0.0
+	var tackler_run := Vector3(tackler_velocity.x, 0.0, tackler_velocity.z)
+	var line := Vector3(carrier_pos.x - tackler_pos.x, 0.0, carrier_pos.z - tackler_pos.z)
+	if line.length() >= 0.05:
+		var d := line.normalized()
+		if blend > 0.0 and tackler_run.length_squared() > 0.0001:
+			d = (d * (1.0 - blend) + tackler_run.normalized() * blend).normalized()
+		return d
+	# Overlapping bodies: the contact line is useless, so run the fallbacks.
+	if tackler_run.length_squared() > 0.0001:
+		return tackler_run.normalized()
+	var carrier_run := Vector3(carrier_velocity.x, 0.0, carrier_velocity.z)
+	if carrier_run.length_squared() > 0.0001:
+		return carrier_run.normalized()
+	var facing := Vector3(carrier_facing.x, 0.0, carrier_facing.z)
+	if facing.length_squared() > 0.0001:
+		return facing.normalized()
+	return Vector3.BACK
+
+
+## The loose ball's launch velocity for a forced fumble (issue #680): the ball
+## keeps a share of the carrier's run, gets a push along the hit that grows
+## with the closing speed, is scattered by a seeded angle and speed jitter, and
+## pops low. A strip scales the push by tuning.fumble_strip_push_scale. Pure:
+## exactly two draws from scatter_rng when tuning.fumble_directional is on,
+## none when it is off, and rng / fumble_rng are never touched, so every tackle
+## contest and fumble roll of a seeded game stays where it was.
+static func fumble_launch_velocity(carrier_pos: Vector3, tackler_pos: Vector3,
+		carrier_velocity: Vector3, tackler_velocity: Vector3, carrier_facing: Vector3,
+		closing_speed_mps: float, is_strip: bool, t: TackleTuning,
+		scatter_rng: RandomNumberGenerator) -> Vector3:
+	var carry_share := t.fumble_carry_share if t != null else 0.0
+	var pop := t.fumble_pop_mps if t != null else 0.0
+	if t == null or not t.fumble_directional:
+		# Today's formula: only the carrier's run, no hit, no scatter.
+		var legacy := Vector3(carrier_velocity.x, 0.0, carrier_velocity.z) * carry_share
+		legacy.y = pop
+		return legacy
+	var flat := Vector3(carrier_velocity.x, 0.0, carrier_velocity.z) * carry_share
+	var push := minf(t.fumble_hit_base_mps + t.fumble_hit_closing_share * maxf(closing_speed_mps, 0.0),
+			t.fumble_hit_max_mps)
+	if is_strip:
+		push *= t.fumble_strip_push_scale
+	flat += fumble_hit_direction(carrier_pos, tackler_pos, tackler_velocity,
+			carrier_velocity, carrier_facing, t) * push
+	if t.fumble_max_flat_mps > 0.0 and flat.length() > t.fumble_max_flat_mps:
+		flat = flat.normalized() * t.fumble_max_flat_mps
+	if scatter_rng != null:
+		flat = flat.rotated(Vector3.UP,
+				deg_to_rad(scatter_rng.randf_range(-t.fumble_scatter_deg, t.fumble_scatter_deg))) \
+				* (1.0 + scatter_rng.randf_range(-t.fumble_speed_jitter, t.fumble_speed_jitter))
+	return Vector3(flat.x, pop, flat.z)
+
+
 ## Chance that a tackle with this down outcome knocks the ball loose instead.
 ## `carrier_turbo` is the carrier's Turbo bar, 0 to 1: a big hit on a carrier
 ## out of Turbo (issue #277) adds t.low_turbo_fumble_bonus. Mid-style-move and

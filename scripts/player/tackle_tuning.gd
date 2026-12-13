@@ -49,6 +49,30 @@ extends Resource
 ## Upward pop of the loose ball, in m/s.
 @export var fumble_pop_mps: float = 0.0
 
+## Directional fumbles (issue #680): the loose ball squirts out along the hit.
+## Off brings back the launch that ignores the tackler entirely, for A/B sims;
+## it must reproduce today's vector exactly.
+@export var fumble_directional: bool = true
+## Flat push along the hit direction, in m/s, before closing speed adds to it:
+## a stopped carrier's ball still gets this. GUESS.
+@export var fumble_hit_base_mps: float = 2.0
+## How much 1 m/s of closing speed adds to the push, in m/s. GUESS.
+@export var fumble_hit_closing_share: float = 0.15
+## Cap on the hit push alone, in m/s. GUESS.
+@export var fumble_hit_max_mps: float = 4.5
+## Safety cap on the launch's total flat speed, in m/s. GUESS.
+@export var fumble_max_flat_mps: float = 7.0
+## How much the tackler's own run direction bends the hit direction off the
+## contact line (0 to 1). GUESS.
+@export var fumble_hit_velocity_blend: float = 0.3
+## Seeded scatter half-angle around the hit line, in degrees (0 to 45). GUESS.
+@export var fumble_scatter_deg: float = 15.0
+## Seeded speed jitter band, 1 +/- this (0 to 0.5). GUESS.
+@export var fumble_speed_jitter: float = 0.15
+## How hard a strip's push is relative to a tackle's with the same inputs
+## (0 to 1): a swipe pokes the ball out instead of driving it. GUESS.
+@export var fumble_strip_push_scale: float = 0.5
+
 ## Big hit feel (issue #277). Guesses for the game-designer.
 ## Flat speed, in m/s, a big hit sends the carrier backward along the hit.
 @export var big_hit_knockback_mps: float = 0.0
@@ -224,4 +248,19 @@ func validate() -> PackedStringArray:
 	for m: float in [style_move_fumble_multiplier, taunt_fumble_multiplier, taunt_strip_multiplier]:
 		if not is_finite(m) or m < 1.0:
 			errors.append("style and taunt fumble/strip multipliers must be at least 1")
+	if not is_finite(fumble_hit_base_mps) or fumble_hit_base_mps < 0.0 \
+			or not is_finite(fumble_hit_closing_share) or fumble_hit_closing_share < 0.0 \
+			or not is_finite(fumble_hit_max_mps) or fumble_hit_max_mps < 0.0 \
+			or not is_finite(fumble_max_flat_mps) or fumble_max_flat_mps < 0.0:
+		errors.append("fumble hit push values must be finite and not negative")
+	if not is_finite(fumble_hit_velocity_blend) or fumble_hit_velocity_blend < 0.0 \
+			or fumble_hit_velocity_blend > 1.0:
+		errors.append("fumble hit velocity blend must be between 0 and 1")
+	if not is_finite(fumble_scatter_deg) or fumble_scatter_deg < 0.0 or fumble_scatter_deg > 45.0:
+		errors.append("fumble scatter must be between 0 and 45 degrees")
+	if not is_finite(fumble_speed_jitter) or fumble_speed_jitter < 0.0 or fumble_speed_jitter > 0.5:
+		errors.append("fumble speed jitter must be between 0 and 0.5")
+	if not is_finite(fumble_strip_push_scale) or fumble_strip_push_scale < 0.0 \
+			or fumble_strip_push_scale > 1.0:
+		errors.append("fumble strip push scale must be between 0 and 1")
 	return errors
