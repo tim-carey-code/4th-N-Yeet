@@ -72,6 +72,10 @@ extends Resource
 ## How hard a strip's push is relative to a tackle's with the same inputs
 ## (0 to 1): a swipe pokes the ball out instead of driving it. GUESS.
 @export var fumble_strip_push_scale: float = 0.5
+## Whether a tackle fumble (not a strip) starts the STUMBLE slow-down on the
+## fumbling carrier (issue #680, approved open question 1): a carrier hit from
+## behind must not run onto his own fumble at full speed.
+@export var fumble_stumbles_carrier: bool = true
 
 ## Big hit feel (issue #277). Guesses for the game-designer.
 ## Flat speed, in m/s, a big hit sends the carrier backward along the hit.

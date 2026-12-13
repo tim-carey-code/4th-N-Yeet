@@ -938,3 +938,26 @@ func test_fumble_launch_tuning_rejects_bad_values() -> void:
 	bad = (load(TUNING_PATH) as TackleTuning).duplicate() as TackleTuning
 	bad.fumble_hit_velocity_blend = -0.1
 	assert_array(Array(bad.validate())).is_not_empty()
+
+
+# --- Fumble carrier stumble (issue #680, approved open question 1) ---
+
+func test_a_tackle_fumble_starts_the_stumble_on_the_carrier() -> void:
+	var setup := _fumbling_setup()
+	var carrier: CharacterBody3D = setup[0]
+	assert_bool(_tackle.is_stumbling(carrier)).is_false()
+	assert_int(_tackle.attempt_tackle(carrier, setup[2], setup[1], setup[3])) \
+			.is_equal(Tackle.Outcome.FUMBLE)
+	assert_bool(_tackle.is_stumbling(carrier)).is_true()
+
+
+func test_the_stumble_follows_its_switch_and_skips_strips() -> void:
+	var setup := _fumbling_setup()
+	_tackle.tuning.fumble_stumbles_carrier = false
+	assert_int(_tackle.attempt_tackle(setup[0], setup[2], setup[1], setup[3])) \
+			.is_equal(Tackle.Outcome.FUMBLE)
+	assert_bool(_tackle.is_stumbling(setup[0])).is_false()
+	var strip_setup := _fumbling_setup()
+	assert_int(_tackle.attempt_strip(strip_setup[0], strip_setup[2], strip_setup[1], strip_setup[3])) \
+			.is_equal(Tackle.Outcome.FUMBLE)
+	assert_bool(_tackle.is_stumbling(strip_setup[0])).is_false()

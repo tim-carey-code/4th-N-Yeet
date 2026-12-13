@@ -300,6 +300,10 @@ func attempt_tackle(carrier_node: Node3D, carrier: TackleParticipant,
 					_is_in_style_move(carrier_node), _is_taunting(carrier_node)) * effective_fumble_scale, 1.0):
 		outcome = Outcome.FUMBLE
 		tackle_resolved.emit(carrier_node, tackler_node, outcome)
+		if tuning.fumble_stumbles_carrier:
+			# A tackle fumble stumbles the carrier (issue #680): he must not run
+			# onto his own loose ball at full speed. Strips leave him alone.
+			_start_stumble(carrier_node)
 		_emit_forced_fumble(carrier_node, tackler_node, closing, snapshot, false)
 		return outcome
 	var approach_deg := ContactEvent.approach_angle_deg(tackler_node, carrier_node)

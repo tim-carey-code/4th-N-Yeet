@@ -36,6 +36,7 @@ fumble_hit_velocity_blend = 0.3
 fumble_scatter_deg = 15.0
 fumble_speed_jitter = 0.15
 fumble_strip_push_scale = 0.5
+fumble_stumbles_carrier = true
 strip_range_yd = 1.2
 strip_base_chance = 0.3
 strip_advantage_shift = 0.2
