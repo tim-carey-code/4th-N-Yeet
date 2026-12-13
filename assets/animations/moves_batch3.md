@@ -27,7 +27,10 @@ blender --background --python tools/blender/moves/build.py -- \
 
 ## For wiring them into the game
 
-- Not wired in yet. The cut and start clips are in place, so play speed should follow the controller's own cut and acceleration timing (`data/players/` movement and cut tunings).
+- Wired into `PlayerVisual` (issue #630), on top of the locomotion blend; each is one input of the tree's `move` transition and the coded pose is the fallback when a clip is missing:
+  - `plant_cut_left` / `plant_cut_right`: from the controller's plant (`PlayerMovement.is_planting()`, turn sign + is left), including table-driven cut bands. Plays at its own speed (0.3 s, about the plant plus its exit boost). A second plant restarts it. The coded plant crouch and lean are off while it plays. Left-handed carriers get the opposite clip mirrored, so a left cut stays a left cut.
+  - `run_start`: when a body leaves a standstill (speed above 0.3 m/s) with the stick aimed at jog speed or more; a half-tilted stick (a walk) does not play it. Dropped if the stick is let go.
+  - `run_stop`: when the stick is let go at jog speed or faster, fitted to the controller's stop time from that speed (0.8x to 2x). Dropped if the stick is pressed again. A reversal is not a stop.
 - `run_start` begins on the idle pose and ends mid-stride with the right foot swinging through. `run_stop` begins mid-stride (left foot planted) and ends in a ready stance, not the idle pose, so blend into idle.
 
 ## What still looks rough
