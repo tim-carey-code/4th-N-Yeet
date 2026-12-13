@@ -1,4 +1,4 @@
-# Checks the keyframed move clips in assets/animations/ (issues #497, #517): each .glb
+# Checks the keyframed move clips in assets/animations/ (issues #497, #517, #630): each .glb
 # imports with its one named animation, the length and loop flag in the clip
 # notes, tracks only on bones the base_player skeleton has, and no root motion
 # (the hips stay over the origin; the game moves the capsule).
@@ -19,6 +19,10 @@ const CLIPS := {
 	"wall_kick_off": [&"WallKickOff", 0.3333, false],
 	"knockdown_fall": [&"KnockdownFall", 0.5333, false],
 	"get_up": [&"GetUp", 0.5, false],
+	"plant_cut_left": [&"PlantCutLeft", 0.3, false],
+	"plant_cut_right": [&"PlantCutRight", 0.3, false],
+	"run_start": [&"RunStart", 0.3333, false],
+	"run_stop": [&"RunStop", 0.3333, false],
 }
 ## How far the hips may drift sideways or back and forth from the origin.
 const MAX_HIPS_DRIFT_M := 0.25
