@@ -26,5 +26,5 @@ shuffle_min_scale = 0.5
 shuffle_max_scale = 2.2
 scramble_clip_base_mps = 6.0
 scramble_min_scale = 0.6
-scramble_max_scale = 1.35
+scramble_max_scale = 1.15
 throw_on_run_min_mps = 2.0

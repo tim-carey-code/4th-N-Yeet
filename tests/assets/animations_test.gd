@@ -35,7 +35,7 @@ const CLIPS := {
 	"qb_pocket_shuffle_right": [&"QBPocketShuffleRight", 0.3333, true],
 	"qb_pocket_shuffle_left": [&"QBPocketShuffleLeft", 0.3333, true],
 	"qb_pocket_set": [&"QBPocketSet", 1.0, true],
-	"qb_scramble_run": [&"QBScrambleRun", 0.5333, true],
+	"qb_scramble_run": [&"QBScrambleRun", 0.7333, true],
 	"qb_pocket_move": [&"QBPocketMove", 0.6667, true],
 }
 ## How far the hips may drift sideways or back and forth from the origin.

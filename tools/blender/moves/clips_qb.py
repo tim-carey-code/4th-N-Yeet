@@ -553,13 +553,13 @@ RUN_SPEED = 5.0       # m/s the scramble legs in these clips are made for
 RUN_CONTACT = 0.11
 
 
-def run_legs(p, t, period, speed=RUN_SPEED, lift=0.30):
+def run_legs(p, t, period, speed=RUN_SPEED, lift=0.30, contact=RUN_CONTACT):
     """Scramble stride, in place: the body runs toward -Y, so planted balls slide
     +Y at speed. One full cycle (two steps) per period."""
     g = (0.0, speed)
-    lf = stride_foot(t, period, 0.0, RUN_CONTACT, g, (0.10, 0.02), 4, (2, 6, 38), lift,
+    lf = stride_foot(t, period, 0.0, contact, g, (0.10, 0.02), 4, (2, 6, 38), lift,
                      (0.02, 0.0), 15, carry_v=0.3)
-    rf = stride_foot(t, period, period / 2, RUN_CONTACT, g, (-0.10, 0.02), -4, (2, 6, 38), lift,
+    rf = stride_foot(t, period, period / 2, contact, g, (-0.10, 0.02), -4, (2, 6, 38), lift,
                      (-0.02, 0.0), 15, carry_v=0.3)
     put_foot(p, "l", lf, (0.1, -1, 0.0) if lf["down"] else (0.1, -1, 0.5))
     put_foot(p, "r", rf, (-0.1, -1, 0.0) if rf["down"] else (-0.1, -1, 0.5))
@@ -571,35 +571,47 @@ def run_hips(t, period):
     return (0.018 * math.sin(w), 0.03, 0.88 - 0.028 * bob), (12, -2.5 * math.sin(w), 5 * math.sin(w))
 
 
-SCRAMBLE_T = 16 / FPS     # two 1.6 m steps a loop at SCRAMBLE_SPEED
-SCRAMBLE_SPEED = 6.0      # m/s the pocket run is made for (#704: long, unhurried strides)
+SCRAMBLE_T = 22 / FPS     # two long 2.2 m strides a loop at SCRAMBLE_SPEED
+SCRAMBLE_SPEED = 6.0      # m/s the scramble is made for
+SCRAMBLE_CONTACT = 0.13   # s each foot is on the turf; the rest of the step is flight
+# Ball tucked low in the right arm: wrist at the front of the low ribs, elbow
+# pinned back, fingers forward round the ball's nose (upper chest's rest frame).
+TUCK_R = (-0.17, -0.15, 1.16)
+TUCK_R_ELBOW = (-0.6, 0.8, -0.5)
+TUCK_R_AIM = (0.45, -0.85, 0.25, 0.7, 0.5, 0.5)
+# The free left arm's run swing: wrist forward and up, then back by the hip.
+PUMP_MID = (0.24, -0.10, 1.18)
+PUMP_SWING = (-0.02, 0.24, -0.10)   # added at the back of the swing, taken off at the front
+PUMP_ELBOW = (0.45, 1.0, -0.55)
 
 
 def qb_scramble_run():
-    """Scramble run in the pocket (Tim's third reference, #704): he runs where he
-    is going, leaning into it, but keeps the ball up by his right ear in both
-    hands, elbows out, ready to throw at any step; the shoulders stay quiet
-    over the hips' swing and the eyes look a little back toward upfield."""
+    """Scramble: he has left the pocket and is a runner. Long, unhurried strides
+    with a real flight between them, leaning into the run, the ball tucked low in
+    the right arm and the left arm pumping; the shoulders turn against the hips
+    and the eyes stay a little upfield."""
     frames = int(round(SCRAMBLE_T * FPS))
     keys = []
     for f in range(frames + 1):
         t = f / FPS
         w = 2 * math.pi * t / SCRAMBLE_T
-        hips, hips_rot = run_hips(t, SCRAMBLE_T)
         swing = math.sin(w)
         bob = math.cos(2 * w - 1.0)
-        # Loose, not stiff (Tim's nit): the shoulders counter the hips' swing,
-        # the trunk rolls a little over each landing, and the ball rides the
-        # step down and back up a beat behind the hips.
         sway = math.sin(w - 0.6)
-        p = {"hips": hips, "hips_rot": hips_rot,
-             "spine": (4 + 1.5 * bob, 2.0 * sway, -4.0 * swing),
-             "chest": (3 + 1.0 * bob, 1.5 * sway, -3.0 * swing),
-             "upper": (1, 0.5 * sway, -1.0 * swing)}
-        run_legs(p, t, SCRAMBLE_T, SCRAMBLE_SPEED)
-        eyes(p, 20.0, -2.0)
-        carriage(p, (0.012 * swing, 0.010 * math.cos(2 * w - 1.4), -0.03 * math.cos(2 * w - 1.6)),
-                 elbows=0.08 * swing, high=True)
+        p = {"hips": (0.022 * swing, 0.03, 0.875 - 0.05 * bob),
+             "hips_rot": (16, -3.5 * swing, 8 * swing),
+             "spine": (4 + 2.0 * bob, 2.5 * sway, -6.0 * swing),
+             "chest": (3 + 1.5 * bob, 2.0 * sway, -5.0 * swing),
+             "upper": (1, 0.5 * sway, -3.0 * swing)}
+        run_legs(p, t, SCRAMBLE_T, SCRAMBLE_SPEED, lift=0.42, contact=SCRAMBLE_CONTACT)
+        eyes(p, 15.0, -2.0)
+        # the left arm is back as the left foot lands in front (frame 0), and
+        # the tucked ball rides each landing a beat behind the hips
+        back = math.cos(w - 0.25)
+        pump = tuple(m + s * back for m, s in zip(PUMP_MID, PUMP_SWING))
+        tuck = (TUCK_R[0], TUCK_R[1] - 0.025 * back, TUCK_R[2] - 0.02 * math.cos(2 * w - 1.6))
+        hands(p, tuck, TUCK_R_ELBOW, TUCK_R_AIM, pump, PUMP_ELBOW)
+        p["r_fingers"], p["l_fingers"] = 2.0, 1.1
         keys.append((t, p, "linear"))
     return dict(action="QBScrambleRun", duration=SCRAMBLE_T, loop=True, keys=keys,
                 marks={"left foot lands": 0, "right foot lands": frames // 2})

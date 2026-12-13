@@ -74,3 +74,9 @@ A side-on drift, as in Tim's references: the same skip steps as the drop (`skip_
 - The pitch is one-handed. A two-handed shovel or a basketball-style pitch would need its own clip.
 - The trailing right foot of the dropback is on the turf only 0.1 s (frames 10 to 12): its leg is at full stretch behind the hips, so it reaches the turf a little after the stride timing asks. Moving its line forward to fix that brings back thigh overlaps; a hip drop on that step would be the next thing to try.
 - The previews show a stand-in ball parented to the hand; it is not in the exported files.
+
+## Scramble rework (animation pass, after Tim's playtest)
+
+- `qb_scramble_run` (22 frames, looping, made for 6 m/s): once he leaves the pocket on turbo he is a runner. Long strides with a clear flight between them, a forward lean, the ball tucked low in the right arm at the ribs and the left arm pumping; the shoulders turn against the hips and the eyes stay a little upfield. This replaces the ball-by-the-ear run, which read as a fast pocket shuffle.
+- The stride is slower: under 3 steps a second at the clip's speed, and `scramble_max_scale` drops from 1.35 to 1.15 so turbo no longer spins his feet.
+- Built in Tim's live Blender through the Blender MCP (scene `QBThrows_704`), poses in `clips_qb.py` (`qb_scramble_run`, `TUCK_*`, `PUMP_*`). Hand-keyed; no library clip and no AI tool.
