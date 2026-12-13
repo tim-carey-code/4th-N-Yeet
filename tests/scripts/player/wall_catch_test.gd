@@ -63,9 +63,6 @@ func test_bad_wall_catch_values_are_invalid() -> void:
 	_tuning.wall_catch_range_m = 0.0
 	assert_array(Array(_tuning.validate())).is_not_empty()
 	_tuning.wall_catch_range_m = 1.0
-	_tuning.wall_catch_carry = 1.5
-	assert_array(Array(_tuning.validate())).is_not_empty()
-	_tuning.wall_catch_carry = 0.5
 	_tuning.wall_catch_reach_bonus_m = -0.1
 	assert_array(Array(_tuning.validate())).is_not_empty()
 
@@ -87,19 +84,8 @@ func test_refused_on_chainlink_in_corners_off_walls_and_in_the_air() -> void:
 
 func test_refused_heading_away_or_while_busy() -> void:
 	assert_int(_check(Vector3(-8, 0, 1))).is_equal(WallMoves.Check.MOVING_AWAY)
-	_wall.start_wall_catch(Vector3(3, 0, 2), NORMAL)
+	_wall.state = WallMoves.State.WALL_CATCH
 	assert_int(_check(Vector3(3, 0, 2))).is_equal(WallMoves.Check.BUSY)
-
-
-func test_leap_drops_speed_into_wall_and_keeps_carry_along_it() -> void:
-	var v := _wall.start_wall_catch(Vector3(4, 0, 6), NORMAL)
-	assert_int(_wall.state).is_equal(WallMoves.State.WALL_CATCH)
-	assert_float(v.x).is_equal_approx(0.0, 0.0001)
-	assert_float(v.z).is_equal_approx(6.0 * _tuning.wall_catch_carry, 0.0001)
-	assert_float(v.y).is_equal_approx(sqrt(2.0 * _gravity * _tuning.standing_jump_height_m), 0.0001)
-	assert_float(_wall.wall_catch_airtime()).is_equal_approx(2.0 * v.y / _gravity, 0.0001)
-	_wall.land()
-	assert_int(_wall.state).is_equal(WallMoves.State.NONE)
 
 
 func test_leap_reach_adds_the_bonus_from_data_without_counting_the_rise() -> void:
@@ -157,39 +143,25 @@ func test_leaping_receiver_is_eligible_for_the_ordinary_contest_too() -> void:
 	assert_object(CatchResolver.nearest_eligible(high, [c], _ball_tuning, OFFENSE, true)).is_same(c)
 
 
-func test_ai_leaps_for_a_ball_over_its_head_during_the_leap() -> void:
-	var reach := 2.6
-	var air := _wall.wall_catch_airtime()
-	var ball := _straight_ball(reach + 0.6, air * 0.5)
-	assert_bool(_wall.should_wall_catch(Vector3.ZERO, reach, _ball_tuning, ball, 2.0)).is_true()
+func test_the_leap_rises_the_standing_jump_and_lands_after_its_airtime() -> void:
+	var up := _wall.jump_up_speed(0.0)
+	assert_float(up).is_equal_approx(sqrt(2.0 * _gravity * _tuning.standing_jump_height_m), 0.0001)
+	assert_float(_wall.wall_catch_airtime()).is_equal_approx(2.0 * up / _gravity, 0.0001)
 
 
-func test_ai_leaps_when_the_pass_reaches_catch_height_at_the_end_of_flight() -> void:
-	var flight_s := WallMoves.DECISION_STEP_S * 1.5
-	var ball := func(t: float) -> Vector3:
-		return Vector3(_ball_tuning.catch_radius_m + flight_s - t, _ball_tuning.catch_height_m, 0.0)
-	assert_bool(_wall.should_wall_catch(Vector3.ZERO, 2.6, _ball_tuning, ball, flight_s)).is_true()
-
-
-func test_ai_does_not_leap_for_a_low_or_unreachable_ball() -> void:
+## The leap meets a pass flying over at leap height near the top of the leap, and
+## refuses one it cannot reach in time or one that is out of reach.
+func test_the_leap_meets_a_pass_near_the_top_of_the_leap_and_refuses_the_unreachable() -> void:
 	var reach := 2.6
 	var air := _wall.wall_catch_airtime()
 	var r := _ball_tuning.catch_radius_m
-	# Below normal catch height.
-	assert_bool(_wall.should_wall_catch(Vector3.ZERO, reach, _ball_tuning, _straight_ball(_ball_tuning.catch_height_m - 0.1, air * 0.5), 2.0)).is_false()
+	var over := func(t: float) -> Vector3: return Vector3(0.0, reach + 0.6, (t - air * 0.5) * 8.0)
+	var t := _wall.wall_catch_intercept_time(Vector3.ZERO, reach, r, over, 2.0)
+	assert_float(t).is_greater(0.0)
+	assert_float(absf(t - air * 0.5)).is_less(0.15)
 	# Over even the leap's reach.
-	assert_bool(_wall.should_wall_catch(Vector3.ZERO, reach, _ball_tuning, _straight_ball(reach + 1.3, air * 0.5), 2.0)).is_false()
-	# Passing overhead too late: leaping now would land first.
-	assert_bool(_wall.should_wall_catch(Vector3.ZERO, reach, _ball_tuning, _straight_ball(reach + 0.6, air + 0.5), 2.0)).is_false()
-	# Passing wide.
-	var wide := func(t: float) -> Vector3: return Vector3(r + 1.0, reach + 0.6, (t - air * 0.5) * 20.0)
-	assert_bool(_wall.should_wall_catch(Vector3.ZERO, reach, _ball_tuning, wide, 2.0)).is_false()
-
-
-func test_ai_decision_uses_the_reach_bonus_from_data() -> void:
-	var reach := 2.6
-	var air := _wall.wall_catch_airtime()
-	var ball := _straight_ball(reach + 1.0, air * 0.5)
-	assert_bool(_wall.should_wall_catch(Vector3.ZERO, reach, _ball_tuning, ball, 2.0)).is_true()
-	_tuning.wall_catch_reach_bonus_m = 0.8
-	assert_bool(_wall.should_wall_catch(Vector3.ZERO, reach, _ball_tuning, ball, 2.0)).is_false()
+	var too_high := func(t: float) -> Vector3: return Vector3(0.0, reach + 1.5, 0.0)
+	assert_float(_wall.wall_catch_intercept_time(Vector3.ZERO, reach, r, too_high, 2.0)).is_less(0.0)
+	# Far across the field: out of the spring's reach in the time.
+	var wide := func(t: float) -> Vector3: return Vector3(30.0, reach + 0.6, 0.0)
+	assert_float(_wall.wall_catch_intercept_time(Vector3.ZERO, reach, r, wide, 2.0)).is_less(0.0)

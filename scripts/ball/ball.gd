@@ -903,7 +903,15 @@ func advance(delta: float) -> void:
 				_settle_loose_body(delta)
 				global_transform = _loose_body.global_transform
 			if _live and _is_out_of_arena(global_position):
-				var spot := _clamp_inside_arena(_loose_origin if _has_loose_origin else global_position, 0.0)
+				# NFL fumble-out-of-bounds rule (#690): forward fumble OOB returns to
+				# the fumble origin; backward fumble OOB is spotted where it went out.
+				var exit_pos := _clamp_inside_arena(global_position, 0.0)
+				var spot := exit_pos
+				if _has_loose_origin:
+					var origin_pos := _clamp_inside_arena(_loose_origin, 0.0)
+					var fumbler_dir := float(attack_dir if holding_team() == team else -attack_dir)
+					if (exit_pos.z - origin_pos.z) * fumbler_dir > 0.0:
+						spot = origin_pos
 				global_position = spot
 				_has_loose_origin = false
 				_set_loose(false)

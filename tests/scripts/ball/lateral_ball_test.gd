@@ -396,6 +396,41 @@ func test_loose_ball_falls_and_bounces_under_physics() -> void:
 	assert_float(_ball.global_position.z).is_greater(0.1)
 
 
+# Directional fumble (issue #680): a launch from Tackle's pure function rolls
+# the loose ball downfield, low and within the cone. The oblong bounce kick is
+# zeroed on a duplicated lateral tuning (never the shipped file) so this test
+# is never seed-sensitive; ball.rng.seed is pinned anyway.
+func test_a_directional_fumble_rolls_down_the_hit_line_and_stays_low() -> void:
+	_add_ground()
+	var t := (load("res://data/rules/tackle_tuning.tres") as TackleTuning).duplicate() as TackleTuning
+	t.fumble_scatter_deg = 0.0
+	t.fumble_speed_jitter = 0.0
+	# Stopped carrier hit from -x by a tackler running +x: 2.9 m/s along +x.
+	var launch := Tackle.fumble_launch_velocity(Vector3.ZERO, Vector3(-2.0, 0.0, 0.0),
+			Vector3.ZERO, Vector3(6.0, 0.0, 0.0), Vector3.BACK, 6.0, false, t,
+			RandomNumberGenerator.new())
+	_ball.lateral_tuning = _ball.lateral_tuning.duplicate() as LateralTuning
+	_ball.lateral_tuning.oblong_bounce_kick_mps = 0.0
+	_ball.rng.seed = 5
+	var carrier := _c(OFFENSE, Vector3(-10, 0, -10))
+	_live(carrier)
+	_ball.global_position = Vector3(0, 1.5, 0)
+	_ball.fumble(launch)
+	_ball.set_physics_process(true)
+	var start_y := 1.5
+	var max_y := start_y
+	for i in 240:
+		await get_tree().physics_frame
+		max_y = maxf(max_y, _ball.global_position.y)
+	var end := _ball.global_position
+	var flat := Vector2(end.x, end.z)
+	# Far enough along +x to have cleared the 1.0 m pickup radius, within the
+	# cone, and the arc never climbed more than 0.15 m above its start.
+	assert_float(end.x).is_greater(1.5)
+	assert_float(absf(rad_to_deg(Vector2.RIGHT.angle_to(flat)))).is_less_equal(30.0)
+	assert_float(max_y - start_y).is_less(0.15)
+
+
 func _add_ground() -> void:
 	var ground := StaticBody3D.new()
 	var shape := CollisionShape3D.new()
@@ -792,6 +827,7 @@ func test_loose_ball_exiting_arena_blows_whistle_and_keeps_fumbling_team() -> vo
 	var oob_spots: Array = []
 	_ball.fumbled_out_of_bounds.connect(func(spot: Vector3, team_id: int) -> void:
 		oob_spots.append([spot, team_id]))
+	# Backward fumble OOB (DEFENSE attacks -Z, so +Z is backward): spotted at exit point.
 	_ball.fumble(Vector3(10.0, 0.0, 0.0))
 	var loose: RigidBody3D = _ball.get_node("Loose")
 	var half_w := arena.total_width_m() * 0.5
@@ -801,22 +837,35 @@ func test_loose_ball_exiting_arena_blows_whistle_and_keeps_fumbling_team() -> vo
 	assert_int(_whistles).is_equal(1)
 	assert_array(oob_spots).has_size(1)
 	assert_int(oob_spots[0][1]).is_equal(DEFENSE)
-	assert_float((oob_spots[0][0] as Vector3).x).is_equal_approx(0.0, 0.01)
-	assert_float((oob_spots[0][0] as Vector3).z).is_equal_approx(5.0, 0.01)
+	assert_float((oob_spots[0][0] as Vector3).x).is_equal_approx(half_w, 0.01)
+	assert_float((oob_spots[0][0] as Vector3).z).is_equal_approx(14.0, 0.01)
 
-	# Falling into the void below the turf also blows the whistle at the origin.
+	# Forward fumble OOB (DEFENSE attacks -Z, so -Z is forward): returns to fumble origin.
 	_whistles = 0
 	oob_spots.clear()
 	_live(defender)
 	_ball.fumble(Vector3.ZERO)
-	loose.global_position = Vector3(0.0, -1.0, 12.0)
+	loose.global_position = Vector3(half_w + 1.0, 0.5, -5.0)
+	_ball.advance(STEP)
+	assert_int(_ball.state).is_equal(Ball.State.DEAD)
+	assert_int(_whistles).is_equal(1)
+	assert_array(oob_spots).has_size(1)
+	assert_float((oob_spots[0][0] as Vector3).x).is_equal_approx(0.0, 0.01)
+	assert_float((oob_spots[0][0] as Vector3).z).is_equal_approx(5.0, 0.01)
+
+	# Falling into the void below the turf forward of origin also returns to origin.
+	_whistles = 0
+	oob_spots.clear()
+	_live(defender)
+	_ball.fumble(Vector3.ZERO)
+	loose.global_position = Vector3(0.0, -1.0, 2.0)
 	_ball.advance(STEP)
 	assert_int(_ball.state).is_equal(Ball.State.DEAD)
 	assert_int(_whistles).is_equal(1)
 	assert_array(oob_spots).has_size(1)
 	assert_float((oob_spots[0][0] as Vector3).z).is_equal_approx(5.0, 0.01)
 
-	# A dropped lateral going out of bounds spots where the lateral happened, not where it rolled.
+	# A dropped lateral going forward out of bounds spots where the lateral happened.
 	_whistles = 0
 	oob_spots.clear()
 	var pitcher := _c(OFFENSE, Vector3(2.0, 0.0, 10.0))

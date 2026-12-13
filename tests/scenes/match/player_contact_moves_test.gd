@@ -126,7 +126,9 @@ func test_jump_on_the_turf_is_a_standing_jump_with_the_tuned_height() -> void:
 	assert_int(jumped[0]).is_equal(1)
 	assert_bool(_player.is_airborne()).is_true()
 	# Velocity, not position: move_and_slide uses the engine's own delta.
-	var expected := sqrt(2.0 * _player.tuning.gravity_mps2 * _player.wall_tuning.standing_jump_height_m)
+	# This body carries the ball, so its jump is a hurdle with the hurdle's extra height (#517).
+	var extra := _player.wall_tuning.hurdle_extra_height_m if _player.is_carrier() else 0.0
+	var expected := sqrt(2.0 * _player.tuning.gravity_mps2 * (_player.wall_tuning.standing_jump_height_m + extra))
 	assert_float(_player.velocity.y).is_equal_approx(expected, 0.05)
 	_step(1.0)
 	assert_bool(_player.is_airborne()).is_false()

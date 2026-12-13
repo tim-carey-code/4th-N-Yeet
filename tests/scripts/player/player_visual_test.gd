@@ -560,6 +560,8 @@ func test_the_wall_kick_off_pushes_the_body_away_from_the_wall_and_settles() -> 
 func test_a_wall_jump_starts_the_kick_off_away_from_that_wall() -> void:
 	var body := _player()
 	var visual := _visual(body)
+	# The procedural kick-off is the fallback for a model without the clip (#517).
+	visual._move_clips_ready[PlayerVisual.WALL_KICK_OFF_RIGHT] = false
 	body.wall_moves.wall_normal = Vector3.RIGHT
 	body.wall_jumped.emit()
 	visual._physics_process(FRAME)
@@ -889,6 +891,9 @@ func test_a_power_knockdown_lays_the_blocker_out_until_he_is_up() -> void:
 	blocking.tuning = blocking.tuning.duplicate()
 	blocking.tuning.shed_power_chance = 1.0
 	blocking.tuning.power_down_s = 0.5
+	# The coded fall is the fallback for a model without the clip (#517).
+	bv._move_clips_ready[PlayerVisual.KNOCKDOWN_FALL] = false
+	bv._move_clips_ready[PlayerVisual.GET_UP] = false
 	blocking._roll_shed_move(pair["blocker"], pair["defender"])
 	assert_bool(blocking.is_downed(pair["blocker"])).is_true()
 	for i in 30:

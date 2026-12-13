@@ -12,7 +12,7 @@ The camera sits high behind the offense and always frames the ball plus the near
 | Run / after catch | Follows the carrier with look-ahead along their velocity; pulls back when defenders close in |
 | Wall play | Brief side-angle swing and optional 0.3 s slow-mo, then back to standard |
 | Big hit / touchdown | Hit-stop, shake, then a short celebration cam |
-| Between plays | Optional instant replay of big plays (skippable), then scoreboard |
+| Between plays | The camera holds on the play through a short post-play WHISTLE hold, then cuts to the play-call shot (Instant Replay of big plays: planned in #679) |
 
 Camera code uses a framing target (the bounding box of the ball + 3 nearest players) with smoothing, so it never snaps. The open-source Phantom Camera add-on for Godot is worth trying before writing our own.
 
