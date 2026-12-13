@@ -567,3 +567,34 @@ func test_a_second_jump_press_ends_the_catch_climb_for_good() -> void:
 	_player.physics_step(_dt)
 	assert_bool(_player.is_wall_running()).is_false()
 	assert_bool(_player._wall_catch_run).is_false()
+
+
+## The catch climb may start as far from the wall as the catch range allows, and
+## must keep the wall on the following ticks (the run step used to look only as
+## far as an ordinary wall run does).
+func test_a_catch_climb_started_at_the_edge_of_the_catch_range_keeps_the_wall() -> void:
+	await _setup(0.8, 0.0, Vector3(1, 0, 4), ArenaData.WallSurface.CONCRETE)
+	_player.global_position = Vector3(_half_width - (_player._body_radius + 1.4), 0.0, 0.0)
+	_throw_over_player(_over_head(), 0.9, 0.0, 2.6)
+	_player.jump_command = true
+	_player.physics_step(_dt)
+	assert_bool(_player._wall_catch_run).is_true()
+	_player.jump_command = false
+	for i in 6:
+		_player.physics_step(_dt)
+		_ball.advance(_dt)
+	assert_bool(_player.is_wall_running()).is_true()
+	assert_bool(_player._wall_catch_run).is_true()
+
+
+## A hit that knocks the receiver away ends the catch climb and its steering.
+func test_a_knockback_ends_the_catch_climb_and_the_steering() -> void:
+	await _setup(0.8, 0.0, Vector3(1, 0, 4), ArenaData.WallSurface.CONCRETE)
+	_throw_over_player(_over_head(), 0.9, 0.0, 2.6)
+	_player.jump_command = true
+	_player.physics_step(_dt)
+	assert_bool(_player._wall_catch_run).is_true()
+	_player._wall_catch_steer_s = 0.3
+	_player.apply_knockback(Vector3(2.0, 3.0, 0.0))
+	assert_bool(_player._wall_catch_run).is_false()
+	assert_float(_player._wall_catch_steer_s).is_equal(0.0)

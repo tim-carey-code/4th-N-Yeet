@@ -1000,7 +1000,10 @@ func _spring_for_wall_catch() -> void:
 	# no point can be met yet, head for where it ends.
 	var meet_s := -1.0
 	if c != null:
-		meet_s = wall_moves.wall_catch_intercept_time(c.global_position, c.reach_m,
+		# The catch reach is measured from the turf the climb began on, not from
+		# his height up the wall.
+		var feet := Vector3(c.global_position.x, _wall_catch_plant_y, c.global_position.z)
+		meet_s = wall_moves.wall_catch_intercept_time(feet, c.reach_m,
 				incoming_ball.tuning.catch_radius_m, incoming_ball.position_in, left)
 	if meet_s < 0.0:
 		meet_s = clampf(left, 0.2, wall_moves.wall_catch_airtime())
@@ -1008,6 +1011,7 @@ func _spring_for_wall_catch() -> void:
 	var normal := wall_moves.wall_normal
 	_wall_catch_run = false
 	_wall_catch_steer_s = meet_s
+	_hotspot_inside = false
 	velocity = wall_moves.wall_catch_spring(to_ball, meet_s)
 	if c != null:
 		c.begin_leap(wall_tuning.wall_catch_reach_bonus_m, _wall_catch_plant_y)
@@ -1030,6 +1034,7 @@ func seconds_since_wall_jump() -> float:
 ## through the usual landing check. Never counts as a wall jump.
 func apply_knockback(launch: Vector3) -> void:
 	_reset_tackle_lunge()
+	_end_wall_catch()
 	velocity = launch
 	wall_moves.state = WallMoves.State.AIRBORNE
 	_wall_jump_airborne = false
@@ -1047,6 +1052,7 @@ func start_tackle_slide(slide_velocity: Vector3, decel_mps2: float,
 		anchor_carrier: Node3D = null, anchor_offset: Vector3 = Vector3.ZERO,
 		anchor_lerp_s: float = 0.0) -> void:
 	_reset_tackle_lunge()
+	_end_wall_catch()
 	_tackle_sliding = true
 	_tackle_slide_decel_mps2 = maxf(decel_mps2, 0.0)
 	_tackle_anchor_carrier = anchor_carrier
@@ -1127,6 +1133,7 @@ func _on_match_phase_changed(phase: int, _previous: int, _is_try: bool) -> void:
 	if not _live:
 		_style_run = false
 		_reset_tackle_lunge()
+		_end_wall_catch()
 		carrier_moves.reset()
 		_carry_left_s = 0.0
 		_recover_left_s = 0.0
@@ -1411,6 +1418,13 @@ func _try_air_wall_jump(turbo_held: bool) -> bool:
 	return true
 
 
+## Drops a wall catch in progress (a hit, a takedown slide, the play ending): no
+## catch climb to finish and no steering toward the pass.
+func _end_wall_catch() -> void:
+	_wall_catch_run = false
+	_wall_catch_steer_s = 0.0
+
+
 func _start_wall_jump_flight() -> void:
 	_wall_catch_run = false  # a second Jump press ends a catch climb as a plain kick-off
 	_wall_jump_airborne = true
@@ -1435,6 +1449,9 @@ func _wall_run_step(jump_pressed: bool, delta: float) -> void:
 		_start_wall_jump_flight()
 		return
 	var reach := wall_tuning.wall_assist_reach_m if _assisted_wall_run else wall_tuning.wall_reach_m
+	if _wall_catch_run:
+		# A catch climb may start as far from the wall as the catch range allows.
+		reach = maxf(reach, wall_tuning.wall_catch_range_m)
 	var hit := _cast_wall(-wall_moves.wall_normal, _body_radius + reach + WALL_RAY_MARGIN_M)
 	var same_wall := not hit.is_empty() \
 			and _flat_normal(hit["normal"]).dot(wall_moves.wall_normal) >= SAME_WALL_DOT \

@@ -313,3 +313,24 @@ func test_a_cpu_start_earlier_than_the_wall_catch_lead_is_invalid() -> void:
 	var t := (load(TUNING_PATH) as WallMoveTuning).duplicate() as WallMoveTuning
 	t.wall_catch_cpu_start_s = t.wall_catch_min_lead_s - 0.1
 	assert_array(Array(t.validate())).is_not_empty()
+
+
+## A pass just inside the minimum lead can give a run no longer than the shortest
+## run (when the minimum lead is under the shortest run plus half the leap's air
+## time, as a lower minimum lead gives). The receiver must still spring before the
+## run runs out.
+func test_a_pass_just_inside_the_minimum_lead_still_springs_before_the_run_ends() -> void:
+	_tuning.wall_catch_min_lead_s = 0.5
+	var lead := _tuning.wall_catch_min_lead_s + 0.01
+	var duration := _wall.wall_catch_run_duration(lead)
+	assert_float(duration).is_equal_approx(_tuning.wall_catch_run_min_s, 0.0001)
+	_wall.start_wall_run(_run_at(20.0, _top_speed), NORMAL, duration)
+	var left := lead
+	var sprang := false
+	while _wall.state == WallMoves.State.WALL_RUN:
+		if _wall.should_spring_for_catch(left):
+			sprang = true
+			break
+		_wall.wall_run_step(DT)
+		left -= DT
+	assert_bool(sprang).override_failure_message("the run ended without a spring").is_true()

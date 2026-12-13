@@ -250,14 +250,18 @@ func wall_catch_max_lead() -> float:
 
 
 ## Wall catch on the run: should the receiver spring off the wall run now? Not
-## before wall_catch_run_min_s of running. After that, when the pass is as far
-## from arriving as the leap's top is from the springboard (so the catch comes at
-## the top of the leap), or when the wall run is about to end.
+## before wall_catch_run_min_s of running, unless the run is about to end (a pass
+## just inside the minimum lead gives a run no longer than the minimum, and it
+## must still spring before the run runs out). After that, when the pass is as
+## far from arriving as the leap's top is from the springboard (so the catch comes
+## at the top of the leap), or when the wall run is about to end.
 func should_spring_for_catch(time_left_s: float) -> bool:
-	if state != State.WALL_RUN or _run_time < tuning.wall_catch_run_min_s:
+	if state != State.WALL_RUN:
 		return false
-	return time_left_s <= wall_catch_airtime() * 0.5 \
-			or _run_time >= _run_duration_s - DECISION_STEP_S * 2.0
+	var about_to_end := _run_time >= _run_duration_s - DECISION_STEP_S * 2.5
+	if _run_time < tuning.wall_catch_run_min_s and not about_to_end:
+		return false
+	return time_left_s <= wall_catch_airtime() * 0.5 or about_to_end
 
 
 ## Where along a pass's flight a wall catch leap can meet it: the time (seconds
