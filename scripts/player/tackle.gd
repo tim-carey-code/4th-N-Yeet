@@ -501,7 +501,7 @@ static func _fumble_snapshot(carrier_node: Node3D, tackler_node: Node3D) -> Dict
 	}
 	if carrier_node != null and is_instance_valid(carrier_node):
 		snapshot["carrier_pos"] = carrier_node.global_position
-		snapshot["carrier_facing"] = carrier_node.global_basis.x
+		snapshot["carrier_facing"] = carrier_node.global_basis.z
 		var body := carrier_node as CharacterBody3D
 		if body != null:
 			snapshot["carrier_vel"] = body.velocity

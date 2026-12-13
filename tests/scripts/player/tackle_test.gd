@@ -876,7 +876,7 @@ func test_a_forced_fumble_launches_along_the_tackler_to_carrier_line() -> void:
 	scatter.seed = 99
 	var expected := Tackle.fumble_launch_velocity(setup[0].global_position,
 			setup[1].global_position, setup[0].velocity, setup[1].velocity,
-			setup[0].global_basis.x, 6.0, false, t, scatter)
+			setup[0].global_basis.z, 6.0, false, t, scatter)
 	assert_vector(v).is_equal_approx(expected, Vector3.ONE * 0.0001)
 	assert_float(v.z).is_greater(0.0)
 	assert_float(v.y).is_equal_approx(t.fumble_pop_mps, 0.001)
@@ -962,3 +962,14 @@ func test_the_stumble_follows_its_switch_and_skips_strips() -> void:
 	assert_int(_tackle.attempt_strip(strip_setup[0], strip_setup[2], strip_setup[1], strip_setup[3])) \
 			.is_equal(Tackle.Outcome.FUMBLE)
 	assert_bool(_tackle.is_stumbling(strip_setup[0])).is_false()
+
+
+func test_the_fumble_snapshot_reads_facing_from_the_carriers_forward_axis() -> void:
+	# PlayerController faces +Z, so the snapshot's facing is global_basis.z
+	# (tackle_motion.gd and player_controller.gd use the same convention).
+	var turned := _physics_body(Vector3.ZERO, Vector3.ZERO)
+	turned.rotate_y(PI)
+	assert_vector(Tackle._fumble_snapshot(turned, null)["carrier_facing"]) \
+			.is_equal_approx(Vector3(0.0, 0.0, -1.0), Vector3.ONE * 0.0001)
+	assert_vector(Tackle._fumble_snapshot(turned, null)["carrier_facing"]) \
+			.is_not_equal(turned.global_basis.x)
