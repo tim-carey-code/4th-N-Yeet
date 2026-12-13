@@ -860,9 +860,16 @@ func test_a_held_block_locks_both_bodies_up_and_a_play_ending_releases_them() ->
 		dv._physics_process(FRAME)
 	assert_bool(bv.is_in_line_play()).is_true()
 	assert_bool(dv.is_in_line_play()).is_true()
-	# The defender sits lower than the blocker in the lockup.
-	var hips := Vector3(0.0, _tuning.pivot_height_m, 0.0)
-	assert_float((dv._line_pose * hips).y).is_less((bv._line_pose * hips).y)
+	if bv._lockup_clip() != &"":
+		# The authored lockup clips carry the lean, so the code pose stays out.
+		assert_str(String(bv._lockup_clip())).is_equal(String(PlayerVisual.BLOCK_ENGAGE_BLOCKER))
+		assert_str(String(dv._lockup_clip())).is_equal(String(PlayerVisual.BLOCK_ENGAGE_DEFENDER))
+		assert_bool(bv._line_pose.is_equal_approx(Transform3D.IDENTITY)).is_true()
+		assert_bool(dv._line_pose.is_equal_approx(Transform3D.IDENTITY)).is_true()
+	else:
+		# The defender sits lower than the blocker in the code lockup.
+		var hips := Vector3(0.0, _tuning.pivot_height_m, 0.0)
+		assert_float((dv._line_pose * hips).y).is_less((bv._line_pose * hips).y)
 	blocking.release_all()
 	for i in 20:
 		bv._physics_process(FRAME)

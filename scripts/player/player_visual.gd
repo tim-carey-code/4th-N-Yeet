@@ -69,6 +69,8 @@ const QB_POCKET_SHUFFLE_RIGHT_SCENE := preload("res://assets/animations/qb_pocke
 const QB_POCKET_SHUFFLE_LEFT_SCENE := preload("res://assets/animations/qb_pocket_shuffle_left.glb")
 const QB_POCKET_SET_SCENE := preload("res://assets/animations/qb_pocket_set.glb")
 const QB_SCRAMBLE_RUN_SCENE := preload("res://assets/animations/qb_scramble_run.glb")
+const BLOCK_ENGAGE_BLOCKER_SCENE := preload("res://assets/animations/block_engage_blocker.glb")
+const BLOCK_ENGAGE_DEFENDER_SCENE := preload("res://assets/animations/block_engage_defender.glb")
 const QB_POCKET_MOVE_SCENE := preload("res://assets/animations/qb_pocket_move.glb")
 const HURDLE_SCENE := preload("res://assets/animations/hurdle.glb")
 const WALL_RUN_SCENE := preload("res://assets/animations/wall_run.glb")
@@ -151,6 +153,10 @@ const PLANT_CUT_LEFT := &"plant_cut_left"
 const PLANT_CUT_RIGHT := &"plant_cut_right"
 const RUN_START := &"run_start"
 const RUN_STOP := &"run_stop"
+## The lockup (#231): the blocker punching on a wide base, and the defender he holds
+## up driving into him. They loop while Blocking holds the pair.
+const BLOCK_ENGAGE_BLOCKER := &"block_engage_blocker"
+const BLOCK_ENGAGE_DEFENDER := &"block_engage_defender"
 ## Each entry is one input of the tree's `move` transition, in this order after
 ## `locomotion`. "ball_hand" clips carry the ball in the right hand and are mirrored for a
 ## left-handed carrier (one with an "opposite" plays that clip's source, mirrored, so a
@@ -195,6 +201,9 @@ const MOVE_CLIPS := {
 			"ball_hand": true, "opposite": PLANT_CUT_LEFT},
 	RUN_START: {"scene": RUN_START_SCENE, "source": &"RunStart", "loop": false, "ball_hand": true},
 	RUN_STOP: {"scene": RUN_STOP_SCENE, "source": &"RunStop", "loop": false, "ball_hand": true},
+	BLOCK_ENGAGE_BLOCKER: {"scene": BLOCK_ENGAGE_BLOCKER_SCENE, "source": &"BlockEngageBlocker", "loop": true},
+	BLOCK_ENGAGE_DEFENDER: {"scene": BLOCK_ENGAGE_DEFENDER_SCENE, "source": &"BlockEngageDefender",
+			"loop": true},
 }
 ## Clips that are inputs of the tree's `tackle` transition after the two wrap clips,
 ## in this order (#634). Same entry keys as MOVE_CLIPS.
@@ -970,7 +979,9 @@ func _step_line(delta: float) -> void:
 		_getup_age_s += delta
 		if _getup_age_s >= tuning.knockdown_getup_s:
 			_getup_age_s = -1.0
-	var pose := lockup_pose(_lockup_blend, _lockup_is_blocker, tuning)
+	# The authored lockup clips carry the lean and the punch themselves.
+	var pose := Transform3D.IDENTITY if _lockup_clip() != &"" \
+			else lockup_pose(_lockup_blend, _lockup_is_blocker, tuning)
 	if _shed_move >= 0:
 		_shed_age_s += delta
 		if _shed_age_s >= shed_duration(_shed_move, tuning):
@@ -2271,7 +2282,18 @@ func _line_clip() -> StringName:
 		clip = KNOCKDOWN_FALL
 	elif _getup_age_s >= 0.0:
 		clip = GET_UP
+	else:
+		return _lockup_clip()
 	return clip if clip != &"" and _has_move_clip(clip) else &""
+
+
+## The lockup clip for a body in a block (#231), blocker or held defender, while no
+## shed move or knockdown is showing and the model has it; else the code lean.
+func _lockup_clip() -> StringName:
+	if _lockup_blend <= 0.0 or _shed_move >= 0 or _down_age_s >= 0.0 or _getup_age_s >= 0.0:
+		return &""
+	var clip := BLOCK_ENGAGE_BLOCKER if _lockup_is_blocker else BLOCK_ENGAGE_DEFENDER
+	return clip if _has_move_clip(clip) else &""
 
 
 func _wanted_move_clip() -> StringName:
