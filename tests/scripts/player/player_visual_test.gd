@@ -1880,6 +1880,30 @@ func test_a_qb_standing_in_the_pocket_plays_the_set_bounce() -> void:
 	assert_float(visual._stance_yaw).is_equal_approx(0.0, 0.0001)
 
 
+## #704: before the snap a QB holding the ball stands in his pre-snap stance, not
+## in the pocket set with the ball up by his ear.
+func test_a_qb_holding_the_ball_before_the_snap_is_not_in_the_pocket_set() -> void:
+	var body := _pocket_qb(true)[0] as PlayerController
+	var visual := _visual(body)
+	visual.set_pre_snap(true, &"QB")
+	_step_with_visual(body, 60)
+	assert_str(String(visual.active_move_clip())).is_empty()
+
+
+## Tim's playtest (#704): the pre-snap stances bend the knees without sinking the
+## feet into the turf; each ankle stays about as high as when he stands.
+func test_pre_snap_stances_keep_the_feet_on_the_ground() -> void:
+	var body := _pocket_qb(true)[0] as PlayerController
+	var visual := _visual(body)
+	var skeleton := visual.find_child("Skeleton3D", true, false) as Skeleton3D
+	for role: StringName in [&"QB", &"WR"]:
+		visual.set_pre_snap(true, role)
+		_step_with_visual(body, 60)
+		for bone: String in ["LeftFoot", "RightFoot"]:
+			var ankle := skeleton.global_transform * skeleton.get_bone_global_pose(skeleton.find_bone(bone)).origin
+			assert_float(ankle.y - body.global_position.y).is_between(0.08, 0.16)
+
+
 ## #704: a scramble survives a short stop, so the facing does not flip upfield and back.
 func test_a_short_stop_keeps_the_scramble_and_a_long_one_ends_it() -> void:
 	var body := _pocket_qb(false)[0] as PlayerController

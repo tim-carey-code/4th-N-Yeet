@@ -1389,7 +1389,8 @@ static func shuffle_clip_for(velocity: Vector3, yaw: float, d: QBDropTuning) -> 
 ## The pocket clip for this QB (#704), or &"": set (standing in the pocket, not
 ## throwing) or scrambling behind the line with the ball still up.
 func pocket_clip() -> StringName:
-	if controller == null or not controller.is_pocket_locked() or is_winding_up() \
+	# Before the snap he is in his pre-snap stance, not the pocket set (#704).
+	if controller == null or _pre_snap or not controller.is_pocket_locked() or is_winding_up() \
 			or is_following_through() or is_dropping_back():
 		return &""
 	var speed := controller.get_speed()
