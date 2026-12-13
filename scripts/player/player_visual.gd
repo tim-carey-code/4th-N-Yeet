@@ -63,6 +63,11 @@ const JUKE_LEFT_SCENE := preload("res://assets/animations/juke_left.glb")
 const JUKE_RIGHT_SCENE := preload("res://assets/animations/juke_right.glb")
 const SPIN_MOVE_SCENE := preload("res://assets/animations/spin_move.glb")
 const QB_DROPBACK_SCENE := preload("res://assets/animations/qb_dropback.glb")
+const HURDLE_SCENE := preload("res://assets/animations/hurdle.glb")
+const WALL_RUN_SCENE := preload("res://assets/animations/wall_run.glb")
+const WALL_KICK_OFF_SCENE := preload("res://assets/animations/wall_kick_off.glb")
+const KNOCKDOWN_FALL_SCENE := preload("res://assets/animations/knockdown_fall.glb")
+const GET_UP_SCENE := preload("res://assets/animations/get_up.glb")
 const DEFAULT_UPPER_BODY := preload("res://data/players/upper_body_tuning.tres")
 const DEFAULT_CATCH_REACH := preload("res://data/players/catch_reach_tuning.tres")
 const IDLE := &"Idle_A"
@@ -78,12 +83,37 @@ const JUKE_LEFT := &"juke_left"
 const JUKE_RIGHT := &"juke_right"
 const SPIN_MOVE := &"spin_move"
 const QB_DROPBACK := &"qb_dropback"
+## Batch-1 hurdle, wall and ground clips (#517). The wall clips have the wall on the
+## character's left; the `_right` copies are mirrored at load for a wall on the right
+## (the ball then rides in the left arm, whichever hand the carrier favours).
+const HURDLE := &"hurdle"
+const WALL_RUN := &"wall_run"
+const WALL_RUN_RIGHT := &"wall_run_right"
+const WALL_KICK_OFF := &"wall_kick_off"
+const WALL_KICK_OFF_RIGHT := &"wall_kick_off_right"
+const KNOCKDOWN_FALL := &"knockdown_fall"
+const GET_UP := &"get_up"
+## Each entry is one input of the tree's `move` transition, in this order after
+## `locomotion`. "wall_side" clips are mirrored at load (never by handedness).
 const MOVE_CLIPS := {
 	JUKE_LEFT: {"scene": JUKE_LEFT_SCENE, "source": &"JukeLeft", "loop": false},
 	JUKE_RIGHT: {"scene": JUKE_RIGHT_SCENE, "source": &"JukeRight", "loop": false},
 	SPIN_MOVE: {"scene": SPIN_MOVE_SCENE, "source": &"SpinMove", "loop": false},
 	QB_DROPBACK: {"scene": QB_DROPBACK_SCENE, "source": &"QBDropback", "loop": true},
+	HURDLE: {"scene": HURDLE_SCENE, "source": &"Hurdle", "loop": false},
+	WALL_RUN: {"scene": WALL_RUN_SCENE, "source": &"WallRun", "loop": true},
+	WALL_RUN_RIGHT: {"scene": WALL_RUN_SCENE, "source": &"WallRun", "loop": true, "wall_side": true},
+	WALL_KICK_OFF: {"scene": WALL_KICK_OFF_SCENE, "source": &"WallKickOff", "loop": false},
+	WALL_KICK_OFF_RIGHT: {"scene": WALL_KICK_OFF_SCENE, "source": &"WallKickOff", "loop": false, "wall_side": true},
+	KNOCKDOWN_FALL: {"scene": KNOCKDOWN_FALL_SCENE, "source": &"KnockdownFall", "loop": false},
+	GET_UP: {"scene": GET_UP_SCENE, "source": &"GetUp", "loop": false},
 }
+## Playback speed of the authored clips that are not fitted to a gameplay time (#517):
+## the fall plays a little fast so a knocked-down blocker is down by the time the
+## controller has him there.
+const KNOCKDOWN_FALL_CLIP_SCALE := 1.5
+## When the hurdle clip's feet come down (frame 11 of 30 fps), in seconds.
+const HURDLE_TOUCHDOWN_S := 11.0 / 30.0
 const BLEND_PARAM := "parameters/locomotion/blend_position"
 const SCALE_PARAM := "parameters/time_scale/scale"
 const MOVE_TRANSITION_PARAM := "parameters/move/transition_request"
@@ -139,6 +169,7 @@ var run_style: RunStyleTuning
 var _sprint_clip: StringName = SPRINT
 var _tackle_clip: StringName = &""
 var _move_clip: StringName = &""
+var _move_clip_age_s := 0.0
 var _move_clips_ready: Dictionary = {}
 var _move_clips_mirrored := false
 var _owns_anim_library := false
@@ -382,6 +413,7 @@ func _physics_process(delta: float) -> void:
 	if tackle_motion != null:
 		tackle_motion.step(delta)
 	_sync_tackle_clip()
+	_move_clip_age_s += delta
 	_sync_move_clip()
 	var tackle_active := tackle_motion != null and tackle_motion.is_active()
 	var tackle_down := tackle_motion != null and tackle_motion.is_grounded_or_falling()
@@ -782,7 +814,8 @@ func _step_line(delta: float) -> void:
 			_shed_move = -1
 		else:
 			pose = pose * shed_pose(_shed_move, _shed_age_s, _shed_side, tuning)
-	if _down_age_s >= 0.0 or _getup_age_s >= 0.0:
+	# The authored fall and get-up carry the body down and up themselves (#517).
+	if (_down_age_s >= 0.0 or _getup_age_s >= 0.0) and _line_clip() == &"":
 		pose = pose * knockdown_pose(_down_age_s, _getup_age_s, tuning, _knockdown_forward)
 	_line_pose = pose
 
@@ -1089,6 +1122,9 @@ static func _smooth(x: float) -> float:
 ## with the run motion, on top of the model's rest transform.
 func _apply_wall_pose() -> void:
 	_wall_pose = Transform3D.IDENTITY
+	# The authored wall run and kick-off carry their own lean and step bob (#517).
+	if _wall_clip() != &"":
+		return
 	if controller.is_wall_running():
 		var away := controller.global_basis.inverse() * controller.wall_moves.wall_normal
 		_wall_pose = wall_run_pose(away, controller.wall_moves.wall_run_time(), tuning)
@@ -1328,9 +1364,8 @@ func _write_transform() -> void:
 
 func _init_tree_params() -> void:
 	animation_tree.set(MOVE_TRANSITION_PARAM, "locomotion")
-	animation_tree.set("parameters/juke_left_scale/scale", JUKE_CLIP_SCALE)
-	animation_tree.set("parameters/juke_right_scale/scale", JUKE_CLIP_SCALE)
-	animation_tree.set("parameters/spin_move_scale/scale", SPIN_CLIP_SCALE)
+	for clip_name: StringName in MOVE_CLIPS:
+		animation_tree.set(_scale_param(clip_name), _clip_scale(clip_name))
 	animation_tree.set(DROPBACK_SCALE_PARAM, 1.0)
 	animation_tree.set(TACKLE_TRANSITION_PARAM, "locomotion")
 	animation_tree.set(STANCE_TRANSITION_PARAM, "three_point" if _stance_clip_on else "none")
@@ -1348,12 +1383,12 @@ func _build_tree() -> AnimationNodeBlendTree:
 	var move_node := AnimationNodeTransition.new()
 	move_node.xfade_time = MOVE_XFADE_S
 	move_node.allow_transition_to_self = true
-	move_node.input_count = 5
+	move_node.input_count = 1 + MOVE_CLIPS.size()
 	move_node.set_input_name(0, &"locomotion")
-	move_node.set_input_name(1, JUKE_LEFT)
-	move_node.set_input_name(2, JUKE_RIGHT)
-	move_node.set_input_name(3, SPIN_MOVE)
-	move_node.set_input_name(4, QB_DROPBACK)
+	var move_index := 1
+	for clip_name: StringName in MOVE_CLIPS:
+		move_node.set_input_name(move_index, clip_name)
+		move_index += 1
 	var tackle_node := AnimationNodeTransition.new()
 	tackle_node.xfade_time = 0.06
 	tackle_node.allow_transition_to_self = true
@@ -1364,14 +1399,9 @@ func _build_tree() -> AnimationNodeBlendTree:
 	var root := AnimationNodeBlendTree.new()
 	root.add_node(&"locomotion", space)
 	root.add_node(&"time_scale", scale_node)
-	root.add_node(&"juke_left_clip", _clip(JUKE_LEFT))
-	root.add_node(&"juke_right_clip", _clip(JUKE_RIGHT))
-	root.add_node(&"spin_move_clip", _clip(SPIN_MOVE))
-	root.add_node(&"qb_dropback_clip", _clip(QB_DROPBACK))
-	root.add_node(&"juke_left_scale", AnimationNodeTimeScale.new())
-	root.add_node(&"juke_right_scale", AnimationNodeTimeScale.new())
-	root.add_node(&"spin_move_scale", AnimationNodeTimeScale.new())
-	root.add_node(&"qb_dropback_scale", AnimationNodeTimeScale.new())
+	for clip_name: StringName in MOVE_CLIPS:
+		root.add_node(StringName("%s_clip" % clip_name), _clip(clip_name))
+		root.add_node(StringName("%s_scale" % clip_name), AnimationNodeTimeScale.new())
 	root.add_node(&"move", move_node)
 	root.add_node(&"tackle_wrap_defender_clip", _clip(TACKLE_WRAP_DEFENDER))
 	root.add_node(&"tackle_wrap_carrier_clip", _clip(TACKLE_WRAP_CARRIER))
@@ -1385,15 +1415,12 @@ func _build_tree() -> AnimationNodeBlendTree:
 	root.add_node(&"stance_clip", _clip(STANCE_THREE_POINT))
 	root.add_node(&"stance", stance_node)
 	root.connect_node(&"time_scale", 0, &"locomotion")
-	root.connect_node(&"juke_left_scale", 0, &"juke_left_clip")
-	root.connect_node(&"juke_right_scale", 0, &"juke_right_clip")
-	root.connect_node(&"spin_move_scale", 0, &"spin_move_clip")
-	root.connect_node(&"qb_dropback_scale", 0, &"qb_dropback_clip")
+	move_index = 1
+	for clip_name: StringName in MOVE_CLIPS:
+		root.connect_node(StringName("%s_scale" % clip_name), 0, StringName("%s_clip" % clip_name))
+		root.connect_node(&"move", move_index, StringName("%s_scale" % clip_name))
+		move_index += 1
 	root.connect_node(&"move", 0, &"time_scale")
-	root.connect_node(&"move", 1, &"juke_left_scale")
-	root.connect_node(&"move", 2, &"juke_right_scale")
-	root.connect_node(&"move", 3, &"spin_move_scale")
-	root.connect_node(&"move", 4, &"qb_dropback_scale")
 	root.connect_node(&"tackle", 0, &"move")
 	root.connect_node(&"tackle", 1, &"tackle_wrap_defender_clip")
 	root.connect_node(&"tackle", 2, &"tackle_wrap_carrier_clip")
@@ -1688,8 +1715,13 @@ func _ensure_move_clips(force_refresh := false) -> void:
 				source_name = JUKE_RIGHT
 			elif clip_name == JUKE_RIGHT:
 				source_name = JUKE_LEFT
+		var entry: Dictionary = MOVE_CLIPS[clip_name]
+		# A wall-side copy needs the bone table; without it the clip stays unready.
+		if entry.get("wall_side", false) and bone_mirror_table == null:
+			continue
 		var anim := _load_move_clip(source_name, skel_path)
-		if mirror and clip_name in [JUKE_LEFT, JUKE_RIGHT, SPIN_MOVE] and anim != null:
+		if anim != null and (entry.get("wall_side", false)
+				or (mirror and clip_name in [JUKE_LEFT, JUKE_RIGHT, SPIN_MOVE])):
 			anim = ClipMirror.mirror_animation(anim, bone_mirror_table)
 		if anim != null:
 			if lib.has_animation(clip_name):
@@ -1738,11 +1770,54 @@ func _has_move_clip(clip_name: StringName) -> bool:
 
 
 func _is_carrier_move_clip_active() -> bool:
-	return _move_clip == JUKE_LEFT or _move_clip == JUKE_RIGHT or _move_clip == SPIN_MOVE
+	return _move_clip == JUKE_LEFT or _move_clip == JUKE_RIGHT or _move_clip == SPIN_MOVE \
+			or _move_clip == HURDLE
 
 
 func _is_carrier_procedural_suppressed() -> bool:
-	return _is_carrier_move_clip_active() or _suppress_carrier_procedural
+	return _is_carrier_move_clip_active() or _suppress_carrier_procedural \
+			or _hurdle_clip_wanted()
+
+
+## The plain hurdle (not the style hurdle, which turns backwards over the defender and
+## stays procedural) is playing in CarrierMotion and the model has its clip (#517).
+func _hurdle_clip_wanted() -> bool:
+	return carrier_motion != null and carrier_motion.motion == CarrierMotion.Motion.HURDLE \
+			and _has_move_clip(HURDLE)
+
+
+## The wall run or kick-off clip for the wall on this side (a wall on the body's left is
+## the clip as authored), or &"" when the body is not on a wall or the model lacks it.
+func _wall_clip() -> StringName:
+	if controller == null or controller.wall_moves == null:
+		return &""
+	var base := &""
+	var normal := Vector3.ZERO
+	if controller.is_wall_running():
+		base = WALL_RUN
+		normal = controller.wall_moves.wall_normal
+	elif spring_age_s < tuning.spring_s:
+		base = WALL_KICK_OFF
+		normal = _spring_wall_normal
+	if base == &"":
+		return &""
+	# Facing +Z, +X is the body's left, so a wall on the left has its normal toward -X.
+	var away := controller.global_basis.inverse() * normal
+	var clip := base if away.x <= 0.0 else StringName(String(base) + "_right")
+	return clip if _has_move_clip(clip) else &""
+
+
+## The knockdown fall or get-up clip while a blocker is down and the model has it.
+## A hurdled diver falls forward, which the clip does not, so he stays procedural.
+func _line_clip() -> StringName:
+	if _knockdown_forward:
+		return &""
+	var clip := &""
+	if _down_age_s >= 0.0:
+		clip = KNOCKDOWN_FALL
+	elif _getup_age_s >= 0.0:
+		clip = GET_UP
+	return clip if clip != &"" and _has_move_clip(clip) else &""
 
 
 func _wanted_move_clip() -> StringName:
@@ -1750,6 +1825,17 @@ func _wanted_move_clip() -> StringName:
 		return &""
 	if tackle_motion != null and tackle_motion.active_clip() != &"":
 		return &""
+	var line_clip := _line_clip()
+	if line_clip != &"":
+		return line_clip
+	var wall_clip := _wall_clip()
+	if wall_clip != &"":
+		return wall_clip
+	if _hurdle_clip_wanted():
+		return HURDLE
+	# The hurdle clip's landing plays out even after the jump window closes.
+	if _move_clip == HURDLE and _move_clip_age_s < _clip_play_s(HURDLE) and _has_move_clip(HURDLE):
+		return HURDLE
 	if controller.carrier_moves != null:
 		match controller.carrier_moves.state:
 			CarrierMoves.State.JUKE:
@@ -1772,8 +1858,11 @@ func _sync_move_clip() -> void:
 		var drop_scale := clampf(controller.get_speed() / drop.backpedal_clip_base_mps,
 				1.0, drop.backpedal_max_scale)
 		animation_tree.set(DROPBACK_SCALE_PARAM, drop_scale)
+	if wanted != &"" and wanted != QB_DROPBACK:
+		animation_tree.set(_scale_param(wanted), _clip_scale(wanted))
 	if wanted != _move_clip:
 		_move_clip = wanted
+		_move_clip_age_s = 0.0
 		var target := String(wanted) if wanted != &"" else "locomotion"
 		animation_tree.set(MOVE_TRANSITION_PARAM, target)
 	if _is_carrier_move_clip_active():
@@ -1790,6 +1879,44 @@ func _sync_move_clip() -> void:
 				CarrierMotion.Motion.STIFF_ARM,
 				CarrierMotion.Motion.STYLE_STIFF_ARM]:
 			_suppress_carrier_procedural = false
+
+
+## The tree parameter that sets a move clip's playback speed.
+static func _scale_param(clip_name: StringName) -> String:
+	return "parameters/%s_scale/scale" % clip_name
+
+
+## Playback speed of a move clip: the juke and spin run fast, the hurdle lands as the
+## jump does, the kick-off and get-up fit the controller's own times (#517).
+func _clip_scale(clip_name: StringName) -> float:
+	var length_s := 0.0
+	if animation_player != null and animation_player.has_animation(clip_name):
+		length_s = animation_player.get_animation(clip_name).length
+	match clip_name:
+		JUKE_LEFT, JUKE_RIGHT:
+			return JUKE_CLIP_SCALE
+		SPIN_MOVE:
+			return SPIN_CLIP_SCALE
+		HURDLE:
+			# The clip's feet touch down on frame 11 (see moves_batch1.md): put that on
+			# the controller's touchdown, so the jump's height stays the game's.
+			var air_s := controller.wall_moves.wall_catch_airtime() \
+					if controller != null and controller.wall_moves != null else 0.0
+			return clampf(HURDLE_TOUCHDOWN_S / air_s, 0.5, 3.0) if air_s > 0.0 else 1.0
+		WALL_KICK_OFF, WALL_KICK_OFF_RIGHT:
+			return clampf(length_s / maxf(tuning.spring_s, 0.01), 0.5, 3.0) if length_s > 0.0 else 1.0
+		KNOCKDOWN_FALL:
+			return KNOCKDOWN_FALL_CLIP_SCALE
+		GET_UP:
+			return clampf(length_s / maxf(tuning.knockdown_getup_s, 0.01), 0.5, 3.0) if length_s > 0.0 else 1.0
+	return 1.0
+
+
+## Seconds a one-shot clip takes on screen at its playback speed.
+func _clip_play_s(clip_name: StringName) -> float:
+	if animation_player == null or not animation_player.has_animation(clip_name):
+		return 0.0
+	return animation_player.get_animation(clip_name).length / maxf(_clip_scale(clip_name), 0.01)
 
 
 func _clip(clip_name: StringName) -> AnimationNodeAnimation:
