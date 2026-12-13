@@ -514,6 +514,7 @@ func resume_game() -> void:
 	if instant_replay != null:
 		instant_replay.close()
 	pause_menu.close()
+	options_menu.close_advanced_video()
 	options_menu.visible = false
 	_set_tree_paused(false)
 	# The menu's confirm button is often the snap button: a press that began in

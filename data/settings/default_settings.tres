@@ -32,14 +32,13 @@ values = Dictionary[StringName, Dictionary]({
 },
 &"video_advanced": {
 &"ambient_energy": 1.0,
-&"ambient_source": &"background",
+&"ambient_source": &"default",
 &"anisotropic_filtering": &"4x",
 &"brightness": 1.0,
 &"camera_fov": 60,
 &"color_adjustments": false,
 &"contrast": 1.0,
 &"debanding": false,
-&"debug_draw": &"normal",
 &"dir_shadow_size": 2048,
 &"fog_density": 0.01,
 &"fps_overlay": &"off",
@@ -53,7 +52,7 @@ values = Dictionary[StringName, Dictionary]({
 &"max_fps": 0,
 &"mesh_lod_bias": 1.0,
 &"msaa_3d": &"off",
-&"physics_interp": false,
+&"physics_interp": true,
 &"pos_shadow_size": 2048,
 &"render_scale": 1.0,
 &"saturation": 1.0,
@@ -82,8 +81,7 @@ values = Dictionary[StringName, Dictionary]({
 &"tonemap_mode": &"filmic",
 &"tonemap_white": 1.0,
 &"upscaling_mode": &"bilinear",
-&"volumetric_fog": false,
-&"vsync_mode": &"enabled"
+&"volumetric_fog": false
 },
 &"audio": {
 &"announcer_volume": 1.0,
@@ -139,7 +137,7 @@ limits = Dictionary[StringName, Dictionary]({
 "options": [0.0, 0.25, 0.5, 0.75, 1.0, 1.25, 1.5, 2.0]
 },
 &"ambient_source": {
-"options": [&"background", &"color", &"sky"]
+"options": [&"default", &"background", &"color", &"sky"]
 },
 &"anisotropic_filtering": {
 "options": [&"off", &"2x", &"4x", &"8x", &"16x"]
@@ -152,9 +150,6 @@ limits = Dictionary[StringName, Dictionary]({
 },
 &"contrast": {
 "options": [0.7, 0.85, 1.0, 1.15, 1.3]
-},
-&"debug_draw": {
-"options": [&"normal", &"wireframe", &"overdraw", &"lighting", &"unshaded"]
 },
 &"dir_shadow_size": {
 "options": [1024, 2048, 4096, 8192]
@@ -257,9 +252,6 @@ limits = Dictionary[StringName, Dictionary]({
 },
 &"upscaling_mode": {
 "options": [&"bilinear", &"fsr", &"fsr2"]
-},
-&"vsync_mode": {
-"options": [&"disabled", &"enabled", &"adaptive", &"mailbox"]
 }
 },
 &"audio": {

@@ -41,6 +41,8 @@ var settings: Node = null
 ## Degrees the field of view is narrowed for a hit-cam punch-in (#472). Set by
 ## MatchJuice every frame while a punch-in runs, through set_fov_punch().
 var fov_punch_deg: float = 0.0
+## Optional user FOV override from Advanced Video settings (#692). Values <= 0 use tuning.fov_deg.
+var fov_override_deg: float = 0.0
 
 var _look_target: Vector3 = Vector3.ZERO
 var _initialized: bool = false
@@ -101,7 +103,7 @@ func setup(p_ball: Ball, p_arena: ArenaData, p_attack_dir: int = 1, p_focus: Nod
 	attack_dir = 1 if p_attack_dir >= 0 else -1
 	focus_node = p_focus
 	if tuning != null:
-		fov = tuning.fov_deg
+		fov = desired_fov()
 	if is_inside_tree():
 		snap_to_target()
 
@@ -122,6 +124,13 @@ func set_fov_punch(degrees: float) -> void:
 	if is_equal_approx(punch, fov_punch_deg):
 		return
 	fov_punch_deg = punch
+	if tuning != null:
+		fov = desired_fov()
+
+
+## Sets an optional user FOV override (<= 0.0 restores tuning.fov_deg).
+func set_fov_override(degrees: float) -> void:
+	fov_override_deg = maxf(degrees, 0.0)
 	if tuning != null:
 		fov = desired_fov()
 
@@ -277,7 +286,8 @@ func focus_position() -> Vector3:
 func desired_fov() -> float:
 	if tuning == null:
 		return fov
-	return (tuning.play_call_fov_deg if play_call_shot else tuning.fov_deg) - fov_punch_deg
+	var base_fov := tuning.play_call_fov_deg if play_call_shot else (fov_override_deg if fov_override_deg > 0.0 else tuning.fov_deg)
+	return base_fov - fov_punch_deg
 
 
 ## Desired camera world position before smoothing, clamped inside arena walls.

@@ -376,8 +376,9 @@ func test_video_tab_shows_mode_resolution_and_vsync_and_walks_focus() -> void:
 	assert_bool(_menu.get_row(&"auto_switch").is_visible_in_tree()).is_false()
 	assert_str(_menu.get_row(&"resolution").text).contains("1280 x 800")
 	assert_str(_menu.get_row(&"window_mode").text).contains("Windowed")
-	# Four tabs, three rows, Back.
-	assert_int(_menu.get_focusables().size()).is_equal(8)
+	assert_bool(_menu.get_focusables().has(_menu.get_advanced_video_button())).is_true()
+	# Four tabs, three rows, Advanced Video button, Back.
+	assert_int(_menu.get_focusables().size()).is_equal(9)
 
 
 func test_window_mode_steps_and_saves_and_hides_resolution_when_fullscreen() -> void:

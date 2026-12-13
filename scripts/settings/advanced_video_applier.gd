@@ -1,4 +1,4 @@
-# Applies the 53 "video_advanced" testing options onto Engine, DisplayServer,
+# Applies the 51 "video_advanced" options onto Engine, SceneTree,
 # Viewport, RenderingServer, WorldEnvironment, DirectionalLight3D, MatchCamera,
 # and the live FPS/Hz overlay (#692). Headless-safe for CI and unit tests.
 class_name AdvancedVideoApplier
@@ -6,66 +6,65 @@ extends RefCounted
 
 const SECTION := &"video_advanced"
 const OVERLAY_NAME := &"AdvancedFpsOverlay"
+const META_BASELINE := &"_adv_video_baseline"
 
 const SETTING_DEFS: Array[Dictionary] = [
-	# Display, Frame Rate, Hz & FOV (9)
-	{"key": &"fps_overlay", "category": "Display, FPS, Hz & FOV", "label": "FPS / Hz Overlay"},
-	{"key": &"max_fps", "category": "Display, FPS, Hz & FOV", "label": "Max FPS Cap (0 = Uncapped)"},
-	{"key": &"vsync_mode", "category": "Display, FPS, Hz & FOV", "label": "V-Sync Mode"},
-	{"key": &"render_scale", "category": "Display, FPS, Hz & FOV", "label": "3D Render Scale"},
-	{"key": &"upscaling_mode", "category": "Display, FPS, Hz & FOV", "label": "Upscaling Mode"},
-	{"key": &"fsr_sharpness", "category": "Display, FPS, Hz & FOV", "label": "FSR Sharpness"},
-	{"key": &"camera_fov", "category": "Display, FPS, Hz & FOV", "label": "Camera FOV (deg)"},
-	{"key": &"physics_interp", "category": "Display, FPS, Hz & FOV", "label": "Physics Interpolation"},
-	{"key": &"debug_draw", "category": "Display, FPS, Hz & FOV", "label": "Viewport Debug Draw"},
+	# Display, Frame Rate, Hz & FOV (7)
+	{"key": &"fps_overlay", "category_key": &"HUD_ADV_CAT_DISPLAY", "label_key": &"HUD_ADV_OPT_FPS_OVERLAY"},
+	{"key": &"max_fps", "category_key": &"HUD_ADV_CAT_DISPLAY", "label_key": &"HUD_ADV_OPT_MAX_FPS"},
+	{"key": &"render_scale", "category_key": &"HUD_ADV_CAT_DISPLAY", "label_key": &"HUD_ADV_OPT_RENDER_SCALE"},
+	{"key": &"upscaling_mode", "category_key": &"HUD_ADV_CAT_DISPLAY", "label_key": &"HUD_ADV_OPT_UPSCALING_MODE"},
+	{"key": &"fsr_sharpness", "category_key": &"HUD_ADV_CAT_DISPLAY", "label_key": &"HUD_ADV_OPT_FSR_SHARPNESS"},
+	{"key": &"camera_fov", "category_key": &"HUD_ADV_CAT_DISPLAY", "label_key": &"HUD_ADV_OPT_CAMERA_FOV"},
+	{"key": &"physics_interp", "category_key": &"HUD_ADV_CAT_DISPLAY", "label_key": &"HUD_ADV_OPT_PHYSICS_INTERP"},
 	# Anti-Aliasing & Filtering (6)
-	{"key": &"msaa_3d", "category": "Anti-Aliasing & Filtering", "label": "MSAA 3D"},
-	{"key": &"screen_space_aa", "category": "Anti-Aliasing & Filtering", "label": "Screen-Space AA (FXAA)"},
-	{"key": &"taa", "category": "Anti-Aliasing & Filtering", "label": "Temporal AA (TAA)"},
-	{"key": &"debanding", "category": "Anti-Aliasing & Filtering", "label": "Color Debanding"},
-	{"key": &"anisotropic_filtering", "category": "Anti-Aliasing & Filtering", "label": "Anisotropic Filtering"},
-	{"key": &"mesh_lod_bias", "category": "Anti-Aliasing & Filtering", "label": "Mesh LOD Bias"},
+	{"key": &"msaa_3d", "category_key": &"HUD_ADV_CAT_AA", "label_key": &"HUD_ADV_OPT_MSAA_3D"},
+	{"key": &"screen_space_aa", "category_key": &"HUD_ADV_CAT_AA", "label_key": &"HUD_ADV_OPT_SCREEN_SPACE_AA"},
+	{"key": &"taa", "category_key": &"HUD_ADV_CAT_AA", "label_key": &"HUD_ADV_OPT_TAA"},
+	{"key": &"debanding", "category_key": &"HUD_ADV_CAT_AA", "label_key": &"HUD_ADV_OPT_DEBANDING"},
+	{"key": &"anisotropic_filtering", "category_key": &"HUD_ADV_CAT_AA", "label_key": &"HUD_ADV_OPT_ANISOTROPIC_FILTERING"},
+	{"key": &"mesh_lod_bias", "category_key": &"HUD_ADV_CAT_AA", "label_key": &"HUD_ADV_OPT_MESH_LOD_BIAS"},
 	# Lighting & Shadows (12)
-	{"key": &"lighting_preset", "category": "Lighting & Shadows", "label": "Lighting Preset"},
-	{"key": &"sun_energy", "category": "Lighting & Shadows", "label": "Sun Light Energy"},
-	{"key": &"sun_elevation_deg", "category": "Lighting & Shadows", "label": "Sun Elevation (deg)"},
-	{"key": &"sun_azimuth_deg", "category": "Lighting & Shadows", "label": "Sun Azimuth (deg)"},
-	{"key": &"ambient_source", "category": "Lighting & Shadows", "label": "Ambient Light Source"},
-	{"key": &"ambient_energy", "category": "Lighting & Shadows", "label": "Ambient Light Energy"},
-	{"key": &"sky_contribution", "category": "Lighting & Shadows", "label": "Sky Light Contribution"},
-	{"key": &"shadows_enabled", "category": "Lighting & Shadows", "label": "Directional Shadows"},
-	{"key": &"shadow_quality", "category": "Lighting & Shadows", "label": "Shadow Softness Quality"},
-	{"key": &"dir_shadow_size", "category": "Lighting & Shadows", "label": "Directional Shadow Atlas"},
-	{"key": &"pos_shadow_size", "category": "Lighting & Shadows", "label": "Positional Shadow Atlas"},
-	{"key": &"shadow_max_distance", "category": "Lighting & Shadows", "label": "Shadow Max Distance (m)"},
+	{"key": &"lighting_preset", "category_key": &"HUD_ADV_CAT_LIGHTING", "label_key": &"HUD_ADV_OPT_LIGHTING_PRESET"},
+	{"key": &"sun_energy", "category_key": &"HUD_ADV_CAT_LIGHTING", "label_key": &"HUD_ADV_OPT_SUN_ENERGY"},
+	{"key": &"sun_elevation_deg", "category_key": &"HUD_ADV_CAT_LIGHTING", "label_key": &"HUD_ADV_OPT_SUN_ELEVATION_DEG"},
+	{"key": &"sun_azimuth_deg", "category_key": &"HUD_ADV_CAT_LIGHTING", "label_key": &"HUD_ADV_OPT_SUN_AZIMUTH_DEG"},
+	{"key": &"ambient_source", "category_key": &"HUD_ADV_CAT_LIGHTING", "label_key": &"HUD_ADV_OPT_AMBIENT_SOURCE"},
+	{"key": &"ambient_energy", "category_key": &"HUD_ADV_CAT_LIGHTING", "label_key": &"HUD_ADV_OPT_AMBIENT_ENERGY"},
+	{"key": &"sky_contribution", "category_key": &"HUD_ADV_CAT_LIGHTING", "label_key": &"HUD_ADV_OPT_SKY_CONTRIBUTION"},
+	{"key": &"shadows_enabled", "category_key": &"HUD_ADV_CAT_LIGHTING", "label_key": &"HUD_ADV_OPT_SHADOWS_ENABLED"},
+	{"key": &"shadow_quality", "category_key": &"HUD_ADV_CAT_LIGHTING", "label_key": &"HUD_ADV_OPT_SHADOW_QUALITY"},
+	{"key": &"dir_shadow_size", "category_key": &"HUD_ADV_CAT_LIGHTING", "label_key": &"HUD_ADV_OPT_DIR_SHADOW_SIZE"},
+	{"key": &"pos_shadow_size", "category_key": &"HUD_ADV_CAT_LIGHTING", "label_key": &"HUD_ADV_OPT_POS_SHADOW_SIZE"},
+	{"key": &"shadow_max_distance", "category_key": &"HUD_ADV_CAT_LIGHTING", "label_key": &"HUD_ADV_OPT_SHADOW_MAX_DISTANCE"},
 	# Ambient Occlusion & Global Illumination (10)
-	{"key": &"ssao_enabled", "category": "AO & Global Illumination", "label": "SSAO Enabled"},
-	{"key": &"ssao_quality", "category": "AO & Global Illumination", "label": "SSAO Quality"},
-	{"key": &"ssao_radius", "category": "AO & Global Illumination", "label": "SSAO Radius"},
-	{"key": &"ssao_intensity", "category": "AO & Global Illumination", "label": "SSAO Intensity"},
-	{"key": &"ssao_power", "category": "AO & Global Illumination", "label": "SSAO Power"},
-	{"key": &"ssil_enabled", "category": "AO & Global Illumination", "label": "SSIL (Indirect Lighting)"},
-	{"key": &"ssil_intensity", "category": "AO & Global Illumination", "label": "SSIL Intensity"},
-	{"key": &"sdfgi_enabled", "category": "AO & Global Illumination", "label": "SDFGI Global Illumination"},
-	{"key": &"sdfgi_cascades", "category": "AO & Global Illumination", "label": "SDFGI Cascades"},
-	{"key": &"sdfgi_energy", "category": "AO & Global Illumination", "label": "SDFGI Energy"},
+	{"key": &"ssao_enabled", "category_key": &"HUD_ADV_CAT_AO_GI", "label_key": &"HUD_ADV_OPT_SSAO_ENABLED"},
+	{"key": &"ssao_quality", "category_key": &"HUD_ADV_CAT_AO_GI", "label_key": &"HUD_ADV_OPT_SSAO_QUALITY"},
+	{"key": &"ssao_radius", "category_key": &"HUD_ADV_CAT_AO_GI", "label_key": &"HUD_ADV_OPT_SSAO_RADIUS"},
+	{"key": &"ssao_intensity", "category_key": &"HUD_ADV_CAT_AO_GI", "label_key": &"HUD_ADV_OPT_SSAO_INTENSITY"},
+	{"key": &"ssao_power", "category_key": &"HUD_ADV_CAT_AO_GI", "label_key": &"HUD_ADV_OPT_SSAO_POWER"},
+	{"key": &"ssil_enabled", "category_key": &"HUD_ADV_CAT_AO_GI", "label_key": &"HUD_ADV_OPT_SSIL_ENABLED"},
+	{"key": &"ssil_intensity", "category_key": &"HUD_ADV_CAT_AO_GI", "label_key": &"HUD_ADV_OPT_SSIL_INTENSITY"},
+	{"key": &"sdfgi_enabled", "category_key": &"HUD_ADV_CAT_AO_GI", "label_key": &"HUD_ADV_OPT_SDFGI_ENABLED"},
+	{"key": &"sdfgi_cascades", "category_key": &"HUD_ADV_CAT_AO_GI", "label_key": &"HUD_ADV_OPT_SDFGI_CASCADES"},
+	{"key": &"sdfgi_energy", "category_key": &"HUD_ADV_CAT_AO_GI", "label_key": &"HUD_ADV_OPT_SDFGI_ENERGY"},
 	# Reflections & Post-Processing (16)
-	{"key": &"ssr_enabled", "category": "Reflections & Post-Processing", "label": "Screen-Space Reflections (SSR)"},
-	{"key": &"ssr_max_steps", "category": "Reflections & Post-Processing", "label": "SSR Max Steps"},
-	{"key": &"tonemap_mode", "category": "Reflections & Post-Processing", "label": "Tonemap Mode"},
-	{"key": &"tonemap_exposure", "category": "Reflections & Post-Processing", "label": "Tonemap Exposure"},
-	{"key": &"tonemap_white", "category": "Reflections & Post-Processing", "label": "Tonemap White Point"},
-	{"key": &"glow_enabled", "category": "Reflections & Post-Processing", "label": "Glow / Bloom Enabled"},
-	{"key": &"glow_intensity", "category": "Reflections & Post-Processing", "label": "Glow Intensity"},
-	{"key": &"glow_bloom", "category": "Reflections & Post-Processing", "label": "Glow Bloom"},
-	{"key": &"glow_threshold", "category": "Reflections & Post-Processing", "label": "Glow HDR Threshold"},
-	{"key": &"glow_blend_mode", "category": "Reflections & Post-Processing", "label": "Glow Blend Mode"},
-	{"key": &"color_adjustments", "category": "Reflections & Post-Processing", "label": "Color Adjustments"},
-	{"key": &"brightness", "category": "Reflections & Post-Processing", "label": "Brightness"},
-	{"key": &"contrast", "category": "Reflections & Post-Processing", "label": "Contrast"},
-	{"key": &"saturation", "category": "Reflections & Post-Processing", "label": "Saturation"},
-	{"key": &"volumetric_fog", "category": "Reflections & Post-Processing", "label": "Volumetric Fog"},
-	{"key": &"fog_density", "category": "Reflections & Post-Processing", "label": "Volumetric Fog Density"},
+	{"key": &"ssr_enabled", "category_key": &"HUD_ADV_CAT_POST", "label_key": &"HUD_ADV_OPT_SSR_ENABLED"},
+	{"key": &"ssr_max_steps", "category_key": &"HUD_ADV_CAT_POST", "label_key": &"HUD_ADV_OPT_SSR_MAX_STEPS"},
+	{"key": &"tonemap_mode", "category_key": &"HUD_ADV_CAT_POST", "label_key": &"HUD_ADV_OPT_TONEMAP_MODE"},
+	{"key": &"tonemap_exposure", "category_key": &"HUD_ADV_CAT_POST", "label_key": &"HUD_ADV_OPT_TONEMAP_EXPOSURE"},
+	{"key": &"tonemap_white", "category_key": &"HUD_ADV_CAT_POST", "label_key": &"HUD_ADV_OPT_TONEMAP_WHITE"},
+	{"key": &"glow_enabled", "category_key": &"HUD_ADV_CAT_POST", "label_key": &"HUD_ADV_OPT_GLOW_ENABLED"},
+	{"key": &"glow_intensity", "category_key": &"HUD_ADV_CAT_POST", "label_key": &"HUD_ADV_OPT_GLOW_INTENSITY"},
+	{"key": &"glow_bloom", "category_key": &"HUD_ADV_CAT_POST", "label_key": &"HUD_ADV_OPT_GLOW_BLOOM"},
+	{"key": &"glow_threshold", "category_key": &"HUD_ADV_CAT_POST", "label_key": &"HUD_ADV_OPT_GLOW_THRESHOLD"},
+	{"key": &"glow_blend_mode", "category_key": &"HUD_ADV_CAT_POST", "label_key": &"HUD_ADV_OPT_GLOW_BLEND_MODE"},
+	{"key": &"color_adjustments", "category_key": &"HUD_ADV_CAT_POST", "label_key": &"HUD_ADV_OPT_COLOR_ADJUSTMENTS"},
+	{"key": &"brightness", "category_key": &"HUD_ADV_CAT_POST", "label_key": &"HUD_ADV_OPT_BRIGHTNESS"},
+	{"key": &"contrast", "category_key": &"HUD_ADV_CAT_POST", "label_key": &"HUD_ADV_OPT_CONTRAST"},
+	{"key": &"saturation", "category_key": &"HUD_ADV_CAT_POST", "label_key": &"HUD_ADV_OPT_SATURATION"},
+	{"key": &"volumetric_fog", "category_key": &"HUD_ADV_CAT_POST", "label_key": &"HUD_ADV_OPT_VOLUMETRIC_FOG"},
+	{"key": &"fog_density", "category_key": &"HUD_ADV_CAT_POST", "label_key": &"HUD_ADV_OPT_FOG_DENSITY"},
 ]
 
 const LIGHTING_PRESETS := {
@@ -89,22 +88,24 @@ static func apply(settings: Node, scene_root: Node = null) -> void:
 		return
 	var headless := DisplayServer.get_name() == "headless"
 	Engine.max_fps = maxi(int(_read_setting(settings, &"max_fps", 0)), 0)
-	if "physics_interpolation" in Engine:
-		Engine.set("physics_interpolation", bool(_read_setting(settings, &"physics_interp", false)))
-
-	if not headless:
-		DisplayServer.window_set_vsync_mode(_vsync_mode_for(StringName(_read_setting(settings, &"vsync_mode", &"enabled"))))
 
 	var tree := Engine.get_main_loop() as SceneTree
+	if tree != null:
+		tree.physics_interpolation = bool(_read_setting(settings, &"physics_interp", true))
+
 	var root_vp := tree.root if tree != null else null
 	if root_vp != null:
-		_apply_viewport(settings, root_vp, headless)
+		_apply_viewport(settings, root_vp)
 		_sync_fps_overlay(settings, root_vp)
 
 	if not headless:
 		_apply_rendering_server(settings)
 
-	var target_root := scene_root if scene_root != null else (tree.current_scene if tree != null else null)
+	var target_root := scene_root
+	if target_root == null and tree != null:
+		target_root = tree.current_scene
+		if target_root == null or _find_first(target_root, "WorldEnvironment") == null:
+			target_root = tree.root
 	if target_root != null:
 		apply_to_scene(settings, target_root)
 
@@ -125,9 +126,13 @@ static func apply_to_scene(settings: Node, scene_root: Node) -> void:
 
 	var cam := _find_first(scene_root, "MatchCamera") as Camera3D
 	if cam != null:
-		var is_play_call: Variant = cam.get("play_call_shot")
-		if not (is_play_call is bool and is_play_call):
-			cam.fov = float(_read_setting(settings, &"camera_fov", 60))
+		var fov_val := int(_read_setting(settings, &"camera_fov", 60))
+		if cam.has_method("set_fov_override"):
+			cam.call("set_fov_override", 0.0 if fov_val == 60 else float(fov_val))
+		elif fov_val != 60:
+			var is_play_call: Variant = cam.get("play_call_shot")
+			if not (is_play_call is bool and is_play_call):
+				cam.fov = float(fov_val)
 
 
 static func reset_all(settings: Node) -> void:
@@ -136,21 +141,23 @@ static func reset_all(settings: Node) -> void:
 	settings.reset_section(SECTION)
 
 
-static func _apply_viewport(settings: Node, vp: Viewport, headless: bool) -> void:
+static func _apply_viewport(settings: Node, vp: Viewport) -> void:
 	vp.msaa_3d = _msaa_for(StringName(_read_setting(settings, &"msaa_3d", &"off")))
 	vp.screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA \
 			if StringName(_read_setting(settings, &"screen_space_aa", &"off")) == &"fxaa" \
 			else Viewport.SCREEN_SPACE_AA_DISABLED
 	vp.use_taa = bool(_read_setting(settings, &"taa", false))
 	vp.use_debanding = bool(_read_setting(settings, &"debanding", false))
-	vp.scaling_3d_mode = _upscale_for(StringName(_read_setting(settings, &"upscaling_mode", &"bilinear")))
-	vp.scaling_3d_scale = clampf(float(_read_setting(settings, &"render_scale", 1.0)), 0.25, 2.0)
+	var upscale_mode := StringName(_read_setting(settings, &"upscaling_mode", &"bilinear"))
+	vp.scaling_3d_mode = _upscale_for(upscale_mode)
+	var scale := clampf(float(_read_setting(settings, &"render_scale", 1.0)), 0.25, 2.0)
+	if upscale_mode in [&"fsr", &"fsr2"] and scale > 1.0:
+		scale = 1.0
+	vp.scaling_3d_scale = scale
 	vp.fsr_sharpness = clampf(float(_read_setting(settings, &"fsr_sharpness", 0.2)), 0.0, 2.0)
 	vp.anisotropic_filtering_level = _aniso_for(StringName(_read_setting(settings, &"anisotropic_filtering", &"4x")))
 	vp.mesh_lod_threshold = maxf(float(_read_setting(settings, &"mesh_lod_bias", 1.0)), 0.0)
 	vp.positional_shadow_atlas_size = clampi(int(_read_setting(settings, &"pos_shadow_size", 2048)), 512, 8192)
-	if not headless:
-		vp.debug_draw = _debug_draw_for(StringName(_read_setting(settings, &"debug_draw", &"normal")))
 
 
 static func _apply_rendering_server(settings: Node) -> void:
@@ -159,63 +166,194 @@ static func _apply_rendering_server(settings: Node) -> void:
 	var sq := _shadow_quality_for(StringName(_read_setting(settings, &"shadow_quality", &"soft_medium")))
 	RenderingServer.directional_soft_shadow_filter_set_quality(sq)
 	RenderingServer.positional_soft_shadow_filter_set_quality(sq)
-	RenderingServer.environment_set_ssao_quality(
-			_ssao_quality_for(StringName(_read_setting(settings, &"ssao_quality", &"medium"))),
-			true, 0.5, 2, 50.0, 300.0)
+
+	var ssao_on := bool(_read_setting(settings, &"ssao_enabled", false))
+	var ssao_q := StringName(_read_setting(settings, &"ssao_quality", &"medium"))
+	if ssao_on or ssao_q != &"medium":
+		RenderingServer.environment_set_ssao_quality(
+				_ssao_quality_for(ssao_q),
+				bool(ProjectSettings.get_setting("rendering/environment/ssao/half_size", true)),
+				float(ProjectSettings.get_setting("rendering/environment/ssao/adaptive_target", 0.5)),
+				int(ProjectSettings.get_setting("rendering/environment/ssao/blur_passes", 2)),
+				float(ProjectSettings.get_setting("rendering/environment/ssao/fadeout_from", 50.0)),
+				float(ProjectSettings.get_setting("rendering/environment/ssao/fadeout_to", 300.0)))
+
+
+static func _ensure_env_baseline(env: Environment) -> Dictionary:
+	if env.has_meta(META_BASELINE):
+		return env.get_meta(META_BASELINE) as Dictionary
+	var base := {
+		"ambient_light_source": env.ambient_light_source,
+		"ambient_light_color": env.ambient_light_color,
+		"ambient_light_energy": env.ambient_light_energy,
+		"ambient_light_sky_contribution": env.ambient_light_sky_contribution,
+		"tonemap_mode": env.tonemap_mode,
+		"tonemap_exposure": env.tonemap_exposure,
+		"tonemap_white": env.tonemap_white,
+		"ssao_enabled": env.ssao_enabled,
+		"ssao_radius": env.ssao_radius,
+		"ssao_intensity": env.ssao_intensity,
+		"ssao_power": env.ssao_power,
+		"ssil_enabled": env.ssil_enabled,
+		"ssil_intensity": env.ssil_intensity,
+		"sdfgi_enabled": env.sdfgi_enabled,
+		"sdfgi_cascades": env.sdfgi_cascades,
+		"sdfgi_energy": env.sdfgi_energy,
+		"ssr_enabled": env.ssr_enabled,
+		"ssr_max_steps": env.ssr_max_steps,
+		"glow_enabled": env.glow_enabled,
+		"glow_intensity": env.glow_intensity,
+		"glow_bloom": env.glow_bloom,
+		"glow_hdr_threshold": env.glow_hdr_threshold,
+		"glow_blend_mode": env.glow_blend_mode,
+		"adjustment_enabled": env.adjustment_enabled,
+		"adjustment_brightness": env.adjustment_brightness,
+		"adjustment_contrast": env.adjustment_contrast,
+		"adjustment_saturation": env.adjustment_saturation,
+		"volumetric_fog_enabled": env.volumetric_fog_enabled,
+		"volumetric_fog_density": env.volumetric_fog_density,
+	}
+	env.set_meta(META_BASELINE, base)
+	return base
 
 
 static func _apply_environment(settings: Node, env: Environment, preset: Dictionary) -> void:
-	env.ambient_light_source = _ambient_source_for(StringName(_read_setting(settings, &"ambient_source", &"background")))
-	var amb_scale: float = float(preset.get("ambient_scale", 1.0))
-	env.ambient_light_energy = float(_read_setting(settings, &"ambient_energy", 1.0)) * amb_scale
+	var base := _ensure_env_baseline(env)
+
+	var amb_src := StringName(_read_setting(settings, &"ambient_source", &"default"))
+	if amb_src == &"default":
+		env.ambient_light_source = base["ambient_light_source"]
+	else:
+		env.ambient_light_source = _ambient_source_for(amb_src)
+
 	if preset.has("ambient_color"):
 		env.ambient_light_color = preset["ambient_color"] as Color
-	env.ambient_light_sky_contribution = float(_read_setting(settings, &"sky_contribution", 1.0))
+	else:
+		env.ambient_light_color = base["ambient_light_color"] as Color
 
-	env.ssao_enabled = bool(_read_setting(settings, &"ssao_enabled", false))
-	env.ssao_radius = float(_read_setting(settings, &"ssao_radius", 1.0))
-	env.ssao_intensity = float(_read_setting(settings, &"ssao_intensity", 2.0))
-	env.ssao_power = float(_read_setting(settings, &"ssao_power", 1.5))
+	var amb_scale: float = float(preset.get("ambient_scale", 1.0))
+	var amb_mult := float(_read_setting(settings, &"ambient_energy", 1.0))
+	env.ambient_light_energy = float(base["ambient_light_energy"]) * amb_mult * amb_scale
 
-	env.ssil_enabled = bool(_read_setting(settings, &"ssil_enabled", false))
-	env.ssil_intensity = float(_read_setting(settings, &"ssil_intensity", 1.0))
+	var sky_contrib := float(_read_setting(settings, &"sky_contribution", 1.0))
+	env.ambient_light_sky_contribution = float(base["ambient_light_sky_contribution"]) \
+			if is_equal_approx(sky_contrib, 1.0) else sky_contrib
 
-	env.sdfgi_enabled = bool(_read_setting(settings, &"sdfgi_enabled", false))
-	env.sdfgi_cascades = int(_read_setting(settings, &"sdfgi_cascades", 4))
-	env.sdfgi_energy = float(_read_setting(settings, &"sdfgi_energy", 1.0))
+	if bool(_read_setting(settings, &"ssao_enabled", false)):
+		env.ssao_enabled = true
+		env.ssao_radius = float(_read_setting(settings, &"ssao_radius", 1.0))
+		env.ssao_intensity = float(_read_setting(settings, &"ssao_intensity", 2.0))
+		env.ssao_power = float(_read_setting(settings, &"ssao_power", 1.5))
+	else:
+		env.ssao_enabled = bool(base["ssao_enabled"])
+		env.ssao_radius = float(base["ssao_radius"])
+		env.ssao_intensity = float(base["ssao_intensity"])
+		env.ssao_power = float(base["ssao_power"])
 
-	env.ssr_enabled = bool(_read_setting(settings, &"ssr_enabled", false))
-	env.ssr_max_steps = int(_read_setting(settings, &"ssr_max_steps", 64))
+	if bool(_read_setting(settings, &"ssil_enabled", false)):
+		env.ssil_enabled = true
+		env.ssil_intensity = float(_read_setting(settings, &"ssil_intensity", 1.0))
+	else:
+		env.ssil_enabled = bool(base["ssil_enabled"])
+		env.ssil_intensity = float(base["ssil_intensity"])
 
-	env.tonemap_mode = _tonemap_for(StringName(_read_setting(settings, &"tonemap_mode", &"filmic")))
-	env.tonemap_exposure = float(_read_setting(settings, &"tonemap_exposure", 1.0))
-	env.tonemap_white = float(_read_setting(settings, &"tonemap_white", 1.0))
+	if bool(_read_setting(settings, &"sdfgi_enabled", false)):
+		env.sdfgi_enabled = true
+		env.sdfgi_cascades = int(_read_setting(settings, &"sdfgi_cascades", 4))
+		env.sdfgi_energy = float(_read_setting(settings, &"sdfgi_energy", 1.0))
+	else:
+		env.sdfgi_enabled = bool(base["sdfgi_enabled"])
+		env.sdfgi_cascades = int(base["sdfgi_cascades"])
+		env.sdfgi_energy = float(base["sdfgi_energy"])
 
-	env.glow_enabled = bool(_read_setting(settings, &"glow_enabled", false))
-	env.glow_intensity = float(_read_setting(settings, &"glow_intensity", 0.8))
-	env.glow_bloom = float(_read_setting(settings, &"glow_bloom", 0.1))
-	env.glow_hdr_threshold = float(_read_setting(settings, &"glow_threshold", 1.0))
-	env.glow_blend_mode = _glow_blend_for(StringName(_read_setting(settings, &"glow_blend_mode", &"softlight")))
+	if bool(_read_setting(settings, &"ssr_enabled", false)):
+		env.ssr_enabled = true
+		env.ssr_max_steps = int(_read_setting(settings, &"ssr_max_steps", 64))
+	else:
+		env.ssr_enabled = bool(base["ssr_enabled"])
+		env.ssr_max_steps = int(base["ssr_max_steps"])
 
-	env.adjustment_enabled = bool(_read_setting(settings, &"color_adjustments", false))
-	env.adjustment_brightness = float(_read_setting(settings, &"brightness", 1.0))
-	env.adjustment_contrast = float(_read_setting(settings, &"contrast", 1.0))
-	env.adjustment_saturation = float(_read_setting(settings, &"saturation", 1.0))
+	var tm_mode := StringName(_read_setting(settings, &"tonemap_mode", &"filmic"))
+	env.tonemap_mode = base["tonemap_mode"] if tm_mode == &"filmic" else _tonemap_for(tm_mode)
 
-	env.volumetric_fog_enabled = bool(_read_setting(settings, &"volumetric_fog", false))
-	env.volumetric_fog_density = float(_read_setting(settings, &"fog_density", 0.01))
+	var tm_exp := float(_read_setting(settings, &"tonemap_exposure", 1.0))
+	env.tonemap_exposure = float(base["tonemap_exposure"]) if is_equal_approx(tm_exp, 1.0) else tm_exp
+
+	if env.tonemap_mode in [Environment.TONE_MAPPER_REINHARDT, Environment.TONE_MAPPER_FILMIC, Environment.TONE_MAPPER_ACES]:
+		var tm_white := float(_read_setting(settings, &"tonemap_white", 1.0))
+		env.tonemap_white = float(base["tonemap_white"]) if is_equal_approx(tm_white, 1.0) else tm_white
+
+	if bool(_read_setting(settings, &"glow_enabled", false)):
+		env.glow_enabled = true
+		env.glow_intensity = float(_read_setting(settings, &"glow_intensity", 0.8))
+		env.glow_bloom = float(_read_setting(settings, &"glow_bloom", 0.1))
+		env.glow_hdr_threshold = float(_read_setting(settings, &"glow_threshold", 1.0))
+		env.glow_blend_mode = _glow_blend_for(StringName(_read_setting(settings, &"glow_blend_mode", &"softlight")))
+	else:
+		env.glow_enabled = bool(base["glow_enabled"])
+		env.glow_intensity = float(base["glow_intensity"])
+		env.glow_bloom = float(base["glow_bloom"])
+		env.glow_hdr_threshold = float(base["glow_hdr_threshold"])
+		env.glow_blend_mode = base["glow_blend_mode"]
+
+	if bool(_read_setting(settings, &"color_adjustments", false)):
+		env.adjustment_enabled = true
+		env.adjustment_brightness = float(_read_setting(settings, &"brightness", 1.0))
+		env.adjustment_contrast = float(_read_setting(settings, &"contrast", 1.0))
+		env.adjustment_saturation = float(_read_setting(settings, &"saturation", 1.0))
+	else:
+		env.adjustment_enabled = bool(base["adjustment_enabled"])
+		env.adjustment_brightness = float(base["adjustment_brightness"])
+		env.adjustment_contrast = float(base["adjustment_contrast"])
+		env.adjustment_saturation = float(base["adjustment_saturation"])
+
+	if bool(_read_setting(settings, &"volumetric_fog", false)):
+		env.volumetric_fog_enabled = true
+		env.volumetric_fog_density = float(_read_setting(settings, &"fog_density", 0.01))
+	else:
+		env.volumetric_fog_enabled = bool(base["volumetric_fog_enabled"])
+		env.volumetric_fog_density = float(base["volumetric_fog_density"])
+
+
+static func _ensure_sun_baseline(sun: DirectionalLight3D) -> Dictionary:
+	if sun.has_meta(META_BASELINE):
+		return sun.get_meta(META_BASELINE) as Dictionary
+	var base := {
+		"light_energy": sun.light_energy,
+		"light_color": sun.light_color,
+		"rotation_degrees": sun.rotation_degrees,
+		"shadow_enabled": sun.shadow_enabled,
+		"directional_shadow_max_distance": sun.directional_shadow_max_distance,
+	}
+	sun.set_meta(META_BASELINE, base)
+	return base
 
 
 static func _apply_sun(settings: Node, sun: DirectionalLight3D, preset: Dictionary) -> void:
+	var base := _ensure_sun_baseline(sun)
+
 	var sun_scale: float = float(preset.get("sun_scale", 1.0))
-	sun.light_energy = float(_read_setting(settings, &"sun_energy", 1.0)) * sun_scale
+	var sun_mult := float(_read_setting(settings, &"sun_energy", 1.0))
+	sun.light_energy = float(base["light_energy"]) * sun_mult * sun_scale
+
 	if preset.has("sun_color"):
 		sun.light_color = preset["sun_color"] as Color
-	var elev := float(_read_setting(settings, &"sun_elevation_deg", 45))
-	var azim := float(_read_setting(settings, &"sun_azimuth_deg", 45))
-	sun.rotation_degrees = Vector3(-elev, azim, 0.0)
-	sun.shadow_enabled = bool(_read_setting(settings, &"shadows_enabled", true))
-	sun.directional_shadow_max_distance = float(_read_setting(settings, &"shadow_max_distance", 100))
+	else:
+		sun.light_color = base["light_color"] as Color
+
+	var elev := int(_read_setting(settings, &"sun_elevation_deg", 45))
+	var azim := int(_read_setting(settings, &"sun_azimuth_deg", 45))
+	if elev == 45 and azim == 45:
+		sun.rotation_degrees = base["rotation_degrees"] as Vector3
+	else:
+		sun.rotation_degrees = Vector3(-float(elev), float(azim), 0.0)
+
+	sun.shadow_enabled = bool(base["shadow_enabled"]) \
+			if bool(_read_setting(settings, &"shadows_enabled", true)) else false
+
+	var max_dist := int(_read_setting(settings, &"shadow_max_distance", 100))
+	sun.directional_shadow_max_distance = float(base["directional_shadow_max_distance"]) \
+			if max_dist == 100 else float(max_dist)
 
 
 static func _sync_fps_overlay(settings: Node, root_vp: Viewport) -> void:
@@ -245,14 +383,6 @@ static func _find_first(root: Node, type_name: String) -> Node:
 	return null
 
 
-static func _vsync_mode_for(mode: StringName) -> DisplayServer.VSyncMode:
-	match mode:
-		&"disabled": return DisplayServer.VSYNC_DISABLED
-		&"adaptive": return DisplayServer.VSYNC_ADAPTIVE
-		&"mailbox": return DisplayServer.VSYNC_MAILBOX
-		_: return DisplayServer.VSYNC_ENABLED
-
-
 static func _msaa_for(mode: StringName) -> Viewport.MSAA:
 	match mode:
 		&"2x": return Viewport.MSAA_2X
@@ -275,15 +405,6 @@ static func _aniso_for(mode: StringName) -> Viewport.AnisotropicFiltering:
 		&"8x": return Viewport.ANISOTROPY_8X
 		&"16x": return Viewport.ANISOTROPY_16X
 		_: return Viewport.ANISOTROPY_4X
-
-
-static func _debug_draw_for(mode: StringName) -> Viewport.DebugDraw:
-	match mode:
-		&"wireframe": return Viewport.DEBUG_DRAW_WIREFRAME
-		&"overdraw": return Viewport.DEBUG_DRAW_OVERDRAW
-		&"lighting": return Viewport.DEBUG_DRAW_LIGHTING
-		&"unshaded": return Viewport.DEBUG_DRAW_UNSHADED
-		_: return Viewport.DEBUG_DRAW_DISABLED
 
 
 static func _shadow_quality_for(mode: StringName) -> RenderingServer.ShadowQuality:
