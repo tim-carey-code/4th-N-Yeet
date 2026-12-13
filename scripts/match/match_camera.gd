@@ -64,6 +64,8 @@ var _whistle_node: Node3D = null
 var _whistle_point: Vector3 = Vector3.ZERO
 ## Whistle shot: 0 is the normal follow framing, 1 the closer, lower shot.
 var _whistle: float = 0.0
+## How far the pocket shot is in (#704), 0 to 1.
+var _pocket: float = 0.0
 
 
 func _ready() -> void:
@@ -174,6 +176,7 @@ func step_camera(delta: float) -> void:
 	_update_wall_swing(delta)
 	_update_celebration(delta)
 	_update_whistle(delta)
+	_update_pocket(delta)
 	var target_pos := desired_position()
 	var target_look := desired_look_target()
 	var pos_alpha := 1.0 - exp(-tuning.position_smooth_hz * delta)
@@ -241,6 +244,25 @@ func _update_whistle(delta: float) -> void:
 		_whistle = 1.0
 	else:
 		_whistle = move_toward(_whistle, 1.0, delta / tuning.whistle_in_s)
+
+
+## How far the low pocket shot is in right now, 0 to 1 (#704).
+func pocket_amount() -> float:
+	return _pocket
+
+
+## Eases the pocket shot in while a QB holds the ball in the pocket and out when
+## he throws, runs past the line or the play ends. Public for tests.
+func step_pocket(delta: float, in_pocket: bool) -> void:
+	if tuning == null or tuning.pocket_strength <= 0.0 or delta <= 0.0:
+		_pocket = 0.0
+		return
+	_pocket = move_toward(_pocket, 1.0 if in_pocket else 0.0, delta / maxf(tuning.pocket_in_s, 0.001))
+
+
+func _update_pocket(delta: float) -> void:
+	var body := _carrier_body()
+	step_pocket(delta, body != null and body.is_pocket_locked() and not play_call_shot)
 
 
 ## True while the whistle shot is on and pushing in.
@@ -357,6 +379,11 @@ func desired_position() -> Vector3:
 				extra_back = tuning.wide_action_pullback_m
 				extra_lift = tuning.wide_action_lift_m
 	var k := distance_scale()
+	if _pocket > 0.0 and not flying:
+		# Low and close behind the QB in the pocket (#704).
+		var p := smoothstep(0.0, 1.0, _pocket) * tuning.pocket_strength
+		back *= lerpf(1.0, tuning.pocket_back_scale, p)
+		height *= lerpf(1.0, tuning.pocket_height_scale, p)
 	var raw := Vector3(focus.x, maxf((height + extra_lift) * k, tuning.min_height_m),
 			focus.z - dir * (back + extra_back) * k)
 	var swing := smoothstep(0.0, 1.0, _wall_swing) * tuning.wall_swing_strength
