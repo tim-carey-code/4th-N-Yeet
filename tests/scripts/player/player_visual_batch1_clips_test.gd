@@ -216,7 +216,7 @@ func test_a_forward_fall_and_a_model_without_the_clip_use_the_procedural_knockdo
 	assert_bool(blocker_visual._line_pose.is_equal_approx(Transform3D.IDENTITY)).is_false()
 
 
-func test_a_left_handed_carrier_gets_the_hurdle_and_get_up_mirrored() -> void:
+func test_a_left_handed_body_gets_the_hurdle_fall_and_get_up_mirrored() -> void:
 	var righty := _player()
 	var lefty := auto_free(PLAYER_SCENE.instantiate()) as PlayerController
 	lefty.human_controlled = false
@@ -224,7 +224,7 @@ func test_a_left_handed_carrier_gets_the_hurdle_and_get_up_mirrored() -> void:
 	data.dominant_hand = PlayerData.Hand.LEFT
 	lefty.player_data = data
 	add_child(lefty)
-	for clip: StringName in [PlayerVisual.HURDLE, PlayerVisual.GET_UP]:
+	for clip: StringName in [PlayerVisual.HURDLE, PlayerVisual.KNOCKDOWN_FALL, PlayerVisual.GET_UP]:
 		var r := _visual(righty).animation_player.get_animation(clip)
 		var l := _visual(lefty).animation_player.get_animation(clip)
 		# The ball arm is the right one in the clip as authored; mirrored it is the left.
