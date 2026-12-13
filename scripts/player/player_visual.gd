@@ -79,6 +79,7 @@ const RUN_START_SCENE := preload("res://assets/animations/run_start.glb")
 const RUN_STOP_SCENE := preload("res://assets/animations/run_stop.glb")
 const DEFAULT_UPPER_BODY := preload("res://data/players/upper_body_tuning.tres")
 const DEFAULT_CATCH_REACH := preload("res://data/players/catch_reach_tuning.tres")
+const DEFAULT_TORSO_TWIST := preload("res://data/players/torso_twist_tuning.tres")
 const IDLE := &"Idle_A"
 const JOG := &"Jog"
 const SPRINT := &"Sprint"
@@ -322,6 +323,12 @@ var _catch_hands_played := false
 ## `enabled = false` in data/players/catch_reach_tuning.tres or set_catch_reach_enabled().
 @export var catch_reach_tuning: CatchReachTuning = DEFAULT_CATCH_REACH
 var catch_reach: CatchReach
+## Torso twist (#714): turns the upper body toward a target while the legs run their
+## own way. Callers drive it (torso_twist.look_toward / set_target_yaw, set_weight,
+## release); it does nothing until one sets a weight. Switch it off with
+## `enabled = false` in data/players/torso_twist_tuning.tres.
+@export var torso_twist_tuning: TorsoTwistTuning = DEFAULT_TORSO_TWIST
+var torso_twist: TorsoTwist
 ## Pre-snap stances (#525): the role the stance is picked from, whether the play is
 ## in its pre-snap phase, the crouch's pose code, and the stance clip's state.
 var stance_role: StringName = &""
@@ -404,6 +411,9 @@ func _ready() -> void:
 	for e in catch_reach_tuning.validate():
 		push_error("PlayerVisual: invalid catch reach tuning: %s" % e)
 	catch_reach = CatchReach.new(catch_reach_tuning)
+	for e in torso_twist_tuning.validate():
+		push_error("PlayerVisual: invalid torso twist tuning: %s" % e)
+	torso_twist = TorsoTwist.new(torso_twist_tuning)
 	for e in stance_tuning.validate():
 		push_error("PlayerVisual: invalid stance tuning: %s" % e)
 	if controller != null:
@@ -416,6 +426,9 @@ func _ready() -> void:
 		animation_tree.mixer_applied.connect(func() -> void:
 			if tackle_motion.active_clip() != &"":
 				return
+			# The twist goes first: the poses after it that aim a limb at a point
+			# (the catch reach) then aim from the twisted chest.
+			torso_twist.pose_bones(skeleton)
 			if not _is_carrier_procedural_suppressed():
 				carrier_motion.pose_bones(skeleton)
 			throw_motion.pose_bones(skeleton)
@@ -473,6 +486,7 @@ func _physics_process(delta: float) -> void:
 	_step_pre_snap(delta)
 	_step_upper_body(delta)
 	_step_catch_reach(delta)
+	_step_torso_twist(delta)
 	_apply_wall_pose()
 	var diving := controller.carrier_moves.state == CarrierMoves.State.DIVE
 	_step_action(delta, diving)
@@ -1656,6 +1670,16 @@ func _step_catch_reach(delta: float) -> void:
 	var want := _catch_reach_wanted()
 	var ball_pos := controller.incoming_ball.global_position if want else Vector3.ZERO
 	catch_reach.step(delta, want, ball_pos, global_basis)
+
+
+## Eases the torso twist (#714). A dive or a tackle owns the whole body, so the
+## twist blends out under them and comes back after.
+func _step_torso_twist(delta: float) -> void:
+	if torso_twist == null:
+		return
+	var suppressed := controller.carrier_moves.state == CarrierMoves.State.DIVE \
+			or (tackle_motion != null and tackle_motion.is_active())
+	torso_twist.step(delta, global_basis, suppressed)
 
 
 ## Plays the catch hands once per pass when it is about to arrive close to this body
