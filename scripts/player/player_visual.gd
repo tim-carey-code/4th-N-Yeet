@@ -107,7 +107,8 @@ const MOVE_CLIPS := {
 	WALL_RUN_RIGHT: {"scene": WALL_RUN_SCENE, "source": &"WallRun", "loop": true, "wall_side": true},
 	WALL_KICK_OFF: {"scene": WALL_KICK_OFF_SCENE, "source": &"WallKickOff", "loop": false},
 	WALL_KICK_OFF_RIGHT: {"scene": WALL_KICK_OFF_SCENE, "source": &"WallKickOff", "loop": false, "wall_side": true},
-	KNOCKDOWN_FALL: {"scene": KNOCKDOWN_FALL_SCENE, "source": &"KnockdownFall", "loop": false},
+	KNOCKDOWN_FALL: {"scene": KNOCKDOWN_FALL_SCENE, "source": &"KnockdownFall", "loop": false,
+			"ball_hand": true},
 	GET_UP: {"scene": GET_UP_SCENE, "source": &"GetUp", "loop": false, "ball_hand": true},
 }
 ## Playback speed of the authored clips that are not fitted to a gameplay time (#517):
