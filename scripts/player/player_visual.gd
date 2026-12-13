@@ -68,6 +68,11 @@ const WALL_RUN_SCENE := preload("res://assets/animations/wall_run.glb")
 const WALL_KICK_OFF_SCENE := preload("res://assets/animations/wall_kick_off.glb")
 const KNOCKDOWN_FALL_SCENE := preload("res://assets/animations/knockdown_fall.glb")
 const GET_UP_SCENE := preload("res://assets/animations/get_up.glb")
+const TACKLE_BIG_HIT_DEFENDER_SCENE := preload("res://assets/animations/tackle_big_hit_defender.glb")
+const TACKLE_BIG_HIT_CARRIER_SCENE := preload("res://assets/animations/tackle_big_hit_carrier.glb")
+const TACKLE_DIVE_AIR_SCENE := preload("res://assets/animations/tackle_dive_air.glb")
+const TACKLE_WHIFF_LAND_SCENE := preload("res://assets/animations/tackle_whiff_land.glb")
+const BROKEN_TACKLE_STUMBLE_SCENE := preload("res://assets/animations/broken_tackle_stumble.glb")
 const DEFAULT_UPPER_BODY := preload("res://data/players/upper_body_tuning.tres")
 const DEFAULT_CATCH_REACH := preload("res://data/players/catch_reach_tuning.tres")
 const IDLE := &"Idle_A"
@@ -93,6 +98,13 @@ const WALL_KICK_OFF := &"wall_kick_off"
 const WALL_KICK_OFF_RIGHT := &"wall_kick_off_right"
 const KNOCKDOWN_FALL := &"knockdown_fall"
 const GET_UP := &"get_up"
+## Batch-2 tackle clips (#634). The big-hit pair is played by TackleMotion through the
+## tree's `tackle` transition; the dive, whiff landing and stumble through `move`.
+const TACKLE_BIG_HIT_DEFENDER := &"tackle_big_hit_defender"
+const TACKLE_BIG_HIT_CARRIER := &"tackle_big_hit_carrier"
+const TACKLE_DIVE_AIR := &"tackle_dive_air"
+const TACKLE_WHIFF_LAND := &"tackle_whiff_land"
+const BROKEN_TACKLE_STUMBLE := &"broken_tackle_stumble"
 ## Each entry is one input of the tree's `move` transition, in this order after
 ## `locomotion`. "ball_hand" clips carry the ball in the right hand and are mirrored for a
 ## left-handed carrier. "wall_side" clips are mirrored at load for a wall on the right
@@ -109,6 +121,18 @@ const MOVE_CLIPS := {
 	WALL_KICK_OFF_RIGHT: {"scene": WALL_KICK_OFF_SCENE, "source": &"WallKickOff", "loop": false, "wall_side": true},
 	KNOCKDOWN_FALL: {"scene": KNOCKDOWN_FALL_SCENE, "source": &"KnockdownFall", "loop": false},
 	GET_UP: {"scene": GET_UP_SCENE, "source": &"GetUp", "loop": false, "ball_hand": true},
+	TACKLE_DIVE_AIR: {"scene": TACKLE_DIVE_AIR_SCENE, "source": &"TackleDiveAir", "loop": true},
+	TACKLE_WHIFF_LAND: {"scene": TACKLE_WHIFF_LAND_SCENE, "source": &"TackleWhiffLand", "loop": false},
+	BROKEN_TACKLE_STUMBLE: {"scene": BROKEN_TACKLE_STUMBLE_SCENE, "source": &"BrokenTackleStumble",
+			"loop": false, "ball_hand": true},
+}
+## Clips that are inputs of the tree's `tackle` transition after the two wrap clips,
+## in this order (#634). Same entry keys as MOVE_CLIPS.
+const TACKLE_CLIPS := {
+	TACKLE_BIG_HIT_DEFENDER: {"scene": TACKLE_BIG_HIT_DEFENDER_SCENE, "source": &"TackleBigHitDefender",
+			"loop": false},
+	TACKLE_BIG_HIT_CARRIER: {"scene": TACKLE_BIG_HIT_CARRIER_SCENE, "source": &"TackleBigHitCarrier",
+			"loop": false, "ball_hand": true},
 }
 ## Playback speed of the authored clips that are not fitted to a gameplay time (#517):
 ## the fall plays a little fast so a knocked-down blocker is down by the time the
@@ -172,6 +196,8 @@ var _sprint_clip: StringName = SPRINT
 var _tackle_clip: StringName = &""
 var _move_clip: StringName = &""
 var _move_clip_age_s := 0.0
+## Seconds since this carrier stumbled through a tackle (#634); INF when not.
+var _stumble_age_s := INF
 var _move_clips_ready: Dictionary = {}
 var _move_clips_mirrored := false
 var _owns_anim_library := false
@@ -416,6 +442,10 @@ func _physics_process(delta: float) -> void:
 		tackle_motion.step(delta)
 	_sync_tackle_clip()
 	_move_clip_age_s += delta
+	_stumble_age_s += delta
+	if tackle_motion != null:
+		tackle_motion.big_hit_clips = _has_move_clip(TACKLE_BIG_HIT_DEFENDER) \
+				and _has_move_clip(TACKLE_BIG_HIT_CARRIER)
 	_sync_move_clip()
 	var tackle_active := tackle_motion != null and tackle_motion.is_active()
 	var tackle_down := tackle_motion != null and tackle_motion.is_grounded_or_falling()
@@ -544,6 +574,9 @@ func _on_tackle_resolved(carrier: Node3D, _tackler: Node3D, outcome: int) -> voi
 		return
 	if outcome == Tackle.Outcome.BIG_HIT:
 		play_action(Action.BIG_HIT_REACT)
+	elif outcome == Tackle.Outcome.STUMBLE and _has_move_clip(BROKEN_TACKLE_STUMBLE):
+		# The clip is the stumble; the coded recoil would double it (#634).
+		_stumble_age_s = 0.0
 	elif outcome in [Tackle.Outcome.STUMBLE, Tackle.Outcome.WRAP, Tackle.Outcome.FUMBLE]:
 		play_action(Action.HIT_REACT)
 
@@ -600,7 +633,9 @@ func _step_action(delta: float, diving: bool) -> void:
 			Action.BIG_HIT:
 				_action_pose = tackle_pose(_action_age_s, Tackle.Attempt.BIG_HIT, tuning)
 			Action.DIVE_TACKLE:
-				_action_pose = tackle_pose(_action_age_s, Tackle.Attempt.DIVE, tuning)
+				# The dive clips carry their own lean and height (#634).
+				_action_pose = Transform3D.IDENTITY if _dive_tackle_clip() != &"" \
+						else tackle_pose(_action_age_s, Tackle.Attempt.DIVE, tuning)
 			Action.STRIP:
 				_action_pose = strip_pose(_action_age_s, left, tuning)
 			Action.HIT_REACT:
@@ -1394,10 +1429,14 @@ func _build_tree() -> AnimationNodeBlendTree:
 	var tackle_node := AnimationNodeTransition.new()
 	tackle_node.xfade_time = 0.06
 	tackle_node.allow_transition_to_self = true
-	tackle_node.input_count = 3
+	tackle_node.input_count = 3 + TACKLE_CLIPS.size()
 	tackle_node.set_input_name(0, &"locomotion")
 	tackle_node.set_input_name(1, TACKLE_WRAP_DEFENDER)
 	tackle_node.set_input_name(2, TACKLE_WRAP_CARRIER)
+	var tackle_index := 3
+	for clip_name: StringName in TACKLE_CLIPS:
+		tackle_node.set_input_name(tackle_index, clip_name)
+		tackle_index += 1
 	var root := AnimationNodeBlendTree.new()
 	root.add_node(&"locomotion", space)
 	root.add_node(&"time_scale", scale_node)
@@ -1407,6 +1446,8 @@ func _build_tree() -> AnimationNodeBlendTree:
 	root.add_node(&"move", move_node)
 	root.add_node(&"tackle_wrap_defender_clip", _clip(TACKLE_WRAP_DEFENDER))
 	root.add_node(&"tackle_wrap_carrier_clip", _clip(TACKLE_WRAP_CARRIER))
+	for clip_name: StringName in TACKLE_CLIPS:
+		root.add_node(StringName("%s_clip" % clip_name), _clip(clip_name))
 	root.add_node(&"tackle", tackle_node)
 	var stance_node := AnimationNodeTransition.new()
 	stance_node.xfade_time = stance_tuning.clip_xfade_s
@@ -1426,6 +1467,10 @@ func _build_tree() -> AnimationNodeBlendTree:
 	root.connect_node(&"tackle", 0, &"move")
 	root.connect_node(&"tackle", 1, &"tackle_wrap_defender_clip")
 	root.connect_node(&"tackle", 2, &"tackle_wrap_carrier_clip")
+	tackle_index = 3
+	for clip_name: StringName in TACKLE_CLIPS:
+		root.connect_node(&"tackle", tackle_index, StringName("%s_clip" % clip_name))
+		tackle_index += 1
 	root.connect_node(&"stance", 0, &"tackle")
 	root.connect_node(&"stance", 1, &"stance_clip")
 	_add_upper_body_nodes(root)
@@ -1707,7 +1752,7 @@ func _ensure_move_clips(force_refresh := false) -> void:
 		_owns_anim_library = true
 	var mirror := is_left_handed_carrier() and bone_mirror_table != null
 	_move_clips_mirrored = mirror
-	for clip_name: StringName in MOVE_CLIPS:
+	for clip_name: StringName in _authored_clip_names():
 		if not force_refresh and lib.has_animation(clip_name):
 			_move_clips_ready[clip_name] = true
 			continue
@@ -1717,7 +1762,7 @@ func _ensure_move_clips(force_refresh := false) -> void:
 				source_name = JUKE_RIGHT
 			elif clip_name == JUKE_RIGHT:
 				source_name = JUKE_LEFT
-		var entry: Dictionary = MOVE_CLIPS[clip_name]
+		var entry: Dictionary = _clip_entry(clip_name)
 		# A wall-side copy needs the bone table; without it the clip stays unready.
 		if entry.get("wall_side", false) and bone_mirror_table == null:
 			continue
@@ -1732,11 +1777,20 @@ func _ensure_move_clips(force_refresh := false) -> void:
 			_move_clips_ready[clip_name] = true
 
 
+## Every authored clip's name: the `move` transition's, then the `tackle` transition's.
+static func _authored_clip_names() -> Array:
+	return MOVE_CLIPS.keys() + TACKLE_CLIPS.keys()
+
+
+static func _clip_entry(clip_name: StringName) -> Dictionary:
+	return MOVE_CLIPS[clip_name] if MOVE_CLIPS.has(clip_name) else TACKLE_CLIPS.get(clip_name, {})
+
+
 static func _load_move_clip(clip_name: StringName, skeleton_path: String) -> Animation:
-	if not MOVE_CLIPS.has(clip_name):
+	if not MOVE_CLIPS.has(clip_name) and not TACKLE_CLIPS.has(clip_name):
 		return null
 	if not _move_clip_cache.has(clip_name):
-		var entry: Dictionary = MOVE_CLIPS[clip_name]
+		var entry: Dictionary = _clip_entry(clip_name)
 		var scene := entry["scene"] as PackedScene
 		var source := entry["source"] as StringName
 		var loop := entry["loop"] as bool
@@ -1809,6 +1863,20 @@ func _wall_clip() -> StringName:
 	return clip if _has_move_clip(clip) else &""
 
 
+## The dive tackle's flight (looped) and its whiff landing, from the controller's lunge
+## (#634), or &"" for any other tackle, or when the model lacks the clip.
+func _dive_tackle_clip() -> StringName:
+	if controller == null or controller.lunge_attempt() != Tackle.Attempt.DIVE:
+		return &""
+	var clip := &""
+	match controller.lunge_phase:
+		PlayerController.LungePhase.ACTIVE:
+			clip = TACKLE_DIVE_AIR
+		PlayerController.LungePhase.RECOVER:
+			clip = TACKLE_WHIFF_LAND
+	return clip if clip != &"" and _has_move_clip(clip) else &""
+
+
 ## The knockdown fall or get-up clip while a blocker is down and the model has it.
 ## A hurdled diver falls forward, which the clip does not, so he stays procedural.
 func _line_clip() -> StringName:
@@ -1827,6 +1895,15 @@ func _wanted_move_clip() -> StringName:
 		return &""
 	if tackle_motion != null and tackle_motion.active_clip() != &"":
 		return &""
+	# The carrier of a big hit gets up from the ground (#634).
+	if tackle_motion != null and tackle_motion.phase == TackleMotion.Phase.GETUP and _has_move_clip(GET_UP):
+		return GET_UP
+	var dive_clip := _dive_tackle_clip()
+	if dive_clip != &"":
+		return dive_clip
+	# A stumble the carrier keeps his feet through (#634).
+	if _stumble_age_s < _clip_play_s(BROKEN_TACKLE_STUMBLE) and _has_move_clip(BROKEN_TACKLE_STUMBLE):
+		return BROKEN_TACKLE_STUMBLE
 	var line_clip := _line_clip()
 	if line_clip != &"":
 		return line_clip
@@ -1907,11 +1984,25 @@ func _clip_scale(clip_name: StringName) -> float:
 			return clampf(HURDLE_TOUCHDOWN_S / air_s, 0.5, 3.0) if air_s > 0.0 else 1.0
 		WALL_KICK_OFF, WALL_KICK_OFF_RIGHT:
 			return clampf(length_s / maxf(tuning.spring_s, 0.01), 0.5, 3.0) if length_s > 0.0 else 1.0
+		TACKLE_WHIFF_LAND:
+			# Lands as the lunge's whiff recovery ends.
+			var recover_s := _tackle_tuning_value(&"lunge_whiff_recover_s")
+			return clampf(length_s / recover_s, 0.5, 3.0) if length_s > 0.0 and recover_s > 0.0 else 1.0
+		BROKEN_TACKLE_STUMBLE:
+			var stumble_s := _tackle_tuning_value(&"stumble_recover_s")
+			return clampf(length_s / stumble_s, 0.5, 3.0) if length_s > 0.0 and stumble_s > 0.0 else 1.0
 		KNOCKDOWN_FALL:
 			return KNOCKDOWN_FALL_CLIP_SCALE
 		GET_UP:
 			return clampf(length_s / maxf(tuning.knockdown_getup_s, 0.01), 0.5, 3.0) if length_s > 0.0 else 1.0
 	return 1.0
+
+
+## One number from the match's tackle tuning, or 0 when there is no Tackle node yet.
+func _tackle_tuning_value(key: StringName) -> float:
+	if controller == null or controller.tackle == null or controller.tackle.tuning == null:
+		return 0.0
+	return float(controller.tackle.tuning.get(key))
 
 
 ## Seconds a one-shot clip takes on screen at its playback speed.
