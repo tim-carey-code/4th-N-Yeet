@@ -135,7 +135,7 @@ func test_the_style_hurdle_is_backwards_mid_jump_and_forward_by_the_landing() ->
 	assert_float(CarrierMotion.style_hurdle_yaw_deg(1.0, _tuning)).is_equal_approx(360.0, 0.01)
 	_body.carrier_moves.start_hurdle(true)
 	_body.hurdled.emit()
-	var airtime := _body.wall_moves.wall_catch_airtime()
+	var airtime := _body.wall_moves.hurdle_airtime()
 	_step(airtime * 0.5)
 	assert_float((_motion.body_transform(0.9).basis * Vector3.BACK).z).is_less(-0.8)
 	_step(airtime * 0.5)

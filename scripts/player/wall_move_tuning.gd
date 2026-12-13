@@ -33,6 +33,9 @@ extends Resource
 ## Extra height a wall jump gains over a standing jump, in meters (GDD 04: +1.2,
 ## fixed, plus the Jumping rating later).
 @export var wall_jump_extra_height_m: float = 0.0
+## Extra height a carrier's hurdle gains over a standing jump, in meters, so he clears a
+## diving or low defender (#517 playtest: the plain standing jump looked too low). Guess.
+@export var hurdle_extra_height_m: float = 0.0
 ## Angle the wall jump kicks off the wall at, in degrees from the wall's face.
 ## Guess (GDD says "at an angle"), game-designer to tune.
 @export var wall_jump_angle_deg: float = 0.0
@@ -102,6 +105,8 @@ func validate() -> PackedStringArray:
 		errors.append("standing jump height cannot be negative")
 	if wall_jump_extra_height_m < 0.0:
 		errors.append("wall jump extra height cannot be negative")
+	if hurdle_extra_height_m < 0.0:
+		errors.append("hurdle extra height cannot be negative")
 	if wall_jump_angle_deg <= 0.0 or wall_jump_angle_deg >= 90.0:
 		errors.append("wall jump angle must be between 0 and 90 degrees")
 	if wall_jump_speed_scale <= 0.0 or wall_jump_speed_scale > 1.0:

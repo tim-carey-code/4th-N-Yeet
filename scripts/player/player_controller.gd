@@ -1368,9 +1368,10 @@ func _try_standing_jump(style_held: bool = false) -> bool:
 	# switch_defender, and that must not leap.
 	if human_controlled and not is_carrier():
 		return false
-	velocity = wall_moves.start_jump(velocity)
+	var hurdling := is_carrier() and carrier_moves.check_hurdle() == CarrierMoves.Check.OK
+	velocity = wall_moves.start_jump(velocity, hurdling)
 	jumped.emit()
-	if is_carrier() and carrier_moves.check_hurdle() == CarrierMoves.Check.OK:
+	if hurdling:
 		carrier_moves.start_hurdle(style_held)
 		hurdled.emit()
 	return true
