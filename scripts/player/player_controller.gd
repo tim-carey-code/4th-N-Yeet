@@ -358,14 +358,31 @@ func _physics_process(delta: float) -> void:
 	physics_step(delta)
 
 
-## One movement step: read input (or the AI command), update speed, turbo and
-## wall moves, then move the body. Public so tests can step it.
+## One movement step, in a fixed order (#621). Public so tests and the manual
+## match step can call it; the engine callback is just this call.
+##   1. plan: read input or the AI command, buffered presses, wall moves, the
+##      tackle lunge (its contact resolves here, before the body moves)
+##   2. move: exactly one move_and_slide(), then the fence bounce
+##   3. land: wall landings, swat end, velocity sync, dive and taunt events
+##   4. face: facing and spin, then the turbo signal
+## A tackle slide skips 1, 3 and 4 and does its own single move.
 func physics_step(delta: float) -> void:
 	_since_wall_jump_s += delta
 	if _tackle_sliding:
 		_step_tackle_slide(delta)
 		return
 	var before := movement.turbo
+	var held := _phase_plan(delta)
+	_phase_move()
+	_phase_land()
+	_phase_face(delta, held)
+	if movement.turbo != before:
+		turbo_changed.emit(movement.turbo)
+
+
+## Phase 1 of physics_step: decides this tick's velocity (and any action started
+## this tick) without moving the body. Returns whether turbo was held.
+func _phase_plan(delta: float) -> bool:
 	var stick := read_move_input() if human_controlled else move_command
 	if human_controlled and auto_move:
 		# A human QB's auto drop (#439): any real stick push takes over for the play.
@@ -437,9 +454,19 @@ func physics_step(delta: float) -> void:
 						gameplay_input.clear()
 				elif jump_pressed:
 					_try_standing_jump(style_held)
+	return held
+
+
+## Phase 2 of physics_step: the one body move of the tick.
+func _phase_move() -> void:
 	var pushed := velocity
 	move_and_slide()
 	_bounce_off_fences(pushed)
+
+
+## Phase 3 of physics_step: reads the body's result of the move (landing) and
+## syncs the speed model to it.
+func _phase_land() -> void:
 	if wall_moves.state in [WallMoves.State.AIRBORNE, WallMoves.State.WALL_CATCH] \
 			and is_on_floor() and velocity.y <= 0.0:
 		if wall_moves.state == WallMoves.State.WALL_CATCH:
@@ -461,6 +488,10 @@ func physics_step(delta: float) -> void:
 			_bus().match_play_ended.emit()
 	if carrier_moves.consume_taunt_completed():
 		taunt_completed.emit()
+
+
+## Phase 4 of physics_step: turns the body toward its motion or the pocket.
+func _phase_face(delta: float, held: bool) -> void:
 	var flat_now := Vector3(velocity.x, 0.0, velocity.z)
 	if lunge_phase == LungePhase.WINDUP or lunge_phase == LungePhase.ACTIVE:
 		flat_now = _lunge_dir * (_lunge_tuning.lunge_speed_mps if _lunge_tuning != null else 1.0)
@@ -509,8 +540,6 @@ func physics_step(delta: float) -> void:
 		else:
 			_base_facing_yaw = target_yaw
 	rotation.y = _base_facing_yaw + spin_angle
-	if movement.turbo != before:
-		turbo_changed.emit(movement.turbo)
 
 
 ## True while he is the QB holding the ball behind the line with a forward pass
