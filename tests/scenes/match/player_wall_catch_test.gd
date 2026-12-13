@@ -499,3 +499,31 @@ func test_a_slow_head_on_approach_still_climbs_for_the_catch() -> void:
 	_player.wall_catch_command = true
 	_player.physics_step(_dt)
 	assert_bool(_player.is_wall_running()).is_true()
+
+
+## A normal-height pass arriving along the wall, this far from where he stands,
+## is met by the leap: jump, climb, spring and catch.
+func _along_the_wall_case(ahead_m: float, flight_s: float) -> void:
+	await _setup(0.8, 0.0, Vector3.ZERO, ArenaData.WallSurface.CONCRETE)
+	_throw_across(BALL_TUNING.catch_height_m, Vector3(-8.0, 0.0, -3.0), Vector3(-0.4, 0.0, ahead_m), flight_s)
+	_player.jump_command = true
+	for i in 700:
+		if _ball.state != Ball.State.IN_FLIGHT:
+			break
+		_player.physics_step(_dt)
+		_ball.advance(_dt)
+		_player.jump_command = false
+	assert_array(_log).override_failure_message("missed a pass %s m along the wall in %s s: %s" % [ahead_m, flight_s, _log]) \
+			.contains_exactly([["caught", _catcher]])
+
+
+func test_the_leap_meets_a_pass_three_meters_behind_where_he_stands() -> void:
+	await _along_the_wall_case(-3.0, 1.1)
+
+
+func test_the_leap_meets_a_pass_three_meters_ahead_of_where_he_stands() -> void:
+	await _along_the_wall_case(3.0, 1.1)
+
+
+func test_the_leap_meets_a_pass_four_meters_ahead_when_it_comes_late() -> void:
+	await _along_the_wall_case(4.0, 1.4)
