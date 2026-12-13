@@ -226,19 +226,18 @@ def hands(p, r=None, r_elbow=None, r_aim=None, l=None, l_elbow=None, l_aim=None)
 # In the pocket the ball rides higher, up by the right ear in both hands with
 # the right elbow out (Tim's second reference, #704): a third of the way from
 # the carriage to the throws' frame 1 lift, so a throw picks it up from there.
-# Ball ready: held out in front of the right chest, about at the carriage height,
-# both hands on it and the elbows hanging down (Tim's nit: the old
-# ear-high hold put the off hand by his forehead).
-POCKET_BALL = tuple(a + b for a, b in zip(CARRY_BALL, (-0.02, -0.07, 0.0)))
-# The game hangs the ball off the throwing hand GAME_GRIP m along the hand's
-# length (Ball.carry_grip_m), so the throwing hand grips it from behind, fingers
-# up the back of the ball, and the off hand covers its front.
+# Ball ready, up by the right ear in both hands (Tim's reference, #704). The
+# game hangs the ball GAME_GRIP m along the throwing hand's length
+# (Ball.carry_grip_m), so the throwing hand sits under and behind the ball,
+# fingers up its back, and the off hand covers its front, palm back.
 GAME_GRIP = 0.055
-POCKET_R_AIM = (0.15, -0.55, 0.82, 0.25, -0.8, -0.5)
+POCKET_BALL = tuple(a + b for a, b in zip(CARRY_BALL, (-0.12, 0.0, 0.10)))
+POCKET_R_AIM = (0.1, 0.25, 0.96, 0.2, -0.95, 0.2)
+POCKET_L_AIM = (-0.6, -0.3, 0.7, -0.4, 0.4, 0.8)
 POCKET_HIGH = (tuple(Vector(POCKET_BALL) - _unit(POCKET_R_AIM[:3]) * GAME_GRIP),
-               wrist_for(POCKET_BALL, CARRY_L_AIM, "l"))
-POCKET_R_ELBOW = (-0.8, 0.3, -1.0)
-POCKET_L_ELBOW = (0.8, -0.2, -1.0)
+               wrist_for(POCKET_BALL, POCKET_L_AIM, "l"))
+POCKET_R_ELBOW = (-1.0, 0.3, -0.6)
+POCKET_L_ELBOW = (0.6, -1.0, -0.6)
 
 
 def carriage(p, bob=(0.0, 0.0, 0.0), elbows=0.0, high=False):
@@ -250,7 +249,8 @@ def carriage(p, bob=(0.0, 0.0, 0.0), elbows=0.0, high=False):
     r0, l0 = POCKET_HIGH if high else (CARRY_R, CARRY_L)
     r_el = add(POCKET_R_ELBOW if high else CARRY_R_ELBOW, (0.0, -elbows, 0.0))
     l_el = add(POCKET_L_ELBOW if high else CARRY_L_ELBOW, (0.0, -elbows, 0.0))
-    hands(p, add(r0, bob), r_el, POCKET_R_AIM if high else CARRY_R_AIM, add(l0, bob), l_el, CARRY_L_AIM)
+    hands(p, add(r0, bob), r_el, POCKET_R_AIM if high else CARRY_R_AIM, add(l0, bob), l_el,
+          POCKET_L_AIM if high else CARRY_L_AIM)
     p["r_fingers"] = p["l_fingers"] = CARRY_FINGERS
     return p
 
@@ -326,7 +326,7 @@ SKIP_LEFT_AFTER = 0.32     # share of the loop the left lands after the right
 SKIP_HALF = 0.29           # each foot's ball sits this far from the middle along the hips' side axis
 SKIP_YAW = -65.0
 SKIP_LIFT = 0.07
-SKIP_HIPS_Z = 0.83
+SKIP_HIPS_Z = 0.885      # tall (#704 reference): only a little knee bend
 SKIP_BOB = 0.016
 
 
@@ -354,7 +354,7 @@ def skip_steps(action, g, right_leads, lean=(0.0, 0.0)):
         lf = stride_foot(t, SKIP_T, l_at, SKIP_CONTACT, g, l_c, SKIP_YAW + 18,
                          (4, 10, 26), SKIP_LIFT, (0.0, 0.0), 6, carry_v=0.5)
         p = {"hips": (lean[0] + 0.01 * sway, 0.03 + lean[1], SKIP_HIPS_Z - SKIP_BOB * bob),
-             "hips_rot": (11, -3 + 1.5 * sway, SKIP_YAW + 3 * sway),
+             "hips_rot": (6, -3 + 1.5 * sway, SKIP_YAW + 3 * sway),
              "spine": (2 + 1.0 * bob, 0.5 * sway, -5 - 1.5 * sway),
              "chest": (3 + 1.0 * bob, 2, -4 - 1.5 * sway),
              "upper": (1, 0, -2)}
@@ -385,8 +385,8 @@ def qb_pocket_set():
         w = 2 * math.pi * f / frames
         bounce = math.cos(2 * w)                 # two bounces a loop
         heel = 6 + 5 * max(0.0, -math.cos(2 * w - 0.4))
-        p = {"hips": (0.0, 0.03, 0.825 - 0.012 * (1 - bounce) / 2),
-             "hips_rot": (10 + 1.0 * (1 - bounce) / 2, -4, DROP_YAW + 1.5 * math.sin(w)),
+        p = {"hips": (0.0, 0.03, 0.885 - 0.012 * (1 - bounce) / 2),
+             "hips_rot": (5 + 1.0 * (1 - bounce) / 2, -4, DROP_YAW + 1.5 * math.sin(w)),
              "spine": (2, 0, -1.0 * math.sin(w)), "chest": (3, 2, 5 - 1.0 * math.sin(w)),
              "upper": (1, 0, 0)}
         plant_feet(p, SET_L_BALL, SET_L_YAW, heel, 0.0, SET_R_BALL, SET_R_YAW, heel,
@@ -553,13 +553,13 @@ RUN_SPEED = 5.0       # m/s the scramble legs in these clips are made for
 RUN_CONTACT = 0.11
 
 
-def run_legs(p, t, period, speed=RUN_SPEED):
+def run_legs(p, t, period, speed=RUN_SPEED, lift=0.30):
     """Scramble stride, in place: the body runs toward -Y, so planted balls slide
     +Y at speed. One full cycle (two steps) per period."""
     g = (0.0, speed)
-    lf = stride_foot(t, period, 0.0, RUN_CONTACT, g, (0.10, 0.02), 4, (2, 6, 38), 0.30,
+    lf = stride_foot(t, period, 0.0, RUN_CONTACT, g, (0.10, 0.02), 4, (2, 6, 38), lift,
                      (0.02, 0.0), 15, carry_v=0.3)
-    rf = stride_foot(t, period, period / 2, RUN_CONTACT, g, (-0.10, 0.02), -4, (2, 6, 38), 0.30,
+    rf = stride_foot(t, period, period / 2, RUN_CONTACT, g, (-0.10, 0.02), -4, (2, 6, 38), lift,
                      (-0.02, 0.0), 15, carry_v=0.3)
     put_foot(p, "l", lf, (0.1, -1, 0.0) if lf["down"] else (0.1, -1, 0.5))
     put_foot(p, "r", rf, (-0.1, -1, 0.0) if rf["down"] else (-0.1, -1, 0.5))
@@ -602,6 +602,37 @@ def qb_scramble_run():
                  elbows=0.08 * swing, high=True)
         keys.append((t, p, "linear"))
     return dict(action="QBScrambleRun", duration=SCRAMBLE_T, loop=True, keys=keys,
+                marks={"left foot lands": 0, "right foot lands": frames // 2})
+
+
+POCKET_MOVE_T = 12 / FPS   # two short steps a loop at POCKET_MOVE_SPEED
+POCKET_MOVE_SPEED = 3.5     # m/s without turbo in the pocket (#704)
+
+
+def qb_pocket_move():
+    """Moving in the pocket without turbo (#704, Tim's reference): he faces where
+    he goes but stays tall, short quick steps under him, ball up by the right ear
+    in both hands, shoulders loose over the hips. In game the torso twist keeps
+    his chest upfield over these legs."""
+    frames = int(round(POCKET_MOVE_T * FPS))
+    keys = []
+    for f in range(frames + 1):
+        t = f / FPS
+        w = 2 * math.pi * t / POCKET_MOVE_T
+        swing = math.sin(w)
+        bob = math.cos(2 * w - 1.0)
+        sway = math.sin(w - 0.6)
+        p = {"hips": (0.015 * swing, 0.03, 0.895 - 0.018 * bob),
+             "hips_rot": (5, -2 * swing, 4 * swing),
+             "spine": (2 + 1.0 * bob, 1.5 * sway, -3.5 * swing),
+             "chest": (2 + 0.5 * bob, 1.0 * sway, -2.5 * swing),
+             "upper": (1, 0.5 * sway, -1.0 * swing)}
+        run_legs(p, t, POCKET_MOVE_T, POCKET_MOVE_SPEED, lift=0.14)
+        eyes(p, 20.0, -2.0)
+        carriage(p, (0.006 * swing, 0.006 * math.cos(2 * w - 1.4), -0.014 * math.cos(2 * w - 1.6)),
+                 elbows=0.04 * swing, high=True)
+        keys.append((t, p, "linear"))
+    return dict(action="QBPocketMove", duration=POCKET_MOVE_T, loop=True, keys=keys,
                 marks={"left foot lands": 0, "right foot lands": frames // 2})
 
 
@@ -691,5 +722,6 @@ CLIPS = {
     "qb_pocket_shuffle_right": qb_pocket_shuffle_right,
     "qb_pocket_shuffle_left": qb_pocket_shuffle_left,
     "qb_scramble_run": qb_scramble_run,
+    "qb_pocket_move": qb_pocket_move,
     "qb_pocket_set": qb_pocket_set,
 }
