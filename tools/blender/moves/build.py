@@ -1,4 +1,4 @@
-"""Build one or more move clips (batch 2, issue #497; batch 1, issue #517).
+"""Build one or more move clips (batch 2, issue #497; batch 1, issue #517; tackles, issue #634).
 
     python tools/blender/moves/build.py base_player.glb out_dir [--render] [--clips a,b]
     blender --background --python tools/blender/moves/build.py -- base_player.glb out_dir ...
@@ -6,9 +6,10 @@
 import json, os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import bpy
-import keyrig, clips, clips_batch1, preview
+import keyrig, clips, clips_batch1, clips_tackles, preview
 
 clips.CLIPS.update(clips_batch1.CLIPS)
+clips.CLIPS.update(clips_tackles.CLIPS)
 
 argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else sys.argv[1:]
 base, out = argv[0], argv[1]
