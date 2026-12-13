@@ -57,7 +57,6 @@ func _make(quarter_s := 20.0, seed_value := 1, human_team := -1, with_hud := fal
 	_match.setup = _match.setup.duplicate() as MatchSetup
 	_match.setup.touchdown_celebration_s = 0.0
 	_match.setup.post_play_hold_s = 0.0
-	_match.setup.tackle_down_hold_s = 0.0
 	if team_config != null:
 		_match.setup.team_config = team_config
 	add_child(_match)
