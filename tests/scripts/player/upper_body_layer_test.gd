@@ -58,3 +58,35 @@ func test_the_layer_clock_plays_a_clip_then_goes_idle() -> void:
 	assert_float(layer.age_s()).is_equal_approx(0.25, 0.0001)
 	layer.step(0.3)
 	assert_bool(layer.is_playing()).is_false()
+
+
+func test_stiff_arm_and_ball_switch_clips_load_and_trigger_on_player_visual() -> void:
+	for clip_name: StringName in [&"stiff_arm", &"ball_switch_hands"]:
+		var anim := UpperBodyLayer.load_clip(clip_name, "Armature/Skeleton3D")
+		assert_object(anim).is_not_null()
+		assert_int(anim.get_track_count()).is_greater(0)
+		for i in anim.get_track_count():
+			assert_str(String(anim.track_get_path(i))).starts_with("Armature/Skeleton3D:")
+
+	var player_scene := preload("res://scenes/match/player_capsule.tscn")
+	var body := auto_free(player_scene.instantiate()) as PlayerController
+	body.human_controlled = false
+	add_child(body)
+	var visual := body.get_node("Visual") as PlayerVisual
+	assert_bool(visual.animation_player.has_animation(&"stiff_arm")).is_true()
+	assert_bool(visual.animation_player.has_animation(&"ball_switch_hands")).is_true()
+
+	body.carrier_moves.start_stiff_arm(Vector3(0.0, 0.0, 5.0))
+	visual._step_upper_body(1.0 / 60.0)
+	assert_str(String(visual.upper_body.active_clip())).is_equal("stiff_arm")
+
+	# Juking one side then the opposite side triggers ball_switch_hands.
+	body.carrier_moves.reset()
+	visual._step_upper_body(1.0 / 60.0)
+	body.carrier_moves.start_juke(-1, Vector3(0.0, 0.0, 5.0))
+	visual._step_upper_body(1.0 / 60.0)
+	body.carrier_moves.reset()
+	visual._step_upper_body(1.0 / 60.0)
+	body.carrier_moves.start_juke(1, Vector3(0.0, 0.0, 5.0))
+	visual._step_upper_body(1.0 / 60.0)
+	assert_str(String(visual.upper_body.active_clip())).is_equal("ball_switch_hands")

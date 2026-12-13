@@ -212,6 +212,8 @@ var upper_body := UpperBodyLayer.new()
 var _upper_body_ready := false
 ## A catch is already under way for the pass in the air, so it plays once per throw.
 var _catch_hands_played := false
+var _last_carrier_move_state := CarrierMoves.State.NONE
+var _last_juke_side := 0
 ## Catch reach IK (#553): the hands reach for an incoming pass. Switch it off with
 ## `enabled = false` in data/players/catch_reach_tuning.tres or set_catch_reach_enabled().
 @export var catch_reach_tuning: CatchReachTuning = DEFAULT_CATCH_REACH
@@ -1483,6 +1485,15 @@ func _step_upper_body(delta: float) -> void:
 	upper_body.step(delta)
 	if controller == null or not _upper_body_ready:
 		return
+	if controller.carrier_moves != null:
+		var move_state := controller.carrier_moves.state
+		if move_state == CarrierMoves.State.STIFF_ARM and _last_carrier_move_state != CarrierMoves.State.STIFF_ARM:
+			play_upper_body(&"stiff_arm")
+		elif move_state == CarrierMoves.State.JUKE and _last_carrier_move_state != CarrierMoves.State.JUKE:
+			if _last_juke_side != 0 and controller.carrier_moves.juke_side != _last_juke_side:
+				play_upper_body(&"ball_switch_hands")
+			_last_juke_side = controller.carrier_moves.juke_side
+		_last_carrier_move_state = move_state
 	if not controller.pass_incoming():
 		_catch_hands_played = false
 		return

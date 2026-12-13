@@ -29,6 +29,14 @@ const CLIPS := {
 		"scene": preload("res://assets/animations/catch_hands.glb"),
 		"source": &"CatchHands",
 	},
+	&"stiff_arm": {
+		"scene": preload("res://assets/animations/stiff_arm.glb"),
+		"source": &"StiffArm",
+	},
+	&"ball_switch_hands": {
+		"scene": preload("res://assets/animations/ball_switch_hands.glb"),
+		"source": &"BallSwitchHands",
+	},
 }
 
 static var _clip_cache: Dictionary = {}

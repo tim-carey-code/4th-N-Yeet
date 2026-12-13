@@ -14,6 +14,8 @@ const CLIPS := {
 	"juke_right": [&"JukeRight", 0.4, false],
 	"spin_move": [&"SpinMove", 0.5, false],
 	"catch_hands": [&"CatchHands", 0.4667, false],
+	"stiff_arm": [&"StiffArm", 0.367, false],
+	"ball_switch_hands": [&"BallSwitchHands", 0.30, false],
 }
 ## How far the hips may drift sideways or back and forth from the origin.
 const MAX_HIPS_DRIFT_M := 0.25
