@@ -226,9 +226,19 @@ def hands(p, r=None, r_elbow=None, r_aim=None, l=None, l_elbow=None, l_aim=None)
 # In the pocket the ball rides higher, up by the right ear in both hands with
 # the right elbow out (Tim's second reference, #704): a third of the way from
 # the carriage to the throws' frame 1 lift, so a throw picks it up from there.
-POCKET_HIGH = lifted(-0.07, 0.02, 0.11)
-POCKET_R_ELBOW = (-1.0, 0.25, -0.6)
-POCKET_L_ELBOW = (0.7, -0.45, -0.9)
+# Ball ready: held out in front of the right chest, about at the carriage height,
+# both hands on it and the elbows hanging down (Tim's nit: the old
+# ear-high hold put the off hand by his forehead).
+POCKET_BALL = tuple(a + b for a, b in zip(CARRY_BALL, (-0.02, -0.07, 0.0)))
+# The game hangs the ball off the throwing hand GAME_GRIP m along the hand's
+# length (Ball.carry_grip_m), so the throwing hand grips it from behind, fingers
+# up the back of the ball, and the off hand covers its front.
+GAME_GRIP = 0.055
+POCKET_R_AIM = (0.15, -0.55, 0.82, 0.25, -0.8, -0.5)
+POCKET_HIGH = (tuple(Vector(POCKET_BALL) - _unit(POCKET_R_AIM[:3]) * GAME_GRIP),
+               wrist_for(POCKET_BALL, CARRY_L_AIM, "l"))
+POCKET_R_ELBOW = (-0.8, 0.3, -1.0)
+POCKET_L_ELBOW = (0.8, -0.2, -1.0)
 
 
 def carriage(p, bob=(0.0, 0.0, 0.0), elbows=0.0, high=False):
@@ -240,7 +250,7 @@ def carriage(p, bob=(0.0, 0.0, 0.0), elbows=0.0, high=False):
     r0, l0 = POCKET_HIGH if high else (CARRY_R, CARRY_L)
     r_el = add(POCKET_R_ELBOW if high else CARRY_R_ELBOW, (0.0, -elbows, 0.0))
     l_el = add(POCKET_L_ELBOW if high else CARRY_L_ELBOW, (0.0, -elbows, 0.0))
-    hands(p, add(r0, bob), r_el, CARRY_R_AIM, add(l0, bob), l_el, CARRY_L_AIM)
+    hands(p, add(r0, bob), r_el, POCKET_R_AIM if high else CARRY_R_AIM, add(l0, bob), l_el, CARRY_L_AIM)
     p["r_fingers"] = p["l_fingers"] = CARRY_FINGERS
     return p
 
@@ -558,7 +568,7 @@ def run_legs(p, t, period, speed=RUN_SPEED):
 def run_hips(t, period):
     w = 2 * math.pi * t / period
     bob = math.cos(2 * w - 1.0)
-    return (0.01 * math.sin(w), 0.03, 0.88 - 0.025 * bob), (12, -2 * math.sin(w), 4 * math.sin(w))
+    return (0.018 * math.sin(w), 0.03, 0.88 - 0.028 * bob), (12, -2.5 * math.sin(w), 5 * math.sin(w))
 
 
 SCRAMBLE_T = 16 / FPS     # two 1.6 m steps a loop at SCRAMBLE_SPEED
@@ -578,15 +588,18 @@ def qb_scramble_run():
         hips, hips_rot = run_hips(t, SCRAMBLE_T)
         swing = math.sin(w)
         bob = math.cos(2 * w - 1.0)
-        # the spine takes the hips' swing back out so the ball stays on line
+        # Loose, not stiff (Tim's nit): the shoulders counter the hips' swing,
+        # the trunk rolls a little over each landing, and the ball rides the
+        # step down and back up a beat behind the hips.
+        sway = math.sin(w - 0.6)
         p = {"hips": hips, "hips_rot": hips_rot,
-             "spine": (4 + 1.0 * bob, 1.0 * swing, -2.5 * swing),
-             "chest": (3 + 1.0 * bob, 0.5 * swing, -1.5 * swing),
-             "upper": (1, 0, 0)}
+             "spine": (4 + 1.5 * bob, 2.0 * sway, -4.0 * swing),
+             "chest": (3 + 1.0 * bob, 1.5 * sway, -3.0 * swing),
+             "upper": (1, 0.5 * sway, -1.0 * swing)}
         run_legs(p, t, SCRAMBLE_T, SCRAMBLE_SPEED)
         eyes(p, 20.0, -2.0)
-        carriage(p, (0.006 * swing, 0.008 * math.cos(2 * w - 1.4), -0.016 * math.cos(2 * w - 1.6)),
-                 elbows=0.05 * swing, high=True)
+        carriage(p, (0.012 * swing, 0.010 * math.cos(2 * w - 1.4), -0.03 * math.cos(2 * w - 1.6)),
+                 elbows=0.08 * swing, high=True)
         keys.append((t, p, "linear"))
     return dict(action="QBScrambleRun", duration=SCRAMBLE_T, loop=True, keys=keys,
                 marks={"left foot lands": 0, "right foot lands": frames // 2})
