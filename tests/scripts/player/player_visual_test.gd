@@ -1043,12 +1043,14 @@ func test_human_qb_lateral_scramble_behind_los_faces_run_direction() -> void:
 ## A human QB dropping back, straight or diagonal, with or without turbo pressed,
 ## keeps facing upfield (#418). The turbo bar is not the button: a non-empty bar
 ## must not release the lock.
-func test_human_qb_dropback_keeps_facing_upfield_with_and_without_turbo() -> void:
+## #704: straight back without turbo keeps him square for the skip drop; turbo, or
+## a pull back well off straight back, turns him to face his run.
+func test_human_qb_dropback_faces_upfield_only_straight_back_without_turbo() -> void:
 	var cases := [
-		[[&"move_down"], false],
-		[[&"move_down"], true],
-		[[&"move_down", &"move_right"], false],
-		[[&"move_down", &"move_right"], true],
+		[[&"move_down"], false, true],
+		[[&"move_down"], true, false],
+		[[&"move_down", &"move_right"], false, false],
+		[[&"move_down", &"move_right"], true, false],
 	]
 	for c: Array in cases:
 		var bus: Node = auto_free((load("res://scripts/autoload/events.gd") as GDScript).new())
@@ -1084,7 +1086,11 @@ func test_human_qb_dropback_keeps_facing_upfield_with_and_without_turbo() -> voi
 			Input.action_release(action)
 		Input.action_release(&"turbo")
 		assert_float(body.velocity.z).is_less(-PlayerController.FACING_MIN_MPS)
-		assert_float(absf(wrapf(body.rotation.y, -PI, PI))).is_less(0.01)
+		if c[2]:
+			assert_float(absf(wrapf(body.rotation.y, -PI, PI))).is_less(0.01)
+		else:
+			var flat := Vector3(body.velocity.x, 0.0, body.velocity.z)
+			assert_float(absf(wrapf(body.rotation.y - atan2(flat.x, flat.z), -PI, PI))).is_less(0.05)
 
 
 ## Turbo pressed and running forward past the angle does turn him to face his run.
@@ -1189,7 +1195,8 @@ func test_human_qb_backing_up_after_his_drop_backpedals_instead_of_moonwalking()
 	Input.action_release(&"move_up")
 	assert_float(body.velocity.z).is_greater(PlayerController.FACING_MIN_MPS)
 	assert_bool(visual.is_pocket_backpedaling()).is_false()
-	assert_str(String(visual.active_move_clip())).is_empty()
+	# #704: stepping up he runs with the ball kept up by his ear.
+	assert_str(String(visual.active_move_clip())).is_equal(String(PlayerVisual.QB_SCRAMBLE_RUN))
 
 
 ## #654: a CPU QB rolling out sideways behind the line faces his run, like a human
@@ -1221,7 +1228,8 @@ func test_pocket_scramble_holds_through_a_slight_drift_back_and_relocks_on_a_cle
 	assert_bool(body.is_pocket_scrambling()).is_true()
 	assert_float(_facing_error(body, atan2(flat.x, flat.z))).is_less(0.05)
 
-	body.move_command = Vector3(0.4, 0.0, -1.0).normalized()
+	# #704: back inside the back window (straight back, leaned toward his right).
+	body.move_command = Vector3(-0.15, 0.0, -1.0).normalized()
 	_step_with_visual(body, 40)
 	assert_bool(body.is_pocket_scrambling()).is_false()
 	assert_float(_facing_error(body, 0.0)).is_less(0.01)
@@ -1806,22 +1814,20 @@ func test_shuffle_clip_scale_keeps_pace_between_its_floor_and_cap() -> void:
 	assert_float(PlayerVisual.shuffle_clip_scale(100.0, d)).is_equal(d.shuffle_max_scale)
 
 
-## #704: a human QB sliding sideways in the pocket keeps facing upfield and plays the
-## pocket shuffle, not the run clips sideways under him.
-func test_human_qb_sliding_sideways_in_the_pocket_shuffles_facing_upfield() -> void:
-	var body := _pocket_qb(true)[0] as PlayerController
-	var visual := _visual(body)
-	body.drop_steps = 5
-	body.drop_progress = 1.0
-	Input.action_press(&"move_left")
-	_step_with_visual(body, 12)
-	Input.action_release(&"move_left")
-	assert_bool(body.is_pocket_scrambling()).is_false()
-	assert_float(_facing_error(body, 0.0)).is_less(0.05)
-	var clip := visual.active_move_clip()
-	assert_bool(clip == PlayerVisual.QB_POCKET_SHUFFLE_LEFT or clip == PlayerVisual.QB_POCKET_SHUFFLE_RIGHT).is_true()
-	assert_str(String(clip)).is_equal(String(PlayerVisual.shuffle_clip_for(body.velocity, body.rotation.y,
-			PlayerVisual.DEFAULT_DROP)))
+## #704: in the pocket he turns either way: moving left he faces left, moving
+## right he faces right, without turbo, running with the ball kept up by his ear.
+func test_human_qb_in_the_pocket_turns_to_face_left_and_right() -> void:
+	for c: Array in [[&"move_left", 1.0], [&"move_right", -1.0]]:
+		var body := _pocket_qb(true)[0] as PlayerController
+		var visual := _visual(body)
+		body.drop_steps = 5
+		body.drop_progress = 1.0
+		Input.action_press(c[0])
+		_step_with_visual(body, 20)
+		Input.action_release(c[0])
+		assert_bool(body.is_pocket_scrambling()).is_true()
+		assert_float(_facing_error(body, atan2(float(c[1]), 0.0))).is_less(0.05)
+		assert_str(String(visual.active_move_clip())).is_equal(String(PlayerVisual.QB_SCRAMBLE_RUN))
 
 
 ## #704: with turbo, the same slide turns him to face his run and leaves the shuffle.
@@ -1872,23 +1878,6 @@ func test_a_qb_standing_in_the_pocket_plays_the_set_bounce() -> void:
 	_step_with_visual(body, 10)
 	assert_str(String(visual.active_move_clip())).is_equal(String(PlayerVisual.QB_POCKET_SET))
 	assert_float(visual._stance_yaw).is_equal_approx(0.0, 0.0001)
-
-
-## #704: without turbo a sideways slide is at shuffle pace, not a sprint.
-func test_a_pocket_shuffle_slides_at_the_shuffle_share_of_full_speed() -> void:
-	var body := _pocket_qb(true)[0] as PlayerController
-	body.drop_steps = 5
-	body.drop_progress = 1.0
-	Input.action_press(&"move_right")
-	_step_with_visual(body, 60)
-	var shuffle_speed := body.get_speed()
-	Input.action_press(&"turbo")
-	_step_with_visual(body, 60)
-	var run_speed := body.get_speed()
-	Input.action_release(&"turbo")
-	Input.action_release(&"move_right")
-	assert_float(shuffle_speed).is_less(run_speed * 0.6)
-	assert_float(shuffle_speed).is_greater(PlayerController.FACING_MIN_MPS)
 
 
 ## #704: a scramble survives a short stop, so the facing does not flip upfield and back.

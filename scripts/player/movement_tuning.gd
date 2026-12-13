@@ -74,6 +74,13 @@ extends Resource
 ## scaled by this, so the shuffle stays quick chop steps instead of a sideways
 ## sprint. Turbo breaks out at full speed.
 @export_range(0.05, 1.0) var pocket_shuffle_speed_share: float = 1.0
+## Pocket facing (#704): above 0, a QB in the pocket turns to face where he moves,
+## any way but back, with or without turbo, and stays square to the line (the
+## skip drop) only while his run is within this many degrees of straight back.
+## 0 keeps the older rules (square unless he runs sideways or turbos).
+@export_range(0.0, 90.0) var pocket_back_window_deg: float = 0.0
+## The back window leans this many degrees toward the QB's throwing hand (#704).
+@export_range(-45.0, 45.0) var pocket_back_window_lean_deg: float = 0.0
 ## Seconds a scrambling pocket QB can stand still before he turns square again
 ## (#704), so a quick stop or cut does not flip his facing upfield and back.
 @export var pocket_scramble_hold_s: float = 0.0

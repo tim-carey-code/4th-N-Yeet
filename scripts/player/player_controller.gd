@@ -125,6 +125,9 @@ const EventsBus := preload("res://scripts/autoload/events.gd")
 ## pure sideways run is not read as backwards) is dropping back. Geometry tolerance,
 ## not tuning.
 const POCKET_BACKWARD_DOT := -0.01
+## Degrees a QB facing his run must come inside the pocket back window's edge
+## before he squares up again (#704), so the edge does not flicker.
+const POCKET_WINDOW_SLACK_DEG := 5.0
 const DEFAULT_TUNING := preload("res://data/players/movement_tuning.tres")
 const DEFAULT_RATING_MAPPING := preload("res://data/players/rating_mapping.tres")
 const DEFAULT_WALL_TUNING := preload("res://data/players/wall_move_tuning.tres")
@@ -532,6 +535,16 @@ func _phase_face(delta: float, held: bool) -> void:
 			_pocket_still_s += delta
 			if _pocket_still_s >= tuning.pocket_scramble_hold_s:
 				_pocket_scrambling = false
+		elif tuning.pocket_back_window_deg > 0.0:
+			# #704: in the pocket he faces where he moves, left, right or up, with
+			# or without turbo, ball still up by his ear. Only a pull back inside
+			# the back window keeps him square to the line for the skip drop. The
+			# window leans toward his throwing hand; once he faces his run he must
+			# come a little further inside it to square up again, so its edge
+			# does not flicker.
+			var edge := tuning.pocket_back_window_deg - (POCKET_WINDOW_SLACK_DEG if _pocket_scrambling else 0.0)
+			# Turbo turns him to his run any way, back included.
+			_pocket_scrambling = held or not _in_pocket_back_window(flat_dir, upfield, edge)
 		elif _pocket_scrambling:
 			_pocket_still_s = 0.0
 			# Once turned to his run he keeps facing it through a slight drift behind
@@ -566,6 +579,17 @@ func _phase_face(delta: float, held: bool) -> void:
 		else:
 			_base_facing_yaw = target_yaw
 	rotation.y = _base_facing_yaw + spin_angle
+
+
+## True when a run direction lies within edge_deg of straight back, leaned
+## pocket_back_window_lean_deg toward the QB's throwing hand (#704).
+func _in_pocket_back_window(flat_dir: Vector3, upfield: Vector3, edge_deg: float) -> bool:
+	var throwing_side := upfield.cross(Vector3.UP)
+	if player_data != null and player_data.dominant_hand == PlayerData.Hand.LEFT:
+		throwing_side = -throwing_side
+	var lean := deg_to_rad(tuning.pocket_back_window_lean_deg)
+	var centre := (-upfield * cos(lean) + throwing_side * sin(lean)).normalized()
+	return flat_dir.dot(centre) >= cos(deg_to_rad(edge_deg))
 
 
 ## A human QB sliding sideways in the pocket without turbo shuffles (#704): his
