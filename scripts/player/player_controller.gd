@@ -597,10 +597,12 @@ func _in_pocket_back_window(flat_dir: Vector3, upfield: Vector3, edge_deg: float
 ## at shuffle pace, not a sprint sideways. Turbo, a scramble or any other run
 ## keeps the stick as it is.
 func _pocket_shuffle_dir(dir: Vector3, held: bool) -> Vector3:
-	if not human_controlled or held or _pocket_scrambling or tuning == null \
-			or not tuning.pocket_shuffle_without_turbo or dir.length_squared() < 0.0001 \
+	if not human_controlled or held or tuning == null or dir.length_squared() < 0.0001 \
 			or not is_pocket_locked():
 		return dir
+	if _pocket_scrambling or not tuning.pocket_shuffle_without_turbo:
+		# The drop itself keeps its own pace; after it he works the pocket.
+		return dir if drop_progress < 1.0 else dir * tuning.pocket_move_speed_share
 	var upfield := LiveBallPort.yd_dir_to_world(Vector2(0.0, float(ball.attack_dir)))
 	var flat := Vector3(dir.x, 0.0, dir.z).normalized()
 	if absf(flat.cross(upfield).y) <= tuning.pocket_scramble_side_sin:

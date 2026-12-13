@@ -69,6 +69,7 @@ const QB_POCKET_SHUFFLE_RIGHT_SCENE := preload("res://assets/animations/qb_pocke
 const QB_POCKET_SHUFFLE_LEFT_SCENE := preload("res://assets/animations/qb_pocket_shuffle_left.glb")
 const QB_POCKET_SET_SCENE := preload("res://assets/animations/qb_pocket_set.glb")
 const QB_SCRAMBLE_RUN_SCENE := preload("res://assets/animations/qb_scramble_run.glb")
+const QB_POCKET_MOVE_SCENE := preload("res://assets/animations/qb_pocket_move.glb")
 const HURDLE_SCENE := preload("res://assets/animations/hurdle.glb")
 const WALL_RUN_SCENE := preload("res://assets/animations/wall_run.glb")
 const WALL_KICK_OFF_SCENE := preload("res://assets/animations/wall_kick_off.glb")
@@ -112,6 +113,8 @@ const QB_POCKET_SHUFFLE_LEFT := &"qb_pocket_shuffle_left"
 const QB_POCKET_SET := &"qb_pocket_set"
 ## A scramble behind the line (#704): the run with the ball kept high, ready.
 const QB_SCRAMBLE_RUN := &"qb_scramble_run"
+## #704: moving in the pocket without turbo: tall, short steps, ball by the ear.
+const QB_POCKET_MOVE := &"qb_pocket_move"
 ## When the ball leaves the hand in each throw clip, seconds (frames 5, 7, 5 and 4
 ## at 30 fps; assets/animations/moves_qb.md).
 const THROW_CLIP_RELEASE_S := {
@@ -171,6 +174,8 @@ const MOVE_CLIPS := {
 	QB_POCKET_SET: {"scene": QB_POCKET_SET_SCENE, "source": &"QBPocketSet", "loop": true,
 			"ball_hand": true},
 	QB_SCRAMBLE_RUN: {"scene": QB_SCRAMBLE_RUN_SCENE, "source": &"QBScrambleRun", "loop": true,
+			"ball_hand": true},
+	QB_POCKET_MOVE: {"scene": QB_POCKET_MOVE_SCENE, "source": &"QBPocketMove", "loop": true,
 			"ball_hand": true},
 	HURDLE: {"scene": HURDLE_SCENE, "source": &"Hurdle", "loop": false, "ball_hand": true},
 	WALL_RUN: {"scene": WALL_RUN_SCENE, "source": &"WallRun", "loop": true},
@@ -1367,7 +1372,7 @@ func _step_dropback(delta: float) -> void:
 	# the pocket shuffle is square to the line, so it stays out then too.
 	var set_now := controller.pocket_set and not is_winding_up() and not is_following_through() \
 			and not (_move_clip in [QB_DROPBACK, QB_POCKET_SHUFFLE_RIGHT, QB_POCKET_SHUFFLE_LEFT,
-				QB_POCKET_SET, QB_SCRAMBLE_RUN])
+				QB_POCKET_SET, QB_SCRAMBLE_RUN, QB_POCKET_MOVE])
 	if set_now:
 		_stance_blend = minf(_stance_blend + delta / maxf(drop.stance_in_s, 0.001), 1.0)
 	elif is_winding_up() or is_following_through():
@@ -1410,13 +1415,21 @@ func pocket_clip() -> StringName:
 		return &""
 	var speed := controller.get_speed()
 	if controller.is_pocket_scrambling():
-		return QB_SCRAMBLE_RUN if speed >= PlayerController.FACING_MIN_MPS else &""
+		if speed < PlayerController.FACING_MIN_MPS:
+			return &""
+		# Turbo is a real run; without it he moves tall with short steps (#704).
+		return QB_SCRAMBLE_RUN if controller.is_turbo_active() else QB_POCKET_MOVE
 	return QB_POCKET_SET if speed < PlayerController.FACING_MIN_MPS else &""
 
 
 ## Playback speed of the scramble run at a ground speed (#704).
 static func scramble_clip_scale(speed_mps: float, d: QBDropTuning) -> float:
 	return clampf(speed_mps / d.scramble_clip_base_mps, d.scramble_min_scale, d.scramble_max_scale)
+
+
+## Playback speed of the pocket move clip at a ground speed (#704).
+static func pocket_move_clip_scale(speed_mps: float, d: QBDropTuning) -> float:
+	return clampf(speed_mps / d.pocket_move_clip_base_mps, d.pocket_move_min_scale, d.pocket_move_max_scale)
 
 
 ## Playback speed of the shuffle clips at a ground speed (#704).
@@ -2354,6 +2367,8 @@ func _sync_move_clip() -> void:
 		animation_tree.set(_scale_param(wanted), shuffle_clip_scale(controller.get_speed(), drop))
 	elif wanted == QB_SCRAMBLE_RUN and controller != null:
 		animation_tree.set(_scale_param(wanted), scramble_clip_scale(controller.get_speed(), drop))
+	elif wanted == QB_POCKET_MOVE and controller != null:
+		animation_tree.set(_scale_param(wanted), pocket_move_clip_scale(controller.get_speed(), drop))
 	elif wanted == QB_POCKET_SET:
 		animation_tree.set(_scale_param(wanted), 1.0)
 	elif wanted != &"":

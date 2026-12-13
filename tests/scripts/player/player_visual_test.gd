@@ -1196,7 +1196,7 @@ func test_human_qb_backing_up_after_his_drop_backpedals_instead_of_moonwalking()
 	assert_float(body.velocity.z).is_greater(PlayerController.FACING_MIN_MPS)
 	assert_bool(visual.is_pocket_backpedaling()).is_false()
 	# #704: stepping up he runs with the ball kept up by his ear.
-	assert_str(String(visual.active_move_clip())).is_equal(String(PlayerVisual.QB_SCRAMBLE_RUN))
+	assert_str(String(visual.active_move_clip())).is_equal(String(PlayerVisual.QB_POCKET_MOVE))
 
 
 ## #654: a CPU QB rolling out sideways behind the line faces his run, like a human
@@ -1209,7 +1209,7 @@ func test_cpu_qb_rolling_out_sideways_faces_his_run() -> void:
 	assert_bool(body.is_pocket_scrambling()).is_true()
 	assert_float(_facing_error(body, atan2(1.0, 0.0))).is_less(0.05)
 	# #704: a scramble behind the line runs with the ball kept high.
-	assert_str(String(_visual(body).active_move_clip())).is_equal(String(PlayerVisual.QB_SCRAMBLE_RUN))
+	assert_str(String(_visual(body).active_move_clip())).is_equal(String(PlayerVisual.QB_POCKET_MOVE))
 
 
 ## #654: once scrambling sideways, a run that drifts a little back of square keeps
@@ -1827,7 +1827,7 @@ func test_human_qb_in_the_pocket_turns_to_face_left_and_right() -> void:
 		Input.action_release(c[0])
 		assert_bool(body.is_pocket_scrambling()).is_true()
 		assert_float(_facing_error(body, atan2(float(c[1]), 0.0))).is_less(0.05)
-		assert_str(String(visual.active_move_clip())).is_equal(String(PlayerVisual.QB_SCRAMBLE_RUN))
+		assert_str(String(visual.active_move_clip())).is_equal(String(PlayerVisual.QB_POCKET_MOVE))
 
 
 ## #704: running left or right in the pocket his chest stays upfield (the torso
@@ -1861,6 +1861,25 @@ func test_human_qb_sliding_sideways_with_turbo_turns_and_runs() -> void:
 	assert_bool(body.is_pocket_scrambling()).is_true()
 	var clip := visual.active_move_clip()
 	assert_bool(clip == PlayerVisual.QB_POCKET_SHUFFLE_LEFT or clip == PlayerVisual.QB_POCKET_SHUFFLE_RIGHT).is_false()
+	# #704: turbo is a real run; without it he moves tall (QB_POCKET_MOVE).
+	assert_str(String(clip)).is_equal(String(PlayerVisual.QB_SCRAMBLE_RUN))
+
+
+## #704: without turbo he works the pocket at pocket_move_speed_share of his speed.
+func test_a_pocket_qb_moves_at_the_pocket_share_without_turbo() -> void:
+	var body := _pocket_qb(true)[0] as PlayerController
+	body.drop_steps = 5
+	body.drop_progress = 1.0
+	Input.action_press(&"move_right")
+	_step_with_visual(body, 60)
+	var walk := body.get_speed()
+	Input.action_press(&"turbo")
+	_step_with_visual(body, 60)
+	var run := body.get_speed()
+	Input.action_release(&"turbo")
+	Input.action_release(&"move_right")
+	assert_float(walk).is_greater(PlayerController.FACING_MIN_MPS)
+	assert_float(walk).is_less(run * 0.75)
 
 
 func test_the_stance_yaw_stays_out_while_the_dropback_clip_plays() -> void:

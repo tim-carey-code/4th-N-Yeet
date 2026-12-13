@@ -64,6 +64,13 @@ extends Resource
 @export_range(0.0, 1.0) var scramble_min_scale: float = 0.6
 @export var scramble_max_scale: float = 1.35
 
+@export_group("Pocket move")
+## Ground speed the pocket move clip's short steps were made for (#704), and the
+## slowest and fastest it plays, as a share of its own speed.
+@export var pocket_move_clip_base_mps: float = 3.5
+@export_range(0.0, 1.0) var pocket_move_min_scale: float = 0.6
+@export var pocket_move_max_scale: float = 1.3
+
 @export_group("Throw clips")
 ## A QB throwing at or above this speed (m/s) and not set in the pocket throws on
 ## the run (#704): the upper-body clip over the legs' run. Slower, he plants and
@@ -126,6 +133,11 @@ func validate() -> PackedStringArray:
 	if not is_finite(scramble_min_scale) or scramble_min_scale <= 0.0 \
 			or not is_finite(scramble_max_scale) or scramble_max_scale < maxf(scramble_min_scale, 1.0):
 		errors.append("scramble_min_scale must be above 0 and scramble_max_scale at least 1 and the min")
+	if not is_finite(pocket_move_clip_base_mps) or pocket_move_clip_base_mps <= 0.0:
+		errors.append("pocket_move_clip_base_mps must be above 0")
+	if not is_finite(pocket_move_min_scale) or pocket_move_min_scale <= 0.0 \
+			or not is_finite(pocket_move_max_scale) or pocket_move_max_scale < maxf(pocket_move_min_scale, 1.0):
+		errors.append("pocket_move_min_scale must be above 0 and pocket_move_max_scale at least 1 and the min")
 	if not is_finite(throw_on_run_min_mps) or throw_on_run_min_mps < 0.0:
 		errors.append("throw_on_run_min_mps must not be negative")
 	return errors
