@@ -369,7 +369,7 @@ static func _sync_fps_overlay(settings: Node, root_vp: Viewport) -> void:
 	else:
 		overlay = _FpsOverlay.new()
 		overlay.name = OVERLAY_NAME
-		root_vp.add_child(overlay)
+		root_vp.add_child.call_deferred(overlay)
 	overlay.mode = mode
 
 
