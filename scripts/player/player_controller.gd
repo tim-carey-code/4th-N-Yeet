@@ -912,7 +912,7 @@ func _ai_wants_wall_catch_run(c: BallCatcher) -> bool:
 		return false
 	var left := incoming_ball.flight_time_left()
 	var airtime := wall_moves.wall_catch_airtime()
-	if left < wall_tuning.wall_catch_min_lead_s or left > wall_moves.wall_catch_max_lead():
+	if left < wall_tuning.wall_catch_min_lead_s or left > wall_tuning.wall_catch_cpu_start_s:
 		return false
 	var flat := Vector3(velocity.x, 0.0, velocity.z)
 	var target := incoming_ball.position_in(left)

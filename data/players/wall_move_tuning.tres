@@ -26,3 +26,4 @@ wall_catch_min_lead_s = 0.6
 wall_catch_snap_speed_mps = 11.0
 wall_catch_run_max_s = 1.2
 wall_catch_steer_accel_mps2 = 80.0
+wall_catch_cpu_start_s = 0.8

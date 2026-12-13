@@ -307,3 +307,9 @@ func test_a_stretched_wall_run_lasts_its_duration_and_comes_back_to_the_turf() -
 	assert_float(steps * DT).is_equal_approx(1.0, 0.05)
 	assert_float(y).is_equal_approx(0.0, 0.02)
 	assert_float(peak).is_equal_approx(_tuning.wall_run_peak_height_m, 0.05)
+
+
+func test_a_cpu_start_earlier_than_the_wall_catch_lead_is_invalid() -> void:
+	var t := (load(TUNING_PATH) as WallMoveTuning).duplicate() as WallMoveTuning
+	t.wall_catch_cpu_start_s = t.wall_catch_min_lead_s - 0.1
+	assert_array(Array(t.validate())).is_not_empty()

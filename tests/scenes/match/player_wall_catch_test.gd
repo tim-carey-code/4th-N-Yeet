@@ -527,3 +527,26 @@ func test_the_leap_meets_a_pass_three_meters_ahead_of_where_he_stands() -> void:
 
 func test_the_leap_meets_a_pass_four_meters_ahead_when_it_comes_late() -> void:
 	await _along_the_wall_case(4.0, 1.4)
+
+
+## A CPU receiver waits until the pass is close, so the climb is a short one: he
+## does not start with the pass still more than wall_catch_cpu_start_s away.
+func test_a_cpu_receiver_waits_for_the_pass_to_get_close_before_climbing() -> void:
+	await _setup(0.8, 0.0, Vector3.ZERO, ArenaData.WallSurface.CONCRETE)
+	_throw_over_player(_over_head(), 1.3, 0.0)
+	_player.physics_step(_dt)
+	assert_bool(_player.is_wall_running()).is_false()
+	var started_left := -1.0
+	var run_s := 0.0
+	for i in 600:
+		if _ball.state != Ball.State.IN_FLIGHT:
+			break
+		_player.physics_step(_dt)
+		_ball.advance(_dt)
+		if _player.is_wall_running():
+			run_s += _dt
+			if started_left < 0.0:
+				started_left = _ball.flight_time_left() + _dt
+	assert_float(started_left).is_less_equal(_player.wall_tuning.wall_catch_cpu_start_s + 0.05)
+	assert_float(run_s).is_less(_player.wall_tuning.wall_run_duration_s + 0.12)
+	assert_array(_log).contains_exactly([["wall_caught", _catcher], ["caught", _catcher]])

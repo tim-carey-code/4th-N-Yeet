@@ -70,6 +70,10 @@ extends Resource
 ## A pass arriving sooner than this (seconds) leaves no time for the run, so the
 ## receiver plants and leaps in place instead. Guess, game-designer to tune.
 @export var wall_catch_min_lead_s: float = 0.0
+## A CPU player starts the climb only when the pass is this close (seconds to
+## arrival), so his wall run is about the normal length and not a long one that
+## waits for the pass. A human chooses his own moment. Guess, game-designer to tune.
+@export var wall_catch_cpu_start_s: float = 0.0
 ## In the air the leap keeps steering toward the point of the pass it is meeting,
 ## but gently: the flat velocity changes by at most this many m/s per second.
 ## Guess, game-designer to tune.
@@ -122,6 +126,8 @@ func validate() -> PackedStringArray:
 		errors.append("wall catch run maximum must be at least the wall run duration")
 	if wall_catch_min_lead_s <= wall_catch_run_min_s:
 		errors.append("wall catch minimum lead must be longer than the wall catch run minimum")
+	if wall_catch_cpu_start_s < wall_catch_min_lead_s:
+		errors.append("wall catch CPU start must be at least the wall catch minimum lead")
 	if wall_catch_steer_accel_mps2 < 0.0:
 		errors.append("wall catch steer acceleration cannot be negative")
 	if wall_catch_snap_speed_mps <= 0.0:
