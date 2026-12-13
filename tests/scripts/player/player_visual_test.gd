@@ -2025,6 +2025,32 @@ func test_a_throw_on_the_run_plants_and_slows_him_for_a_beat() -> void:
 	assert_str(String(visual.active_move_clip())).is_not_equal(String(PlayerVisual.QB_THROW_PLANT))
 
 
+func test_a_scrambling_qb_carries_the_ball_tucked_along_his_forearm() -> void:
+	var setup := _pocket_qb(true)
+	var body := setup[0] as PlayerController
+	var ball := setup[1] as Ball
+	body.drop_steps = 5
+	body.drop_progress = 1.0
+	Input.action_press(&"move_right")
+	Input.action_press(&"turbo")
+	_step_with_visual(body, 60)
+	Input.action_release(&"move_right")
+	Input.action_release(&"turbo")
+	var visual := _visual(body)
+	assert_str(String(visual.active_move_clip())).is_equal(String(PlayerVisual.QB_SCRAMBLE_RUN))
+	assert_bool(visual.is_ball_tucked()).is_true()
+	ball._update_held_mesh()
+	var skeleton := visual.find_child("Skeleton3D", true, false) as Skeleton3D
+	var wrist := skeleton.global_transform * skeleton.get_bone_global_pose(skeleton.find_bone(&"RightHand")).origin
+	var elbow := skeleton.global_transform * skeleton.get_bone_global_pose(skeleton.find_bone(&"RightLowerArm")).origin
+	var mesh := ball.get_node("Mesh") as Node3D
+	var along := (wrist - elbow).normalized()
+	# The ball lies along the forearm, behind the wrist and a ball's radius off the arm.
+	assert_float(absf(mesh.global_basis.z.normalized().dot(along))).is_greater(0.99)
+	assert_float((mesh.global_position - wrist).dot(along)).is_equal_approx(-ball.tuning.carry_tuck_back_m, 0.005)
+	assert_float(mesh.global_position.distance_to(wrist)).is_less(0.15)
+
+
 func test_no_throw_plant_at_a_full_share() -> void:
 	var setup := _pocket_qb(true)
 	var body := setup[0] as PlayerController

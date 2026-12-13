@@ -1462,6 +1462,12 @@ func pocket_clip() -> StringName:
 	return QB_POCKET_SET if speed < PlayerController.FACING_MIN_MPS else &""
 
 
+## True while the clip on screen carries the ball tucked along the forearm (#704);
+## the Ball draws itself there instead of out on the hand.
+func is_ball_tucked() -> bool:
+	return _move_clip == QB_SCRAMBLE_RUN and not is_winding_up() and upper_body.active_clip() == &""
+
+
 ## The pocket run his legs keep under a throw on the run (#704), or &"" when he is
 ## not throwing on the run, has slowed to a stop or the clip is missing.
 func throw_on_run_legs_clip() -> StringName:

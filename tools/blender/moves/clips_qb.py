@@ -577,9 +577,9 @@ SCRAMBLE_SPEED = 6.0      # m/s the scramble is made for
 SCRAMBLE_CONTACT = 0.13   # s each foot is on the turf; the rest of the step is flight
 # Ball tucked low in the right arm: wrist at the front of the low ribs, elbow
 # pinned back, fingers forward round the ball's nose (upper chest's rest frame).
-TUCK_R = (-0.17, -0.15, 1.16)
-TUCK_R_ELBOW = (-0.6, 0.8, -0.5)
-TUCK_R_AIM = (0.45, -0.85, 0.25, 0.7, 0.5, 0.5)
+TUCK_R = (-0.22, -0.30, 1.13)
+TUCK_R_ELBOW = (-0.5, 1.0, -0.8)
+TUCK_R_AIM = (0.6, -0.7, 0.3, 0.5, 0.7, 0.5)
 # The free left arm's run swing: wrist forward and up, then back by the hip.
 PUMP_MID = (0.24, -0.10, 1.18)
 PUMP_SWING = (-0.02, 0.24, -0.10)   # added at the back of the swing, taken off at the front

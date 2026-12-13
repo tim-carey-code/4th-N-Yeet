@@ -96,3 +96,10 @@ A side-on drift, as in Tim's references: the same skip steps as the drop (`skip_
 - `qb_throw_plant` (16 frames, release at frame 8): the legs under a throw on the run. Out of his stride the right foot lands and brakes as the hips sink and open, the left foot steps at the target and lands at frame 6, he throws over it, then the right leg swings through and he is running again. Its upper body is the throw on the run's (`throw_on_run_tracks()`), and in game `UpperBodyLayer` still plays `qb_throw_on_run` over it.
 - Gameplay: `throw_plant_speed_share` (0.3) and `throw_plant_after_s` (0.12) in `data/players/movement_tuning.tres`. A thrower keeps that share of his speed through the windup and for that long after the release. A share of 1 turns the plant off and the legs go back to running through the throw.
 - Built with the headless Blender from `clips_qb.py` (the live session was down). Hand-keyed; no library clip and no AI tool.
+
+## Tucked ball in the scramble (animation pass)
+
+- Playtest bug: in the scramble the ball was not in his hand. Two causes. The ball was drawn on the hand once a physics tick while the hand's pose changes every rendered frame, so at a run it trailed the hand. And the tuck pose left the hand open in front of the belly with the ball hung off the wrist.
+- `Ball` now redraws the held ball every rendered frame on the interpolated body, and while `PlayerVisual.is_ball_tucked()` (the scramble run) it lays the ball along the forearm between the arm and the ribs (`carry_tuck_back_m`, `carry_tuck_in_m` in `ball_tuning.gd`).
+- `qb_scramble_run` tuck re-posed (`TUCK_R*`): forearm forward along the low ribs, elbow back, hand under the ball's nose. Checked in a capture of the game's own player and ball, not only the clip preview.
+- Known: the fingers still read as an open, cupped hand in game.

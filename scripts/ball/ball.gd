@@ -214,9 +214,14 @@ var _carry_body: Node3D
 var _carry_skeleton: Skeleton3D
 var _carry_bone := -1
 var _carry_left := false
+var _carry_forearm := -1
+var _carry_chest := -1
+var _carry_visual: Node
 
 
 func _enter_tree() -> void:
+	# The held ball is drawn again each rendered frame, after the bodies' animation.
+	process_priority = 100
 	_connected_bus = _bus()
 	_connected_bus.match_phase_changed.connect(_on_phase_changed)
 	_connected_bus.match_play_ended.connect(cancel_windup)
@@ -902,6 +907,11 @@ func _physics_process(delta: float) -> void:
 
 
 func _process(_delta: float) -> void:
+	# The hand's pose changes every rendered frame, not every physics tick: draw the
+	# held ball on it here too, or at a run it trails the hand (#704).
+	if state == State.HELD and _mesh != null and is_instance_valid(_carry_skeleton) \
+			and _mesh.physics_interpolation_mode == Node.PHYSICS_INTERPOLATION_MODE_OFF:
+		_update_held_mesh(true)
 	if _press_slot < 0:
 		return
 	if not accepts_pass_input():
@@ -1254,6 +1264,9 @@ func _follow_holder() -> void:
 func _find_carry_hand() -> void:
 	_carry_skeleton = null
 	_carry_bone = -1
+	_carry_forearm = -1
+	_carry_chest = -1
+	_carry_visual = null
 	_carry_left = false
 	_carry_body = holder
 	if not is_instance_valid(holder):
@@ -1272,20 +1285,44 @@ func _find_carry_hand() -> void:
 		if bone >= 0:
 			_carry_skeleton = skeleton
 			_carry_bone = bone
+			_carry_forearm = skeleton.find_bone("LeftLowerArm" if _carry_left else "RightLowerArm")
+			_carry_chest = skeleton.find_bone("Chest")
+			_carry_visual = visual
+			if _mesh != null:
+				_mesh.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 			return
 
 
-func _update_held_mesh() -> void:
+## `smooth` (the per-frame redraw) reads the bodies where they are drawn between
+## physics ticks, so the ball stays on the hand at any speed.
+func _update_held_mesh(smooth := false) -> void:
 	if _mesh == null or not is_instance_valid(_carry_body):
 		return
-	var facing := _carry_body.global_basis.orthonormalized()
+	smooth = smooth and _carry_body.is_inside_tree()
+	var facing := (_carry_body.get_global_transform_interpolated().basis if smooth \
+			else _carry_body.global_basis).orthonormalized()
 	var offset := tuning.carry_offset_m
 	if not _carry_left:
 		offset.x = -offset.x
 	var at := global_position + facing * offset
 	if is_instance_valid(_carry_skeleton):
-		var hand := _carry_skeleton.global_transform * _carry_skeleton.get_bone_global_pose(_carry_bone)
+		var root := _carry_skeleton.get_global_transform_interpolated() if smooth \
+				else _carry_skeleton.global_transform
+		var hand := root * _carry_skeleton.get_bone_global_pose(_carry_bone)
 		at = hand * (Vector3.UP * tuning.carry_grip_m)
+		if _carry_forearm >= 0 and _carry_chest >= 0 and is_instance_valid(_carry_visual) \
+				and _carry_visual.has_method(&"is_ball_tucked") and _carry_visual.is_ball_tucked():
+			# Tucked (#704): the ball lies along the forearm, between it and the ribs,
+			# its nose in the hand.
+			var elbow := root * _carry_skeleton.get_bone_global_pose(_carry_forearm).origin
+			var along := (hand.origin - elbow).normalized()
+			var chest := root * _carry_skeleton.get_bone_global_pose(_carry_chest).origin
+			var inward := chest - hand.origin
+			inward = (inward - along * inward.dot(along)).normalized()
+			if along.is_normalized() and inward.is_normalized():
+				_mesh.global_transform = Transform3D(Basis(inward.cross(-along), inward, -along).orthonormalized(),
+						hand.origin - along * tuning.carry_tuck_back_m + inward * tuning.carry_tuck_in_m)
+				return
 	if _live and not _forward_pass_thrown and not forward_passes_disabled \
 			and not _ball_crossed_los and _last_holding_team == team:
 		facing = facing.rotated(facing.x, -deg_to_rad(tuning.carry_ready_angle_deg))
@@ -1326,7 +1363,10 @@ func _apply_spin(delta: float) -> void:
 ## placed for its next state.
 func _reset_visual_spin() -> void:
 	if _mesh != null and is_instance_valid(_mesh):
+		_mesh.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_INHERIT
 		_mesh.transform = Transform3D.IDENTITY
+		if _mesh.is_inside_tree():
+			_mesh.reset_physics_interpolation()
 
 
 ## Turns the Loose rigid body on (taking over from here with this velocity) or
