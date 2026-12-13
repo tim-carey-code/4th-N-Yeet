@@ -80,6 +80,13 @@ extends Resource
 ## Seconds he keeps that pace after throwing from it (#704), so he does not
 ## sprint off mid follow-through.
 @export_range(0.0, 2.0) var pocket_move_after_throw_s: float = 0.0
+## Share of his full speed a thrower keeps through his windup (#704): he plants
+## his back foot and steps into the throw instead of throwing at a full run.
+## 1 turns the plant off.
+@export_range(0.05, 1.0) var throw_plant_speed_share: float = 1.0
+## Seconds he keeps the plant's pace after the ball leaves his hand (#704), so
+## he does not sprint off mid follow-through.
+@export_range(0.0, 1.0) var throw_plant_after_s: float = 0.0
 ## Pocket facing (#704): above 0, a QB in the pocket turns to face where he moves,
 ## any way but back, with or without turbo, and stays square to the line (the
 ## skip drop) only while his run is within this many degrees of straight back.
@@ -117,6 +124,10 @@ func validate() -> PackedStringArray:
 		errors.append("pocket_move_speed_share must be above 0 and at most 1")
 	if not is_finite(pocket_move_after_throw_s) or pocket_move_after_throw_s < 0.0:
 		errors.append("pocket_move_after_throw_s must not be negative")
+	if not is_finite(throw_plant_speed_share) or throw_plant_speed_share <= 0.0 or throw_plant_speed_share > 1.0:
+		errors.append("throw_plant_speed_share must be above 0 and at most 1")
+	if not is_finite(throw_plant_after_s) or throw_plant_after_s < 0.0:
+		errors.append("throw_plant_after_s must not be negative")
 	if not is_finite(pocket_back_window_deg) or pocket_back_window_deg < 0.0 or pocket_back_window_deg > 90.0:
 		errors.append("pocket_back_window_deg must be between 0 and 90")
 	if not is_finite(pocket_back_window_lean_deg) or absf(pocket_back_window_lean_deg) > 45.0:

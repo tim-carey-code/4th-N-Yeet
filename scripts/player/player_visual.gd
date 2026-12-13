@@ -64,6 +64,7 @@ const JUKE_RIGHT_SCENE := preload("res://assets/animations/juke_right.glb")
 const SPIN_MOVE_SCENE := preload("res://assets/animations/spin_move.glb")
 const QB_DROPBACK_SCENE := preload("res://assets/animations/qb_dropback.glb")
 const QB_THROW_BULLET_SCENE := preload("res://assets/animations/qb_throw_bullet.glb")
+const QB_THROW_PLANT_SCENE := preload("res://assets/animations/qb_throw_plant.glb")
 const QB_THROW_LOB_SCENE := preload("res://assets/animations/qb_throw_lob.glb")
 const QB_POCKET_SHUFFLE_RIGHT_SCENE := preload("res://assets/animations/qb_pocket_shuffle_right.glb")
 const QB_POCKET_SHUFFLE_LEFT_SCENE := preload("res://assets/animations/qb_pocket_shuffle_left.glb")
@@ -107,6 +108,8 @@ const QB_DROPBACK := &"qb_dropback"
 const QB_THROW_BULLET := &"qb_throw_bullet"
 const QB_THROW_LOB := &"qb_throw_lob"
 const QB_THROW_ON_RUN := &"qb_throw_on_run"
+## Legs of a throw on the run with a plant (#704); the upper-body clip plays over it.
+const QB_THROW_PLANT := &"qb_throw_plant"
 const QB_PITCH_LATERAL := &"qb_pitch_lateral"
 ## The pocket shuffle (#704): sideways in the pocket, square to the line, ball high.
 const QB_POCKET_SHUFFLE_RIGHT := &"qb_pocket_shuffle_right"
@@ -123,6 +126,7 @@ const THROW_CLIP_RELEASE_S := {
 	QB_THROW_BULLET: 5.0 / 30.0,
 	QB_THROW_LOB: 7.0 / 30.0,
 	QB_THROW_ON_RUN: 8.0 / 30.0,
+	QB_THROW_PLANT: 8.0 / 30.0,
 	QB_PITCH_LATERAL: 4.0 / 30.0,
 }
 ## The last stretch of a throw clip before its release, seconds, always plays at its
@@ -172,6 +176,8 @@ const MOVE_CLIPS := {
 	QB_THROW_BULLET: {"scene": QB_THROW_BULLET_SCENE, "source": &"QBThrowBullet", "loop": false,
 			"ball_hand": true},
 	QB_THROW_LOB: {"scene": QB_THROW_LOB_SCENE, "source": &"QBThrowLob", "loop": false,
+			"ball_hand": true},
+	QB_THROW_PLANT: {"scene": QB_THROW_PLANT_SCENE, "source": &"QBThrowPlant", "loop": false,
 			"ball_hand": true},
 	QB_POCKET_SHUFFLE_RIGHT: {"scene": QB_POCKET_SHUFFLE_RIGHT_SCENE, "source": &"QBPocketShuffleRight",
 			"loop": true, "ball_hand": true, "opposite": QB_POCKET_SHUFFLE_LEFT},
@@ -1109,8 +1115,11 @@ func _start_throw_clip() -> void:
 	if clip == QB_THROW_ON_RUN:
 		if not play_upper_body(QB_THROW_ON_RUN, _throw_clip_play_s(QB_THROW_ON_RUN)):
 			return
-		# His legs keep the pocket run they were in; only the chest turns to throw.
-		if controller.is_pocket_locked() and controller.is_pocket_scrambling():
+		# With the throw plant on (#704) his legs plant and step into the throw.
+		if controller.is_throw_planting() and _has_move_clip(QB_THROW_PLANT):
+			_on_run_legs = QB_THROW_PLANT
+		# Otherwise his legs keep the pocket run they were in; only the chest turns.
+		elif controller.is_pocket_locked() and controller.is_pocket_scrambling():
 			_on_run_legs = QB_SCRAMBLE_RUN if controller.is_turbo_active() else QB_POCKET_MOVE
 	elif clip != &"" and not _has_move_clip(clip):
 		return
@@ -1293,6 +1302,8 @@ func _step_throw(delta: float) -> void:
 		var param := UpperBodyLayer.SEEK_PARAM if _throw_clip == QB_THROW_ON_RUN \
 				else "parameters/%s_seek/seek_request" % _throw_clip
 		animation_tree.set(param, t)
+		if _throw_clip == QB_THROW_ON_RUN and _on_run_legs == QB_THROW_PLANT:
+			animation_tree.set("parameters/%s_seek/seek_request" % QB_THROW_PLANT, t)
 	if _pitch_age_s < INF:
 		_pitch_age_s += delta
 		if upper_body.active_clip() != QB_PITCH_LATERAL:
@@ -1455,7 +1466,10 @@ func pocket_clip() -> StringName:
 ## not throwing on the run, has slowed to a stop or the clip is missing.
 func throw_on_run_legs_clip() -> StringName:
 	if _throw_clip != QB_THROW_ON_RUN or _on_run_legs == &"" or not _throw_clip_running() \
-			or controller == null or controller.get_speed() < PlayerController.FACING_MIN_MPS:
+			or controller == null:
+		return &""
+	# The plant slows him almost to a stop, so its legs do not wait on his speed.
+	if _on_run_legs != QB_THROW_PLANT and controller.get_speed() < PlayerController.FACING_MIN_MPS:
 		return &""
 	return _on_run_legs if _has_move_clip(_on_run_legs) else &""
 

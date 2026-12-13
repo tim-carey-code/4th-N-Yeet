@@ -669,15 +669,13 @@ def upper_body_clip(action, n, period, release, k, look_yaw):
                 marks={"release": release})
 
 
-def qb_throw_on_run():
-    """Throw on the run: the legs keep running (they come from the run clips in
-    game). He gathers the ball into both hands at his chest, lifts it by the ear
-    as the shoulders coil back and the off arm reaches at the target, then the
-    chest whips through and releases at frame 8 over the top; the arm finishes
-    across the body and both hands come back in front."""
-    n, rel = 16, 8
+ON_RUN_N, ON_RUN_REL = 16, 8
+
+
+def throw_on_run_tracks():
+    """Upper body of the throw on the run; qb_throw_plant puts planted legs under it."""
     gather = lifted(0.0, 0.01, -0.03)
-    k = tracks(
+    return tracks(
         spine={0: (0, 0, 0), 2: (2, 0, -4), 5: (-2, -4, -22), 7: (-1, -2, -18), 8: (5, 4, 4),
                10: (8, 4, 12), 16: (2, 1, 2)},
         chest={0: (2, 2, 0), 2: (4, 1, -6), 5: (-3, -7, -30), 7: (0, -4, -24), 8: (9, 9, 6),
@@ -700,7 +698,66 @@ def qb_throw_on_run():
         r_fingers={0: CARRY_FINGERS, 7: CARRY_FINGERS, 8: 0.7, 9: 0.4, 16: 1.0},
         l_fingers={0: CARRY_FINGERS, 3: CARRY_FINGERS, 5: 0.3, 7: 0.4, 8: 1.6, 16: 1.2},
     )
-    return upper_body_clip("QBThrowOnRun", n, SCRAMBLE_T, rel, k, 0.0)
+
+
+def qb_throw_on_run():
+    """Throw on the run: the legs keep running (they come from the run clips in
+    game). He gathers the ball into both hands at his chest, lifts it by the ear
+    as the shoulders coil back and the off arm reaches at the target, then the
+    chest whips through and releases at frame 8 over the top; the arm finishes
+    across the body and both hands come back in front."""
+    return upper_body_clip("QBThrowOnRun", ON_RUN_N, SCRAMBLE_T, ON_RUN_REL, throw_on_run_tracks(), 0.0)
+
+
+PLANT_SPEED = 2.0   # m/s he still drifts at through the plant; planted balls slide back at it
+
+
+def qb_throw_plant():
+    """Legs for the throw on the run with a plant (the upper body is the throw on
+    the run's, and in game UpperBodyLayer plays that over this). Out of his stride
+    the right foot lands and brakes as the hips sink and open, the left steps at
+    the target and lands at frame 6, he throws over it at frame 8, then the right
+    leg swings through and he is back in his run by the end."""
+    n, rel = ON_RUN_N, ON_RUN_REL
+    k = throw_on_run_tracks()
+    v = PLANT_SPEED / FPS
+    legs = tracks(
+        hips={0: (0.0, 0.03, 0.88), 3: (-0.03, 0.06, 0.815), 6: (-0.01, 0.01, 0.825),
+              8: (0.03, -0.06, 0.845), 12: (0.02, -0.02, 0.875), 16: (0.0, 0.03, 0.88)},
+        hips_rot={0: (12, 0, 0), 3: (3, -4, -20), 6: (5, -1, -16), 8: (12, 4, -2), 11: (15, 3, 7),
+                  16: (12, 0, 0)},
+        r_ball={0: (-0.11, -0.12), 2: (-0.15, -0.24), 8: (-0.15, -0.24 + 6 * v), 10: (-0.13, 0.26),
+                13: (-0.10, -0.04), 16: (-0.10, -0.30)},
+        r_yaw={0: -8.0, 2: -38.0, 8: -34.0, 11: -10.0, 16: -4.0},
+        r_raise={0: 4.0, 2: 0.0, 6: 0.0, 8: 24.0, 10: 40.0, 13: 12.0, 16: 2.0},
+        r_lift={0: 0.10, 2: 0.0, 8: 0.0, 10: 0.10, 13: 0.17, 16: 0.04},
+        l_ball={0: (0.10, 0.20), 2: (0.11, 0.18), 4: (0.12, -0.26), 6: (0.12, -0.44),
+                16: (0.12, -0.44 + 10 * v)},
+        l_yaw={0: 4.0, 4: -12.0, 6: -14.0, 12: -4.0, 16: 4.0},
+        l_raise={0: 30.0, 2: 36.0, 4: 6.0, 6: 0.0, 13: 4.0, 16: 30.0},
+        l_lift={0: 0.0, 1: 0.05, 2: 0.12, 4: 0.09, 6: 0.0, 16: 0.0},
+        r_knee={0: yaw_dir(-8, 0.4), 2: yaw_dir(-38, 0.1), 8: yaw_dir(-30, 0.0), 11: yaw_dir(-10, 0.4),
+                16: yaw_dir(-4, 0.3)},
+        l_knee={0: yaw_dir(4, 0.0), 3: yaw_dir(-8, 0.5), 6: yaw_dir(-14, 0.1), 16: yaw_dir(4, 0.0)},
+    )
+    keys = []
+    for f in range(n + 1):
+        c, g = at(k, f), at(legs, f)
+        p = {"hips": g["hips"], "hips_rot": g["hips_rot"], "spine": c["spine"], "chest": c["chest"],
+             "upper": c["upper"]}
+        for side in ("l", "r"):
+            ank, frot = on_ball(g[side + "_ball"], g[side + "_yaw"], g[side + "_raise"])
+            lift = g[side + "_lift"]
+            p[side + "_foot"] = (ank[0], ank[1], ank[2] + lift)
+            p[side + "_foot_rot"] = frot
+            p[side + "_toes_free"] = 1.0 if lift > 0.005 else 0.0
+            p[side + "_knee"] = g[side + "_knee"]
+        eyes(p, 0.0, c.get("look_pitch", 0.0))
+        hands(p, c["r"], c["r_elbow"], c["r_aim"], c["l"], c["l_elbow"], c["l_aim"])
+        p["r_fingers"], p["l_fingers"] = c["r_fingers"], c["l_fingers"]
+        keys.append((f / FPS, p, "linear"))
+    return dict(action="QBThrowPlant", duration=n / FPS, loop=False, keys=keys,
+                marks={"release": rel})
 
 
 def qb_pitch_lateral():
@@ -736,6 +793,7 @@ CLIPS = {
     "qb_throw_bullet": qb_throw_bullet,
     "qb_throw_lob": qb_throw_lob,
     "qb_throw_on_run": qb_throw_on_run,
+    "qb_throw_plant": qb_throw_plant,
     "qb_pitch_lateral": qb_pitch_lateral,
     "qb_pocket_shuffle_right": qb_pocket_shuffle_right,
     "qb_pocket_shuffle_left": qb_pocket_shuffle_left,

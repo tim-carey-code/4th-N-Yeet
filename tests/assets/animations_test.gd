@@ -31,6 +31,7 @@ const CLIPS := {
 	"qb_throw_bullet": [&"QBThrowBullet", 0.3667, false],
 	"qb_throw_lob": [&"QBThrowLob", 0.5, false],
 	"qb_throw_on_run": [&"QBThrowOnRun", 0.5333, false],
+	"qb_throw_plant": [&"QBThrowPlant", 0.5333, false],
 	"qb_pitch_lateral": [&"QBPitchLateral", 0.3, false],
 	"qb_pocket_shuffle_right": [&"QBPocketShuffleRight", 0.3333, true],
 	"qb_pocket_shuffle_left": [&"QBPocketShuffleLeft", 0.3333, true],

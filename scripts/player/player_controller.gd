@@ -213,6 +213,8 @@ var pocket_set := false
 var _pocket_scrambling := false
 ## Seconds a pocket QB who just threw keeps his pocket pace (#704).
 var _pocket_pace_left_s := 0.0
+## Seconds of the throw plant's pace left after the release (#704).
+var _throw_plant_left_s := 0.0
 ## Seconds a scrambling pocket QB has been standing still (#704).
 var _pocket_still_s := 0.0
 ## While true a human body follows move_command (the QB's auto drop) until the stick
@@ -450,7 +452,7 @@ func _phase_plan(delta: float) -> bool:
 				velocity = _step_tackle_lunge(dir, held, delta)
 			else:
 				_pocket_pace_left_s = maxf(_pocket_pace_left_s - delta, 0.0)
-				dir = _pocket_shuffle_dir(dir, held)
+				dir = _throw_plant_dir(_pocket_shuffle_dir(dir, held), delta)
 				var flat := _carrier_step(movement.step(dir, held, delta), delta, held, style_held)
 				var fall := velocity.y
 				if is_on_floor():
@@ -593,6 +595,28 @@ func _in_pocket_back_window(flat_dir: Vector3, upfield: Vector3, edge_deg: float
 	var lean := deg_to_rad(tuning.pocket_back_window_lean_deg)
 	var centre := (-upfield * cos(lean) + throwing_side * sin(lean)).normalized()
 	return flat_dir.dot(centre) >= cos(deg_to_rad(edge_deg))
+
+
+## True while this body winds up a throw that plants him (#704).
+func is_throw_planting() -> bool:
+	if tuning == null or tuning.throw_plant_speed_share >= 1.0 or ball == null \
+			or not is_instance_valid(ball) or not ball.is_winding_up() \
+			or ball.holder == null or not is_instance_valid(ball.holder):
+		return false
+	return ball.holder == self or ball.holder.get_parent() == self
+
+
+## A thrower plants for his throw (#704): through the windup, and for
+## throw_plant_after_s after the release, his stick is scaled by
+## throw_plant_speed_share, so a throw on the run costs him his speed for a beat.
+func _throw_plant_dir(dir: Vector3, delta: float) -> Vector3:
+	if is_throw_planting():
+		_throw_plant_left_s = tuning.throw_plant_after_s
+	elif _throw_plant_left_s > 0.0:
+		_throw_plant_left_s = maxf(_throw_plant_left_s - delta, 0.0)
+	else:
+		return dir
+	return dir * tuning.throw_plant_speed_share
 
 
 ## A human QB sliding sideways in the pocket without turbo shuffles (#704): his

@@ -1991,6 +1991,51 @@ func test_a_throw_on_the_run_keeps_the_legs_running_and_twists_the_chest() -> vo
 	ball.throw_cancelled.emit(body)
 
 
+func test_a_throw_on_the_run_plants_and_slows_him_for_a_beat() -> void:
+	var setup := _pocket_qb(true)
+	var body := setup[0] as PlayerController
+	var ball := setup[1] as Ball
+	body.drop_steps = 5
+	body.drop_progress = 1.0
+	Input.action_press(&"move_right")
+	Input.action_press(&"turbo")
+	_step_with_visual(body, 60)
+	var visual := _visual(body)
+	var run_mps := body.get_speed()
+	assert_float(run_mps).is_greater(PlayerVisual.DEFAULT_DROP.throw_on_run_min_mps)
+	# A throw in its windup: the ball is still in his hand.
+	ball._windup_req = {"kind": Ball.Throw.WALL}
+	ball._windup_left_s = 0.38
+	assert_bool(body.is_throw_planting()).is_true()
+	ball.throw_started.emit(body, 0.38)
+	ball.throw_aimed.emit(body, Vector3(0.0, 0.0, 1.0), false)
+	assert_str(String(visual.active_throw_clip())).is_equal(String(PlayerVisual.QB_THROW_ON_RUN))
+	_step_with_visual(body, 10)
+	assert_str(String(visual.active_move_clip())).is_equal(String(PlayerVisual.QB_THROW_PLANT))
+	assert_str(String(visual.upper_body.active_clip())).is_equal(String(PlayerVisual.QB_THROW_ON_RUN))
+	assert_float(body.get_speed()).is_less(run_mps * 0.6)
+	# The windup over, he keeps the plant's pace a moment, then runs again.
+	ball._windup_req = {}
+	ball._windup_left_s = 0.0
+	ball.throw_cancelled.emit(body)
+	_step_with_visual(body, 40)
+	Input.action_release(&"move_right")
+	Input.action_release(&"turbo")
+	assert_float(body.get_speed()).is_greater(run_mps * 0.9)
+	assert_str(String(visual.active_move_clip())).is_not_equal(String(PlayerVisual.QB_THROW_PLANT))
+
+
+func test_no_throw_plant_at_a_full_share() -> void:
+	var setup := _pocket_qb(true)
+	var body := setup[0] as PlayerController
+	var ball := setup[1] as Ball
+	body.tuning = body.tuning.duplicate()
+	body.tuning.throw_plant_speed_share = 1.0
+	ball._windup_req = {"kind": Ball.Throw.WALL}
+	assert_bool(body.is_throw_planting()).is_false()
+	ball._windup_req = {}
+
+
 func test_a_clipped_throw_turn_holds_to_its_cap() -> void:
 	var cap := deg_to_rad(25.0)
 	var turned := PlayerVisual.throw_pose(_tuning.throw_plant_share, INF, false, _tuning, PI / 2.0,
