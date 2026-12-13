@@ -418,3 +418,26 @@ func test_ai_receiver_running_the_wall_starts_a_wall_run_and_then_catches() -> v
 	assert_bool(ran_first).is_true()
 	assert_int(sprang[0]).is_equal(1)
 	assert_array(_log).contains_exactly([["wall_caught", _catcher], ["caught", _catcher]])
+
+
+## A human pressing catch well before the ball arrives gets a long wall run that
+## waits for the pass, not the plain jump.
+func test_an_early_press_stretches_the_wall_run_and_still_catches() -> void:
+	await _setup(0.8, 0.0, Vector3(1, 0, 4), ArenaData.WallSurface.CONCRETE)
+	_throw_over_player(_over_head(), 1.3, 0.0, 8.0)
+	var sprang := [0]
+	_player.wall_jumped.connect(func() -> void: sprang[0] += 1)
+	_player.wall_catch_command = true
+	_player.physics_step(_dt)
+	assert_bool(_player.is_wall_running()).is_true()
+	var run_s := 0.0
+	for i in 600:
+		if _ball.state != Ball.State.IN_FLIGHT:
+			break
+		_player.physics_step(_dt)
+		_ball.advance(_dt)
+		if _player.is_wall_running():
+			run_s += _dt
+	assert_float(run_s).is_greater(_player.wall_tuning.wall_run_duration_s + 0.2)
+	assert_int(sprang[0]).is_equal(1)
+	assert_array(_log).contains_exactly([["wall_caught", _catcher], ["caught", _catcher]])

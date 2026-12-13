@@ -906,7 +906,7 @@ func _ai_wants_wall_catch_run(c: BallCatcher) -> bool:
 		return false
 	var left := incoming_ball.flight_time_left()
 	var airtime := wall_moves.wall_catch_airtime()
-	if left < wall_tuning.wall_catch_min_lead_s or left > wall_tuning.wall_run_duration_s + airtime * 0.5:
+	if left < wall_tuning.wall_catch_min_lead_s or left > wall_moves.wall_catch_max_lead():
 		return false
 	var flat := Vector3(velocity.x, 0.0, velocity.z)
 	if flat.length() < tuning.top_speed_mps * wall_tuning.min_speed_share:
@@ -915,7 +915,7 @@ func _ai_wants_wall_catch_run(c: BallCatcher) -> bool:
 	var standing_top := c.global_position.y + c.reach_m
 	if target.y <= standing_top or target.y > standing_top + wall_tuning.wall_catch_reach_bonus_m:
 		return false
-	var spring_in := maxf(left - airtime * 0.5, wall_tuning.wall_catch_run_min_s)
+	var spring_in := wall_moves.wall_catch_run_duration(left)
 	var predicted := c.global_position + flat * spring_in
 	var gap := Vector2(target.x - predicted.x, target.z - predicted.z).length()
 	var snap_s := clampf(left - spring_in, 0.2, airtime)
@@ -957,8 +957,7 @@ func _start_wall_catch_run(hit: Dictionary, normal: Vector3, collider: Object) -
 	if not pass_incoming():
 		return false
 	var left := incoming_ball.flight_time_left()
-	if left < wall_tuning.wall_catch_min_lead_s \
-			or left > wall_tuning.wall_run_duration_s + wall_moves.wall_catch_airtime() * 0.5:
+	if left < wall_tuning.wall_catch_min_lead_s or left > wall_moves.wall_catch_max_lead():
 		return false
 	if wall_moves.check_wall_run(velocity, normal, Field.surface_of(collider),
 			Field.allows_wall_moves(collider), is_on_floor(), tuning.top_speed_mps) != WallMoves.Check.OK:
@@ -967,7 +966,7 @@ func _start_wall_catch_run(hit: Dictionary, normal: Vector3, collider: Object) -
 	_wall_pull_mps = 0.0
 	_wall_catch_run = true
 	_wall_catch_plant_y = global_position.y
-	wall_moves.start_wall_run(velocity, normal)
+	wall_moves.start_wall_run(velocity, normal, wall_moves.wall_catch_run_duration(left))
 	velocity = _wall_run_velocity(get_physics_process_delta_time())
 	wall_run_started.emit(normal)
 	_check_hotspot_contact(hit)

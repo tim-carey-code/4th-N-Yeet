@@ -68,6 +68,9 @@ extends Resource
 ## first, then springs off and snaps toward the pass. Fewest seconds of wall run
 ## before that spring. Guess, game-designer to tune.
 @export var wall_catch_run_min_s: float = 0.0
+## Longest wall catch run, in seconds: with a pass further off than that the run
+## is stretched to wait for it, up to this. Guess, game-designer to tune.
+@export var wall_catch_run_max_s: float = 0.0
 ## A pass arriving sooner than this (seconds) leaves no time for the run, so the
 ## receiver plants and leaps in place instead. Guess, game-designer to tune.
 @export var wall_catch_min_lead_s: float = 0.0
@@ -117,6 +120,8 @@ func validate() -> PackedStringArray:
 		errors.append("wall assist steps must be over 0 and shorter than the wall run")
 	if wall_catch_run_min_s <= 0.0 or wall_catch_run_min_s >= wall_run_duration_s:
 		errors.append("wall catch run minimum must be over 0 and shorter than the wall run")
+	if wall_catch_run_max_s < wall_run_duration_s:
+		errors.append("wall catch run maximum must be at least the wall run duration")
 	if wall_catch_min_lead_s <= wall_catch_run_min_s:
 		errors.append("wall catch minimum lead must be longer than the wall catch run minimum")
 	if wall_catch_snap_speed_mps <= 0.0:

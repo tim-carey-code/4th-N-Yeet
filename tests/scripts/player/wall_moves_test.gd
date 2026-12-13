@@ -238,7 +238,8 @@ func test_assist_tuning_is_sane() -> void:
 
 func test_bad_wall_catch_run_values_are_invalid() -> void:
 	for bad: Array in [["wall_catch_run_min_s", 0.0], ["wall_catch_run_min_s", 0.5],
-			["wall_catch_min_lead_s", 0.1], ["wall_catch_snap_speed_mps", 0.0]]:
+			["wall_catch_min_lead_s", 0.1], ["wall_catch_snap_speed_mps", 0.0],
+			["wall_catch_run_max_s", 0.2]]:
 		var t := (load(TUNING_PATH) as WallMoveTuning).duplicate() as WallMoveTuning
 		t.set(bad[0], bad[1])
 		assert_array(Array(t.validate())).override_failure_message("%s accepted" % bad[0]).is_not_empty()
@@ -281,3 +282,28 @@ func test_the_catch_spring_covers_the_gap_never_into_the_wall_and_never_over_the
 	_wall.state = WallMoves.State.WALL_RUN
 	var far := _wall.wall_catch_spring(Vector3(-30.0, 0.0, 0.0), 0.2)
 	assert_float(Vector2(far.x, far.z).length()).is_less_equal(_tuning.wall_catch_snap_speed_mps + 0.001)
+
+
+func test_a_wall_catch_run_stretches_to_wait_for_a_pass_up_to_its_maximum() -> void:
+	var half := _wall.wall_catch_airtime() * 0.5
+	# Pass far off: the run is as long as it can be.
+	assert_float(_wall.wall_catch_run_duration(5.0)).is_equal_approx(_tuning.wall_catch_run_max_s, 0.001)
+	# Pass arriving soon: no shorter than the shortest run.
+	assert_float(_wall.wall_catch_run_duration(0.1)).is_equal_approx(_tuning.wall_catch_run_min_s, 0.001)
+	# In between: springs as the pass is half the leap away.
+	assert_float(_wall.wall_catch_run_duration(0.9)).is_equal_approx(0.9 - half, 0.001)
+	assert_float(_wall.wall_catch_max_lead()).is_equal_approx(_tuning.wall_catch_run_max_s + half, 0.001)
+
+
+func test_a_stretched_wall_run_lasts_its_duration_and_comes_back_to_the_turf() -> void:
+	_wall.start_wall_run(_run_at(20.0, _top_speed), NORMAL, 1.0)
+	var y := 0.0
+	var peak := 0.0
+	var steps := 0
+	while _wall.state == WallMoves.State.WALL_RUN and steps < 200:
+		y += _wall.wall_run_step(DT).y * DT
+		peak = maxf(peak, y)
+		steps += 1
+	assert_float(steps * DT).is_equal_approx(1.0, 0.05)
+	assert_float(y).is_equal_approx(0.0, 0.02)
+	assert_float(peak).is_equal_approx(_tuning.wall_run_peak_height_m, 0.05)

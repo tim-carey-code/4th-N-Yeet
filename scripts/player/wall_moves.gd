@@ -63,6 +63,9 @@ var wall_normal := Vector3.ZERO
 
 var _run_velocity := Vector3.ZERO
 var _run_time := 0.0
+## How long the current wall run lasts: wall_run_duration_s, or longer for a
+## wall catch run that waits for the pass.
+var _run_duration_s := 0.0
 
 
 func _init(p_tuning: WallMoveTuning = null, p_gravity_mps2: float = 9.8) -> void:
@@ -108,7 +111,8 @@ func check_wall_run(velocity: Vector3, normal: Vector3, surface: int, moves_allo
 
 ## Starts a wall run: the run speed turns to point along the wall. Call only
 ## after check_wall_run() says OK.
-func start_wall_run(velocity: Vector3, normal: Vector3) -> void:
+func start_wall_run(velocity: Vector3, normal: Vector3, duration_s := -1.0) -> void:
+	_run_duration_s = duration_s if duration_s > 0.0 else tuning.wall_run_duration_s
 	var flat := Vector3(velocity.x, 0.0, velocity.z)
 	var along := flat - normal * flat.dot(normal)
 	if along.length_squared() < 0.000001:
@@ -123,7 +127,7 @@ func start_wall_run(velocity: Vector3, normal: Vector3) -> void:
 ## at wall_run_peak_height_m halfway and comes back to the turf at the end.
 ## When the run's time is up the state goes back to NONE.
 func wall_run_step(delta: float) -> Vector3:
-	var t := tuning.wall_run_duration_s
+	var t := _run_duration_s if _run_duration_s > 0.0 else tuning.wall_run_duration_s
 	var h := tuning.wall_run_peak_height_m
 	# y(s) = 4h s (t - s) / t^2; use the mid-step slope so whole steps add up.
 	var mid := minf(_run_time + delta / 2.0, t)
@@ -235,6 +239,19 @@ func start_wall_catch(velocity: Vector3, normal: Vector3) -> Vector3:
 	return along * tuning.wall_catch_carry + Vector3.UP * jump_up_speed(0.0)
 
 
+## How long a wall catch run should last for a pass this far from arriving: long
+## enough to spring as the pass is airtime/2 away, at least the shortest run and
+## at most wall_catch_run_max_s.
+func wall_catch_run_duration(time_left_s: float) -> float:
+	return clampf(time_left_s - wall_catch_airtime() * 0.5, tuning.wall_catch_run_min_s,
+			tuning.wall_catch_run_max_s)
+
+
+## Longest pass lead (seconds to arrival) a wall catch run can wait for.
+func wall_catch_max_lead() -> float:
+	return tuning.wall_catch_run_max_s + wall_catch_airtime() * 0.5
+
+
 ## Wall catch on the run: should the receiver spring off the wall run now? Not
 ## before wall_catch_run_min_s of running. After that, when the pass is as far
 ## from arriving as the leap's top is from the springboard (so the catch comes at
@@ -243,7 +260,7 @@ func should_spring_for_catch(time_left_s: float) -> bool:
 	if state != State.WALL_RUN or _run_time < tuning.wall_catch_run_min_s:
 		return false
 	return time_left_s <= wall_catch_airtime() * 0.5 \
-			or _run_time >= tuning.wall_run_duration_s - DECISION_STEP_S * 2.0
+			or _run_time >= _run_duration_s - DECISION_STEP_S * 2.0
 
 
 ## Springs off the wall run toward a pass (wall catch on the run): flat velocity
