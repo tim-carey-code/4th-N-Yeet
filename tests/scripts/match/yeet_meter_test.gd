@@ -148,7 +148,7 @@ func test_a_disabled_meter_never_fills_or_activates() -> void:
 	assert_bool(_meter.activate(0)).is_false()
 
 
-func test_the_boost_is_ten_percent_while_active_only() -> void:
+func test_the_boost_matches_rating_bonus_while_active_only() -> void:
 	assert_float(_meter.rating_scale(0)).is_equal(1.0)
 	_fill(0)
 	_meter.activate(0)
