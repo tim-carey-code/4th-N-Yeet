@@ -151,7 +151,9 @@ func test_running_cuts_finish_quickly_with_more_speed_than_a_standing_start() ->
 			from_rest.step(direction, false, DT)
 		assert_float(_move.velocity.normalized().dot(direction)).is_greater(0.999)
 		assert_float(_move.get_speed()).is_greater(_tuning.top_speed_mps * 0.75)
-		assert_float(_move.get_speed()).is_greater(from_rest.get_speed() * 1.5)
+		# Starts are quick (#711), so a standing start closes much of the gap on a wide
+		# cut, but the running cut still comes out faster.
+		assert_float(_move.get_speed()).is_greater(from_rest.get_speed() * 1.1)
 
 
 func test_a_gentle_weave_keeps_nearly_full_speed() -> void:
@@ -169,6 +171,10 @@ func test_high_agility_turns_sooner_and_retains_more_speed() -> void:
 	var low := PlayerMovement.new(mapping.movement_tuning_for(_tuning, player))
 	player.agility = PlayerData.RATING_MAX
 	var high := PlayerMovement.new(mapping.movement_tuning_for(_tuning, player))
+	# Quick acceleration (#711) wins a carve's lost speed back inside the turn, which
+	# would hide the retention: slow it right down here so only the turn shows.
+	low.tuning.time_to_top_speed_s = 100.0
+	high.tuning.time_to_top_speed_s = 100.0
 	low.sync_velocity(DOWNFIELD * low.tuning.top_speed_mps)
 	high.sync_velocity(low.velocity)
 	for i in 5:
