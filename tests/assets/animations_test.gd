@@ -1,4 +1,4 @@
-# Checks the keyframed move clips in assets/animations/ (issue #497): each .glb
+# Checks the keyframed move clips in assets/animations/ (issues #497, #517): each .glb
 # imports with its one named animation, the length and loop flag in the clip
 # notes, tracks only on bones the base_player skeleton has, and no root motion
 # (the hips stay over the origin; the game moves the capsule).
@@ -14,9 +14,20 @@ const CLIPS := {
 	"juke_right": [&"JukeRight", 0.4, false],
 	"spin_move": [&"SpinMove", 0.5, false],
 	"catch_hands": [&"CatchHands", 0.4667, false],
+	"hurdle": [&"Hurdle", 0.5, false],
+	"wall_run": [&"WallRun", 0.4, true],
+	"wall_kick_off": [&"WallKickOff", 0.3333, false],
+	"knockdown_fall": [&"KnockdownFall", 0.5333, false],
+	"get_up": [&"GetUp", 0.5, false],
 }
 ## How far the hips may drift sideways or back and forth from the origin.
 const MAX_HIPS_DRIFT_M := 0.25
+## Lowest and highest the hips may go, in meters.
+const MIN_HIPS_HEIGHT_M := 0.4
+const MAX_HIPS_HEIGHT_M := 1.1
+## The clips that end or start flat on the turf go lower.
+const FLOOR_CLIPS: Array[String] = ["knockdown_fall", "get_up"]
+const FLOOR_HIPS_HEIGHT_M := 0.12
 
 
 func _find(node: Node, type: String) -> Node:
@@ -96,6 +107,7 @@ func test_clips_have_no_root_motion() -> void:
 		var hips := skeleton.find_bone("Hips")
 		player.play(CLIPS[file][0])
 		var length: float = player.current_animation_length
+		var min_height := FLOOR_HIPS_HEIGHT_M if file in FLOOR_CLIPS else MIN_HIPS_HEIGHT_M
 		for step in 11:
 			player.seek(length * step / 10.0, true)
 			var pos := skeleton.global_transform * skeleton.get_bone_global_pose(hips).origin
@@ -105,5 +117,21 @@ func test_clips_have_no_root_motion() -> void:
 					.is_less_equal(MAX_HIPS_DRIFT_M)
 			assert_float(pos.y).override_failure_message(
 				"%s hips at height %.2f m at %.2f s" % [file, pos.y, length * step / 10.0]) \
-					.is_between(0.4, 1.1)
+					.is_between(min_height, MAX_HIPS_HEIGHT_M)
 		root.queue_free()
+
+
+func test_get_up_starts_where_the_knockdown_ends() -> void:
+	var fall: Animation = _clip("knockdown_fall")[0]
+	var rise: Animation = _clip("get_up")[0]
+	for t in fall.get_track_count():
+		if fall.track_get_type(t) != Animation.TYPE_ROTATION_3D:
+			continue
+		var other := rise.find_track(fall.track_get_path(t), Animation.TYPE_ROTATION_3D)
+		if other < 0:
+			continue
+		var from := fall.rotation_track_interpolate(t, fall.length)
+		var to := rise.rotation_track_interpolate(other, 0.0)
+		assert_float(from.angle_to(to)).override_failure_message(
+			"%s jumps between the knockdown and the get-up" % fall.track_get_path(t)) \
+				.is_less_equal(0.05)
