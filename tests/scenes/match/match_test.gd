@@ -41,7 +41,7 @@ func after_test() -> void:
 
 
 func _make(quarter_s := 20.0, seed_value := 1, human_team := -1, with_hud := false,
-		team_rosters: Array[TeamRoster] = []) -> Match:
+		team_rosters: Array[TeamRoster] = [], team_config: TeamConfig = null) -> Match:
 	_match = MATCH_SCENE.instantiate() as Match
 	_match.events = _bus
 	_match.auto_run = false
@@ -56,6 +56,8 @@ func _make(quarter_s := 20.0, seed_value := 1, human_team := -1, with_hud := fal
 	_match.setup = _match.setup.duplicate() as MatchSetup
 	_match.setup.touchdown_celebration_s = 0.0
 	_match.setup.tackle_down_hold_s = 0.0
+	if team_config != null:
+		_match.setup.team_config = team_config
 	add_child(_match)
 	await await_idle_frame()
 	await get_tree().physics_frame
@@ -1486,3 +1488,51 @@ func test_everyone_takes_their_role_stance_in_pre_snap_and_breaks_on_the_snap() 
 	for bodies: Dictionary in [_match._off_bodies, _match._def_bodies]:
 		for role: StringName in bodies:
 			assert_bool(_visual_of(bodies[role] as PlayerController)._pre_snap).is_false()
+
+
+# --- Directional fumble wiring (issue #680) ---
+
+## One forced fumble through the wired match tackle node, with the same two
+## bodies at the same spots in every team size. Returns the launch velocity the
+## match gave the loose ball.
+func _forced_fumble_velocity(team_config: TeamConfig) -> Vector3:
+	await _make(20.0, 640, -1, false, [], team_config)
+	_match.start()
+	assert_bool(_run(5, _phase_is(Phase.PRE_SNAP))).is_true()
+	assert_bool(_run(roundi(_match.setup.pre_snap_s / STEP) + 5, _phase_is(Phase.LIVE))).is_true()
+	var tackle := _match.tackle
+	assert_int(tackle.fumble_scatter_rng.seed).is_equal(640 * 13 + 11)
+	tackle.blocking = null  # no blockers near the test bodies
+	tackle.tuning = (tackle.tuning as TackleTuning).duplicate() as TackleTuning
+	tackle.tuning.wrap_fumble_chance = 1.0
+	tackle.tuning.broken_tackle_base = 1.0
+	tackle.tuning.stumble_base = 0.0
+	tackle.tuning.wrap_base = 0.0
+	tackle.tuning.big_hit_base = 0.0
+	tackle.tuning.broken_tackle_shift = 0.0
+	tackle.tuning.stumble_shift = 0.0
+	tackle.tuning.wrap_shift = 0.0
+	tackle.tuning.big_hit_shift = 0.0
+	tackle.fumble_scatter_rng.seed = 99
+	var carrier: PlayerController = _match.rosters[_match.offense_team][0]
+	var tackler: PlayerController = _match.rosters[1 - _match.offense_team][0]
+	carrier.global_position = Vector3(0.0, 0.0, 10.0)
+	tackler.global_position = Vector3(0.0, 0.0, 8.0)
+	carrier.velocity = Vector3.ZERO
+	tackler.velocity = Vector3(6.0, 0.0, 0.0)
+	var captured: Array = []
+	tackle.forced_fumble.connect(func(_c: Node3D, _t: Node3D, v: Vector3) -> void:
+		captured.append(v))
+	var outcome: int = tackle.attempt_tackle(carrier,
+			TackleParticipant.create(95.0, 7.0, 50.0, 50.0, 50.0, 50.0), tackler,
+			TackleParticipant.create(95.0, 8.0, 50.0, 50.0, 70.0, 70.0))
+	assert_int(outcome).is_equal(Tackle.Outcome.FUMBLE)
+	assert_int(captured.size()).is_equal(1)
+	return captured[0]
+
+
+func test_a_forced_fumble_launches_the_same_ball_velocity_in_7v7_and_11v11() -> void:
+	var seven := await _forced_fumble_velocity(load("res://data/rules/format_7v7.tres") as TeamConfig)
+	var eleven := await _forced_fumble_velocity(load("res://data/rules/format_11v11.tres") as TeamConfig)
+	assert_vector(eleven).is_equal(seven)
+	assert_float(eleven.y).is_equal_approx(1.2, 0.001)

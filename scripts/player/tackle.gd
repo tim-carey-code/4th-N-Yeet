@@ -71,6 +71,9 @@ var rng := RandomNumberGenerator.new()
 ## Separate RNG for fumble and strip rolls, so adding them did not shift the
 ## tackle contests of seeded games.
 var fumble_rng := RandomNumberGenerator.new()
+## Separate RNG for the fumble launch's scatter (issue #680), so drawing it
+## never shifts the tackle contests or fumble rolls of seeded games.
+var fumble_scatter_rng := RandomNumberGenerator.new()
 ## Weather (#378): wet turf and a slick ball scale every fumble and strip chance.
 ## 1 = clear; MatchWeather.preset.fumble_scale in a live match.
 var fumble_scale := 1.0
@@ -109,6 +112,7 @@ var _connected_bus: EventsBus = null
 
 func _init() -> void:
 	fumble_rng.seed = 0x4F00D
+	fumble_scatter_rng.seed = 0x5CA77
 	set_physics_process(false)
 
 
@@ -239,6 +243,10 @@ func attempt_tackle(carrier_node: Node3D, carrier: TackleParticipant,
 		tackle_resolved.emit(carrier_node, tackler_node, Outcome.BROKEN_TACKLE)
 		wall_iframes_beat_tackle.emit(carrier_node, tackler_node)
 		return Outcome.BROKEN_TACKLE
+	# Snapshot before any listener runs (#669 lesson, issue #680): a juice or
+	# slide listener can change body velocity, and the fumble launch must use
+	# the contact moment.
+	var snapshot := _fumble_snapshot(carrier_node, tackler_node)
 	tackle_attempted.emit(carrier_node, tackler_node, attempt)
 	var outcome := Outcome.BROKEN_TACKLE
 	var carrier_team := _team_of(carrier_node)
@@ -276,6 +284,14 @@ func attempt_tackle(carrier_node: Node3D, carrier: TackleParticipant,
 			slam_scale = wall_slam_fumble_scale(tackler.hit_power if tackler != null else 50.0, tuning)
 			wall_slam_tackle.emit(carrier_node, tackler_node, wall)
 	var tackler_team := _team_of(tackler_node)
+	# The contact telemetry is measured BEFORE tackle_resolved fires: the
+	# paired-slide listener (#572) then gives both bodies the same planar
+	# velocity, so reading the bodies afterwards reports zero relative speed
+	# and every wrap read LIGHT (issue #669). The signal order is unchanged.
+	# The fumble launch uses the same closing speed (issue #680).
+	var closing := HitTier.closing_speed(carrier_node, tackler_node,
+			contest_carrier.speed_mps if contest_carrier != null else 0.0,
+			tackler.speed_mps if tackler != null else 0.0)
 	var effective_fumble_scale := fumble_scale * slam_scale \
 			* _catch_up_scale(catch_up_offense_fumble_scales, carrier_team) \
 			* _catch_up_scale(catch_up_defense_fumble_scales, tackler_team)
@@ -284,15 +300,8 @@ func attempt_tackle(carrier_node: Node3D, carrier: TackleParticipant,
 					_is_in_style_move(carrier_node), _is_taunting(carrier_node)) * effective_fumble_scale, 1.0):
 		outcome = Outcome.FUMBLE
 		tackle_resolved.emit(carrier_node, tackler_node, outcome)
-		_emit_forced_fumble(carrier_node, tackler_node)
+		_emit_forced_fumble(carrier_node, tackler_node, closing, snapshot, false)
 		return outcome
-	# The contact telemetry is measured BEFORE tackle_resolved fires: the
-	# paired-slide listener (#572) then gives both bodies the same planar
-	# velocity, so reading the bodies afterwards reports zero relative speed
-	# and every wrap read LIGHT (issue #669). The signal order is unchanged.
-	var closing := HitTier.closing_speed(carrier_node, tackler_node,
-			contest_carrier.speed_mps if contest_carrier != null else 0.0,
-			tackler.speed_mps if tackler != null else 0.0)
 	var approach_deg := ContactEvent.approach_angle_deg(tackler_node, carrier_node)
 	tackle_resolved.emit(carrier_node, tackler_node, outcome)
 	if is_down_outcome(outcome):
@@ -442,6 +451,12 @@ func attempt_strip(carrier_node: Node3D, carrier: TackleParticipant,
 		tackler_node: Node3D, tackler: TackleParticipant) -> Outcome:
 	if not _live or _down_this_play or tuning == null:
 		return Outcome.NONE
+	# Snapshot before any listener runs (issue #680): strip_attempted goes out
+	# before the roll, and the launch must use the contact moment.
+	var snapshot := _fumble_snapshot(carrier_node, tackler_node)
+	var closing := HitTier.closing_speed(carrier_node, tackler_node,
+			carrier.speed_mps if carrier != null else 0.0,
+			tackler.speed_mps if tackler != null else 0.0)
 	strip_attempted.emit(carrier_node, tackler_node)
 	var outcome := Outcome.BROKEN_TACKLE
 	var guaranteed := yeet != null and yeet.consume_guaranteed_strip(_team_of(tackler_node))
@@ -453,7 +468,7 @@ func attempt_strip(carrier_node: Node3D, carrier: TackleParticipant,
 		outcome = Outcome.FUMBLE
 	tackle_resolved.emit(carrier_node, tackler_node, outcome)
 	if outcome == Outcome.FUMBLE:
-		_emit_forced_fumble(carrier_node, tackler_node)
+		_emit_forced_fumble(carrier_node, tackler_node, closing, snapshot, true)
 	return outcome
 
 
@@ -469,12 +484,38 @@ func _catch_up_scale(scales: Array[float], team: int) -> float:
 	return 1.0
 
 
-func _emit_forced_fumble(carrier_node: Node3D, tackler_node: Node3D) -> void:
-	var v := Vector3.ZERO
-	var body := carrier_node as CharacterBody3D
-	if body != null:
-		v = Vector3(body.velocity.x, 0.0, body.velocity.z) * tuning.fumble_carry_share
-	v.y = tuning.fumble_pop_mps
+## Reads both bodies' flat positions, velocities and the carrier's facing into
+## one snapshot before any listener can change them (issue #680). Freed bodies
+## read as zeros.
+static func _fumble_snapshot(carrier_node: Node3D, tackler_node: Node3D) -> Dictionary:
+	var snapshot := {
+		"carrier_pos": Vector3.ZERO,
+		"carrier_vel": Vector3.ZERO,
+		"carrier_facing": Vector3.BACK,
+		"tackler_pos": Vector3.ZERO,
+		"tackler_vel": Vector3.ZERO,
+	}
+	if carrier_node != null and is_instance_valid(carrier_node):
+		snapshot["carrier_pos"] = carrier_node.global_position
+		snapshot["carrier_facing"] = carrier_node.global_basis.x
+		var body := carrier_node as CharacterBody3D
+		if body != null:
+			snapshot["carrier_vel"] = body.velocity
+	if tackler_node != null and is_instance_valid(tackler_node):
+		snapshot["tackler_pos"] = tackler_node.global_position
+		var tackler_body := tackler_node as CharacterBody3D
+		if tackler_body != null:
+			snapshot["tackler_vel"] = tackler_body.velocity
+	return snapshot
+
+
+## Builds the launch from the pre-tackle snapshot with the pure function
+## (issue #680) and emits it. velocity is the loose ball's launch velocity.
+func _emit_forced_fumble(carrier_node: Node3D, tackler_node: Node3D,
+		closing_speed_mps: float, snapshot: Dictionary, is_strip: bool) -> void:
+	var v := fumble_launch_velocity(snapshot["carrier_pos"], snapshot["tackler_pos"],
+			snapshot["carrier_vel"], snapshot["tackler_vel"], snapshot["carrier_facing"],
+			closing_speed_mps, is_strip, tuning, fumble_scatter_rng)
 	forced_fumble.emit(carrier_node, tackler_node, v)
 
 

@@ -834,3 +834,107 @@ func test_stumble_applies_carrier_speed_dip_and_clears_on_recover_and_phase_chan
 	_bus.match_phase_changed.emit(MatchStateMachine.Phase.WHISTLE, MatchStateMachine.Phase.LIVE, false)
 	assert_bool(_tackle.is_stumbling(carrier)).is_false()
 	assert_float(carrier.movement.hold_scale).is_equal(1.0)
+
+
+# --- Directional fumble launch wiring (issue #680) ---
+
+## A CharacterBody3D so HitTier.closing_speed reads real relative velocity.
+func _physics_body(pos: Vector3, vel: Vector3) -> CharacterBody3D:
+	var b := CharacterBody3D.new()
+	add_child(b)
+	_nodes.append(b)
+	b.global_position = pos
+	b.velocity = vel
+	return b
+
+
+func _fumbling_setup() -> Array:
+	_tackle.tuning = (load(TUNING_PATH) as TackleTuning).duplicate()
+	_tackle.tuning.wrap_fumble_chance = 1.0
+	_force_only(Tackle.Outcome.WRAP)
+	_start_live_play()
+	var carrier := _physics_body(Vector3(0.0, 0.0, 10.0), Vector3.ZERO)
+	var tackler := _physics_body(Vector3(0.0, 0.0, 8.0), Vector3(6.0, 0.0, 0.0))
+	var parts := [TackleParticipant.create(95.0, 7.0, 50.0, 50.0, 50.0, 50.0),
+			TackleParticipant.create(95.0, 8.0, 50.0, 50.0, 70.0, 70.0)]
+	return [carrier, tackler, parts[0], parts[1]]
+
+
+func test_a_forced_fumble_launches_along_the_tackler_to_carrier_line() -> void:
+	var fumbles := _fumble_log()
+	var setup := _fumbling_setup()
+	_tackle.fumble_scatter_rng.seed = 99
+	var outcome: int = _tackle.attempt_tackle(setup[0], setup[2], setup[1], setup[3])
+	assert_int(outcome).is_equal(Tackle.Outcome.FUMBLE)
+	assert_int(fumbles.size()).is_equal(1)
+	var v := fumbles[0][2] as Vector3
+	var t := _tackle.tuning
+	# Stopped carrier, tackler 6 m/s into him from -z: the same vector the pure
+	# function gives with the same scatter seed.
+	_tackle.fumble_scatter_rng.seed = 99
+	var scatter := RandomNumberGenerator.new()
+	scatter.seed = 99
+	var expected := Tackle.fumble_launch_velocity(setup[0].global_position,
+			setup[1].global_position, setup[0].velocity, setup[1].velocity,
+			setup[0].global_basis.x, 6.0, false, t, scatter)
+	assert_vector(v).is_equal_approx(expected, Vector3.ONE * 0.0001)
+	assert_float(v.z).is_greater(0.0)
+	var off_deg := absf(rad_to_deg(Vector2(0.0, -1.0).angle_to(Vector2(v.x, v.z))))
+	assert_float(off_deg).is_less_equal(t.fumble_scatter_deg + 0.001)
+	assert_float(v.y).is_equal_approx(t.fumble_pop_mps, 0.001)
+
+
+func test_the_directional_launch_touches_no_tackle_or_fumble_rng() -> void:
+	var states := {}
+	for directional in [true, false]:
+		var setup := _fumbling_setup()
+		_tackle.tuning.fumble_directional = directional
+		_tackle.rng.seed = 42
+		_tackle.fumble_rng.seed = 43
+		_tackle.fumble_scatter_rng.seed = 44
+		var scatter_before: int = _tackle.fumble_scatter_rng.state
+		assert_int(_tackle.attempt_tackle(setup[0], setup[2], setup[1], setup[3])) \
+				.is_equal(Tackle.Outcome.FUMBLE)
+		states[directional] = {"rng": _tackle.rng.state, "fumble": _tackle.fumble_rng.state,
+				"scatter_moved": _tackle.fumble_scatter_rng.state != scatter_before}
+	# The contest and fumble-roll RNGs are byte-identical either way: the
+	# launch only ever draws from fumble_scatter_rng.
+	assert_int(states[true]["rng"]).is_equal(states[false]["rng"])
+	assert_int(states[true]["fumble"]).is_equal(states[false]["fumble"])
+	assert_bool(states[true]["scatter_moved"]).is_true()
+	assert_bool(states[false]["scatter_moved"]).is_false()
+
+
+func test_a_strip_launches_its_own_scaled_push_without_tackling() -> void:
+	var fumbles := _fumble_log()
+	var setup := _fumbling_setup()
+	_tackle.tuning.fumble_scatter_deg = 0.0
+	_tackle.tuning.fumble_speed_jitter = 0.0
+	var outcome: int = _tackle.attempt_strip(setup[0], setup[2], setup[1], setup[3])
+	assert_int(outcome).is_equal(Tackle.Outcome.FUMBLE)
+	assert_bool(Tackle.is_down_outcome(outcome)).is_false()
+	assert_int(_whistles).is_equal(0)
+	assert_int(fumbles.size()).is_equal(1)
+	var v := fumbles[0][2] as Vector3
+	# The strip's push is the tackle's push times fumble_strip_push_scale
+	# (0.5 shipped): 2.9 * 0.5 = 1.45 along the same hit line.
+	assert_float(Vector2(v.x, v.z).length()).is_equal_approx(1.45, 0.001)
+	assert_float(v.y).is_equal_approx(_tackle.tuning.fumble_pop_mps, 0.001)
+
+
+func test_fumble_launch_tuning_rejects_bad_values() -> void:
+	var bad := (load(TUNING_PATH) as TackleTuning).duplicate() as TackleTuning
+	bad.fumble_hit_base_mps = -1.0
+	assert_array(Array(bad.validate())).is_not_empty()
+	bad = (load(TUNING_PATH) as TackleTuning).duplicate() as TackleTuning
+	bad.fumble_scatter_deg = 45.1
+	assert_array(Array(bad.validate())).is_not_empty()
+	bad = (load(TUNING_PATH) as TackleTuning).duplicate() as TackleTuning
+	bad.fumble_speed_jitter = 0.6
+	assert_array(Array(bad.validate())).is_not_empty()
+	bad = (load(TUNING_PATH) as TackleTuning).duplicate() as TackleTuning
+	bad.fumble_strip_push_scale = 1.5
+	assert_array(Array(bad.validate())).is_not_empty()
+	bad = (load(TUNING_PATH) as TackleTuning).duplicate() as TackleTuning
+	bad.fumble_hit_velocity_blend = -0.1
+	assert_array(Array(bad.validate())).is_not_empty()
