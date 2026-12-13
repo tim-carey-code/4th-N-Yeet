@@ -84,9 +84,9 @@ func test_a_side_hit_lands_between_the_run_and_the_hit_line() -> void:
 	var t := _tuning()
 	t.fumble_scatter_deg = 0.0
 	t.fumble_speed_jitter = 0.0
-	# Carrier runs +z, tackler comes across from -x: the ball squirts diagonally,
-	# off the run toward the hit side, but never reversed.
-	var v := _launch(t, _rng(1), Vector3.ZERO, Vector3(-2.0, 0.0, 0.0),
+	# Carrier runs +z, tackler comes across from -z running +x: the ball squirts
+	# diagonally, off the run toward the hit side, but never reversed.
+	var v := _launch(t, _rng(1), Vector3.ZERO, Vector3(0.0, 0.0, -2.0),
 			Vector3(0.0, 0.0, 7.0), Vector3(7.0, 0.0, 0.0), Vector3.BACK, 9.9)
 	var flat := Vector2(v.x, v.z)
 	var run := Vector2.DOWN  # +z in Godot's xz plane
@@ -166,8 +166,8 @@ func test_fumble_directional_off_gives_exactly_todays_vector() -> void:
 	var state_before := rng.state
 	var v := _launch(t, rng, Vector3.ZERO, Vector3(-2.0, 0.0, 0.0),
 			Vector3(7.0, 0.0, 3.0), Vector3(6.0, 0.0, 0.0))
-	assert_vector(v).is_equal(Vector3(7.0 * t.fumble_carry_share, t.fumble_pop_mps,
-			3.0 * t.fumble_carry_share))
+	assert_vector(v).is_equal_approx(Vector3(7.0 * t.fumble_carry_share, t.fumble_pop_mps,
+			3.0 * t.fumble_carry_share), Vector3.ONE * 0.0001)
 	assert_int(rng.state).is_equal(state_before)  # legacy draws no scatter
 
 

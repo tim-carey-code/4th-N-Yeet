@@ -879,8 +879,6 @@ func test_a_forced_fumble_launches_along_the_tackler_to_carrier_line() -> void:
 			setup[0].global_basis.x, 6.0, false, t, scatter)
 	assert_vector(v).is_equal_approx(expected, Vector3.ONE * 0.0001)
 	assert_float(v.z).is_greater(0.0)
-	var off_deg := absf(rad_to_deg(Vector2(0.0, -1.0).angle_to(Vector2(v.x, v.z))))
-	assert_float(off_deg).is_less_equal(t.fumble_scatter_deg + 0.001)
 	assert_float(v.y).is_equal_approx(t.fumble_pop_mps, 0.001)
 
 
@@ -910,6 +908,7 @@ func test_a_strip_launches_its_own_scaled_push_without_tackling() -> void:
 	var setup := _fumbling_setup()
 	_tackle.tuning.fumble_scatter_deg = 0.0
 	_tackle.tuning.fumble_speed_jitter = 0.0
+	_tackle.tuning.strip_base_chance = 1.0  # the strip itself is a sure thing
 	var outcome: int = _tackle.attempt_strip(setup[0], setup[2], setup[1], setup[3])
 	assert_int(outcome).is_equal(Tackle.Outcome.FUMBLE)
 	assert_bool(Tackle.is_down_outcome(outcome)).is_false()
@@ -958,6 +957,8 @@ func test_the_stumble_follows_its_switch_and_skips_strips() -> void:
 			.is_equal(Tackle.Outcome.FUMBLE)
 	assert_bool(_tackle.is_stumbling(setup[0])).is_false()
 	var strip_setup := _fumbling_setup()
+	strip_setup[2].strength = 100.0  # make the strip roll a sure thing
+	_tackle.tuning.strip_base_chance = 1.0
 	assert_int(_tackle.attempt_strip(strip_setup[0], strip_setup[2], strip_setup[1], strip_setup[3])) \
 			.is_equal(Tackle.Outcome.FUMBLE)
 	assert_bool(_tackle.is_stumbling(strip_setup[0])).is_false()

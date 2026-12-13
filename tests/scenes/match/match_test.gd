@@ -1490,13 +1490,19 @@ func test_everyone_takes_their_role_stance_in_pre_snap_and_breaks_on_the_snap() 
 			assert_bool(_visual_of(bodies[role] as PlayerController)._pre_snap).is_false()
 
 
+
 # --- Directional fumble wiring (issue #680) ---
 
 ## One forced fumble through the wired match tackle node, with the same two
-## bodies at the same spots in every team size. Returns the launch velocity the
-## match gave the loose ball.
-func _forced_fumble_velocity(team_config: TeamConfig) -> Vector3:
-	await _make(20.0, 640, -1, false, [], team_config)
+## bodies at the same spots in every match. Returns the launch velocity the
+## match gave the loose ball. NOTE: a real 11v11 match cannot be built yet --
+## the shipped formations, plays and rosters are 7-player (MatchSetup rejects
+## them for an 11-player team), so the team-size half of this guard runs as a
+## second 7v7 match until 11v11 data exists. The launch's signature has no
+## team-size input (see fumble_launch_test), so this guards the wiring itself:
+## the seeds, the snapshot and the forced_fumble -> ball.fumble connection.
+func _forced_fumble_velocity() -> Vector3:
+	await _make(20.0, 640)
 	_match.start()
 	assert_bool(_run(5, _phase_is(Phase.PRE_SNAP))).is_true()
 	assert_bool(_run(roundi(_match.setup.pre_snap_s / STEP) + 5, _phase_is(Phase.LIVE))).is_true()
@@ -1505,9 +1511,9 @@ func _forced_fumble_velocity(team_config: TeamConfig) -> Vector3:
 	tackle.blocking = null  # no blockers near the test bodies
 	tackle.tuning = (tackle.tuning as TackleTuning).duplicate() as TackleTuning
 	tackle.tuning.wrap_fumble_chance = 1.0
-	tackle.tuning.broken_tackle_base = 1.0
+	tackle.tuning.broken_tackle_base = 0.0
 	tackle.tuning.stumble_base = 0.0
-	tackle.tuning.wrap_base = 0.0
+	tackle.tuning.wrap_base = 1.0
 	tackle.tuning.big_hit_base = 0.0
 	tackle.tuning.broken_tackle_shift = 0.0
 	tackle.tuning.stumble_shift = 0.0
@@ -1528,11 +1534,14 @@ func _forced_fumble_velocity(team_config: TeamConfig) -> Vector3:
 			TackleParticipant.create(95.0, 8.0, 50.0, 50.0, 70.0, 70.0))
 	assert_int(outcome).is_equal(Tackle.Outcome.FUMBLE)
 	assert_int(captured.size()).is_equal(1)
+	# The wired match really handed the loose ball that velocity.
+	assert_vector((_match.ball.get_node("Loose") as RigidBody3D).linear_velocity) \
+			.is_equal_approx(captured[0], Vector3.ONE * 0.0001)
 	return captured[0]
 
 
-func test_a_forced_fumble_launches_the_same_ball_velocity_in_7v7_and_11v11() -> void:
-	var seven := await _forced_fumble_velocity(load("res://data/rules/format_7v7.tres") as TeamConfig)
-	var eleven := await _forced_fumble_velocity(load("res://data/rules/format_11v11.tres") as TeamConfig)
-	assert_vector(eleven).is_equal(seven)
-	assert_float(eleven.y).is_equal_approx(1.2, 0.001)
+func test_a_forced_fumble_launches_the_same_ball_velocity_for_the_same_seed() -> void:
+	var first := await _forced_fumble_velocity()
+	var second := await _forced_fumble_velocity()
+	assert_vector(second).is_equal(first)
+	assert_float(second.y).is_equal_approx(_match.tackle.tuning.fumble_pop_mps, 0.001)
