@@ -11,6 +11,7 @@ The Lead Engineer reviews every code PR; the Art Director reviews anything visua
 2. Find the PR's disciplines (code, rules and balance, AI, UI, art, audio, build, release) from the paths it changes, and run each discipline's gate from the table in `studio/STUDIO.md` on top of the checks below. Name the gates you ran in the review.
 3. Check the diff against `AGENTS.md`:
    - [ ] Branch name and one-issue scope are right.
+   - [ ] The PR's base is `main`, or it is a stacked PR whose base is the lower PR's branch (`AGENTS.md`, "Stacked PRs").
    - [ ] The PR only changes paths its role owns (`AGENTS.md`, "Who owns which path"), and follows "Shared files": `project.godot` and autoloads in their own PR, no edits to another role's `.tscn`, no binary another open PR also changes.
    - [ ] No edits to the rules files (`AGENTS.md`, `CLAUDE.md`, `studio/`, `.claude/`, `.github/`) without a CEO asking for them.
    - [ ] Every acceptance criterion is met, or the gap is named.
