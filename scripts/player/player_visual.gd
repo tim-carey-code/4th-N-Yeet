@@ -1903,7 +1903,7 @@ func _clip_scale(clip_name: StringName) -> float:
 		HURDLE:
 			# The clip's feet touch down on frame 11 (see moves_batch1.md): put that on
 			# the controller's touchdown, so the jump's height stays the game's.
-			var air_s := controller.wall_moves.wall_catch_airtime() \
+			var air_s := controller.wall_moves.hurdle_airtime() \
 					if controller != null and controller.wall_moves != null else 0.0
 			return clampf(HURDLE_TOUCHDOWN_S / air_s, 0.5, 3.0) if air_s > 0.0 else 1.0
 		WALL_KICK_OFF, WALL_KICK_OFF_RIGHT:
