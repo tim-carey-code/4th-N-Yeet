@@ -118,7 +118,7 @@ static func apply_to_scene(settings: Node, scene_root: Node) -> void:
 
 	var world := _find_first(scene_root, "WorldEnvironment") as WorldEnvironment
 	if world != null and world.environment != null:
-		_apply_environment(settings, world.environment, preset)
+		_apply_environment(settings, world, preset)
 
 	var sun := _find_first(scene_root, "DirectionalLight3D") as DirectionalLight3D
 	if sun != null:
@@ -126,10 +126,10 @@ static func apply_to_scene(settings: Node, scene_root: Node) -> void:
 
 	var cam := _find_first(scene_root, "MatchCamera") as Camera3D
 	if cam != null:
-		var fov_val := int(_read_setting(settings, &"camera_fov", 60))
+		var fov_val := int(_read_setting(settings, &"camera_fov", 0))
 		if cam.has_method("set_fov_override"):
-			cam.call("set_fov_override", 0.0 if fov_val == 60 else float(fov_val))
-		elif fov_val != 60:
+			cam.call("set_fov_override", 0.0 if fov_val <= 0 else float(fov_val))
+		elif fov_val > 0:
 			var is_play_call: Variant = cam.get("play_call_shot")
 			if not (is_play_call is bool and is_play_call):
 				cam.fov = float(fov_val)
@@ -179,9 +179,10 @@ static func _apply_rendering_server(settings: Node) -> void:
 				float(ProjectSettings.get_setting("rendering/environment/ssao/fadeout_to", 300.0)))
 
 
-static func _ensure_env_baseline(env: Environment) -> Dictionary:
-	if env.has_meta(META_BASELINE):
-		return env.get_meta(META_BASELINE) as Dictionary
+static func _ensure_env_baseline(world: WorldEnvironment) -> Dictionary:
+	if world.has_meta(META_BASELINE):
+		return world.get_meta(META_BASELINE) as Dictionary
+	var env := world.environment
 	var base := {
 		"ambient_light_source": env.ambient_light_source,
 		"ambient_light_color": env.ambient_light_color,
@@ -213,12 +214,13 @@ static func _ensure_env_baseline(env: Environment) -> Dictionary:
 		"volumetric_fog_enabled": env.volumetric_fog_enabled,
 		"volumetric_fog_density": env.volumetric_fog_density,
 	}
-	env.set_meta(META_BASELINE, base)
+	world.set_meta(META_BASELINE, base)
 	return base
 
 
-static func _apply_environment(settings: Node, env: Environment, preset: Dictionary) -> void:
-	var base := _ensure_env_baseline(env)
+static func _apply_environment(settings: Node, world: WorldEnvironment, preset: Dictionary) -> void:
+	var env := world.environment
+	var base := _ensure_env_baseline(world)
 
 	var amb_src := StringName(_read_setting(settings, &"ambient_source", &"default"))
 	if amb_src == &"default":
@@ -273,11 +275,11 @@ static func _apply_environment(settings: Node, env: Environment, preset: Diction
 		env.ssr_enabled = bool(base["ssr_enabled"])
 		env.ssr_max_steps = int(base["ssr_max_steps"])
 
-	var tm_mode := StringName(_read_setting(settings, &"tonemap_mode", &"filmic"))
-	env.tonemap_mode = base["tonemap_mode"] if tm_mode == &"filmic" else _tonemap_for(tm_mode)
+	var tm_mode := StringName(_read_setting(settings, &"tonemap_mode", &"default"))
+	env.tonemap_mode = base["tonemap_mode"] if tm_mode == &"default" else _tonemap_for(tm_mode)
 
-	var tm_exp := float(_read_setting(settings, &"tonemap_exposure", 1.0))
-	env.tonemap_exposure = float(base["tonemap_exposure"]) if is_equal_approx(tm_exp, 1.0) else tm_exp
+	var tm_exp := float(_read_setting(settings, &"tonemap_exposure", 0.0))
+	env.tonemap_exposure = float(base["tonemap_exposure"]) if tm_exp <= 0.0 else tm_exp
 
 	if env.tonemap_mode in [Environment.TONE_MAPPER_REINHARDT, Environment.TONE_MAPPER_FILMIC, Environment.TONE_MAPPER_ACES]:
 		var tm_white := float(_read_setting(settings, &"tonemap_white", 1.0))
@@ -341,19 +343,20 @@ static func _apply_sun(settings: Node, sun: DirectionalLight3D, preset: Dictiona
 	else:
 		sun.light_color = base["light_color"] as Color
 
-	var elev := int(_read_setting(settings, &"sun_elevation_deg", 45))
-	var azim := int(_read_setting(settings, &"sun_azimuth_deg", 45))
-	if elev == 45 and azim == 45:
-		sun.rotation_degrees = base["rotation_degrees"] as Vector3
-	else:
-		sun.rotation_degrees = Vector3(-float(elev), float(azim), 0.0)
+	var elev := int(_read_setting(settings, &"sun_elevation_deg", -1))
+	var azim := int(_read_setting(settings, &"sun_azimuth_deg", -1))
+	var base_rot := base["rotation_degrees"] as Vector3
+	sun.rotation_degrees = Vector3(
+			base_rot.x if elev < 0 else -float(elev),
+			base_rot.y if azim < 0 else float(azim),
+			base_rot.z)
 
 	sun.shadow_enabled = bool(base["shadow_enabled"]) \
 			if bool(_read_setting(settings, &"shadows_enabled", true)) else false
 
-	var max_dist := int(_read_setting(settings, &"shadow_max_distance", 100))
+	var max_dist := int(_read_setting(settings, &"shadow_max_distance", 0))
 	sun.directional_shadow_max_distance = float(base["directional_shadow_max_distance"]) \
-			if max_dist == 100 else float(max_dist)
+			if max_dist <= 0 else float(max_dist)
 
 
 static func _sync_fps_overlay(settings: Node, root_vp: Viewport) -> void:

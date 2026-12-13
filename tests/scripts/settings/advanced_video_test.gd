@@ -83,9 +83,9 @@ func test_applier_updates_environment_sun_camera_and_resets() -> void:
 
 	AdvancedVideoApplier.reset_all(gs)
 	AdvancedVideoApplier.apply(gs, root)
-	# Back to the shipped defaults: SSAO on, 45 degree field of view.
-	assert_bool(world.environment.ssao_enabled).is_true()
-	assert_float(cam.fov).is_equal_approx(45.0, 0.01)
+	# Back to the shipped defaults: SSAO off, 60 degree default field of view.
+	assert_bool(world.environment.ssao_enabled).is_false()
+	assert_float(cam.fov).is_equal_approx(60.0, 0.01)
 
 
 func test_camera_fov_persists_across_step_camera_frames() -> void:
@@ -105,7 +105,7 @@ func test_camera_fov_persists_across_step_camera_frames() -> void:
 	AdvancedVideoApplier.apply(gs, root)
 	for _i in 180:
 		cam.step_camera(1.0 / 60.0)
-	assert_float(cam.fov).is_equal_approx(45.0, 0.05)
+	assert_float(cam.fov).is_equal_approx(60.0, 0.05)
 
 
 func test_defaults_preserve_arena_lighting_and_weather_dimming() -> void:
@@ -133,10 +133,12 @@ func test_defaults_preserve_arena_lighting_and_weather_dimming() -> void:
 	assert_float(world.environment.ambient_light_energy).is_equal_approx(0.65, 0.001)
 	assert_bool(sun.light_color.is_equal_approx(arena_sun_color)).is_true()
 	assert_float(sun.light_energy).is_equal_approx(0.72, 0.001)
-	# The default sun elevation (75) is not the 45/45 "leave it" pair, so the sun
-	# points where the setting says. Choosing 45/45 gives the arena's own sun back.
-	assert_bool(sun.rotation_degrees.is_equal_approx(Vector3(-75.0, 45.0, 0.0))).is_true()
-	gs.set_value(AdvancedVideoApplier.SECTION, &"sun_elevation_deg", 45)
+	# Default sun elevation/azimuth (-1/-1) preserves the arena's sun angle.
+	assert_bool(sun.rotation_degrees.is_equal_approx(arena_sun_rot)).is_true()
+	gs.set_value(AdvancedVideoApplier.SECTION, &"sun_elevation_deg", 75)
+	AdvancedVideoApplier.apply(gs, root)
+	assert_bool(sun.rotation_degrees.is_equal_approx(Vector3(-75.0, 125.0, 0.0))).is_true()
+	gs.set_value(AdvancedVideoApplier.SECTION, &"sun_elevation_deg", -1)
 	AdvancedVideoApplier.apply(gs, root)
 	assert_bool(sun.rotation_degrees.is_equal_approx(arena_sun_rot)).is_true()
 
@@ -222,10 +224,10 @@ func test_backward_stepping_fsr_clamp_and_translation_keys() -> void:
 	add_child(opts)
 
 	var adv: AdvancedVideoMenu = opts.open_advanced_video()
-	assert_int(int(adv.step_setting(&"camera_fov", 1))).is_equal(50)
+	assert_int(int(adv.step_setting(&"camera_fov", 1))).is_equal(45)
 	# Stepping back through the slider's index lands on the previous allowed value.
-	assert_int(int(adv.step_setting(&"camera_fov", -1))).is_equal(45)
-	assert_int(int(gs.get_value(AdvancedVideoApplier.SECTION, &"camera_fov"))).is_equal(45)
+	assert_int(int(adv.step_setting(&"camera_fov", -1))).is_equal(0)
+	assert_int(int(gs.get_value(AdvancedVideoApplier.SECTION, &"camera_fov"))).is_equal(0)
 
 	# FSR + render_scale > 1.0 clamps to 1.0 without error.
 	gs.set_value(AdvancedVideoApplier.SECTION, &"upscaling_mode", &"fsr")
@@ -241,6 +243,91 @@ func test_backward_stepping_fsr_clamp_and_translation_keys() -> void:
 		var lbl_key: StringName = def["label_key"]
 		assert_str(String(TranslationServer.translate(cat_key))).is_not_equal(String(cat_key))
 		assert_str(String(TranslationServer.translate(lbl_key))).is_not_equal(String(lbl_key))
+
+
+func test_safe_out_of_the_box_defaults() -> void:
+	var gs := _make_settings()
+	assert_int(int(gs.get_value(AdvancedVideoApplier.SECTION, &"camera_fov"))).is_equal(0)
+	assert_str(String(gs.get_value(AdvancedVideoApplier.SECTION, &"fps_overlay"))).is_equal("off")
+	assert_int(int(gs.get_value(AdvancedVideoApplier.SECTION, &"max_fps"))).is_equal(0)
+	assert_bool(bool(gs.get_value(AdvancedVideoApplier.SECTION, &"sdfgi_enabled"))).is_false()
+	assert_bool(bool(gs.get_value(AdvancedVideoApplier.SECTION, &"ssao_enabled"))).is_false()
+	assert_bool(bool(gs.get_value(AdvancedVideoApplier.SECTION, &"ssr_enabled"))).is_false()
+	assert_str(String(gs.get_value(AdvancedVideoApplier.SECTION, &"upscaling_mode"))).is_equal("bilinear")
+	assert_int(int(gs.get_value(AdvancedVideoApplier.SECTION, &"sun_elevation_deg"))).is_equal(-1)
+	assert_int(int(gs.get_value(AdvancedVideoApplier.SECTION, &"sun_azimuth_deg"))).is_equal(-1)
+
+
+func test_weather_lighting_does_not_leak_between_environments() -> void:
+	var gs := _make_settings()
+	var shared_env := Environment.new()
+	shared_env.ambient_light_energy = 1.0
+
+	# Match 1: rainy (duplicated Environment dimmed to 0.7)
+	var root1: Node3D = auto_free(Node3D.new())
+	var world1 := WorldEnvironment.new()
+	world1.environment = shared_env.duplicate() as Environment
+	world1.environment.ambient_light_energy = 0.7
+	root1.add_child(world1)
+	add_child(root1)
+	AdvancedVideoApplier.apply(gs, root1)
+	assert_float(world1.environment.ambient_light_energy).is_equal_approx(0.7, 0.001)
+
+	# Match 2: clear (duplicated Environment from shared_env stays 1.0)
+	var root2: Node3D = auto_free(Node3D.new())
+	var world2 := WorldEnvironment.new()
+	world2.environment = shared_env.duplicate() as Environment
+	root2.add_child(world2)
+	add_child(root2)
+	AdvancedVideoApplier.apply(gs, root2)
+	assert_float(world2.environment.ambient_light_energy).is_equal_approx(1.0, 0.001)
+
+
+func test_focus_stays_trapped_inside_advanced_video_menu() -> void:
+	var gs := _make_settings()
+	var opts: OptionsMenu = auto_free(OptionsMenu.new())
+	opts.settings = gs
+	add_child(opts)
+	opts.open()
+	var adv: AdvancedVideoMenu = opts.open_advanced_video()
+	var first := adv.get_control(&"fps_overlay")
+	var top_neighbor := first.get_node_or_null(first.get_focus_neighbor(SIDE_TOP))
+	assert_object(top_neighbor).is_not_null()
+	assert_bool(adv.is_ancestor_of(top_neighbor)).is_true()
+	var left_neighbor := first.get_node_or_null(first.get_focus_neighbor(SIDE_LEFT))
+	assert_object(left_neighbor).is_same(first)
+
+
+func test_sun_azimuth_only_preserves_arena_elevation_and_45_is_explicit() -> void:
+	var gs := _make_settings()
+	var scene := _make_scene_root()
+	var root: Node3D = scene["root"]
+	var sun: DirectionalLight3D = scene["sun"]
+	sun.rotation_degrees = Vector3(-62.0, 125.0, 0.0)
+	add_child(root)
+
+	gs.set_value(AdvancedVideoApplier.SECTION, &"sun_azimuth_deg", 180)
+	AdvancedVideoApplier.apply(gs, root)
+	assert_float(sun.rotation_degrees.x).is_equal_approx(-62.0, 0.01)
+	assert_float(sun.rotation_degrees.y).is_equal_approx(180.0, 0.01)
+
+	gs.set_value(AdvancedVideoApplier.SECTION, &"sun_elevation_deg", 45)
+	gs.set_value(AdvancedVideoApplier.SECTION, &"sun_azimuth_deg", 45)
+	AdvancedVideoApplier.apply(gs, root)
+	assert_float(sun.rotation_degrees.x).is_equal_approx(-45.0, 0.01)
+	assert_float(sun.rotation_degrees.y).is_equal_approx(45.0, 0.01)
+
+
+func test_uncapped_default_and_dropdown_choice_labels() -> void:
+	var gs := _make_settings()
+	var opts: OptionsMenu = auto_free(OptionsMenu.new())
+	opts.settings = gs
+	add_child(opts)
+	var adv: AdvancedVideoMenu = opts.open_advanced_video()
+	assert_str(adv._value_labels[&"max_fps"].text).is_equal("Uncapped")
+	assert_str(adv._value_labels[&"camera_fov"].text).is_equal("Default")
+	var fps_choice := adv.get_control(&"fps_overlay") as OptionButton
+	assert_str(fps_choice.get_item_text(2)).is_equal("FPS + ms")
 
 
 func _open_advanced_menu(gs: Node) -> AdvancedVideoMenu:
@@ -291,15 +378,15 @@ func test_toggle_slider_and_dropdown_change_the_setting() -> void:
 	var section := AdvancedVideoApplier.SECTION
 
 	var check := adv.get_control(&"ssao_enabled") as CheckButton
-	assert_bool(check.button_pressed).is_true()
-	check.button_pressed = false
-	assert_bool(bool(gs.get_value(section, &"ssao_enabled"))).is_false()
+	assert_bool(check.button_pressed).is_false()
+	check.button_pressed = true
+	assert_bool(bool(gs.get_value(section, &"ssao_enabled"))).is_true()
 
-	# The FOV slider walks the allowed list: 45, 50, ... 95 (index 0 is 45).
+	# The FOV slider walks the allowed list: 0 (Default), 45, 50, ... 95 (index 0 is 0).
 	var slider := adv.get_control(&"camera_fov") as HSlider
 	assert_float(slider.value).is_equal(0.0)
 	slider.value = 8.0
-	assert_int(int(gs.get_value(section, &"camera_fov"))).is_equal(85)
+	assert_int(int(gs.get_value(section, &"camera_fov"))).is_equal(80)
 
 	var choice := adv.get_control(&"msaa_3d") as OptionButton
 	choice.select(2)
@@ -315,7 +402,7 @@ func test_reset_defaults_puts_every_control_back() -> void:
 	adv._on_reset()
 	assert_bool((adv.get_control(&"taa") as CheckButton).button_pressed).is_false()
 	assert_float((adv.get_control(&"camera_fov") as HSlider).value).is_equal(0.0)
-	assert_int(int(gs.get_value(AdvancedVideoApplier.SECTION, &"camera_fov"))).is_equal(45)
+	assert_int(int(gs.get_value(AdvancedVideoApplier.SECTION, &"camera_fov"))).is_equal(0)
 
 
 func test_tonemap_white_slider_is_disabled_for_modes_that_ignore_it() -> void:
@@ -323,8 +410,7 @@ func test_tonemap_white_slider_is_disabled_for_modes_that_ignore_it() -> void:
 	var adv := _open_advanced_menu(gs)
 	var white := adv.get_control(&"tonemap_white") as HSlider
 	assert_bool(white.editable).is_true()
-	adv.step_setting(&"tonemap_mode", -1)  # filmic -> reinhard (still uses it)
-	assert_bool(white.editable).is_true()
-	gs.set_value(AdvancedVideoApplier.SECTION, &"tonemap_mode", &"linear")
-	adv._refresh_row(&"tonemap_white")
+	adv.step_setting(&"tonemap_mode", 1)  # default -> linear (ignores white)
 	assert_bool(white.editable).is_false()
+	adv.step_setting(&"tonemap_mode", 1)  # linear -> reinhard (uses it)
+	assert_bool(white.editable).is_true()

@@ -1882,9 +1882,12 @@ func _spot() -> void:
 
 ## Weather's light and fog on the scene's Environment (#378). Clear leaves it alone.
 func _apply_weather_environment() -> void:
+	var world := get_node_or_null(^"WorldEnvironment") as WorldEnvironment
+	if world != null and world.environment != null:
+		# Give each match its own Environment copy so weather/settings never leak across matches.
+		world.environment = world.environment.duplicate() as Environment
 	if setup.weather == null:
 		return
-	var world := get_node_or_null(^"WorldEnvironment") as WorldEnvironment
 	if world != null:
 		weather.apply_environment(world.environment)
 

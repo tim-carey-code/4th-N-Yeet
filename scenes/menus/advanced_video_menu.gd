@@ -21,6 +21,7 @@ const PANEL_PADDING := 18
 
 var settings: Node = null
 var _controls: Dictionary = {}  # key -> Control (CheckButton, HSlider or OptionButton)
+var _ordered_controls: Array[Control] = []
 var _kinds: Dictionary = {}  # key -> Kind
 var _value_labels: Dictionary = {}  # key -> Label (sliders only)
 var _first_focus: Control = null
@@ -198,6 +199,8 @@ func _build_ui() -> void:
 	_back_btn.pressed.connect(_close)
 	footer.add_child(_back_btn)
 
+	_wire_focus()
+
 
 func _build_row(list: VBoxContainer, def: Dictionary) -> void:
 	var key: StringName = def["key"]
@@ -241,7 +244,7 @@ func _build_row(list: VBoxContainer, def: Dictionary) -> void:
 			choice.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
 			choice.custom_minimum_size = Vector2(CONTROL_WIDTH, 0)
 			for opt: Variant in opts:
-				choice.add_item(str(opt).replace("_", " "))
+				choice.add_item(_choice_text(opt))
 			choice.item_selected.connect(_on_choice_selected.bind(key))
 			choice.gui_input.connect(_on_choice_gui_input.bind(key))
 			control = choice
@@ -260,6 +263,7 @@ func _build_row(list: VBoxContainer, def: Dictionary) -> void:
 		_value_labels[key] = val_lbl
 
 	_controls[key] = control
+	_ordered_controls.append(control)
 	_kinds[key] = kind
 	if _first_focus == null:
 		_first_focus = control
@@ -333,10 +337,11 @@ func _refresh_row(key: StringName) -> void:
 			var idx := _index_of(opts, cur)
 			slider.value = float(idx)
 			var val_lbl := _value_labels[key] as Label
-			val_lbl.text = str(opts[idx]) if not opts.is_empty() else str(cur)
+			var display_val: Variant = opts[idx] if not opts.is_empty() else cur
+			val_lbl.text = _slider_value_text(key, display_val)
 			# Tonemap white only matters for the modes that use it.
-			var unused := key == &"tonemap_white" \
-					and StringName(settings.get_value(SECTION, &"tonemap_mode")) in [&"linear", &"agx"]
+			var tm_mode := StringName(settings.get_value(SECTION, &"tonemap_mode"))
+			var unused := key == &"tonemap_white" and tm_mode in [&"linear", &"agx"]
 			slider.editable = not unused
 			slider.modulate.a = 0.45 if unused else 1.0
 			val_lbl.modulate.a = 0.45 if unused else 1.0
@@ -349,8 +354,50 @@ func _refresh_row(key: StringName) -> void:
 
 func _on_reset() -> void:
 	AdvancedVideoApplier.reset_all(settings)
-	AdvancedVideoApplier.apply(settings)
 	_refresh_all()
+
+
+func _wire_focus() -> void:
+	if _ordered_controls.is_empty():
+		return
+	var first := _ordered_controls[0]
+	var last := _ordered_controls[_ordered_controls.size() - 1]
+	for i in _ordered_controls.size():
+		var ctrl := _ordered_controls[i]
+		var prev := _back_btn if i == 0 else _ordered_controls[i - 1]
+		var next := _reset_btn if i == _ordered_controls.size() - 1 else _ordered_controls[i + 1]
+		ctrl.set_focus_neighbor(SIDE_TOP, ctrl.get_path_to(prev))
+		ctrl.set_focus_neighbor(SIDE_BOTTOM, ctrl.get_path_to(next))
+		if not (ctrl is HSlider):
+			ctrl.set_focus_neighbor(SIDE_LEFT, ctrl.get_path_to(ctrl))
+			ctrl.set_focus_neighbor(SIDE_RIGHT, ctrl.get_path_to(ctrl))
+	_reset_btn.set_focus_neighbor(SIDE_TOP, _reset_btn.get_path_to(last))
+	_reset_btn.set_focus_neighbor(SIDE_BOTTOM, _reset_btn.get_path_to(first))
+	_reset_btn.set_focus_neighbor(SIDE_LEFT, _reset_btn.get_path_to(_reset_btn))
+	_reset_btn.set_focus_neighbor(SIDE_RIGHT, _reset_btn.get_path_to(_back_btn))
+	_back_btn.set_focus_neighbor(SIDE_TOP, _back_btn.get_path_to(last))
+	_back_btn.set_focus_neighbor(SIDE_BOTTOM, _back_btn.get_path_to(first))
+	_back_btn.set_focus_neighbor(SIDE_LEFT, _back_btn.get_path_to(_reset_btn))
+	_back_btn.set_focus_neighbor(SIDE_RIGHT, _back_btn.get_path_to(_back_btn))
+
+
+static func _slider_value_text(key: StringName, val: Variant) -> String:
+	if key == &"max_fps" and int(val) == 0:
+		return _t(&"HUD_ADV_VALUE_UNCAPPED")
+	if (key in [&"camera_fov", &"shadow_max_distance"] and int(val) <= 0) \
+			or (key in [&"sun_elevation_deg", &"sun_azimuth_deg"] and int(val) < 0) \
+			or (key == &"tonemap_exposure" and float(val) <= 0.0):
+		return _t(&"HUD_ADV_VALUE_DEFAULT")
+	return str(val)
+
+
+static func _choice_text(opt: Variant) -> String:
+	var raw := String(opt)
+	var key := StringName("HUD_ADV_CHOICE_%s" % raw.to_upper())
+	var tr := _t(key)
+	if tr != String(key):
+		return tr
+	return raw.replace("_", " ").capitalize()
 
 
 func _close() -> void:

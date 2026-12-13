@@ -45,6 +45,7 @@ var _limits: Dictionary = {}
 ## Player overrides only: section -> { key -> value }.
 var _values: Dictionary = {}
 var _dirty := false
+var _suppress_apply := false
 var _save_timer: Timer
 
 
@@ -65,6 +66,8 @@ func _notification(what: int) -> void:
 
 
 func _on_setting_changed(section: StringName, _key: StringName, _value: Variant) -> void:
+	if _suppress_apply:
+		return
 	if section == DisplayApplier.SECTION:
 		DisplayApplier.apply(self)
 	elif section == AdvancedVideoApplier.SECTION:
@@ -162,8 +165,14 @@ func reset_section(section: StringName) -> void:
 	if not _defaults.has(section):
 		push_error("GameSettings: unknown section %s" % section)
 		return
+	_suppress_apply = true
 	for key: StringName in _defaults[section]:
 		set_value(section, key, _defaults[section][key])
+	_suppress_apply = false
+	if section == DisplayApplier.SECTION:
+		DisplayApplier.apply(self)
+	elif section == AdvancedVideoApplier.SECTION:
+		AdvancedVideoApplier.apply(self)
 
 
 func reset_all() -> void:
