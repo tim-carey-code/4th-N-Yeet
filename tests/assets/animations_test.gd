@@ -9,7 +9,7 @@ const CHARACTER := "res://assets/characters/base_player.glb"
 ## file -> [animation name, length in seconds, loops]
 const CLIPS := {
 	"stance_three_point": [&"StanceThreePoint", 1.5, true],
-	"qb_dropback": [&"QBDropback", 0.3333, true],
+	"qb_dropback": [&"QBDropback", 0.4, true],
 	"juke_left": [&"JukeLeft", 0.4, false],
 	"juke_right": [&"JukeRight", 0.4, false],
 	"spin_move": [&"SpinMove", 0.5, false],
@@ -34,8 +34,8 @@ const CLIPS := {
 	"qb_pitch_lateral": [&"QBPitchLateral", 0.3, false],
 	"qb_pocket_shuffle_right": [&"QBPocketShuffleRight", 0.3333, true],
 	"qb_pocket_shuffle_left": [&"QBPocketShuffleLeft", 0.3333, true],
-	"qb_pocket_set": [&"QBPocketSet", 0.5333, true],
-	"qb_scramble_run": [&"QBScrambleRun", 0.4, true],
+	"qb_pocket_set": [&"QBPocketSet", 1.0, true],
+	"qb_scramble_run": [&"QBScrambleRun", 0.5333, true],
 }
 ## How far the hips may drift sideways or back and forth from the origin.
 const MAX_HIPS_DRIFT_M := 0.25

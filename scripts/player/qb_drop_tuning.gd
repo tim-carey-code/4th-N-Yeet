@@ -33,10 +33,11 @@ extends Resource
 ## shuffle).
 @export_range(-1.0, 0.0) var backpedal_cos: float = -0.25
 ## Ground speed the dropback clip's steps were made for, in m/s: it plays at
-## speed / this, from 1x up to backpedal_max_scale (#578, #654). The crossover
-## clip from #704 is made for 3.6 m/s (two 0.9 m steps per 0.5 s loop).
+## speed / this, from 1x up to backpedal_max_scale (#578, #654). The skip drop
+## from #704 is made for 3.6 m/s (a 0.4 s loop). The cap is low (1.4x) so a fast
+## drop slides a little instead of the feet going frantic (Tim's playtest, #704).
 @export var backpedal_clip_base_mps: float = 3.6
-@export var backpedal_max_scale: float = 2.5
+@export var backpedal_max_scale: float = 1.4
 ## Slowest the dropback clip plays, as a share of its own speed (#704): below
 ## backpedal_clip_base_mps the steps slow down with the body instead of running
 ## at full pace on the spot.
@@ -55,11 +56,13 @@ extends Resource
 @export var shuffle_max_scale: float = 2.2
 
 @export_group("Scramble run")
-## Ground speed the scramble run's steps were made for (two 1 m steps a 0.4 s
+## Ground speed the scramble run's steps were made for (two 1.6 m steps a 0.53 s
 ## loop), and the slowest and fastest it plays, as a share of its own speed (#704).
-@export var scramble_clip_base_mps: float = 5.0
+## The cap is low (1.35x, under 5 steps a second) so a fast run lengthens its
+## stride a little instead of the feet going frantic.
+@export var scramble_clip_base_mps: float = 6.0
 @export_range(0.0, 1.0) var scramble_min_scale: float = 0.6
-@export var scramble_max_scale: float = 2.2
+@export var scramble_max_scale: float = 1.35
 
 @export_group("Throw clips")
 ## A QB throwing at or above this speed (m/s) and not set in the pocket throws on

@@ -310,10 +310,10 @@ DROP_SPEED = 3.6          # m/s of backwards travel the drop's steps are made fo
 # Hips open about 45 degrees to the throwing side, shoulders side-on like the
 # set stance the throws start from, short choppy skip steps back that never
 # cross: the back (right) foot reaches, the front (left) foot skips after it.
-SKIP_T = 10 / FPS
+SKIP_T = 12 / FPS
 SKIP_CONTACT = 0.42 * SKIP_T
 SKIP_LEFT_AFTER = 0.32     # share of the loop the left lands after the right
-SKIP_HALF = 0.25           # each foot's ball sits this far from the middle along the hips' side axis
+SKIP_HALF = 0.29           # each foot's ball sits this far from the middle along the hips' side axis
 SKIP_YAW = -65.0
 SKIP_LIFT = 0.07
 SKIP_HIPS_Z = 0.83
@@ -359,8 +359,8 @@ def skip_steps(action, g, right_leads, lean=(0.0, 0.0)):
 
 
 def qb_dropback():
-    """Skip drop: side-on skip steps straight back. 0.33 s loop, made for
-    3.6 m/s of backwards speed at 1x (about 0.6 m a skip)."""
+    """Skip drop: side-on skip steps straight back. 0.4 s loop, made for
+    3.6 m/s of backwards speed at 1x (about 0.7 m a skip)."""
     return skip_steps("QBDropback", (0.0, -DROP_SPEED), True)
 
 
@@ -368,7 +368,7 @@ def qb_pocket_set():
     """Set in the pocket, waiting to throw: the throws' own side-on stance (same
     feet, hips and ball, so a throw starts from here without a blend), bouncing
     lightly on the balls of the feet twice a loop, eyes downfield (#704)."""
-    frames = 16
+    frames = 30                  # two slow bounces a second (#704: was 16, read as frantic)
     keys = []
     for f in range(frames + 1):
         t = f / FPS
@@ -543,10 +543,10 @@ RUN_SPEED = 5.0       # m/s the scramble legs in these clips are made for
 RUN_CONTACT = 0.11
 
 
-def run_legs(p, t, period):
+def run_legs(p, t, period, speed=RUN_SPEED):
     """Scramble stride, in place: the body runs toward -Y, so planted balls slide
-    +Y at RUN_SPEED. One full cycle (two steps) per period."""
-    g = (0.0, RUN_SPEED)
+    +Y at speed. One full cycle (two steps) per period."""
+    g = (0.0, speed)
     lf = stride_foot(t, period, 0.0, RUN_CONTACT, g, (0.10, 0.02), 4, (2, 6, 38), 0.30,
                      (0.02, 0.0), 15, carry_v=0.3)
     rf = stride_foot(t, period, period / 2, RUN_CONTACT, g, (-0.10, 0.02), -4, (2, 6, 38), 0.30,
@@ -561,7 +561,8 @@ def run_hips(t, period):
     return (0.01 * math.sin(w), 0.03, 0.88 - 0.025 * bob), (12, -2 * math.sin(w), 4 * math.sin(w))
 
 
-SCRAMBLE_T = 12 / FPS     # two 1 m steps a loop at RUN_SPEED
+SCRAMBLE_T = 16 / FPS     # two 1.6 m steps a loop at SCRAMBLE_SPEED
+SCRAMBLE_SPEED = 6.0      # m/s the pocket run is made for (#704: long, unhurried strides)
 
 
 def qb_scramble_run():
@@ -582,7 +583,7 @@ def qb_scramble_run():
              "spine": (4 + 1.0 * bob, 1.0 * swing, -2.5 * swing),
              "chest": (3 + 1.0 * bob, 0.5 * swing, -1.5 * swing),
              "upper": (1, 0, 0)}
-        run_legs(p, t, SCRAMBLE_T)
+        run_legs(p, t, SCRAMBLE_T, SCRAMBLE_SPEED)
         eyes(p, 20.0, -2.0)
         carriage(p, (0.006 * swing, 0.008 * math.cos(2 * w - 1.4), -0.016 * math.cos(2 * w - 1.6)),
                  elbows=0.05 * swing, high=True)
