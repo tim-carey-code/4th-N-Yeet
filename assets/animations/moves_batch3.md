@@ -19,11 +19,13 @@ blender --background --python tools/blender/moves/build.py -- \
 ## How they move
 
 - Plant cuts: frames 1 to 3 are the wide outer-foot plant with the hips dropping to 0.68 m; frames 4 to 9 push off it, leaning 17 to 21 degrees into the new direction. The planted foot does not slide while it is down. The toes turn into the cut, but the clip does not turn the body: the game turns the capsule.
-- Run start: low pads (hips 0.73 to 0.81 m, trunk pitched about 40 degrees) for two short steps, then rising into the run.
-- Run stop: the right heel lands ahead with the toes up, the hips sit back behind it, and a second left heel step squares him up. The free arm flies forward for balance.
+- Run start: the feet stay on the idle spots until the push (frame 2). Low pads (hips 0.73 to 0.81 m, trunk pitched about 40 degrees) for two short steps, then rising into the run. The feet on the turf sweep back faster every frame (0.08 to 0.13 m a frame), so the clip only speeds up.
+- Run stop: the right heel lands ahead with the toes up and the shoulders thrown back behind the hips. From frame 4, when the sole is flat, the right foot does not move again: the body rides forward over it, and a left heel step lands level with it on frame 8. The free arm flies forward for balance.
 - Ball in the right hand in every clip, both cut directions included. Left-handed carriers need #632's mirroring.
 - Both arms move all through each clip: the free hand travels 0.47 to 0.73 m against the chest, and the ball wrist 0.19 to 0.29 m while staying tucked.
-- Checked on every frame: no part of the body mesh passes through another (arms against torso and thighs, legs against each other), and no joint goes below the turf.
+- Checked on every frame: the arms do not pass through the torso or thighs, the legs do not pass through each other, and no joint goes below the turf. The thigh against the belly was not tested: in the deep squat of the cuts the hip crease folds into itself, which is normal for this mesh.
+- Feet on the turf: in each clip a planted foot either holds still to within 4 mm or sweeps straight back at the clip's running speed. The most a foot on the turf drifts sideways is 2.6 cm, on one frame of the run start's push while the heel is up.
+- Plant cut right: the ball arm is on the inside of the turn, so the ball wrist is lifted on frames 3 to 5 to keep it clear of the rising right thigh.
 
 ## For wiring them into the game
 
@@ -32,6 +34,7 @@ blender --background --python tools/blender/moves/build.py -- \
   - `run_start`: when a body leaves a standstill (speed above 0.3 m/s) with the stick aimed at jog speed or more; a half-tilted stick (a walk) does not play it. Dropped if the stick is let go.
   - `run_stop`: when the stick is let go at jog speed or faster, fitted to the controller's stop time from that speed (0.8x to 2x). Dropped if the stick is pressed again. A reversal is not a stop.
   - Button mashing: the juke clip plays to its end even after the shorter juke move; the spin, cut, run start and run stop clips play at least 60% before new stick input (a new plant, a release, a re-press) can cancel or restart them. Hits, wall moves, hurdles, dives and other carrier moves still take over at once.
+- Known risk: the cut clips hold the plant foot still on frames 1 to 5, as if the capsule stops, but `cut_table_tuning.tres` keeps 45 to 72% of the speed through a cut. Until the plant frames line up with the cut band and a foot lock (#553 IK) holds the foot, the plant foot may skate.
 - `run_start` begins on the idle pose and ends mid-stride with the right foot swinging through. `run_stop` begins mid-stride (left foot planted) and ends in a ready stance, not the idle pose, so blend into idle.
 
 ## What still looks rough

@@ -95,12 +95,14 @@ func test_forced_fumbles_fill_the_tacklers_team() -> void:
 
 
 func test_a_move_that_beats_a_tackler_fills_the_carriers_team() -> void:
-	_tackle.move_beat_tackle.emit(_rosters[0][0], _rosters[1][0], CarrierMoves.State.JUKE)
+	var carrier: PlayerController = _rosters[0][0]
+	_beat_tackle(carrier, CarrierMoves.State.JUKE)
 	assert_float(_node.meter.get_value(0)).is_equal_approx(_node.tuning.fill_move_beat_tackle, 0.0001)
-	_tackle.move_beat_tackle.emit(_rosters[0][0], _rosters[1][0], CarrierMoves.State.HURDLE)
+	_beat_tackle(carrier, CarrierMoves.State.HURDLE)
 	assert_float(_node.meter.get_value(0)).is_equal_approx(
 			_node.tuning.fill_move_beat_tackle + _node.tuning.fill_hurdle_or_truck, 0.0001)
-	_tackle.move_beat_tackle.emit(_rosters[0][0], _rosters[1][0], CarrierMoves.State.DIVE)
+	# A dive is not a move that beats a tackle.
+	_beat_tackle(carrier, CarrierMoves.State.DIVE)
 	assert_float(_node.meter.get_value(0)).is_equal_approx(
 			_node.tuning.fill_move_beat_tackle + _node.tuning.fill_hurdle_or_truck, 0.0001)
 
@@ -198,6 +200,21 @@ func test_the_first_play_call_does_not_count_as_a_play() -> void:
 
 func _live() -> void:
 	_phase(Phase.LIVE, Phase.PRE_SNAP)
+
+
+## A record the meter would receive from the body (#636).
+func _record(kind: int, result: int, style := false, combo := 1) -> CarrierMoveRecord:
+	return CarrierMoveRecord.new(kind, CarrierMoveRecord.NO_VARIANT, result, style, combo)
+
+
+## A move that beat a tackle, as a body reports it.
+func _beat_tackle(carrier: PlayerController, kind: int, style := false, combo := 1) -> void:
+	carrier.move_recorded.emit(_record(kind, CarrierMoveRecord.Result.BEAT_TACKLE, style, combo))
+
+
+## A taunt that ran its full duration, as a body reports it.
+func _completed_taunt(carrier: PlayerController) -> void:
+	carrier.move_recorded.emit(_record(CarrierMoves.State.TAUNT, CarrierMoveRecord.Result.COMPLETED, true))
 
 
 func test_an_active_carrier_shrugs_off_exactly_one_tackle() -> void:
@@ -321,10 +338,10 @@ func test_leaving_the_tree_lets_go_of_the_ball_and_tackle() -> void:
 	assert_int(ball.lateral_caught.get_connections().size()).is_equal(0)
 	assert_int(ball.style_passed.get_connections().size()).is_equal(0)
 	assert_int(ball.recovered.get_connections().size()).is_equal(0)
-	assert_int((_rosters[0][0] as PlayerController).taunt_completed.get_connections().size()).is_equal(0)
+	assert_int((_rosters[0][0] as PlayerController).move_recorded.get_connections().size()).is_equal(0)
 	assert_int(_tackle.carrier_down.get_connections().size()).is_equal(0)
 	assert_int(_tackle.forced_fumble.get_connections().size()).is_equal(0)
-	assert_int(_tackle.move_beat_tackle.get_connections().size()).is_equal(0)
+	assert_int(_tackle.wall_iframes_beat_tackle.get_connections().size()).is_equal(0)
 	assert_object(_tackle.yeet).is_null()
 	assert_bool(_tackle.team_of.is_valid()).is_false()
 	add_child(_node)
@@ -369,15 +386,27 @@ func test_a_caught_lateral_fills_the_catchers_team_but_a_pitch_alone_does_not() 
 
 
 func test_a_completed_taunt_fills_the_carriers_team() -> void:
-	(_rosters[0][0] as PlayerController).taunt_completed.emit()
+	_completed_taunt(_rosters[0][0])
 	assert_float(_node.meter.get_value(0)).is_equal_approx(_node.tuning.fill_taunt, 0.0001)
+	assert_float(_node.meter.get_value(1)).is_equal(0.0)
+
+
+## A taunt is only one move record among many: a cancelled one, or any move that
+## simply finished, pays nothing (#636).
+func test_only_a_beat_or_a_finished_taunt_pays() -> void:
+	var carrier: PlayerController = _rosters[0][0]
+	carrier.move_recorded.emit(_record(CarrierMoves.State.JUKE, CarrierMoveRecord.Result.COMPLETED, true, 3))
+	carrier.move_recorded.emit(_record(CarrierMoves.State.JUKE, CarrierMoveRecord.Result.INTERRUPTED, true, 3))
+	carrier.move_recorded.emit(_record(CarrierMoves.State.TAUNT, CarrierMoveRecord.Result.INTERRUPTED, true))
+	assert_float(_node.meter.get_value(0)).is_equal(0.0)
 	assert_float(_node.meter.get_value(1)).is_equal(0.0)
 
 
 func test_a_styled_move_that_beats_a_tackler_pays_the_style_multiplier() -> void:
 	var carrier: PlayerController = _rosters[0][0]
+	# The real move builds the record, so its style flag comes from CarrierMoves.
 	carrier.carrier_moves.start_spin(Vector3(0, 0, 8), true)
-	_tackle.move_beat_tackle.emit(carrier, _rosters[1][0], CarrierMoves.State.SPIN)
+	carrier.carrier_moves.record_beat_tackle()
 	assert_float(_node.meter.get_value(0)).is_equal_approx(
 			_node.tuning.fill_move_beat_tackle * _node.tuning.style_fill_multiplier, 0.0001)
 
@@ -385,16 +414,38 @@ func test_a_styled_move_that_beats_a_tackler_pays_the_style_multiplier() -> void
 func test_a_chained_move_that_beats_a_tackler_fills_more_than_a_lone_move() -> void:
 	var lone: PlayerController = _rosters[0][0]
 	lone.carrier_moves.start_spin(Vector3(0, 0, 8))
-	_tackle.move_beat_tackle.emit(lone, _rosters[1][0], CarrierMoves.State.SPIN)
+	lone.carrier_moves.record_beat_tackle()
 	var lone_fill := _node.meter.get_value(0)
 	var chained: PlayerController = _rosters[1][0]
 	chained.carrier_moves.start_juke(1, Vector3(0, 0, 8))
 	chained.carrier_moves.start_spin(Vector3(0, 0, 8))
 	chained.carrier_moves.start_spin(Vector3(0, 0, 8))
 	assert_int(chained.carrier_moves.combo_count).is_equal(3)
-	_tackle.move_beat_tackle.emit(chained, _rosters[0][0], CarrierMoves.State.SPIN)
+	chained.carrier_moves.record_beat_tackle()
 	assert_float(_node.meter.get_value(1)).is_equal_approx(
 			lone_fill * _node.meter.combo_multiplier(3), 0.0001)
+
+
+# --- The move record path, end to end (#636) ---
+
+func test_a_real_tackle_the_move_beats_scores_through_the_body() -> void:
+	_live()
+	var carrier: PlayerController = _rosters[0][0]
+	var defender: PlayerController = _rosters[1][0]
+	carrier.global_position = Vector3.ZERO
+	defender.global_position = Vector3(0.0, 0.0, 1.0)
+	carrier.carrier_moves.start_spin(Vector3(0, 0, 8), true)
+	var outcome := _tackle.attempt_tackle(carrier, TackleParticipant.create(95.0, 8.0),
+			defender, TackleParticipant.create(95.0, 8.0), Tackle.Attempt.BIG_HIT)
+	assert_int(outcome).is_equal(Tackle.Outcome.BROKEN_TACKLE)
+	assert_float(_node.meter.get_value(0)).is_equal_approx(
+			_node.tuning.fill_move_beat_tackle * _node.style_rules.style_move_multiplier, 0.0001)
+	assert_float(_node.meter.get_value(1)).is_equal(0.0)
+
+
+func test_the_tackles_legacy_signal_alone_no_longer_scores() -> void:
+	_tackle.move_beat_tackle.emit(_rosters[0][0], _rosters[1][0], CarrierMoves.State.JUKE)
+	assert_float(_node.meter.get_value(0)).is_equal(0.0)
 
 
 func test_a_wall_slam_tackle_fills_the_tacklers_team_as_a_style_play() -> void:
@@ -431,13 +482,13 @@ func test_taunt_wall_juke_and_styled_move_read_from_style_rules() -> void:
 	custom.wall_juke = 11.0
 	custom.style_move_multiplier = 2.0
 	_node.style_rules = custom
-	(_rosters[0][0] as PlayerController).taunt_completed.emit()
+	_completed_taunt(_rosters[0][0])
 	assert_float(_node.meter.get_value(0)).is_equal_approx(9.0, 0.0001)
 	_tackle.wall_iframes_beat_tackle.emit(_rosters[0][0], _rosters[1][0])
 	assert_float(_node.meter.get_value(0)).is_equal_approx(9.0 + 11.0 * 2.0, 0.0001)
 	var carrier: PlayerController = _rosters[0][0]
 	carrier.carrier_moves.start_spin(Vector3(0, 0, 8), true)
-	_tackle.move_beat_tackle.emit(carrier, _rosters[1][0], CarrierMoves.State.SPIN)
+	carrier.carrier_moves.record_beat_tackle()
 	assert_float(_node.meter.get_value(0)).is_equal_approx(
 			9.0 + 11.0 * 2.0 + _node.tuning.fill_move_beat_tackle * 2.0, 0.0001)
 
@@ -687,7 +738,7 @@ func test_a_hotspot_hit_opens_the_combo_window_for_that_carrier() -> void:
 	var combos: Array = []
 	_node.hotspot_combo_paid.connect(func(c: Node3D, m: int) -> void: combos.append([c, m]))
 	carrier.hotspot_hit.emit(carrier)
-	_tackle.move_beat_tackle.emit(carrier, _rosters[1][0], CarrierMoves.State.HURDLE)
+	_beat_tackle(carrier, CarrierMoves.State.HURDLE)
 	assert_float(_node.meter.get_value(0)).is_equal_approx(
 			_node.tuning.fill_hotspot + _node.tuning.fill_hurdle_or_truck + _node.tuning.hotspot_combo_bonus, 0.0001)
 	assert_array(combos).has_size(1)
@@ -695,7 +746,7 @@ func test_a_hotspot_hit_opens_the_combo_window_for_that_carrier() -> void:
 	assert_int(combos[0][1]).is_equal(CarrierMoves.State.HURDLE)
 	# The window closed with the combo: a second move pays only its own fill.
 	var before := _node.meter.get_value(0)
-	_tackle.move_beat_tackle.emit(carrier, _rosters[1][0], CarrierMoves.State.JUKE)
+	_beat_tackle(carrier, CarrierMoves.State.JUKE)
 	assert_float(_node.meter.get_value(0)).is_equal_approx(before + _node.tuning.fill_move_beat_tackle, 0.0001)
 	assert_array(combos).has_size(1)
 
@@ -704,7 +755,7 @@ func test_the_combo_bonus_is_announced_as_a_style_play() -> void:
 	var carrier: PlayerController = _rosters[0][0]
 	var awards := _award_kinds()
 	carrier.hotspot_hit.emit(carrier)
-	_tackle.move_beat_tackle.emit(carrier, _rosters[1][0], CarrierMoves.State.HURDLE)
+	_beat_tackle(carrier, CarrierMoves.State.HURDLE)
 	assert_array(awards).contains([[0, &"hotspot"]])
 	assert_array(awards).contains([[0, &"hotspot_combo"]])
 	assert_bool(_node.had_style_play(0)).is_true()
@@ -715,7 +766,7 @@ func test_the_combo_window_belongs_to_its_carrier_only() -> void:
 	var other: PlayerController = _rosters[1][0]
 	carrier.hotspot_hit.emit(carrier)
 	var before := _node.meter.get_value(1)
-	_tackle.move_beat_tackle.emit(other, _rosters[0][0], CarrierMoves.State.SPIN)
+	_beat_tackle(other, CarrierMoves.State.SPIN)
 	assert_float(_node.meter.get_value(1)).is_equal_approx(before + _node.tuning.fill_move_beat_tackle, 0.0001)
 
 
@@ -726,7 +777,7 @@ func test_the_combo_window_expires_after_its_seconds() -> void:
 	carrier.hotspot_hit.emit(carrier)
 	_node._physics_process(_node.hotspot_tuning.hotspot_combo_s + 0.1)
 	var before := _node.meter.get_value(0)
-	_tackle.move_beat_tackle.emit(carrier, _rosters[1][0], CarrierMoves.State.JUKE)
+	_beat_tackle(carrier, CarrierMoves.State.JUKE)
 	assert_float(_node.meter.get_value(0)).is_equal_approx(before + _node.tuning.fill_move_beat_tackle, 0.0001)
 	assert_array(combos).is_empty()
 
@@ -737,7 +788,7 @@ func test_a_move_that_cannot_beat_a_tackle_never_pays_the_combo() -> void:
 	_node.hotspot_combo_paid.connect(func(_c: Node3D, _m: int) -> void: combos.append(1))
 	carrier.hotspot_hit.emit(carrier)
 	# A dive is not a move that beats a tackle: nothing at all.
-	_tackle.move_beat_tackle.emit(carrier, _rosters[1][0], CarrierMoves.State.DIVE)
+	_beat_tackle(carrier, CarrierMoves.State.DIVE)
 	assert_float(_node.meter.get_value(0)).is_equal_approx(_node.tuning.fill_hotspot, 0.0001)
 	assert_array(combos).is_empty()
 
@@ -750,7 +801,7 @@ func test_a_zero_combo_window_turns_the_combo_off() -> void:
 	var combos: Array = []
 	_node.hotspot_combo_paid.connect(func(_c: Node3D, _m: int) -> void: combos.append(1))
 	carrier.hotspot_hit.emit(carrier)
-	_tackle.move_beat_tackle.emit(carrier, _rosters[1][0], CarrierMoves.State.JUKE)
+	_beat_tackle(carrier, CarrierMoves.State.JUKE)
 	assert_array(combos).is_empty()
 
 

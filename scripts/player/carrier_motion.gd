@@ -1,6 +1,6 @@
 # Animates the ball carrier moves (issue #391): juke (side-step, side hop and the
 # style head fake), spin tuck, hurdle (and the style backwards hurdle) and stiff
-# arm (and the style grab and toss). The model has no clips for these, so this
+# arm (and the style grab and toss), and the held finish after a wall catch. The model has no clips for these, so this
 # poses the bones in code on top of the run clips. Looks only: the moves
 # themselves are CarrierMoves.
 #
@@ -14,7 +14,8 @@
 class_name CarrierMotion
 extends RefCounted
 
-enum Motion { NONE, JUKE_STEP, JUKE_HOP, HEAD_FAKE, SPIN, HURDLE, STYLE_HURDLE, STIFF_ARM, STYLE_STIFF_ARM }
+enum Motion { NONE, JUKE_STEP, JUKE_HOP, HEAD_FAKE, SPIN, HURDLE, STYLE_HURDLE, STIFF_ARM, STYLE_STIFF_ARM,
+		WALL_CATCH_FINISH }
 
 const Channel := CarrierPose.Channel
 const DEFAULT_TUNING := preload("res://data/players/carrier_motion_tuning.tres")
@@ -60,6 +61,9 @@ func _init(body: PlayerController) -> void:
 	body.spun.connect(_on_spun)
 	body.hurdled.connect(_on_hurdled)
 	body.stiff_armed.connect(_on_stiff_armed)
+	body.wall_catch_landed.connect(_on_wall_catch_landed)
+	# wall_catch_started carries the wall's normal, which stop() does not take.
+	body.wall_catch_started.connect(func(_normal: Vector3) -> void: stop())
 	for other: Signal in [body.dove, body.trucked, body.wall_jumped]:
 		other.connect(stop)
 
@@ -148,6 +152,7 @@ func _key_pose() -> CarrierPose:
 		Motion.HURDLE: return tuning.hurdle
 		Motion.STYLE_HURDLE: return tuning.style_hurdle
 		Motion.STIFF_ARM: return tuning.stiff_arm
+		Motion.WALL_CATCH_FINISH: return tuning.wall_catch_finish
 		Motion.STYLE_STIFF_ARM:
 			if _share() < tuning.grab_share:
 				return tuning.stiff_arm
@@ -199,6 +204,11 @@ func _on_hurdled() -> void:
 	# The hurdle is a standing jump with its own extra height (#517).
 	play(Motion.STYLE_HURDLE if _body.carrier_moves.is_style_move else Motion.HURDLE,
 			_body.wall_moves.hurdle_airtime(), _ball_in_left())
+
+
+## Lands after a wall catch: arms thrown out, feet planted, held for a moment.
+func _on_wall_catch_landed() -> void:
+	play(Motion.WALL_CATCH_FINISH, tuning.wall_catch_finish_s, false)
 
 
 func _on_stiff_armed() -> void:

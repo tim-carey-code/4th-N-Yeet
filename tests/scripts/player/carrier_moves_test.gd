@@ -484,3 +484,121 @@ func test_juke_and_spin_iframes_tick_down_and_reset() -> void:
 	_moves.reset()
 	assert_bool(_moves.is_evading()).is_false()
 	assert_int(_moves.evading_move()).is_equal(CarrierMoves.State.NONE)
+
+
+# --- Move records (#636) ---
+
+func _capture_records() -> Array:
+	var got: Array = []
+	_moves.move_resolved.connect(func(r: CarrierMoveRecord) -> void: got.append(r))
+	return got
+
+
+func _start_move(kind: int) -> void:
+	match kind:
+		CarrierMoves.State.JUKE:
+			_moves.start_juke(1, RUN)
+		CarrierMoves.State.SPIN:
+			_moves.start_spin(RUN)
+		CarrierMoves.State.DIVE:
+			_moves.start_dive(RUN)
+		CarrierMoves.State.STIFF_ARM:
+			_moves.start_stiff_arm(RUN)
+		CarrierMoves.State.HURDLE:
+			_moves.start_hurdle()
+		CarrierMoves.State.TRUCK:
+			_moves.start_truck()
+		CarrierMoves.State.TAUNT:
+			_moves.start_taunt()
+
+
+## Every move runs its full duration once, and says so exactly once.
+func test_every_move_emits_one_completed_record() -> void:
+	var got := _capture_records()
+	var cases := [
+		[CarrierMoves.State.JUKE, _tuning.juke_duration_s],
+		[CarrierMoves.State.SPIN, _tuning.spin_duration_s],
+		[CarrierMoves.State.DIVE, _tuning.dive_duration_s],
+		[CarrierMoves.State.STIFF_ARM, _tuning.stiff_arm_duration_s],
+		[CarrierMoves.State.HURDLE, _tuning.hurdle_duration_s],
+		[CarrierMoves.State.TRUCK, _tuning.truck_duration_s],
+		[CarrierMoves.State.TAUNT, _tuning.taunt_duration_s],
+	]
+	for case: Array in cases:
+		_moves.reset()
+		got.clear()
+		_start_move(case[0])
+		_moves.step(RUN, float(case[1]) + 0.001)
+		assert_array(got).has_size(1)
+		assert_int(got[0].kind).is_equal(case[0])
+		assert_int(got[0].result).is_equal(CarrierMoveRecord.Result.COMPLETED)
+		assert_int(got[0].combo).is_equal(1)
+		# A taunt is the only move that is a style move by itself (#270).
+		assert_bool(got[0].style).is_equal(case[0] == CarrierMoves.State.TAUNT)
+		if case[0] == CarrierMoves.State.JUKE:
+			assert_bool(got[0].variant != CarrierMoveRecord.NO_VARIANT).is_true()
+		else:
+			assert_int(got[0].variant).is_equal(CarrierMoveRecord.NO_VARIANT)
+
+
+## Cutting a taunt short is an interruption, not a completion (#270, #636).
+func test_a_taunt_cancelled_into_a_spin_is_interrupted_not_completed() -> void:
+	var got := _capture_records()
+	_moves.start_taunt()
+	_moves.start_spin(RUN, true)
+	assert_array(got).has_size(1)
+	assert_int(got[0].kind).is_equal(CarrierMoves.State.TAUNT)
+	assert_int(got[0].result).is_equal(CarrierMoveRecord.Result.INTERRUPTED)
+	assert_bool(got[0].style).is_true()
+	assert_bool(_moves.consume_taunt_completed()).is_false()
+
+
+## A whiff late in the juke freeze is still the juke's, look and style included.
+func test_a_late_juke_keeps_its_look_and_style_in_the_beat_record() -> void:
+	var got := _capture_records()
+	_moves.start_juke(1, RUN, true)
+	_moves.step(RUN, _tuning.juke_duration_s)
+	assert_int(_moves.state).is_equal(CarrierMoves.State.NONE)
+	_moves.record_beat_tackle()
+	assert_array(got).has_size(2)
+	assert_int(got[0].result).is_equal(CarrierMoveRecord.Result.COMPLETED)
+	assert_int(got[1].kind).is_equal(CarrierMoves.State.JUKE)
+	assert_int(got[1].result).is_equal(CarrierMoveRecord.Result.BEAT_TACKLE)
+	assert_int(got[1].variant).is_equal(CarrierMoves.JukeVariant.HEAD_FAKE)
+	assert_bool(got[1].style).is_true()
+
+
+func test_a_beat_record_carries_the_combo_it_landed_on() -> void:
+	var got := _capture_records()
+	_moves.start_juke(1, RUN)
+	_moves.start_spin(RUN)
+	_moves.start_spin(RUN)
+	got.clear()
+	_moves.record_beat_tackle()
+	assert_array(got).has_size(1)
+	assert_int(got[0].kind).is_equal(CarrierMoves.State.SPIN)
+	assert_int(got[0].combo).is_equal(3)
+
+
+## The play ending mid-move cuts it short, and only once.
+func test_reset_interrupts_a_move_cut_short_by_the_whistle() -> void:
+	var got := _capture_records()
+	_moves.start_juke(1, RUN)
+	_moves.reset()
+	assert_array(got).has_size(1)
+	assert_int(got[0].kind).is_equal(CarrierMoves.State.JUKE)
+	assert_int(got[0].result).is_equal(CarrierMoveRecord.Result.INTERRUPTED)
+	got.clear()
+	_moves.reset()
+	assert_array(got).is_empty()
+
+
+## A move that never starts records nothing.
+func test_a_refused_move_emits_no_record() -> void:
+	var got := _capture_records()
+	assert_int(_moves.check_juke(0.0)).is_equal(CarrierMoves.Check.TOO_SLOW)
+	assert_array(got).is_empty()
+	_moves.start_juke(1, RUN)
+	got.clear()
+	assert_int(_moves.check_spin(RUN.length())).is_equal(CarrierMoves.Check.BUSY)
+	assert_array(got).is_empty()
