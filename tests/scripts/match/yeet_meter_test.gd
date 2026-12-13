@@ -152,7 +152,7 @@ func test_the_boost_is_ten_percent_while_active_only() -> void:
 	assert_float(_meter.rating_scale(0)).is_equal(1.0)
 	_fill(0)
 	_meter.activate(0)
-	assert_float(_meter.rating_scale(0)).is_equal_approx(1.06, 0.0001)
+	assert_float(_meter.rating_scale(0)).is_equal_approx(1.08, 0.0001)
 	assert_float(_meter.rating_scale(1)).is_equal(1.0)
 
 
@@ -280,7 +280,7 @@ func test_human_speed_scale_applies_only_while_active() -> void:
 	_fill(0)
 	_meter.activate(0)
 	assert_float(_meter.human_speed_scale(0)).is_equal_approx(1.0 + _tuning.human_speed_bonus, 0.0001)
-	assert_float(_meter.human_speed_scale(0)).is_equal_approx(1.08, 0.0001)
+	assert_float(_meter.human_speed_scale(0)).is_equal_approx(1.115, 0.0001)
 	assert_float(_meter.human_speed_scale(1)).is_equal(1.0)
 	_meter.reset()
 	assert_float(_meter.human_speed_scale(0)).is_equal(1.0)
@@ -308,15 +308,15 @@ func test_match_yeet_meter_boosts_human_controlled_player_and_tracks_control_swi
 	node.meter.activate(0)
 	assert_bool(p0.yeet_active).is_true()
 	assert_bool(p1.yeet_active).is_true()
-	assert_float(p0.movement.speed_scale).is_equal_approx(1.08, 0.0001)
-	assert_float(p1.movement.speed_scale).is_equal_approx(1.06, 0.0001)
+	assert_float(p0.movement.speed_scale).is_equal_approx(1.115, 0.0001)
+	assert_float(p1.movement.speed_scale).is_equal_approx(1.08, 0.0001)
 
 	# Switch user control mid-play: speed_scale follows the newly controlled player.
 	p0.human_controlled = false
 	p1.human_controlled = true
 	node._physics_process(1.0 / 60.0)
-	assert_float(p0.movement.speed_scale).is_equal_approx(1.06, 0.0001)
-	assert_float(p1.movement.speed_scale).is_equal_approx(1.08, 0.0001)
+	assert_float(p0.movement.speed_scale).is_equal_approx(1.08, 0.0001)
+	assert_float(p1.movement.speed_scale).is_equal_approx(1.115, 0.0001)
 
 	# Ending Yeet Mode clears yeet_active and restores 1.0 speed_scale for everyone.
 	bus.match_downs_changed.emit(1, 1, 20.0, 30.0)

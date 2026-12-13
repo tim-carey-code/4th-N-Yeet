@@ -149,8 +149,8 @@ func test_the_boost_reaches_speed_and_hands_and_leaves_with_the_cash_in() -> voi
 	var other: PlayerController = _rosters[1][0]
 	_fill(0)
 	_node.meter.activate(0)
-	assert_float(body.movement.speed_scale).is_equal_approx(1.06, 0.0001)
-	assert_float(body.get_catcher().rating_scale).is_equal_approx(1.06, 0.0001)
+	assert_float(body.movement.speed_scale).is_equal_approx(1.08, 0.0001)
+	assert_float(body.get_catcher().rating_scale).is_equal_approx(1.08, 0.0001)
 	assert_float(other.movement.speed_scale).is_equal(1.0)
 	_bus.match_downs_changed.emit(0, 1, 20.0, 30.0)
 	_bus.match_downs_changed.emit(1, 1, 20.0, 30.0)
