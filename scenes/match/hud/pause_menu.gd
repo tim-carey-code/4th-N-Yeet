@@ -36,6 +36,8 @@ var settings: Node = null
 var _backdrop: ColorRect
 var _panel: PanelContainer
 var _vbox: VBoxContainer
+var _scroll: ScrollContainer
+var _content_box: VBoxContainer
 var _title_label: Label
 var _resume_btn: Button
 var _timeout_btn: Button
@@ -272,17 +274,23 @@ func get_buttons() -> Array[Button]:
 	return out
 
 
-## Scales fonts, padding and button sizes for a viewport height (720 p = 1:1).
-func apply_sizes(screen_height: float) -> void:
+## Scales fonts, padding and button sizes for a viewport size (720 p = 1:1).
+func apply_sizes(screen_height: float, screen_width: float = -1.0) -> void:
 	if _panel == null or tuning == null:
 		return
-	var k := maxf(screen_height, 1.0) / EndOfGameTuning.REFERENCE_HEIGHT_PX
+	var w := screen_width if screen_width > 0.0 else (get_viewport_rect().size.x if is_inside_tree() else screen_height * (16.0 / 9.0))
+	var k := minf(maxf(screen_height, 1.0) / EndOfGameTuning.REFERENCE_HEIGHT_PX, maxf(w, 1.0) / 1280.0)
 	var title_px := maxi(tuning.min_font_px, roundi(tuning.headline_font_size * k))
 	var btn_px := maxi(tuning.min_font_px, roundi(tuning.button_font_size * k))
+	var gap := roundi(tuning.content_gap_px * 0.75 * k)
 	_title_label.add_theme_font_size_override(&"font_size", title_px)
-	_vbox.add_theme_constant_override(&"separation", roundi(tuning.content_gap_px * k))
+	_vbox.add_theme_constant_override(&"separation", gap)
+	_content_box.add_theme_constant_override(&"separation", gap)
 	var corner := roundi(tuning.panel_corner_px * k)
-	var btn_min := Vector2(tuning.button_min_size_px.x * k * 1.6, tuning.button_min_size_px.y * k)
+	var pad_x := tuning.panel_padding_px.x * k
+	var pad_y := tuning.panel_padding_px.y * 0.75 * k
+	var btn_w := minf(tuning.button_min_size_px.x * k * 1.6, maxf(w - pad_x * 2.0 - 16.0, 120.0))
+	var btn_min := Vector2(btn_w, tuning.button_min_size_px.y * 0.85 * k)
 	_controls_panel.apply_font(maxi(tuning.min_font_px, roundi(tuning.stats_font_size * k)))
 	for btn: Button in [_resume_btn, _timeout_btn, _settings_btn, _cam_distance_btn, _cam_follow_btn, _controls_btn, _controls_back_btn, _photo_btn, _replay_btn, _restart_btn, _quit_btn]:
 		btn.custom_minimum_size = btn_min
@@ -294,11 +302,15 @@ func apply_sizes(screen_height: float) -> void:
 	var box := _panel.get_theme_stylebox(&"panel") as StyleBoxFlat
 	if box != null:
 		box.set_corner_radius_all(corner)
-		box.content_margin_left = tuning.panel_padding_px.x * k
-		box.content_margin_right = tuning.panel_padding_px.x * k
-		box.content_margin_top = tuning.panel_padding_px.y * k
-		box.content_margin_bottom = tuning.panel_padding_px.y * k
+		box.content_margin_left = pad_x
+		box.content_margin_right = pad_x
+		box.content_margin_top = pad_y
+		box.content_margin_bottom = pad_y
 	_apply_stats_sizes(k)
+	var title_h := _title_label.get_combined_minimum_size().y
+	var avail_h := maxf(screen_height * 0.94 - title_h - gap - pad_y * 2.0, btn_min.y)
+	var content_size := _content_box.get_combined_minimum_size()
+	_scroll.custom_minimum_size = Vector2(maxf(btn_w, content_size.x), minf(content_size.y, avail_h))
 	_panel.custom_minimum_size = Vector2.ZERO
 	_panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER, Control.PRESET_MODE_MINSIZE)
 	_panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
@@ -330,7 +342,8 @@ func _apply_stats_sizes(k: float) -> void:
 
 
 func _on_viewport_resized() -> void:
-	apply_sizes(get_viewport_rect().size.y)
+	var vp := get_viewport_rect().size
+	apply_sizes(vp.y, vp.x)
 
 
 func _build() -> void:
@@ -383,6 +396,18 @@ func _build() -> void:
 	_title_label.add_theme_color_override(&"font_color", tuning.accent_color)
 	_vbox.add_child(_title_label)
 
+	_scroll = ScrollContainer.new()
+	_scroll.name = &"Scroll"
+	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_scroll.follow_focus = true
+	_vbox.add_child(_scroll)
+
+	_content_box = VBoxContainer.new()
+	_content_box.name = &"Content"
+	_content_box.alignment = BoxContainer.ALIGNMENT_CENTER
+	_content_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_scroll.add_child(_content_box)
+
 	_resume_btn = _add_button(&"Resume", resume_requested)
 	_timeout_btn = _add_button(&"Timeout", timeout_requested)
 	_settings_btn = _add_button(&"Settings", settings_requested)
@@ -391,7 +416,7 @@ func _build() -> void:
 	# Both options share one row so the menu still fits 1280x800.
 	_cam_row = HBoxContainer.new()
 	_cam_row.name = &"CameraRow"
-	_vbox.add_child(_cam_row)
+	_content_box.add_child(_cam_row)
 	for btn: Button in [_cam_distance_btn, _cam_follow_btn]:
 		btn.get_parent().remove_child(btn)
 		btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -404,7 +429,7 @@ func _build() -> void:
 	# it was and still fits 1280x800.
 	_tools_row = HBoxContainer.new()
 	_tools_row.name = &"ToolsRow"
-	_vbox.add_child(_tools_row)
+	_content_box.add_child(_tools_row)
 	for btn: Button in [_photo_btn, _replay_btn]:
 		btn.get_parent().remove_child(btn)
 		btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -414,7 +439,7 @@ func _build() -> void:
 	_controls_panel = PauseControlsPanel.new()
 	_controls_panel.name = &"ControlsPanel"
 	_controls_panel.visible = false
-	_vbox.add_child(_controls_panel)
+	_content_box.add_child(_controls_panel)
 	_controls_back_btn = _add_button(&"ControlsBack", controls_view_changed, show_controls.bind(false), &"ui_cancel")
 	_controls_back_btn.visible = false
 	_timeout_btn.visible = false
@@ -509,7 +534,7 @@ func _add_button(btn_name: StringName, sig: Signal, handler := Callable(), sfx :
 		btn.pressed.connect(handler)
 	else:
 		btn.pressed.connect(func() -> void: sig.emit())
-	_vbox.add_child(btn)
+	_content_box.add_child(btn)
 	return btn
 
 

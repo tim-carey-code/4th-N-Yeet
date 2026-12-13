@@ -206,21 +206,31 @@ func refresh() -> void:
 	_wire_focus()
 
 
-## Scales fonts, padding and rows for a viewport height (720 p = 1:1). Rows are
+## Scales fonts, padding and rows for a viewport size (720 p = 1:1). Rows are
 ## 3/4 of a button's height so every row fits 1280x800.
-func apply_sizes(screen_height: float) -> void:
+func apply_sizes(screen_height: float, screen_width: float = -1.0) -> void:
 	if _panel == null or tuning == null:
 		return
-	var k := maxf(screen_height, 1.0) / EndOfGameTuning.REFERENCE_HEIGHT_PX
+	var w := screen_width if screen_width > 0.0 else (get_viewport_rect().size.x if is_inside_tree() else screen_height * (16.0 / 9.0))
+	var k := minf(maxf(screen_height, 1.0) / EndOfGameTuning.REFERENCE_HEIGHT_PX, maxf(w, 1.0) / 1280.0)
 	var title_px := maxi(tuning.min_font_px, roundi(tuning.headline_font_size * k))
 	var btn_px := maxi(tuning.min_font_px, roundi(tuning.button_font_size * k))
+	var gap := roundi(tuning.content_gap_px * 0.4 * k)
+	var pad_x := tuning.panel_padding_px.x * k
+	var pad_y := tuning.panel_padding_px.y * 0.6 * k
 	_title_label.add_theme_font_size_override(&"font_size", title_px)
-	_vbox.add_theme_constant_override(&"separation", roundi(tuning.content_gap_px * 0.4 * k))
+	_vbox.add_theme_constant_override(&"separation", gap)
 	var corner := roundi(tuning.panel_corner_px * k)
-	var btn_min := Vector2(tuning.button_min_size_px.x * k * 3.4, tuning.button_min_size_px.y * 0.75 * k)
 	var buttons: Array[Button] = [_randomize_btn, _start_btn, _back_btn]
+	var visible_rows := 3
 	for row: OptionRow in _rows.values():
 		buttons.append(row)
+		if row.visible:
+			visible_rows += 1
+	var avail_h := maxf(screen_height * 0.94 - _title_label.get_combined_minimum_size().y - pad_y * 2.0 - visible_rows * gap, 100.0)
+	var raw_btn_h := tuning.button_min_size_px.y * 0.75 * k
+	var btn_h := minf(raw_btn_h, maxf(float(btn_px) * 1.4, avail_h / float(maxi(visible_rows, 1))))
+	var btn_min := Vector2(tuning.button_min_size_px.x * k * 3.4, btn_h)
 	for btn: Button in buttons:
 		btn.custom_minimum_size = btn_min
 		btn.add_theme_font_size_override(&"font_size", btn_px)
@@ -231,10 +241,10 @@ func apply_sizes(screen_height: float) -> void:
 	var box := _panel.get_theme_stylebox(&"panel") as StyleBoxFlat
 	if box != null:
 		box.set_corner_radius_all(corner)
-		box.content_margin_left = tuning.panel_padding_px.x * k
-		box.content_margin_right = tuning.panel_padding_px.x * k
-		box.content_margin_top = tuning.panel_padding_px.y * 0.6 * k
-		box.content_margin_bottom = tuning.panel_padding_px.y * 0.6 * k
+		box.content_margin_left = pad_x
+		box.content_margin_right = pad_x
+		box.content_margin_top = pad_y
+		box.content_margin_bottom = pad_y
 	_apply_preview_sizes(k, btn_px)
 	_panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER, Control.PRESET_MODE_MINSIZE)
 	_panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
@@ -242,7 +252,8 @@ func apply_sizes(screen_height: float) -> void:
 
 
 func _on_viewport_resized() -> void:
-	apply_sizes(get_viewport_rect().size.y)
+	var vp := get_viewport_rect().size
+	apply_sizes(vp.y, vp.x)
 
 
 func _value_text(key: StringName) -> String:

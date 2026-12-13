@@ -38,6 +38,8 @@ var exhibition: ExhibitionMenu
 var mini_game_menu: MiniGameMenu
 var options: OptionsMenu
 var _buttons: VBoxContainer
+var _scroll: ScrollContainer
+var _button_list: VBoxContainer
 var _title: Label
 var _exhibition_btn: Button
 var _quick_play_btn: Button
@@ -76,6 +78,14 @@ func _ready() -> void:
 	_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_title.add_theme_color_override(&"font_color", tuning.accent_color)
 	_buttons.add_child(_title)
+	_scroll = ScrollContainer.new()
+	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_scroll.follow_focus = true
+	_buttons.add_child(_scroll)
+	_button_list = VBoxContainer.new()
+	_button_list.alignment = BoxContainer.ALIGNMENT_CENTER
+	_button_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_scroll.add_child(_button_list)
 	_exhibition_btn = _add_button(_open_exhibition)
 	_quick_play_btn = _add_button(_quick_play)
 	_practice_btn = _add_button(start_practice)
@@ -300,7 +310,7 @@ func _add_button(on_pressed: Callable) -> Button:
 	btn.add_theme_color_override(&"font_color", tuning.text_color)
 	UiSfx.bind(btn)
 	btn.pressed.connect(on_pressed)
-	_buttons.add_child(btn)
+	_button_list.add_child(btn)
 	return btn
 
 
@@ -324,10 +334,28 @@ func _refresh_text() -> void:
 
 
 func _apply_sizes() -> void:
-	var k := maxf(get_viewport_rect().size.y, 1.0) / EndOfGameTuning.REFERENCE_HEIGHT_PX
-	_title.add_theme_font_size_override(&"font_size", maxi(tuning.min_font_px, roundi(tuning.headline_font_size * 1.6 * k)))
-	_buttons.add_theme_constant_override(&"separation", roundi(tuning.content_gap_px * k))
-	for btn: Button in [_exhibition_btn, _quick_play_btn, _practice_btn, _mini_games_btn,
-			_franchise_btn, _continue_btn, _tutorial_btn, _settings_btn, _dev_lab_btn, _quit_btn]:
-		btn.custom_minimum_size = Vector2(tuning.button_min_size_px.x * 2.4 * k, tuning.button_min_size_px.y * k)
-		btn.add_theme_font_size_override(&"font_size", maxi(tuning.min_font_px, roundi(tuning.button_font_size * k)))
+	var vp := get_viewport_rect().size
+	var k := minf(maxf(vp.y, 1.0) / EndOfGameTuning.REFERENCE_HEIGHT_PX, maxf(vp.x, 1.0) / 1280.0)
+	var title_px := maxi(tuning.min_font_px, roundi(tuning.headline_font_size * 1.4 * k))
+	var btn_px := maxi(tuning.min_font_px, roundi(tuning.button_font_size * k))
+	var gap := roundi(tuning.content_gap_px * 0.55 * k)
+	_title.add_theme_font_size_override(&"font_size", title_px)
+	_buttons.add_theme_constant_override(&"separation", gap)
+	_button_list.add_theme_constant_override(&"separation", gap)
+	var all_buttons: Array[Button] = [_exhibition_btn, _quick_play_btn, _practice_btn, _mini_games_btn,
+			_franchise_btn, _continue_btn, _tutorial_btn, _settings_btn, _dev_lab_btn, _quit_btn]
+	var visible_count := 0
+	for btn: Button in all_buttons:
+		if btn.visible:
+			visible_count += 1
+	var avail_h := maxf(vp.y * 0.90 - _title.get_combined_minimum_size().y - gap, 100.0)
+	var btn_w := minf(tuning.button_min_size_px.x * 2.4 * k, vp.x * 0.88)
+	var raw_btn_h := tuning.button_min_size_px.y * k
+	var fit_btn_h := (avail_h - maxf(visible_count - 1, 0) * gap) / maxf(visible_count, 1)
+	var btn_h := minf(raw_btn_h, maxf(float(btn_px) * 1.45, fit_btn_h))
+	for btn: Button in all_buttons:
+		btn.custom_minimum_size = Vector2(btn_w, btn_h)
+		btn.add_theme_font_size_override(&"font_size", btn_px)
+	var list_h := visible_count * btn_h + maxf(visible_count - 1, 0) * gap
+	_scroll.custom_minimum_size = Vector2(btn_w, minf(list_h, avail_h))
+	_buttons.set_anchors_and_offsets_preset(Control.PRESET_CENTER, Control.PRESET_MODE_MINSIZE)
