@@ -210,6 +210,10 @@ const TACKLE_CLIPS := {
 const KNOCKDOWN_FALL_CLIP_SCALE := 1.5
 ## The run start plays when a body leaves a standstill (speed above this, in m/s) for a run.
 const RUN_START_FROM_MPS := 0.3
+## The run start plays at most this much faster than its authored 0.333 s, and never slower
+## than 1x: it is fitted to the time the body takes to reach its run speed (#711), so a quick
+## player's first step is not late.
+const RUN_START_MAX_SCALE := 2.0
 ## The run stop plays at most this much faster than the stop it fits, and no slower than 0.8x.
 const RUN_STOP_MAX_SCALE := 2.0
 ## Share of its play time a cut, run start or run stop clip keeps playing before the stick
@@ -2354,7 +2358,8 @@ func _step_locomotion_clips(delta: float) -> void:
 	elif not planting and grounded and not released and _loco_prev_speed <= RUN_START_FROM_MPS \
 			and speed > RUN_START_FROM_MPS and movement.target_speed_mps >= tuning.jog_speed_mps \
 			and _has_move_clip(RUN_START):
-		_start_timed_clip(RUN_START, 1.0)
+		_start_timed_clip(RUN_START, run_start_clip_scale(
+				animation_player.get_animation(RUN_START).length, speed, movement))
 	elif not planting and grounded and released and not _was_released \
 			and speed >= tuning.jog_speed_mps and _has_move_clip(RUN_STOP):
 		# Fit the clip to the time the controller takes to stop from this speed.
@@ -2364,6 +2369,17 @@ func _step_locomotion_clips(delta: float) -> void:
 	_was_planting = planting
 	_was_released = released
 	_loco_prev_speed = speed
+
+
+## Playback speed of the run start (#711): its length over the time this body takes to get
+## from `speed` up to the speed it is steering toward, from 1x up to RUN_START_MAX_SCALE.
+static func run_start_clip_scale(length_s: float, speed: float, movement: PlayerMovement) -> float:
+	if movement == null or movement.tuning == null or length_s <= 0.0:
+		return 1.0
+	var rise_s := maxf(movement.target_speed_mps - speed, 0.0) / maxf(movement.tuning.acceleration(), 0.01)
+	if rise_s <= 0.0:
+		return RUN_START_MAX_SCALE
+	return clampf(length_s / rise_s, 1.0, RUN_START_MAX_SCALE)
 
 
 func _start_timed_clip(clip: StringName, scale: float) -> void:
