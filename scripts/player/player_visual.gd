@@ -73,6 +73,10 @@ const TACKLE_BIG_HIT_CARRIER_SCENE := preload("res://assets/animations/tackle_bi
 const TACKLE_DIVE_AIR_SCENE := preload("res://assets/animations/tackle_dive_air.glb")
 const TACKLE_WHIFF_LAND_SCENE := preload("res://assets/animations/tackle_whiff_land.glb")
 const BROKEN_TACKLE_STUMBLE_SCENE := preload("res://assets/animations/broken_tackle_stumble.glb")
+const PLANT_CUT_LEFT_SCENE := preload("res://assets/animations/plant_cut_left.glb")
+const PLANT_CUT_RIGHT_SCENE := preload("res://assets/animations/plant_cut_right.glb")
+const RUN_START_SCENE := preload("res://assets/animations/run_start.glb")
+const RUN_STOP_SCENE := preload("res://assets/animations/run_stop.glb")
 const DEFAULT_UPPER_BODY := preload("res://data/players/upper_body_tuning.tres")
 const DEFAULT_CATCH_REACH := preload("res://data/players/catch_reach_tuning.tres")
 const IDLE := &"Idle_A"
@@ -105,13 +109,21 @@ const TACKLE_BIG_HIT_CARRIER := &"tackle_big_hit_carrier"
 const TACKLE_DIVE_AIR := &"tackle_dive_air"
 const TACKLE_WHIFF_LAND := &"tackle_whiff_land"
 const BROKEN_TACKLE_STUMBLE := &"broken_tackle_stumble"
+## Batch-3 locomotion clips (#630): sharp cuts, the start from standing and the stop.
+const PLANT_CUT_LEFT := &"plant_cut_left"
+const PLANT_CUT_RIGHT := &"plant_cut_right"
+const RUN_START := &"run_start"
+const RUN_STOP := &"run_stop"
 ## Each entry is one input of the tree's `move` transition, in this order after
 ## `locomotion`. "ball_hand" clips carry the ball in the right hand and are mirrored for a
-## left-handed carrier. "wall_side" clips are mirrored at load for a wall on the right
+## left-handed carrier (one with an "opposite" plays that clip's source, mirrored, so a
+## left cut stays a left cut). "wall_side" clips are mirrored at load for a wall on the right
 ## (never by handedness).
 const MOVE_CLIPS := {
-	JUKE_LEFT: {"scene": JUKE_LEFT_SCENE, "source": &"JukeLeft", "loop": false, "ball_hand": true},
-	JUKE_RIGHT: {"scene": JUKE_RIGHT_SCENE, "source": &"JukeRight", "loop": false, "ball_hand": true},
+	JUKE_LEFT: {"scene": JUKE_LEFT_SCENE, "source": &"JukeLeft", "loop": false, "ball_hand": true,
+			"opposite": JUKE_RIGHT},
+	JUKE_RIGHT: {"scene": JUKE_RIGHT_SCENE, "source": &"JukeRight", "loop": false, "ball_hand": true,
+			"opposite": JUKE_LEFT},
 	SPIN_MOVE: {"scene": SPIN_MOVE_SCENE, "source": &"SpinMove", "loop": false, "ball_hand": true},
 	QB_DROPBACK: {"scene": QB_DROPBACK_SCENE, "source": &"QBDropback", "loop": true},
 	HURDLE: {"scene": HURDLE_SCENE, "source": &"Hurdle", "loop": false, "ball_hand": true},
@@ -126,6 +138,12 @@ const MOVE_CLIPS := {
 	TACKLE_WHIFF_LAND: {"scene": TACKLE_WHIFF_LAND_SCENE, "source": &"TackleWhiffLand", "loop": false},
 	BROKEN_TACKLE_STUMBLE: {"scene": BROKEN_TACKLE_STUMBLE_SCENE, "source": &"BrokenTackleStumble",
 			"loop": false, "ball_hand": true},
+	PLANT_CUT_LEFT: {"scene": PLANT_CUT_LEFT_SCENE, "source": &"PlantCutLeft", "loop": false,
+			"ball_hand": true, "opposite": PLANT_CUT_RIGHT},
+	PLANT_CUT_RIGHT: {"scene": PLANT_CUT_RIGHT_SCENE, "source": &"PlantCutRight", "loop": false,
+			"ball_hand": true, "opposite": PLANT_CUT_LEFT},
+	RUN_START: {"scene": RUN_START_SCENE, "source": &"RunStart", "loop": false, "ball_hand": true},
+	RUN_STOP: {"scene": RUN_STOP_SCENE, "source": &"RunStop", "loop": false, "ball_hand": true},
 }
 ## Clips that are inputs of the tree's `tackle` transition after the two wrap clips,
 ## in this order (#634). Same entry keys as MOVE_CLIPS.
@@ -139,6 +157,20 @@ const TACKLE_CLIPS := {
 ## the fall plays a little fast so a knocked-down blocker is down by the time the
 ## controller has him there.
 const KNOCKDOWN_FALL_CLIP_SCALE := 1.5
+## The run start plays when a body leaves a standstill (speed above this, in m/s) for a run.
+const RUN_START_FROM_MPS := 0.3
+## The run stop plays at most this much faster than the stop it fits, and no slower than 0.8x.
+const RUN_STOP_MAX_SCALE := 2.0
+## Share of its play time a cut, run start or run stop clip keeps playing before the stick
+## (a new plant, a release, a re-press) can drop or restart it, so mashing does not cut
+## every clip to its first frames. Hits, wall moves, hurdles, dives and carrier moves still
+## take over at once.
+const MIN_CLIP_SHARE := 0.6
+## Clips a new stick input may not cut short: the juke plays out in full after the move
+## (its clip is longer than the move), the others for MIN_CLIP_SHARE.
+const HELD_CLIPS := [JUKE_LEFT, JUKE_RIGHT, SPIN_MOVE, PLANT_CUT_LEFT, PLANT_CUT_RIGHT, RUN_START, RUN_STOP]
+## What may cut a held clip short only after its hold: locomotion and the stick clips.
+const SOFT_WANTS := [&"", PLANT_CUT_LEFT, PLANT_CUT_RIGHT, RUN_START, RUN_STOP]
 ## When the hurdle clip's feet come down (frame 11 of 30 fps), in seconds.
 const HURDLE_TOUCHDOWN_S := 11.0 / 30.0
 const BLEND_PARAM := "parameters/locomotion/blend_position"
@@ -199,6 +231,15 @@ var _move_clip: StringName = &""
 var _move_clip_age_s := 0.0
 ## Seconds since this carrier stumbled through a tackle (#634); INF when not.
 var _stumble_age_s := INF
+## The cut, run start or run stop clip being played (#630), its age, its speed and whether
+## it just started again (a second plant restarts the clip).
+var _timed_clip: StringName = &""
+var _timed_clip_age_s := INF
+var _timed_clip_scale := 1.0
+var _timed_restart := false
+var _was_planting := false
+var _was_released := true
+var _loco_prev_speed := 0.0
 var _move_clips_ready: Dictionary = {}
 var _move_clips_mirrored := false
 var _owns_anim_library := false
@@ -444,6 +485,7 @@ func _physics_process(delta: float) -> void:
 	_sync_tackle_clip()
 	_move_clip_age_s += delta
 	_stumble_age_s += delta
+	_step_locomotion_clips(delta)
 	if tackle_motion != null:
 		tackle_motion.big_hit_clips = _has_move_clip(TACKLE_BIG_HIT_DEFENDER) \
 				and _has_move_clip(TACKLE_BIG_HIT_CARRIER)
@@ -1397,7 +1439,10 @@ func _write_transform() -> void:
 	var spin_undo := Transform3D(Basis(Vector3.UP, -controller.carrier_moves.spin_angle()), Vector3.ZERO) \
 			if _move_clip == SPIN_MOVE and controller != null and controller.carrier_moves != null \
 			else Transform3D.IDENTITY
-	transform = spin_undo * _wall_pose * _react_pose * _stance_pose * _stance_drop_pose * _throw_pose * action_pose * _line_pose * _flair_pose * _plant_pose * carrier_pose * tackle_pose * motion * _rest
+	# The authored cut carries its own crouch and lean (#630).
+	var plant_pose_now := Transform3D.IDENTITY if _move_clip == PLANT_CUT_LEFT or _move_clip == PLANT_CUT_RIGHT \
+			else _plant_pose
+	transform = spin_undo * _wall_pose * _react_pose * _stance_pose * _stance_drop_pose * _throw_pose * action_pose * _line_pose * _flair_pose * plant_pose_now * carrier_pose * tackle_pose * motion * _rest
 
 
 func _init_tree_params() -> void:
@@ -1757,13 +1802,10 @@ func _ensure_move_clips(force_refresh := false) -> void:
 		if not force_refresh and lib.has_animation(clip_name):
 			_move_clips_ready[clip_name] = true
 			continue
-		var source_name := clip_name
-		if mirror:
-			if clip_name == JUKE_LEFT:
-				source_name = JUKE_RIGHT
-			elif clip_name == JUKE_RIGHT:
-				source_name = JUKE_LEFT
 		var entry: Dictionary = _clip_entry(clip_name)
+		var source_name := clip_name
+		if mirror and entry.has("opposite"):
+			source_name = entry["opposite"]
 		# A wall-side copy needs the bone table; without it the clip stays unready.
 		if entry.get("wall_side", false) and bone_mirror_table == null:
 			continue
@@ -1925,7 +1967,75 @@ func _wanted_move_clip() -> StringName:
 				return SPIN_MOVE if _has_move_clip(SPIN_MOVE) else &""
 	if is_dropping_back() or is_pocket_backpedaling():
 		return QB_DROPBACK if _has_move_clip(QB_DROPBACK) else &""
+	if _timed_clip != &"" and _timed_clip_valid():
+		return _timed_clip
 	return &""
+
+
+## Keeps a juke, spin, cut, run start or run stop clip on screen against new stick input
+## (button mashing) until it has played its hold; anything else takes over at once.
+func _held_move_clip(wanted: StringName) -> StringName:
+	if _move_clip == &"" or not HELD_CLIPS.has(_move_clip) or not SOFT_WANTS.has(wanted):
+		return wanted
+	if wanted == _move_clip and not _timed_restart:
+		return wanted
+	var play_s := _clip_play_s(_move_clip)
+	var hold_s := play_s if _move_clip == JUKE_LEFT or _move_clip == JUKE_RIGHT else play_s * MIN_CLIP_SHARE
+	if _move_clip_age_s < hold_s:
+		_timed_restart = false
+		return _move_clip
+	return wanted
+
+
+## Starts the sharp cut, run start or run stop clip over the legs (#630): from the
+## controller's plant, from a standstill into a run, and from a run into a stop.
+## Every procedural pose they replace stays in code as the fallback.
+func _step_locomotion_clips(delta: float) -> void:
+	_timed_clip_age_s += delta
+	if controller == null or controller.movement == null:
+		return
+	var movement := controller.movement
+	var speed := controller.get_speed()
+	var grounded := not controller.is_airborne()
+	var planting := movement.is_planting() and grounded
+	var released := movement.input_released
+	if planting and not _was_planting:
+		var cut := PLANT_CUT_LEFT if movement.plant_turn_sign() > 0.0 else PLANT_CUT_RIGHT
+		if _has_move_clip(cut):
+			_start_timed_clip(cut, 1.0)
+	elif not planting and grounded and not released and _loco_prev_speed <= RUN_START_FROM_MPS \
+			and speed > RUN_START_FROM_MPS and movement.target_speed_mps >= tuning.jog_speed_mps \
+			and _has_move_clip(RUN_START):
+		_start_timed_clip(RUN_START, 1.0)
+	elif not planting and grounded and released and not _was_released \
+			and speed >= tuning.jog_speed_mps and _has_move_clip(RUN_STOP):
+		# Fit the clip to the time the controller takes to stop from this speed.
+		var stop_s := speed / maxf(movement.tuning.deceleration(), 0.01) if movement.tuning != null else 0.0
+		var length_s := animation_player.get_animation(RUN_STOP).length
+		_start_timed_clip(RUN_STOP, clampf(length_s / stop_s, 0.8, RUN_STOP_MAX_SCALE) if stop_s > 0.0 else 1.0)
+	_was_planting = planting
+	_was_released = released
+	_loco_prev_speed = speed
+
+
+func _start_timed_clip(clip: StringName, scale: float) -> void:
+	_timed_clip = clip
+	_timed_clip_age_s = 0.0
+	_timed_clip_scale = scale
+	_timed_restart = true
+
+
+## Whether the cut, run start or run stop clip still fits what the body is doing.
+func _timed_clip_valid() -> bool:
+	if controller == null or controller.movement == null or controller.is_airborne() \
+			or _timed_clip_age_s >= _clip_play_s(_timed_clip):
+		return false
+	match _timed_clip:
+		RUN_START:
+			return not controller.movement.input_released and controller.get_speed() > RUN_START_FROM_MPS
+		RUN_STOP:
+			return controller.movement.input_released
+	return true
 
 
 func _sync_move_clip() -> void:
@@ -1933,18 +2043,19 @@ func _sync_move_clip() -> void:
 		return
 	if (is_left_handed_carrier() and bone_mirror_table != null) != _move_clips_mirrored:
 		_ensure_move_clips(true)
-	var wanted := _wanted_move_clip()
+	var wanted := _held_move_clip(_wanted_move_clip())
 	if wanted == QB_DROPBACK and controller != null:
 		var drop_scale := clampf(controller.get_speed() / drop.backpedal_clip_base_mps,
 				1.0, drop.backpedal_max_scale)
 		animation_tree.set(DROPBACK_SCALE_PARAM, drop_scale)
 	if wanted != &"" and wanted != QB_DROPBACK:
 		animation_tree.set(_scale_param(wanted), _clip_scale(wanted))
-	if wanted != _move_clip:
+	if wanted != _move_clip or (_timed_restart and wanted == _timed_clip and wanted != &""):
 		_move_clip = wanted
 		_move_clip_age_s = 0.0
 		var target := String(wanted) if wanted != &"" else "locomotion"
 		animation_tree.set(MOVE_TRANSITION_PARAM, target)
+	_timed_restart = false
 	if _is_carrier_move_clip_active():
 		_suppress_carrier_procedural = true
 	elif _suppress_carrier_procedural:
@@ -1985,6 +2096,8 @@ func _clip_scale(clip_name: StringName) -> float:
 			return clampf(HURDLE_TOUCHDOWN_S / air_s, 0.5, 3.0) if air_s > 0.0 else 1.0
 		WALL_KICK_OFF, WALL_KICK_OFF_RIGHT:
 			return clampf(length_s / maxf(tuning.spring_s, 0.01), 0.5, 3.0) if length_s > 0.0 else 1.0
+		PLANT_CUT_LEFT, PLANT_CUT_RIGHT, RUN_START, RUN_STOP:
+			return _timed_clip_scale if clip_name == _timed_clip else 1.0
 		TACKLE_WHIFF_LAND:
 			# Lands as the lunge's whiff recovery ends.
 			var recover_s := _tackle_tuning_value(&"lunge_whiff_recover_s")
