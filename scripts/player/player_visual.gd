@@ -67,6 +67,8 @@ const QB_THROW_BULLET_SCENE := preload("res://assets/animations/qb_throw_bullet.
 const QB_THROW_LOB_SCENE := preload("res://assets/animations/qb_throw_lob.glb")
 const QB_POCKET_SHUFFLE_RIGHT_SCENE := preload("res://assets/animations/qb_pocket_shuffle_right.glb")
 const QB_POCKET_SHUFFLE_LEFT_SCENE := preload("res://assets/animations/qb_pocket_shuffle_left.glb")
+const QB_POCKET_SET_SCENE := preload("res://assets/animations/qb_pocket_set.glb")
+const QB_SCRAMBLE_RUN_SCENE := preload("res://assets/animations/qb_scramble_run.glb")
 const HURDLE_SCENE := preload("res://assets/animations/hurdle.glb")
 const WALL_RUN_SCENE := preload("res://assets/animations/wall_run.glb")
 const WALL_KICK_OFF_SCENE := preload("res://assets/animations/wall_kick_off.glb")
@@ -105,6 +107,10 @@ const QB_PITCH_LATERAL := &"qb_pitch_lateral"
 ## The pocket shuffle (#704): sideways in the pocket, square to the line, ball high.
 const QB_POCKET_SHUFFLE_RIGHT := &"qb_pocket_shuffle_right"
 const QB_POCKET_SHUFFLE_LEFT := &"qb_pocket_shuffle_left"
+## Set in the pocket (#704): the throws' side-on stance, bouncing on the toes.
+const QB_POCKET_SET := &"qb_pocket_set"
+## A scramble behind the line (#704): the run with the ball kept high, ready.
+const QB_SCRAMBLE_RUN := &"qb_scramble_run"
 ## When the ball leaves the hand in each throw clip, seconds (frames 5, 7, 5 and 4
 ## at 30 fps; assets/animations/moves_qb.md).
 const THROW_CLIP_RELEASE_S := {
@@ -161,6 +167,10 @@ const MOVE_CLIPS := {
 			"loop": true, "ball_hand": true, "opposite": QB_POCKET_SHUFFLE_LEFT},
 	QB_POCKET_SHUFFLE_LEFT: {"scene": QB_POCKET_SHUFFLE_LEFT_SCENE, "source": &"QBPocketShuffleLeft",
 			"loop": true, "ball_hand": true, "opposite": QB_POCKET_SHUFFLE_RIGHT},
+	QB_POCKET_SET: {"scene": QB_POCKET_SET_SCENE, "source": &"QBPocketSet", "loop": true,
+			"ball_hand": true},
+	QB_SCRAMBLE_RUN: {"scene": QB_SCRAMBLE_RUN_SCENE, "source": &"QBScrambleRun", "loop": true,
+			"ball_hand": true},
 	HURDLE: {"scene": HURDLE_SCENE, "source": &"Hurdle", "loop": false, "ball_hand": true},
 	WALL_RUN: {"scene": WALL_RUN_SCENE, "source": &"WallRun", "loop": true},
 	WALL_RUN_RIGHT: {"scene": WALL_RUN_SCENE, "source": &"WallRun", "loop": true, "wall_side": true},
@@ -1341,8 +1351,8 @@ func _step_dropback(delta: float) -> void:
 	# stance yaw stays out while it plays (or the two would add up past 120 degrees);
 	# the pocket shuffle is square to the line, so it stays out then too.
 	var set_now := controller.pocket_set and not is_winding_up() and not is_following_through() \
-			and _move_clip != QB_DROPBACK and _move_clip != QB_POCKET_SHUFFLE_RIGHT \
-			and _move_clip != QB_POCKET_SHUFFLE_LEFT
+			and not (_move_clip in [QB_DROPBACK, QB_POCKET_SHUFFLE_RIGHT, QB_POCKET_SHUFFLE_LEFT,
+				QB_POCKET_SET, QB_SCRAMBLE_RUN])
 	if set_now:
 		_stance_blend = minf(_stance_blend + delta / maxf(drop.stance_in_s, 0.001), 1.0)
 	elif is_winding_up() or is_following_through():
@@ -1374,6 +1384,23 @@ static func shuffle_clip_for(velocity: Vector3, yaw: float, d: QBDropTuning) -> 
 	if absf(local.x) / speed < d.shuffle_sin:
 		return &""
 	return QB_POCKET_SHUFFLE_RIGHT if local.x < 0.0 else QB_POCKET_SHUFFLE_LEFT
+
+
+## The pocket clip for this QB (#704), or &"": set (standing in the pocket, not
+## throwing) or scrambling behind the line with the ball still up.
+func pocket_clip() -> StringName:
+	if controller == null or not controller.is_pocket_locked() or is_winding_up() \
+			or is_following_through() or is_dropping_back():
+		return &""
+	var speed := controller.get_speed()
+	if controller.is_pocket_scrambling():
+		return QB_SCRAMBLE_RUN if speed >= PlayerController.FACING_MIN_MPS else &""
+	return QB_POCKET_SET if speed < PlayerController.FACING_MIN_MPS else &""
+
+
+## Playback speed of the scramble run at a ground speed (#704).
+static func scramble_clip_scale(speed_mps: float, d: QBDropTuning) -> float:
+	return clampf(speed_mps / d.scramble_clip_base_mps, d.scramble_min_scale, d.scramble_max_scale)
 
 
 ## Playback speed of the shuffle clips at a ground speed (#704).
@@ -2194,6 +2221,9 @@ func _wanted_move_clip() -> StringName:
 	var shuffle := pocket_shuffle_clip()
 	if shuffle != &"" and _has_move_clip(shuffle):
 		return shuffle
+	var pocket := pocket_clip()
+	if pocket != &"" and _has_move_clip(pocket):
+		return pocket
 	if _timed_clip != &"" and _timed_clip_valid():
 		return _timed_clip
 	return &""
@@ -2276,6 +2306,10 @@ func _sync_move_clip() -> void:
 		animation_tree.set(DROPBACK_SCALE_PARAM, drop_scale)
 	elif (wanted == QB_POCKET_SHUFFLE_RIGHT or wanted == QB_POCKET_SHUFFLE_LEFT) and controller != null:
 		animation_tree.set(_scale_param(wanted), shuffle_clip_scale(controller.get_speed(), drop))
+	elif wanted == QB_SCRAMBLE_RUN and controller != null:
+		animation_tree.set(_scale_param(wanted), scramble_clip_scale(controller.get_speed(), drop))
+	elif wanted == QB_POCKET_SET:
+		animation_tree.set(_scale_param(wanted), 1.0)
 	elif wanted != &"":
 		animation_tree.set(_scale_param(wanted), _clip_scale(wanted))
 	if wanted != _move_clip or (_timed_restart and wanted == _timed_clip and wanted != &""):

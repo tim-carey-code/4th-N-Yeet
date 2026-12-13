@@ -293,83 +293,79 @@ def put_foot(p, side, s, knee):
 
 
 # ---------------------------------------------------------------- dropback
-DROP_T = 0.5
-DROP_SPEED = 3.6          # m/s of backwards travel the steps are made for
-DROP_CONTACT = 0.15       # each foot on the turf 30% of its cycle
-# Ball-of-foot lines (world x) the two feet run along, the sideways bow of
-# each swing (the left swings round in front, the right behind), and how far
-# the hips swing open and shut each step, in degrees.
-DROP_L_X = -0.34
-DROP_R_X = 0.25
-DROP_L_BOW = -0.11
-DROP_R_BOW = 0.15
-DROP_HIP_SWING = 10.0
-DROP_BOB = 0.022          # hips dip this far (m) as each step lands
-# Where along the travel line each foot's time on the turf is centred (world
-# y): the left foot works on the upfield side and the right on the downfield
-# side. Together with the left foot's line in front (DROP_L_X) the feet still
-# cross over in the body's frame, but the thighs pass in front of each other
-# instead of through (checked mesh against mesh on every frame).
-DROP_L_Y = -0.32
-DROP_R_Y = 0.30
-DROP_HIPS_Z = 0.79
-DROP_HIPS_X = -0.02
-# Knee directions (yaw, up) on the turf and in the swing.
-DROP_L_KNEE = ((-30, 0.2), (-20, 0.7))
-DROP_R_KNEE = ((-110, -0.2), (-110, -0.8))
+DROP_SPEED = 3.6          # m/s of backwards travel the drop's steps are made for
 
 
-def drop_legs(p, t):
-    """Crossover drop: the body travels +Y (away from the line); the left foot
-    always crosses over in front of the right."""
-    g = (0.0, -DROP_SPEED)
-    lf = stride_foot(t, DROP_T, 0.0, DROP_CONTACT, g, (DROP_L_X, DROP_L_Y), -48,
-                     (8, 10, 34), 0.17, (DROP_L_BOW, 0.0), 8)
-    rf = stride_foot(t, DROP_T, DROP_T / 2, DROP_CONTACT, g, (DROP_R_X, DROP_R_Y), -72,
-                     (8, 10, 34), 0.15, (DROP_R_BOW, 0.0), 8)
-    # knees: the crossing (left) knee drives up and across in front, the right
-    # knee stays low and swings through behind it
-    put_foot(p, "l", lf, yaw_dir(*DROP_L_KNEE[0]) if lf["down"] else yaw_dir(*DROP_L_KNEE[1]))
-    put_foot(p, "r", rf, yaw_dir(*DROP_R_KNEE[0]) if rf["down"] else yaw_dir(*DROP_R_KNEE[1]))
-    return lf, rf
+# Skip drop (#704 rework after Tim's playtest: the crossover read as a gallop).
+# Hips open about 45 degrees to the throwing side, shoulders side-on like the
+# set stance the throws start from, short choppy skip steps back that never
+# cross: the back (right) foot reaches, the front (left) foot skips after it.
+SKIP_T = 10 / FPS
+SKIP_CONTACT = 0.42 * SKIP_T
+SKIP_LEFT_AFTER = 0.32     # share of the loop the left lands after the right
+SKIP_HALF = 0.25           # each foot's ball sits this far from the middle along the hips' side axis
+SKIP_YAW = -45.0
+SKIP_LIFT = 0.07
+SKIP_HIPS_Z = 0.80
+SKIP_BOB = 0.016
 
 
 def qb_dropback():
-    """Crossover drop: hips turned 60 degrees right with the front (left)
-    shoulder upfield, head turned upfield, knees low, ball high at the right
-    collarbone in both hands. Two crossover steps per 0.5 s loop, each 0.9 m of
-    travel: made for 3.6 m/s of backwards speed at 1x."""
-    frames = int(round(DROP_T * FPS))
+    """Skip drop: hips open 45 degrees to the throwing side, shoulders side-on,
+    knees bent, short choppy skip steps back that never cross, ball high at the
+    right collarbone in both hands, eyes downfield. 0.33 s loop: made for 3.6 m/s
+    of backwards speed at 1x (about 0.6 m a skip)."""
+    frames = int(round(SKIP_T * FPS))
+    g = (0.0, -DROP_SPEED)
+    y = math.radians(SKIP_YAW)
+    side = (math.cos(y), math.sin(y))           # the hips' left, on the turf
+    l_c = (SKIP_HALF * side[0], SKIP_HALF * side[1] - 0.02)
+    r_c = (-SKIP_HALF * side[0], -SKIP_HALF * side[1] + 0.04)
     keys = []
     for f in range(frames + 1):
         t = f / FPS
-        w = 2 * math.pi * t / DROP_T          # one full cycle (two steps)
-        step = 2 * w                          # one dip per step
-        # lowest just after each foot lands (left at 0, right at T/2)
-        bob = math.cos(step - 0.9)
-        # the hips swing open and shut with the steps: the left hip comes
-        # forward as the left leg crosses over (t = 0.37 s), so the thighs
-        # pass in front of each other instead of through
-        swing = math.cos(w - 2 * math.pi * 0.12 / DROP_T)
-        # The upper body works against the legs: the shoulders turn the other
-        # way to the hips (18 degrees of twist between them, 8 of it seen in
-        # the shoulders), lean over each planted foot, and pitch forward a
-        # little as each step lands. The ball and the elbows ride on the torso
-        # and trail its bob by about a frame.
-        lean = math.sin(w)
-        p = {"hips": (DROP_HIPS_X + 0.02 * math.sin(w), 0.03, DROP_HIPS_Z - DROP_BOB * bob),
-             "hips_rot": (10, -4 + 2 * lean, DROP_YAW + DROP_HIP_SWING * swing),
-             "spine": (2 + 1.5 * bob, 1.5 * lean, -6 * swing),
-             "chest": (3 + 1.5 * bob, 2 + 2 * lean, 5 - 9 * swing),
-             "upper": (1, 1 * lean, -3 * swing)}
-        drop_legs(p, t)
-        eyes(p, 0.0, -3.0)  # 3 degrees down keeps the face level over the stride
-        trail = math.cos(step - 1.5)
-        carriage(p, (0.02 * math.sin(w - 0.5), 0.015 * math.cos(step - 0.8), -0.022 * trail),
-                 elbows=0.12 * swing)
+        w = 2 * math.pi * t / SKIP_T
+        bob = math.cos(w - 0.6)                 # one dip a skip, as the feet gather
+        sway = math.sin(w)
+        rf = stride_foot(t, SKIP_T, 0.0, SKIP_CONTACT, g, r_c, SKIP_YAW - 22, (4, 10, 26),
+                         SKIP_LIFT, (0.0, 0.0), 6, carry_v=0.5)
+        lf = stride_foot(t, SKIP_T, SKIP_LEFT_AFTER * SKIP_T, SKIP_CONTACT, g, l_c, SKIP_YAW + 18,
+                         (4, 10, 26), SKIP_LIFT, (0.0, 0.0), 6, carry_v=0.5)
+        p = {"hips": (0.01 * sway, 0.03, SKIP_HIPS_Z - SKIP_BOB * bob),
+             "hips_rot": (11, -3 + 1.5 * sway, SKIP_YAW + 3 * sway),
+             "spine": (2 + 1.0 * bob, 0.5 * sway, -5 - 1.5 * sway),
+             "chest": (3 + 1.0 * bob, 2, -4 - 1.5 * sway),
+             "upper": (1, 0, -2)}
+        put_foot(p, "l", lf, yaw_dir(SKIP_YAW + 20, 0.2) if lf["down"] else yaw_dir(SKIP_YAW + 15, 0.6))
+        put_foot(p, "r", rf, yaw_dir(SKIP_YAW - 25, 0.1) if rf["down"] else yaw_dir(SKIP_YAW - 20, 0.5))
+        eyes(p, 0.0, -3.0)
+        carriage(p, (0.004 * sway, 0.006 * math.cos(w - 1.0), -0.014 * math.cos(w - 1.1)))
         keys.append((t, p, "linear"))
-    return dict(action="QBDropback", duration=DROP_T, loop=True, keys=keys,
-                marks={"left foot lands": 0, "right foot lands": 10})
+    return dict(action="QBDropback", duration=SKIP_T, loop=True, keys=keys,
+                marks={"right foot lands": 0, "left foot lands": round(SKIP_LEFT_AFTER * frames)})
+
+
+def qb_pocket_set():
+    """Set in the pocket, waiting to throw: the throws' own side-on stance (same
+    feet, hips and ball, so a throw starts from here without a blend), bouncing
+    lightly on the balls of the feet twice a loop, eyes downfield (#704)."""
+    frames = 16
+    keys = []
+    for f in range(frames + 1):
+        t = f / FPS
+        w = 2 * math.pi * f / frames
+        bounce = math.cos(2 * w)                 # two bounces a loop
+        heel = 6 + 5 * max(0.0, -math.cos(2 * w - 0.4))
+        p = {"hips": (0.0, 0.03, 0.80 - 0.012 * (1 - bounce) / 2),
+             "hips_rot": (10 + 1.0 * (1 - bounce) / 2, -4, DROP_YAW + 1.5 * math.sin(w)),
+             "spine": (2, 0, -1.0 * math.sin(w)), "chest": (3, 2, 5 - 1.0 * math.sin(w)),
+             "upper": (1, 0, 0)}
+        plant_feet(p, SET_L_BALL, SET_L_YAW, heel, 0.0, SET_R_BALL, SET_R_YAW, heel,
+                   yaw_dir(-30, 0.1), yaw_dir(-76, 0.1))
+        eyes(p, 0.0, -1.0)
+        carriage(p, (0.0, 0.0, -0.008 * (1 - bounce) / 2 + 0.004 * math.cos(2 * w - 1.0)))
+        keys.append((t, p, "linear"))
+    return dict(action="QBPocketSet", duration=frames / FPS, loop=True, keys=keys, marks={})
 
 
 # ---------------------------------------------------------------- pocket shuffle
@@ -573,6 +569,35 @@ def run_hips(t, period):
     return (0.01 * math.sin(w), 0.03, 0.88 - 0.025 * bob), (12, -2 * math.sin(w), 4 * math.sin(w))
 
 
+SCRAMBLE_T = 12 / FPS     # two 1 m steps a loop at RUN_SPEED
+
+
+def qb_scramble_run():
+    """Scramble run behind the line: the scramble stride with the ball kept high
+    at the right collarbone in both hands, ready to throw, shoulders quiet over
+    the hips' swing and eyes a little toward the throwing side (#704)."""
+    frames = int(round(SCRAMBLE_T * FPS))
+    keys = []
+    for f in range(frames + 1):
+        t = f / FPS
+        w = 2 * math.pi * t / SCRAMBLE_T
+        hips, hips_rot = run_hips(t, SCRAMBLE_T)
+        swing = math.sin(w)
+        bob = math.cos(2 * w - 1.0)
+        # the spine takes the hips' swing back out so the ball stays on line
+        p = {"hips": hips, "hips_rot": hips_rot,
+             "spine": (3 + 1.0 * bob, 1.0 * swing, -2.5 * swing),
+             "chest": (3 + 1.0 * bob, 0.5 * swing, -1.5 * swing),
+             "upper": (1, 0, 0)}
+        run_legs(p, t, SCRAMBLE_T)
+        eyes(p, 20.0, -2.0)
+        carriage(p, (0.006 * swing, 0.008 * math.cos(2 * w - 1.4), -0.016 * math.cos(2 * w - 1.6)),
+                 elbows=0.06 * swing)
+        keys.append((t, p, "linear"))
+    return dict(action="QBScrambleRun", duration=SCRAMBLE_T, loop=True, keys=keys,
+                marks={"left foot lands": 0, "right foot lands": frames // 2})
+
+
 def upper_body_clip(action, n, period, release, k, look_yaw):
     """Upper-body clip over the scramble stride. In game UpperBodyLayer plays
     only Spine and below (data/players/upper_body_tuning.tres), so all the turn
@@ -658,4 +683,6 @@ CLIPS = {
     "qb_pitch_lateral": qb_pitch_lateral,
     "qb_pocket_shuffle_right": qb_pocket_shuffle_right,
     "qb_pocket_shuffle_left": qb_pocket_shuffle_left,
+    "qb_scramble_run": qb_scramble_run,
+    "qb_pocket_set": qb_pocket_set,
 }

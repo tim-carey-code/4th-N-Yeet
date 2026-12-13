@@ -70,6 +70,13 @@ extends Resource
 ## shuffles (#704), ball ready to throw; with turbo he turns and runs. Off, a
 ## sideways run past pocket_scramble_side_sin turns him with or without turbo.
 @export var pocket_shuffle_without_turbo: bool = false
+## Share of his full speed a shuffling pocket QB slides at (#704): the stick is
+## scaled by this, so the shuffle stays quick chop steps instead of a sideways
+## sprint. Turbo breaks out at full speed.
+@export_range(0.05, 1.0) var pocket_shuffle_speed_share: float = 1.0
+## Seconds a scrambling pocket QB can stand still before he turns square again
+## (#704), so a quick stop or cut does not flip his facing upfield and back.
+@export var pocket_scramble_hold_s: float = 0.0
 ## Once a QB has turned to face his scramble, he keeps facing his run until it points
 ## further back than this (dot with upfield; -0.35 is about 110 degrees off upfield),
 ## so a run that drifts a little behind square does not flip him back upfield (#654).
@@ -91,6 +98,8 @@ func deceleration() -> float:
 ## Problems with these values, one line each. Empty means valid.
 func validate() -> PackedStringArray:
 	var errors := PackedStringArray()
+	if not is_finite(pocket_scramble_hold_s) or pocket_scramble_hold_s < 0.0:
+		errors.append("pocket_scramble_hold_s must not be negative")
 	if top_speed_mps <= 0.0:
 		errors.append("top speed must be positive")
 	if time_to_top_speed_s <= 0.0:

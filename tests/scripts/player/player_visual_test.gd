@@ -1201,7 +1201,8 @@ func test_cpu_qb_rolling_out_sideways_faces_his_run() -> void:
 	assert_bool(body.is_pocket_locked()).is_true()
 	assert_bool(body.is_pocket_scrambling()).is_true()
 	assert_float(_facing_error(body, atan2(1.0, 0.0))).is_less(0.05)
-	assert_str(String(_visual(body).active_move_clip())).is_empty()
+	# #704: a scramble behind the line runs with the ball kept high.
+	assert_str(String(_visual(body).active_move_clip())).is_equal(String(PlayerVisual.QB_SCRAMBLE_RUN))
 
 
 ## #654: once scrambling sideways, a run that drifts a little back of square keeps
@@ -1860,3 +1861,48 @@ func test_throw_clip_tuning_bad_values_are_caught() -> void:
 	bad.throw_on_run_min_mps = -1.0
 	bad.shuffle_max_scale = 0.5
 	assert_int(bad.validate().size()).is_equal(5)
+
+
+## #704: standing in the pocket he bounces in the set stance the throws start from.
+func test_a_qb_standing_in_the_pocket_plays_the_set_bounce() -> void:
+	var body := _pocket_qb(true)[0] as PlayerController
+	var visual := _visual(body)
+	body.drop_steps = 5
+	body.drop_progress = 1.0
+	_step_with_visual(body, 10)
+	assert_str(String(visual.active_move_clip())).is_equal(String(PlayerVisual.QB_POCKET_SET))
+	assert_float(visual._stance_yaw).is_equal_approx(0.0, 0.0001)
+
+
+## #704: without turbo a sideways slide is at shuffle pace, not a sprint.
+func test_a_pocket_shuffle_slides_at_the_shuffle_share_of_full_speed() -> void:
+	var body := _pocket_qb(true)[0] as PlayerController
+	body.drop_steps = 5
+	body.drop_progress = 1.0
+	Input.action_press(&"move_right")
+	_step_with_visual(body, 60)
+	var shuffle_speed := body.get_speed()
+	Input.action_press(&"turbo")
+	_step_with_visual(body, 60)
+	var run_speed := body.get_speed()
+	Input.action_release(&"turbo")
+	Input.action_release(&"move_right")
+	assert_float(shuffle_speed).is_less(run_speed * 0.6)
+	assert_float(shuffle_speed).is_greater(PlayerController.FACING_MIN_MPS)
+
+
+## #704: a scramble survives a short stop, so the facing does not flip upfield and back.
+func test_a_short_stop_keeps_the_scramble_and_a_long_one_ends_it() -> void:
+	var body := _pocket_qb(false)[0] as PlayerController
+	body.move_command = Vector3(1.0, 0.0, 0.0)
+	_step_with_visual(body, 40)
+	assert_bool(body.is_pocket_scrambling()).is_true()
+	body.move_command = Vector3.ZERO
+	var frames := 0
+	while body.get_speed() >= PlayerController.FACING_MIN_MPS and frames < 120:
+		_step_with_visual(body, 1)
+		frames += 1
+	_step_with_visual(body, 6)
+	assert_bool(body.is_pocket_scrambling()).is_true()
+	_step_with_visual(body, ceili(body.tuning.pocket_scramble_hold_s / FRAME) + 2)
+	assert_bool(body.is_pocket_scrambling()).is_false()

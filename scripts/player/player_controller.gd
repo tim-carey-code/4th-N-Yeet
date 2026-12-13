@@ -208,6 +208,8 @@ var pocket_set := false
 ## The pocket QB has turned to face his scramble (#654); kept until his run points
 ## clearly back again, he slows to a stop or leaves the pocket.
 var _pocket_scrambling := false
+## Seconds a scrambling pocket QB has been standing still (#704).
+var _pocket_still_s := 0.0
 ## While true a human body follows move_command (the QB's auto drop) until the stick
 ## is pushed past AUTO_MOVE_STICK_DEADZONE, which latches auto_move_cancelled.
 var auto_move := false
@@ -442,6 +444,7 @@ func _phase_plan(delta: float) -> bool:
 			if lunge_phase != LungePhase.NONE:
 				velocity = _step_tackle_lunge(dir, held, delta)
 			else:
+				dir = _pocket_shuffle_dir(dir, held)
 				var flat := _carrier_step(movement.step(dir, held, delta), delta, held, style_held)
 				var fall := velocity.y
 				if is_on_floor():
@@ -516,14 +519,21 @@ func _phase_face(delta: float, held: bool) -> void:
 	var target_yaw := _base_facing_yaw
 	if not pocket_locked:
 		_pocket_scrambling = false
+		_pocket_still_s = 0.0
 	if pocket_locked:
 		var upfield := LiveBallPort.yd_dir_to_world(Vector2(0.0, float(ball.attack_dir)))
 		var moving := flat_now.length() >= FACING_MIN_MPS
 		var flat_dir := flat_now.normalized() if moving else Vector3.ZERO
 		var upfield_dot := flat_dir.dot(upfield)
 		if not moving:
-			_pocket_scrambling = false
+			# A scramble survives a brief slow-down (a cut, a stutter, a stick wiggle
+			# through the middle) so the facing does not snap upfield and back (#704);
+			# only standing still for pocket_scramble_hold_s ends it.
+			_pocket_still_s += delta
+			if _pocket_still_s >= tuning.pocket_scramble_hold_s:
+				_pocket_scrambling = false
 		elif _pocket_scrambling:
+			_pocket_still_s = 0.0
 			# Once turned to his run he keeps facing it through a slight drift behind
 			# square, so the facing does not flip at the edge (#654); a clear pull back
 			# turns him upfield again.
@@ -538,8 +548,10 @@ func _phase_face(delta: float, held: bool) -> void:
 					and not (human_controlled and tuning.pocket_shuffle_without_turbo and not held)
 			_pocket_scrambling = upfield_dot > POCKET_BACKWARD_DOT \
 					and (sideways or (held and upfield_dot < tuning.pocket_scramble_turbo_cos))
+		if moving:
+			_pocket_still_s = 0.0
 		if _pocket_scrambling:
-			target_yaw = atan2(flat_now.x, flat_now.z)
+			target_yaw = atan2(flat_now.x, flat_now.z) if moving else _base_facing_yaw
 		else:
 			# Keep the QB facing upfield while in the pocket / dropping back (#418).
 			target_yaw = atan2(upfield.x, upfield.z)
@@ -554,6 +566,22 @@ func _phase_face(delta: float, held: bool) -> void:
 		else:
 			_base_facing_yaw = target_yaw
 	rotation.y = _base_facing_yaw + spin_angle
+
+
+## A human QB sliding sideways in the pocket without turbo shuffles (#704): his
+## stick is scaled by pocket_shuffle_speed_share so the slide stays a quick chop
+## at shuffle pace, not a sprint sideways. Turbo, a scramble or any other run
+## keeps the stick as it is.
+func _pocket_shuffle_dir(dir: Vector3, held: bool) -> Vector3:
+	if not human_controlled or held or _pocket_scrambling or tuning == null \
+			or not tuning.pocket_shuffle_without_turbo or dir.length_squared() < 0.0001 \
+			or not is_pocket_locked():
+		return dir
+	var upfield := LiveBallPort.yd_dir_to_world(Vector2(0.0, float(ball.attack_dir)))
+	var flat := Vector3(dir.x, 0.0, dir.z).normalized()
+	if absf(flat.cross(upfield).y) <= tuning.pocket_scramble_side_sin:
+		return dir
+	return dir * tuning.pocket_shuffle_speed_share
 
 
 ## True while he is the QB holding the ball behind the line with a forward pass

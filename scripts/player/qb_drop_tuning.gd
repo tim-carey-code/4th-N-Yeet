@@ -54,6 +54,13 @@ extends Resource
 @export_range(0.0, 1.0) var shuffle_min_scale: float = 0.5
 @export var shuffle_max_scale: float = 2.2
 
+@export_group("Scramble run")
+## Ground speed the scramble run's steps were made for (two 1 m steps a 0.4 s
+## loop), and the slowest and fastest it plays, as a share of its own speed (#704).
+@export var scramble_clip_base_mps: float = 5.0
+@export_range(0.0, 1.0) var scramble_min_scale: float = 0.6
+@export var scramble_max_scale: float = 2.2
+
 @export_group("Throw clips")
 ## A QB throwing at or above this speed (m/s) and not set in the pocket throws on
 ## the run (#704): the upper-body clip over the legs' run. Slower, he plants and
@@ -111,6 +118,11 @@ func validate() -> PackedStringArray:
 	if not is_finite(shuffle_min_scale) or shuffle_min_scale <= 0.0 \
 			or not is_finite(shuffle_max_scale) or shuffle_max_scale < maxf(shuffle_min_scale, 1.0):
 		errors.append("shuffle_min_scale must be above 0 and shuffle_max_scale at least 1 and the min")
+	if not is_finite(scramble_clip_base_mps) or scramble_clip_base_mps <= 0.0:
+		errors.append("scramble_clip_base_mps must be above 0")
+	if not is_finite(scramble_min_scale) or scramble_min_scale <= 0.0 \
+			or not is_finite(scramble_max_scale) or scramble_max_scale < maxf(scramble_min_scale, 1.0):
+		errors.append("scramble_min_scale must be above 0 and scramble_max_scale at least 1 and the min")
 	if not is_finite(throw_on_run_min_mps) or throw_on_run_min_mps < 0.0:
 		errors.append("throw_on_run_min_mps must not be negative")
 	return errors

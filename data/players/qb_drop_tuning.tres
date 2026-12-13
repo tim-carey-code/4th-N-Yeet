@@ -24,4 +24,7 @@ shuffle_sin = 0.6
 shuffle_clip_base_mps = 2.5
 shuffle_min_scale = 0.5
 shuffle_max_scale = 2.2
+scramble_clip_base_mps = 5.0
+scramble_min_scale = 0.6
+scramble_max_scale = 2.2
 throw_on_run_min_mps = 2.0
