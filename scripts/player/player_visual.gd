@@ -94,19 +94,21 @@ const WALL_KICK_OFF_RIGHT := &"wall_kick_off_right"
 const KNOCKDOWN_FALL := &"knockdown_fall"
 const GET_UP := &"get_up"
 ## Each entry is one input of the tree's `move` transition, in this order after
-## `locomotion`. "wall_side" clips are mirrored at load (never by handedness).
+## `locomotion`. "ball_hand" clips carry the ball in the right hand and are mirrored for a
+## left-handed carrier. "wall_side" clips are mirrored at load for a wall on the right
+## (never by handedness).
 const MOVE_CLIPS := {
-	JUKE_LEFT: {"scene": JUKE_LEFT_SCENE, "source": &"JukeLeft", "loop": false},
-	JUKE_RIGHT: {"scene": JUKE_RIGHT_SCENE, "source": &"JukeRight", "loop": false},
-	SPIN_MOVE: {"scene": SPIN_MOVE_SCENE, "source": &"SpinMove", "loop": false},
+	JUKE_LEFT: {"scene": JUKE_LEFT_SCENE, "source": &"JukeLeft", "loop": false, "ball_hand": true},
+	JUKE_RIGHT: {"scene": JUKE_RIGHT_SCENE, "source": &"JukeRight", "loop": false, "ball_hand": true},
+	SPIN_MOVE: {"scene": SPIN_MOVE_SCENE, "source": &"SpinMove", "loop": false, "ball_hand": true},
 	QB_DROPBACK: {"scene": QB_DROPBACK_SCENE, "source": &"QBDropback", "loop": true},
-	HURDLE: {"scene": HURDLE_SCENE, "source": &"Hurdle", "loop": false},
+	HURDLE: {"scene": HURDLE_SCENE, "source": &"Hurdle", "loop": false, "ball_hand": true},
 	WALL_RUN: {"scene": WALL_RUN_SCENE, "source": &"WallRun", "loop": true},
 	WALL_RUN_RIGHT: {"scene": WALL_RUN_SCENE, "source": &"WallRun", "loop": true, "wall_side": true},
 	WALL_KICK_OFF: {"scene": WALL_KICK_OFF_SCENE, "source": &"WallKickOff", "loop": false},
 	WALL_KICK_OFF_RIGHT: {"scene": WALL_KICK_OFF_SCENE, "source": &"WallKickOff", "loop": false, "wall_side": true},
 	KNOCKDOWN_FALL: {"scene": KNOCKDOWN_FALL_SCENE, "source": &"KnockdownFall", "loop": false},
-	GET_UP: {"scene": GET_UP_SCENE, "source": &"GetUp", "loop": false},
+	GET_UP: {"scene": GET_UP_SCENE, "source": &"GetUp", "loop": false, "ball_hand": true},
 }
 ## Playback speed of the authored clips that are not fitted to a gameplay time (#517):
 ## the fall plays a little fast so a knocked-down blocker is down by the time the
@@ -1721,7 +1723,7 @@ func _ensure_move_clips(force_refresh := false) -> void:
 			continue
 		var anim := _load_move_clip(source_name, skel_path)
 		if anim != null and (entry.get("wall_side", false)
-				or (mirror and clip_name in [JUKE_LEFT, JUKE_RIGHT, SPIN_MOVE])):
+				or (mirror and entry.get("ball_hand", false))):
 			anim = ClipMirror.mirror_animation(anim, bone_mirror_table)
 		if anim != null:
 			if lib.has_animation(clip_name):

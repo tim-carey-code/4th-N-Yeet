@@ -214,3 +214,31 @@ func test_a_forward_fall_and_a_model_without_the_clip_use_the_procedural_knockdo
 	_run(blocker_visual, 30)
 	assert_str(String(blocker_visual.active_move_clip())).is_empty()
 	assert_bool(blocker_visual._line_pose.is_equal_approx(Transform3D.IDENTITY)).is_false()
+
+
+func test_a_left_handed_carrier_gets_the_hurdle_and_get_up_mirrored() -> void:
+	var righty := _player()
+	var lefty := auto_free(PLAYER_SCENE.instantiate()) as PlayerController
+	lefty.human_controlled = false
+	var data := PlayerData.new()
+	data.dominant_hand = PlayerData.Hand.LEFT
+	lefty.player_data = data
+	add_child(lefty)
+	for clip: StringName in [PlayerVisual.HURDLE, PlayerVisual.GET_UP]:
+		var r := _visual(righty).animation_player.get_animation(clip)
+		var l := _visual(lefty).animation_player.get_animation(clip)
+		# The ball arm is the right one in the clip as authored; mirrored it is the left.
+		var r_track := r.find_track(NodePath(String(r.track_get_path(0)).get_slice(":", 0) + ":RightUpperArm"),
+				Animation.TYPE_ROTATION_3D)
+		var l_track := l.find_track(NodePath(String(l.track_get_path(0)).get_slice(":", 0) + ":LeftUpperArm"),
+				Animation.TYPE_ROTATION_3D)
+		var rq: Quaternion = r.track_get_key_value(r_track, 3)
+		var lq: Quaternion = l.track_get_key_value(l_track, 3)
+		assert_float(absf(rq.w - lq.w)).override_failure_message(String(clip)).is_less(0.0001)
+	# The wall clips are not mirrored by handedness: both hands get the same left-wall clip.
+	var rw := _visual(righty).animation_player.get_animation(PlayerVisual.WALL_RUN)
+	var lw := _visual(lefty).animation_player.get_animation(PlayerVisual.WALL_RUN)
+	var hips_r := rw.find_track(NodePath(String(rw.track_get_path(0)).get_slice(":", 0) + ":Hips"), Animation.TYPE_ROTATION_3D)
+	var hips_l := lw.find_track(NodePath(String(lw.track_get_path(0)).get_slice(":", 0) + ":Hips"), Animation.TYPE_ROTATION_3D)
+	assert_bool((rw.track_get_key_value(hips_r, 1) as Quaternion).is_equal_approx(
+			lw.track_get_key_value(hips_l, 1) as Quaternion)).is_true()
