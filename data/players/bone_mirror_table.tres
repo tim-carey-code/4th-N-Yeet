@@ -1,0 +1,39 @@
+[gd_resource type="Resource" script_class="BoneMirrorTable" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/player/bone_mirror_table.gd" id="1_bmt"]
+
+[resource]
+script = ExtResource("1_bmt")
+bone_pairs = {
+&"LeftFoot": &"RightFoot",
+&"LeftHand": &"RightHand",
+&"LeftIndexDistal": &"RightIndexDistal",
+&"LeftIndexIntermediate": &"RightIndexIntermediate",
+&"LeftIndexProximal": &"RightIndexProximal",
+&"LeftLittleDistal": &"RightLittleDistal",
+&"LeftLittleIntermediate": &"RightLittleIntermediate",
+&"LeftLittleProximal": &"RightLittleProximal",
+&"LeftLowerArm": &"RightLowerArm",
+&"LeftLowerLeg": &"RightLowerLeg",
+&"LeftMiddleDistal": &"RightMiddleDistal",
+&"LeftMiddleIntermediate": &"RightMiddleIntermediate",
+&"LeftMiddleProximal": &"RightMiddleProximal",
+&"LeftRingDistal": &"RightRingDistal",
+&"LeftRingIntermediate": &"RightRingIntermediate",
+&"LeftRingProximal": &"RightRingProximal",
+&"LeftShoulder": &"RightShoulder",
+&"LeftThumbDistal": &"RightThumbDistal",
+&"LeftThumbMetacarpal": &"RightThumbMetacarpal",
+&"LeftThumbProximal": &"RightThumbProximal",
+&"LeftToes": &"RightToes",
+&"LeftUpperArm": &"RightUpperArm",
+&"LeftUpperLeg": &"RightUpperLeg",
+&"ball_leaf_l": &"ball_leaf_r",
+&"index_04_leaf_l": &"index_04_leaf_r",
+&"middle_04_leaf_l": &"middle_04_leaf_r",
+&"pinky_04_leaf_l": &"pinky_04_leaf_r",
+&"ring_04_leaf_l": &"ring_04_leaf_r",
+&"thumb_04_leaf_l": &"thumb_04_leaf_r"
+}
+mirror_rotation_axes = Vector3(1, -1, -1)
+mirror_position_axes = Vector3(-1, 1, 1)

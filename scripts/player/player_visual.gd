@@ -57,6 +57,7 @@ const DEFAULT_DROP := preload("res://data/players/qb_drop_tuning.tres")
 const TACKLE_WRAP_DEFENDER_SCENE := preload("res://assets/animations/tackle_wrap_defender.glb")
 const TACKLE_WRAP_CARRIER_SCENE := preload("res://assets/animations/tackle_wrap_carrier.glb")
 const DEFAULT_STANCE := preload("res://data/players/stance_tuning.tres")
+const DEFAULT_BONE_MIRROR_TABLE := preload("res://data/players/bone_mirror_table.tres")
 const STANCE_THREE_POINT_SCENE := preload("res://assets/animations/stance_three_point.glb")
 const JUKE_LEFT_SCENE := preload("res://assets/animations/juke_left.glb")
 const JUKE_RIGHT_SCENE := preload("res://assets/animations/juke_right.glb")
@@ -109,6 +110,8 @@ static var _move_clip_cache: Dictionary = {}
 @export var stance_tuning: StanceTuning = DEFAULT_STANCE
 ## The QB's dropback footwork and pocket stance (issue #439).
 @export var drop: QBDropTuning = DEFAULT_DROP
+## Left <-> right bone-swap table for runtime clip mirroring (#632).
+@export var bone_mirror_table: BoneMirrorTable = DEFAULT_BONE_MIRROR_TABLE
 ## The body this follows. Left empty, the parent node is used.
 @export var controller: PlayerController
 
@@ -137,6 +140,8 @@ var _sprint_clip: StringName = SPRINT
 var _tackle_clip: StringName = &""
 var _move_clip: StringName = &""
 var _move_clips_ready: Dictionary = {}
+var _move_clips_mirrored := false
+var _owns_anim_library := false
 var _suppress_carrier_procedural := false
 var _stride_phase := 0.0
 var _amplitude := 0.0
@@ -1446,6 +1451,12 @@ func _ensure_upper_body_clips() -> void:
 	if lib == null:
 		lib = AnimationLibrary.new()
 		animation_player.add_animation_library(&"", lib)
+		_owns_anim_library = true
+	elif not _owns_anim_library:
+		lib = lib.duplicate() as AnimationLibrary
+		animation_player.remove_animation_library(&"")
+		animation_player.add_animation_library(&"", lib)
+		_owns_anim_library = true
 	_upper_body_ready = true
 	for clip_name in UpperBodyLayer.clip_names():
 		if lib.has_animation(clip_name):
@@ -1543,6 +1554,12 @@ func _ensure_tackle_wrap_clips() -> void:
 	if lib == null:
 		lib = AnimationLibrary.new()
 		animation_player.add_animation_library(&"", lib)
+		_owns_anim_library = true
+	elif not _owns_anim_library:
+		lib = lib.duplicate() as AnimationLibrary
+		animation_player.remove_animation_library(&"")
+		animation_player.add_animation_library(&"", lib)
+		_owns_anim_library = true
 	for pair: Array in [
 			[TACKLE_WRAP_DEFENDER, TACKLE_WRAP_DEFENDER_SCENE],
 			[TACKLE_WRAP_CARRIER, TACKLE_WRAP_CARRIER_SCENE]]:
@@ -1564,6 +1581,12 @@ func _ensure_stance_clip() -> void:
 	if lib == null:
 		lib = AnimationLibrary.new()
 		animation_player.add_animation_library(&"", lib)
+		_owns_anim_library = true
+	elif not _owns_anim_library:
+		lib = lib.duplicate() as AnimationLibrary
+		animation_player.remove_animation_library(&"")
+		animation_player.add_animation_library(&"", lib)
+		_owns_anim_library = true
 	if not lib.has_animation(STANCE_THREE_POINT):
 		var skeleton := find_child("Skeleton3D", true, false) as Skeleton3D
 		var root := animation_player.get_node_or_null(animation_player.root_node)
@@ -1625,10 +1648,18 @@ func _sync_tackle_clip() -> void:
 	animation_tree.set(TACKLE_TRANSITION_PARAM, target)
 
 
+## True when the player's dominant hand is LEFT (issue #632).
+func is_left_handed_carrier() -> bool:
+	return controller != null and controller.player_data != null \
+			and controller.player_data.dominant_hand == PlayerData.Hand.LEFT
+
+
 ## Adds the batch-2 juke, spin and QB dropback clips to the player's library,
-## retargeted from `Skeleton3D:<Bone>` to this model's skeleton (#578). Missing
-## clips are left unready so procedural fallback stays active.
-func _ensure_move_clips() -> void:
+## retargeted from `Skeleton3D:<Bone>` to this model's skeleton (#578). When
+## left-handed, carrier move clips are mirrored via ClipMirror (#632): juke_left
+## mirrors juke_right (and vice versa) so footwork direction stays right while
+## keeping the ball in the left hand. Missing clips stay unready.
+func _ensure_move_clips(force_refresh := false) -> void:
 	_move_clips_ready.clear()
 	if animation_player == null:
 		return
@@ -1639,12 +1670,30 @@ func _ensure_move_clips() -> void:
 	if lib == null:
 		lib = AnimationLibrary.new()
 		animation_player.add_animation_library(&"", lib)
+		_owns_anim_library = true
+	elif not _owns_anim_library:
+		lib = lib.duplicate() as AnimationLibrary
+		animation_player.remove_animation_library(&"")
+		animation_player.add_animation_library(&"", lib)
+		_owns_anim_library = true
+	var mirror := is_left_handed_carrier() and bone_mirror_table != null
+	_move_clips_mirrored = mirror
 	for clip_name: StringName in MOVE_CLIPS:
-		if lib.has_animation(clip_name):
+		if not force_refresh and lib.has_animation(clip_name):
 			_move_clips_ready[clip_name] = true
 			continue
-		var anim := _load_move_clip(clip_name, skel_path)
+		var source_name := clip_name
+		if mirror:
+			if clip_name == JUKE_LEFT:
+				source_name = JUKE_RIGHT
+			elif clip_name == JUKE_RIGHT:
+				source_name = JUKE_LEFT
+		var anim := _load_move_clip(source_name, skel_path)
+		if mirror and clip_name in [JUKE_LEFT, JUKE_RIGHT, SPIN_MOVE] and anim != null:
+			anim = ClipMirror.mirror_animation(anim, bone_mirror_table)
 		if anim != null:
+			if lib.has_animation(clip_name):
+				lib.remove_animation(clip_name)
 			lib.add_animation(clip_name, anim)
 			_move_clips_ready[clip_name] = true
 
@@ -1716,6 +1765,8 @@ func _wanted_move_clip() -> StringName:
 func _sync_move_clip() -> void:
 	if animation_tree == null:
 		return
+	if (is_left_handed_carrier() and bone_mirror_table != null) != _move_clips_mirrored:
+		_ensure_move_clips(true)
 	var wanted := _wanted_move_clip()
 	if wanted == QB_DROPBACK and controller != null:
 		var drop_scale := clampf(controller.get_speed() / drop.backpedal_clip_base_mps,
