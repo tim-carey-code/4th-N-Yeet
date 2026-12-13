@@ -315,3 +315,18 @@ func test_validate_rejects_a_bad_carve_start_and_a_bad_agility_carve_range() -> 
 	mapping.sprint_turn_rate_scale_min = 0.6
 	mapping.sprint_turn_rate_scale_max = 0.4
 	assert_bool(mapping.validate().is_empty()).is_false()
+
+
+func test_accel_scale_slows_the_start_but_not_top_speed_or_the_stop() -> void:
+	var slow := PlayerMovement.new(_tuning)
+	slow.accel_scale = 0.5
+	for i in 6:
+		_move.step(DOWNFIELD, false, DT)
+		slow.step(DOWNFIELD, false, DT)
+	assert_float(slow.get_speed()).is_less(_move.get_speed())
+	for i in roundi(4.0 / DT):
+		slow.step(DOWNFIELD, false, DT)
+	assert_float(slow.get_speed()).is_equal_approx(_tuning.top_speed_mps, 0.001)
+	# Braking is the stop deceleration, untouched by the scale.
+	slow.step(Vector3.ZERO, false, DT)
+	assert_float(slow.get_speed()).is_equal_approx(_tuning.top_speed_mps - _tuning.deceleration() * DT, 0.001)
