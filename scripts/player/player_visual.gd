@@ -71,6 +71,7 @@ const QB_POCKET_SHUFFLE_LEFT_SCENE := preload("res://assets/animations/qb_pocket
 const QB_POCKET_SET_SCENE := preload("res://assets/animations/qb_pocket_set.glb")
 const QB_SCRAMBLE_RUN_SCENE := preload("res://assets/animations/qb_scramble_run.glb")
 const BLOCK_ENGAGE_BLOCKER_SCENE := preload("res://assets/animations/block_engage_blocker.glb")
+const BLOCK_PANCAKE_FINISH_SCENE := preload("res://assets/animations/block_pancake_finish.glb")
 const BLOCK_ENGAGE_DEFENDER_SCENE := preload("res://assets/animations/block_engage_defender.glb")
 const QB_POCKET_MOVE_SCENE := preload("res://assets/animations/qb_pocket_move.glb")
 const HURDLE_SCENE := preload("res://assets/animations/hurdle.glb")
@@ -160,6 +161,8 @@ const RUN_STOP := &"run_stop"
 ## The lockup (#231): the blocker punching on a wide base, and the defender he holds
 ## up driving into him. They loop while Blocking holds the pair.
 const BLOCK_ENGAGE_BLOCKER := &"block_engage_blocker"
+## The blocker driving a pancaked defender into the ground (PR 717).
+const BLOCK_PANCAKE_FINISH := &"block_pancake_finish"
 const BLOCK_ENGAGE_DEFENDER := &"block_engage_defender"
 ## Each entry is one input of the tree's `move` transition, in this order after
 ## `locomotion`. "ball_hand" clips carry the ball in the right hand and are mirrored for a
@@ -208,6 +211,7 @@ const MOVE_CLIPS := {
 	RUN_START: {"scene": RUN_START_SCENE, "source": &"RunStart", "loop": false, "ball_hand": true},
 	RUN_STOP: {"scene": RUN_STOP_SCENE, "source": &"RunStop", "loop": false, "ball_hand": true},
 	BLOCK_ENGAGE_BLOCKER: {"scene": BLOCK_ENGAGE_BLOCKER_SCENE, "source": &"BlockEngageBlocker", "loop": true},
+	BLOCK_PANCAKE_FINISH: {"scene": BLOCK_PANCAKE_FINISH_SCENE, "source": &"BlockPancakeFinish", "loop": false},
 	BLOCK_ENGAGE_DEFENDER: {"scene": BLOCK_ENGAGE_DEFENDER_SCENE, "source": &"BlockEngageDefender",
 			"loop": true},
 }
@@ -301,6 +305,8 @@ var _move_clip: StringName = &""
 var _move_clip_age_s := 0.0
 ## Seconds since this carrier stumbled through a tackle (#634); INF when not.
 var _stumble_age_s := INF
+## Seconds since this blocker pancaked his man (PR 717); INF when not.
+var _pancake_age_s := INF
 ## The cut, run start or run stop clip being played (#630), its age, its speed and whether
 ## it just started again (a second plant restarts the clip).
 var _timed_clip: StringName = &""
@@ -548,6 +554,7 @@ func _exit_tree() -> void:
 	_watched_tackle = null
 	if is_instance_valid(_watched_blocking):
 		_watched_blocking.shed_move.disconnect(_on_shed_move)
+		_watched_blocking.defender_pancaked.disconnect(_on_defender_pancaked)
 	_watched_blocking = null
 	if tackle_motion != null:
 		tackle_motion.disconnect_signals()
@@ -581,6 +588,7 @@ func _physics_process(delta: float) -> void:
 	_sync_tackle_clip()
 	_move_clip_age_s += delta
 	_stumble_age_s += delta
+	_pancake_age_s += delta
 	_step_locomotion_clips(delta)
 	if tackle_motion != null:
 		tackle_motion.big_hit_clips = _has_move_clip(TACKLE_BIG_HIT_DEFENDER) \
@@ -935,9 +943,18 @@ func _watch_blocking() -> void:
 		return
 	if is_instance_valid(_watched_blocking):
 		_watched_blocking.shed_move.disconnect(_on_shed_move)
+		_watched_blocking.defender_pancaked.disconnect(_on_defender_pancaked)
 	_watched_blocking = blocking if is_instance_valid(blocking) else null
 	if _watched_blocking != null:
 		_watched_blocking.shed_move.connect(_on_shed_move)
+		_watched_blocking.defender_pancaked.connect(_on_defender_pancaked)
+
+
+## A blocker won his block outright (PR 717): he plays the finish; the defender's
+## fall comes from Blocking.is_downed in _step_line.
+func _on_defender_pancaked(blocker: PlayerController, _defender: PlayerController) -> void:
+	if _is_me(blocker):
+		_pancake_age_s = 0.0
 
 
 ## A defender beat his block (#393): he plays the move; a Power move also drops the blocker.
@@ -2302,6 +2319,8 @@ func _line_clip() -> StringName:
 		clip = KNOCKDOWN_FALL
 	elif _getup_age_s >= 0.0:
 		clip = GET_UP
+	elif _pancake_age_s < _clip_play_s(BLOCK_PANCAKE_FINISH) and _has_move_clip(BLOCK_PANCAKE_FINISH):
+		return BLOCK_PANCAKE_FINISH
 	else:
 		return _lockup_clip()
 	return clip if clip != &"" and _has_move_clip(clip) else &""

@@ -17,3 +17,10 @@ Both clips are in place with no root motion: each foot lifts and lands on the sa
 
 - A pass-set stance for a blocker who has not met a defender yet, and a run-block drive that walks the pair downfield.
 - Matching hand contact exactly: the clips reach to chest height at the game's usual lockup spacing, but the hands are not pinned to the other body.
+
+## Pancakes (animation pass)
+
+- New rule in `Blocking`: when a block runs its full hold time the blocker can win it outright. The defender is thrown back `pancake_shove_m`, is on the ground for `pancake_down_s`, cannot tackle or be blocked while down, then gets up. The chance comes from the ratings (`pancake_base_chance` 0.15 at even ratings, `pancake_chance_per_point`, capped at `pancake_max_chance`) plus `pancake_yeet_bonus` while the offense's Yeet Meter is active. All in `data/rules/blocking_tuning.tres`; a base chance of 0 turns it off. These numbers are a first guess and no AI sim has been run on them.
+- The defense already had the other side: a Power shed puts the blocker on the ground (#393).
+- Clips: the downed man, blocker or defender, plays the existing `knockdown_fall` and `get_up`. New `block_pancake_finish` (16 frames) is the blocker's finish: he sinks, drives up through the defender with both arms locking out at frame 6 as the right foot steps through, stands over him and settles.
+- Built with the headless Blender from `clips_blocking.py`. Hand-keyed; no library clip and no AI tool.

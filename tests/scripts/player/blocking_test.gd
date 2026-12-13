@@ -24,6 +24,9 @@ func before_test() -> void:
 	_blocking = Blocking.new()
 	_blocking.events = _bus
 	_blocking.set_physics_process(false)
+	# Pancakes off unless a test turns them on, so a block that runs out is a shed.
+	_blocking.tuning = _blocking.tuning.duplicate()
+	_blocking.tuning.pancake_base_chance = 0.0
 	add_child(_blocking)
 	_blocking.block_engaged.connect(func(b: PlayerController, d: PlayerController, s: float) -> void:
 		_engaged.append([b, d, s]))
@@ -393,6 +396,7 @@ func _shed_tuning(power_chance: float, yeet_bonus := 0.0) -> BlockingTuning:
 	var t: BlockingTuning = (load("res://data/rules/blocking_tuning.tres") as BlockingTuning).duplicate()
 	t.shed_power_chance = power_chance
 	t.shed_power_yeet_bonus = yeet_bonus
+	t.pancake_base_chance = 0.0
 	_blocking.tuning = t
 	return t
 
@@ -441,6 +445,42 @@ func test_a_power_shed_knocks_the_blocker_down_and_he_gets_up() -> void:
 	_hold_frames([blocker], [defender], int(0.4 / STEP))
 	assert_bool(_blocking.is_downed(blocker)).is_false()
 	assert_int(ups.size()).is_equal(1)
+
+
+func test_a_pancake_puts_the_defender_down_and_he_gets_up() -> void:
+	var t := _shed_tuning(0.0)
+	t.pancake_base_chance = 1.0
+	t.pancake_max_chance = 1.0
+	t.pancake_down_s = 0.5
+	var blocker := _body(0.0)
+	var defender := _body(CONTACT_M + 0.1)
+	var pancakes: Array = []
+	var ups: Array = []
+	_blocking.defender_pancaked.connect(func(b: PlayerController, d: PlayerController) -> void:
+		pancakes.append([b, d]))
+	_blocking.defender_up.connect(func(d: PlayerController) -> void: ups.append(d))
+	var moves := _shed_once(blocker, defender)
+	# The blocker won: no shed move, the defender is down and cannot tackle or be blocked.
+	assert_int(moves.size()).is_equal(0)
+	assert_int(pancakes.size()).is_equal(1)
+	assert_bool(_blocking.is_downed(defender)).is_true()
+	assert_bool(_blocking.is_downed(blocker)).is_false()
+	assert_bool(_blocking.is_held(defender)).is_false()
+	assert_bool(_blocking.blocks_tackle(defender, blocker)).is_true()
+	assert_float(defender.movement.hold_scale).is_equal(t.downed_speed_scale)
+	_hold_frames([blocker], [defender], int(0.5 / STEP) + 2)
+	assert_bool(_blocking.is_downed(defender)).is_false()
+	assert_int(ups.size()).is_equal(1)
+
+
+func test_pancake_chance_follows_the_ratings_and_the_meter() -> void:
+	var t: BlockingTuning = (load("res://data/rules/blocking_tuning.tres") as BlockingTuning).duplicate()
+	assert_float(t.pancake_chance(60.0, 60.0)).is_equal_approx(t.pancake_base_chance, 0.0001)
+	assert_float(t.pancake_chance(80.0, 60.0)).is_greater(t.pancake_chance(60.0, 60.0))
+	assert_float(t.pancake_chance(60.0, 60.0, true)).is_greater(t.pancake_chance(60.0, 60.0))
+	assert_float(t.pancake_chance(99.0, 1.0, true)).is_equal(t.pancake_max_chance)
+	t.pancake_base_chance = 0.0
+	assert_float(t.pancake_chance(99.0, 1.0, true)).is_equal(0.0)
 
 
 func test_no_power_chance_means_swim_or_rip_and_nobody_goes_down() -> void:

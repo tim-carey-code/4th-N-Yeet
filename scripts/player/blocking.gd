@@ -48,6 +48,10 @@ signal shed_move(blocker: PlayerController, defender: PlayerController, move: in
 ## A Power move put this blocker on the ground, and he is back on his feet.
 signal blocker_downed(blocker: PlayerController)
 signal blocker_up(blocker: PlayerController)
+## The blocker won a block outright (PR 717): the defender is on the ground until
+## defender_up.
+signal defender_pancaked(blocker: PlayerController, defender: PlayerController)
+signal defender_up(defender: PlayerController)
 
 ## How a defender beat a block (issue #393).
 enum ShedMove { SWIM, RIP, POWER }
@@ -90,6 +94,8 @@ var rng := RandomNumberGenerator.new()
 ## Rolls the shed moves. A separate generator from rng, so adding sheds did not
 ## shift the seeded run-play shoves (issue #393).
 var shed_rng := RandomNumberGenerator.new()
+## Rolls the pancakes, on its own generator so they do not shift the other rolls.
+var pancake_rng := RandomNumberGenerator.new()
 ## The defense's Yeet Meter: an active meter makes a Power move likelier (#393).
 var yeet: YeetMeter = null
 ## Tackle resolver (#514): hurdled defenders stay down / slowed through _apply_scales.
@@ -103,6 +109,7 @@ var _connected_bus: EventsBus = null
 func _init() -> void:
 	# Repeatable even when nobody calls seed_rng() (the match always does).
 	shed_rng.seed = 1
+	pancake_rng.seed = 1
 
 
 func _ready() -> void:
@@ -139,9 +146,10 @@ func bind(p_ball: Ball, p_rosters: Array, p_offense_drivers: Array = []) -> void
 func seed_rng(seed_value: int) -> void:
 	rng.seed = seed_value
 	shed_rng.seed = seed_value * 7 + 3
+	pancake_rng.seed = seed_value * 11 + 5
 
 
-## True while a Power move has this blocker on the ground.
+## True while a Power move has this blocker, or a pancake this defender, on the ground.
 func is_downed(body: Node) -> bool:
 	return body != null and _downed.has(body.get_instance_id())
 
@@ -256,7 +264,11 @@ func step(delta: float, blockers: Array[PlayerController], defenders: Array[Play
 			continue
 		e.elapsed_s += delta
 		if e.elapsed_s >= e.hold_s:
-			_end(id, true)
+			if _roll_pancake(e.blocker, e.defender):
+				_end(id, false)
+				_pancake(e.blocker, e.defender)
+			else:
+				_end(id, true)
 		elif _flat_distance(e.blocker, e.defender) > tuning.release_range_m:
 			_end(id, false)
 	_start_new(blockers, defenders, anchor, carrier)
@@ -288,6 +300,8 @@ func blocker_of(defender: Node) -> PlayerController:
 ## True when a tackle by this defender must do nothing: he is held and the
 ## carrier is further than engaged_tackle_reach_m from him.
 func blocks_tackle(tackler: Node3D, carrier: Node3D) -> bool:
+	if tackler != null and _downed.has(tackler.get_instance_id()):
+		return true
 	if tuning == null or not is_held(tackler) or carrier == null or not is_instance_valid(carrier):
 		return false
 	var d := Vector2(tackler.global_position.x - carrier.global_position.x,
@@ -328,7 +342,7 @@ func release_all() -> void:
 		if is_instance_valid(downed_body):
 			if downed_body.movement != null:
 				downed_body.movement.hold_scale = 1.0
-			blocker_up.emit(downed_body)
+			(defender_up if _downed[id].get("defender", false) else blocker_up).emit(downed_body)
 	_downed.clear()
 
 
@@ -348,7 +362,7 @@ func _start_new(blockers: Array[PlayerController], defenders: Array[PlayerContro
 			continue
 		for d in defenders:
 			if not is_instance_valid(d) or d == carrier or engagements.has(d.get_instance_id()) \
-					or _defender_cooldown.has(d.get_instance_id()) \
+					or _defender_cooldown.has(d.get_instance_id()) or _downed.has(d.get_instance_id()) \
 					or _pair_cooldown.has(_pair_key(b, d)):
 				continue
 			var dist := _flat_distance(b, d)
@@ -466,6 +480,32 @@ func _roll_shed_move(blocker: PlayerController, defender: PlayerController) -> v
 	shed_move.emit(blocker, defender, move, knockdown)
 
 
+## True when the blocker wins a block that ran its full time (PR 717). Always
+## draws one number, so a seeded game stays repeatable.
+func _roll_pancake(blocker: PlayerController, defender: PlayerController) -> bool:
+	var roll := pancake_rng.randf()
+	var hot := yeet != null and yeet.is_active(_team_of(blocker))
+	return roll < tuning.pancake_chance(blocker_rating(blocker), defender_rating(defender), hot)
+
+
+## Puts the defender on the ground and throws him back off the blocker.
+func _pancake(blocker: PlayerController, defender: PlayerController) -> void:
+	if not is_instance_valid(blocker) or not is_instance_valid(defender):
+		return
+	var id := defender.get_instance_id()
+	_downed[id] = {"body": defender, "left_s": tuning.pancake_down_s, "defender": true}
+	if defender.movement != null:
+		defender.movement.hold_scale = tuning.downed_speed_scale
+	if tuning.pancake_shove_m > 0.0 and tuning.run_pushback_s > 0.0:
+		var away := Vector3(defender.global_position.x - blocker.global_position.x, 0.0,
+				defender.global_position.z - blocker.global_position.z)
+		if away.length() < 0.001:
+			away = Vector3.FORWARD
+		_pushes[id] = {"defender": defender, "dir": away.normalized(), "left_s": tuning.run_pushback_s,
+				"m": tuning.pancake_shove_m}
+	defender_pancaked.emit(blocker, defender)
+
+
 func _tick_downed(delta: float) -> void:
 	for id: int in _downed.keys():
 		var entry: Dictionary = _downed[id]
@@ -477,7 +517,7 @@ func _tick_downed(delta: float) -> void:
 			_downed.erase(id)
 			if body.movement != null:
 				body.movement.hold_scale = 1.0
-			blocker_up.emit(body)
+			(defender_up if entry.get("defender", false) else blocker_up).emit(body)
 
 
 ## Run play: rolls the shove for a block that just started and queues it.
@@ -504,7 +544,7 @@ func _step_pushes(delta: float) -> void:
 			_pushes.erase(id)
 			continue
 		var dt := minf(delta, float(push["left_s"]))
-		var step_m: float = tuning.run_pushback_m / tuning.run_pushback_s * dt
+		var step_m: float = float(push.get("m", tuning.run_pushback_m)) / tuning.run_pushback_s * dt
 		d.move_and_collide((push["dir"] as Vector3) * step_m)
 		push["left_s"] = float(push["left_s"]) - dt
 		if float(push["left_s"]) <= 0.0:
