@@ -29,8 +29,8 @@ extends Resource
 ## A pocket QB moving more than this far off his facing (the cosine of the angle
 ## between his run and where he faces; -0.25 is about 105 degrees) backpedals with
 ## the dropback clip instead of the forward run (#654). The crossover clip (#704) is
-## made for going back, so a slide closer to sideways turns into the run instead
-## (see Pocket slide).
+## made for going back, so a slide closer to sideways shuffles instead (see Pocket
+## shuffle).
 @export_range(-1.0, 0.0) var backpedal_cos: float = -0.25
 ## Ground speed the dropback clip's steps were made for, in m/s: it plays at
 ## speed / this, from 1x up to backpedal_max_scale (#578, #654). The crossover
@@ -42,14 +42,17 @@ extends Resource
 ## at full pace on the spot.
 @export_range(0.0, 1.0) var backpedal_min_scale: float = 0.5
 
-@export_group("Pocket slide")
-## A pocket QB sliding sideways (facing upfield, not backpedaling, not yet turned
-## to scramble) turns his body toward the slide above this speed, m/s, so the run
-## clips go the way he moves instead of sideways under him (#704). The controller's
-## facing, and so the throw, stays upfield.
-@export var slide_turn_min_mps: float = 2.0
-## How fast the body turns into and out of the slide, per second (an ease rate).
-@export var slide_turn_hz: float = 12.0
+@export_group("Pocket shuffle")
+## A pocket QB moving sideways (facing upfield, not backpedaling, not yet turned to
+## scramble) shuffles with the pocket shuffle clips (#704): square to the line,
+## quick chop steps, ball high and ready. He shuffles when his sideways share of the
+## run (the sine of its angle off his facing) is at least this.
+@export_range(0.0, 1.0) var shuffle_sin: float = 0.6
+## Ground speed the shuffle clips' steps were made for, m/s (0.8 m a 0.33 s loop),
+## and the slowest and fastest they play, as a share of their own speed.
+@export var shuffle_clip_base_mps: float = 2.5
+@export_range(0.0, 1.0) var shuffle_min_scale: float = 0.5
+@export var shuffle_max_scale: float = 2.2
 
 @export_group("Throw clips")
 ## A QB throwing at or above this speed (m/s) and not set in the pocket throws on
@@ -101,10 +104,13 @@ func validate() -> PackedStringArray:
 		errors.append("backpedal_max_scale must be at least 1")
 	if not is_finite(backpedal_min_scale) or backpedal_min_scale <= 0.0 or backpedal_min_scale > 1.0:
 		errors.append("backpedal_min_scale must be above 0 and at most 1")
-	if not is_finite(slide_turn_min_mps) or slide_turn_min_mps < 0.0:
-		errors.append("slide_turn_min_mps must not be negative")
-	if not is_finite(slide_turn_hz) or slide_turn_hz <= 0.0:
-		errors.append("slide_turn_hz must be above 0")
+	if not is_finite(shuffle_sin) or shuffle_sin < 0.0 or shuffle_sin > 1.0:
+		errors.append("shuffle_sin must be between 0 and 1")
+	if not is_finite(shuffle_clip_base_mps) or shuffle_clip_base_mps <= 0.0:
+		errors.append("shuffle_clip_base_mps must be above 0")
+	if not is_finite(shuffle_min_scale) or shuffle_min_scale <= 0.0 \
+			or not is_finite(shuffle_max_scale) or shuffle_max_scale < maxf(shuffle_min_scale, 1.0):
+		errors.append("shuffle_min_scale must be above 0 and shuffle_max_scale at least 1 and the min")
 	if not is_finite(throw_on_run_min_mps) or throw_on_run_min_mps < 0.0:
 		errors.append("throw_on_run_min_mps must not be negative")
 	return errors

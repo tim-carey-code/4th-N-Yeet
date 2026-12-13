@@ -530,11 +530,14 @@ func _phase_face(delta: float, held: bool) -> void:
 			_pocket_scrambling = upfield_dot >= tuning.pocket_relock_dot
 		else:
 			# Running backwards (the dropback) never releases the lock, turbo or not;
-			# only a run sideways or forward past the tuned angles does. Human and CPU
-			# alike, so a CPU rollout faces his run instead of crab-walking (#654).
+			# only a run sideways or forward past the tuned angles does. A CPU rollout
+			# faces his run instead of crab-walking (#654). A human QB sliding sideways
+			# without turbo stays square and shuffles in the pocket, ball ready (#704);
+			# turbo turns him to run.
+			var sideways := absf(flat_dir.cross(upfield).y) > tuning.pocket_scramble_side_sin \
+					and not (human_controlled and tuning.pocket_shuffle_without_turbo and not held)
 			_pocket_scrambling = upfield_dot > POCKET_BACKWARD_DOT \
-					and (absf(flat_dir.cross(upfield).y) > tuning.pocket_scramble_side_sin \
-					or (held and upfield_dot < tuning.pocket_scramble_turbo_cos))
+					and (sideways or (held and upfield_dot < tuning.pocket_scramble_turbo_cos))
 		if _pocket_scrambling:
 			target_yaw = atan2(flat_now.x, flat_now.z)
 		else:

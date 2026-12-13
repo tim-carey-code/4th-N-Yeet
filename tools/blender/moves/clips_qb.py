@@ -372,6 +372,61 @@ def qb_dropback():
                 marks={"left foot lands": 0, "right foot lands": 10})
 
 
+# ---------------------------------------------------------------- pocket shuffle
+SHUF_T = 10 / FPS          # one cycle: the lead foot steps out, the trail foot closes
+SHUF_SPEED = 2.5           # m/s of sideways travel the steps are made for
+SHUF_CONTACT = 0.36 * SHUF_T  # short contacts with a low hop between: quick chop steps
+SHUF_X = 0.31              # each foot's ball works this far out from the middle
+SHUF_Y = -0.02
+SHUF_HIPS_Z = 0.80
+SHUF_BOB = 0.018
+SHUF_LIFT = 0.07
+
+
+def qb_pocket_shuffle(side):
+    """Sideways pocket slide (side +1 = to his right, -1 = left): square to the
+    line, knees bent, quick short shuffle steps that never cross, ball high at
+    the right collarbone in both hands and eyes upfield, ready to throw. The
+    lead foot steps out wide, the trail foot pushes and closes."""
+    frames = int(round(SHUF_T * FPS))
+    g = (SHUF_SPEED * side, 0.0)     # the turf slides under him the other way
+    keys = []
+    for f in range(frames + 1):
+        t = f / FPS
+        w = 2 * math.pi * t / SHUF_T
+        step = 2 * w
+        bob = math.cos(step - 0.7)
+        lf = stride_foot(t, SHUF_T, 0.0 if side < 0 else SHUF_T / 2, SHUF_CONTACT, g,
+                         (SHUF_X, SHUF_Y), 8, (4, 8, 26), SHUF_LIFT, (0.0, 0.0), 4, carry_v=0.6)
+        rf = stride_foot(t, SHUF_T, 0.0 if side > 0 else SHUF_T / 2, SHUF_CONTACT, g,
+                         (-SHUF_X, SHUF_Y), -8, (4, 8, 26), SHUF_LIFT, (0.0, 0.0), 4, carry_v=0.6)
+        sway = math.sin(w)
+        # lean a little into the slide and over each push; the shoulders stay
+        # square and quiet so the ball does not bounce off target
+        p = {"hips": (-0.015 * side + 0.012 * sway, 0.02, SHUF_HIPS_Z - SHUF_BOB * bob),
+             "hips_rot": (12, -3 * side + 1.5 * sway, -4 * side),
+             "spine": (2 + 1.0 * bob, 1.0 * side, 2 * side),
+             "chest": (3 + 1.0 * bob, 1.5 * side - 1.0 * sway, 2 * side),
+             "upper": (1, 0.5 * side, 0)}
+        put_foot(p, "l", lf, yaw_dir(14, 0.2) if lf["down"] else yaw_dir(10, 0.5))
+        put_foot(p, "r", rf, yaw_dir(-14, 0.2) if rf["down"] else yaw_dir(-10, 0.5))
+        eyes(p, 0.0, -3.0)
+        carriage(p, (0.0, 0.006 * math.cos(step - 1.2), -0.014 * math.cos(step - 1.3)))
+        keys.append((t, p, "linear"))
+    name = "QBPocketShuffleRight" if side > 0 else "QBPocketShuffleLeft"
+    return dict(action=name, duration=SHUF_T, loop=True, keys=keys,
+                marks={"left foot lands": 0 if side < 0 else frames // 2,
+                       "right foot lands": 0 if side > 0 else frames // 2})
+
+
+def qb_pocket_shuffle_right():
+    return qb_pocket_shuffle(1)
+
+
+def qb_pocket_shuffle_left():
+    return qb_pocket_shuffle(-1)
+
+
 # ---------------------------------------------------------------- set stance
 # The throwing stance under a 60-degree turned body: balls of the feet.
 SET_L_BALL = (0.06, -0.33)
@@ -601,4 +656,6 @@ CLIPS = {
     "qb_throw_lob": qb_throw_lob,
     "qb_throw_on_run": qb_throw_on_run,
     "qb_pitch_lateral": qb_pitch_lateral,
+    "qb_pocket_shuffle_right": qb_pocket_shuffle_right,
+    "qb_pocket_shuffle_left": qb_pocket_shuffle_left,
 }

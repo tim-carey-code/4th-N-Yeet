@@ -65,6 +65,8 @@ const SPIN_MOVE_SCENE := preload("res://assets/animations/spin_move.glb")
 const QB_DROPBACK_SCENE := preload("res://assets/animations/qb_dropback.glb")
 const QB_THROW_BULLET_SCENE := preload("res://assets/animations/qb_throw_bullet.glb")
 const QB_THROW_LOB_SCENE := preload("res://assets/animations/qb_throw_lob.glb")
+const QB_POCKET_SHUFFLE_RIGHT_SCENE := preload("res://assets/animations/qb_pocket_shuffle_right.glb")
+const QB_POCKET_SHUFFLE_LEFT_SCENE := preload("res://assets/animations/qb_pocket_shuffle_left.glb")
 const HURDLE_SCENE := preload("res://assets/animations/hurdle.glb")
 const WALL_RUN_SCENE := preload("res://assets/animations/wall_run.glb")
 const WALL_KICK_OFF_SCENE := preload("res://assets/animations/wall_kick_off.glb")
@@ -100,6 +102,9 @@ const QB_THROW_BULLET := &"qb_throw_bullet"
 const QB_THROW_LOB := &"qb_throw_lob"
 const QB_THROW_ON_RUN := &"qb_throw_on_run"
 const QB_PITCH_LATERAL := &"qb_pitch_lateral"
+## The pocket shuffle (#704): sideways in the pocket, square to the line, ball high.
+const QB_POCKET_SHUFFLE_RIGHT := &"qb_pocket_shuffle_right"
+const QB_POCKET_SHUFFLE_LEFT := &"qb_pocket_shuffle_left"
 ## When the ball leaves the hand in each throw clip, seconds (frames 5, 7, 5 and 4
 ## at 30 fps; assets/animations/moves_qb.md).
 const THROW_CLIP_RELEASE_S := {
@@ -152,6 +157,10 @@ const MOVE_CLIPS := {
 			"ball_hand": true},
 	QB_THROW_LOB: {"scene": QB_THROW_LOB_SCENE, "source": &"QBThrowLob", "loop": false,
 			"ball_hand": true},
+	QB_POCKET_SHUFFLE_RIGHT: {"scene": QB_POCKET_SHUFFLE_RIGHT_SCENE, "source": &"QBPocketShuffleRight",
+			"loop": true, "ball_hand": true, "opposite": QB_POCKET_SHUFFLE_LEFT},
+	QB_POCKET_SHUFFLE_LEFT: {"scene": QB_POCKET_SHUFFLE_LEFT_SCENE, "source": &"QBPocketShuffleLeft",
+			"loop": true, "ball_hand": true, "opposite": QB_POCKET_SHUFFLE_RIGHT},
 	HURDLE: {"scene": HURDLE_SCENE, "source": &"Hurdle", "loop": false, "ball_hand": true},
 	WALL_RUN: {"scene": WALL_RUN_SCENE, "source": &"WallRun", "loop": true},
 	WALL_RUN_RIGHT: {"scene": WALL_RUN_SCENE, "source": &"WallRun", "loop": true, "wall_side": true},
@@ -336,10 +345,6 @@ var dropback_motion: DropbackMotion
 var _stance_blend := 0.0
 var _stance_yaw := 0.0
 var _stance_pose := Transform3D.IDENTITY
-## Pocket slide (#704): the yaw the body turns toward a sideways slide while the
-## controller still faces upfield, and the pose it gives.
-var _slide_yaw := 0.0
-var _slide_pose := Transform3D.IDENTITY
 ## The authored clip drawing the throw under way (#704): QB_THROW_BULLET or
 ## QB_THROW_LOB through the `move` transition, QB_THROW_ON_RUN on the upper body,
 ## or &"" when the throw is drawn in code (a trick throw, a left-hander on the run,
@@ -1333,10 +1338,11 @@ func _step_dropback(delta: float) -> void:
 		var steps := controller.drop_steps if controller.drop_steps > 0 or not backpedal else 3
 		dropback_motion.step(delta, dropping or backpedal, steps, left, drop)
 	# The crossover clip (#704) carries its own turn to the throwing side, so the
-	# stance yaw stays out while it plays (or the two would add up past 120 degrees).
+	# stance yaw stays out while it plays (or the two would add up past 120 degrees);
+	# the pocket shuffle is square to the line, so it stays out then too.
 	var set_now := controller.pocket_set and not is_winding_up() and not is_following_through() \
-			and _move_clip != QB_DROPBACK
-	_step_slide(delta)
+			and _move_clip != QB_DROPBACK and _move_clip != QB_POCKET_SHUFFLE_RIGHT \
+			and _move_clip != QB_POCKET_SHUFFLE_LEFT
 	if set_now:
 		_stance_blend = minf(_stance_blend + delta / maxf(drop.stance_in_s, 0.001), 1.0)
 	elif is_winding_up() or is_following_through():
@@ -1347,29 +1353,32 @@ func _step_dropback(delta: float) -> void:
 	_stance_pose = Transform3D(Basis(Vector3.UP, _stance_yaw), Vector3.ZERO)
 
 
-## Pocket slide (#704): a QB sliding sideways in the pocket (the controller still
-## faces him upfield) turns his body toward the slide, so the run clips go the way
-## he moves instead of crabbing; a backpedal, a scramble or a throw turns him back.
-func _step_slide(delta: float) -> void:
-	var goal := slide_yaw_for(controller, drop) if not (is_winding_up() or is_following_through() \
-			or is_dropping_back() or is_pocket_backpedaling()) else 0.0
-	_slide_yaw = lerp_angle(_slide_yaw, goal, 1.0 - exp(-drop.slide_turn_hz * delta))
-	if absf(_slide_yaw) < 0.001:
-		_slide_yaw = 0.0
-	_slide_pose = Transform3D(Basis(Vector3.UP, _slide_yaw), Vector3.ZERO) if _slide_yaw != 0.0 \
-			else Transform3D.IDENTITY
+## The pocket shuffle clip for this QB's run (#704), or &"": in the pocket, facing
+## upfield, not scrambling or throwing, moving with at least shuffle_sin of his run
+## sideways and not backpedaling. Right means toward his right hand side.
+func pocket_shuffle_clip() -> StringName:
+	if controller == null or not controller.is_pocket_locked() or controller.is_pocket_scrambling() \
+			or is_winding_up() or is_following_through() or is_pocket_backpedaling():
+		return &""
+	return shuffle_clip_for(controller.velocity, controller.rotation.y, drop)
 
 
-## The yaw from the controller's facing to his run while he slides in the pocket
-## faster than slide_turn_min_mps, facing upfield and not scrambling; 0 otherwise.
-static func slide_yaw_for(c: PlayerController, d: QBDropTuning) -> float:
-	if c == null or d == null or not c.is_pocket_locked() or c.is_pocket_scrambling():
-		return 0.0
-	var flat := Vector3(c.velocity.x, 0.0, c.velocity.z)
-	if flat.length() < maxf(d.slide_turn_min_mps, PlayerController.FACING_MIN_MPS):
-		return 0.0
-	var local := Basis(Vector3.UP, c.rotation.y).inverse() * flat
-	return atan2(local.x, local.z)
+## The shuffle clip for a ground velocity and facing yaw (#704), or &"" when the run
+## is too slow or not sideways enough. The body faces +Z, so its right is -X.
+static func shuffle_clip_for(velocity: Vector3, yaw: float, d: QBDropTuning) -> StringName:
+	var flat := Vector3(velocity.x, 0.0, velocity.z)
+	var speed := flat.length()
+	if d == null or speed < PlayerController.FACING_MIN_MPS:
+		return &""
+	var local := Basis(Vector3.UP, yaw).inverse() * flat
+	if absf(local.x) / speed < d.shuffle_sin:
+		return &""
+	return QB_POCKET_SHUFFLE_RIGHT if local.x < 0.0 else QB_POCKET_SHUFFLE_LEFT
+
+
+## Playback speed of the shuffle clips at a ground speed (#704).
+static func shuffle_clip_scale(speed_mps: float, d: QBDropTuning) -> float:
+	return clampf(speed_mps / d.shuffle_clip_base_mps, d.shuffle_min_scale, d.shuffle_max_scale)
 
 
 ## The chest's yaw in the pocket stance (#439): toward the throwing-arm sideline, so
@@ -1645,7 +1654,7 @@ func _write_transform() -> void:
 	# The authored cut carries its own crouch and lean (#630).
 	var plant_pose_now := Transform3D.IDENTITY if _move_clip == PLANT_CUT_LEFT or _move_clip == PLANT_CUT_RIGHT \
 			else _plant_pose
-	transform = spin_undo * _wall_pose * _react_pose * _slide_pose * _stance_pose * _stance_drop_pose * _throw_pose * action_pose * _line_pose * _flair_pose * plant_pose_now * carrier_pose * tackle_pose * motion * _rest
+	transform = spin_undo * _wall_pose * _react_pose * _stance_pose * _stance_drop_pose * _throw_pose * action_pose * _line_pose * _flair_pose * plant_pose_now * carrier_pose * tackle_pose * motion * _rest
 
 
 func _init_tree_params() -> void:
@@ -2182,6 +2191,9 @@ func _wanted_move_clip() -> StringName:
 		return _throw_clip
 	if is_dropping_back() or is_pocket_backpedaling():
 		return QB_DROPBACK if _has_move_clip(QB_DROPBACK) else &""
+	var shuffle := pocket_shuffle_clip()
+	if shuffle != &"" and _has_move_clip(shuffle):
+		return shuffle
 	if _timed_clip != &"" and _timed_clip_valid():
 		return _timed_clip
 	return &""
@@ -2262,7 +2274,9 @@ func _sync_move_clip() -> void:
 	if wanted == QB_DROPBACK and controller != null:
 		var drop_scale := dropback_clip_scale(controller.get_speed(), drop)
 		animation_tree.set(DROPBACK_SCALE_PARAM, drop_scale)
-	if wanted != &"" and wanted != QB_DROPBACK:
+	elif (wanted == QB_POCKET_SHUFFLE_RIGHT or wanted == QB_POCKET_SHUFFLE_LEFT) and controller != null:
+		animation_tree.set(_scale_param(wanted), shuffle_clip_scale(controller.get_speed(), drop))
+	elif wanted != &"":
 		animation_tree.set(_scale_param(wanted), _clip_scale(wanted))
 	if wanted != _move_clip or (_timed_restart and wanted == _timed_clip and wanted != &""):
 		_move_clip = wanted

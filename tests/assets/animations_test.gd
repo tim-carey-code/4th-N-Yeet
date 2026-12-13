@@ -32,6 +32,8 @@ const CLIPS := {
 	"qb_throw_lob": [&"QBThrowLob", 0.5, false],
 	"qb_throw_on_run": [&"QBThrowOnRun", 0.4, false],
 	"qb_pitch_lateral": [&"QBPitchLateral", 0.3, false],
+	"qb_pocket_shuffle_right": [&"QBPocketShuffleRight", 0.3333, true],
+	"qb_pocket_shuffle_left": [&"QBPocketShuffleLeft", 0.3333, true],
 }
 ## How far the hips may drift sideways or back and forth from the origin.
 const MAX_HIPS_DRIFT_M := 0.25

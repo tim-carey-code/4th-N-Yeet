@@ -1026,10 +1026,13 @@ func test_human_qb_lateral_scramble_behind_los_faces_run_direction() -> void:
 	ball.give_to(catcher)
 	bus.match_phase_changed.emit(MatchStateMachine.Phase.LIVE, MatchStateMachine.Phase.PRE_SNAP, false)
 
-	# Running laterally (>45 deg from upfield) behind LOS releases the pocket facing lock.
+	# Running laterally (>45 deg from upfield) with turbo behind LOS releases the
+	# pocket facing lock; without turbo he shuffles square (#704).
 	Input.action_press(&"move_right")
+	Input.action_press(&"turbo")
 	for i in 20:
 		body.physics_step(FRAME)
+	Input.action_release(&"turbo")
 	Input.action_release(&"move_right")
 	var flat_vel := Vector3(body.velocity.x, 0.0, body.velocity.z)
 	assert_float(flat_vel.length()).is_greater(PlayerController.FACING_MIN_MPS)
@@ -1781,15 +1784,59 @@ func test_dropback_clip_scale_keeps_pace_between_its_floor_and_cap() -> void:
 	assert_float(PlayerVisual.dropback_clip_scale(100.0, d)).is_equal(d.backpedal_max_scale)
 
 
-func test_a_pocket_slide_turns_the_body_toward_the_run_but_not_a_slow_shuffle() -> void:
-	var body := _pocket_qb(true)[0] as PlayerController
+func test_shuffle_clip_for_picks_the_side_and_skips_forward_back_and_slow_runs() -> void:
 	var d := PlayerVisual.DEFAULT_DROP
-	body.rotation.y = 0.0
-	assert_bool(body.is_pocket_locked()).is_true()
-	body.velocity = Vector3(-4.0, 0.0, -0.5)
-	assert_float(PlayerVisual.slide_yaw_for(body, d)).is_equal_approx(atan2(-4.0, -0.5), 0.0001)
-	body.velocity = Vector3(-1.0, 0.0, 0.0)
-	assert_float(PlayerVisual.slide_yaw_for(body, d)).is_equal(0.0)
+	# Facing +Z, his right is -X.
+	assert_str(String(PlayerVisual.shuffle_clip_for(Vector3(-3.0, 0.0, 0.3), 0.0, d))) \
+			.is_equal(String(PlayerVisual.QB_POCKET_SHUFFLE_RIGHT))
+	assert_str(String(PlayerVisual.shuffle_clip_for(Vector3(3.0, 0.0, -0.5), 0.0, d))) \
+			.is_equal(String(PlayerVisual.QB_POCKET_SHUFFLE_LEFT))
+	# Facing -Z (turned around), the same world run is to his left.
+	assert_str(String(PlayerVisual.shuffle_clip_for(Vector3(-3.0, 0.0, 0.0), PI, d))) \
+			.is_equal(String(PlayerVisual.QB_POCKET_SHUFFLE_LEFT))
+	assert_str(String(PlayerVisual.shuffle_clip_for(Vector3(0.5, 0.0, 3.0), 0.0, d))).is_empty()
+	assert_str(String(PlayerVisual.shuffle_clip_for(Vector3(-0.3, 0.0, 0.0), 0.0, d))).is_empty()
+
+
+func test_shuffle_clip_scale_keeps_pace_between_its_floor_and_cap() -> void:
+	var d := PlayerVisual.DEFAULT_DROP
+	assert_float(PlayerVisual.shuffle_clip_scale(0.0, d)).is_equal(d.shuffle_min_scale)
+	assert_float(PlayerVisual.shuffle_clip_scale(d.shuffle_clip_base_mps, d)).is_equal_approx(1.0, 0.0001)
+	assert_float(PlayerVisual.shuffle_clip_scale(100.0, d)).is_equal(d.shuffle_max_scale)
+
+
+## #704: a human QB sliding sideways in the pocket keeps facing upfield and plays the
+## pocket shuffle, not the run clips sideways under him.
+func test_human_qb_sliding_sideways_in_the_pocket_shuffles_facing_upfield() -> void:
+	var body := _pocket_qb(true)[0] as PlayerController
+	var visual := _visual(body)
+	body.drop_steps = 5
+	body.drop_progress = 1.0
+	Input.action_press(&"move_left")
+	_step_with_visual(body, 12)
+	Input.action_release(&"move_left")
+	assert_bool(body.is_pocket_scrambling()).is_false()
+	assert_float(_facing_error(body, 0.0)).is_less(0.05)
+	var clip := visual.active_move_clip()
+	assert_bool(clip == PlayerVisual.QB_POCKET_SHUFFLE_LEFT or clip == PlayerVisual.QB_POCKET_SHUFFLE_RIGHT).is_true()
+	assert_str(String(clip)).is_equal(String(PlayerVisual.shuffle_clip_for(body.velocity, body.rotation.y,
+			PlayerVisual.DEFAULT_DROP)))
+
+
+## #704: with turbo, the same slide turns him to face his run and leaves the shuffle.
+func test_human_qb_sliding_sideways_with_turbo_turns_and_runs() -> void:
+	var body := _pocket_qb(true)[0] as PlayerController
+	var visual := _visual(body)
+	body.drop_steps = 5
+	body.drop_progress = 1.0
+	Input.action_press(&"move_left")
+	Input.action_press(&"turbo")
+	_step_with_visual(body, 30)
+	Input.action_release(&"turbo")
+	Input.action_release(&"move_left")
+	assert_bool(body.is_pocket_scrambling()).is_true()
+	var clip := visual.active_move_clip()
+	assert_bool(clip == PlayerVisual.QB_POCKET_SHUFFLE_LEFT or clip == PlayerVisual.QB_POCKET_SHUFFLE_RIGHT).is_false()
 
 
 func test_the_stance_yaw_stays_out_while_the_dropback_clip_plays() -> void:
@@ -1808,7 +1855,8 @@ func test_the_stance_yaw_stays_out_while_the_dropback_clip_plays() -> void:
 func test_throw_clip_tuning_bad_values_are_caught() -> void:
 	var bad := QBDropTuning.new()
 	bad.backpedal_min_scale = 0.0
-	bad.slide_turn_min_mps = -1.0
-	bad.slide_turn_hz = 0.0
+	bad.shuffle_sin = 2.0
+	bad.shuffle_clip_base_mps = 0.0
 	bad.throw_on_run_min_mps = -1.0
-	assert_int(bad.validate().size()).is_equal(4)
+	bad.shuffle_max_scale = 0.5
+	assert_int(bad.validate().size()).is_equal(5)

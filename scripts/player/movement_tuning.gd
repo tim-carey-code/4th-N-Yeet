@@ -66,6 +66,10 @@ extends Resource
 ## is more than this far off upfield: the cosine of the angle (0.707 is 45 degrees).
 ## Guess, game-designer to tune.
 @export var pocket_scramble_turbo_cos: float = 0.0
+## A human QB moving sideways in the pocket without turbo stays facing upfield and
+## shuffles (#704), ball ready to throw; with turbo he turns and runs. Off, a
+## sideways run past pocket_scramble_side_sin turns him with or without turbo.
+@export var pocket_shuffle_without_turbo: bool = false
 ## Once a QB has turned to face his scramble, he keeps facing his run until it points
 ## further back than this (dot with upfield; -0.35 is about 110 degrees off upfield),
 ## so a run that drifts a little behind square does not flip him back upfield (#654).
