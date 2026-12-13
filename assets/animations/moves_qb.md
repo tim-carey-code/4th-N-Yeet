@@ -31,7 +31,8 @@ After Tim's second and third references the pocket ball rides higher everywhere:
 ## Tall pocket rework (Tim's fourth pass, #704)
 - The QB stays tall in the pocket: the skip drop and the set bend the knees only a little (hips about 0.89 m, forward lean 5 to 6 degrees).
 - In the pocket clips the ball sits up by his right ear in both hands. The throwing hand holds it where the game hangs it (`Ball.carry_grip_m`, 5.5 cm along the hand), fingers up its back, and the off hand covers it from the front, so in game the hands really touch the ball.
-- `qb_pocket_move` (12 frames, looping, made for 3.5 m/s): moving in the pocket without turbo. Tall, short quick steps under him with low foot lift, ball at the ear. The game plays it at `pocket_move_speed_share` (0.6) of his speed, scaled 0.6x to 1.3x. Turbo plays the full `qb_scramble_run` at full speed.
+- `qb_pocket_move` (20 frames, looping, made for 2.4 m/s): moving in the pocket without turbo. Tall, short steps under him with low foot lift, about 3 steps a second like the reference, ball at the ear. The game plays it at `pocket_move_speed_share` (0.3) of his speed, scaled 0.6x to 1.15x. Turbo plays the full `qb_scramble_run` at full speed.
+- Throw on the run: the legs keep `qb_pocket_move` (or `qb_scramble_run` on turbo) under `qb_throw_on_run`. The hips turn at most `throw_on_run_body_turn_deg` (25) toward the target and the torso twist turns the chest the rest of the way. After the release he keeps the pocket pace for `pocket_move_after_throw_s` (0.45 s).
 - The torso twist layer (#714) keeps his chest and eyes upfield while he moves in the pocket, and the match camera eases in lower and closer behind him while he holds the ball in the pocket.
 
 ## Pocket shuffle (`qb_pocket_shuffle_right`, `qb_pocket_shuffle_left`)
