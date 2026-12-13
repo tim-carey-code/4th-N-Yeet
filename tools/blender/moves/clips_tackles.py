@@ -98,8 +98,8 @@ def tackle_whiff_land():
     # push: arms straighten, chest comes up, right knee starts under
     push = {"hips": (0.0, 0.08, 0.38), "hips_rot": (68, 0, -4), "spine": (-4, 0, 0),
             "chest": (-4, 0, 0), "neck": (-22, 0, 0), "head": (-24, 0, 0),
-            "l_foot": (0.19, 0.84, 0.20), "r_foot": (-0.22, 0.42, 0.17),
-            "l_foot_rot": (-80, 8), "r_foot_rot": (-55, -10), "l_toes_free": 1,
+            "l_foot": (0.19, 0.84, 0.20), "r_foot": (-0.22, 0.42, 0.25),
+            "l_foot_rot": (-80, 8), "r_foot_rot": (-55, -10), "l_toes_free": 1, "r_toes_free": 1,
             "l_knee": (0.2, -0.3, -1), "r_knee": (-0.6, -1, -0.3),
             "l_hand": (0.30, -0.47, 0.09), "r_hand": (-0.30, -0.47, 0.09),
             "l_elbow": (0.6, 0.8, 0.2), "r_elbow": (-0.6, 0.8, 0.2),
@@ -116,9 +116,9 @@ def tackle_whiff_land():
     scramble["r_elbow"] = body_dir(scramble, (-0.6, 1.0, -0.4))
     scramble["r_fingers"] = 0.8
 
-    end = {"hips": (0, 0.04, 0.80), "hips_rot": (26, 0, 0), "chest": (6, 0, 0),
+    end = {"hips": (0, 0.04, 0.81), "hips_rot": (26, 0, 0), "chest": (6, 0, 0),
            "head": (-22, 0, 0),
-           "l_foot": (0.19, 0.12, 0.13), "r_foot": (-0.20, -0.12, ANKLE),
+           "l_foot": (0.19, 0.12, 0.146), "r_foot": (-0.20, -0.12, ANKLE),
            "l_foot_rot": (-15, 8), "r_foot_rot": (0, -10),
            "l_knee": (0.25, -1, 0), "r_knee": (-0.25, -1, 0)}
     arms(end, left=(0.28, -0.34, 1.06), l_elbow=(1, 0.5, -0.6),
@@ -140,29 +140,29 @@ def tackle_big_hit_defender():
              "head": (-16, 0, 0),
              "l_foot": (0.13, -0.16, ANKLE), "r_foot": (-0.13, 0.32, 0.24),
              "r_foot_rot": (-35, 0), "l_knee": (0.1, -1, 0), "r_knee": (-0.1, -1, 0)}
-    arms(start, left=(0.26, 0.14, 0.98), l_elbow=(0.4, 1, -0.4),
-         right=(-0.24, -0.30, 1.14), r_elbow=(-0.5, 0.6, -0.8), fingers=1.2)
+    arms(start, left=(0.30, 0.16, 0.98), l_elbow=(0.6, 1, -0.4),
+         right=(-0.32, -0.02, 1.02), r_elbow=(-0.8, 0.8, -0.4), fingers=1.2)
 
     load = {"hips": (0, 0.08, 0.72), "hips_rot": (34, -4, -8), "spine": (4, 0, 0),
             "chest": (6, 0, -6), "head": (-30, 0, 8),
             "l_foot": (0.20, -0.22, ANKLE), "r_foot": (-0.17, 0.34, 0.16),
             "r_foot_rot": (-30, -8), "l_knee": (0.25, -1, 0), "r_knee": (-0.25, -1, 0)}
-    arms(load, left=(0.52, 0.22, 0.96), l_elbow=(0.6, 0.8, 0.2),
-         right=(-0.52, 0.22, 0.96), r_elbow=(-0.6, 0.8, 0.2), fingers=0.3)  # cocked back wide
+    arms(load, left=(0.50, 0.30, 0.98), l_elbow=(0.6, 0.8, 0.2),
+         right=(-0.50, 0.30, 0.98), r_elbow=(-0.6, 0.8, 0.2), fingers=0.3)  # cocked back wide
 
     hit = {"hips": (0.13, -0.20, 0.79), "hips_rot": (48, 6, 24), "spine": (6, 0, 4),
            "chest": (8, 0, 10), "upper": (4, 0, 8), "neck": (-26, 0, -14), "head": (-28, 0, -16),
            "l_foot": (0.19, -0.36, ANKLE), "r_foot": (-0.16, 0.26, 0.19),
            "r_foot_rot": (-40, -5), "l_knee": (0.2, -1, 0), "r_knee": (-0.2, -1, 0)}
     arms(hit, left=(0.52, -0.26, 1.34), l_elbow=(1, 0.5, -0.2),
-         right=(-0.36, -0.32, 1.18), r_elbow=(-1, 0.3, -0.5), fingers=0.6)
+         right=(-0.56, -0.16, 1.34), r_elbow=(-1, 0.4, -0.1), fingers=0.6)
 
     drive = {"hips": (0.11, -0.19, 0.88), "hips_rot": (22, 0, 12), "chest": (2, 0, 4),
              "neck": (-10, 0, -6), "head": (-12, 0, -8),
              "l_foot": (0.19, -0.38, ANKLE), "r_foot": (-0.15, 0.04, 0.22),
              "r_foot_rot": (-35, 0), "l_knee": (0.2, -1, 0), "r_knee": (-0.2, -1, 0.2)}
-    arms(drive, left=(0.20, -0.48, 1.34), l_elbow=(1, 0.2, -0.6),
-         right=(-0.18, -0.46, 1.30), r_elbow=(-1, 0.2, -0.6), fingers=1.2)  # wraps up and through
+    arms(drive, left=(0.42, -0.34, 1.54), l_elbow=(1, 0.2, -0.3),
+         right=(-0.46, -0.30, 1.52), r_elbow=(-1, 0.2, -0.3), fingers=1.2)  # drives up and through
 
     follow = {"hips": (0.06, -0.08, 0.79), "hips_rot": (36, 0, 4), "chest": (8, 0, 0),
               "head": (-28, 0, 0),
@@ -176,13 +176,14 @@ def tackle_big_hit_defender():
              "l_foot": (0.34, -0.14, ANKLE), "r_foot": (-0.34, 0.12, ANKLE),
              "l_foot_rot": (0, 10), "r_foot_rot": (0, -10),
              "l_knee": (0.3, -1, 0), "r_knee": (-0.3, -1, 0)}
-    arms(stand, left=(0.40, -0.16, 1.50), l_elbow=(1, 0.1, -0.5),
-         right=(-0.40, -0.16, 1.50), r_elbow=(-1, 0.1, -0.5), fingers=2.0)  # flex
+    arms(stand, left=(0.40, -0.02, 1.68), l_elbow=(1, 0.0, -0.45),
+         right=(-0.40, -0.02, 1.68), r_elbow=(-1, 0.0, -0.45), fingers=2.0)  # flex
+    stand["l_wrist"], stand["r_wrist"] = (0, -65, 0), (0, 65, 0)  # fists curled in
 
     settle = dict(stand, hips=(0.0, 0.10, 0.84), hips_rot=(12, 0, -4), chest=(-10, 0, 0),
                   head=(20, 0, 0))
-    arms(settle, left=(0.32, -0.22, 1.58), l_elbow=(1, 0.0, -0.3),
-         right=(-0.32, -0.22, 1.58), r_elbow=(-1, 0.0, -0.3), fingers=2.0)
+    arms(settle, left=(0.33, -0.04, 1.71), l_elbow=(1, 0.0, -0.3),
+         right=(-0.33, -0.04, 1.71), r_elbow=(-1, 0.0, -0.3), fingers=2.0)
 
     keys = [(0.0, start, "smooth"), (3 / FPS, load, "out"), (5 / FPS, hit, "in"),
             (8 / FPS, drive, "out"), (11 / FPS, follow, "smooth"), (15 / FPS, stand, "out"), (18 / FPS, settle, "smooth")]
@@ -201,27 +202,27 @@ def tackle_big_hit_carrier():
              "head": (-14, 0, 0),
              "l_foot": (0.16, -0.20, ANKLE), "r_foot": (-0.16, 0.14, ANKLE),
              "l_knee": (0.2, -1, 0), "r_knee": (-0.2, -1, 0)}
-    arms(brace, left=(0.14, -0.32, 1.22), l_elbow=(1, 0.3, -0.7))  # sees it coming
-    ball_arm(brace, (0.06, -0.06, -0.04), (0.2, -0.2, 0))
+    arms(brace, left=(0.26, -0.14, 1.20), l_elbow=(1, 0.5, -0.5))  # sees it coming
+    ball_arm(brace, (0.07, 0.07, 0.02), (0.2, -0.1, 0))
 
-    hit = {"hips": (0, 0.06, 0.90), "hips_rot": (-6, 0, -10), "spine": (14, 0, 0),
-           "chest": (16, 0, -6), "upper": (6, 0, 0), "neck": (16, 0, 0), "head": (18, 0, 0),
+    hit = {"hips": (0, 0.11, 0.91), "hips_rot": (-12, 0, -10), "spine": (-8, 0, 0),
+           "chest": (-10, 0, -6), "upper": (-4, 0, 0), "neck": (20, 0, 0), "head": (20, 0, 0),
            "l_foot": (0.18, -0.20, 0.13), "r_foot": (-0.17, 0.10, 0.15),
            "r_foot_rot": (-20, 0), "l_knee": (0.2, -1, 0), "r_knee": (-0.2, -1, 0)}
-    arms(hit, left=(0.52, -0.30, 1.30), l_elbow=(0.8, 0.5, -0.4))
-    ball_arm(hit, (0.10, -0.08, -0.06), (-0.3, 0, 0.3), (0, 0, 20))
+    arms(hit, left=(0.60, -0.10, 1.45), l_elbow=(0.8, 0.5, -0.4))
+    ball_arm(hit, (0.05, 0.09, 0.06), (-0.4, 0.0, 0.1), (0, 0, 20))
 
-    fly = {"hips": (0, 0.17, 0.99), "hips_rot": (-42, 8, -10), "spine": (10, 0, 0),
-           "chest": (6, 0, 0), "neck": (16, 0, 0), "head": (10, 0, 0),
-           "l_foot": (0.34, -0.36, 0.66), "r_foot": (-0.32, -0.18, 0.42),
+    fly = {"hips": (0, 0.23, 0.98), "hips_rot": (-38, 8, -10), "spine": (-4, 0, 0),
+           "chest": (-4, 0, 0), "neck": (16, 0, 0), "head": (14, 0, 0),
+           "l_foot": (0.22, -0.20, 0.36), "r_foot": (-0.20, -0.08, 0.24),
            "l_foot_rot": (20, 12), "r_foot_rot": (10, -12),
            "l_knee": (0.3, -0.4, 1), "r_knee": (-0.3, -0.6, 1)}
     arms(fly, left=(0.62, 0.06, 1.84), l_elbow=(0.8, 0.5, 0))  # flung up and out
     ball_arm(fly, (-0.28, 0.02, 0.14), (-0.8, -0.4, 0.4), (0, 0, 20))
 
-    falling = {"hips": (0, 0.19, 0.55), "hips_rot": (-66, 14, -4), "spine": (10, 0, 0),
-               "chest": (10, 0, 0), "upper": (6, 0, 0), "neck": (24, 0, 0), "head": (18, 0, 0),
-               "l_foot": (0.36, -0.40, 0.62), "r_foot": (-0.32, -0.30, 0.44),
+    falling = {"hips": (0, 0.23, 0.55), "hips_rot": (-66, 14, -4), "spine": (6, 0, 0),
+               "chest": (8, 0, 0), "upper": (6, 0, 0), "neck": (24, 0, 0), "head": (18, 0, 0),
+               "l_foot": (0.30, -0.36, 0.46), "r_foot": (-0.26, -0.24, 0.32),
                "l_foot_rot": (25, 14), "r_foot_rot": (15, -12),
                "l_knee": (0.4, -0.3, 1), "r_knee": (-0.2, -0.4, 1)}
     arms(falling, left=(0.74, -0.14, 1.66), l_elbow=(0.6, 0.6, 0.2))
@@ -253,7 +254,7 @@ def _churn_foot(cycle, x):
     u = (cycle - 0.5) / 0.5
     s = u * u * (3 - 2 * u)
     lift = math.sin(math.pi * u)
-    return ((x, 0.24 - 0.46 * s, ANKLE + 0.07 * (1 - u) + 0.24 * lift),
+    return ((x, 0.24 - 0.46 * s, ANKLE + 0.07 * (1 - u) + 0.19 * lift),
             (-30 * (1 - u) - 15 * lift, 0))
 
 
@@ -271,9 +272,9 @@ def broken_tackle_stumble():
     start = torso(0.88, 14, 0, 0, (3, 0, 0), (-12, 0, 0),
                   (0.28, 0.22, 0.94), (0.4, 1, -0.4), (0, 0, 0), (0, 0, 0))
     dip = torso(0.73, 40, 10, -16, (14, 0, -8), (-30, 0, 10),
-                (0.34, -0.36, 0.88), (1, 0.4, 0.2), (0.02, 0.03, 0.10), (0.3, 0.2, 0))
+                (0.48, -0.36, 0.88), (1, 0.4, 0.2), (0.02, 0.02, 0.17), (0.3, 0.2, 0))
     deep = torso(0.70, 48, 13, -18, (16, 0, -10), (-36, 0, 12),
-                 (0.36, -0.38, 0.80), (1, 0.4, 0.3), (0.03, 0.04, 0.14), (0.3, 0.3, 0))
+                 (0.52, -0.38, 0.80), (1, 0.4, 0.3), (0.03, 0.02, 0.22), (0.3, 0.3, 0))
     deep["l_wrist"] = (45, 0, 0)
     rise = torso(0.78, 30, 4, -4, (8, 0, -2), (-24, 0, 4),
                  (0.52, -0.10, 1.10), (0.8, 0.6, -0.3), (-0.04, -0.08, -0.04), (-0.4, 0, 0))

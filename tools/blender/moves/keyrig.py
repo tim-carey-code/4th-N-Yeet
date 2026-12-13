@@ -112,6 +112,8 @@ class Rig:
     def _idle_basis(self):
         """Matrix_basis of every bone at Idle_A frame 0."""
         act = bpy.data.actions.get("Idle_A")
+        if act is None:  # without it, unposed bones would silently bake at rest
+            raise RuntimeError("Idle_A action not found: import base_player.glb first")
         self.arm.animation_data_create()
         self.arm.animation_data.action = act
         bpy.context.scene.frame_set(0)
@@ -207,10 +209,11 @@ class Rig:
                 s = "l" if name.startswith("Left") else "r"
                 pitch, yaw = p.get(s + "_foot_rot", (0, 0))
                 m = m0(name) @ self.idle[name]
-                if pitch < 0 and p.get(s + "_toes_free", 0) < 0.5:  # heel up: bend the toes so they stay flat on the turf
+                if pitch < 0 and p.get(s + "_toes_free", 0) < 1:  # heel up: bend the toes so they stay flat on the turf
                     roll = euler_deg((0, p.get(s + "_foot_roll", 0), 0))
                     d = roll @ euler_deg((0, 0, yaw)) @ Vector((0, -1, -0.03))
-                    m = aimed(name, d, roll @ euler_deg((0, 0, yaw)) @ UP, UP)
+                    flat = aimed(name, d, roll @ euler_deg((0, 0, yaw)) @ UP, UP)
+                    m = flat.lerp(m, p.get(s + "_toes_free", 0))
                 set_world(name, m)
             elif name in ("LeftUpperArm", "RightUpperArm") and \
                     p.get(("l" if name.startswith("Left") else "r") + "_hand") is not None:

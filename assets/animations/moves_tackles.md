@@ -28,5 +28,6 @@ blender --background --python tools/blender/moves/build.py -- \
 ## What still looks rough
 
 - Hand-keyed, so stiffer than motion capture, with simple wrists and fingers.
-- Big hit: the carrier's legs brush the defender's in the air (about frames 8 to 12).
+- Big hit: checked at the 0.75 m gap, the bodies do not overlap before contact on frame 5. They press into each other by a few centimetres on frames 5, 6 and 10.
+- Carrier upper arms and some fingers roll quickly between frames; watch for it at 60 fps once wired in.
 - There is no ball mesh in the previews, so the ball arm is judged from the arm only.
