@@ -50,7 +50,7 @@ extends Resource
 @export_range(0.0, 1.0) var shuffle_sin: float = 0.6
 ## Ground speed the shuffle clips' steps were made for, m/s (0.8 m a 0.33 s loop),
 ## and the slowest and fastest they play, as a share of their own speed.
-@export var shuffle_clip_base_mps: float = 2.5
+@export var shuffle_clip_base_mps: float = 3.0
 @export_range(0.0, 1.0) var shuffle_min_scale: float = 0.5
 @export var shuffle_max_scale: float = 2.2
 

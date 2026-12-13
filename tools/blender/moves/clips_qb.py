@@ -223,14 +223,24 @@ def hands(p, r=None, r_elbow=None, r_aim=None, l=None, l_elbow=None, l_aim=None)
     return p
 
 
-def carriage(p, bob=(0.0, 0.0, 0.0), elbows=0.0):
-    """Both hands on the ball at the right collarbone, moved together by bob.
-    elbows swings both elbows forward (+) or back (-) by that much."""
+# In the pocket the ball rides higher, up by the right ear in both hands with
+# the right elbow out (Tim's second reference, #704): a third of the way from
+# the carriage to the throws' frame 1 lift, so a throw picks it up from there.
+POCKET_HIGH = lifted(-0.07, 0.02, 0.11)
+POCKET_R_ELBOW = (-1.0, 0.25, -0.6)
+POCKET_L_ELBOW = (0.7, -0.45, -0.9)
+
+
+def carriage(p, bob=(0.0, 0.0, 0.0), elbows=0.0, high=False):
+    """Both hands on the ball at the right collarbone (or up by the ear when
+    high), moved together by bob. elbows swings both elbows forward (+) or
+    back (-) by that much."""
     def add(a, b):
         return tuple(x + y for x, y in zip(a, b))
-    r_el = add(CARRY_R_ELBOW, (0.0, -elbows, 0.0))
-    l_el = add(CARRY_L_ELBOW, (0.0, -elbows, 0.0))
-    hands(p, add(CARRY_R, bob), r_el, CARRY_R_AIM, add(CARRY_L, bob), l_el, CARRY_L_AIM)
+    r0, l0 = POCKET_HIGH if high else (CARRY_R, CARRY_L)
+    r_el = add(POCKET_R_ELBOW if high else CARRY_R_ELBOW, (0.0, -elbows, 0.0))
+    l_el = add(POCKET_L_ELBOW if high else CARRY_L_ELBOW, (0.0, -elbows, 0.0))
+    hands(p, add(r0, bob), r_el, CARRY_R_AIM, add(l0, bob), l_el, CARRY_L_AIM)
     p["r_fingers"] = p["l_fingers"] = CARRY_FINGERS
     return p
 
@@ -304,34 +314,36 @@ SKIP_T = 10 / FPS
 SKIP_CONTACT = 0.42 * SKIP_T
 SKIP_LEFT_AFTER = 0.32     # share of the loop the left lands after the right
 SKIP_HALF = 0.25           # each foot's ball sits this far from the middle along the hips' side axis
-SKIP_YAW = -45.0
+SKIP_YAW = -55.0
 SKIP_LIFT = 0.07
-SKIP_HIPS_Z = 0.80
+SKIP_HIPS_Z = 0.83
 SKIP_BOB = 0.016
 
 
-def qb_dropback():
-    """Skip drop: hips open 45 degrees to the throwing side, shoulders side-on,
-    knees bent, short choppy skip steps back that never cross, ball high at the
-    right collarbone in both hands, eyes downfield. 0.33 s loop: made for 3.6 m/s
-    of backwards speed at 1x (about 0.6 m a skip)."""
+def skip_steps(action, g, right_leads, lean=(0.0, 0.0)):
+    """Side-on skip steps in the set stance's turn (hips SKIP_YAW to the throwing
+    side, shoulders side-on, ball up by the ear in both hands, eyes downfield),
+    for a body moving against turf velocity g. The foot on the side he moves to
+    reaches first and the other skips up after it; they never cross. lean
+    shifts the hips over the travel (x, y)."""
     frames = int(round(SKIP_T * FPS))
-    g = (0.0, -DROP_SPEED)
     y = math.radians(SKIP_YAW)
     side = (math.cos(y), math.sin(y))           # the hips' left, on the turf
     l_c = (SKIP_HALF * side[0], SKIP_HALF * side[1] - 0.02)
     r_c = (-SKIP_HALF * side[0], -SKIP_HALF * side[1] + 0.04)
+    r_at = 0.0 if right_leads else SKIP_LEFT_AFTER * SKIP_T
+    l_at = SKIP_LEFT_AFTER * SKIP_T if right_leads else 0.0
     keys = []
     for f in range(frames + 1):
         t = f / FPS
         w = 2 * math.pi * t / SKIP_T
         bob = math.cos(w - 0.6)                 # one dip a skip, as the feet gather
         sway = math.sin(w)
-        rf = stride_foot(t, SKIP_T, 0.0, SKIP_CONTACT, g, r_c, SKIP_YAW - 22, (4, 10, 26),
+        rf = stride_foot(t, SKIP_T, r_at, SKIP_CONTACT, g, r_c, SKIP_YAW - 22, (4, 10, 26),
                          SKIP_LIFT, (0.0, 0.0), 6, carry_v=0.5)
-        lf = stride_foot(t, SKIP_T, SKIP_LEFT_AFTER * SKIP_T, SKIP_CONTACT, g, l_c, SKIP_YAW + 18,
+        lf = stride_foot(t, SKIP_T, l_at, SKIP_CONTACT, g, l_c, SKIP_YAW + 18,
                          (4, 10, 26), SKIP_LIFT, (0.0, 0.0), 6, carry_v=0.5)
-        p = {"hips": (0.01 * sway, 0.03, SKIP_HIPS_Z - SKIP_BOB * bob),
+        p = {"hips": (lean[0] + 0.01 * sway, 0.03 + lean[1], SKIP_HIPS_Z - SKIP_BOB * bob),
              "hips_rot": (11, -3 + 1.5 * sway, SKIP_YAW + 3 * sway),
              "spine": (2 + 1.0 * bob, 0.5 * sway, -5 - 1.5 * sway),
              "chest": (3 + 1.0 * bob, 2, -4 - 1.5 * sway),
@@ -339,10 +351,17 @@ def qb_dropback():
         put_foot(p, "l", lf, yaw_dir(SKIP_YAW + 20, 0.2) if lf["down"] else yaw_dir(SKIP_YAW + 15, 0.6))
         put_foot(p, "r", rf, yaw_dir(SKIP_YAW - 25, 0.1) if rf["down"] else yaw_dir(SKIP_YAW - 20, 0.5))
         eyes(p, 0.0, -3.0)
-        carriage(p, (0.004 * sway, 0.006 * math.cos(w - 1.0), -0.014 * math.cos(w - 1.1)))
+        carriage(p, (0.004 * sway, 0.006 * math.cos(w - 1.0), -0.014 * math.cos(w - 1.1)), high=True)
         keys.append((t, p, "linear"))
-    return dict(action="QBDropback", duration=SKIP_T, loop=True, keys=keys,
-                marks={"right foot lands": 0, "left foot lands": round(SKIP_LEFT_AFTER * frames)})
+    first, second = ("right", "left") if right_leads else ("left", "right")
+    return dict(action=action, duration=SKIP_T, loop=True, keys=keys,
+                marks={first + " foot lands": 0, second + " foot lands": round(SKIP_LEFT_AFTER * frames)})
+
+
+def qb_dropback():
+    """Skip drop: side-on skip steps straight back. 0.33 s loop, made for
+    3.6 m/s of backwards speed at 1x (about 0.6 m a skip)."""
+    return skip_steps("QBDropback", (0.0, -DROP_SPEED), True)
 
 
 def qb_pocket_set():
@@ -356,63 +375,36 @@ def qb_pocket_set():
         w = 2 * math.pi * f / frames
         bounce = math.cos(2 * w)                 # two bounces a loop
         heel = 6 + 5 * max(0.0, -math.cos(2 * w - 0.4))
-        p = {"hips": (0.0, 0.03, 0.80 - 0.012 * (1 - bounce) / 2),
+        p = {"hips": (0.0, 0.03, 0.825 - 0.012 * (1 - bounce) / 2),
              "hips_rot": (10 + 1.0 * (1 - bounce) / 2, -4, DROP_YAW + 1.5 * math.sin(w)),
              "spine": (2, 0, -1.0 * math.sin(w)), "chest": (3, 2, 5 - 1.0 * math.sin(w)),
              "upper": (1, 0, 0)}
         plant_feet(p, SET_L_BALL, SET_L_YAW, heel, 0.0, SET_R_BALL, SET_R_YAW, heel,
                    yaw_dir(-30, 0.1), yaw_dir(-76, 0.1))
         eyes(p, 0.0, -1.0)
-        carriage(p, (0.0, 0.0, -0.008 * (1 - bounce) / 2 + 0.004 * math.cos(2 * w - 1.0)))
+        carriage(p, (0.0, 0.0, -0.008 * (1 - bounce) / 2 + 0.004 * math.cos(2 * w - 1.0)), high=True)
         keys.append((t, p, "linear"))
     return dict(action="QBPocketSet", duration=frames / FPS, loop=True, keys=keys, marks={})
 
 
 # ---------------------------------------------------------------- pocket shuffle
 SHUF_T = 10 / FPS          # one cycle: the lead foot steps out, the trail foot closes
-SHUF_SPEED = 2.5           # m/s of sideways travel the steps are made for
+SHUF_SPEED = 3.0           # m/s of sideways travel the steps are made for
 SHUF_CONTACT = 0.36 * SHUF_T  # short contacts with a low hop between: quick chop steps
 SHUF_X = 0.31              # each foot's ball works this far out from the middle
 SHUF_Y = -0.02
-SHUF_HIPS_Z = 0.80
+SHUF_HIPS_Z = 0.83
 SHUF_BOB = 0.018
 SHUF_LIFT = 0.07
 
 
 def qb_pocket_shuffle(side):
-    """Sideways pocket slide (side +1 = to his right, -1 = left): square to the
-    line, knees bent, quick short shuffle steps that never cross, ball high at
-    the right collarbone in both hands and eyes upfield, ready to throw. The
-    lead foot steps out wide, the trail foot pushes and closes."""
-    frames = int(round(SHUF_T * FPS))
-    g = (SHUF_SPEED * side, 0.0)     # the turf slides under him the other way
-    keys = []
-    for f in range(frames + 1):
-        t = f / FPS
-        w = 2 * math.pi * t / SHUF_T
-        step = 2 * w
-        bob = math.cos(step - 0.7)
-        lf = stride_foot(t, SHUF_T, 0.0 if side < 0 else SHUF_T / 2, SHUF_CONTACT, g,
-                         (SHUF_X, SHUF_Y), 8, (4, 8, 26), SHUF_LIFT, (0.0, 0.0), 4, carry_v=0.6)
-        rf = stride_foot(t, SHUF_T, 0.0 if side > 0 else SHUF_T / 2, SHUF_CONTACT, g,
-                         (-SHUF_X, SHUF_Y), -8, (4, 8, 26), SHUF_LIFT, (0.0, 0.0), 4, carry_v=0.6)
-        sway = math.sin(w)
-        # lean a little into the slide and over each push; the shoulders stay
-        # square and quiet so the ball does not bounce off target
-        p = {"hips": (-0.015 * side + 0.012 * sway, 0.02, SHUF_HIPS_Z - SHUF_BOB * bob),
-             "hips_rot": (12, -3 * side + 1.5 * sway, -4 * side),
-             "spine": (2 + 1.0 * bob, 1.0 * side, 2 * side),
-             "chest": (3 + 1.0 * bob, 1.5 * side - 1.0 * sway, 2 * side),
-             "upper": (1, 0.5 * side, 0)}
-        put_foot(p, "l", lf, yaw_dir(14, 0.2) if lf["down"] else yaw_dir(10, 0.5))
-        put_foot(p, "r", rf, yaw_dir(-14, 0.2) if rf["down"] else yaw_dir(-10, 0.5))
-        eyes(p, 0.0, -3.0)
-        carriage(p, (0.0, 0.006 * math.cos(step - 1.2), -0.014 * math.cos(step - 1.3)))
-        keys.append((t, p, "linear"))
+    """Sideways pocket drift (side +1 = to his right, -1 = left), from Tim's
+    second reference (#704): he stays side-on in the set stance with the ball
+    up by his ear and skips sideways, the foot on the side he moves to first,
+    never crossing; he only turns square to run once he takes off."""
     name = "QBPocketShuffleRight" if side > 0 else "QBPocketShuffleLeft"
-    return dict(action=name, duration=SHUF_T, loop=True, keys=keys,
-                marks={"left foot lands": 0 if side < 0 else frames // 2,
-                       "right foot lands": 0 if side > 0 else frames // 2})
+    return skip_steps(name, (SHUF_SPEED * side, 0.0), side > 0, lean=(-0.015 * side, 0.0))
 
 
 def qb_pocket_shuffle_right():
@@ -573,9 +565,10 @@ SCRAMBLE_T = 12 / FPS     # two 1 m steps a loop at RUN_SPEED
 
 
 def qb_scramble_run():
-    """Scramble run behind the line: the scramble stride with the ball kept high
-    at the right collarbone in both hands, ready to throw, shoulders quiet over
-    the hips' swing and eyes a little toward the throwing side (#704)."""
+    """Scramble run in the pocket (Tim's third reference, #704): he runs where he
+    is going, leaning into it, but keeps the ball up by his right ear in both
+    hands, elbows out, ready to throw at any step; the shoulders stay quiet
+    over the hips' swing and the eyes look a little back toward upfield."""
     frames = int(round(SCRAMBLE_T * FPS))
     keys = []
     for f in range(frames + 1):
@@ -586,13 +579,13 @@ def qb_scramble_run():
         bob = math.cos(2 * w - 1.0)
         # the spine takes the hips' swing back out so the ball stays on line
         p = {"hips": hips, "hips_rot": hips_rot,
-             "spine": (3 + 1.0 * bob, 1.0 * swing, -2.5 * swing),
+             "spine": (4 + 1.0 * bob, 1.0 * swing, -2.5 * swing),
              "chest": (3 + 1.0 * bob, 0.5 * swing, -1.5 * swing),
              "upper": (1, 0, 0)}
         run_legs(p, t, SCRAMBLE_T)
         eyes(p, 20.0, -2.0)
         carriage(p, (0.006 * swing, 0.008 * math.cos(2 * w - 1.4), -0.016 * math.cos(2 * w - 1.6)),
-                 elbows=0.06 * swing)
+                 elbows=0.05 * swing, high=True)
         keys.append((t, p, "linear"))
     return dict(action="QBScrambleRun", duration=SCRAMBLE_T, loop=True, keys=keys,
                 marks={"left foot lands": 0, "right foot lands": frames // 2})

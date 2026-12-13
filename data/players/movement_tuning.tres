@@ -30,6 +30,6 @@ facing_turn_rate_rad_per_s = 14.0
 pocket_scramble_side_sin = 0.707
 pocket_scramble_turbo_cos = 0.707
 pocket_shuffle_without_turbo = true
-pocket_shuffle_speed_share = 0.5
+pocket_shuffle_speed_share = 0.4
 pocket_scramble_hold_s = 0.35
 pocket_relock_dot = -0.35
