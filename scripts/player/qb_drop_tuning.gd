@@ -31,8 +31,9 @@ extends Resource
 ## the dropback clip instead of the forward run (#654).
 @export_range(-1.0, 0.0) var backpedal_cos: float = -0.1
 ## Ground speed the dropback clip's steps were made for, in m/s: it plays at
-## speed / this, from 1x up to backpedal_max_scale (#578, #654).
-@export var backpedal_clip_base_mps: float = 1.8
+## speed / this, from 1x up to backpedal_max_scale (#578, #654). The crossover
+## clip from #704 is made for 3.6 m/s (two 0.9 m steps per 0.5 s loop).
+@export var backpedal_clip_base_mps: float = 3.6
 @export var backpedal_max_scale: float = 2.5
 
 

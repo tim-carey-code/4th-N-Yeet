@@ -1,0 +1,46 @@
+# QB passing pack: crossover dropback, throws and pitch (issue #704)
+
+Hand-keyed on `base_player.glb`'s skeleton with the move pipeline (see `moves_batch2.md`). Poses are numbers in `tools/blender/moves/clips_qb.py`. Built and exported in Tim's live Blender 5.3.1 through the Blender MCP (scene `QBThrows_704`). No library clip and no AI tool was used, so there is nothing to log in `art/prompts/`.
+
+A headless rebuild gives the same keys:
+
+```
+blender --background --python tools/blender/moves/build.py -- \
+  assets/characters/base_player.glb /tmp/moves_out \
+  --clips qb_dropback,qb_throw_bullet,qb_throw_lob,qb_throw_on_run,qb_pitch_lateral [--render]
+```
+
+| File | Action | Length | Loop | Ball release | Key frames (30 fps, from 0) |
+| --- | --- | --- | --- | --- | --- |
+| `qb_dropback.glb` | `QBDropback` | 0.5 s (15 f) | yes | none | left foot lands 0, right foot lands at 0.25 s (between 7 and 8) |
+| `qb_throw_bullet.glb` | `QBThrowBullet` | 0.367 s (11 f) | no | **frame 5** (0.167 s) | cock 2, left foot plants 4, release 5, arm across the body 8 |
+| `qb_throw_lob.glb` | `QBThrowLob` | 0.5 s (15 f) | no | **frame 7** (0.233 s) | full cock 3 to 5, left foot plants 6, release 7, follow-through 10 to 15 |
+| `qb_throw_on_run.glb` | `QBThrowOnRun` | 0.4 s (12 f) | no | **frame 5** (0.167 s) | spine coiled 2, release 5, follow-through 7 to 8 |
+| `qb_pitch_lateral.glb` | `QBPitchLateral` | 0.3 s (9 f) | no | **frame 4** (0.133 s) | gather 2, release 4, hand at the target 6 |
+
+Where the ball is at release (centre of the ball, character space, forward -Y, left +X): bullet (-0.08, -0.68, 1.60), lob (-0.13, -0.63, 1.72), on the run (0.05, -0.66, 1.59), pitch (-0.63, -0.04, 0.98). Every throw goes toward -Y; the pitch goes out to the right (-X).
+
+## How they move
+
+- **Dropback.** Crossover drop: hips turned 60 degrees right (front left shoulder upfield), head turned back upfield, knees bent (hips 0.77 to 0.81 m). The left foot always crosses over in front of the right. Two steps per 0.5 s loop, each 0.9 m of travel, so it is made for **3.6 m/s** of backwards speed at 1x. Each foot is on the turf 0.15 s of the 0.5 s cycle, with a short float between steps. Both hands hold the ball high at the right collarbone and move together with the steps (about 3 cm).
+- **Bullet.** Starts on the dropback's carriage with the feet set side-on. The ball goes straight up to the ear while the left arm points at the target and the left foot takes a short step (0.17 m). The hips open first, the shoulders follow, and the hand releases above and just ahead of the head. The arm finishes across the body by the left knee, wrist turned over, and the back foot pivots on its ball with the heel up.
+- **Lob.** The same throw, bigger and slower: the weight sits back, the cock is higher, the step is longer (0.25 m), the hand releases higher with the palm facing up and out, and the eyes lift with the ball.
+- **On the run.** Built for `UpperBodyLayer` (#549): in game only Spine and below plays, so all of the turn is in the spine, chest and upper chest (about 70 degrees of coil, released square, 30 degrees through). The hips and legs in the file are a 5 m/s scramble stride for the previews only; the game's run clips replace them.
+- **Pitch.** Also upper-body friendly, over the same scramble legs. The right hand pushes the ball off the collarbone out to the right with the thumb turning down, the eyes go to the trailing back, and the left arm lets go and swings out for balance.
+- Ball in the right hand in every clip. Left-handed QBs need #632's mirroring.
+- Both arms move in every throw and the pitch: the throwing hand travels 0.49 to 0.58 m against the chest and the off hand 0.55 to 0.67 m.
+- Checked on every frame: no part of the body mesh passes through another (arms against the torso, the legs and the head; legs against each other), and no joint goes below the turf. Planted feet do not slide: under 0.3 mm a frame in the throws, and in the stride clips the ball of each planted foot moves at exactly the ground speed (2 mm worst case at a touchdown).
+
+## For wiring them into the game
+
+- `qb_dropback` replaces the old square backpedal (0.8 s, 1.8 m/s). `backpedal_clip_base_mps` in `data/players/qb_drop_tuning.tres` is now 3.6 to match, so the clip plays at 1x at 3.6 m/s and the 2.5x cap is only reached at 9 m/s.
+- The throws and the pitch begin on the dropback's upper body (same carriage, same hips turn, same head turn), so a cross-fade from the dropback is short and clean. The throws end in a follow-through, not a ready pose: blend out to idle or the dropback.
+- Spawn the ball at the release frame above. A throw that is cancelled before its release frame should blend back to the dropback.
+- `qb_throw_on_run` and `qb_pitch_lateral` are meant for `UpperBodyLayer.CLIPS`; the standing throws are full-body move clips.
+
+## What still looks rough
+
+- Hand-keyed, so stiffer than motion capture, with simple fingers.
+- The dropback has a short float between steps so the long 0.9 m steps do not cross the thighs through each other; at full speed it reads as a bounding drop.
+- The pitch is one-handed. A two-handed shovel or a basketball-style pitch would need its own clip.
+- The previews show a stand-in ball parented to the hand; it is not in the exported files.

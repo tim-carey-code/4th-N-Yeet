@@ -1,0 +1,562 @@
+"""QB passing pack (issue #704): the crossover dropback and four throw and pitch
+clips. Same conventions as clips.py: forward -Y, left +X, up +Z, ball in the
+right hand (a left-handed QB is mirrored at runtime, #632). Every throw goes
+toward -Y, which is upfield for the dropping QB.
+
+Every clip here is keyed on every frame from smooth tracks (Track), so planted
+feet can be held exactly: a foot on the turf is given by the ball of the foot
+(on_ball) and keeps that point fixed while its heel rises or it pivots.
+
+Hands are given in the upper chest's frame (chest()), so the ball and the off
+hand ride the torso's big turns instead of being left behind by them.
+
+The throws and the pitch start on the dropback's ball carriage (both hands on
+the ball high at the right collarbone, eyes upfield), so qb_dropback blends
+straight into any of them.
+"""
+import math
+
+from mathutils import Vector
+
+from clips import HIPS_REST, rot
+
+FPS = 30
+# Ankle to ball of the foot (the Toes bone's head) on the base_player rig, and
+# the foot bone's rest pitch below the horizontal.
+FOOT_LEN = 0.182
+FOOT_REST_PITCH = 27.1
+BALL_Z = 0.023
+# Rest heads of the torso bones the spine chain turns about.
+TORSO_HEADS = (("spine", (0.0, 0.018, 1.02)), ("chest", (0.0, 0.008, 1.143)),
+               ("upper", (0.0, 0.021, 1.284)))
+# Dropback hips: turned this far to the right, front (left) shoulder upfield.
+DROP_YAW = -60.0
+# Ball carriage, in the upper chest's rest frame: both hands on the ball high
+# at the right collarbone, right hand on top of it, left hand under its front.
+# Shared by the dropback and the first frame of every throw and the pitch.
+# An aim is (fingers direction, palm direction) as one 6-tuple.
+CARRY_BALL = (-0.10, -0.32, 1.34)
+CARRY_R_AIM = (0.3, -0.9, 0.1, 0.35, -0.35, -0.85)
+CARRY_L_AIM = (-0.4, -0.9, 0.0, -0.3, 0.3, 0.9)
+CARRY_R_ELBOW = (-0.6, 0.2, -1.0)
+CARRY_L_ELBOW = (1.0, -0.3, -0.8)
+CARRY_FINGERS = 1.3
+# Palm centre to ball centre, and wrist to palm centre, in metres.
+PALM_TO_BALL = 0.08
+WRIST_TO_PALM = 0.075
+
+
+def _unit(v):
+    v = Vector(v)
+    return v.normalized()
+
+
+def wrist_for(ball, aim):
+    """Wrist position that puts the palm on a ball centred at `ball`."""
+    f, n = _unit(aim[:3]), _unit(aim[3:])
+    return tuple(Vector(ball) - n * PALM_TO_BALL - f * WRIST_TO_PALM)
+
+
+CARRY_R = wrist_for(CARRY_BALL, CARRY_R_AIM)
+CARRY_L = wrist_for(CARRY_BALL, CARRY_L_AIM)
+
+
+# Throwing hand aims through an overhand throw (upper chest's rest frame).
+AIM_COCK = (0.0, 0.3, 1.0, -1.0, 0.1, 0.3)          # fingers up, palm out
+AIM_LAYBACK = (-0.1, 0.8, 0.6, -0.4, -0.3, 0.85)    # fingers back, palm up
+AIM_RELEASE = (-0.05, -0.55, 0.85, -0.15, -1.0, -0.3)  # palm at the target
+AIM_LOB_RELEASE = (0.0, -0.3, 0.95, -0.1, -1.0, 0.2)
+AIM_SNAP = (0.0, -1.0, -0.3, -0.85, -0.1, -0.5)     # wrist turned over
+AIM_FINISH = (0.2, -0.3, -1.0, -0.7, 0.5, -0.1)     # thumb down by the left hip
+# Off hand: pointing at the target (+X in the chest frame at full coil), tucked.
+L_POINT = (1.0, -0.15, -0.05, 0.0, 0.3, -1.0)
+L_TUCK = (0.1, -0.8, -0.6, -1.0, 0.0, 0.0)
+
+
+# ---------------------------------------------------------------- tracks
+class Track:
+    """Smooth, overshoot-free curve through {frame: value} keys (monotone cubic,
+    Fritsch-Butland slopes, flat at the first and last key). Values are numbers
+    or tuples of numbers."""
+
+    def __init__(self, keys):
+        self.f = sorted(keys)
+        vals = [keys[k] for k in self.f]
+        self.scalar = not isinstance(vals[0], (tuple, list))
+        self.v = [(v,) if self.scalar else tuple(v) for v in vals]
+        n = len(self.f)
+        self.m = []
+        for d in range(len(self.v[0])):
+            ys = [v[d] for v in self.v]
+            delta = [(ys[i + 1] - ys[i]) / (self.f[i + 1] - self.f[i]) for i in range(n - 1)]
+            m = [0.0] * n
+            for i in range(1, n - 1):
+                if delta[i - 1] * delta[i] > 0:
+                    m[i] = 2.0 / (1.0 / delta[i - 1] + 1.0 / delta[i])
+            self.m.append(m)
+
+    def __call__(self, x):
+        f = self.f
+        if x <= f[0]:
+            out = self.v[0]
+        elif x >= f[-1]:
+            out = self.v[-1]
+        else:
+            i = max(j for j in range(len(f) - 1) if f[j] <= x)
+            h = f[i + 1] - f[i]
+            t = (x - f[i]) / h
+            h00, h10 = 2 * t ** 3 - 3 * t ** 2 + 1, t ** 3 - 2 * t ** 2 + t
+            h01, h11 = -2 * t ** 3 + 3 * t ** 2, t ** 3 - t ** 2
+            out = tuple(h00 * self.v[i][d] + h10 * h * self.m[d][i]
+                        + h01 * self.v[i + 1][d] + h11 * h * self.m[d][i + 1]
+                        for d in range(len(self.v[0])))
+        return out[0] if self.scalar else tuple(out)
+
+
+def tracks(**keys):
+    return {k: Track(v) for k, v in keys.items()}
+
+
+def at(tr, f):
+    return {k: t(f) for k, t in tr.items()}
+
+
+# ---------------------------------------------------------------- body helpers
+def torso(p):
+    """(R, t) of the upper chest: a rest-space point x lands at R @ x + t. The
+    same chain keyrig.Rig.solve builds (hips, then spine, chest and upper chest
+    each turned about its own head, in the hips' turned frame)."""
+    h = rot(p.get("hips_rot", (0, 0, 0)))
+    hi = h.inverted()
+    r = h.copy()
+    t = Vector(p.get("hips", HIPS_REST)) - h @ HIPS_REST
+    for key, head in TORSO_HEADS:
+        e = p.get(key)
+        if not e:
+            continue
+        q = h @ rot(e) @ hi
+        hw = r @ Vector(head) + t
+        r = q @ r
+        t = hw + q @ (t - hw)
+    return r, t
+
+
+def chest(p, local):
+    r, t = torso(p)
+    return tuple(r @ Vector(local) + t)
+
+
+def chest_dir(p, d):
+    r, _ = torso(p)
+    return tuple(r @ Vector(d))
+
+
+def on_ball(ball, yaw, raise_deg=0.0):
+    """Ankle position and foot rotation for a foot whose ball (toe joint) is at
+    ball = (x, y) on the turf, toes turned yaw degrees (+ left) and the heel
+    raised raise_deg. The ball does not move as the heel rises or the foot
+    pivots, which is what holds a planted foot still."""
+    a = math.radians(FOOT_REST_PITCH + raise_deg)
+    y = math.radians(yaw)
+    fwd = Vector((math.sin(y), -math.cos(y), 0.0))
+    ank = Vector((ball[0], ball[1], BALL_Z)) - fwd * (FOOT_LEN * math.cos(a)) \
+        + Vector((0, 0, FOOT_LEN * math.sin(a)))
+    return tuple(ank), (-raise_deg, yaw)
+
+
+def yaw_dir(yaw, z=0.0):
+    y = math.radians(yaw)
+    return (math.sin(y), -math.cos(y), z)
+
+
+def eyes(p, target_yaw=0.0, target_pitch=0.0):
+    """Neck and head turn so the face points along world yaw target_yaw (0 =
+    upfield, -Y) and stays level, undoing the hips and spine turns (each of
+    neck and head turns at most 50 degrees)."""
+    hp, _, hy = p.get("hips_rot", (0, 0, 0))
+    yaw = hy + sum(p.get(k, (0, 0, 0))[2] for k in ("spine", "chest", "upper"))
+    pitch = hp + sum(p.get(k, (0, 0, 0))[0] for k in ("spine", "chest", "upper"))
+    need = max(-95.0, min(95.0, target_yaw - yaw))
+    lift = target_pitch - pitch
+    p["neck"] = (lift * 0.4, 0, need * 0.45)
+    p["head"] = (lift * 0.6, 0, need * 0.55)
+    return p
+
+
+def hands(p, r=None, r_elbow=None, r_aim=None, l=None, l_elbow=None, l_aim=None):
+    """Wrists, elbow directions and hand aims, all in the upper chest's rest
+    frame (they turn with the torso)."""
+    for side, pos, elbow, aim in (("r", r, r_elbow, r_aim), ("l", l, l_elbow, l_aim)):
+        if pos is None:
+            continue
+        p[side + "_hand"] = chest(p, pos)
+        p[side + "_elbow"] = chest_dir(p, elbow)
+        if aim is not None:
+            p[side + "_hand_aim"] = chest_dir(p, aim[:3]) + chest_dir(p, aim[3:])
+    return p
+
+
+def carriage(p, bob=(0.0, 0.0, 0.0)):
+    """Both hands on the ball at the right collarbone, moved together by bob."""
+    def add(a):
+        return tuple(x + y for x, y in zip(a, bob))
+    hands(p, add(CARRY_R), CARRY_R_ELBOW, CARRY_R_AIM, add(CARRY_L), CARRY_L_ELBOW, CARRY_L_AIM)
+    p["r_fingers"] = p["l_fingers"] = CARRY_FINGERS
+    return p
+
+
+# ---------------------------------------------------------------- strides
+def hermite(p0, p1, m0, m1, u):
+    return ((2 * u ** 3 - 3 * u ** 2 + 1) * p0 + (u ** 3 - 2 * u ** 2 + u) * m0
+            + (-2 * u ** 3 + 3 * u ** 2) * p1 + (u ** 3 - u ** 2) * m1)
+
+
+def stride_foot(t, period, start, contact, ground, center, yaw, raises, lift, bow, swing_pitch,
+                carry_v=0.4):
+    """One foot of an in-place stride cycle at time t (seconds).
+
+    The foot lands at `start` (seconds into the cycle) and is on the turf for
+    `contact` seconds; there its ball moves at exactly the ground's velocity
+    `ground` (m/s, the turf sliding under an in-place body), centred on
+    `center` (x, y). raises = (land, mid, toe-off) heel raise in degrees. In the
+    swing the ankle rises `lift` m, bows sideways `bow` (x, y) m, and the foot
+    pitches through swing_pitch. carry_v keeps some of the turf's speed at
+    lift-off and touchdown so the foot does not stop dead."""
+    gx, gy = ground
+    land = (center[0] - gx * contact / 2, center[1] - gy * contact / 2)
+    off = (center[0] + gx * contact / 2, center[1] + gy * contact / 2)
+    ph = ((t - start) % period)
+    r_land, r_mid, r_off = raises
+    if ph <= contact:
+        u = ph / contact
+        ball = (land[0] + gx * ph, land[1] + gy * ph)
+        if u < 0.5:
+            r = r_land + (r_mid - r_land) * (u / 0.5)
+        else:
+            w = (u - 0.5) / 0.5
+            r = r_mid + (r_off - r_mid) * w * w
+        ank, frot = on_ball(ball, yaw, r)
+        return {"foot": ank, "rot": frot, "free": 0.0, "down": True}
+    swing = period - contact
+    u = (ph - contact) / swing
+    a0, _ = on_ball(off, yaw, r_off)
+    a1, _ = on_ball(land, yaw, r_land)
+    v = carry_v * swing
+    x = hermite(a0[0], a1[0], gx * v, gx * v, u) + bow[0] * math.sin(math.pi * u)
+    y = hermite(a0[1], a1[1], gy * v, gy * v, u) + bow[1] * math.sin(math.pi * u)
+    z = a0[2] + (a1[2] - a0[2]) * u + lift * math.sin(math.pi * u) ** 1.3
+    if u < 0.5:
+        pitch = -r_off + (swing_pitch + r_off) * math.sin(math.pi * u)
+    else:
+        pitch = -r_land + (swing_pitch + r_land) * math.sin(math.pi * u)
+    # the toes straighten out of the push-off and flatten again for touchdown,
+    # so the toe tips never dip under the turf
+    free = max(0.0, min(1.0, u / 0.3, (1.0 - u) / 0.3))
+    return {"foot": (x, y, z), "rot": (pitch, yaw), "free": free, "down": False}
+
+
+def put_foot(p, side, s, knee):
+    p[side + "_foot"] = s["foot"]
+    p[side + "_foot_rot"] = s["rot"]
+    p[side + "_toes_free"] = s["free"]
+    p[side + "_knee"] = knee
+
+
+# ---------------------------------------------------------------- dropback
+DROP_T = 0.5
+DROP_SPEED = 3.6          # m/s of backwards travel the steps are made for
+DROP_CONTACT = 0.15       # each foot on the turf 30% of its cycle
+# Ball-of-foot lines (world x) the two feet run along, the sideways bow of
+# each swing (the left swings round in front, the right behind), and how far
+# the hips swing open and shut each step, in degrees.
+DROP_L_X = -0.34
+DROP_R_X = 0.25
+DROP_L_BOW = -0.11
+DROP_R_BOW = 0.15
+DROP_HIP_SWING = 10.0
+# Where along the travel line each foot's time on the turf is centred (world
+# y): the left foot works on the upfield side and the right on the downfield
+# side. Together with the left foot's line in front (DROP_L_X) the feet still
+# cross over in the body's frame, but the thighs pass in front of each other
+# instead of through (checked mesh against mesh on every frame).
+DROP_L_Y = -0.32
+DROP_R_Y = 0.30
+DROP_HIPS_Z = 0.79
+DROP_HIPS_X = -0.02
+# Knee directions (yaw, up) on the turf and in the swing.
+DROP_L_KNEE = ((-30, 0.2), (-20, 0.7))
+DROP_R_KNEE = ((-110, -0.2), (-110, -0.8))
+
+
+def drop_legs(p, t):
+    """Crossover drop: the body travels +Y (away from the line); the left foot
+    always crosses over in front of the right."""
+    g = (0.0, -DROP_SPEED)
+    lf = stride_foot(t, DROP_T, 0.0, DROP_CONTACT, g, (DROP_L_X, DROP_L_Y), -48,
+                     (8, 10, 34), 0.17, (DROP_L_BOW, 0.0), 8)
+    rf = stride_foot(t, DROP_T, DROP_T / 2, DROP_CONTACT, g, (DROP_R_X, DROP_R_Y), -72,
+                     (8, 10, 34), 0.15, (DROP_R_BOW, 0.0), 8)
+    # knees: the crossing (left) knee drives up and across in front, the right
+    # knee stays low and swings through behind it
+    put_foot(p, "l", lf, yaw_dir(*DROP_L_KNEE[0]) if lf["down"] else yaw_dir(*DROP_L_KNEE[1]))
+    put_foot(p, "r", rf, yaw_dir(*DROP_R_KNEE[0]) if rf["down"] else yaw_dir(*DROP_R_KNEE[1]))
+    return lf, rf
+
+
+def qb_dropback():
+    """Crossover drop: hips turned 60 degrees right with the front (left)
+    shoulder upfield, head turned upfield, knees low, ball high at the right
+    collarbone in both hands. Two crossover steps per 0.5 s loop, each 0.9 m of
+    travel: made for 3.6 m/s of backwards speed at 1x."""
+    frames = int(round(DROP_T * FPS))
+    keys = []
+    for f in range(frames + 1):
+        t = f / FPS
+        w = 2 * math.pi * t / DROP_T          # one full cycle (two steps)
+        step = 2 * w                          # one dip per step
+        # lowest just after each foot lands (left at 0, right at T/2)
+        bob = math.cos(step - 0.9)
+        # the hips swing open and shut with the steps: the left hip comes
+        # forward as the left leg crosses over (t = 0.37 s), so the thighs
+        # pass in front of each other instead of through
+        swing = math.cos(w - 2 * math.pi * 0.12 / DROP_T)
+        p = {"hips": (DROP_HIPS_X + 0.02 * math.sin(w), 0.03, DROP_HIPS_Z - 0.018 * bob),
+             "hips_rot": (10, -4 + 2 * math.sin(w), DROP_YAW + DROP_HIP_SWING * swing),
+             "spine": (2, 0, -4 * swing), "chest": (3, 2, 5 - 6 * swing),
+             "upper": (1, 0, -2 * swing)}
+        drop_legs(p, t)
+        eyes(p, 0.0, 0.0)
+        carriage(p, (0.012 * math.sin(w), 0.01 * math.cos(step), 0.015 * math.cos(step - 0.6)))
+        keys.append((t, p, "linear"))
+    return dict(action="QBDropback", duration=DROP_T, loop=True, keys=keys,
+                marks={"left foot lands": 0, "right foot lands (t = 0.25 s)": 7.5})
+
+
+# ---------------------------------------------------------------- set stance
+# The throwing stance under a 60-degree turned body: balls of the feet.
+SET_L_BALL = (0.06, -0.33)
+SET_L_YAW = -30.0
+SET_R_BALL = (-0.27, 0.17)
+SET_R_YAW = -76.0
+
+
+def plant_feet(p, l_ball, l_yaw, l_raise, l_lift, r_ball, r_yaw, r_raise, l_knee, r_knee):
+    """Feet for the standing throws. The right (back) foot stays on its ball
+    the whole clip; the left lifts l_lift m for its step."""
+    ank, frot = on_ball(l_ball, l_yaw, l_raise)
+    p["l_foot"] = (ank[0], ank[1], ank[2] + l_lift)
+    p["l_foot_rot"] = frot
+    p["l_toes_free"] = 1.0 if l_lift > 0.005 else 0.0
+    p["r_foot"], p["r_foot_rot"] = on_ball(r_ball, r_yaw, r_raise)
+    p["r_toes_free"] = 0.0
+    p["l_knee"], p["r_knee"] = l_knee, r_knee
+    return p
+
+
+def standing_throw(name, action, n, release, k):
+    """A standing throw from the dropback set. k holds the tracks."""
+    keys = []
+    for f in range(n + 1):
+        c = at(k, f)
+        p = {"hips": c["hips"], "hips_rot": c["hips_rot"], "spine": c["spine"],
+             "chest": c["chest"], "upper": c["upper"]}
+        plant_feet(p, c["l_ball"], c["l_yaw"], c["l_raise"], c["l_lift"],
+                   SET_R_BALL, c["r_yaw"], c["r_raise"], c["l_knee"], c["r_knee"])
+        eyes(p, 0.0, c["look_pitch"])
+        hands(p, c["r"], c["r_elbow"], c["r_aim"], c["l"], c["l_elbow"], c["l_aim"])
+        p["r_fingers"], p["l_fingers"] = c["r_fingers"], c["l_fingers"]
+        keys.append((f / FPS, p, "linear"))
+    return dict(action=action, duration=n / FPS, loop=False, keys=keys,
+                marks={"release": release})
+
+
+def qb_throw_bullet():
+    """Compact overhand bullet: short cock, short left step, hips then
+    shoulders whip through, release at frame 5, arm finishes across the body."""
+    n, rel = 11, 5
+    k = tracks(
+        hips={0: (0.0, 0.03, 0.80), 2: (-0.03, 0.08, 0.805), 4: (0.0, -0.02, 0.785),
+              5: (0.02, -0.08, 0.785), 7: (0.05, -0.15, 0.78), 11: (0.05, -0.15, 0.79)},
+        hips_rot={0: (10, -4, DROP_YAW), 2: (6, -8, -66), 4: (8, 0, -50), 5: (10, 5, -26),
+                  7: (17, 8, -6), 11: (14, 5, -2)},
+        spine={0: (2, 0, 0), 2: (1, -2, -4), 4: (1, 0, -2), 5: (2, 3, 6), 7: (5, 3, 8), 11: (3, 2, 5)},
+        chest={0: (3, 2, 5), 2: (0, -4, -12), 4: (0, -2, -14), 5: (4, 8, 10), 7: (10, 6, 15),
+               11: (6, 4, 10)},
+        upper={0: (1, 0, 0), 2: (-2, -2, -8), 4: (-2, 0, -10), 5: (2, 4, 10), 7: (7, 2, 14),
+               11: (4, 1, 8)},
+        look_pitch={0: 0, 11: 0},
+        l_ball={0: SET_L_BALL, 1: SET_L_BALL, 4: (0.03, -0.50), 11: (0.03, -0.50)},
+        l_yaw={0: SET_L_YAW, 4: -24.0, 11: -24.0},
+        l_raise={0: 0.0, 1: 8.0, 2: 6.0, 4: 0.0, 11: 0.0},
+        l_lift={0: 0.0, 1: 0.0, 2: 0.07, 3: 0.05, 4: 0.0, 11: 0.0},
+        r_yaw={0: SET_R_YAW, 5: SET_R_YAW, 8: -42.0, 11: -40.0},
+        r_raise={0: 0.0, 4: 0.0, 5: 8.0, 7: 30.0, 8: 38.0, 11: 36.0},
+        l_knee={0: yaw_dir(-30, 0.1), 2: yaw_dir(-30, 0.4), 4: yaw_dir(-25, 0.1), 11: yaw_dir(-25, 0.1)},
+        r_knee={0: yaw_dir(-76, 0.1), 4: yaw_dir(-70, 0.0), 8: yaw_dir(-35, -0.3), 11: yaw_dir(-35, -0.3)},
+        r={0: CARRY_R, 2: (-0.40, 0.11, 1.67), 4: (-0.40, 0.14, 1.68), 5: (-0.24, -0.19, 1.82),
+           6: (-0.18, -0.42, 1.50), 8: (-0.09, -0.38, 1.25), 11: (-0.12, -0.36, 1.25)},
+        r_elbow={0: CARRY_R_ELBOW, 2: (-1, 0.15, -0.25), 4: (-1, -0.45, -0.1), 5: (-1, 0.0, -0.2),
+                 6: (-0.8, 0.2, -0.8), 8: (-0.5, 0.4, -1), 11: (-0.6, 0.4, -1)},
+        r_aim={0: CARRY_R_AIM, 2: AIM_COCK, 4: AIM_LAYBACK, 5: AIM_RELEASE, 6: AIM_SNAP, 8: AIM_FINISH,
+               11: AIM_FINISH},
+        l={0: CARRY_L, 2: (0.58, -0.08, 1.40), 4: (0.55, -0.16, 1.34), 5: (0.36, -0.10, 1.16),
+           7: (0.31, 0.02, 1.10), 11: (0.29, -0.06, 1.12)},
+        l_elbow={0: CARRY_L_ELBOW, 2: (0.1, 0.3, -1), 4: (0.4, 0.3, -1), 5: (0.7, 1, -0.6),
+                 7: (0.5, 1, -0.5), 11: (0.6, 0.8, -0.7)},
+        l_aim={0: CARRY_L_AIM, 2: L_POINT, 4: L_POINT, 5: L_TUCK, 11: L_TUCK},
+        r_fingers={0: CARRY_FINGERS, 4: CARRY_FINGERS, 5: 0.7, 6: 0.4, 11: 0.9},
+        l_fingers={0: CARRY_FINGERS, 2: 0.3, 4: 0.4, 5: 1.6, 11: 1.4},
+    )
+    return standing_throw("qb_throw_bullet", "QBThrowBullet", n, rel, k)
+
+
+def qb_throw_lob():
+    """High-arc touch throw: bigger, slower cock with the weight back, a longer
+    left step, release at frame 7 with the hand high and the ball going up, and a
+    long follow-through."""
+    n, rel = 15, 7
+    k = tracks(
+        hips={0: (0.0, 0.03, 0.80), 3: (-0.04, 0.12, 0.815), 6: (0.0, -0.04, 0.78),
+              7: (0.02, -0.09, 0.785), 10: (0.05, -0.17, 0.79), 15: (0.05, -0.16, 0.80)},
+        hips_rot={0: (10, -4, DROP_YAW), 3: (2, -10, -68), 6: (8, -2, -50), 7: (11, 3, -30),
+                  10: (16, 7, -6), 15: (13, 4, -2)},
+        spine={0: (2, 0, 0), 3: (-2, -3, -5), 6: (0, -1, -3), 7: (2, 2, 5), 10: (4, 3, 8),
+               15: (3, 2, 5)},
+        chest={0: (3, 2, 5), 3: (-6, -6, -14), 6: (-3, -4, -14), 7: (4, 8, 8), 10: (10, 7, 15),
+               15: (6, 4, 10)},
+        upper={0: (1, 0, 0), 3: (-5, -3, -10), 6: (-3, -1, -10), 7: (2, 5, 8), 10: (7, 3, 14),
+               15: (4, 1, 8)},
+        look_pitch={0: 0, 3: 8, 7: 10, 15: 3},
+        l_ball={0: SET_L_BALL, 2: SET_L_BALL, 6: (0.01, -0.58), 15: (0.01, -0.58)},
+        l_yaw={0: SET_L_YAW, 6: -22.0, 15: -22.0},
+        l_raise={0: 0.0, 2: 10.0, 3: 8.0, 5: 2.0, 6: 0.0, 15: 0.0},
+        l_lift={0: 0.0, 2: 0.0, 3: 0.09, 4: 0.10, 5: 0.05, 6: 0.0, 15: 0.0},
+        r_yaw={0: SET_R_YAW, 7: SET_R_YAW, 11: -42.0, 15: -40.0},
+        r_raise={0: 0.0, 6: 0.0, 7: 8.0, 10: 32.0, 11: 38.0, 15: 36.0},
+        l_knee={0: yaw_dir(-30, 0.1), 3: yaw_dir(-30, 0.5), 6: yaw_dir(-22, 0.1), 15: yaw_dir(-22, 0.1)},
+        r_knee={0: yaw_dir(-76, 0.1), 6: yaw_dir(-70, 0.0), 11: yaw_dir(-35, -0.3), 15: yaw_dir(-35, -0.3)},
+        r={0: CARRY_R, 3: (-0.40, 0.18, 1.71), 5: (-0.42, 0.19, 1.72), 6: (-0.38, 0.10, 1.76),
+           7: (-0.22, -0.12, 1.90), 8: (-0.18, -0.35, 1.70), 11: (-0.10, -0.39, 1.27),
+           15: (-0.12, -0.36, 1.27)},
+        r_elbow={0: CARRY_R_ELBOW, 3: (-1, 0.25, -0.2), 5: (-1, 0.0, -0.15), 6: (-1, -0.45, -0.15),
+                 7: (-1, -0.1, -0.5), 8: (-0.9, 0.2, -0.7), 11: (-0.4, 0.4, -1), 15: (-0.5, 0.4, -1)},
+        r_aim={0: CARRY_R_AIM, 3: AIM_COCK, 5: AIM_COCK, 6: AIM_LAYBACK, 7: AIM_LOB_RELEASE, 8: AIM_SNAP,
+               11: AIM_FINISH, 15: AIM_FINISH},
+        l={0: CARRY_L, 3: (0.56, -0.12, 1.50), 6: (0.56, -0.18, 1.42), 7: (0.42, -0.14, 1.22),
+           10: (0.31, 0.02, 1.10), 15: (0.29, -0.06, 1.12)},
+        l_elbow={0: CARRY_L_ELBOW, 3: (0.1, 0.3, -1), 6: (0.3, 0.3, -1), 7: (0.6, 0.8, -0.7),
+                 10: (0.5, 1, -0.5), 15: (0.6, 0.8, -0.7)},
+        l_aim={0: CARRY_L_AIM, 3: L_POINT, 6: L_POINT, 7: L_TUCK, 15: L_TUCK},
+        r_fingers={0: CARRY_FINGERS, 6: CARRY_FINGERS, 7: 0.7, 8: 0.4, 15: 0.9},
+        l_fingers={0: CARRY_FINGERS, 3: 0.3, 6: 0.4, 7: 1.4, 15: 1.4},
+    )
+    return standing_throw("qb_throw_lob", "QBThrowLob", n, rel, k)
+
+
+# ---------------------------------------------------------------- on the run
+RUN_SPEED = 5.0       # m/s the scramble legs in these clips are made for
+RUN_CONTACT = 0.11
+
+
+def run_legs(p, t, period):
+    """Scramble stride, in place: the body runs toward -Y, so planted balls slide
+    +Y at RUN_SPEED. One full cycle (two steps) per period."""
+    g = (0.0, RUN_SPEED)
+    lf = stride_foot(t, period, 0.0, RUN_CONTACT, g, (0.10, 0.02), 4, (2, 6, 38), 0.30,
+                     (0.02, 0.0), 15, carry_v=0.3)
+    rf = stride_foot(t, period, period / 2, RUN_CONTACT, g, (-0.10, 0.02), -4, (2, 6, 38), 0.30,
+                     (-0.02, 0.0), 15, carry_v=0.3)
+    put_foot(p, "l", lf, (0.1, -1, 0.0) if lf["down"] else (0.1, -1, 0.5))
+    put_foot(p, "r", rf, (-0.1, -1, 0.0) if rf["down"] else (-0.1, -1, 0.5))
+
+
+def run_hips(t, period):
+    w = 2 * math.pi * t / period
+    bob = math.cos(2 * w - 1.0)
+    return (0.01 * math.sin(w), 0.03, 0.88 - 0.025 * bob), (12, -2 * math.sin(w), 4 * math.sin(w))
+
+
+def upper_body_clip(action, n, period, release, k, look_yaw):
+    """Upper-body clip over the scramble stride. In game UpperBodyLayer plays
+    only Spine and below (data/players/upper_body_tuning.tres), so all the turn
+    is in the spine chain; the legs here are only for the previews."""
+    keys = []
+    for f in range(n + 1):
+        t = f / FPS
+        c = at(k, f)
+        hips, hips_rot = run_hips(t, period)
+        p = {"hips": hips, "hips_rot": hips_rot, "spine": c["spine"], "chest": c["chest"],
+             "upper": c["upper"]}
+        run_legs(p, t, period)
+        eyes(p, c["look_yaw"] if "look_yaw" in c else look_yaw, c.get("look_pitch", 0.0))
+        hands(p, c["r"], c["r_elbow"], c["r_aim"], c["l"], c["l_elbow"], c["l_aim"])
+        p["r_fingers"], p["l_fingers"] = c["r_fingers"], c["l_fingers"]
+        keys.append((t, p, "linear"))
+    return dict(action=action, duration=n / FPS, loop=False, keys=keys,
+                marks={"release": release})
+
+
+def qb_throw_on_run():
+    """Scrambling throw: the legs keep running (they come from the run clips in
+    game), the spine coils to the right, whips through and releases at frame 5
+    with the arm a little lower and shorter than the set bullet."""
+    n, rel = 12, 5
+    k = tracks(
+        spine={0: (0, 0, 0), 2: (-2, -3, -20), 4: (0, 0, -14), 5: (4, 3, 4), 7: (6, 3, 10),
+               12: (2, 1, 2)},
+        chest={0: (2, 2, 0), 2: (-2, -5, -26), 4: (2, -2, -20), 5: (8, 8, 6), 7: (11, 6, 14),
+               12: (3, 2, 2)},
+        upper={0: (0, 0, 0), 2: (-3, -3, -24), 4: (0, 0, -18), 5: (5, 4, 6), 7: (8, 2, 12),
+               12: (2, 0, 2)},
+        r={0: CARRY_R, 2: (-0.40, 0.11, 1.64), 4: (-0.40, 0.14, 1.65), 5: (-0.24, -0.20, 1.79),
+           6: (-0.18, -0.42, 1.48), 8: (-0.09, -0.38, 1.25), 12: (-0.14, -0.24, 1.30)},
+        r_elbow={0: CARRY_R_ELBOW, 2: (-1, 0.15, -0.25), 4: (-1, -0.45, -0.1), 5: (-1, 0.0, -0.2),
+                 6: (-0.8, 0.2, -0.8), 8: (-0.5, 0.4, -1), 12: (-0.7, 0.4, -1)},
+        r_aim={0: CARRY_R_AIM, 2: AIM_COCK, 4: AIM_LAYBACK, 5: AIM_RELEASE, 6: AIM_SNAP, 8: AIM_FINISH,
+               12: (0.2, -0.8, -0.5, -0.8, 0.0, -0.3)},
+        l={0: CARRY_L, 2: (0.56, -0.12, 1.36), 4: (0.54, -0.18, 1.30), 5: (0.36, -0.10, 1.14),
+           7: (0.31, 0.04, 1.08), 12: (0.27, -0.20, 1.08)},
+        l_elbow={0: CARRY_L_ELBOW, 2: (0.1, 0.3, -1), 4: (0.4, 0.3, -1), 5: (0.7, 1, -0.6),
+                 7: (0.5, 1, -0.5), 12: (0.6, 0.6, -0.8)},
+        l_aim={0: CARRY_L_AIM, 2: L_POINT, 4: L_POINT, 5: L_TUCK, 12: L_TUCK},
+        r_fingers={0: CARRY_FINGERS, 4: CARRY_FINGERS, 5: 0.7, 6: 0.4, 12: 1.0},
+        l_fingers={0: CARRY_FINGERS, 2: 0.3, 4: 0.4, 5: 1.6, 12: 1.2},
+    )
+    return upper_body_clip("QBThrowOnRun", n, n / FPS, rel, k, 0.0)
+
+
+def qb_pitch_lateral():
+    """Option pitch: on the run, the right hand pushes the ball off the
+    collarbone out to the right and a little back, thumb turning down, and
+    follows through at the trailing back; released at frame 4. The left arm
+    lets go and swings out for balance. Upper-body friendly like the run throw."""
+    n, rel = 9, 4
+    k = tracks(
+        spine={0: (0, 0, 0), 2: (1, 0, 5), 4: (2, -3, -8), 6: (2, -4, -12), 9: (1, -1, -4)},
+        chest={0: (2, 2, 0), 2: (3, 2, 8), 4: (4, -6, -12), 6: (4, -7, -16), 9: (3, -2, -6)},
+        upper={0: (0, 0, 0), 2: (1, 0, 4), 4: (2, -4, -8), 6: (2, -4, -10), 9: (1, -1, -3)},
+        look_yaw={0: 0.0, 2: -40.0, 4: -75.0, 7: -75.0, 9: -40.0},
+        r={0: CARRY_R, 2: (-0.18, -0.24, 1.27), 3: (-0.36, -0.30, 1.23), 4: (-0.52, -0.25, 1.22),
+           6: (-0.60, -0.10, 1.22), 9: (-0.36, -0.12, 1.10)},
+        r_elbow={0: CARRY_R_ELBOW, 2: (-0.6, 0.6, -1), 3: (-0.3, 0.8, -1), 4: (-0.2, 0.6, -1),
+                 6: (-0.1, 0.4, -1), 9: (-0.4, 0.8, -1)},
+        r_aim={0: CARRY_R_AIM, 2: (0.0, -0.8, 0.6, -1.0, 0.0, 0.0), 4: (-0.2, -0.8, -0.5, -1.0, 0.3, 0.0),
+               6: (-0.7, -0.2, -0.6, 0.0, 0.7, -0.7), 9: (0.1, -0.9, -0.4, -0.9, 0.0, 0.3)},
+        l={0: CARRY_L, 2: (-0.02, -0.36, 1.22), 4: (0.30, -0.12, 1.10), 6: (0.36, 0.04, 1.06),
+           9: (0.28, -0.20, 1.04)},
+        l_elbow={0: CARRY_L_ELBOW, 2: (0.9, -0.1, -0.8), 4: (0.8, 0.6, -0.6), 6: (0.6, 1, -0.5),
+                 9: (0.6, 0.6, -0.8)},
+        l_aim={0: CARRY_L_AIM, 2: (-0.2, -0.9, 0.2, -0.3, 0.3, 0.9), 4: L_TUCK, 9: L_TUCK},
+        r_fingers={0: CARRY_FINGERS, 3: CARRY_FINGERS, 4: 0.6, 5: 0.3, 9: 0.9},
+        l_fingers={0: CARRY_FINGERS, 2: 0.8, 4: 0.6, 9: 1.0},
+    )
+    return upper_body_clip("QBPitchLateral", n, 0.4, rel, k, 0.0)
+
+
+CLIPS = {
+    "qb_dropback": qb_dropback,
+    "qb_throw_bullet": qb_throw_bullet,
+    "qb_throw_lob": qb_throw_lob,
+    "qb_throw_on_run": qb_throw_on_run,
+    "qb_pitch_lateral": qb_pitch_lateral,
+}

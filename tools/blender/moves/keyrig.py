@@ -28,6 +28,8 @@ Pose keys (all optional):
   l_hand_dir, r_hand_dir  (x, y, z) direction the fingers point, palm down
             (a hand planted on the turf). Replaces the wrist rotation.
   l_fingers, r_fingers  0 = flat/open (rest), 1 = Idle_A relaxed, 2 = fist.
+  l_hand_aim, r_hand_aim  (fx, fy, fz, px, py, pz): the fingers point along f
+            and the palm faces p. Replaces hand_dir and the wrist rotation.
 """
 import math
 
@@ -227,7 +229,10 @@ class Rig:
                 m = m0(name) @ self.idle[name]
                 d = p.get(s + "_hand_dir")
                 e = p.get(s + "_wrist")
-                if d is not None:
+                aim = p.get(s + "_hand_aim")
+                if aim is not None:  # palms face down (-Z) in the rest pose
+                    m = aimed(name, Vector(aim[:3]), Vector(aim[3:]), Vector((0, 0, -1)))
+                elif d is not None:
                     m = aimed(name, Vector(d), UP, UP)
                 elif e is not None:
                     m = rotated(m, body @ euler_deg(e) @ body.inverted())
