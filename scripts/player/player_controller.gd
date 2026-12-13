@@ -100,6 +100,9 @@ signal hurdled
 signal taunted
 ## An open-field taunt finished its full duration without being cancelled (#270).
 signal taunt_completed
+## A carrier move resolved (#636): the (kind, variant, result) record the match's
+## style scorer reads, relayed from CarrierMoves so match nodes bind to the body.
+signal move_recorded(record: CarrierMoveRecord)
 ## A touchdown celebration starts on this body (issue #394). kind is the match's
 ## pick (FlairPose.Celebration) or -1 to let the visual choose.
 signal celebrated(kind: int)
@@ -344,6 +347,7 @@ func _ready() -> void:
 		for e in carrier_tuning.validate():
 			push_error("PlayerController: invalid carrier move tuning: %s" % e)
 	carrier_moves = CarrierMoves.new(carrier_tuning)
+	carrier_moves.move_resolved.connect(_on_carrier_move_resolved)
 	_read_body_size()
 	_base_facing_yaw = rotation.y
 	_bus().match_phase_changed.connect(_on_match_phase_changed)
@@ -1206,6 +1210,11 @@ func _start_carrier_move(action: StringName, run: Vector3, turbo_held: bool, sty
 			movement.velocity = run
 			juked.emit(side)
 	return run
+
+
+## Relays a resolved carrier move to the match's style scorer (#636).
+func _on_carrier_move_resolved(record: CarrierMoveRecord) -> void:
+	move_recorded.emit(record)
 
 
 func read_style_input() -> bool:

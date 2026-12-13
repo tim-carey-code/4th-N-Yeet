@@ -29,7 +29,8 @@ signal hit_landed(carrier: Node3D, tackler: Node3D, outcome: int, tier: int, clo
 ## this; hit_landed stays for older listeners.
 signal contact_made(event: ContactEvent)
 ## A carrier move made the tackler whiff (juke, spin, stiff arm, hurdle or
-## truck); `move` is CarrierMoves.State. For the shove, the SFX and the HUD.
+## truck); `move` is CarrierMoves.State. For the shove, the SFX and the HUD. The
+## style scorer reads the move's own record instead (#636).
 signal move_beat_tackle(carrier: Node3D, tackler: Node3D, move: int)
 ## A style stiff arm beat the tackler and tossed them aside (#391).
 signal tackler_tossed(carrier: Node3D, tackler: Node3D)
@@ -487,6 +488,9 @@ func _evaded_by_move(carrier_node: Node3D, tackler_node: Node3D, attempt: Attemp
 		beaten = moves.evades(attempt, dist, rng, 50.0, moves.side_fraction(offset), mass_ratio)
 	if beaten:
 		move_beat_tackle.emit(carrier_node, tackler_node, move)
+		# The move records the whiff for the style scorer itself (#636), so the
+		# record keeps the look and style credit the move had at this moment.
+		moves.record_beat_tackle()
 		if (move == CarrierMoves.State.JUKE or move == CarrierMoves.State.SPIN) \
 				and carrier_node.has_method("reward_ankle_breaker"):
 			carrier_node.call("reward_ankle_breaker")
