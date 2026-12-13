@@ -86,3 +86,8 @@ A side-on drift, as in Tim's references: the same skip steps as the drop (`skip_
 - `qb_throw_on_run` (16 frames, release at frame 8, was 12 and 5): he now gathers the ball into both hands at his chest, lifts it by the ear while the shoulders coil back and the off arm reaches at the target, then whips through and finishes across his body. The old clip went from carry to release in five frames, which read as a stiff sling.
 - Still an upper-body clip for `UpperBodyLayer`: the legs in the file are the scramble stride for previews only. `THROW_CLIP_RELEASE_S` in `player_visual.gd` follows the new release frame, and the game still fits the frames before the release to the windup.
 - Not done here: a planted back foot before the throw. That needs the game to slow him for a beat, which is a gameplay change and not only a clip.
+
+## Set and standing throws (animation pass)
+
+- The throwing base is wider: the feet in `qb_pocket_set`, `qb_throw_bullet` and `qb_throw_lob` stand further apart (`SET_L_BALL`, `SET_R_BALL`) and the front foot steps further toward the target, so he throws off a planted, spread base.
+- `qb_pocket_set` is less rigid: his weight rocks between the front and back foot once a loop and the shoulders answer the hips, on top of the light bounce.

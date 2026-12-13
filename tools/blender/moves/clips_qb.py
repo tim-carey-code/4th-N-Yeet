@@ -385,10 +385,11 @@ def qb_pocket_set():
         w = 2 * math.pi * f / frames
         bounce = math.cos(2 * w)                 # two bounces a loop
         heel = 6 + 5 * max(0.0, -math.cos(2 * w - 0.4))
-        p = {"hips": (0.0, 0.03, 0.885 - 0.012 * (1 - bounce) / 2),
-             "hips_rot": (5 + 1.0 * (1 - bounce) / 2, -4, DROP_YAW + 1.5 * math.sin(w)),
-             "spine": (2, 0, -1.0 * math.sin(w)), "chest": (3, 2, 5 - 1.0 * math.sin(w)),
-             "upper": (1, 0, 0)}
+        rock = math.sin(w)                       # weight front foot to back foot, once a loop
+        p = {"hips": (-0.012 * rock, 0.03 + 0.022 * rock, 0.875 - 0.014 * (1 - bounce) / 2),
+             "hips_rot": (5 + 1.0 * (1 - bounce) / 2, -4 - 1.5 * rock, DROP_YAW + 3.0 * rock),
+             "spine": (2, 1.0 * rock, -2.0 * rock), "chest": (3, 2 + 1.0 * rock, 5 - 2.5 * rock),
+             "upper": (1, 0, -1.0 * rock)}
         plant_feet(p, SET_L_BALL, SET_L_YAW, heel, 0.0, SET_R_BALL, SET_R_YAW, heel,
                    yaw_dir(-30, 0.1), yaw_dir(-76, 0.1))
         eyes(p, 0.0, -1.0)
@@ -427,9 +428,9 @@ def qb_pocket_shuffle_left():
 
 # ---------------------------------------------------------------- set stance
 # The throwing stance under a 60-degree turned body: balls of the feet.
-SET_L_BALL = (0.06, -0.33)
+SET_L_BALL = (0.08, -0.38)
 SET_L_YAW = -30.0
-SET_R_BALL = (-0.27, 0.17)
+SET_R_BALL = (-0.30, 0.22)
 SET_R_YAW = -76.0
 
 
@@ -478,7 +479,7 @@ def qb_throw_bullet():
         upper={0: (1, 0, 0), 2: (-2, -2, -8), 4: (-2, 0, -10), 5: (2, 4, 10), 7: (7, 2, 14),
                11: (4, 1, 8)},
         look_pitch={0: 0, 11: 0},
-        l_ball={0: SET_L_BALL, 1: SET_L_BALL, 4: (0.03, -0.50), 11: (0.03, -0.50)},
+        l_ball={0: SET_L_BALL, 1: SET_L_BALL, 4: (0.04, -0.58), 11: (0.04, -0.58)},
         l_yaw={0: SET_L_YAW, 4: -24.0, 11: -24.0},
         l_raise={0: 0.0, 1: 8.0, 2: 6.0, 4: 0.0, 11: 0.0},
         l_lift={0: 0.0, 1: 0.0, 2: 0.07, 3: 0.05, 4: 0.0, 11: 0.0},
@@ -520,7 +521,7 @@ def qb_throw_lob():
         upper={0: (1, 0, 0), 3: (-5, -3, -10), 6: (-3, -1, -10), 7: (2, 5, 8), 10: (7, 3, 14),
                15: (4, 1, 8)},
         look_pitch={0: 0, 3: 8, 7: 18, 9: 12, 15: 4},
-        l_ball={0: SET_L_BALL, 2: SET_L_BALL, 6: (0.01, -0.58), 15: (0.01, -0.58)},
+        l_ball={0: SET_L_BALL, 2: SET_L_BALL, 6: (0.02, -0.66), 15: (0.02, -0.66)},
         l_yaw={0: SET_L_YAW, 6: -22.0, 15: -22.0},
         l_raise={0: 0.0, 2: 10.0, 3: 8.0, 5: 2.0, 6: 0.0, 15: 0.0},
         l_lift={0: 0.0, 2: 0.0, 3: 0.09, 4: 0.10, 5: 0.05, 6: 0.0, 15: 0.0},
