@@ -23,6 +23,10 @@ Pose keys (all optional):
   l_elbow, r_elbow (x, y, z) direction the elbow points.
   l_wrist, r_wrist (pitch, roll, yaw) degrees on the hand bone, in the
             hips frame.
+  l_toes_free, r_toes_free  1 = a raised heel leaves the toes in line with
+            the foot (airborne or prone) instead of flat along the turf.
+  l_hand_dir, r_hand_dir  (x, y, z) direction the fingers point, palm down
+            (a hand planted on the turf). Replaces the wrist rotation.
   l_fingers, r_fingers  0 = flat/open (rest), 1 = Idle_A relaxed, 2 = fist.
 """
 import math
@@ -108,6 +112,8 @@ class Rig:
     def _idle_basis(self):
         """Matrix_basis of every bone at Idle_A frame 0."""
         act = bpy.data.actions.get("Idle_A")
+        if act is None:  # without it, unposed bones would silently bake at rest
+            raise RuntimeError("Idle_A action not found: import base_player.glb first")
         self.arm.animation_data_create()
         self.arm.animation_data.action = act
         bpy.context.scene.frame_set(0)
@@ -203,10 +209,11 @@ class Rig:
                 s = "l" if name.startswith("Left") else "r"
                 pitch, yaw = p.get(s + "_foot_rot", (0, 0))
                 m = m0(name) @ self.idle[name]
-                if pitch < 0:  # heel up: bend the toes so they stay flat on the turf
+                if pitch < 0 and p.get(s + "_toes_free", 0) < 1:  # heel up: bend the toes so they stay flat on the turf
                     roll = euler_deg((0, p.get(s + "_foot_roll", 0), 0))
                     d = roll @ euler_deg((0, 0, yaw)) @ Vector((0, -1, -0.03))
-                    m = aimed(name, d, roll @ euler_deg((0, 0, yaw)) @ UP, UP)
+                    flat = aimed(name, d, roll @ euler_deg((0, 0, yaw)) @ UP, UP)
+                    m = flat.lerp(m, p.get(s + "_toes_free", 0))
                 set_world(name, m)
             elif name in ("LeftUpperArm", "RightUpperArm") and \
                     p.get(("l" if name.startswith("Left") else "r") + "_hand") is not None:
@@ -218,8 +225,11 @@ class Rig:
             elif name in ("LeftHand", "RightHand"):
                 s = "l" if name.startswith("Left") else "r"
                 m = m0(name) @ self.idle[name]
+                d = p.get(s + "_hand_dir")
                 e = p.get(s + "_wrist")
-                if e is not None:
+                if d is not None:
+                    m = aimed(name, Vector(d), UP, UP)
+                elif e is not None:
                     m = rotated(m, body @ euler_deg(e) @ body.inverted())
                 set_world(name, m)
             elif any(w in name for w in FINGER_WORDS) and not name.endswith(("_l", "_r")):
@@ -247,6 +257,7 @@ DEFAULTS = {
     "l_foot": (0.095, 0.077, 0.106), "r_foot": (-0.095, 0.077, 0.106),
     "l_foot_rot": (0, 0), "r_foot_rot": (0, 0),
     "l_foot_roll": 0, "r_foot_roll": 0,
+    "l_toes_free": 0, "r_toes_free": 0,
     "l_fingers": 1.0, "r_fingers": 1.0,
     "l_knee": (0.1, -1, 0), "r_knee": (-0.1, -1, 0),
     "l_elbow": (0.3, 1, -0.6), "r_elbow": (-0.3, 1, -0.6),
