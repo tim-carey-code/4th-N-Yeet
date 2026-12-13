@@ -32,17 +32,21 @@ TORSO_HEADS = (("spine", (0.0, 0.018, 1.02)), ("chest", (0.0, 0.008, 1.143)),
 # Dropback hips: turned this far to the right, front (left) shoulder upfield.
 DROP_YAW = -60.0
 # Ball carriage, in the upper chest's rest frame: both hands on the ball high
-# at the right collarbone, right hand on top of it, left hand under its front.
-# Shared by the dropback and the first frame of every throw and the pitch.
+# at the right collarbone, nose forward and a little up. The right hand sits on
+# top of it, fingers across the laces to the left; the left hand cradles it
+# from underneath, palm up, fingers pointing right. Shared by the dropback and
+# the first frame of every throw and the pitch.
 # An aim is (fingers direction, palm direction) as one 6-tuple.
 CARRY_BALL = (-0.12, -0.24, 1.46)
-CARRY_R_AIM = (0.3, -0.9, 0.1, 0.35, -0.35, -0.85)
-CARRY_L_AIM = (-0.4, -0.9, 0.0, -0.3, 0.3, 0.9)
-CARRY_R_ELBOW = (-0.6, 0.2, -1.0)
-CARRY_L_ELBOW = (1.0, -0.3, -0.8)
+CARRY_BALL_AXIS = (-0.1, -0.92, 0.38)       # the ball's long axis, nose first
+CARRY_R_AIM = (0.98, 0.0, 0.2, 0.2, -0.25, -0.95)
+CARRY_L_AIM = (-0.9, -0.4, 0.1, -0.05, 0.25, 0.97)
+CARRY_R_ELBOW = (-0.7, 0.3, -1.0)
+CARRY_L_ELBOW = (0.8, -0.2, -1.0)
 CARRY_FINGERS = 1.3
-# Palm centre to ball centre, and wrist to palm centre, in metres.
-PALM_TO_BALL = 0.08
+# Palm centre to ball centre (right, left), and wrist to palm centre, in
+# metres: measured so the hand meshes rest on the ball's surface.
+PALM_TO_BALL = {"r": 0.11, "l": 0.125}
 WRIST_TO_PALM = 0.075
 
 
@@ -51,21 +55,21 @@ def _unit(v):
     return v.normalized()
 
 
-def wrist_for(ball, aim):
+def wrist_for(ball, aim, side="r"):
     """Wrist position that puts the palm on a ball centred at `ball`."""
     f, n = _unit(aim[:3]), _unit(aim[3:])
-    return tuple(Vector(ball) - n * PALM_TO_BALL - f * WRIST_TO_PALM)
+    return tuple(Vector(ball) - n * PALM_TO_BALL[side] - f * WRIST_TO_PALM)
 
 
 CARRY_R = wrist_for(CARRY_BALL, CARRY_R_AIM)
-CARRY_L = wrist_for(CARRY_BALL, CARRY_L_AIM)
+CARRY_L = wrist_for(CARRY_BALL, CARRY_L_AIM, "l")
 
 
 def lifted(dx, dy, dz):
     """Both wrists for the ball lifted off the carriage by (dx, dy, dz) in the
     chest frame: the off hand stays on the ball while it starts up to the ear."""
     ball = tuple(a + b for a, b in zip(CARRY_BALL, (dx, dy, dz)))
-    return wrist_for(ball, CARRY_R_AIM), wrist_for(ball, CARRY_L_AIM)
+    return wrist_for(ball, CARRY_R_AIM), wrist_for(ball, CARRY_L_AIM, "l")
 
 
 # The ball on its way from the carriage to the cock by the right ear (about
@@ -219,11 +223,14 @@ def hands(p, r=None, r_elbow=None, r_aim=None, l=None, l_elbow=None, l_aim=None)
     return p
 
 
-def carriage(p, bob=(0.0, 0.0, 0.0)):
-    """Both hands on the ball at the right collarbone, moved together by bob."""
-    def add(a):
-        return tuple(x + y for x, y in zip(a, bob))
-    hands(p, add(CARRY_R), CARRY_R_ELBOW, CARRY_R_AIM, add(CARRY_L), CARRY_L_ELBOW, CARRY_L_AIM)
+def carriage(p, bob=(0.0, 0.0, 0.0), elbows=0.0):
+    """Both hands on the ball at the right collarbone, moved together by bob.
+    elbows swings both elbows forward (+) or back (-) by that much."""
+    def add(a, b):
+        return tuple(x + y for x, y in zip(a, b))
+    r_el = add(CARRY_R_ELBOW, (0.0, -elbows, 0.0))
+    l_el = add(CARRY_L_ELBOW, (0.0, -elbows, 0.0))
+    hands(p, add(CARRY_R, bob), r_el, CARRY_R_AIM, add(CARRY_L, bob), l_el, CARRY_L_AIM)
     p["r_fingers"] = p["l_fingers"] = CARRY_FINGERS
     return p
 
@@ -297,6 +304,7 @@ DROP_R_X = 0.25
 DROP_L_BOW = -0.11
 DROP_R_BOW = 0.15
 DROP_HIP_SWING = 10.0
+DROP_BOB = 0.022          # hips dip this far (m) as each step lands
 # Where along the travel line each foot's time on the turf is centred (world
 # y): the left foot works on the upfield side and the right on the downfield
 # side. Together with the left foot's line in front (DROP_L_X) the feet still
@@ -343,13 +351,22 @@ def qb_dropback():
         # forward as the left leg crosses over (t = 0.37 s), so the thighs
         # pass in front of each other instead of through
         swing = math.cos(w - 2 * math.pi * 0.12 / DROP_T)
-        p = {"hips": (DROP_HIPS_X + 0.02 * math.sin(w), 0.03, DROP_HIPS_Z - 0.018 * bob),
-             "hips_rot": (10, -4 + 2 * math.sin(w), DROP_YAW + DROP_HIP_SWING * swing),
-             "spine": (2, 0, -4 * swing), "chest": (3, 2, 5 - 6 * swing),
-             "upper": (1, 0, -2 * swing)}
+        # The upper body works against the legs: the shoulders turn the other
+        # way to the hips (18 degrees of twist between them, 8 of it seen in
+        # the shoulders), lean over each planted foot, and pitch forward a
+        # little as each step lands. The ball and the elbows ride on the torso
+        # and trail its bob by about a frame.
+        lean = math.sin(w)
+        p = {"hips": (DROP_HIPS_X + 0.02 * math.sin(w), 0.03, DROP_HIPS_Z - DROP_BOB * bob),
+             "hips_rot": (10, -4 + 2 * lean, DROP_YAW + DROP_HIP_SWING * swing),
+             "spine": (2 + 1.5 * bob, 1.5 * lean, -6 * swing),
+             "chest": (3 + 1.5 * bob, 2 + 2 * lean, 5 - 9 * swing),
+             "upper": (1, 1 * lean, -3 * swing)}
         drop_legs(p, t)
         eyes(p, 0.0, -3.0)  # 3 degrees down keeps the face level over the stride
-        carriage(p, (0.012 * math.sin(w), 0.01 * math.cos(step), 0.015 * math.cos(step - 0.6)))
+        trail = math.cos(step - 1.5)
+        carriage(p, (0.02 * math.sin(w - 0.5), 0.015 * math.cos(step - 0.8), -0.022 * trail),
+                 elbows=0.12 * swing)
         keys.append((t, p, "linear"))
     return dict(action="QBDropback", duration=DROP_T, loop=True, keys=keys,
                 marks={"left foot lands": 0, "right foot lands": 10})
