@@ -115,12 +115,12 @@ const QB_POCKET_SET := &"qb_pocket_set"
 const QB_SCRAMBLE_RUN := &"qb_scramble_run"
 ## #704: moving in the pocket without turbo: tall, short steps, ball by the ear.
 const QB_POCKET_MOVE := &"qb_pocket_move"
-## When the ball leaves the hand in each throw clip, seconds (frames 5, 7, 5 and 4
+## When the ball leaves the hand in each throw clip, seconds (frames 5, 7, 8 and 4
 ## at 30 fps; assets/animations/moves_qb.md).
 const THROW_CLIP_RELEASE_S := {
 	QB_THROW_BULLET: 5.0 / 30.0,
 	QB_THROW_LOB: 7.0 / 30.0,
-	QB_THROW_ON_RUN: 5.0 / 30.0,
+	QB_THROW_ON_RUN: 8.0 / 30.0,
 	QB_PITCH_LATERAL: 4.0 / 30.0,
 }
 ## The last stretch of a throw clip before its release, seconds, always plays at its

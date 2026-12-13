@@ -669,32 +669,37 @@ def upper_body_clip(action, n, period, release, k, look_yaw):
 
 
 def qb_throw_on_run():
-    """Scrambling throw: the legs keep running (they come from the run clips in
-    game), the spine coils to the right, whips through and releases at frame 5
-    with the arm a little lower and shorter than the set bullet."""
-    n, rel = 12, 5
+    """Throw on the run: the legs keep running (they come from the run clips in
+    game). He gathers the ball into both hands at his chest, lifts it by the ear
+    as the shoulders coil back and the off arm reaches at the target, then the
+    chest whips through and releases at frame 8 over the top; the arm finishes
+    across the body and both hands come back in front."""
+    n, rel = 16, 8
+    gather = lifted(0.0, 0.01, -0.03)
     k = tracks(
-        spine={0: (0, 0, 0), 2: (-2, -3, -20), 4: (0, 0, -14), 5: (4, 3, 4), 7: (6, 3, 10),
-               12: (2, 1, 2)},
-        chest={0: (2, 2, 0), 2: (-2, -5, -26), 4: (2, -2, -20), 5: (8, 8, 6), 7: (11, 6, 14),
-               12: (3, 2, 2)},
-        upper={0: (0, 0, 0), 2: (-3, -3, -24), 4: (0, 0, -18), 5: (5, 4, 6), 7: (8, 2, 12),
-               12: (2, 0, 2)},
-        r={0: CARRY_R, 1: LIFT_1[0], 2: (-0.40, 0.11, 1.64), 4: (-0.40, 0.14, 1.65), 5: (-0.24, -0.20, 1.79),
-           6: (-0.18, -0.42, 1.48), 8: (-0.09, -0.38, 1.25), 12: (-0.14, -0.24, 1.30)},
-        r_elbow={0: CARRY_R_ELBOW, 1: CARRY_R_ELBOW, 2: (-1, 0.15, -0.25), 4: (-1, -0.45, -0.1),
-                 5: (-1, 0.0, -0.2), 6: (-0.8, 0.2, -0.8), 8: (-0.5, 0.4, -1), 12: (-0.7, 0.4, -1)},
-        r_aim={0: CARRY_R_AIM, 1: CARRY_R_AIM, 2: AIM_COCK, 4: AIM_LAYBACK, 5: AIM_RELEASE, 6: AIM_SNAP,
-               8: AIM_FINISH, 12: (0.2, -0.8, -0.5, -0.8, 0.0, -0.3)},
-        l={0: CARRY_L, 1: LIFT_1[1], 2: (0.56, -0.12, 1.36), 4: (0.54, -0.18, 1.30), 5: (0.36, -0.10, 1.14),
-           7: (0.31, 0.04, 1.08), 12: (0.27, -0.20, 1.08)},
-        l_elbow={0: CARRY_L_ELBOW, 1: LIFT_L_ELBOW, 2: (0.1, 0.3, -1), 4: (0.4, 0.3, -1),
-                 5: (0.7, 1, -0.6), 7: (0.5, 1, -0.5), 12: (0.6, 0.6, -0.8)},
-        l_aim={0: CARRY_L_AIM, 1: CARRY_L_AIM, 2: L_POINT, 4: L_POINT, 5: L_TUCK, 12: L_TUCK},
-        r_fingers={0: CARRY_FINGERS, 4: CARRY_FINGERS, 5: 0.7, 6: 0.4, 12: 1.0},
-        l_fingers={0: CARRY_FINGERS, 1: CARRY_FINGERS, 2: 0.3, 4: 0.4, 5: 1.6, 12: 1.2},
+        spine={0: (0, 0, 0), 2: (2, 0, -4), 5: (-2, -4, -22), 7: (-1, -2, -18), 8: (5, 4, 4),
+               10: (8, 4, 12), 16: (2, 1, 2)},
+        chest={0: (2, 2, 0), 2: (4, 1, -6), 5: (-3, -7, -30), 7: (0, -4, -24), 8: (9, 9, 6),
+               10: (13, 7, 16), 16: (3, 2, 2)},
+        upper={0: (0, 0, 0), 2: (1, 0, -4), 5: (-4, -4, -26), 7: (-1, -1, -20), 8: (6, 5, 6),
+               10: (9, 3, 14), 16: (2, 0, 2)},
+        look_pitch={0: 0.0, 5: 3.0, 8: 0.0, 16: 0.0},
+        r={0: CARRY_R, 2: gather[0], 3: LIFT_1[0], 5: (-0.40, 0.11, 1.64), 7: (-0.41, 0.15, 1.66),
+           8: (-0.24, -0.20, 1.80), 9: (-0.17, -0.43, 1.50), 11: (-0.06, -0.38, 1.22),
+           16: (-0.14, -0.24, 1.30)},
+        r_elbow={0: CARRY_R_ELBOW, 3: CARRY_R_ELBOW, 5: (-1, 0.15, -0.25), 7: (-1, -0.45, -0.1),
+                 8: (-1, 0.0, -0.2), 9: (-0.8, 0.2, -0.8), 11: (-0.5, 0.4, -1), 16: (-0.7, 0.4, -1)},
+        r_aim={0: CARRY_R_AIM, 3: CARRY_R_AIM, 5: AIM_COCK, 7: AIM_LAYBACK, 8: AIM_RELEASE, 9: AIM_SNAP,
+               11: AIM_FINISH, 16: (0.2, -0.8, -0.5, -0.8, 0.0, -0.3)},
+        l={0: CARRY_L, 2: gather[1], 3: LIFT_1[1], 5: (0.56, -0.14, 1.38), 7: (0.54, -0.18, 1.30),
+           8: (0.36, -0.10, 1.14), 10: (0.31, 0.04, 1.08), 16: (0.27, -0.20, 1.08)},
+        l_elbow={0: CARRY_L_ELBOW, 2: CARRY_L_ELBOW, 3: LIFT_L_ELBOW, 5: (0.1, 0.3, -1), 7: (0.4, 0.3, -1),
+                 8: (0.7, 1, -0.6), 10: (0.5, 1, -0.5), 16: (0.6, 0.6, -0.8)},
+        l_aim={0: CARRY_L_AIM, 3: CARRY_L_AIM, 5: L_POINT, 7: L_POINT, 8: L_TUCK, 16: L_TUCK},
+        r_fingers={0: CARRY_FINGERS, 7: CARRY_FINGERS, 8: 0.7, 9: 0.4, 16: 1.0},
+        l_fingers={0: CARRY_FINGERS, 3: CARRY_FINGERS, 5: 0.3, 7: 0.4, 8: 1.6, 16: 1.2},
     )
-    return upper_body_clip("QBThrowOnRun", n, n / FPS, rel, k, 0.0)
+    return upper_body_clip("QBThrowOnRun", n, SCRAMBLE_T, rel, k, 0.0)
 
 
 def qb_pitch_lateral():

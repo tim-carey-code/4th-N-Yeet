@@ -80,3 +80,9 @@ A side-on drift, as in Tim's references: the same skip steps as the drop (`skip_
 - `qb_scramble_run` (22 frames, looping, made for 6 m/s): once he leaves the pocket on turbo he is a runner. Long strides with a clear flight between them, a forward lean, the ball tucked low in the right arm at the ribs and the left arm pumping; the shoulders turn against the hips and the eyes stay a little upfield. This replaces the ball-by-the-ear run, which read as a fast pocket shuffle.
 - The stride is slower: under 3 steps a second at the clip's speed, and `scramble_max_scale` drops from 1.35 to 1.15 so turbo no longer spins his feet.
 - Built in Tim's live Blender through the Blender MCP (scene `QBThrows_704`), poses in `clips_qb.py` (`qb_scramble_run`, `TUCK_*`, `PUMP_*`). Hand-keyed; no library clip and no AI tool.
+
+## Throw on the run rework (animation pass)
+
+- `qb_throw_on_run` (16 frames, release at frame 8, was 12 and 5): he now gathers the ball into both hands at his chest, lifts it by the ear while the shoulders coil back and the off arm reaches at the target, then whips through and finishes across his body. The old clip went from carry to release in five frames, which read as a stiff sling.
+- Still an upper-body clip for `UpperBodyLayer`: the legs in the file are the scramble stride for previews only. `THROW_CLIP_RELEASE_S` in `player_visual.gd` follows the new release frame, and the game still fits the frames before the release to the windup.
+- Not done here: a planted back foot before the throw. That needs the game to slow him for a beat, which is a gameplay change and not only a clip.
