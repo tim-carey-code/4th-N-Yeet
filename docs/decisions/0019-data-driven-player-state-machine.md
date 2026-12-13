@@ -1,6 +1,6 @@
 # 0019: Player states are one queue per player, with handlers in GDScript and tuning in `.tres`
 
-**Status:** proposed (Dec 2026). Issue #619. Needs CEO acceptance. It builds on decision 0018 (also proposed) and on the clean-room Spec 1, which is still a private draft; this record holds behaviour only, no reference values, and is finalized against the approved spec.
+**Status:** accepted by Tim (CEO) on 2026-12-12 (Dec 2026). Issue #619. It builds on decision 0018 (also proposed) and on the clean-room Spec 1, which is still a private draft; this record holds behaviour only, no reference values, and is finalized against the approved spec.
 
 **Decision:** Every player gets one `PlayerStateQueue`. A registry maps stable state IDs (`StringName`, for example `&"run"`, `&"cut"`, `&"tackle"`) to GDScript handlers and to typed `.tres` tuning (decision 0009). Handlers hold no per-player data: all mutable state lives on the player's own queue and message, so one handler and one tuning resource are shared by every player, in 7v7 and 11v11. Nothing hard-codes a team size.
 
