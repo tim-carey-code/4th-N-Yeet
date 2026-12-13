@@ -775,6 +775,9 @@ func _build() -> void:
 	tackle.events = events
 	tackle.rng.seed = seed_value * 31 + 7
 	tackle.fumble_rng.seed = seed_value * 17 + 3
+	# The fumble launch's scatter (issue #680): each seeded match scatters
+	# differently but repeatably.
+	tackle.fumble_scatter_rng.seed = seed_value * 13 + 11
 	tackle.fumble_scale = weather.preset.fumble_scale
 	tackle.arena = setup.arena
 	# A tackle or a strip that knocks the ball loose (issue #120).
