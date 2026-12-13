@@ -268,10 +268,10 @@ func test_the_spring_for_a_catch_goes_when_the_run_is_about_to_end() -> void:
 
 func test_the_catch_spring_covers_the_gap_never_into_the_wall_and_never_over_the_cap() -> void:
 	_wall.start_wall_run(_run_at(20.0, _top_speed), NORMAL)
-	# Ball 2 m out from the wall and 1 m along, over 0.4 s: 5.6 m/s flat.
-	var v := _wall.wall_catch_spring(Vector3(-2.0, 0.0, 1.0), 0.4)
+	# Ball 1.2 m out from the wall and 0.6 m along, over 0.4 s: 3.35 m/s flat.
+	var v := _wall.wall_catch_spring(Vector3(-1.2, 0.0, 0.6), 0.4)
 	assert_int(_wall.state).is_equal(WallMoves.State.WALL_CATCH)
-	assert_float(Vector2(v.x, v.z).length()).is_equal_approx(Vector2(5.0, 2.5).length(), 0.01)
+	assert_float(Vector2(v.x, v.z).length()).is_equal_approx(Vector2(3.0, 1.5).length(), 0.01)
 	assert_float(v.x).is_less(0.0)
 	assert_float(v.y).is_equal_approx(_wall.jump_up_speed(0.0), 0.001)
 	# A target behind the wall's face is not run into: the into-wall part is dropped.

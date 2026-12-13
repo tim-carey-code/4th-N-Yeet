@@ -52,10 +52,6 @@ extends Resource
 ## Largest gap between the body and the wall that still lets a receiver plant
 ## for a wall catch, in meters. Guess (GDD has no value), game-designer to tune.
 @export var wall_catch_range_m: float = 0.0
-## Share of the run speed along the wall kept through the plant and leap (0 =
-## straight up, 1 = full speed). Speed into the wall is always lost.
-## Guess (GDD has no value), game-designer to tune.
-@export var wall_catch_carry: float = 0.0
 ## Turbo + Jump near a wall (#259): how far from the wall the assisted wall jump
 ## still starts, in meters. Wider than wall_reach_m, but not so wide that the
 ## player springs at a wall from across the pitch. Also the reach of a mid-air
@@ -74,6 +70,10 @@ extends Resource
 ## A pass arriving sooner than this (seconds) leaves no time for the run, so the
 ## receiver plants and leaps in place instead. Guess, game-designer to tune.
 @export var wall_catch_min_lead_s: float = 0.0
+## In the air the leap keeps steering toward the point of the pass it is meeting,
+## but gently: the flat velocity changes by at most this many m/s per second.
+## Guess, game-designer to tune.
+@export var wall_catch_steer_accel_mps2: float = 0.0
 ## Fastest flat speed of the spring toward the pass, in m/s. Guess,
 ## game-designer to tune.
 @export var wall_catch_snap_speed_mps: float = 0.0
@@ -112,8 +112,6 @@ func validate() -> PackedStringArray:
 		errors.append("wall catch reach bonus cannot be negative")
 	if wall_catch_range_m <= 0.0:
 		errors.append("wall catch range must be positive")
-	if wall_catch_carry < 0.0 or wall_catch_carry > 1.0:
-		errors.append("wall catch carry must be between 0 and 1")
 	if wall_assist_reach_m < wall_reach_m:
 		errors.append("wall assist reach must be at least the wall reach")
 	if wall_assist_steps_s <= 0.0 or wall_assist_steps_s >= wall_run_duration_s:
@@ -124,6 +122,8 @@ func validate() -> PackedStringArray:
 		errors.append("wall catch run maximum must be at least the wall run duration")
 	if wall_catch_min_lead_s <= wall_catch_run_min_s:
 		errors.append("wall catch minimum lead must be longer than the wall catch run minimum")
+	if wall_catch_steer_accel_mps2 < 0.0:
+		errors.append("wall catch steer acceleration cannot be negative")
 	if wall_catch_snap_speed_mps <= 0.0:
 		errors.append("wall catch snap speed must be positive")
 	return errors
