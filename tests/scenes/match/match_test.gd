@@ -52,9 +52,11 @@ func _make(quarter_s := 20.0, seed_value := 1, human_team := -1, with_hud := fal
 	_match.seed_value = seed_value
 	_match.team_rosters = team_rosters
 	# These tests count on the next play call coming straight after a play; the
-	# touchdown celebration (#394) and tackle ground-hold (#421) have their own tests.
+	# touchdown celebration (#394) and the post-play WHISTLE hold (#679) have
+	# their own tests.
 	_match.setup = _match.setup.duplicate() as MatchSetup
 	_match.setup.touchdown_celebration_s = 0.0
+	_match.setup.post_play_hold_s = 0.0
 	_match.setup.tackle_down_hold_s = 0.0
 	if team_config != null:
 		_match.setup.team_config = team_config

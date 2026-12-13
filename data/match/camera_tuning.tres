@@ -34,6 +34,14 @@ celebration_side_m = 3.0
 celebration_height_m = 1.7
 celebration_look_height_m = 1.3
 celebration_in_s = 0.6
+; GUESS, issue #679: push in on the pile during the post-play hold. 0 keeps today's framing.
+whistle_strength = 1.0
+; GUESS, issue #679: 12 m to 9.6 m behind the play, still wide enough for the tackler.
+whistle_back_scale = 0.8
+; GUESS, issue #679: 10 m to 7.5 m, a lower angle that reads the downed pose.
+whistle_height_scale = 0.75
+; GUESS, issue #679: same ease as celebration_in_s.
+whistle_in_s = 0.6
 position_smooth_hz = 6.0
 look_smooth_hz = 8.0
 wall_margin_m = 1.0

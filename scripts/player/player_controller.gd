@@ -676,6 +676,11 @@ func is_lunge_recovering() -> bool:
 	return lunge_phase == LungePhase.RECOVER
 
 
+## The Tackle.Attempt of the lunge in progress (-1 when none).
+func lunge_attempt() -> int:
+	return _lunge_attempt if lunge_phase != LungePhase.NONE else -1
+
+
 func is_in_tackle_lunge() -> bool:
 	return lunge_phase != LungePhase.NONE
 

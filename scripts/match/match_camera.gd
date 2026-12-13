@@ -53,6 +53,17 @@ var _wall_normal: Vector3 = Vector3.ZERO
 var _celebration_node: Node3D = null
 ## Celebration close-up: 0 is the normal shot, 1 the low shot in front of the scorer.
 var _celebration: float = 0.0
+## The post-play WHISTLE shot (#679) is on. snap_to_target() (the play-call
+## cut) clears it.
+var _whistle_shot: bool = false
+## The node the whistle shot follows (a downed carrier, or the ball holder), or
+## null: the shot then holds the whistle-frame ball point.
+var _whistle_node: Node3D = null
+## Where the ball was on the whistle frame; the whistle shot looks here when no
+## node follows.
+var _whistle_point: Vector3 = Vector3.ZERO
+## Whistle shot: 0 is the normal follow framing, 1 the closer, lower shot.
+var _whistle: float = 0.0
 
 
 func _ready() -> void:
@@ -142,6 +153,9 @@ func snap_to_target() -> void:
 	_wall_swing = 0.0
 	_celebration = 0.0
 	_celebration_node = null
+	_whistle_shot = false
+	_whistle_node = null
+	_whistle = 0.0
 	_look_target = desired_look_target()
 	global_position = desired_position()
 	_aim_at(_look_target)
@@ -159,6 +173,7 @@ func step_camera(delta: float) -> void:
 		return
 	_update_wall_swing(delta)
 	_update_celebration(delta)
+	_update_whistle(delta)
 	var target_pos := desired_position()
 	var target_look := desired_look_target()
 	var pos_alpha := 1.0 - exp(-tuning.position_smooth_hz * delta)
@@ -198,6 +213,39 @@ func _update_celebration(delta: float) -> void:
 func _celebrating() -> bool:
 	return _celebration > 0.0 and _celebration_node != null and is_instance_valid(_celebration_node) \
 			and _celebration_node.is_inside_tree()
+
+
+## Frames the post-play WHISTLE hold (#679): eases from the follow framing
+## toward a slightly closer, lower shot on `target` (a downed carrier, or the
+## ball holder) over whistle_in_s, aiming at the ball's whistle-frame `point`
+## when there is no target (an incomplete pass or throw-away would otherwise
+## glide back to the LOS marker). snap_to_target() clears it.
+func set_whistle_shot(target: Node3D, point: Vector3) -> void:
+	_whistle_shot = true
+	_whistle_node = target if target != null and is_instance_valid(target) else null
+	_whistle_point = point
+
+
+## How far the shot has pushed in to the whistle shot right now, 0 to 1.
+func whistle_amount() -> float:
+	return _whistle
+
+
+func _update_whistle(delta: float) -> void:
+	if _whistle_node != null and not is_instance_valid(_whistle_node):
+		_whistle_node = null
+	if tuning == null or not _whistle_shot or tuning.whistle_strength <= 0.0:
+		_whistle = 0.0
+		return
+	if tuning.whistle_in_s <= 0.0:
+		_whistle = 1.0
+	else:
+		_whistle = move_toward(_whistle, 1.0, delta / tuning.whistle_in_s)
+
+
+## True while the whistle shot is on and pushing in.
+func _whistling() -> bool:
+	return _whistle > 0.0 and _whistle_shot
 
 
 ## How far the shot is swung to the side view right now, 0 to 1.
@@ -260,6 +308,12 @@ func focus_position() -> Vector3:
 	# On the play-call screen the shot is about the line of scrimmage, not the ball.
 	if play_call_shot and focus_node != null and is_instance_valid(focus_node) and focus_node.is_inside_tree():
 		return focus_node.global_position
+	# On the whistle shot the picture stays on the play (#679): the downed
+	# carrier or holder while one follows, else the whistle-frame ball point.
+	if _whistling():
+		if _whistle_node != null and is_instance_valid(_whistle_node) and _whistle_node.is_inside_tree():
+			return _whistle_node.global_position
+		return _whistle_point
 	if ball != null and is_instance_valid(ball) and ball.is_inside_tree():
 		if is_tracking_flight():
 			return ball.global_position
@@ -311,6 +365,14 @@ func desired_position() -> Vector3:
 				maxf(tuning.wall_swing_height_m * k, tuning.min_height_m),
 				focus.z - dir * tuning.wall_swing_back_m * k)
 		raw = raw.lerp(side, swing)
+	if _whistling():
+		# Push in from the follow framing toward a closer, lower shot on the
+		# pile (#679); whistle_strength 0 keeps today's framing.
+		var w_back := (tuning.flight_back_m if flying else tuning.follow_back_m) * tuning.whistle_back_scale
+		var w_height := (tuning.flight_height_m if flying else tuning.follow_height_m) * tuning.whistle_height_scale
+		var whistle := Vector3(focus.x, maxf((w_height + extra_lift) * k, tuning.min_height_m),
+				focus.z - dir * (w_back + extra_back) * k)
+		raw = raw.lerp(whistle, smoothstep(0.0, 1.0, _whistle) * tuning.whistle_strength)
 	if _celebrating():
 		var at := _celebration_node.global_position
 		# In front of the scorer and toward the middle of the field, low, so he and his
@@ -344,6 +406,10 @@ func desired_look_target() -> Vector3:
 			_:
 				look_y = clampf(focus.y, tuning.look_height_m, tuning.field_look_max_y_m)
 	var look := Vector3(focus.x, look_y, focus.z + dir * ahead)
+	if _whistling():
+		# Aim at the play itself during the post-play hold (#679), not ahead of it.
+		look = look.lerp(Vector3(focus.x, look_y, focus.z),
+				smoothstep(0.0, 1.0, _whistle) * tuning.whistle_strength)
 	if _celebrating():
 		var at := _celebration_node.global_position
 		look = look.lerp(Vector3(at.x, tuning.celebration_look_height_m, at.z),

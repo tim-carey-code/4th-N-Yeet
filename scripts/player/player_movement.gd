@@ -34,6 +34,10 @@ var _turbo_active := false
 var _burst_scale := 1.0
 var _burst_left_s := 0.0
 ## Plant/Cut state: brief foot-plant speed drop before bursting out of sharp (>90°) cuts.
+## The speed the last step was steering toward (m/s, 0 with no stick), and whether the stick
+## was at rest. PlayerVisual reads these to pick the run start and run stop clips (#630).
+var target_speed_mps := 0.0
+var input_released := true
 var _plant_left_s := 0.0
 var _plant_dir := Vector3.ZERO
 var _plant_start_speed := 0.0
@@ -66,6 +70,8 @@ func step(direction: Vector3, turbo_held: bool, delta: float) -> Vector3:
 			var flat_face := Vector3(facing_dir.x, 0.0, facing_dir.z).normalized()
 			var angle_deg := rad_to_deg(absf(flat_face.signed_angle_to(direction / amount, Vector3.UP)))
 			target_speed *= mode_tuning.direction_speed_scale(angle_deg)
+	target_speed_mps = target_speed
+	input_released = amount <= 0.0
 	if _plant_left_s > 0.0:
 		velocity = _step_plant(direction, amount, target_speed, delta)
 	elif amount <= 0.0 or (mode_tuning != null and mode == MovementModeTuning.Mode.STOP):

@@ -31,3 +31,9 @@ blender --background --python tools/blender/moves/build.py -- \
 - Big hit: checked at the 0.75 m gap, the bodies do not overlap before contact on frame 5. They press into each other by a few centimetres on frames 5, 6 and 10.
 - Carrier upper arms and some fingers roll quickly between frames; watch for it at 60 fps once wired in.
 - There is no ball mesh in the previews, so the ball arm is judged from the arm only.
+
+## Wired in (issue #634)
+
+- **Big hit pair**: `TackleMotion` plays `tackle_big_hit_defender` and `tackle_big_hit_carrier` through the tree's `tackle` transition. Both start on the same `tackle_resolved`. The tackler stays on his feet: the clip plays once (`big_hit_clip_s`), then he recovers, with no procedural slide. The carrier holds the last frame (on his back), then after `carrier_getup_delay_s` plays `get_up` (`carrier_getup_s`) and stands. The procedural big-hit poses are the fallback when either clip is missing. Only the carrier clip is mirrored for a left-handed carrier; the defender's clip is not, so the shoulder lead may be a few cm off in that case.
+- **Dive**: while the controller's lunge is a dive and ACTIVE, `tackle_dive_air` loops. On the whiff RECOVER it plays `tackle_whiff_land`, fitted to `lunge_whiff_recover_s`. The coded dive-tackle pitch and drop are off while they play. A dive that connects still uses the procedural dive-down pose.
+- **Stumble**: `broken_tackle_stumble` plays on the carrier's STUMBLE outcome (not BROKEN_TACKLE: after a broken tackle he keeps running at speed, which a stumble in place would not fit). It is fitted to `stumble_recover_s`, and the coded hit-react recoil is off for that outcome.
