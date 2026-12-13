@@ -8,12 +8,13 @@
 # Velocities here are full 3D (y up). The wall normal points out of the wall,
 # toward the player, and is flat (y = 0).
 #
-# Wall catch (#32, docs/gdd/05): a receiver at a wall plants and leaps for a
-# ball over their head, reaching wall_catch_reach_bonus_m higher than standing.
-# The leap is a standing jump (standing_jump_height_m) that keeps
-# wall_catch_carry of the speed along the wall. The extra reach itself lives on
-# the BallCatcher (begin_leap), and the ball checks for leaping catchers in
-# flight. CPU players leap for passes within playable reach during the leap.
+# Wall catch (#32, #687, docs/gdd/05): a receiver at a wall with a pass coming
+# climbs the wall (the wall run, from any speed, even a standstill), then springs
+# off slightly toward the pass and catches it, reaching wall_catch_reach_bonus_m
+# higher than standing. It is always the climb, the spring and the catch. The
+# extra reach itself lives on the BallCatcher (begin_leap), and the ball checks
+# for leaping catchers in flight. CPU receivers start the run early enough to
+# finish it (PlayerController).
 #
 # Out of scope: wall throw (#172: it lives on the Ball and PlayerController)
 # and wall tackle (#21 has the pin).
@@ -50,7 +51,7 @@ enum Check {
 	MOVING_AWAY,
 }
 
-## Time step for sampling the ball's path in should_wall_catch(). Accuracy
+## Time step for sampling the ball's path in wall_catch_intercept_time(). Accuracy
 ## setting, not tuning.
 const DECISION_STEP_S := 1.0 / 60.0
 
@@ -63,6 +64,9 @@ var wall_normal := Vector3.ZERO
 
 var _run_velocity := Vector3.ZERO
 var _run_time := 0.0
+## How long the current wall run lasts: wall_run_duration_s, or longer for a
+## wall catch run that waits for the pass.
+var _run_duration_s := 0.0
 
 
 func _init(p_tuning: WallMoveTuning = null, p_gravity_mps2: float = 9.8) -> void:
@@ -108,7 +112,8 @@ func check_wall_run(velocity: Vector3, normal: Vector3, surface: int, moves_allo
 
 ## Starts a wall run: the run speed turns to point along the wall. Call only
 ## after check_wall_run() says OK.
-func start_wall_run(velocity: Vector3, normal: Vector3) -> void:
+func start_wall_run(velocity: Vector3, normal: Vector3, duration_s := -1.0) -> void:
+	_run_duration_s = duration_s if duration_s > 0.0 else tuning.wall_run_duration_s
 	var flat := Vector3(velocity.x, 0.0, velocity.z)
 	var along := flat - normal * flat.dot(normal)
 	if along.length_squared() < 0.000001:
@@ -123,7 +128,7 @@ func start_wall_run(velocity: Vector3, normal: Vector3) -> void:
 ## at wall_run_peak_height_m halfway and comes back to the turf at the end.
 ## When the run's time is up the state goes back to NONE.
 func wall_run_step(delta: float) -> Vector3:
-	var t := tuning.wall_run_duration_s
+	var t := _run_duration_s if _run_duration_s > 0.0 else tuning.wall_run_duration_s
 	var h := tuning.wall_run_peak_height_m
 	# y(s) = 4h s (t - s) / t^2; use the mid-step slope so whole steps add up.
 	var mid := minf(_run_time + delta / 2.0, t)
@@ -224,45 +229,76 @@ func check_wall_catch(velocity: Vector3, normal: Vector3, surface: int, moves_al
 	return Check.OK
 
 
-## Plants at the wall and leaps: keeps wall_catch_carry of the speed along the
-## wall, drops the speed into it, and jumps standing_jump_height_m. Returns the
-## leap's velocity. Call only after check_wall_catch() says OK.
-func start_wall_catch(velocity: Vector3, normal: Vector3) -> Vector3:
-	var flat := Vector3(velocity.x, 0.0, velocity.z)
-	var along := flat - normal * flat.dot(normal)
-	wall_normal = normal
-	state = State.WALL_CATCH
-	return along * tuning.wall_catch_carry + Vector3.UP * jump_up_speed(0.0)
-
-
-## Seconds from plant to landing for a wall catch leap.
+## Seconds from spring to landing for a wall catch leap.
 func wall_catch_airtime() -> float:
 	if gravity_mps2 <= 0.0:
 		return 0.0
 	return 2.0 * jump_up_speed(0.0) / gravity_mps2
 
 
-## AI decision (GDD 07: "at the wall they decide whether to wall-catch"):
-## Overhead passes can be played anywhere in flight. A pass within standing
-## reach resolves at its destination, so time the leap for that arrival.
-## The caller checks the wall itself.
-func should_wall_catch(feet: Vector3, standing_reach_m: float, ball_tuning: BallTuning,
-		ball_at: Callable, time_left_s: float) -> bool:
-	var catch_height := feet.y + ball_tuning.catch_height_m
-	var standing_top := feet.y + standing_reach_m
-	var leap_top := standing_top + tuning.wall_catch_reach_bonus_m
-	var radius_squared := ball_tuning.catch_radius_m * ball_tuning.catch_radius_m
-	var airtime := wall_catch_airtime()
-	var window := minf(airtime, time_left_s)
-	for sample in range(ceili(window / DECISION_STEP_S) + 1):
-		var t := minf(sample * DECISION_STEP_S, window)
+## How long a wall catch run should last for a pass this far from arriving: long
+## enough to spring as the pass is airtime/2 away, at least the shortest run and
+## at most wall_catch_run_max_s.
+func wall_catch_run_duration(time_left_s: float) -> float:
+	return clampf(time_left_s - wall_catch_airtime() * 0.5, tuning.wall_catch_run_min_s,
+			tuning.wall_catch_run_max_s)
+
+
+## Longest pass lead (seconds to arrival) a wall catch run can wait for.
+func wall_catch_max_lead() -> float:
+	return tuning.wall_catch_run_max_s + wall_catch_airtime() * 0.5
+
+
+## Wall catch on the run: should the receiver spring off the wall run now? Not
+## before wall_catch_run_min_s of running, unless the run is about to end (a pass
+## just inside the minimum lead gives a run no longer than the minimum, and it
+## must still spring before the run runs out). After that, when the pass is as
+## far from arriving as the leap's top is from the springboard (so the catch comes
+## at the top of the leap), or when the wall run is about to end.
+func should_spring_for_catch(time_left_s: float) -> bool:
+	if state != State.WALL_RUN:
+		return false
+	var about_to_end := _run_time >= _run_duration_s - DECISION_STEP_S * 2.5
+	if _run_time < tuning.wall_catch_run_min_s and not about_to_end:
+		return false
+	return time_left_s <= wall_catch_airtime() * 0.5 or about_to_end
+
+
+## Where along a pass's flight a wall catch leap can meet it: the time (seconds
+## from now) of the ball point the leap can reach whose height is inside the
+## leap's reach, nearest the top of the leap. Samples the flight from
+## ball_at(t); reach_m is the standing reach of the hands from the feet and
+## radius_m how far off the ball can be and still be played. -1 when no point
+## of the flight can be met.
+func wall_catch_intercept_time(feet: Vector3, reach_m: float, radius_m: float,
+		ball_at: Callable, time_left_s: float) -> float:
+	var top := feet.y + reach_m + tuning.wall_catch_reach_bonus_m
+	var apex := wall_catch_airtime() * 0.5
+	var window := minf(time_left_s, wall_catch_airtime())
+	var best := -1.0
+	var t := 0.1
+	while t <= window + 0.0001:
 		var b: Vector3 = ball_at.call(t)
-		var flat_squared := Vector2(b.x - feet.x, b.z - feet.z).length_squared()
-		var can_leap_at_arrival := t == time_left_s and t <= airtime / 2.0
-		if flat_squared <= radius_squared and b.y <= leap_top and (b.y > standing_top \
-				or (can_leap_at_arrival and (b.y >= catch_height or is_equal_approx(b.y, catch_height)))):
-			return true
-	return false
+		var gap := Vector2(b.x - feet.x, b.z - feet.z).length()
+		if b.y <= top and gap <= tuning.wall_catch_snap_speed_mps * t + radius_m \
+				and (best < 0.0 or absf(t - apex) < absf(best - apex)):
+			best = t
+		t += DECISION_STEP_S * 2.0
+	return best
+
+
+## Springs off the wall run toward a pass (wall catch on the run): flat velocity
+## covers to_ball_flat in time_s, no faster than wall_catch_snap_speed_mps and
+## never into the wall, with the wall catch leap's upward speed. Call during a
+## wall run.
+func wall_catch_spring(to_ball_flat: Vector3, time_s: float) -> Vector3:
+	var flat := Vector3(to_ball_flat.x, 0.0, to_ball_flat.z) / maxf(time_s, 0.05)
+	flat = flat.limit_length(tuning.wall_catch_snap_speed_mps)
+	var into_wall := flat.dot(wall_normal)
+	if into_wall < 0.0:
+		flat -= wall_normal * into_wall
+	state = State.WALL_CATCH
+	return flat + Vector3.UP * jump_up_speed(0.0)
 
 
 ## Velocity after running into a chain-link fence with this velocity: the
