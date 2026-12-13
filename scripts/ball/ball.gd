@@ -455,6 +455,11 @@ func windup_left_s() -> float:
 	return _windup_left_s if is_winding_up() else 0.0
 
 
+## True while the throw winding up is a lob (#704: the QB's throw clip follows it).
+func windup_is_lob() -> bool:
+	return bool(_windup_req.get("is_lob", false))
+
+
 ## Drops a throw that is winding up (a tackle, sack or fumble got there first):
 ## the ball stays in the hand and the forward pass is not used up.
 func cancel_windup() -> void:

@@ -27,14 +27,35 @@ extends Resource
 ## Sideways cross of the feet on a 5 and 7-step drop, as a share of a full aim.
 @export_range(0.0, 1.0) var crossover: float = 0.35
 ## A pocket QB moving more than this far off his facing (the cosine of the angle
-## between his run and where he faces; -0.1 is about 95 degrees) backpedals with
-## the dropback clip instead of the forward run (#654).
-@export_range(-1.0, 0.0) var backpedal_cos: float = -0.1
+## between his run and where he faces; -0.25 is about 105 degrees) backpedals with
+## the dropback clip instead of the forward run (#654). The crossover clip (#704) is
+## made for going back, so a slide closer to sideways turns into the run instead
+## (see Pocket slide).
+@export_range(-1.0, 0.0) var backpedal_cos: float = -0.25
 ## Ground speed the dropback clip's steps were made for, in m/s: it plays at
 ## speed / this, from 1x up to backpedal_max_scale (#578, #654). The crossover
 ## clip from #704 is made for 3.6 m/s (two 0.9 m steps per 0.5 s loop).
 @export var backpedal_clip_base_mps: float = 3.6
 @export var backpedal_max_scale: float = 2.5
+## Slowest the dropback clip plays, as a share of its own speed (#704): below
+## backpedal_clip_base_mps the steps slow down with the body instead of running
+## at full pace on the spot.
+@export_range(0.0, 1.0) var backpedal_min_scale: float = 0.5
+
+@export_group("Pocket slide")
+## A pocket QB sliding sideways (facing upfield, not backpedaling, not yet turned
+## to scramble) turns his body toward the slide above this speed, m/s, so the run
+## clips go the way he moves instead of sideways under him (#704). The controller's
+## facing, and so the throw, stays upfield.
+@export var slide_turn_min_mps: float = 2.0
+## How fast the body turns into and out of the slide, per second (an ease rate).
+@export var slide_turn_hz: float = 12.0
+
+@export_group("Throw clips")
+## A QB throwing at or above this speed (m/s) and not set in the pocket throws on
+## the run (#704): the upper-body clip over the legs' run. Slower, he plants and
+## throws the bullet or the lob with his whole body.
+@export var throw_on_run_min_mps: float = 2.0
 
 
 ## Yards of drop for a step count (3, 5 or 7); 0 for anything else.
@@ -78,4 +99,12 @@ func validate() -> PackedStringArray:
 		errors.append("backpedal_clip_base_mps must be above 0")
 	if not is_finite(backpedal_max_scale) or backpedal_max_scale < 1.0:
 		errors.append("backpedal_max_scale must be at least 1")
+	if not is_finite(backpedal_min_scale) or backpedal_min_scale <= 0.0 or backpedal_min_scale > 1.0:
+		errors.append("backpedal_min_scale must be above 0 and at most 1")
+	if not is_finite(slide_turn_min_mps) or slide_turn_min_mps < 0.0:
+		errors.append("slide_turn_min_mps must not be negative")
+	if not is_finite(slide_turn_hz) or slide_turn_hz <= 0.0:
+		errors.append("slide_turn_hz must be above 0")
+	if not is_finite(throw_on_run_min_mps) or throw_on_run_min_mps < 0.0:
+		errors.append("throw_on_run_min_mps must not be negative")
 	return errors

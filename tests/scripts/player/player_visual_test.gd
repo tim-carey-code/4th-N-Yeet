@@ -1314,6 +1314,8 @@ func test_non_dominant_shoulder_points_at_target_and_squares_on_release() -> voi
 			assert_float(Vector3(chest.x, 0.0, chest.z).normalized().dot(target_dir)).is_greater(0.9)
 
 
+## A trick throw (Style held) is still drawn in code (#388); a plain throw plays the
+## authored clips (#704, tested below).
 func test_throw_motion_poses_bones_during_windup_and_release_and_clears_after() -> void:
 	var body := _player()
 	var ball := auto_free(Ball.new()) as Ball
@@ -1331,7 +1333,8 @@ func test_throw_motion_poses_bones_during_windup_and_release_and_clears_after() 
 	# Start windup and advance into cock-back.
 	visual._physics_process(FRAME)
 	ball.throw_started.emit(body, 0.38)
-	ball.throw_aimed.emit(body, Vector3.FORWARD, false)
+	ball.throw_aimed.emit(body, Vector3.FORWARD, true)
+	assert_str(String(visual.active_throw_clip())).is_empty()
 	for i in 18:
 		visual._physics_process(FRAME)
 	visual.animation_tree.advance(0.0)
@@ -1657,3 +1660,155 @@ func test_missing_move_and_dropback_clips_fall_back_to_procedural_poses() -> voi
 	assert_str(String(visual.animation_tree.get(PlayerVisual.MOVE_CURRENT_STATE_PARAM))) \
 			.is_equal("locomotion")
 	assert_float(idle_hips_rot.angle_to(skeleton.get_bone_pose_rotation(hips))).is_greater(0.05)
+
+
+# --- QB throw clips and pocket slide (#704) ---------------------------------------
+
+func test_throw_clip_for_picks_the_run_throw_the_bullet_or_the_lob() -> void:
+	var d := PlayerVisual.DEFAULT_DROP
+	var fast := d.throw_on_run_min_mps + 1.0
+	var none := PlayerVisual.Trick.NONE
+	assert_str(String(PlayerVisual.throw_clip_for(none, 0.0, true, false, false, d))) \
+			.is_equal(String(PlayerVisual.QB_THROW_BULLET))
+	assert_str(String(PlayerVisual.throw_clip_for(none, 0.0, true, true, false, d))) \
+			.is_equal(String(PlayerVisual.QB_THROW_LOB))
+	assert_str(String(PlayerVisual.throw_clip_for(none, fast, false, false, false, d))) \
+			.is_equal(String(PlayerVisual.QB_THROW_ON_RUN))
+	# Set in the pocket, a shuffle is not a run: he plants and throws.
+	assert_str(String(PlayerVisual.throw_clip_for(none, fast, true, false, false, d))) \
+			.is_equal(String(PlayerVisual.QB_THROW_BULLET))
+	# The layer clip is right-handed: a left-hander on the run stays in code; the
+	# standing clips are mirrored for him like the other ball-hand clips.
+	assert_str(String(PlayerVisual.throw_clip_for(none, fast, false, false, true, d))).is_empty()
+	assert_str(String(PlayerVisual.throw_clip_for(none, 0.0, true, false, true, d))) \
+			.is_equal(String(PlayerVisual.QB_THROW_BULLET))
+	assert_str(String(PlayerVisual.throw_clip_for(PlayerVisual.Trick.BEHIND_BACK, 0.0, true, false, false, d))) \
+			.is_empty()
+
+
+func test_throw_clip_time_reaches_the_release_frame_as_the_ball_leaves() -> void:
+	var rel := 5.0 / 30.0
+	for windup in [0.26, 0.38, 0.1]:
+		assert_float(PlayerVisual.throw_clip_time(0.0, windup, INF, rel)).is_equal_approx(0.0, 0.0001)
+		assert_float(PlayerVisual.throw_clip_time(windup, windup, INF, rel)).is_equal_approx(rel, 0.0001)
+		var last := -1.0
+		for i in 21:
+			var t := PlayerVisual.throw_clip_time(windup * i / 20.0, windup, INF, rel)
+			assert_float(t).is_greater_equal(last)
+			last = t
+	# The whip before the release plays at the clip's own speed.
+	var w := 0.38
+	var a := PlayerVisual.throw_clip_time(w - 0.05, w, INF, rel)
+	var b := PlayerVisual.throw_clip_time(w - 0.02, w, INF, rel)
+	assert_float(b - a).is_equal_approx(0.03, 0.0001)
+	# After the release it plays on from the release frame.
+	assert_float(PlayerVisual.throw_clip_time(INF, w, 0.1, rel)).is_equal_approx(rel + 0.1, 0.0001)
+
+
+func test_a_plain_standing_throw_plays_the_bullet_clip_and_rests_the_coded_motion() -> void:
+	var body := _player()
+	var ball := auto_free(Ball.new()) as Ball
+	add_child(ball)
+	body.ball = ball
+	var visual := _visual(body)
+	var skeleton := visual.find_child("Skeleton3D", true, false) as Skeleton3D
+	var arm_idx := skeleton.find_bone(&"RightUpperArm")
+	visual._physics_process(FRAME)
+	visual.animation_tree.advance(FRAME)
+	var idle_arm := skeleton.get_bone_pose_rotation(arm_idx)
+	ball.throw_started.emit(body, 0.26)
+	ball.throw_aimed.emit(body, Vector3.FORWARD, false)
+	assert_str(String(visual.active_throw_clip())).is_equal(String(PlayerVisual.QB_THROW_BULLET))
+	for i in 6:
+		visual._physics_process(FRAME)
+		visual.animation_tree.advance(FRAME)
+	assert_str(String(visual.active_move_clip())).is_equal(String(PlayerVisual.QB_THROW_BULLET))
+	assert_bool(visual.throw_motion.is_active()).is_false()
+	# The clip, not the code, has the arm cocked back.
+	assert_float(idle_arm.angle_to(skeleton.get_bone_pose_rotation(arm_idx))).is_greater(0.3)
+	ball.throw_released.emit(body)
+	var after := visual.animation_player.get_animation(PlayerVisual.QB_THROW_BULLET).length \
+			- float(PlayerVisual.THROW_CLIP_RELEASE_S[PlayerVisual.QB_THROW_BULLET])
+	for i in ceili(after / FRAME) + 2:
+		visual._physics_process(FRAME)
+		visual.animation_tree.advance(FRAME)
+	assert_str(String(visual.active_throw_clip())).is_empty()
+	assert_str(String(visual.active_move_clip())).is_not_equal(String(PlayerVisual.QB_THROW_BULLET))
+
+
+func test_a_cancelled_throw_drops_its_clip() -> void:
+	var body := _player()
+	var ball := auto_free(Ball.new()) as Ball
+	add_child(ball)
+	body.ball = ball
+	var visual := _visual(body)
+	visual._physics_process(FRAME)
+	ball.throw_started.emit(body, 0.26)
+	ball.throw_aimed.emit(body, Vector3.FORWARD, false)
+	ball.throw_cancelled.emit(body)
+	assert_str(String(visual.active_throw_clip())).is_empty()
+
+
+func test_a_throw_on_the_run_plays_the_upper_body_clip_over_the_legs() -> void:
+	var body := _player()
+	var ball := auto_free(Ball.new()) as Ball
+	add_child(ball)
+	body.ball = ball
+	var visual := _visual(body)
+	visual._physics_process(FRAME)
+	body.movement.sync_velocity(Vector3(0.0, 0.0, PlayerVisual.DEFAULT_DROP.throw_on_run_min_mps + 2.0))
+	ball.throw_started.emit(body, 0.38)
+	ball.throw_aimed.emit(body, Vector3.FORWARD, false)
+	assert_str(String(visual.active_throw_clip())).is_equal(String(PlayerVisual.QB_THROW_ON_RUN))
+	assert_str(String(visual.upper_body.active_clip())).is_equal(String(PlayerVisual.QB_THROW_ON_RUN))
+	assert_str(String(visual.active_move_clip())).is_not_equal(String(PlayerVisual.QB_THROW_BULLET))
+	var skeleton := visual.find_child("Skeleton3D", true, false) as Skeleton3D
+	var arm_idx := skeleton.find_bone(&"RightUpperArm")
+	var start_arm := skeleton.get_bone_pose_rotation(arm_idx)
+	for i in 10:
+		visual._physics_process(FRAME)
+		visual.animation_tree.advance(FRAME)
+	assert_bool(visual.throw_motion.is_active()).is_false()
+	assert_float(start_arm.angle_to(skeleton.get_bone_pose_rotation(arm_idx))).is_greater(0.3)
+	ball.throw_cancelled.emit(body)
+	assert_str(String(visual.upper_body.active_clip())).is_empty()
+
+
+func test_dropback_clip_scale_keeps_pace_between_its_floor_and_cap() -> void:
+	var d := PlayerVisual.DEFAULT_DROP
+	assert_float(PlayerVisual.dropback_clip_scale(0.0, d)).is_equal(d.backpedal_min_scale)
+	assert_float(PlayerVisual.dropback_clip_scale(d.backpedal_clip_base_mps, d)).is_equal_approx(1.0, 0.0001)
+	assert_float(PlayerVisual.dropback_clip_scale(100.0, d)).is_equal(d.backpedal_max_scale)
+
+
+func test_a_pocket_slide_turns_the_body_toward_the_run_but_not_a_slow_shuffle() -> void:
+	var body := _pocket_qb(true)[0] as PlayerController
+	var d := PlayerVisual.DEFAULT_DROP
+	body.rotation.y = 0.0
+	assert_bool(body.is_pocket_locked()).is_true()
+	body.velocity = Vector3(-4.0, 0.0, -0.5)
+	assert_float(PlayerVisual.slide_yaw_for(body, d)).is_equal_approx(atan2(-4.0, -0.5), 0.0001)
+	body.velocity = Vector3(-1.0, 0.0, 0.0)
+	assert_float(PlayerVisual.slide_yaw_for(body, d)).is_equal(0.0)
+
+
+func test_the_stance_yaw_stays_out_while_the_dropback_clip_plays() -> void:
+	var body := _pocket_qb(true)[0] as PlayerController
+	var visual := _visual(body)
+	body.drop_steps = 5
+	body.drop_progress = 1.0
+	body.pocket_set = true
+	Input.action_press(&"move_down")
+	_step_with_visual(body, 30)
+	Input.action_release(&"move_down")
+	assert_str(String(visual.active_move_clip())).is_equal(String(PlayerVisual.QB_DROPBACK))
+	assert_float(visual._stance_yaw).is_equal_approx(0.0, 0.0001)
+
+
+func test_throw_clip_tuning_bad_values_are_caught() -> void:
+	var bad := QBDropTuning.new()
+	bad.backpedal_min_scale = 0.0
+	bad.slide_turn_min_mps = -1.0
+	bad.slide_turn_hz = 0.0
+	bad.throw_on_run_min_mps = -1.0
+	assert_int(bad.validate().size()).is_equal(4)
