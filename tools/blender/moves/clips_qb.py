@@ -605,8 +605,8 @@ def qb_scramble_run():
                 marks={"left foot lands": 0, "right foot lands": frames // 2})
 
 
-POCKET_MOVE_T = 12 / FPS   # two short steps a loop at POCKET_MOVE_SPEED
-POCKET_MOVE_SPEED = 3.5     # m/s without turbo in the pocket (#704)
+POCKET_MOVE_T = 20 / FPS   # two steps a loop: 3 a second, like the reference
+POCKET_MOVE_SPEED = 2.4     # m/s without turbo in the pocket (#704)
 
 
 def qb_pocket_move():

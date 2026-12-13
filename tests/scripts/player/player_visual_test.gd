@@ -1955,3 +1955,60 @@ func test_a_short_stop_keeps_the_scramble_and_a_long_one_ends_it() -> void:
 	assert_bool(body.is_pocket_scrambling()).is_true()
 	_step_with_visual(body, ceili(body.tuning.pocket_scramble_hold_s / FRAME) + 2)
 	assert_bool(body.is_pocket_scrambling()).is_false()
+
+
+## #704: throwing on the run across the pocket, his legs keep their pocket run,
+## his hips turn only a little toward the target and his chest twists the rest.
+func test_a_throw_on_the_run_keeps_the_legs_running_and_twists_the_chest() -> void:
+	var setup := _pocket_qb(true)
+	var body := setup[0] as PlayerController
+	var ball := setup[1] as Ball
+	body.drop_steps = 5
+	body.drop_progress = 1.0
+	Input.action_press(&"move_right")
+	_step_with_visual(body, 60)
+	var visual := _visual(body)
+	assert_str(String(visual.active_move_clip())).is_equal(String(PlayerVisual.QB_POCKET_MOVE))
+	ball.throw_started.emit(body, 0.38)
+	ball.throw_aimed.emit(body, Vector3(0.0, 0.0, 1.0), false)
+	assert_str(String(visual.active_throw_clip())).is_equal(String(PlayerVisual.QB_THROW_ON_RUN))
+	_step_with_visual(body, 12)
+	Input.action_release(&"move_right")
+	assert_str(String(visual.active_move_clip())).is_equal(String(PlayerVisual.QB_POCKET_MOVE))
+	assert_bool(visual.is_pocket_twist_on()).is_true()
+	# Facing his run (90 degrees off upfield) the hips turn at most the cap.
+	var max_turn := deg_to_rad(PlayerVisual.DEFAULT_DROP.throw_on_run_body_turn_deg)
+	var body_fwd := body.global_basis.z
+	var hips_fwd := visual.global_basis.z
+	assert_float(body_fwd.signed_angle_to(hips_fwd, Vector3.UP)).is_between(-max_turn - 0.05, max_turn + 0.05)
+	ball.throw_cancelled.emit(body)
+
+
+func test_a_clipped_throw_turn_holds_to_its_cap() -> void:
+	var cap := deg_to_rad(25.0)
+	var turned := PlayerVisual.throw_pose(_tuning.throw_plant_share, INF, false, _tuning, PI / 2.0,
+			PlayerVisual.Trick.NONE, 0.0, true, cap)
+	assert_float(absf(turned.basis.get_euler().y)).is_equal_approx(cap, 0.01)
+	var free := PlayerVisual.throw_pose(_tuning.throw_plant_share, INF, false, _tuning, PI / 2.0,
+			PlayerVisual.Trick.NONE, 0.0, true)
+	assert_float(absf(free.basis.get_euler().y)).is_equal_approx(PI / 2.0, 0.01)
+
+
+## #704: just after a pass from the pocket he keeps his pocket pace a moment.
+func test_a_pocket_qb_keeps_his_pace_just_after_the_throw() -> void:
+	var setup := _pocket_qb(true)
+	var body := setup[0] as PlayerController
+	var ball := setup[1] as Ball
+	body.drop_steps = 5
+	body.drop_progress = 1.0
+	Input.action_press(&"move_right")
+	_step_with_visual(body, 60)
+	var pocket_pace := body.get_speed()
+	ball.state = Ball.State.IN_FLIGHT
+	_step_with_visual(body, 12)
+	var just_after := body.get_speed()
+	_step_with_visual(body, 60)
+	var later := body.get_speed()
+	Input.action_release(&"move_right")
+	assert_float(just_after).is_less(pocket_pace + 0.1)
+	assert_float(later).is_greater(pocket_pace * 1.5)

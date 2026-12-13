@@ -67,15 +67,18 @@ extends Resource
 @export_group("Pocket move")
 ## Ground speed the pocket move clip's short steps were made for (#704), and the
 ## slowest and fastest it plays, as a share of its own speed.
-@export var pocket_move_clip_base_mps: float = 3.5
+@export var pocket_move_clip_base_mps: float = 2.4
 @export_range(0.0, 1.0) var pocket_move_min_scale: float = 0.6
-@export var pocket_move_max_scale: float = 1.3
+@export var pocket_move_max_scale: float = 1.15
 
 @export_group("Throw clips")
 ## A QB throwing at or above this speed (m/s) and not set in the pocket throws on
 ## the run (#704): the upper-body clip over the legs' run. Slower, he plants and
 ## throws the bullet or the lob with his whole body.
 @export var throw_on_run_min_mps: float = 2.0
+## Throwing on the run his hips turn at most this far toward the target (#704);
+## the chest twist turns the rest, so his legs keep running where he goes.
+@export_range(0.0, 180.0) var throw_on_run_body_turn_deg: float = 25.0
 
 
 ## Yards of drop for a step count (3, 5 or 7); 0 for anything else.

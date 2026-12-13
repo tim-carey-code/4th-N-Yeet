@@ -211,6 +211,8 @@ var pocket_set := false
 ## The pocket QB has turned to face his scramble (#654); kept until his run points
 ## clearly back again, he slows to a stop or leaves the pocket.
 var _pocket_scrambling := false
+## Seconds a pocket QB who just threw keeps his pocket pace (#704).
+var _pocket_pace_left_s := 0.0
 ## Seconds a scrambling pocket QB has been standing still (#704).
 var _pocket_still_s := 0.0
 ## While true a human body follows move_command (the QB's auto drop) until the stick
@@ -447,6 +449,7 @@ func _phase_plan(delta: float) -> bool:
 			if lunge_phase != LungePhase.NONE:
 				velocity = _step_tackle_lunge(dir, held, delta)
 			else:
+				_pocket_pace_left_s = maxf(_pocket_pace_left_s - delta, 0.0)
 				dir = _pocket_shuffle_dir(dir, held)
 				var flat := _carrier_step(movement.step(dir, held, delta), delta, held, style_held)
 				var fall := velocity.y
@@ -597,12 +600,21 @@ func _in_pocket_back_window(flat_dir: Vector3, upfield: Vector3, edge_deg: float
 ## at shuffle pace, not a sprint sideways. Turbo, a scramble or any other run
 ## keeps the stick as it is.
 func _pocket_shuffle_dir(dir: Vector3, held: bool) -> Vector3:
-	if not human_controlled or held or tuning == null or dir.length_squared() < 0.0001 \
-			or not is_pocket_locked():
+	if not human_controlled or held or tuning == null or dir.length_squared() < 0.0001:
+		return dir
+	if not is_pocket_locked():
+		# Just after a pass he keeps his pocket pace through the follow-through (#704).
+		if _pocket_pace_left_s > 0.0 and ball != null and is_instance_valid(ball) \
+				and ball.state == Ball.State.IN_FLIGHT:
+			return dir * tuning.pocket_move_speed_share
+		_pocket_pace_left_s = 0.0
 		return dir
 	if _pocket_scrambling or not tuning.pocket_shuffle_without_turbo:
 		# The drop itself keeps its own pace; after it he works the pocket.
-		return dir if drop_progress < 1.0 else dir * tuning.pocket_move_speed_share
+		if drop_progress < 1.0:
+			return dir
+		_pocket_pace_left_s = tuning.pocket_move_after_throw_s
+		return dir * tuning.pocket_move_speed_share
 	var upfield := LiveBallPort.yd_dir_to_world(Vector2(0.0, float(ball.attack_dir)))
 	var flat := Vector3(dir.x, 0.0, dir.z).normalized()
 	if absf(flat.cross(upfield).y) <= tuning.pocket_scramble_side_sin:

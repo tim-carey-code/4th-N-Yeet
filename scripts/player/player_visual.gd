@@ -317,6 +317,10 @@ var _windup_s := 0.0
 ## Where the throw being drawn is going (#388): the flat yaw to the target in the
 ## body's own axes, and the trick throw if the Style modifier was held.
 var _aim_yaw := 0.0
+## The throw's flat world direction (#704): the chest twists toward it on the run.
+var _aim_dir := Vector3.ZERO
+## The legs clip a throw on the run keeps playing under the upper body (#704).
+var _on_run_legs := &""
 var _trick := Trick.NONE
 var _windup_age_s := INF
 var _release_age_s := INF
@@ -1072,6 +1076,7 @@ func _on_throw_aimed(thrower: Node3D, aim: Vector3, style: bool) -> void:
 	local.y = 0.0
 	if local.length_squared() > 0.0001:
 		_aim_yaw = atan2(local.x, local.z)
+	_aim_dir = Vector3(aim.x, 0.0, aim.z)
 	var left := controller.player_data != null and controller.player_data.dominant_hand == PlayerData.Hand.LEFT
 	_trick = trick_for(local, left) if style else Trick.NONE
 	_start_throw_clip()
@@ -1085,9 +1090,13 @@ func _start_throw_clip() -> void:
 	var lob := _watched_ball != null and _watched_ball.windup_is_lob()
 	var clip := throw_clip_for(_trick, controller.get_speed(), controller.pocket_set, lob,
 			is_left_handed_carrier(), drop)
+	_on_run_legs = &""
 	if clip == QB_THROW_ON_RUN:
 		if not play_upper_body(QB_THROW_ON_RUN, _throw_clip_play_s(QB_THROW_ON_RUN)):
 			return
+		# His legs keep the pocket run they were in; only the chest turns to throw.
+		if controller.is_pocket_locked() and controller.is_pocket_scrambling():
+			_on_run_legs = QB_SCRAMBLE_RUN if controller.is_turbo_active() else QB_POCKET_MOVE
 	elif clip != &"" and not _has_move_clip(clip):
 		return
 	_throw_clip = clip
@@ -1253,7 +1262,11 @@ func _step_throw(delta: float) -> void:
 	var clipped := _throw_clip != &""
 	# An authored throw clip (#704) draws the arm and the body's coil itself: the code
 	# keeps only the turn toward the target, and the bone-level throw motion rests.
-	_throw_pose = throw_pose(share, _release_age_s, left, tuning, _aim_yaw, _trick, _throw_start_yaw, clipped)
+	# On the run only a little of the turn is in the hips; the chest twist does the rest (#704).
+	var max_turn := deg_to_rad(drop.throw_on_run_body_turn_deg) \
+			if _throw_clip == QB_THROW_ON_RUN and drop != null else PI
+	_throw_pose = throw_pose(share, _release_age_s, left, tuning, _aim_yaw, _trick, _throw_start_yaw,
+			clipped, max_turn)
 	if throw_motion != null:
 		if clipped:
 			throw_motion.step(false, 0.0, INF, left, tuning, _trick)
@@ -1284,9 +1297,10 @@ func _step_throw(delta: float) -> void:
 ## left-handed thrower is the mirror image.
 static func throw_pose(windup_share: float, since_release_s: float, left_handed: bool,
 		t: PlayerVisualTuning, aim_yaw := 0.0, trick := Trick.NONE, start_yaw := 0.0,
-		clipped := false) -> Transform3D:
+		clipped := false, clip_max_turn := PI) -> Transform3D:
 	if clipped:
-		return _clip_throw_turn(windup_share, since_release_s, t, aim_yaw)
+		return _clip_throw_turn(windup_share, since_release_s, t,
+				clampf(aim_yaw, -clip_max_turn, clip_max_turn))
 	# Turn the non-dominant (front) shoulder toward the target, offset by throw_shoulder_offset_deg
 	# so whole-body yaw combines naturally with ThrowMotion's spine/head bone twist
 	# without over-twisting. Release squares the chest through toward aim_yaw (#418).
@@ -1420,6 +1434,15 @@ func pocket_clip() -> StringName:
 		# Turbo is a real run; without it he moves tall with short steps (#704).
 		return QB_SCRAMBLE_RUN if controller.is_turbo_active() else QB_POCKET_MOVE
 	return QB_POCKET_SET if speed < PlayerController.FACING_MIN_MPS else &""
+
+
+## The pocket run his legs keep under a throw on the run (#704), or &"" when he is
+## not throwing on the run, has slowed to a stop or the clip is missing.
+func throw_on_run_legs_clip() -> StringName:
+	if _throw_clip != QB_THROW_ON_RUN or _on_run_legs == &"" or not _throw_clip_running() \
+			or controller == null or controller.get_speed() < PlayerController.FACING_MIN_MPS:
+		return &""
+	return _on_run_legs if _has_move_clip(_on_run_legs) else &""
 
 
 ## Playback speed of the scramble run at a ground speed (#704).
@@ -1950,6 +1973,12 @@ func _step_torso_twist(delta: float) -> void:
 ## #704: a pocket QB who has turned to his run keeps his chest and eyes upfield,
 ## ready to throw, while his legs run. A throw or crossing the line lets it go.
 func _aim_pocket_twist() -> void:
+	# Throwing on the run his chest turns to the target over his running legs (#704).
+	if throw_on_run_legs_clip() != &"" and _aim_dir.length_squared() > 0.0001:
+		torso_twist.look_toward(_aim_dir)
+		torso_twist.set_weight(1.0)
+		_pocket_twist_on = true
+		return
 	var want := controller.is_pocket_scrambling() and controller.is_pocket_locked() \
 			and not _pre_snap and (throw_motion == null or not throw_motion.is_active()) \
 			and controller.ball != null and is_instance_valid(controller.ball)
@@ -2275,6 +2304,9 @@ func _wanted_move_clip() -> StringName:
 				return SPIN_MOVE if _has_move_clip(SPIN_MOVE) else &""
 	if (_throw_clip == QB_THROW_BULLET or _throw_clip == QB_THROW_LOB) and _throw_clip_running():
 		return _throw_clip
+	var run_legs := throw_on_run_legs_clip()
+	if run_legs != &"":
+		return run_legs
 	if is_dropping_back() or is_pocket_backpedaling():
 		return QB_DROPBACK if _has_move_clip(QB_DROPBACK) else &""
 	var shuffle := pocket_shuffle_clip()
