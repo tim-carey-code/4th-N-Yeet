@@ -196,9 +196,9 @@ func _on_spun() -> void:
 
 
 func _on_hurdled() -> void:
-	# The hurdle is a standing jump, and so is the wall catch's leap: same airtime.
+	# The hurdle is a standing jump with its own extra height (#517).
 	play(Motion.STYLE_HURDLE if _body.carrier_moves.is_style_move else Motion.HURDLE,
-			_body.wall_moves.wall_catch_airtime(), _ball_in_left())
+			_body.wall_moves.hurdle_airtime(), _ball_in_left())
 
 
 func _on_stiff_armed() -> void:

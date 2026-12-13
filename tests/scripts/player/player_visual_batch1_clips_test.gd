@@ -128,9 +128,9 @@ func test_the_hurdle_clip_replaces_the_procedural_hurdle_and_lands_with_the_jump
 	# Frame 11 (the touchdown) falls on the controller's touchdown.
 	var scale := visual.animation_tree.get("parameters/hurdle_scale/scale") as float
 	assert_float(PlayerVisual.HURDLE_TOUCHDOWN_S / scale) \
-			.is_equal_approx(body.wall_moves.wall_catch_airtime(), 0.01)
+			.is_equal_approx(body.wall_moves.hurdle_airtime(), 0.01)
 	# The landing frames still play out after the jump window, then locomotion returns.
-	_run(visual, int(body.wall_moves.wall_catch_airtime() / FRAME) + 2)
+	_run(visual, int(body.wall_moves.hurdle_airtime() / FRAME) + 2)
 	assert_str(String(visual.active_move_clip())).is_equal(String(PlayerVisual.HURDLE))
 	_run(visual, 80)
 	assert_str(String(visual.active_move_clip())).is_empty()
@@ -242,3 +242,21 @@ func test_a_left_handed_body_gets_the_hurdle_fall_and_get_up_mirrored() -> void:
 	var hips_l := lw.find_track(NodePath(String(lw.track_get_path(0)).get_slice(":", 0) + ":Hips"), Animation.TYPE_ROTATION_3D)
 	assert_bool((rw.track_get_key_value(hips_r, 1) as Quaternion).is_equal_approx(
 			lw.track_get_key_value(hips_l, 1) as Quaternion)).is_true()
+
+
+func test_the_hurdle_jumps_higher_than_a_standing_jump_and_lands_later() -> void:
+	var body := _player()
+	var w := body.wall_moves
+	var g := w.gravity_mps2
+	var plain := w.start_jump(Vector3.ZERO, false).y
+	w.state = WallMoves.State.NONE
+	var hurdle := w.start_jump(Vector3.ZERO, true).y
+	w.state = WallMoves.State.NONE
+	var plain_peak := plain * plain / (2.0 * g)
+	var hurdle_peak := hurdle * hurdle / (2.0 * g)
+	assert_float(plain_peak).is_equal_approx(w.tuning.standing_jump_height_m, 0.001)
+	assert_float(hurdle_peak).is_equal_approx(
+			w.tuning.standing_jump_height_m + w.tuning.hurdle_extra_height_m, 0.001)
+	assert_float(hurdle_peak).is_greater(plain_peak + 0.2)
+	assert_float(w.hurdle_airtime()).is_greater(w.wall_catch_airtime())
+
