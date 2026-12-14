@@ -8,10 +8,14 @@ extends Resource
 const LAND := &"land"
 const WALL_TOUCH := &"wall_touch"
 const _NONE: Array[AnimEvent] = []
+const _NO_MARKERS: Array[AnimMarker] = []
 
 @export var events: Array[AnimEvent] = []
+@export var markers: Array[AnimMarker] = []
 var _by_clip: Dictionary = {}
 var _by_clip_for_size := -1
+var _markers_by_clip: Dictionary = {}
+var _markers_by_clip_for_size := -1
 @export var particles: Array[AnimParticle] = []
 ## Below this ground speed a runner is walking in place or idle: no footsteps, and the
 ## step phase holds.
@@ -71,6 +75,63 @@ func crossed_into(out: Array[AnimEvent], clip: StringName, from_phase: float,
 			t += 1.0
 
 
+## The gameplay markers of a clip, in table order. The returned array is shared and
+## indexed once, so do not change it.
+func markers_for(clip: StringName) -> Array[AnimMarker]:
+	if _markers_by_clip_for_size != markers.size():
+		_markers_by_clip.clear()
+		for m in markers:
+			if m == null:
+				continue
+			if not _markers_by_clip.has(m.clip):
+				var rows: Array[AnimMarker] = []
+				_markers_by_clip[m.clip] = rows
+			(_markers_by_clip[m.clip] as Array[AnimMarker]).append(m)
+		_markers_by_clip_for_size = markers.size()
+	var found = _markers_by_clip.get(clip)
+	if found == null:
+		return _NO_MARKERS
+	return found
+
+
+## The gameplay markers of a clip matching `kind`.
+func markers_of_kind(clip: StringName, kind: AnimMarker.Kind) -> Array[AnimMarker]:
+	var out: Array[AnimMarker] = []
+	for m in markers_for(clip):
+		if m.kind == kind:
+			out.append(m)
+	return out
+
+
+## Smallest `phase` among markers of `kind` on `clip`, or -1.0 if none exist.
+func first_marker_phase(clip: StringName, kind: AnimMarker.Kind) -> float:
+	var best := -1.0
+	for m in markers_for(clip):
+		if m.kind == kind and (best < 0.0 or m.phase < best):
+			best = m.phase
+	return best
+
+
+## True when any marker of `kind` on `clip` has an active window containing `phase`.
+func has_active_marker(clip: StringName, kind: AnimMarker.Kind, phase: float) -> bool:
+	for m in markers_for(clip):
+		if m.kind == kind and m.is_active_at(phase):
+			return true
+	return false
+
+
+## For non-looping move playback, returns markers whose `phase` was crossed in
+## `(from_phase, to_phase]`. Returns empty when `to_phase <= from_phase`.
+func crossed_markers(clip: StringName, from_phase: float, to_phase: float) -> Array[AnimMarker]:
+	var out: Array[AnimMarker] = []
+	if to_phase <= from_phase:
+		return out
+	for m in markers_for(clip):
+		if m.phase > from_phase and m.phase <= to_phase:
+			out.append(m)
+	return out
+
+
 ## Problems with the table (empty means fine).
 func validate() -> PackedStringArray:
 	var problems := PackedStringArray()
@@ -92,4 +153,16 @@ func validate() -> PackedStringArray:
 			problems.append("event on %s has no cue or particle" % e.clip)
 		if e.particle_id != &"" and find_particle(e.particle_id) == null:
 			problems.append("event on %s names unknown particle %s" % [e.clip, e.particle_id])
+	for m in markers:
+		if m == null:
+			problems.append("empty marker slot")
+			continue
+		if m.clip == &"":
+			problems.append("marker without clip")
+		if m.phase < 0.0 or m.phase > 1.0:
+			problems.append("marker on %s has out-of-range phase" % m.clip)
+		if m.end_phase < 0.0 or m.end_phase > 1.0:
+			problems.append("marker on %s has out-of-range end_phase" % m.clip)
+		if m.end_phase > 0.0 and m.end_phase < m.phase:
+			problems.append("marker on %s has end_phase before phase" % m.clip)
 	return problems

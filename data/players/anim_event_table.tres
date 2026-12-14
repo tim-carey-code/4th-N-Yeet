@@ -1,8 +1,9 @@
-[gd_resource type="Resource" script_class="AnimEventTable" load_steps=14 format=3]
+[gd_resource type="Resource" script_class="AnimEventTable" load_steps=23 format=3]
 
 [ext_resource type="Script" path="res://scripts/player/anim_event_table.gd" id="1_tab"]
 [ext_resource type="Script" path="res://scripts/player/anim_event.gd" id="2_evt"]
 [ext_resource type="Script" path="res://scripts/player/anim_particle.gd" id="3_par"]
+[ext_resource type="Script" path="res://scripts/player/anim_marker.gd" id="4_mrk"]
 
 ; GUESSES (#550): every phase, speed gate and particle number below is a first guess,
 ; to be tuned by eye and ear in a live match. The two foot plants of a gait loop are
@@ -79,9 +80,82 @@ cue_id = &"wall_touch"
 particle_id = &""
 min_speed_mps = 0.0
 
+; GUESSES (#629): initial gameplay marker phases below are first guesses to be
+; refined by eye and drill telemetry.
+[sub_resource type="Resource" id="Mrk_juke_left_untouchable"]
+script = ExtResource("4_mrk")
+clip = &"juke_left"
+kind = 2
+phase = 0.1
+end_phase = 0.45
+
+[sub_resource type="Resource" id="Mrk_juke_left_momentum"]
+script = ExtResource("4_mrk")
+clip = &"juke_left"
+kind = 0
+phase = 0.55
+end_phase = 0.0
+
+[sub_resource type="Resource" id="Mrk_juke_left_cancel"]
+script = ExtResource("4_mrk")
+clip = &"juke_left"
+kind = 4
+phase = 0.72
+end_phase = 1.0
+
+[sub_resource type="Resource" id="Mrk_juke_right_untouchable"]
+script = ExtResource("4_mrk")
+clip = &"juke_right"
+kind = 2
+phase = 0.1
+end_phase = 0.45
+
+[sub_resource type="Resource" id="Mrk_juke_right_momentum"]
+script = ExtResource("4_mrk")
+clip = &"juke_right"
+kind = 0
+phase = 0.55
+end_phase = 0.0
+
+[sub_resource type="Resource" id="Mrk_juke_right_cancel"]
+script = ExtResource("4_mrk")
+clip = &"juke_right"
+kind = 4
+phase = 0.72
+end_phase = 1.0
+
+[sub_resource type="Resource" id="Mrk_spin_untouchable"]
+script = ExtResource("4_mrk")
+clip = &"spin_move"
+kind = 2
+phase = 0.12
+end_phase = 0.58
+
+[sub_resource type="Resource" id="Mrk_spin_momentum"]
+script = ExtResource("4_mrk")
+clip = &"spin_move"
+kind = 0
+phase = 0.65
+end_phase = 0.0
+
+[sub_resource type="Resource" id="Mrk_spin_recovery"]
+script = ExtResource("4_mrk")
+clip = &"spin_move"
+kind = 3
+phase = 0.75
+end_phase = 0.95
+
+[sub_resource type="Resource" id="Mrk_catch_contact"]
+script = ExtResource("4_mrk")
+clip = &"catch_hands"
+kind = 1
+phase = 0.45
+end_phase = 0.0
+
 [resource]
 script = ExtResource("1_tab")
 events = Array[ExtResource("2_evt")]([SubResource("Evt_jog_a"), SubResource("Evt_jog_b"), SubResource("Evt_sprint_a"), SubResource("Evt_sprint_b"), SubResource("Evt_land"), SubResource("Evt_wall")])
+markers = Array[ExtResource("4_mrk")]([SubResource("Mrk_juke_left_untouchable"), SubResource("Mrk_juke_left_momentum"), SubResource("Mrk_juke_left_cancel"), SubResource("Mrk_juke_right_untouchable"), SubResource("Mrk_juke_right_momentum"), SubResource("Mrk_juke_right_cancel"), SubResource("Mrk_spin_untouchable"), SubResource("Mrk_spin_momentum"), SubResource("Mrk_spin_recovery"), SubResource("Mrk_catch_contact")])
 particles = Array[ExtResource("3_par")]([SubResource("Dust_step"), SubResource("Dust_land")])
 gait_min_speed_mps = 1.0
 sprint_clip_speed_mps = 5.0
