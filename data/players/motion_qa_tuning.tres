@@ -16,7 +16,7 @@ max_loop_seam_deg = 10.0
 knee_min_deg = -5.0
 knee_max_deg = 160.0
 elbow_max_deg = 165.0
-joint_limit_exempt = PackedStringArray("get_up", "knockdown_fall", "tackle_big_hit_carrier")
+joint_limit_exempt = PackedStringArray("get_up", "knockdown_fall", "tackle_big_hit_carrier", "trucked_fall")
 two_hand_holds = {
 "catch_hands": Vector2(0.2, 0.4667),
 "qb_drop_set": Vector2(0, 0.2),
