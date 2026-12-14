@@ -72,15 +72,15 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # Balanced by test count (about 750 to 850 tests each). Every folder under tests/ must be
+        # Balanced by measured time (first run: scenes 5 min, match-ai 3.5, player 1.3, rest 1.6). Every folder under tests/ must be
         # listed in exactly one shard: tools/ci/check_shards.sh fails the "changes" check otherwise.
         include:
-          - shard: player
-            paths: "tests/scripts/player"
-          - shard: scenes
-            paths: "tests/scenes tests/art tests/assets tests/audio tests/translations tests/smoke_test.gd"
+          - shard: scenes-match
+            paths: "tests/scenes/match"
           - shard: match-ai
             paths: "tests/scripts/match tests/scripts/ai"
+          - shard: player
+            paths: "tests/scripts/player tests/scenes/dev tests/scenes/menus tests/scenes/props tests/scenes/tutorial tests/art tests/assets tests/audio tests/translations tests/smoke_test.gd"
           - shard: rest
             paths: "tests/autoload tests/scripts/ball tests/scripts/camera tests/scripts/data tests/scripts/franchise tests/scripts/settings tests/scripts/tools tests/scripts/ui"
     steps:
