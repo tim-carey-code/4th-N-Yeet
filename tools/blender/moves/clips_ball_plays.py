@@ -276,7 +276,7 @@ def recover_scoop():
     for f in range(SCOOP_N + 1):
         t = f / FPS
         u = low(f)
-        p = {"hips": (-0.02 * u, 0.06 - 0.05 * u, 0.86 - 0.40 * u),
+        p = {"hips": (-0.02 * u, 0.06 - 0.05 * u, 0.86 - 0.37 * u),
              "hips_rot": (16 + 56 * u, 0, -10 * u),
              "spine": (3 + 8 * u, 0, -4 * u), "chest": (3 + 6 * u, 0, -8 * u), "upper": (1 + 2 * u, 0, -4 * u)}
         clips_qb.run_legs(p, t, period, lift=0.22, contact=0.12)
