@@ -1,10 +1,11 @@
 """Contact-sheet picks (issue #719 item 8): the same clip at a few strengths
 of motion, side by side, so Tim and Nick can pick the feel.
 
-Each option scales how far every pose key moves away from the clip's own
-middle (option C, x1.0, is the clip as built). A planted foot stays on the
-turf: foot heights scale from the clip's lowest foot, not its middle. Arc
-offsets scale too. Direction keys (knee and elbow poles, hand aim) don't.
+Each option scales how far every pose key moves away from the straight line
+between the clip's first and last key (option C, x1.0, is the clip as
+built), so the start and end poses, and a spin's full turn, stay the same. A
+foot never goes below the clip's lowest foot. Arc offsets scale too.
+Direction keys (knee and elbow poles, hand aim) don't.
 
     blender --background --python tools/blender/moves/picks.py -- \\
         assets/characters/base_player.glb out_dir --clips juke_left,spin_move [--view q34]
@@ -16,7 +17,8 @@ motion QA (#722) finds wrong with that option beyond the clip's known issues,
 so a pick that would slide a planted foot or pop a joint shows it.
 
 A pick is one number in tools/blender/moves/feel_picks.json ({"juke_left":
-1.2}). build.py applies it to that clip, so the pick survives every rebuild.
+1.2}). build.py applies it to that clip, and to its other side (juke_right)
+unless that has its own entry, so the pick survives every rebuild.
 Feel picks are a CEO call (AGENTS.md "Who decides").
 """
 import json
@@ -45,49 +47,59 @@ def _vec(v):
     return isinstance(v, tuple) and v and all(_num(x) for x in v)
 
 
-def _refs(keys):
-    """Per pose key: the value the motion is scaled about (its mean over the
-    keys; for a foot, its lowest height, so a planted foot stays down)."""
-    seen = {}
-    for key in keys:
-        for name, v in key[1].items():
-            if name.endswith(FIXED) or not (_num(v) or _vec(v)):
-                continue
-            seen.setdefault(name, []).append(v)
-    refs = {}
-    for name, vals in seen.items():
-        if _num(vals[0]):
-            refs[name] = sum(vals) / len(vals)
-            continue
-        n = len(vals[0])
-        if any(len(v) != n for v in vals):
-            continue
-        mean = tuple(sum(v[i] for v in vals) / len(vals) for i in range(n))
-        if name in FOOT_POS and n == 3:
-            mean = mean[:2] + (min(v[2] for v in vals),)
-        refs[name] = mean
-    return refs
+def _scalable(name, v):
+    return not name.endswith(FIXED) and (_num(v) or _vec(v))
+
+
+def _line(keys, name, t):
+    """The pose key's value at time t on the straight line from the first
+    key that sets it to the last one (None if it can't be drawn)."""
+    have = [(key[0], key[1][name]) for key in keys if name in key[1]]
+    if len(have) < 2:
+        return None
+    (t0, a), (t1, b) = have[0], have[-1]
+    if _vec(a) and (not _vec(b) or len(a) != len(b)):
+        return None
+    u = 0.0 if t1 == t0 else (t - t0) / (t1 - t0)
+    if _num(a):
+        return a + (b - a) * u
+    return tuple(x + (y - x) * u for x, y in zip(a, b))
 
 
 def exaggerate(spec, k):
-    """The clip with every pose key's motion scaled by k about its reference
-    (see _refs). k = 1 returns the spec as it is."""
+    """The clip with every pose key's motion scaled by k. Each key moves
+    away from (or toward) the straight line between the first and the last
+    key that set it, so the clip still starts and ends exactly where it did,
+    and a spin still turns all the way round. A foot never goes lower than
+    the clip's lowest foot, so a planted foot stays on the turf. k = 1
+    returns the spec as it is."""
     if k == 1:
         return spec
-    refs = _refs(spec["keys"])
+    keys_in = spec["keys"]
+    lowest = {}
+    for key in keys_in:
+        for name in FOOT_POS:
+            v = key[1].get(name)
+            if _vec(v) and len(v) == 3:
+                lowest[name] = min(lowest.get(name, v[2]), v[2])
 
-    def scale(name, v):
-        ref = refs.get(name)
+    def scale(name, v, t):
+        if not _scalable(name, v):
+            return v
+        ref = _line(keys_in, name, t)
         if ref is None:
             return v
         if _num(v):
             out = ref + (v - ref) * k
             return min(max(out, 0.0), 2.0) if name.endswith("_fingers") else out
-        return tuple(r + (x - r) * k for x, r in zip(v, ref))
+        out = tuple(r + (x - r) * k for x, r in zip(v, ref))
+        if name in lowest:
+            out = out[:2] + (max(out[2], lowest[name]),)
+        return out
 
     keys = []
-    for key in spec["keys"]:
-        pose = {name: scale(name, v) for name, v in key[1].items()}
+    for key in keys_in:
+        pose = {name: scale(name, v, key[0]) for name, v in key[1].items()}
         rest = list(key[2:])
         if len(rest) > 1 and isinstance(rest[1], dict) and "arc" in rest[1]:
             opts = dict(rest[1])
@@ -100,12 +112,25 @@ def exaggerate(spec, k):
 def load_picks(path=FEEL_PICKS):
     if not os.path.exists(path):
         return {}
-    return {name: float(k) for name, k in json.load(open(path)).items() if not name.startswith("_")}
+    with open(path) as f:
+        data = json.load(f)
+    return {name: float(k) for name, k in data.items() if not name.startswith("_")}
+
+
+def other_side(name):
+    """juke_left <-> juke_right (None for a clip without a side)."""
+    for a, b in (("_left", "_right"), ("_right", "_left")):
+        if name.endswith(a):
+            return name[: -len(a)] + b
+    return None
 
 
 def apply_pick(name, spec, picks=None):
-    """The spec at the strength picked for it in feel_picks.json, if any."""
-    k = (load_picks() if picks is None else picks).get(name)
+    """The spec at the strength picked for it in feel_picks.json, if any. A
+    pick for one side of a left/right pair covers the other side too, unless
+    that side has its own entry."""
+    picks = load_picks() if picks is None else picks
+    k = picks.get(name, picks.get(other_side(name) or ""))
     return spec if k is None else exaggerate(spec, k)
 
 
