@@ -27,7 +27,8 @@ const KINDS: Array[StringName] = [THREE_POINT, TWO_POINT, QB_SET]
 @export_group("Two-point stance")
 ## Knee bend: how far each thigh swings forward (and each shin back), in degrees.
 @export var two_point_knee_bend_deg: float = 0.0
-## How far the body drops to keep the feet planted with the bent knees, in meters.
+## How far the body drops to keep the feet planted with the bent knees, in meters
+## (about the leg length times one minus the cosine of the bend; more sinks the feet).
 @export var two_point_drop_m: float = 0.0
 ## Forward lean of the back, in degrees.
 @export var two_point_lean_deg: float = 0.0

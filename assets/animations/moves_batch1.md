@@ -29,3 +29,11 @@ blender --background --python tools/blender/moves/build.py -- \
 - Wall run: the feet are placed against a flat wall; in game they only touch if the visual sits about 0.45 m from the wall surface.
 - Knockdown: it is a sit-back and roll, not a hard slam.
 - There is no ball mesh in the previews, so the tuck is judged from the arm only.
+
+## Wired in (issue #517)
+
+`PlayerVisual.MOVE_CLIPS` plays all five. The procedural poses stay as the fallback when a model lacks the clip.
+
+- `hurdle`: plays for the plain hurdle (CarrierMotion's `HURDLE`); the style hurdle stays procedural. Its bone pose and `hurdle_lift_m` are off while it plays: the controller's own jump gives the height. Speed is set so frame 11 (feet down) lands on the controller's touchdown (0.82x), and the landing frames play out after the jump window.
+- `wall_run`, `wall_kick_off`: the wall side picks the clip. A wall on the body's left is the clip as authored; a wall on the right uses a copy mirrored at load (`wall_run_right`, `wall_kick_off_right`), which puts the ball in the left arm. Handedness is not applied to wall clips. `wall_run_pose()`, `wall_step_bob_m` and `spring_pose()` are off while they play. The kick-off is fitted to `spring_s`.
+- `knockdown_fall`, `get_up`: a blocker downed by a Power shed move. `knockdown_pose()` is off while they play. The fall plays at 1.5x, the get-up is fitted to `knockdown_getup_s`. A hurdled tackler falls forward in code, so he stays procedural.

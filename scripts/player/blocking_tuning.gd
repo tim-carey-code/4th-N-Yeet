@@ -78,12 +78,34 @@ extends Resource
 @export var power_down_s: float = 0.0
 ## Top speed share a knocked-down blocker keeps (0 = he cannot move).
 @export var downed_speed_scale: float = 0.0
+## Pancake (PR 717): when a block's hold time runs out the blocker can win it
+## outright and put the defender on the ground instead of being shed. The chance
+## at even ratings, what each rating point of edge adds, its cap, and the bonus
+## while the offense's Yeet Meter is active. 0 turns pancakes off.
+@export var pancake_base_chance: float = 0.0
+@export var pancake_chance_per_point: float = 0.0
+@export var pancake_max_chance: float = 0.0
+@export var pancake_yeet_bonus: float = 0.0
+## Seconds a pancaked defender stays on the ground.
+@export var pancake_down_s: float = 0.0
+## How far the finishing shove throws him back, in metres.
+@export var pancake_shove_m: float = 0.0
 
 
 ## Seconds this blocker holds this defender, from their ratings.
 func hold_seconds(blocker_rating: float, defender_rating: float) -> float:
 	return clampf(base_hold_s + (blocker_rating - defender_rating) * hold_s_per_rating_point,
 			min_hold_s, max_hold_s)
+
+
+## Chance that the blocker wins a block that ran its full time with a pancake.
+func pancake_chance(blocker_rating: float, defender_rating: float, yeet_active := false) -> float:
+	if pancake_base_chance <= 0.0 or pancake_down_s <= 0.0:
+		return 0.0
+	var chance := pancake_base_chance + (blocker_rating - defender_rating) * pancake_chance_per_point
+	if yeet_active:
+		chance += pancake_yeet_bonus
+	return clampf(chance, 0.0, pancake_max_chance)
 
 
 ## Chance that a block shoves the defender back on a run play, from the ratings.
@@ -126,6 +148,11 @@ func validate() -> PackedStringArray:
 		errors.append("shed power chance must be between 0 and 1 and its Yeet bonus cannot be negative")
 	if shed_swim_weight < 0.0 or shed_rip_weight < 0.0 or shed_swim_weight + shed_rip_weight <= 0.0:
 		errors.append("shed swim and rip weights cannot be negative and need one above 0")
+	if pancake_base_chance < 0.0 or pancake_base_chance > 1.0 or pancake_max_chance < 0.0 \
+			or pancake_max_chance > 1.0 or pancake_yeet_bonus < 0.0:
+		errors.append("pancake chances must be between 0 and 1 and the Yeet bonus cannot be negative")
+	if pancake_down_s < 0.0 or pancake_shove_m < 0.0:
+		errors.append("pancake down time and shove cannot be negative")
 	if power_down_s < 0.0:
 		errors.append("power down time cannot be negative")
 	if downed_speed_scale < 0.0 or downed_speed_scale > 1.0:
