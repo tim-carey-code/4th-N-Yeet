@@ -37,6 +37,9 @@ Tim's bot (PRs authored as `tim-carey-code`) and Nick's bot (`NNoWaK1103`) revie
 5. **Fix loop.** The author bot fixes the points and pushes, which triggers a re-review of the new head. After 3 rounds with blocking findings still open, both bots stop and a human is asked in a PR comment.
 6. **Merge.** Only Tim or Nick merges, nobody else. Bots review and approve; they never merge, and never bypass the ruleset or CI.
 
+## Animation clips
+Move clips follow `docs/tools/animation-workflow.md`: pose and check visually in Tim's Blender (through the Blender MCP) first, write the approved numbers into `tools/blender/moves/clips.py` and rebuild headless (never leave a fix only in Blender), pass the motion QA with no new `known_issues`, load the batch into Tim's Blender to scrub before merge, one issue and one PR against `main` per batch (no stacking) with an independent Opus review. Bots never merge. If the MCP or Tim's PC is unavailable, use the #727/#729 frame and contact sheets as the visual check and say so in the PR.
+
 ## Running agents in parallel
 - Each agent that runs at the same time as another gets its own checkout: its own git worktree (`git worktree add ../<branch> -b <branch>`) or its own cloud session. Never let two agents edit the same working tree or the same branch.
 - Start from an up-to-date `main`. Before marking a PR ready, merge or rebase the latest `main` into your own branch and re-run the checks.
