@@ -2,11 +2,12 @@
 
     python tools/blender/moves/build.py base_player.glb out_dir [--render] [--clips a,b]
     blender --background --python tools/blender/moves/build.py -- base_player.glb out_dir ...
+    ... --sheet   (also write out_dir/sheets/<clip>.png, see sheet.py)
 """
 import json, os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import bpy
-import keyrig, clips, clips_batch1, clips_batch3, clips_blocking, clips_qb, clips_tackles, preview
+import keyrig, sheet, clips, clips_batch1, clips_batch3, clips_blocking, clips_qb, clips_tackles, preview
 
 clips.CLIPS.update(clips_batch1.CLIPS)
 clips.CLIPS.update(clips_tackles.CLIPS)
@@ -37,6 +38,10 @@ for name in names:
     keyrig.export(arm, os.path.join(out, name + ".glb"))
     summary[name] = dict(action=spec["action"], frames=frames, seconds=round(frames / keyrig.FPS, 3),
                          loop=spec["loop"], marks=spec["marks"], lowest_joint_z=round(low, 3))
+    if "--sheet" in argv:  # one frame sheet per clip for the critique loop (#719 item 2)
+        os.makedirs(os.path.join(out, "sheets"), exist_ok=True)
+        cols = sheet.render_sheet(arm, spec, frames, os.path.join(out, "sheets", name + ".png"))
+        print("SHEET", name, cols)
     if do_render:
         cam = preview.setup()
         preview.render_frames(cam, os.path.join(out, "frames", name), list(range(frames + 1)),
