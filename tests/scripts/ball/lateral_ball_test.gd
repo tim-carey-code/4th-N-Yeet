@@ -808,6 +808,81 @@ func test_validate_rejects_a_negative_forward_allowance() -> void:
 	assert_bool(t.validate().is_empty()).is_false()
 
 
+func test_fumble_spawn_clamps_inside_arena_walls() -> void:
+	var arena := load("res://data/arenas/capsule_7v7.tres") as ArenaData
+	_ball.arena = arena
+	var carrier := _c(OFFENSE, Vector3(0, 0, 5))
+	_live(carrier)
+	var half_w := arena.total_width_m() * 0.5
+	_ball.global_position = Vector3(half_w + 2.0, 1.0, 5.0)
+	_ball.fumble(Vector3.ZERO)
+	var body: RigidBody3D = _ball.get_node("Loose")
+	assert_float(body.global_position.x).is_less_equal(half_w - 0.24)
+
+
+func test_loose_ball_exiting_arena_blows_whistle_and_keeps_fumbling_team() -> void:
+	var arena := load("res://data/arenas/capsule_7v7.tres") as ArenaData
+	_ball.arena = arena
+	var defender := _c(DEFENSE, Vector3(0, 0, 5))
+	_live(defender)
+	var oob_spots: Array = []
+	_ball.fumbled_out_of_bounds.connect(func(spot: Vector3, team_id: int) -> void:
+		oob_spots.append([spot, team_id]))
+	# Backward fumble OOB (DEFENSE attacks -Z, so +Z is backward): spotted at exit point.
+	_ball.fumble(Vector3(10.0, 0.0, 0.0))
+	var loose: RigidBody3D = _ball.get_node("Loose")
+	var half_w := arena.total_width_m() * 0.5
+	loose.global_position = Vector3(half_w + 1.0, 0.5, 14.0)
+	_ball.advance(STEP)
+	assert_int(_ball.state).is_equal(Ball.State.DEAD)
+	assert_int(_whistles).is_equal(1)
+	assert_array(oob_spots).has_size(1)
+	assert_int(oob_spots[0][1]).is_equal(DEFENSE)
+	assert_float((oob_spots[0][0] as Vector3).x).is_equal_approx(half_w, 0.01)
+	assert_float((oob_spots[0][0] as Vector3).z).is_equal_approx(14.0, 0.01)
+
+	# Forward fumble OOB (DEFENSE attacks -Z, so -Z is forward): returns to fumble origin.
+	_whistles = 0
+	oob_spots.clear()
+	_live(defender)
+	_ball.fumble(Vector3.ZERO)
+	loose.global_position = Vector3(half_w + 1.0, 0.5, -5.0)
+	_ball.advance(STEP)
+	assert_int(_ball.state).is_equal(Ball.State.DEAD)
+	assert_int(_whistles).is_equal(1)
+	assert_array(oob_spots).has_size(1)
+	assert_float((oob_spots[0][0] as Vector3).x).is_equal_approx(0.0, 0.01)
+	assert_float((oob_spots[0][0] as Vector3).z).is_equal_approx(5.0, 0.01)
+
+	# Falling into the void below the turf forward of origin also returns to origin.
+	_whistles = 0
+	oob_spots.clear()
+	_live(defender)
+	_ball.fumble(Vector3.ZERO)
+	loose.global_position = Vector3(0.0, -1.0, 2.0)
+	_ball.advance(STEP)
+	assert_int(_ball.state).is_equal(Ball.State.DEAD)
+	assert_int(_whistles).is_equal(1)
+	assert_array(oob_spots).has_size(1)
+	assert_float((oob_spots[0][0] as Vector3).z).is_equal_approx(5.0, 0.01)
+
+	# A dropped lateral going forward out of bounds spots where the lateral happened.
+	_whistles = 0
+	oob_spots.clear()
+	var pitcher := _c(OFFENSE, Vector3(2.0, 0.0, 10.0))
+	_c(OFFENSE, Vector3(-2.0, 0.0, 7.0))
+	_live(pitcher)
+	assert_bool(_ball.lateral()).is_true()
+	_ball.fumble(Vector3(10.0, 0.0, 0.0))
+	loose.global_position = Vector3(half_w + 1.0, 0.5, 14.0)
+	_ball.advance(STEP)
+	assert_int(_ball.state).is_equal(Ball.State.DEAD)
+	assert_int(_whistles).is_equal(1)
+	assert_array(oob_spots).has_size(1)
+	assert_int(oob_spots[0][1]).is_equal(OFFENSE)
+	assert_float((oob_spots[0][0] as Vector3).z).is_equal_approx(10.0, 0.01)
+
+
 func test_low_lateral_leads_and_connects_with_running_teammate() -> void:
 	var carrier := _c(OFFENSE, Vector3(0, 0, 10))
 	carrier.velocity = Vector3(0, 0, 6.0)

@@ -235,6 +235,7 @@ var _spot_defense_has_ball := false
 ## when there is no one to follow (#679).
 var _whistle_point := Vector3.ZERO
 var _incomplete := false
+var _fumbled_out_of_bounds := false
 var _drive_play_pending := false
 var _drive_start_yd := 0.0
 var _drive_down := 0
@@ -771,6 +772,8 @@ func _build() -> void:
 	# Catch in stride (#232): the wall catch signal comes just before `caught`.
 	ball.wall_caught.connect(func(c: BallCatcher) -> void: _wall_catcher = c)
 	ball.caught.connect(_on_pass_caught)
+	ball.fumbled_out_of_bounds.connect(func(_spot_pos: Vector3, _team: int) -> void:
+		_fumbled_out_of_bounds = true)
 
 	tackle = Tackle.new()
 	tackle.name = "Tackle"
@@ -1172,6 +1175,7 @@ func _on_phase_changed(phase: int, _previous: int, is_try: bool) -> void:
 		Phase.LIVE:
 			plays_run += 1
 			_incomplete = false
+			_fumbled_out_of_bounds = false
 			_whistled_in_flight = false
 			_has_down_spot = false
 			_down_carrier = null
@@ -1885,7 +1889,7 @@ func _capture_spot() -> void:
 		else:
 			_whistle_reason = WhistleReason.OTHER
 		spot = to_team_yd(LiveBallPort.world_to_yd(at, setup.arena).y, offense_team)
-		defense_has_ball = ball.holder != null and ball.holding_team() != offense_team
+		defense_has_ball = (ball.holder != null or _fumbled_out_of_bounds) and ball.holding_team() != offense_team
 	# A score, decided the same way _record_drive_play() decides a touchdown.
 	if (defense_has_ball and spot <= 0.0) or (not defense_has_ball and spot >= setup.arena.field_length_yd):
 		_whistle_reason = WhistleReason.SCORE
