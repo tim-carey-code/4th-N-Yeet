@@ -1,0 +1,55 @@
+[gd_resource type="Resource" script_class="MotionQATuning" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/tools/motion_qa_tuning.gd" id="1_mqa"]
+
+[resource]
+script = ExtResource("1_mqa")
+; Thresholds set on 2026-12-13 against the 35 clips then in assets/animations/:
+; tight enough to catch a foot that skates on landing, a limb that rolls 180
+; degrees in one frame, and a knee bent backwards. known_issues lists the clips
+; that already broke a rule when the checks were added (#719); fix them and
+; take them off, never add to it.
+plant_height_m = 0.03
+max_plant_jerk_m = 0.01
+pop_min_deg = 35.0
+max_loop_seam_deg = 10.0
+knee_min_deg = -5.0
+knee_max_deg = 160.0
+elbow_max_deg = 165.0
+joint_limit_exempt = PackedStringArray("get_up", "knockdown_fall", "tackle_big_hit_carrier")
+two_hand_holds = {
+"catch_hands": Vector2(0.2, 0.4667),
+"qb_dropback": Vector2(0, 0.4),
+"qb_pitch_lateral": Vector2(0, 0.0667),
+"qb_pocket_move": Vector2(0, 0.6667),
+"qb_pocket_set": Vector2(0, 1),
+"qb_pocket_shuffle_left": Vector2(0, 0.4),
+"qb_pocket_shuffle_right": Vector2(0, 0.4),
+"qb_throw_bullet": Vector2(0, 0.0333),
+"qb_throw_lob": Vector2(0, 0.0667),
+"qb_throw_on_run": Vector2(0, 0.1),
+"qb_throw_plant": Vector2(0, 0.1)
+}
+max_hand_gap_m = 0.3
+known_issues = {
+"broken_tackle_stumble": PackedStringArray("pops"),
+"get_up": PackedStringArray("foot_slide", "pops"),
+"hurdle": PackedStringArray("foot_slide", "pops"),
+"juke_left": PackedStringArray("foot_slide"),
+"juke_right": PackedStringArray("foot_slide"),
+"knockdown_fall": PackedStringArray("foot_slide", "pops"),
+"qb_pitch_lateral": PackedStringArray("pops"),
+"qb_throw_bullet": PackedStringArray("foot_slide", "pops"),
+"qb_throw_lob": PackedStringArray("pops"),
+"qb_throw_on_run": PackedStringArray("pops"),
+"qb_throw_plant": PackedStringArray("foot_slide", "pops"),
+"run_start": PackedStringArray("foot_slide"),
+"run_stop": PackedStringArray("foot_slide", "pops"),
+"spin_move": PackedStringArray("foot_slide", "pops"),
+"tackle_big_hit_carrier": PackedStringArray("foot_slide", "pops"),
+"tackle_big_hit_defender": PackedStringArray("foot_slide", "pops"),
+"tackle_whiff_land": PackedStringArray("foot_slide", "pops"),
+"tackle_wrap_carrier": PackedStringArray("foot_slide"),
+"tackle_wrap_defender": PackedStringArray("foot_slide"),
+"wall_run": PackedStringArray("pops")
+}
