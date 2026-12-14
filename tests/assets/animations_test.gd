@@ -123,6 +123,7 @@ func test_data_timed_clips_last_as_long_as_the_game_plays_them() -> void:
 		assert_float(anim.length).override_failure_message("%s lasts %.3f s but %s is %.3f s: rebuild it" % [
 				file, anim.length, DATA_TIMED[file][1], want]).is_equal_approx(want, 1.0 / 60.0)
 
+
 ## The upper-body layer's clips are upper-body actions (#719 item 5): they move
 ## only the layer root (UpperBodyTuning.root_bone) and the bones below it, so the
 ## file holds what the game plays and nothing the layer filter throws away.
