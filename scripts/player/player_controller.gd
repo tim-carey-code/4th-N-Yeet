@@ -409,7 +409,8 @@ func _update_movement_modes() -> void:
 	movement.agility_share = RatingMapping.rating_share(player_data.agility) if player_data != null else 0.5
 
 
-## True while this body is defending against a live ball carrier (or marked pursuing).
+## True while this body is chasing a live ball carrier in the open (or marked pursuing):
+## the ball is held by the other team and no forward pass can still be thrown.
 func is_defending_carrier() -> bool:
 	if is_pursuing:
 		return true
@@ -417,6 +418,10 @@ func is_defending_carrier() -> bool:
 		return false
 	var holding := ball.holding_team()
 	if holding < 0:
+		return false
+	# While the passer can still throw (or is winding up) the defense is rushing
+	# and covering, not chasing a runner: coverage keeps the normal role cap.
+	if ball.can_throw() or ball.is_winding_up():
 		return false
 	var catcher := get_catcher()
 	return catcher != null and catcher.team != holding

@@ -141,3 +141,55 @@ func test_a_pursuing_defender_closes_on_a_same_rating_carrier_in_the_open() -> v
 	assert_float(defender.movement.role_speed_cap).is_equal_approx(
 			defender.mode_tuning.pursuit_speed_cap, 0.001)
 	assert_float(final_gap).is_less(initial_gap)
+
+
+## A live ball held by an offense catcher; returns [ball, defender] with the defender
+## (team 1) wired to it, so is_defending_carrier() reads the real ball state.
+func _live_ball_and_defender() -> Array:
+	var ball := (load("res://scenes/match/ball.tscn") as PackedScene).instantiate() as Ball
+	ball.events = _bus
+	ball.team = 0
+	ball.human_team = 0
+	ball.line_of_scrimmage_z = 0.0
+	ball.attack_dir = 1
+	add_child(ball)
+	ball.set_physics_process(false)
+	ball.set_process(false)
+	_nodes.append(ball)
+	var qb := BallCatcher.new()
+	qb.team = 0
+	add_child(qb)
+	qb.global_position = Vector3(0.0, 0.0, -5.0)
+	_nodes.append(qb)
+	_bus.match_phase_changed.emit(MatchStateMachine.Phase.PRE_SNAP, MatchStateMachine.Phase.PLAY_CALL, false)
+	ball.give_to(qb)
+	_bus.match_phase_changed.emit(MatchStateMachine.Phase.LIVE, MatchStateMachine.Phase.PRE_SNAP, false)
+	var defender := _body(func(x: PlayerController) -> void:
+		x.ball = ball
+		var c := BallCatcher.new()
+		c.team = 1
+		x.add_child(c))
+	return [ball, defender]
+
+
+func test_coverage_does_not_get_the_pursuit_cap_while_the_passer_can_still_throw() -> void:
+	var pair := _live_ball_and_defender()
+	var ball := pair[0] as Ball
+	var defender := pair[1] as PlayerController
+	assert_bool(ball.can_throw()).is_true()
+	assert_bool(defender.is_defending_carrier()).is_false()
+	defender.physics_step(STEP)
+	assert_float(defender.movement.role_speed_cap).is_equal_approx(
+			defender.mode_tuning.default_role_speed_cap, 0.001)
+
+
+func test_defenders_chase_once_no_forward_pass_can_be_thrown() -> void:
+	var pair := _live_ball_and_defender()
+	var ball := pair[0] as Ball
+	var defender := pair[1] as PlayerController
+	ball.forward_passes_disabled = true  # a handoff or a run across the line
+	assert_bool(ball.can_throw()).is_false()
+	assert_bool(defender.is_defending_carrier()).is_true()
+	defender.physics_step(STEP)
+	assert_float(defender.movement.role_speed_cap).is_equal_approx(
+			defender.mode_tuning.pursuit_speed_cap, 0.001)
