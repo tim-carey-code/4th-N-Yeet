@@ -119,6 +119,7 @@ func _deck(back: float, sign_z: float, x0: float, x1: float) -> void:
 	mi.mesh = box
 	mi.material_override = mat
 	mi.position = center
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(mi)
 	decks.append([center, size])
 

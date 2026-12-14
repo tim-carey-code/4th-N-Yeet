@@ -45,6 +45,7 @@ var _limits: Dictionary = {}
 ## Player overrides only: section -> { key -> value }.
 var _values: Dictionary = {}
 var _dirty := false
+var _suppress_apply := false
 var _save_timer: Timer
 
 
@@ -53,8 +54,10 @@ func _ready() -> void:
 	# Video settings go onto the real window (issue #447). Only here, not in
 	# load_settings(), so tests that build this node alone never touch a window.
 	DisplayApplier.apply(self)
+	AdvancedVideoApplier.apply(self)
 	_bus().setting_changed.connect(_on_setting_changed)
 	_bus().settings_reloaded.connect(DisplayApplier.apply.bind(self))
+	_bus().settings_reloaded.connect(AdvancedVideoApplier.apply.bind(self))
 
 
 func _notification(what: int) -> void:
@@ -63,8 +66,12 @@ func _notification(what: int) -> void:
 
 
 func _on_setting_changed(section: StringName, _key: StringName, _value: Variant) -> void:
+	if _suppress_apply:
+		return
 	if section == DisplayApplier.SECTION:
 		DisplayApplier.apply(self)
+	elif section == AdvancedVideoApplier.SECTION:
+		AdvancedVideoApplier.apply(self)
 
 
 ## Writes pending changes now, if there are any.
@@ -154,12 +161,29 @@ func set_value(section: StringName, key: StringName, value: Variant) -> bool:
 
 
 ## Puts every setting in a section back to its default.
+func set_values_bulk(section: StringName, updates: Dictionary) -> void:
+	_suppress_apply = true
+	for key: StringName in updates:
+		set_value(section, key, updates[key])
+	_suppress_apply = false
+	if section == DisplayApplier.SECTION:
+		DisplayApplier.apply(self)
+	elif section == AdvancedVideoApplier.SECTION:
+		AdvancedVideoApplier.apply(self)
+
+
 func reset_section(section: StringName) -> void:
 	if not _defaults.has(section):
 		push_error("GameSettings: unknown section %s" % section)
 		return
+	_suppress_apply = true
 	for key: StringName in _defaults[section]:
 		set_value(section, key, _defaults[section][key])
+	_suppress_apply = false
+	if section == DisplayApplier.SECTION:
+		DisplayApplier.apply(self)
+	elif section == AdvancedVideoApplier.SECTION:
+		AdvancedVideoApplier.apply(self)
 
 
 func reset_all() -> void:
