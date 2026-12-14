@@ -214,7 +214,7 @@ def catch_hands():
     keys = [(0.0, ready, "smooth"), (0.133, reach, "out"), (0.20, contact, "linear"),
             (0.30, give, "smooth"), (0.45, tuck, "smooth")]
     return dict(action="CatchHands", duration=0.45, loop=False, keys=keys,
-                marks={"hands out": 4, "ball contact": 6, "give / secure": 9, "tucked": 13})
+                marks={"hands out": 4, "ball contact": 6, "give / secure": 9, "tucked": 13}, layer="upper")
 
 
 CLIPS = {

@@ -8,6 +8,8 @@ x = WALL_X, the feet plant on it and the body tips away from it, the same way
 round as PlayerVisual's procedural wall run.
 """
 from clips import ANKLE, BALL_ELBOW, BALL_HAND, body, body_dir, carry, run_pose
+import keyrig
+import tuning
 
 WALL_X = 0.45
 # How far the ankle and wrist joints sit short of the wall surface, so the
@@ -283,8 +285,11 @@ def get_up():
     end = athletic()
     keys = [(0.0, start, "smooth"), (4 / 30, roll, "smooth"), (7 / 30, post, "smooth"),
             (10 / 30, drive, "linear"), (15 / 30, end, "out")]
-    return dict(action="GetUp", duration=0.5, loop=False, keys=keys,
+    # Authored over 0.5 s, played over the game's carrier_getup_s (TackleMotion's
+    # GETUP phase), so the athletic stance lands when the phase ends (#719 item 7).
+    spec = dict(action="GetUp", duration=0.5, loop=False, keys=keys,
                 marks={"off hand down": 4, "foot planted": 7, "drive": 10, "athletic stance": 15})
+    return keyrig.retime(spec, tuning.value("data/players/tackle_motion_tuning.tres", "carrier_getup_s"))
 
 
 CLIPS = {
