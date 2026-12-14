@@ -353,6 +353,26 @@ func test_a_cancelled_trick_throw_drops_its_clip() -> void:
 	assert_str(_on(v)).is_empty()
 
 
+
+## The through-the-legs throw ends turned away from the aim, so leaving it fades over
+## trick_turn_back_s, not the quick move fade (#745 review).
+func test_leaving_the_through_the_legs_throw_turns_back_slowly() -> void:
+	var cases := [[AIM_THROUGH_LEGS, PlayerVisual.QB_THROW_THROUGH_LEGS], [AIM_BEHIND_BACK, PlayerVisual.QB_THROW_BEHIND_BACK]]
+	for c: Array in cases:
+		var parts := _qb()
+		var body: PlayerController = parts[0]
+		var ball: Ball = parts[1]
+		var v: PlayerVisual = parts[2]
+		ball.throw_started.emit(body, 0.38)
+		ball.throw_aimed.emit(body, c[0], true)
+		_step(v, 0.1)
+		assert_str(_on(v)).is_equal(String(c[1]))
+		ball.throw_cancelled.emit(body)
+		_step(v, 0.05)
+		var want: float = v.tuning.trick_turn_back_s if c[1] == PlayerVisual.QB_THROW_THROUGH_LEGS \
+				else PlayerVisual.MOVE_XFADE_S
+		assert_float(v._move_node.xfade_time).is_equal_approx(want, 0.0001)
+
 # --- style hurdle ------------------------------------------------------------
 
 func _hurdle(style: bool) -> PlayerVisual:

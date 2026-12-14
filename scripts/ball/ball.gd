@@ -1497,6 +1497,10 @@ func clear_arm_of_body(skeleton: Skeleton3D) -> void:
 		if held[0] != GRIP_HAND:
 			break
 		var push := _body_push(Transform3D.IDENTITY, held[1])
+		# Ease in with the grip change, so the arm does not swing out in one frame
+		# when the ball comes out of the tuck or the palms.
+		if _grip_blend_left_s > 0.0 and tuning.carry_grip_blend_s > 0.0:
+			push *= smoothstep(0.0, 1.0, 1.0 - _grip_blend_left_s / tuning.carry_grip_blend_s)
 		if push.length() < 0.002:
 			break
 		_swing_arm(skeleton, _carry_upper_arm, _carry_bone, push)
@@ -1532,6 +1536,7 @@ func _finger_push(skeleton: Skeleton3D, side: String, ball: Transform3D) -> Vect
 	var to_ball := ball.affine_inverse()
 	var r := tuning.ball_radius_m
 	var h := tuning.ball_half_length_m
+	var skin := tuning.grip_finger_radius_m
 	var worst := Vector3.ZERO
 	for finger: String in ["Index", "Middle", "Ring", "Little", "Thumb"]:
 		var joints := ["Metacarpal", "Proximal", "Distal"] if finger == "Thumb" else ["Proximal", "Intermediate", "Distal"]
@@ -1543,12 +1548,14 @@ func _finger_push(skeleton: Skeleton3D, side: String, ball: Transform3D) -> Vect
 			var at := skeleton.get_bone_global_pose(bone).origin
 			for point: Vector3 in ([at] if prev == Vector3.INF else [at, (at + prev) * 0.5]):
 				var local := to_ball * point
-				var depth := BallGrip.depth_at(local, r, h, 0.0)
+				# Against the ball grown by the finger's radius, so the push goes to
+				# zero at the surface rather than stepping in.
+				var depth := BallGrip.depth_at(local, r, h, skin)
 				if depth >= 1.0 or depth < 0.0001:
 					continue
 				# Out along the surface's normal there, by how far in it is (about).
 				var normal := ball.basis * Vector3(local.x / (r * r), local.y / (r * r), local.z / (h * h))
-				var out := (1.0 - depth) * r + tuning.grip_finger_radius_m
+				var out := (1.0 - depth) * (r + skin)
 				if out > worst.length():
 					worst = normal.normalized() * out
 			prev = at

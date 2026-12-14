@@ -3069,6 +3069,9 @@ func _sync_move_clip() -> void:
 			# A style run blends in and out over the coded pose's blend time (#745).
 			var xfade := flair.style_run_blend_s if STYLE_RUN_CLIPS.has(wanted) \
 					or STYLE_RUN_CLIPS.has(leaving) else MOVE_XFADE_S
+			# The through-the-legs throw ends turned away from the aim: turn back slower.
+			if leaving == QB_THROW_THROUGH_LEGS:
+				xfade = tuning.trick_turn_back_s
 			_move_node.xfade_time = 0.0 if cut else xfade
 		animation_tree.set(MOVE_TRANSITION_PARAM, target)
 	_timed_restart = false
