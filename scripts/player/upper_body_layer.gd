@@ -77,6 +77,18 @@ const CLIPS := {
 		"source": &"StyleStiffArm",
 		"ball_hand": true,
 	},
+	# Batch-3 upper taunts (#738), looked up by path like #737's. The ball arm is the
+	# run carry (right hand) in both, so they mirror for a left-handed carrier.
+	&"taunt_chest_thump": {
+		"path": "res://assets/animations/taunt_chest_thump.glb",
+		"source": &"TauntChestThump",
+		"ball_hand": true,
+	},
+	&"taunt_ball_spin": {
+		"path": "res://assets/animations/taunt_ball_spin.glb",
+		"source": &"TauntBallSpin",
+		"ball_hand": true,
+	},
 }
 
 static var _clip_cache: Dictionary = {}

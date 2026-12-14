@@ -238,6 +238,15 @@ var _carry_upper_arm := -1
 ## The holder's torso and thigh segments [from bone, to bone, is thigh], by bone index (#741).
 var _carry_body_segments: Array = []
 var _carry_visual: Node
+## The drawn spike celebration bounce (visual only, #738, Decision 1): once the
+## holder's spike celebration runs past flair.spike_release_s, the ball mesh
+## leaves the hand on a scripted path — fall, one bounce, roll to rest — while
+## Ball.holder and Ball.state never change. The drawing resets on give_to() or
+## the next play. Age counts from the release; -1 before it starts.
+var _spike_draw_age_s := -1.0
+var _spike_draw_from := Vector3.ZERO
+var _spike_draw_basis := Basis.IDENTITY
+var _spike_draw_roll_dir := Vector3.ZERO
 
 ## The snap drawing (#739), looks only: the holder stays the QB while the model
 ## lies on the turf before the snap and then flies to him from the center.
@@ -281,6 +290,7 @@ func give_to(new_holder: Node3D) -> void:
 	_bank_active = false
 	_bank_bounced = false
 	_has_loose_origin = false
+	_reset_spike_draw()
 	_set_loose(false)
 	_reset_visual_spin()
 	_end_snap()
@@ -1441,6 +1451,7 @@ func _on_phase_changed(phase: int, previous: int, _is_try: bool) -> void:
 		_ball_crossed_los = false
 		_press_slot = -1
 		_last_holding_team = -1
+		_reset_spike_draw()
 	if not _live and state in [State.IN_FLIGHT, State.LATERAL, State.LOOSE]:
 		# The play ended some other way while the ball was in the air or loose.
 		_flight_target = null
@@ -1512,6 +1523,12 @@ func _update_held_mesh(smooth := false) -> void:
 	if _snap != Snap.NONE and is_instance_valid(snapper):
 		_draw_snap(smooth)
 		return
+	# The drawn spike bounce (#738) takes over from the hand entirely once it has
+	# started, and holds at its rest point until give_to() or the next play resets it.
+	_spike_draw_step(smooth)
+	if _spike_draw_age_s >= 0.0:
+		_place_held_mesh(_spike_draw_transform(_spike_draw_age_s), smooth)
+		return
 	var facing := (_carry_body.get_global_transform_interpolated().basis if smooth \
 			else _carry_body.global_basis).orthonormalized()
 	var offset := tuning.carry_offset_m
@@ -1542,6 +1559,72 @@ func _update_held_mesh(smooth := false) -> void:
 				1.0 - _grip_blend_left_s / tuning.carry_grip_blend_s))
 	_grip_last = local
 	_place_held_mesh(hand * local, smooth)
+
+
+## Starts or advances the drawn spike bounce (#738). The clock runs on physics
+## ticks; a rendered-frame redraw only draws where the clock is. The trigger is
+## the holder's visual saying a spike celebration has passed its release time; a
+## visual without the hooks (or no celebration) never starts it.
+func _spike_draw_step(smooth: bool) -> void:
+	if _spike_draw_age_s >= 0.0:
+		if not smooth:
+			_spike_draw_age_s += get_physics_process_delta_time()
+		return
+	if _carry_visual == null or not is_instance_valid(_carry_visual) \
+			or not _carry_visual.has_method(&"spike_celebration_age_s") \
+			or not _carry_visual.has_method(&"spike_release_s"):
+		return
+	var age_s := float(_carry_visual.spike_celebration_age_s())
+	if age_s < 0.0 or age_s < float(_carry_visual.spike_release_s()):
+		return
+	# Start from where the ball is drawn now: the carry hand's last placement, or
+	# the plain held-ball spot without a skeleton. It rolls toward where the hand
+	# sits from the body — the slam puts it out front.
+	_spike_draw_from = _mesh.global_transform.origin
+	_spike_draw_basis = _mesh.global_transform.basis
+	var flat := _spike_draw_from - _carry_body.global_position
+	flat.y = 0.0
+	_spike_draw_roll_dir = flat.normalized() if flat.length() > 0.01 else Vector3.ZERO
+	_spike_draw_age_s = 0.0
+
+
+## Where the drawn spike ball is `age_s` after leaving the hand (#738): a drop to
+## the turf, one parabolic bounce to spike_bounce_height_m, then an ease-out roll
+## to rest, rolling as it goes. Everything here is the drawn mesh; possession and
+## the ball node never move.
+func _spike_draw_transform(age_s: float) -> Transform3D:
+	var g := maxf(tuning.spike_gravity_mps2, 0.01)
+	var rest_y := maxf(tuning.ball_radius_m, 0.01)
+	var drop_m := maxf(_spike_draw_from.y - rest_y, 0.0)
+	var fall_s := sqrt(2.0 * drop_m / g)
+	var bounce_s := 2.0 * sqrt(2.0 * maxf(tuning.spike_bounce_height_m, 0.0) / g)
+	var roll_s := maxf(tuning.spike_roll_s, 0.001)
+	var pos := _spike_draw_from
+	var rolled := 0.0
+	if age_s < fall_s:
+		pos.y = _spike_draw_from.y - drop_m * pow(age_s / maxf(fall_s, 0.001), 2.0)
+	elif age_s < fall_s + bounce_s:
+		var u := (age_s - fall_s) / maxf(bounce_s, 0.001)
+		pos.y = rest_y + 4.0 * tuning.spike_bounce_height_m * u * (1.0 - u)
+	else:
+		var u := clampf((age_s - fall_s - bounce_s) / roll_s, 0.0, 1.0)
+		rolled = tuning.spike_roll_m * (1.0 - (1.0 - u) * (1.0 - u))
+		pos += _spike_draw_roll_dir * rolled
+		pos.y = rest_y
+	var basis := _spike_draw_basis
+	if rolled > 0.0 and _spike_draw_roll_dir.length_squared() > 0.5:
+		var axis := Vector3.UP.cross(_spike_draw_roll_dir)
+		if axis.length_squared() > 0.5:
+			basis = Basis(axis.normalized(), rolled / rest_y) * basis
+	return Transform3D(basis.orthonormalized(), pos)
+
+
+## Puts the drawn spike ball back in the hand: give_to() or the next play (#738).
+func _reset_spike_draw() -> void:
+	_spike_draw_age_s = -1.0
+	_spike_draw_from = Vector3.ZERO
+	_spike_draw_basis = Basis.IDENTITY
+	_spike_draw_roll_dir = Vector3.ZERO
 
 
 ## The carrier's facing, tipped carry_ready_angle_deg nose-up while he may still pass.
@@ -1594,6 +1677,16 @@ func _held_in_hand(root: Transform3D, hand: Transform3D, ready: Basis) -> Array:
 				tuning.grip_lace_roll_deg)
 		world = Transform3D(basis, hand.origin + hand.basis.y * tuning.carry_palm_along_m
 				+ palm * tuning.carry_palm_out_m)
+		# The ball-spin taunt (#738, Decision 3): the ball turns about the palm
+		# normal while the clip plays — the ball spins, never the body. Visual only.
+		if _carry_visual.has_method(&"ball_spin_progress") and _carry_visual.has_method(&"ball_spin_turns"):
+			var spin_progress := float(_carry_visual.ball_spin_progress())
+			if spin_progress >= 0.0:
+				var turns := float(_carry_visual.ball_spin_turns())
+				if turns > 0.0:
+					var spin_angle := TAU * turns * smoothstep(0.0, 1.0, spin_progress)
+					world = Transform3D(Basis(palm, spin_angle) * world.basis.orthonormalized(),
+							world.origin)
 	return [grip, world]
 
 

@@ -186,7 +186,8 @@ func test_a_celebration_takes_the_body_out_of_the_style_run_clip() -> void:
 	assert_str(_on(v)).is_equal(String(PlayerVisual.STYLE_RUN_BACKWARDS))
 	v.controller.celebrated.emit(0)
 	_step(v, 0.1)
-	assert_str(_on(v)).is_empty()
+	# The celebration's own clip drives the body now (#738): the style run clip is out.
+	assert_str(_on(v)).is_equal(String(PlayerVisual.CELEBRATE_SPIKE))
 
 
 func test_the_backwards_clip_replaces_the_coded_half_turn() -> void:
