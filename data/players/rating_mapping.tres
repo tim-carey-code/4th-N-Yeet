@@ -4,8 +4,8 @@
 
 [resource]
 script = ExtResource("1_m")
-top_speed_mps_min = 6.5
-top_speed_mps_max = 9.0
+top_speed_mps_min = 6.65
+top_speed_mps_max = 8.65
 ; Snappier starts (#711, Tim's playtest note 2026-12-13): was 1.8 / 0.8 s from GDD 04.
 ; A guess by eye from REF gameplay video (decision 0018), no measured data. Tim to playtest.
 time_to_top_speed_s_slowest = 0.6
