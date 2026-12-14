@@ -51,6 +51,11 @@ const CLIPS := {
 	"swat_leap": [&"SwatLeap", 0.4472, false],
 	"land_run": [&"LandRun", 0.2667, false],
 	"land_stand": [&"LandStand", 0.3, false],
+	"carrier_idle": [&"CarrierIdle", 1.5, true],
+	"carrier_jog": [&"CarrierJog", 0.7333, true],
+	"carrier_sprint": [&"CarrierSprint", 0.6667, true],
+	"turn_in_place_left_90": [&"TurnInPlaceLeft90", 0.4, false],
+	"turn_in_place_right_90": [&"TurnInPlaceRight90", 0.4, false],
 }
 ## How far the hips may drift sideways or back and forth from the origin.
 const MAX_HIPS_DRIFT_M := 0.25

@@ -133,6 +133,8 @@ def _live(win, clip_name, path, base, views, res):
         clips.CLIPS.update(m.CLIPS)
     import clips_snap_air  # batch 4
     clips.CLIPS.update(clips_snap_air.CLIPS)
+    import clips_carrier_run  # batch 7
+    clips.CLIPS.update(clips_carrier_run.CLIPS)
     name = "Sheet_" + clip_name
     old = bpy.data.scenes.get(name)
     if old is not None:
