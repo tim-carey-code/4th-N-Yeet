@@ -347,6 +347,21 @@ const MOVE_CLIPS := {
 			"source": &"CelebrateArcadePose", "loop": false, "ball_hand": true},
 	TAUNT_HIGH_STEP: {"path": "res://assets/animations/taunt_high_step.glb", "source": &"TauntHighStep",
 			"loop": true, "ball_hand": true},
+	CarrierRunClips.TURN_IN_PLACE_LEFT_90: {"path": "res://assets/animations/turn_in_place_left_90.glb",
+			"source": &"TurnInPlaceLeft90", "loop": false, "ball_hand": true,
+			"opposite": CarrierRunClips.TURN_IN_PLACE_RIGHT_90},
+	CarrierRunClips.TURN_IN_PLACE_RIGHT_90: {"path": "res://assets/animations/turn_in_place_right_90.glb",
+			"source": &"TurnInPlaceRight90", "loop": false, "ball_hand": true,
+			"opposite": CarrierRunClips.TURN_IN_PLACE_LEFT_90},
+}
+## Carrier locomotion clips (#752, batch 7) for the carrier_locomotion blend space.
+const CARRIER_LOCO_CLIPS := {
+	CarrierRunClips.CARRIER_IDLE: {"path": "res://assets/animations/carrier_idle.glb",
+			"source": &"CarrierIdle", "loop": true, "ball_hand": true},
+	CarrierRunClips.CARRIER_JOG: {"path": "res://assets/animations/carrier_jog.glb",
+			"source": &"CarrierJog", "loop": true, "ball_hand": true},
+	CarrierRunClips.CARRIER_SPRINT: {"path": "res://assets/animations/carrier_sprint.glb",
+			"source": &"CarrierSprint", "loop": true, "ball_hand": true},
 }
 ## Clips that are inputs of the tree's `tackle` transition after the two wrap clips,
 ## in this order (#634). Same entry keys as MOVE_CLIPS.
@@ -402,6 +417,8 @@ const SOFT_WANTS := [&"", PLANT_CUT_LEFT, PLANT_CUT_RIGHT, RUN_START, RUN_STOP,
 ## When the hurdle clip's feet come down (frame 11 of 30 fps), in seconds.
 const HURDLE_TOUCHDOWN_S := 11.0 / 30.0
 const BLEND_PARAM := "parameters/locomotion/blend_position"
+const CARRIER_SPACE_PARAM := "parameters/carrier_locomotion/blend_position"
+const CARRIER_BLEND_PARAM := "parameters/locomotion_blend/blend_amount"
 const SCALE_PARAM := "parameters/time_scale/scale"
 const MOVE_TRANSITION_PARAM := "parameters/move/transition_request"
 const MOVE_CURRENT_STATE_PARAM := "parameters/move/current_state"
@@ -478,6 +495,7 @@ var _owns_anim_library := false
 var _suppress_carrier_procedural := false
 ## The snap, jump, swat and landing clips (#739), and whether the ball has just been snapped.
 var snap_air := SnapAirClips.new()
+var carrier_run := CarrierRunClips.new()
 var _snap_pending := false
 var _stride_phase := 0.0
 var _amplitude := 0.0
@@ -830,7 +848,6 @@ func _physics_process(delta: float) -> void:
 	if tackle_motion != null:
 		tackle_motion.big_hit_clips = _has_move_clip(TACKLE_BIG_HIT_DEFENDER) \
 				and _has_move_clip(TACKLE_BIG_HIT_CARRIER)
-	_sync_move_clip()
 	var tackle_active := tackle_motion != null and tackle_motion.is_active()
 	var tackle_down := tackle_motion != null and tackle_motion.is_grounded_or_falling()
 	var down := diving or tackle_down
@@ -841,13 +858,23 @@ func _physics_process(delta: float) -> void:
 	# While the drop's footwork is posed in code the locomotion clip holds still (#439),
 	# and so does a pocket backpedal after the drop (#654).
 	var backpedaling := is_dropping_back() or is_pocket_backpedaling()
+	var yaw_rate := _yaw_rate(delta)
+	carrier_run.step_carrier_blend(delta, held_ball() != null, _has_carrier_loco_clips())
+	if animation_tree != null:
+		animation_tree.set(CARRIER_BLEND_PARAM, carrier_run.carrier_blend)
+	var carrier_active := controller.carrier_moves != null and controller.carrier_moves.state != CarrierMoves.State.NONE
+	carrier_run.step_turn(delta, controller.get_speed(), yaw_rate, not airborne,
+			down or carrier_active or is_in_action() or is_in_line_play() or is_in_flair() or tackle_active or backpedaling,
+			RUN_START_FROM_MPS, _clip_length(CarrierRunClips.TURN_IN_PLACE_LEFT_90),
+			_clip_length(CarrierRunClips.TURN_IN_PLACE_RIGHT_90))
+	_sync_move_clip()
 	apply(0.0 if backpedaling else controller.get_speed(), airborne, down)
 	if planting and not airborne and not down and animation_tree != null:
 		time_scale = minf(time_scale, 0.25)
 		animation_tree.set(SCALE_PARAM, time_scale)
 	_step_anim_events(delta, airborne, down)
 	# The wall run, action poses and authored move clips have their own lean, so run motion eases out.
-	step_motion(delta, controller.get_speed(), _yaw_rate(delta),
+	step_motion(delta, controller.get_speed(), yaw_rate,
 			airborne or controller.is_wall_running(),
 			down or is_in_action() or is_in_line_play() or is_in_flair() or tackle_active or _move_clip != &"" \
 			or backpedaling)
@@ -867,8 +894,11 @@ func _step_anim_events(delta: float, airborne: bool, down: bool) -> void:
 		_fire_trigger(AnimEventTable.LAND)
 	var speed := controller.get_speed() if controller != null else 0.0
 	var clip := event_clock.clip_for_speed(speed)
+	var length_clip := CarrierRunClips.gait_length_clip(clip, carrier_run.is_carrier_active())
 	var length_s := 0.0
-	if clip != &"" and animation_player != null and animation_player.has_animation(clip):
+	if length_clip != &"" and animation_player != null and animation_player.has_animation(length_clip):
+		length_s = animation_player.get_animation(length_clip).length
+	elif clip != &"" and animation_player != null and animation_player.has_animation(clip):
 		length_s = animation_player.get_animation(clip).length
 	elif clip != &"":
 		length_s = 2.0 / maxf(tuning.stride_hz, 0.01)
@@ -1683,6 +1713,7 @@ func set_pre_snap(on: bool, role: StringName = &"") -> void:
 		stance_role = role
 	if on:
 		snap_air.reset()
+		carrier_run.reset()
 		_snap_pending = false
 	elif _pre_snap:
 		_snap_pending = true
@@ -2104,7 +2135,10 @@ func is_drop_setting() -> bool:
 ## True while the clip on screen carries the ball tucked along the forearm (#704);
 ## the Ball draws itself there instead of out on the hand.
 func is_ball_tucked() -> bool:
-	return _move_clip == QB_SCRAMBLE_RUN and not is_winding_up() and upper_body.active_clip() == &""
+	var carrier_loco_or_turn := (_move_clip == &"" or _move_clip == CarrierRunClips.TURN_IN_PLACE_LEFT_90 \
+			or _move_clip == CarrierRunClips.TURN_IN_PLACE_RIGHT_90) and carrier_run.is_carrier_active()
+	var tucked_loco := _move_clip == QB_SCRAMBLE_RUN or carrier_loco_or_turn
+	return tucked_loco and not is_winding_up() and upper_body.active_clip() == &""
 
 
 ## True while a QB clip poses both his hands on the ball (#704): the drop, the
@@ -2329,6 +2363,7 @@ func apply(speed_mps: float, airborne: bool, down: bool) -> void:
 		time_scale = clampf(time_scale * run_style.cadence_scale, tuning.min_time_scale, tuning.max_time_scale)
 	if animation_tree != null:
 		animation_tree.set(BLEND_PARAM, blend_position)
+		animation_tree.set(CARRIER_SPACE_PARAM, blend_position)
 		animation_tree.set(SCALE_PARAM, time_scale)
 
 
@@ -2484,6 +2519,9 @@ func _write_transform() -> void:
 
 
 func _init_tree_params() -> void:
+	animation_tree.set(BLEND_PARAM, blend_position)
+	animation_tree.set(CARRIER_SPACE_PARAM, blend_position)
+	animation_tree.set(CARRIER_BLEND_PARAM, carrier_run.carrier_blend)
 	animation_tree.set(MOVE_TRANSITION_PARAM, "locomotion")
 	for clip_name: StringName in MOVE_CLIPS:
 		animation_tree.set(_scale_param(clip_name), _clip_scale(clip_name))
@@ -2500,6 +2538,14 @@ func _build_tree() -> AnimationNodeBlendTree:
 	space.add_blend_point(_clip(IDLE), 0.0, -1, IDLE)
 	space.add_blend_point(_clip(JOG), tuning.jog_speed_mps, -1, JOG)
 	space.add_blend_point(_clip(_sprint_clip), tuning.sprint_speed_mps, -1, SPRINT)
+	var carrier_space := AnimationNodeBlendSpace1D.new()
+	carrier_space.min_space = 0.0
+	carrier_space.max_space = tuning.sprint_speed_mps
+	carrier_space.snap = 0.01
+	carrier_space.add_blend_point(_clip(CarrierRunClips.CARRIER_IDLE if _has_move_clip(CarrierRunClips.CARRIER_IDLE) else IDLE), 0.0, -1, CarrierRunClips.CARRIER_IDLE)
+	carrier_space.add_blend_point(_clip(CarrierRunClips.CARRIER_JOG if _has_move_clip(CarrierRunClips.CARRIER_JOG) else JOG), tuning.jog_speed_mps, -1, CarrierRunClips.CARRIER_JOG)
+	carrier_space.add_blend_point(_clip(CarrierRunClips.CARRIER_SPRINT if _has_move_clip(CarrierRunClips.CARRIER_SPRINT) else _sprint_clip), tuning.sprint_speed_mps, -1, CarrierRunClips.CARRIER_SPRINT)
+	var locomotion_blend := AnimationNodeBlend2.new()
 	var scale_node := AnimationNodeTimeScale.new()
 	var move_node := AnimationNodeTransition.new()
 	move_node.xfade_time = MOVE_XFADE_S
@@ -2523,6 +2569,8 @@ func _build_tree() -> AnimationNodeBlendTree:
 		tackle_index += 1
 	var root := AnimationNodeBlendTree.new()
 	root.add_node(&"locomotion", space)
+	root.add_node(&"carrier_locomotion", carrier_space)
+	root.add_node(&"locomotion_blend", locomotion_blend)
 	root.add_node(&"time_scale", scale_node)
 	for clip_name: StringName in MOVE_CLIPS:
 		root.add_node(StringName("%s_clip" % clip_name), _clip(clip_name))
@@ -2549,7 +2597,9 @@ func _build_tree() -> AnimationNodeBlendTree:
 	root.add_node(&"stance", stance_node)
 	_move_node = move_node
 	_stance_node = stance_node
-	root.connect_node(&"time_scale", 0, &"locomotion")
+	root.connect_node(&"locomotion_blend", 0, &"locomotion")
+	root.connect_node(&"locomotion_blend", 1, &"carrier_locomotion")
+	root.connect_node(&"time_scale", 0, &"locomotion_blend")
 	move_index = 1
 	for clip_name: StringName in MOVE_CLIPS:
 		if _has_seek(clip_name):
@@ -2945,13 +2995,18 @@ func _ensure_move_clips(force_refresh := false) -> void:
 			_move_clips_ready[clip_name] = true
 
 
-## Every authored clip's name: the `move` transition's, then the `tackle` transition's.
+## Every authored clip's name: the `move` transition's, the `tackle` transition's,
+## and the carrier locomotion blend space's.
 static func _authored_clip_names() -> Array:
-	return MOVE_CLIPS.keys() + TACKLE_CLIPS.keys()
+	return MOVE_CLIPS.keys() + TACKLE_CLIPS.keys() + CARRIER_LOCO_CLIPS.keys()
 
 
 static func _clip_entry(clip_name: StringName) -> Dictionary:
-	return MOVE_CLIPS[clip_name] if MOVE_CLIPS.has(clip_name) else TACKLE_CLIPS.get(clip_name, {})
+	if MOVE_CLIPS.has(clip_name):
+		return MOVE_CLIPS[clip_name]
+	if TACKLE_CLIPS.has(clip_name):
+		return TACKLE_CLIPS[clip_name]
+	return CARRIER_LOCO_CLIPS.get(clip_name, {})
 
 
 ## The clip file of a table entry: its preloaded scene, or the scene at its "path" (null
@@ -2966,7 +3021,8 @@ static func _entry_scene(entry: Dictionary) -> PackedScene:
 
 
 static func _load_move_clip(clip_name: StringName, skeleton_path: String) -> Animation:
-	if not MOVE_CLIPS.has(clip_name) and not TACKLE_CLIPS.has(clip_name):
+	if not MOVE_CLIPS.has(clip_name) and not TACKLE_CLIPS.has(clip_name) \
+			and not CARRIER_LOCO_CLIPS.has(clip_name):
 		return null
 	if not _move_clip_cache.has(clip_name):
 		var entry: Dictionary = _clip_entry(clip_name)
@@ -3237,7 +3293,15 @@ func _wanted_move_clip() -> StringName:
 		return pocket
 	if _timed_clip != &"" and _timed_clip_valid():
 		return _timed_clip
+	if carrier_run.turn_clip != &"" and _has_move_clip(carrier_run.turn_clip):
+		return carrier_run.turn_clip
 	return _style_run_clip_wanted()
+
+
+func _has_carrier_loco_clips() -> bool:
+	return _has_move_clip(CarrierRunClips.CARRIER_IDLE) \
+			and _has_move_clip(CarrierRunClips.CARRIER_JOG) \
+			and _has_move_clip(CarrierRunClips.CARRIER_SPRINT)
 
 
 ## Keeps a juke, spin, cut, run start or run stop clip on screen against new stick input
@@ -3506,6 +3570,8 @@ func _clip_scale(clip_name: StringName) -> float:
 					controller.carrier_tuning if controller != null else null, tuning)
 		GET_UP:
 			return clampf(length_s / maxf(tuning.knockdown_getup_s, 0.01), 0.5, 3.0) if length_s > 0.0 else 1.0
+		CarrierRunClips.TURN_IN_PLACE_LEFT_90, CarrierRunClips.TURN_IN_PLACE_RIGHT_90:
+			return carrier_run.turn_scale
 	return 1.0
 
 
