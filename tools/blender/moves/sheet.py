@@ -128,8 +128,8 @@ def live(clip_name, path, base=None, views=("side", "q34", "front"), res=300):
 
 
 def _live(win, clip_name, path, base, views, res):
-    import clips, clips_batch1, clips_batch3, clips_blocking, clips_qb, clips_snap, clips_tackles
-    for m in (clips_batch1, clips_tackles, clips_batch3, clips_qb, clips_blocking, clips_snap):
+    import clips, clips_batch1, clips_batch3, clips_blocking, clips_contact, clips_qb, clips_snap, clips_tackles
+    for m in (clips_batch1, clips_tackles, clips_batch3, clips_qb, clips_blocking, clips_snap, clips_contact):
         clips.CLIPS.update(m.CLIPS)
     name = "Sheet_" + clip_name
     old = bpy.data.scenes.get(name)
