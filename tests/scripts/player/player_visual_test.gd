@@ -1597,6 +1597,7 @@ func test_juke_left_and_right_clips_transition_and_return_to_locomotion() -> voi
 		var expected_clip: StringName = side_pair[1]
 		body.carrier_moves.reset()
 		body.carrier_moves.start_juke(side, Vector3(0.0, 0.0, 6.0))
+		body.carrier_moves.juke_variant = CarrierMoves.JukeVariant.SIDE_STEP
 		body.juked.emit(side)
 		for i in 8:
 			visual._physics_process(FRAME)
@@ -1685,6 +1686,7 @@ func test_missing_move_and_dropback_clips_fall_back_to_procedural_poses() -> voi
 	var spine := skeleton.find_bone(CarrierMotion.CHEST_BONE)
 	var idle_spine := skeleton.get_bone_pose_rotation(spine)
 	body.carrier_moves.start_juke(-1, Vector3(0.0, 0.0, 6.0))
+	body.carrier_moves.juke_variant = CarrierMoves.JukeVariant.SIDE_STEP
 	body.juked.emit(-1)
 	for i in 8:
 		visual._physics_process(FRAME)

@@ -56,6 +56,12 @@ const CLIPS := {
 	"carrier_sprint": [&"CarrierSprint", 0.6667, true],
 	"turn_in_place_left_90": [&"TurnInPlaceLeft90", 0.4, false],
 	"turn_in_place_right_90": [&"TurnInPlaceRight90", 0.4, false],
+	"truck_shoulder": [&"TruckShoulder", 0.4667, false],
+	"juke_hop_left": [&"JukeHopLeft", 0.3333, false],
+	"juke_hop_right": [&"JukeHopRight", 0.3333, false],
+	"head_fake_left": [&"HeadFakeLeft", 0.4333, false],
+	"head_fake_right": [&"HeadFakeRight", 0.4333, false],
+	"trucked_fall": [&"TruckedFall", 0.6, false],
 }
 ## How far the hips may drift sideways or back and forth from the origin.
 const MAX_HIPS_DRIFT_M := 0.25
@@ -64,7 +70,7 @@ const MIN_HIPS_HEIGHT_M := 0.4
 const MAX_HIPS_HEIGHT_M := 1.1
 ## The clips that end or start flat on the turf go lower.
 const FLOOR_CLIPS: Array[String] = ["knockdown_fall", "get_up", "tackle_whiff_land",
-		"tackle_big_hit_carrier"]
+		"tackle_big_hit_carrier", "trucked_fall"]
 const FLOOR_HIPS_HEIGHT_M := 0.12
 
 
@@ -241,6 +247,10 @@ func _assert_same_pose(first: String, first_time: float, second: String, second_
 
 func test_get_up_starts_where_the_knockdown_ends() -> void:
 	_assert_same_pose("knockdown_fall", CLIPS["knockdown_fall"][1], "get_up", 0.0)
+
+
+func test_get_up_starts_where_trucked_fall_ends() -> void:
+	_assert_same_pose("trucked_fall", CLIPS["trucked_fall"][1], "get_up", 0.0)
 
 
 func test_get_up_starts_where_the_big_hit_leaves_the_carrier() -> void:
