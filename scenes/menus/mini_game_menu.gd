@@ -11,6 +11,8 @@ const DEFAULT_TUNING := preload("res://data/ui/end_of_game_tuning.tres")
 
 var modes: Array[MatchMode] = []
 var _panel: PanelContainer
+var _vbox: VBoxContainer
+var _scroll: ScrollContainer
 var _title_label: Label
 var _mode_buttons: Array[Button] = []
 var _back_btn: Button
@@ -82,18 +84,24 @@ func _build() -> void:
 	_panel.add_theme_stylebox_override(&"panel", style)
 	add_child(_panel)
 
-	var vbox := VBoxContainer.new()
-	_panel.add_child(vbox)
+	_vbox = VBoxContainer.new()
+	_panel.add_child(_vbox)
 	_title_label = Label.new()
 	_title_label.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
 	_title_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_title_label.add_theme_color_override(&"font_color", tuning.accent_color)
-	vbox.add_child(_title_label)
+	_vbox.add_child(_title_label)
+
+	_scroll = ScrollContainer.new()
+	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_scroll.follow_focus = true
+	_vbox.add_child(_scroll)
 
 	_list_box = VBoxContainer.new()
-	vbox.add_child(_list_box)
+	_list_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_scroll.add_child(_list_box)
 
-	_back_btn = _make_btn(vbox, func() -> void: back_requested.emit())
+	_back_btn = _make_btn(_vbox, func() -> void: back_requested.emit())
 
 
 func _rebuild_mode_buttons() -> void:
@@ -130,8 +138,25 @@ func _make_btn(parent: Container, on_pressed: Callable) -> Button:
 func _apply_sizes() -> void:
 	if _title_label == null:
 		return
-	var k := maxf(get_viewport_rect().size.y, 1.0) / EndOfGameTuning.REFERENCE_HEIGHT_PX
-	_title_label.add_theme_font_size_override(&"font_size", maxi(tuning.min_font_px, roundi(tuning.headline_font_size * k)))
+	var vp := get_viewport_rect().size
+	var k := minf(maxf(vp.y, 1.0) / EndOfGameTuning.REFERENCE_HEIGHT_PX, maxf(vp.x, 1.0) / 1280.0)
+	var title_px := maxi(tuning.min_font_px, roundi(tuning.headline_font_size * k))
+	var btn_px := maxi(tuning.min_font_px, roundi(tuning.button_font_size * k))
+	var gap := roundi(tuning.content_gap_px * 0.75 * k)
+	var pad := 24.0 * k
+	_title_label.add_theme_font_size_override(&"font_size", title_px)
+	_vbox.add_theme_constant_override(&"separation", gap)
+	_list_box.add_theme_constant_override(&"separation", gap)
+	var style := _panel.get_theme_stylebox(&"panel") as StyleBoxFlat
+	if style != null:
+		style.set_content_margin_all(pad)
+	var btn_w := minf(tuning.button_min_size_px.x * 2.2 * k, maxf(vp.x - pad * 2.0 - 24.0, 140.0))
+	var btn_h := tuning.button_min_size_px.y * k
 	for btn: Button in _mode_buttons + [_back_btn]:
-		btn.custom_minimum_size = Vector2(tuning.button_min_size_px.x * 2.2 * k, tuning.button_min_size_px.y * k)
-		btn.add_theme_font_size_override(&"font_size", maxi(tuning.min_font_px, roundi(tuning.button_font_size * k)))
+		btn.custom_minimum_size = Vector2(btn_w, btn_h)
+		btn.add_theme_font_size_override(&"font_size", btn_px)
+	var chrome := _title_label.get_combined_minimum_size().y + btn_h + gap * 2.0 + pad * 2.0
+	var avail_h := maxf(vp.y * 0.92 - chrome, btn_h)
+	var list_size := _list_box.get_combined_minimum_size()
+	_scroll.custom_minimum_size = Vector2(btn_w, minf(list_size.y, avail_h))
+	_panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER, Control.PRESET_MODE_MINSIZE)

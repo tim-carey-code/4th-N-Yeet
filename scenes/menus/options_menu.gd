@@ -117,6 +117,8 @@ var _listening_action := &""
 var _tab_buttons: Dictionary = {}  # tab -> Button
 var _tabs_box: HBoxContainer
 var _controls_area: VBoxContainer
+var _tab_scroll: ScrollContainer
+var _tab_content: VBoxContainer
 var _scroll: ScrollContainer
 var _advanced_video_btn: Button
 var _advanced_video_menu: AdvancedVideoMenu
@@ -124,6 +126,8 @@ var _bind_box: HBoxContainer
 var _bind_columns: Array[VBoxContainer] = []
 var _keybind_rows: Dictionary = {}  # action -> KeybindRow
 var _reset_btn: Button
+var _last_screen_height: float = -1.0
+var _last_screen_width: float = -1.0
 
 
 func _ready() -> void:
@@ -369,6 +373,8 @@ func refresh() -> void:
 	_style_tabs()
 	for tab: StringName in _boxes:
 		(_boxes[tab] as Control).visible = tab == _tab
+	if _tab_scroll != null:
+		_tab_scroll.visible = _tab != CONTROLS_TAB
 	for row_def: Dictionary in AUDIO_ROWS:
 		var vkey: StringName = row_def["key"]
 		var slider: HSlider = _sliders[vkey]
@@ -395,6 +401,8 @@ func refresh() -> void:
 			else:
 				row.set_texts(_action_title(action), _bindings_text(action))
 	_wire_focus()
+	if _last_screen_height > 0.0:
+		apply_sizes(_last_screen_height, _last_screen_width)
 
 
 ## Steps a setting one choice (or one unit) up or down. wrap goes round the ends
@@ -419,11 +427,14 @@ func step(key: StringName, direction: int, wrap: bool) -> void:
 	refresh()
 
 
-## Scales fonts, padding and button sizes for a viewport height (720 p = 1:1).
-func apply_sizes(screen_height: float) -> void:
+## Scales fonts, padding and button sizes for a viewport size (720 p = 1:1).
+func apply_sizes(screen_height: float, screen_width: float = -1.0) -> void:
 	if _panel == null or tuning == null:
 		return
-	var k := maxf(screen_height, 1.0) / EndOfGameTuning.REFERENCE_HEIGHT_PX
+	var w := screen_width if screen_width > 0.0 else (get_viewport_rect().size.x if is_inside_tree() else screen_height * (16.0 / 9.0))
+	_last_screen_height = screen_height
+	_last_screen_width = w
+	var k := minf(maxf(screen_height, 1.0) / EndOfGameTuning.REFERENCE_HEIGHT_PX, maxf(w, 1.0) / 1280.0)
 	var title_px := maxi(tuning.min_font_px, roundi(tuning.headline_font_size * k))
 	var btn_px := maxi(tuning.min_font_px, roundi(tuning.button_font_size * k))
 	var small_px := maxi(tuning.min_font_px, roundi(tuning.title_font_size * k))
@@ -433,19 +444,30 @@ func apply_sizes(screen_height: float) -> void:
 	_title_label.add_theme_font_size_override(&"font_size", title_px)
 	_tab_label.add_theme_font_size_override(&"font_size", small_px)
 	_note_label.add_theme_font_size_override(&"font_size", small_px)
+	var pad_x := tuning.panel_padding_px.x * k
+	var pad_y := tuning.panel_padding_px.y * 0.75 * k
+	var max_inner_w := maxf(w - pad_x * 2.0 - 24.0, 200.0)
 	for vkey: StringName in _sliders:
 		(_slider_names[vkey] as Label).add_theme_font_size_override(&"font_size", small_px)
 		(_slider_values[vkey] as Label).add_theme_font_size_override(&"font_size", small_px)
 		(_slider_names[vkey] as Label).custom_minimum_size.x = btn_min_x_for_labels(k)
 		(_slider_values[vkey] as Label).custom_minimum_size.x = small_px * 3.2
 		(_sliders[vkey] as HSlider).custom_minimum_size = Vector2(tuning.button_min_size_px.x * k * 2.2, small_px * 1.6)
-	_vbox.add_theme_constant_override(&"separation", roundi(tuning.content_gap_px * k * 0.5))
+	var sep := roundi(tuning.content_gap_px * k * 0.5)
+	_vbox.add_theme_constant_override(&"separation", sep)
+	for tab_key: StringName in [GAMEPLAY_TAB, VIDEO_TAB, AUDIO_TAB]:
+		if _boxes.has(tab_key):
+			(_boxes[tab_key] as VBoxContainer).add_theme_constant_override(&"separation", sep)
 	var corner := roundi(tuning.panel_corner_px * k)
-	var btn_min := Vector2(tuning.button_min_size_px.x * k * 3.4, tuning.button_min_size_px.y * k)
-	var tab_min := Vector2(tuning.button_min_size_px.x * k * 1.35, tuning.button_min_size_px.y * k * 0.64)
-	var bind_min := Vector2(tuning.button_min_size_px.x * k * 1.7, bind_px * 1.6)
+	var btn_w := minf(tuning.button_min_size_px.x * k * 3.4, max_inner_w)
+	var btn_min := Vector2(btn_w, tuning.button_min_size_px.y * 0.78 * k)
+	var tab_gap := roundi(tuning.button_gap_px * k)
+	var tab_w := minf(tuning.button_min_size_px.x * k * 1.35, (max_inner_w - tab_gap * (TABS.size() - 1)) / float(TABS.size()))
+	var tab_min := Vector2(tab_w, tuning.button_min_size_px.y * k * 0.64)
+	var bind_w := minf(tuning.button_min_size_px.x * k * 1.7, (max_inner_w - 24.0) * 0.5)
+	var bind_min := Vector2(bind_w, bind_px * 1.6)
 	var reset_min := Vector2(tuning.button_min_size_px.x * k * 1.7, tuning.button_min_size_px.y * k * 0.7)
-	_tabs_box.add_theme_constant_override(&"separation", roundi(tuning.button_gap_px * k))
+	_tabs_box.add_theme_constant_override(&"separation", tab_gap)
 	for box: VBoxContainer in _bind_columns:
 		box.add_theme_constant_override(&"separation", roundi(bind_px * 0.5))
 	var buttons: Array[Button] = [_back_btn]
@@ -472,23 +494,29 @@ func apply_sizes(screen_height: float) -> void:
 		_reset_btn.custom_minimum_size = reset_min
 		_reset_btn.add_theme_font_size_override(&"font_size", btn_px)
 		_round_corners(_reset_btn, corner)
-	if _scroll != null:
-		# The binding columns scroll when they are taller than what is left of
-		# the screen around them (title, tab labels, tab buttons, note, reset,
-		# Back, gaps and padding).
-		var sep := roundi(tuning.content_gap_px * k)
-		var pad_y := tuning.panel_padding_px.y * k
-		var chrome := title_px * 1.4 + small_px * 1.4 + tab_min.y + small_px * 1.4 \
-				+ reset_min.y + btn_min.y + sep * 5.0 + pad_y * 2.0
-		var avail := maxf(screen_height - chrome - sep, bind_px * 6.0)
-		_scroll.custom_minimum_size.y = minf(avail, _bind_box.get_combined_minimum_size().y)
+	# Measure the room the scrolls get from the real layout instead of adding
+	# up the pieces by hand: with both scrolls emptied, the panel's minimum
+	# height is everything around them (title, tabs, note, reset, Back, gaps
+	# and padding). A hand-built sum drifted ~13 px short at small heights.
 	var box := _panel.get_theme_stylebox(&"panel") as StyleBoxFlat
 	if box != null:
 		box.set_corner_radius_all(corner)
-		box.content_margin_left = tuning.panel_padding_px.x * k
-		box.content_margin_right = tuning.panel_padding_px.x * k
-		box.content_margin_top = tuning.panel_padding_px.y * k
-		box.content_margin_bottom = tuning.panel_padding_px.y * k
+		box.content_margin_left = pad_x
+		box.content_margin_right = pad_x
+		box.content_margin_top = pad_y
+		box.content_margin_bottom = pad_y
+	if _tab_scroll != null:
+		_tab_scroll.custom_minimum_size = Vector2.ZERO
+	if _scroll != null:
+		_scroll.custom_minimum_size.y = 0.0
+	var chrome := _panel.get_combined_minimum_size().y
+	var room := maxf(screen_height * 0.94 - chrome, 0.0)
+	if _tab_scroll != null and _tab_content != null:
+		var content_size := _tab_content.get_combined_minimum_size()
+		_tab_scroll.custom_minimum_size = Vector2(minf(maxf(btn_w, content_size.x), max_inner_w), minf(content_size.y, maxf(room, btn_min.y * 2.0)))
+	if _scroll != null:
+		# The binding columns scroll when they are taller than the room left.
+		_scroll.custom_minimum_size.y = minf(maxf(room, bind_px * 4.0), _bind_box.get_combined_minimum_size().y)
 	_panel.custom_minimum_size = Vector2.ZERO
 	_panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER, Control.PRESET_MODE_MINSIZE)
 	_panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
@@ -501,7 +529,8 @@ func btn_min_x_for_labels(k: float) -> float:
 
 
 func _on_viewport_resized() -> void:
-	apply_sizes(get_viewport_rect().size.y)
+	var vp := get_viewport_rect().size
+	apply_sizes(vp.y, vp.x)
 
 
 func _row_applies(row_def: Dictionary) -> bool:
@@ -638,10 +667,19 @@ func _build() -> void:
 		btn.pressed.connect(func() -> void: switch_tab(tab))
 		_tabs_box.add_child(btn)
 		_tab_buttons[tab] = btn
+	_tab_scroll = ScrollContainer.new()
+	_tab_scroll.name = &"TabScroll"
+	_tab_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_tab_scroll.follow_focus = true
+	_vbox.add_child(_tab_scroll)
+	_tab_content = VBoxContainer.new()
+	_tab_content.name = &"TabContent"
+	_tab_content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_tab_scroll.add_child(_tab_content)
 	for tab: StringName in [GAMEPLAY_TAB, VIDEO_TAB]:
 		var tab_box := VBoxContainer.new()
 		tab_box.name = String(tab).capitalize() + "Rows"
-		_vbox.add_child(tab_box)
+		_tab_content.add_child(tab_box)
 		_boxes[tab] = tab_box
 		for row_def: Dictionary in _option_rows():
 			if _tab_of(row_def) != tab:
@@ -663,7 +701,7 @@ func _build() -> void:
 			tab_box.add_child(_advanced_video_btn)
 	var audio_box := VBoxContainer.new()
 	audio_box.name = &"AudioRows"
-	_vbox.add_child(audio_box)
+	_tab_content.add_child(audio_box)
 	_boxes[AUDIO_TAB] = audio_box
 	for row_def: Dictionary in AUDIO_ROWS:
 		var key: StringName = row_def["key"]

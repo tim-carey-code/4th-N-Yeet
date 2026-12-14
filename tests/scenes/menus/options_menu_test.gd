@@ -304,15 +304,31 @@ func test_controls_tab_focus_walks_rows_reset_and_back() -> void:
 
 func test_the_binding_columns_scroll_when_taller_than_the_screen() -> void:
 	_open_controls_tab()
-	_menu.apply_sizes(720.0)
+	_menu.apply_sizes(400.0)
 	var scroll: ScrollContainer = _menu.get_panel().get_node("Layout/ControlsArea/BindScroll")
 	var columns := scroll.get_child(0) as Control
 	var content: float = columns.get_combined_minimum_size().y
-	# 30 actions do not fit one screen, so the view is smaller than the list.
+	# The list does not fit a short screen (400 px), so the view is smaller than the list.
 	assert_float(scroll.custom_minimum_size.y).is_less(content)
 	# The panel still fits the screen with the scroll in place.
 	var size := _menu.get_panel().get_combined_minimum_size()
-	assert_float(size.y).is_less(720.0)
+	assert_float(size.y).is_less_equal(400.0)
+
+
+func test_the_binding_columns_fit_without_scrolling_on_a_720p_screen() -> void:
+	_open_controls_tab()
+	_menu.apply_sizes(720.0)
+	var scroll: ScrollContainer = _menu.get_panel().get_node("Layout/ControlsArea/BindScroll")
+	var columns := scroll.get_child(0) as Control
+	assert_float(scroll.custom_minimum_size.y).is_equal_approx(columns.get_combined_minimum_size().y, 0.5)
+	assert_float(_menu.get_panel().get_combined_minimum_size().y).is_less_equal(720.0)
+
+
+func test_the_panel_fits_the_screen_at_every_short_height() -> void:
+	_open_controls_tab()
+	for height: float in [360.0, 400.0, 480.0, 540.0]:
+		_menu.apply_sizes(height)
+		assert_float(_menu.get_panel().get_combined_minimum_size().y).is_less_equal(height)
 
 
 func test_fits_1280x800_and_text_is_at_least_9_px() -> void:
