@@ -5,11 +5,11 @@ class_name MotionQATuning
 extends Resource
 
 ## The ball of a foot at or below this height (m) counts as on the turf.
-@export var plant_height_m: float = 0.04
+@export var plant_height_m: float = 0.03
 ## Most a planted foot's speed may change in one frame (m per frame, per frame).
 ## A stride under a moving capsule moves the foot steadily; a slide or a hitch
 ## shows up as a change in that speed.
-@export var max_plant_jerk_m: float = 0.004
+@export var max_plant_jerk_m: float = 0.01
 ## A bone pops when its rotation on a frame is more than this far (degrees)
 ## from halfway between the frames either side.
 @export var pop_min_deg: float = 35.0

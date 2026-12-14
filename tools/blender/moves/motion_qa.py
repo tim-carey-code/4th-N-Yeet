@@ -26,11 +26,39 @@ KNEES = (("LeftUpperLeg", "LeftLowerLeg", "LeftFoot"), ("RightUpperLeg", "RightL
 ELBOWS = (("LeftUpperArm", "LeftLowerArm", "LeftHand"), ("RightUpperArm", "RightLowerArm", "RightHand"))
 
 
+def script_defaults(gd_path):
+    """The `@export var name: type = default` values of a GDScript resource
+    script. Godot leaves a field out of the .tres while it equals this
+    default, so load_tuning() starts from these."""
+    out = {}
+    for name, raw in re.findall(r"^@export\S*\s+var\s+(\w+)\s*(?::\s*\w+)?\s*=\s*(.+?)\s*$",
+                                open(gd_path).read(), re.M):
+        if raw.startswith("PackedStringArray") or raw.startswith("["):
+            out[name] = re.findall(r'"([^"]+)"', raw)
+        elif raw.startswith("{"):
+            out[name] = {}
+        elif raw in ("true", "false"):
+            out[name] = raw == "true"
+        else:
+            try:
+                out[name] = float(raw)
+            except ValueError:
+                pass
+    return out
+
+
 def load_tuning(path=TUNING):
     """The [resource] values of a .tres, as Python values (numbers, strings,
-    string lists and the two_hand_holds dictionary of Vector2)."""
-    text = open(path).read().split("[resource]", 1)[1]
+    string lists and the two_hand_holds dictionary of Vector2). A field the
+    .tres leaves out takes its script default (an editor save drops fields
+    that equal their default)."""
+    whole = open(path).read()
+    text = whole.split("[resource]", 1)[1]
     out = {}
+    script = re.search(r'^\[ext_resource[^\]]*path="res://([^"]+\.gd)"', whole, re.M)
+    if script:
+        root = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(path)), "..", ".."))
+        out.update(script_defaults(os.path.join(root, script.group(1))))
     for m in re.finditer(r"^(\w+) = (.*?)(?=^\w+ = |\Z)", text, re.M | re.S):
         key, raw = m.group(1), m.group(2).strip()
         if key == "script":
