@@ -20,6 +20,7 @@ import keyrig, picks, sheet, clips, clips_batch1, clips_batch3, clips_blocking, 
 import clips_snap_air  # batch 4
 import clips_carrier_run  # batch 7
 import clips_carrier_moves  # batch 8
+import clips_wall_react  # batch 11
 
 clips.CLIPS.update(clips_batch1.CLIPS)
 clips.CLIPS.update(clips_tackles.CLIPS)
@@ -33,6 +34,7 @@ clips.CLIPS.update(clips_style.CLIPS)
 clips.CLIPS.update(clips_snap_air.CLIPS)
 clips.CLIPS.update(clips_carrier_run.CLIPS)
 clips.CLIPS.update(clips_carrier_moves.CLIPS)
+clips.CLIPS.update(clips_wall_react.CLIPS)
 
 argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else sys.argv[1:]
 base, out = argv[0], argv[1]
