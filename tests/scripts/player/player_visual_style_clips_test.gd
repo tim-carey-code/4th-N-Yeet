@@ -385,13 +385,14 @@ func _hurdle(style: bool) -> PlayerVisual:
 	return v
 
 
-func test_the_style_hurdle_stays_the_coded_backwards_hurdle() -> void:
-	# The style hurdle turns backwards over the defender in code (its clip is another
-	# animator's); the plain hurdle clip does not stand in for it.
+func test_the_style_hurdle_plays_its_own_clip_and_the_coded_turn_is_off() -> void:
+	# The style hurdle has its own clip (style_hurdle.glb, the reverse hurdle with the turn keyed
+	# in): it plays instead of the coded backwards hurdle, and the plain hurdle clip does not
+	# stand in for it. The coded pose, lift and body yaw are off while it plays.
 	var v := _hurdle(true)
 	assert_int(v.carrier_motion.motion).is_equal(CarrierMotion.Motion.STYLE_HURDLE)
-	assert_str(_on(v)).is_empty()
-	assert_bool(v._is_carrier_procedural_suppressed()).is_false()
+	assert_str(_on(v)).is_equal(String(PlayerVisual.STYLE_HURDLE))
+	assert_bool(v._is_carrier_procedural_suppressed()).is_true()
 
 
 # --- style stiff arm ---------------------------------------------------------
