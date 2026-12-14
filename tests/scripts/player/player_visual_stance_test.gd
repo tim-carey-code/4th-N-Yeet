@@ -49,13 +49,29 @@ func test_the_qb_is_set_and_dropped_and_a_receiver_crouches_less() -> void:
 	qb.set_pre_snap(true, &"QB")
 	_run(qb, 0.6)
 	assert_str(String(qb.stance_kind())).is_equal("qb_set")
-	assert_bool(qb.is_stance_clip_on()).is_false()
-	var qb_drop := -qb._stance_drop_pose.origin.y
-	assert_float(qb_drop).is_equal_approx(qb.stance_tuning.qb_drop_m, 0.001)
+	assert_bool(qb.is_stance_clip_on()).is_true()
+	assert_str(String(qb.animation_tree.get(PlayerVisual.STANCE_TRANSITION_PARAM))).is_equal("qb_set")
+	# The clip carries the crouch, so the coded drop stays out.
+	assert_float(qb._stance_drop_pose.origin.y).is_equal(0.0)
 	var wr := _visual()
 	wr.set_pre_snap(true, &"WR2")
 	_run(wr, 0.6)
 	assert_str(String(wr.stance_kind())).is_equal("two_point")
+	assert_str(String(wr.animation_tree.get(PlayerVisual.STANCE_TRANSITION_PARAM))).is_equal("two_point")
+
+
+func test_without_the_clips_the_crouches_are_posed_in_code() -> void:
+	var qb := _visual()
+	qb._stance_clips_ready = {}
+	qb.set_pre_snap(true, &"QB")
+	_run(qb, 0.6)
+	assert_bool(qb.is_stance_clip_on()).is_false()
+	var qb_drop := -qb._stance_drop_pose.origin.y
+	assert_float(qb_drop).is_equal_approx(qb.stance_tuning.qb_drop_m, 0.001)
+	var wr := _visual()
+	wr._stance_clips_ready = {}
+	wr.set_pre_snap(true, &"WR2")
+	_run(wr, 0.6)
 	assert_float(-wr._stance_drop_pose.origin.y).is_less(qb_drop)
 
 
@@ -89,7 +105,7 @@ func test_a_body_in_motion_breaks_the_stance_and_goes_back_when_set() -> void:
 
 func test_a_model_without_the_clip_stays_standing() -> void:
 	var v := _visual()
-	v._stance_clip_ready = false
+	v._stance_clips_ready = {}
 	v.set_pre_snap(true, &"C")
 	_run(v, 0.5)
 	assert_str(String(v.stance_kind())).is_empty()
@@ -106,4 +122,44 @@ func test_a_role_change_between_plays_picks_the_new_stance() -> void:
 	v.set_pre_snap(true, &"WR1")
 	_run(v, 0.6)
 	assert_str(String(v.stance_kind())).is_equal("two_point")
-	assert_bool(v.is_stance_clip_on()).is_false()
+	assert_str(String(v.animation_tree.get(PlayerVisual.STANCE_TRANSITION_PARAM))).is_equal("two_point")
+
+
+## Snaps the ball and pushes the body off along `direction`, then steps the visual.
+func _snap_and_go(v: PlayerVisual, direction: Vector3) -> void:
+	v.set_pre_snap(false)
+	var body := v.controller
+	for i in 4:
+		body.movement.step(direction, false, DT)
+		body.velocity = body.movement.velocity
+		v._physics_process(DT)
+		v.animation_tree.advance(DT)
+
+
+func test_running_out_of_a_stance_plays_its_start_clip() -> void:
+	for pair: Array in [[&"C", PlayerVisual.STANCE_START_THREE_POINT],
+			[&"WR1", PlayerVisual.STANCE_START_TWO_POINT]]:
+		var v := _visual()
+		v.controller.set_physics_process(false)
+		v.set_pre_snap(true, pair[0])
+		_run(v, 0.5)
+		_snap_and_go(v, Vector3(0.0, 0.0, 1.0))
+		assert_str(String(v.active_move_clip())).is_equal(String(pair[1]))
+		assert_bool(v.is_stance_clip_on()).is_false()
+
+
+func test_backing_out_of_a_stance_takes_the_ordinary_run_start() -> void:
+	var v := _visual()
+	v.controller.set_physics_process(false)
+	v.set_pre_snap(true, &"CB")
+	_run(v, 0.5)
+	_snap_and_go(v, Vector3(0.0, 0.0, -1.0))
+	assert_str(String(v.active_move_clip())).is_not_equal(String(PlayerVisual.STANCE_START_TWO_POINT))
+
+
+func test_the_every_snap_clips_are_in_the_library() -> void:
+	var v := _visual()
+	for clip: StringName in [PlayerVisual.STANCE_THREE_POINT, PlayerVisual.STANCE_TWO_POINT,
+			PlayerVisual.STANCE_UNDER_CENTER, PlayerVisual.STANCE_START_THREE_POINT,
+			PlayerVisual.STANCE_START_TWO_POINT, PlayerVisual.QB_DROP_SET]:
+		assert_bool(v.animation_player.has_animation(clip)).override_failure_message(String(clip)).is_true()

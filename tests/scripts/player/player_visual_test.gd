@@ -1919,6 +1919,20 @@ func test_throw_clip_tuning_bad_values_are_caught() -> void:
 	assert_int(bad.validate().size()).is_equal(5)
 
 
+## #730: the drop ends with the plant into the set stance, then the set bounce.
+func test_the_drop_ends_in_the_plant_then_the_pocket_set() -> void:
+	var body := _pocket_qb(true)[0] as PlayerController
+	var visual := _visual(body)
+	body.drop_steps = 3
+	body.drop_progress = 0.5
+	_step_with_visual(body, 6)
+	body.drop_progress = 1.0
+	_step_with_visual(body, 2)
+	assert_str(String(visual.active_move_clip())).is_equal(String(PlayerVisual.QB_DROP_SET))
+	_step_with_visual(body, 30)
+	assert_str(String(visual.active_move_clip())).is_equal(String(PlayerVisual.QB_POCKET_SET))
+
+
 ## #704: standing in the pocket he bounces in the set stance the throws start from.
 func test_a_qb_standing_in_the_pocket_plays_the_set_bounce() -> void:
 	var body := _pocket_qb(true)[0] as PlayerController
