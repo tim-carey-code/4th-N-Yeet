@@ -157,6 +157,8 @@ func test_the_shipped_rig_supplies_both_animated_hand_positions() -> void:
 		assert_float(at.z).is_equal_approx(0.0, 0.0001)
 		assert_float(out).is_between(_ball.tuning.ball_radius_m + _ball.tuning.carry_palm_skin_m - 0.0001,
 				_ball.tuning.ball_half_length_m + _ball.tuning.carry_palm_skin_m)
+		# Whoever holds it, CPU or human, his visual is told, so his fingers wrap it.
+		assert_object((player.get_node(^"Visual") as PlayerVisual).held_ball()).is_same(_ball)
 
 
 func test_lateral_pitch_does_not_spin() -> void:

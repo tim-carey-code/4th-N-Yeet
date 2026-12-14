@@ -385,6 +385,8 @@ var _trick := Trick.NONE
 var _windup_age_s := INF
 var _release_age_s := INF
 var _watched_ball: Ball
+var _held_ball: Ball
+var _ball_grip := BallGrip.new()
 var _watched_tackle: Tackle
 ## The throw pose last computed, composed in _write_transform().
 var _throw_pose := Transform3D.IDENTITY
@@ -2600,13 +2602,22 @@ func _held_move_clip(wanted: StringName) -> StringName:
 	return wanted
 
 
+## The Ball tells the visual of whoever holds it (#734), so a CPU player, whose
+## controller may have no ball set, still wraps his fingers round it.
+func set_held_ball(ball: Ball) -> void:
+	_held_ball = ball
+
+
+func held_ball() -> Ball:
+	return _held_ball if is_instance_valid(_held_ball) else null
+
+
 ## Fingers round the ball (#734), after every pose that moves the arms.
 func _pose_ball_grip(skeleton: Skeleton3D) -> void:
-	if not is_instance_valid(_watched_ball):
-		return
-	var held: Variant = _watched_ball.grip_transform(skeleton)
-	if held != null:
-		BallGrip.pose_bones(skeleton, held, _watched_ball.tuning)
+	var ball := _held_ball if is_instance_valid(_held_ball) else _watched_ball
+	var held: Variant = ball.grip_transform(skeleton) if is_instance_valid(ball) else null
+	_ball_grip.pose_bones(skeleton, held, ball.tuning if is_instance_valid(ball) else null,
+			animation_tree.get_process_delta_time() if animation_tree != null else 0.0)
 
 
 ## Starts the sharp cut, run start or run stop clip over the legs (#630): from the
