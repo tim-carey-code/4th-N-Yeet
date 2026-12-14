@@ -16,7 +16,7 @@ one, so a broken clip is caught before it is exported to the game.
 import json, os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import bpy
-import keyrig, sheet, clips, clips_batch1, clips_batch3, clips_blocking, clips_qb, clips_tackles, motion_qa, preview
+import keyrig, picks, sheet, clips, clips_batch1, clips_batch3, clips_blocking, clips_qb, clips_tackles, motion_qa, preview
 
 clips.CLIPS.update(clips_batch1.CLIPS)
 clips.CLIPS.update(clips_tackles.CLIPS)
@@ -29,6 +29,7 @@ base, out = argv[0], argv[1]
 do_render = "--render" in argv
 strict = "--strict" in argv
 tuning = motion_qa.load_tuning()
+feel = picks.load_picks()
 failed = []
 names = list(clips.CLIPS)
 if "--clips" in argv:
@@ -46,7 +47,7 @@ if "--combo" in argv:
 os.makedirs(out, exist_ok=True)
 summary = {}
 for name in names:
-    spec = clips.CLIPS[name]()
+    spec = picks.apply_pick(name, clips.CLIPS[name](), feel)  # Tim and Nick's feel pick, if any (#719 item 8)
     arm = keyrig.load_base(base)
     rig = keyrig.Rig(arm)
     legs = None
