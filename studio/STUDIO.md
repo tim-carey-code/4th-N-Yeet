@@ -37,6 +37,7 @@ The coordinator (the session a CEO talks to) and the Producer use this table to 
 | Editor plugin, import script, CI, export build | `@tools-engineer` | `@lead-engineer` | `/run-checks` |
 | Concept, art bible, an AI art batch | `@art-director` | CEOs | `/log-asset-prompt` |
 | Model, rig, retarget, jersey shader, LODs | `@technical-artist` | `@art-director` | `/log-asset-prompt` |
+| Move clips and animation batches (`docs/tools/animation-workflow.md`) | `@technical-artist` | `@art-director`, independent Opus review | `/open-pr` |
 | SFX, music, announcer, bus layout | `@audio-designer` | CEOs | `/log-asset-prompt` |
 | Test plan, bug triage, sim run, Deck-readiness check | `@qa` | `@lead-engineer` | `/ai-sim-report` |
 | Steam page, depots, store copy, AI disclosure | `@release-manager` | both CEOs | `/log-asset-prompt` |
