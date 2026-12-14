@@ -30,6 +30,11 @@ extends Resource
 ## Rating used for a body with no PlayerData (PlayerData's own default).
 @export var default_rating: float = 60.0
 
+## Body centres further apart than this (metres) while locked up: the blocker
+## slides toward the defender at lockup_close_mps. 0 m/s turns it off.
+@export var lockup_gap_m: float = 0.0
+@export var lockup_close_mps: float = 0.0
+
 ## Top speed share a held defender keeps (0 = locked in place, 1 = no effect).
 @export var held_speed_scale: float = 1.0
 ## Top speed share the blocker keeps while he holds someone.
@@ -157,4 +162,6 @@ func validate() -> PackedStringArray:
 		errors.append("power down time cannot be negative")
 	if downed_speed_scale < 0.0 or downed_speed_scale > 1.0:
 		errors.append("downed speed scale must be between 0 and 1")
+	if lockup_close_mps < 0.0 or lockup_gap_m < 0.0 or (lockup_close_mps > 0.0 and lockup_gap_m >= release_range_m):
+		errors.append("lockup gap and closing speed cannot be negative, and the gap must be inside the release range")
 	return errors

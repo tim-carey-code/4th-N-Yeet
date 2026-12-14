@@ -722,3 +722,38 @@ func test_receiver_ai_pivots_to_escort_block_during_carrier_style_run() -> void:
 	rec.step_receiver(STEP, ctx, ai_tuning)
 	assert_bool(rec.pivoted_to_block).is_true()
 	assert_vector(rec.target_rusher_yd).is_equal(pursuit)
+
+
+# --- Facing and closing (issue #732) ---
+
+func test_an_engaged_pair_is_marked_as_partners_until_the_block_ends() -> void:
+	var blocker := _body(0.0)
+	var defender := _body(1.0)
+	_frame(blocker, defender)
+	assert_object(blocker.lock_partner).is_same(defender)
+	assert_object(defender.lock_partner).is_same(blocker)
+	_blocking.release_all()
+	assert_object(blocker.lock_partner).is_null()
+	assert_object(defender.lock_partner).is_null()
+
+
+func test_a_locked_body_turns_to_its_partner_unless_a_human_pulls_away() -> void:
+	var blocker := _body(0.0)
+	var defender := _body(1.0)
+	blocker.lock_partner = defender
+	# The defender is straight ahead (+Z, yaw 0), so a body running -Z still faces him.
+	assert_float(blocker._lock_facing_yaw(Vector3.ZERO)).is_equal_approx(0.0, 0.001)
+	assert_float(blocker._lock_facing_yaw(Vector3(0, 0, -3))).is_equal_approx(0.0, 0.001)
+	blocker.human_controlled = true
+	assert_bool(is_nan(blocker._lock_facing_yaw(Vector3(0, 0, -3)))).is_true()
+
+
+func test_a_blocker_slides_in_on_a_defender_who_is_out_past_the_gap() -> void:
+	var blocker := _body(0.0)
+	var defender := _body(1.0)
+	var blockers: Array[PlayerController] = [blocker]
+	var defenders: Array[PlayerController] = [defender]
+	for i in 30:
+		_blocking.step(STEP, blockers, defenders, Vector3(0, 0, -20))
+	assert_float(defender.global_position.z - blocker.global_position.z) \
+			.is_equal_approx(_blocking.tuning.lockup_gap_m, 0.02)

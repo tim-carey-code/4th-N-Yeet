@@ -146,6 +146,9 @@ const SAME_WALL_DOT := 0.95
 ## Extra ray length while wall running, so rounding never drops a wall the
 ## player is still beside. Geometry tolerance, not tuning.
 const WALL_RAY_MARGIN_M := 0.1
+## A human in a block who runs further than this from his partner (dot of run and
+## partner directions) faces his run again.
+const LOCK_PULL_AWAY_DOT := -0.3
 ## Below this speed in m/s the player keeps its facing instead of turning.
 const FACING_MIN_MPS := 0.5
 
@@ -239,6 +242,9 @@ var auto_move_cancelled := false
 const AUTO_MOVE_STICK_DEADZONE := 0.3
 ## True while this player's team has Yeet Mode active (set by MatchYeetMeter, #450).
 var yeet_active := false
+## The body this one is locked up with (set by Blocking while a block runs). He
+## turns to face that body instead of his run. Null: not in a block.
+var lock_partner: Node3D = null
 ## The match's Tackle node, so PlayerVisual can animate tackles, strips and hit
 ## reactions (#288). Null outside a match.
 var tackle: Tackle = null
@@ -648,6 +654,10 @@ func _phase_face(delta: float, held: bool) -> void:
 	elif flat_now.length() >= FACING_MIN_MPS:
 		target_yaw = atan2(flat_now.x, flat_now.z)
 		has_target_yaw = true
+	var lock_yaw := _lock_facing_yaw(flat_now)
+	if not pocket_locked and not is_nan(lock_yaw):
+		target_yaw = lock_yaw
+		has_target_yaw = true
 	if has_target_yaw:
 		var turn_rate := tuning.facing_turn_rate_rad_per_s if tuning != null else 0.0
 		if turn_rate > 0.0:
@@ -655,6 +665,23 @@ func _phase_face(delta: float, held: bool) -> void:
 		else:
 			_base_facing_yaw = target_yaw
 	rotation.y = _base_facing_yaw + spin_angle
+
+
+## The yaw toward the body he is locked up with, or NAN when it does not apply:
+## no block, a wall move or a lunge, or a human pulling away from the block.
+func _lock_facing_yaw(flat_velocity: Vector3) -> float:
+	if lock_partner == null or not is_instance_valid(lock_partner) \
+			or wall_moves.state != WallMoves.State.NONE \
+			or lunge_phase == LungePhase.WINDUP or lunge_phase == LungePhase.ACTIVE:
+		return NAN
+	var to := lock_partner.global_position - global_position
+	to.y = 0.0
+	if to.length_squared() < 0.0001:
+		return NAN
+	if human_controlled and flat_velocity.length() >= FACING_MIN_MPS \
+			and flat_velocity.normalized().dot(to.normalized()) < LOCK_PULL_AWAY_DOT:
+		return NAN
+	return atan2(to.x, to.z)
 
 
 ## True when a run direction lies within edge_deg of straight back, leaned
