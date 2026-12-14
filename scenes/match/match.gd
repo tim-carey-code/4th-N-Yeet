@@ -788,6 +788,10 @@ func _build() -> void:
 	# A tackle or a strip that knocks the ball loose (issue #120).
 	tackle.forced_fumble.connect(func(_carrier: Node3D, _tackler: Node3D, velocity: Vector3) -> void:
 		ball.fumble(velocity))
+	tackle.knockout_drop.connect(func(_carrier: Node3D, _tackler: Node3D) -> void:
+		_incomplete = true
+		if ball != null:
+			ball.holder = null)
 	tackle.carrier_down.connect(func(carrier: Node3D, outcome: int) -> void:
 		if outcome == Tackle.Outcome.BIG_HIT:
 			_mark_drive_play(DriveLog.FLAG_BIG_HIT)
@@ -1394,7 +1398,7 @@ func _on_pass_caught(catcher: BallCatcher) -> void:
 	var others := get_tree().get_nodes_in_group(BallCatcher.GROUP)
 	var contested := CatchStride.is_contested(catcher, others, t)
 	body.on_catch(CatchStride.is_in_stride(Vector3(body.velocity.x, 0.0, body.velocity.z),
-		ball.arrival_velocity(), contested, was_wall, t))
+		ball.arrival_velocity(), contested, was_wall, t), true)
 
 
 ## Gives both active drivers the plays now called and the bodies lined up.
