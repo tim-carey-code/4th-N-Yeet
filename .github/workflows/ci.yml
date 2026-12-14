@@ -10,6 +10,7 @@ name: CI
 #   every shard passed (or was skipped for a docs-only PR)
 # - cancels an older run on the same branch when a new commit is pushed
 # - caches Godot, Git LFS files and the Godot import
+# - "PR base is main" fails any pull request whose base branch is not main (stacked PRs landed off main 3 times)
 # - export builds never run here
 on:
   pull_request:
@@ -26,6 +27,24 @@ env:
   GODOT_VERSION: 4.7.2
 
 jobs:
+  # Tiny and independent of the test jobs. Skipped on manual runs (no PR, so no base).
+  # After retargeting a PR to main, re-run this check (changing the base does not re-trigger CI by itself).
+  base:
+    name: PR base is main
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Fail if the PR base is not main
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          if [ "$BASE_REF" != "main" ]; then
+            echo "::error::This PR targets '$BASE_REF', not main. Retarget it: gh api -X PATCH repos/{owner}/{repo}/pulls/{n} -f base=main (see AGENTS.md, Stacked PRs)."
+            exit 1
+          fi
+          echo "Base is main."
+
   changes:
     name: Detect changes
     runs-on: ubuntu-latest

@@ -50,6 +50,7 @@ A stacked PR is one whose base is another open feature branch, not `main`. Prefe
 - Merge stacks bottom-up. Merge the lowest PR first, then the next one. Never merge a higher PR first.
 - Before merging a stacked PR, check that its base is `main`. If it still shows another feature branch, retarget it: `gh api -X PATCH repos/{owner}/{repo}/pulls/{n} -f base=main`. Check the diff shows only its own commits.
 - The repo setting "Automatically delete head branches" must stay on. When the lower PR merges and its branch is deleted, GitHub retargets the dependent PR to `main`. Still check the base, because a stack has landed on a feature branch before.
+- CI check "PR base is main" (`ci.yml`) fails any PR whose base is not `main`. Retarget the PR, then re-run the check.
 - After the last PR in a stack merges, confirm its code is on `main`.
 
 ## Shared files
