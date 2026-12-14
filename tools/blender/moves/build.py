@@ -2,6 +2,7 @@
 
     python tools/blender/moves/build.py base_player.glb out_dir [--render] [--clips a,b] [--strict]
     blender --background --python tools/blender/moves/build.py -- base_player.glb out_dir ...
+    ... --sheet   (also write out_dir/sheets/<clip>.png, see sheet.py)
     ... --combo qb_throw_on_run:qb_pocket_move   (preview an upper-body clip over a leg set)
 
 A spec with layer="upper" (or "lower") keys only that layer's bones, so it is
@@ -15,7 +16,7 @@ one, so a broken clip is caught before it is exported to the game.
 import json, os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import bpy
-import keyrig, clips, clips_batch1, clips_batch3, clips_blocking, clips_qb, clips_tackles, motion_qa, preview
+import keyrig, sheet, clips, clips_batch1, clips_batch3, clips_blocking, clips_qb, clips_tackles, motion_qa, preview
 
 clips.CLIPS.update(clips_batch1.CLIPS)
 clips.CLIPS.update(clips_tackles.CLIPS)
@@ -72,6 +73,10 @@ for name in names:
     summary[name] = dict(action=spec["action"], frames=frames, seconds=round(frames / keyrig.FPS, 3),
                          loop=spec["loop"], marks=spec["marks"], lowest_joint_z=round(low, 3),
                          qa=problems)
+    if "--sheet" in argv:  # one frame sheet per clip for the critique loop (#719 item 2)
+        os.makedirs(os.path.join(out, "sheets"), exist_ok=True)
+        cols = sheet.render_sheet(arm, spec, frames, os.path.join(out, "sheets", name + ".png"))
+        print("SHEET", name, cols)
     if do_render:
         cam = preview.setup()
         preview.render_frames(cam, os.path.join(out, "frames", name), list(range(frames + 1)),
