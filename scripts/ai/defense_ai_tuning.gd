@@ -103,6 +103,11 @@ extends Resource
 ## He aims this far (yards, times wall_cutoff_level) toward the wall side of the carrier's path.
 @export var wall_cutoff_lead_yd: float = 0.0
 
+## Acceleration share for the CPU defenders the live driver steers (#711): 1.0 is the
+## player's own rated acceleration. Below 1 they get up to speed slower than the human
+## and every ball carrier, so a juke or cut buys space. Top speed is untouched.
+@export_range(0.05, 1.0) var chaser_accel_scale: float = 1.0
+
 @export_group("Default ratings")
 ## Until player data (#8) arrives; setup() can override per role.
 @export var default_speed_yd_s: float = 0.0
@@ -128,6 +133,8 @@ func validate() -> PackedStringArray:
 			"contact_overlap_yd", "contact_grace_s", "human_overlap_yd"]:
 		if float(get(key)) < 0.0:
 			errors.append("%s must be 0 or more" % key)
+	if not is_finite(chaser_accel_scale) or chaser_accel_scale <= 0.0 or chaser_accel_scale > 1.0:
+		errors.append("chaser_accel_scale must be above 0 and at most 1")
 	if pump_fake_bite_chance < 0.0 or pump_fake_bite_chance > 1.0:
 		errors.append("pump_fake_bite_chance must be between 0 and 1")
 	if pump_fake_bite_s < 0.0 or pump_fake_bite_radius_yd < 0.0:

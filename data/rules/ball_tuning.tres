@@ -25,3 +25,9 @@ throw_windup_set_s = 0.26
 carry_grip_m = 0.055
 carry_offset_m = Vector3(0.36, -0.22, 0.22)
 carry_ready_angle_deg = 40.0
+; The QB's two-hand hold (#704). These follow the clips: they have to equal
+; WRIST_TO_PALM, PALM_TO_BALL["r"] and HOLD_TWIST_DEG in tools/blender/moves/clips_qb.py.
+carry_palm_along_m = 0.095
+carry_palm_out_m = 0.1
+carry_hold_twist_deg = 30.0
+carry_grip_blend_s = 0.1

@@ -156,14 +156,16 @@ func test_feed_row_carries_the_meter_fill_and_style_multiplier() -> void:
 	var body := m.rosters[HOME][0] as PlayerController
 	var away := m.rosters[AWAY][0] as PlayerController
 	_control(vis, body)
-	# A style spin, then the same tackle signal MatchYeetMeter feeds the meter
-	# from. The row must show the fill that add_event() would pay: base fill
-	# times the style multiplier, both from the live tuning.
+	# A style spin, then the two things a winning move does: the legacy tackle
+	# signal the overlay's feed reads, and the move record MatchYeetMeter scores
+	# instead (#636). The row must show the fill that add_event() would pay: base
+	# fill times the style multiplier, both from the live tuning.
 	body.carrier_moves.start_spin(Vector3(6.0, 0.0, 0.0), true)
 	var meter := m.yeet_meter.meter
 	var expected := meter.fill_for(YeetMeter.Event.MOVE_BEAT_TACKLE) \
 			* meter.tuning.style_fill_multiplier
 	m.tackle.move_beat_tackle.emit(body, away, CarrierMoves.State.SPIN)
+	body.carrier_moves.record_beat_tackle()
 	var text := _feed_top(vis)
 	assert_str(text).contains("SPIN")
 	assert_str(text).contains("MOVE BEAT TACKLE")

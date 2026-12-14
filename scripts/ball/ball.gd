@@ -212,11 +212,26 @@ var _last_holding_team := -1
 @onready var _mesh: Node3D = get_node_or_null(^"Mesh")
 var _carry_body: Node3D
 var _carry_skeleton: Skeleton3D
+const GRIP_HAND := 0
+const GRIP_TUCK := 1
+const GRIP_PALM := 2
+
 var _carry_bone := -1
 var _carry_left := false
+var _carry_forearm := -1
+## How the held ball sits (GRIP_*), and the blend from the grip before it: the
+## ball's last place against the hand, and seconds of the blend left.
+var _grip := -1
+var _grip_from := Transform3D.IDENTITY
+var _grip_last := Transform3D.IDENTITY
+var _grip_blend_left_s := 0.0
+var _carry_chest := -1
+var _carry_visual: Node
 
 
 func _enter_tree() -> void:
+	# The held ball is drawn again each rendered frame, after the bodies' animation.
+	process_priority = 100
 	_connected_bus = _bus()
 	_connected_bus.match_phase_changed.connect(_on_phase_changed)
 	_connected_bus.match_play_ended.connect(cancel_windup)
@@ -453,6 +468,11 @@ func is_winding_up() -> bool:
 ## Seconds until the windup releases the ball; 0 when not winding up.
 func windup_left_s() -> float:
 	return _windup_left_s if is_winding_up() else 0.0
+
+
+## True while the throw winding up is a lob (#704: the QB's throw clip follows it).
+func windup_is_lob() -> bool:
+	return bool(_windup_req.get("is_lob", false))
 
 
 ## Drops a throw that is winding up (a tackle, sack or fumble got there first):
@@ -897,6 +917,11 @@ func _physics_process(delta: float) -> void:
 
 
 func _process(_delta: float) -> void:
+	# The hand's pose changes every rendered frame, not every physics tick: draw the
+	# held ball on it here too, or at a run it trails the hand (#704).
+	if state == State.HELD and _mesh != null and is_instance_valid(_carry_skeleton) \
+			and _mesh.physics_interpolation_mode == Node.PHYSICS_INTERPOLATION_MODE_OFF:
+		_update_held_mesh(true)
 	if _press_slot < 0:
 		return
 	if not accepts_pass_input():
@@ -1248,7 +1273,12 @@ func _follow_holder() -> void:
 ## catcher remain the gameplay anchors for release, fumble and collision.
 func _find_carry_hand() -> void:
 	_carry_skeleton = null
+	_grip = -1
+	_grip_blend_left_s = 0.0
 	_carry_bone = -1
+	_carry_forearm = -1
+	_carry_chest = -1
+	_carry_visual = null
 	_carry_left = false
 	_carry_body = holder
 	if not is_instance_valid(holder):
@@ -1267,24 +1297,91 @@ func _find_carry_hand() -> void:
 		if bone >= 0:
 			_carry_skeleton = skeleton
 			_carry_bone = bone
+			_carry_forearm = skeleton.find_bone("LeftLowerArm" if _carry_left else "RightLowerArm")
+			_carry_chest = skeleton.find_bone("Chest")
+			_carry_visual = visual
+			if _mesh != null:
+				_mesh.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 			return
 
 
-func _update_held_mesh() -> void:
+## `smooth` (the per-frame redraw) reads the bodies where they are drawn between
+## physics ticks, so the ball stays on the hand at any speed.
+func _update_held_mesh(smooth := false) -> void:
 	if _mesh == null or not is_instance_valid(_carry_body):
 		return
-	var facing := _carry_body.global_basis.orthonormalized()
+	smooth = smooth and _carry_body.is_inside_tree()
+	var facing := (_carry_body.get_global_transform_interpolated().basis if smooth \
+			else _carry_body.global_basis).orthonormalized()
 	var offset := tuning.carry_offset_m
 	if not _carry_left:
 		offset.x = -offset.x
-	var at := global_position + facing * offset
-	if is_instance_valid(_carry_skeleton):
-		var hand := _carry_skeleton.global_transform * _carry_skeleton.get_bone_global_pose(_carry_bone)
-		at = hand * (Vector3.UP * tuning.carry_grip_m)
-	if _live and not _forward_pass_thrown and not forward_passes_disabled \
-			and not _ball_crossed_los and _last_holding_team == team:
-		facing = facing.rotated(facing.x, -deg_to_rad(tuning.carry_ready_angle_deg))
-	_mesh.global_transform = Transform3D(facing, at)
+	var can_pass := _live and not _forward_pass_thrown and not forward_passes_disabled \
+			and not _ball_crossed_los and _last_holding_team == team
+	var ready := facing.rotated(facing.x, -deg_to_rad(tuning.carry_ready_angle_deg)) if can_pass else facing
+	if not is_instance_valid(_carry_skeleton):
+		_place_held_mesh(Transform3D(ready, global_position + facing * offset), smooth)
+		return
+	var root := _carry_skeleton.get_global_transform_interpolated() if smooth \
+			else _carry_skeleton.global_transform
+	var hand := (root * _carry_skeleton.get_bone_global_pose(_carry_bone)).orthonormalized()
+	var grip := GRIP_HAND
+	var world := Transform3D(ready, hand * (Vector3.UP * tuning.carry_grip_m))
+	var visual_ok := is_instance_valid(_carry_visual)
+	if _carry_forearm >= 0 and _carry_chest >= 0 and visual_ok \
+			and _carry_visual.has_method(&"is_ball_tucked") and _carry_visual.is_ball_tucked():
+		# Tucked (#704): the ball lies along the forearm, between it and the ribs,
+		# its nose in the hand.
+		var elbow := root * _carry_skeleton.get_bone_global_pose(_carry_forearm).origin
+		var along := (hand.origin - elbow).normalized()
+		var chest := root * _carry_skeleton.get_bone_global_pose(_carry_chest).origin
+		var inward := chest - hand.origin
+		inward = (inward - along * inward.dot(along)).normalized()
+		if along.is_normalized() and inward.is_normalized():
+			grip = GRIP_TUCK
+			world = Transform3D(Basis(inward.cross(-along), inward, -along).orthonormalized(),
+					hand.origin - along * tuning.carry_tuck_back_m + inward * tuning.carry_tuck_in_m)
+	elif visual_ok and _carry_visual.has_method(&"is_ball_in_palms") and _carry_visual.is_ball_in_palms():
+		# In his palms (#704): a QB's hold and throw clips are posed with the ball
+		# against the palm, so it is drawn there and not through the hand. The palm
+		# faces the hand bone's -X on a right hand and +X on a left.
+		grip = GRIP_PALM
+		var palm := hand.basis.x if _carry_left else -hand.basis.x
+		var basis := ready
+		if not is_winding_up():
+			# Held, not thrown: the ball turns with the hand, its nose along the
+			# fingers turned carry_hold_twist_deg across the palm, laces to the palm.
+			var twist := deg_to_rad(tuning.carry_hold_twist_deg) * (-1.0 if _carry_left else 1.0)
+			var nose := hand.basis.y.rotated(palm, twist)
+			basis = Basis(nose.cross(palm), -palm, nose).orthonormalized()
+		world = Transform3D(basis, hand.origin + hand.basis.y * tuning.carry_palm_along_m
+				+ palm * tuning.carry_palm_out_m)
+	# A change of grip eases over carry_grip_blend_s, measured against the hand, so
+	# the ball does not jump between the hand, the palm and the tuck.
+	if grip != _grip:
+		if _grip >= 0 and tuning.carry_grip_blend_s > 0.0:
+			_grip_from = _grip_last
+			_grip_blend_left_s = tuning.carry_grip_blend_s
+		_grip = grip
+	var local := hand.affine_inverse() * world
+	if _grip_blend_left_s > 0.0:
+		if not smooth:
+			_grip_blend_left_s = maxf(_grip_blend_left_s - get_physics_process_delta_time(), 0.0)
+		local = _grip_from.interpolate_with(local, smoothstep(0.0, 1.0,
+				1.0 - _grip_blend_left_s / tuning.carry_grip_blend_s))
+	_grip_last = local
+	_place_held_mesh(hand * local, smooth)
+
+
+## Puts the held ball's model at a world transform. On the per-frame redraw the
+## model is placed against this node as it is drawn between physics ticks: the
+## renderer draws a child from its parent's interpolated transform, so placing it
+## against the tick's own transform would leave the ball a tick behind the hand.
+func _place_held_mesh(world: Transform3D, smooth: bool) -> void:
+	if smooth and is_inside_tree():
+		_mesh.transform = get_global_transform_interpolated().affine_inverse() * world
+	else:
+		_mesh.global_transform = world
 
 
 func _start_flight(from: Vector3, velocity: Vector3, gravity: float, flight_time: float,
@@ -1321,7 +1418,10 @@ func _apply_spin(delta: float) -> void:
 ## placed for its next state.
 func _reset_visual_spin() -> void:
 	if _mesh != null and is_instance_valid(_mesh):
+		_mesh.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_INHERIT
 		_mesh.transform = Transform3D.IDENTITY
+		if _mesh.is_inside_tree():
+			_mesh.reset_physics_interpolation()
 
 
 ## Turns the Loose rigid body on (taking over from here with this velocity) or

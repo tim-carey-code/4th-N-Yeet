@@ -44,11 +44,16 @@ func get_velocity() -> Vector3:
 
 
 ## Starts a wall catch leap: until end_leap(), the hands reach bonus_m higher
-## than standing reach above the spot where the player planted.
-func begin_leap(bonus_m: float) -> void:
+## than standing reach above the spot where the player planted. plant_y is that
+## spot's height when it is not the player's height now (a leap off a wall run
+## starts higher than the turf the reach is measured from).
+func begin_leap(bonus_m: float, plant_y := NAN) -> void:
 	_leaping = true
 	_leap_bonus_m = bonus_m
-	_plant_y = global_position.y if is_inside_tree() else 0.0
+	if not is_nan(plant_y):
+		_plant_y = plant_y
+	else:
+		_plant_y = global_position.y if is_inside_tree() else 0.0
 
 
 func end_leap() -> void:

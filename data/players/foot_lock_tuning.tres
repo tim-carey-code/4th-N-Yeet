@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="FootLockTuning" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/player/foot_lock_tuning.gd" id="1_lock"]
+
+[resource]
+script = ExtResource("1_lock")
+; GUESS: every value below is a first guess, set against foot slide measured in a
+; captured match (#704). No playtest has tuned them yet.
+enabled = true
+contact_height_m = 0.035
+release_height_m = 0.05
+max_lock_speed_mps = 6.0
+max_stretch = 0.99
+release_mps = 4.0

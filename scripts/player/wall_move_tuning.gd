@@ -33,6 +33,9 @@ extends Resource
 ## Extra height a wall jump gains over a standing jump, in meters (GDD 04: +1.2,
 ## fixed, plus the Jumping rating later).
 @export var wall_jump_extra_height_m: float = 0.0
+## Extra height a carrier's hurdle gains over a standing jump, in meters, so he clears a
+## diving or low defender (#517 playtest: the plain standing jump looked too low). Guess.
+@export var hurdle_extra_height_m: float = 0.0
 ## Angle the wall jump kicks off the wall at, in degrees from the wall's face.
 ## Guess (GDD says "at an angle"), game-designer to tune.
 @export var wall_jump_angle_deg: float = 0.0
@@ -52,10 +55,6 @@ extends Resource
 ## Largest gap between the body and the wall that still lets a receiver plant
 ## for a wall catch, in meters. Guess (GDD has no value), game-designer to tune.
 @export var wall_catch_range_m: float = 0.0
-## Share of the run speed along the wall kept through the plant and leap (0 =
-## straight up, 1 = full speed). Speed into the wall is always lost.
-## Guess (GDD has no value), game-designer to tune.
-@export var wall_catch_carry: float = 0.0
 ## Turbo + Jump near a wall (#259): how far from the wall the assisted wall jump
 ## still starts, in meters. Wider than wall_reach_m, but not so wide that the
 ## player springs at a wall from across the pitch. Also the reach of a mid-air
@@ -64,6 +63,27 @@ extends Resource
 ## Turbo + Jump (#259): seconds of quick wall steps before the player springs
 ## off on their own. Must be shorter than wall_run_duration_s.
 @export var wall_assist_steps_s: float = 0.0
+## Wall catch on the run: a receiver already running along the wall runs up it
+## first, then springs off and snaps toward the pass. Fewest seconds of wall run
+## before that spring. Guess, game-designer to tune.
+@export var wall_catch_run_min_s: float = 0.0
+## Longest wall catch run, in seconds: with a pass further off than that the run
+## is stretched to wait for it, up to this. Guess, game-designer to tune.
+@export var wall_catch_run_max_s: float = 0.0
+## A pass arriving sooner than this (seconds) leaves no time for the run, so the
+## receiver plants and leaps in place instead. Guess, game-designer to tune.
+@export var wall_catch_min_lead_s: float = 0.0
+## A CPU player starts the climb only when the pass is this close (seconds to
+## arrival), so his wall run is about the normal length and not a long one that
+## waits for the pass. A human chooses his own moment. Guess, game-designer to tune.
+@export var wall_catch_cpu_start_s: float = 0.0
+## In the air the leap keeps steering toward the point of the pass it is meeting,
+## but gently: the flat velocity changes by at most this many m/s per second.
+## Guess, game-designer to tune.
+@export var wall_catch_steer_accel_mps2: float = 0.0
+## Fastest flat speed of the spring toward the pass, in m/s. Guess,
+## game-designer to tune.
+@export var wall_catch_snap_speed_mps: float = 0.0
 
 
 ## Problems with these values, one line each. Empty means valid.
@@ -85,6 +105,8 @@ func validate() -> PackedStringArray:
 		errors.append("standing jump height cannot be negative")
 	if wall_jump_extra_height_m < 0.0:
 		errors.append("wall jump extra height cannot be negative")
+	if hurdle_extra_height_m < 0.0:
+		errors.append("hurdle extra height cannot be negative")
 	if wall_jump_angle_deg <= 0.0 or wall_jump_angle_deg >= 90.0:
 		errors.append("wall jump angle must be between 0 and 90 degrees")
 	if wall_jump_speed_scale <= 0.0 or wall_jump_speed_scale > 1.0:
@@ -99,10 +121,20 @@ func validate() -> PackedStringArray:
 		errors.append("wall catch reach bonus cannot be negative")
 	if wall_catch_range_m <= 0.0:
 		errors.append("wall catch range must be positive")
-	if wall_catch_carry < 0.0 or wall_catch_carry > 1.0:
-		errors.append("wall catch carry must be between 0 and 1")
 	if wall_assist_reach_m < wall_reach_m:
 		errors.append("wall assist reach must be at least the wall reach")
 	if wall_assist_steps_s <= 0.0 or wall_assist_steps_s >= wall_run_duration_s:
 		errors.append("wall assist steps must be over 0 and shorter than the wall run")
+	if wall_catch_run_min_s <= 0.0 or wall_catch_run_min_s >= wall_run_duration_s:
+		errors.append("wall catch run minimum must be over 0 and shorter than the wall run")
+	if wall_catch_run_max_s < wall_run_duration_s:
+		errors.append("wall catch run maximum must be at least the wall run duration")
+	if wall_catch_min_lead_s <= wall_catch_run_min_s:
+		errors.append("wall catch minimum lead must be longer than the wall catch run minimum")
+	if wall_catch_cpu_start_s < wall_catch_min_lead_s:
+		errors.append("wall catch CPU start must be at least the wall catch minimum lead")
+	if wall_catch_steer_accel_mps2 < 0.0:
+		errors.append("wall catch steer acceleration cannot be negative")
+	if wall_catch_snap_speed_mps <= 0.0:
+		errors.append("wall catch snap speed must be positive")
 	return errors

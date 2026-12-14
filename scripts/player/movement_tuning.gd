@@ -66,6 +66,38 @@ extends Resource
 ## is more than this far off upfield: the cosine of the angle (0.707 is 45 degrees).
 ## Guess, game-designer to tune.
 @export var pocket_scramble_turbo_cos: float = 0.0
+## A human QB moving sideways in the pocket without turbo stays facing upfield and
+## shuffles (#704), ball ready to throw; with turbo he turns and runs. Off, a
+## sideways run past pocket_scramble_side_sin turns him with or without turbo.
+@export var pocket_shuffle_without_turbo: bool = false
+## Share of his full speed a shuffling pocket QB slides at (#704): the stick is
+## scaled by this, so the shuffle stays quick chop steps instead of a sideways
+## sprint. Turbo breaks out at full speed.
+@export_range(0.05, 1.0) var pocket_shuffle_speed_share: float = 1.0
+## Share of his full speed a human pocket QB moves at without turbo (#704), so
+## he works the pocket in short steps; turbo breaks out at full speed.
+@export_range(0.05, 1.0) var pocket_move_speed_share: float = 1.0
+## Seconds he keeps that pace after throwing from it (#704), so he does not
+## sprint off mid follow-through.
+@export_range(0.0, 2.0) var pocket_move_after_throw_s: float = 0.0
+## Share of his full speed a thrower keeps through his windup (#704): he plants
+## his back foot and steps into the throw instead of throwing at a full run.
+## 1 turns the plant off.
+@export_range(0.05, 1.0) var throw_plant_speed_share: float = 1.0
+## Seconds he keeps the plant's pace after the ball leaves his hand (#704), so
+## he does not sprint off while his front foot is still planted. Keep it at least
+## as long as qb_throw_plant holds that foot down after the release (0.2 s).
+@export_range(0.0, 1.0) var throw_plant_after_s: float = 0.0
+## Pocket facing (#704): above 0, a QB in the pocket turns to face where he moves,
+## any way but back, with or without turbo, and stays square to the line (the
+## skip drop) only while his run is within this many degrees of straight back.
+## 0 keeps the older rules (square unless he runs sideways or turbos).
+@export_range(0.0, 90.0) var pocket_back_window_deg: float = 0.0
+## The back window leans this many degrees toward the QB's throwing hand (#704).
+@export_range(-45.0, 45.0) var pocket_back_window_lean_deg: float = 0.0
+## Seconds a scrambling pocket QB can stand still before he turns square again
+## (#704), so a quick stop or cut does not flip his facing upfield and back.
+@export var pocket_scramble_hold_s: float = 0.0
 ## Once a QB has turned to face his scramble, he keeps facing his run until it points
 ## further back than this (dot with upfield; -0.35 is about 110 degrees off upfield),
 ## so a run that drifts a little behind square does not flip him back upfield (#654).
@@ -87,6 +119,20 @@ func deceleration() -> float:
 ## Problems with these values, one line each. Empty means valid.
 func validate() -> PackedStringArray:
 	var errors := PackedStringArray()
+	if not is_finite(pocket_scramble_hold_s) or pocket_scramble_hold_s < 0.0:
+		errors.append("pocket_scramble_hold_s must not be negative")
+	if not is_finite(pocket_move_speed_share) or pocket_move_speed_share <= 0.0 or pocket_move_speed_share > 1.0:
+		errors.append("pocket_move_speed_share must be above 0 and at most 1")
+	if not is_finite(pocket_move_after_throw_s) or pocket_move_after_throw_s < 0.0:
+		errors.append("pocket_move_after_throw_s must not be negative")
+	if not is_finite(throw_plant_speed_share) or throw_plant_speed_share <= 0.0 or throw_plant_speed_share > 1.0:
+		errors.append("throw_plant_speed_share must be above 0 and at most 1")
+	if not is_finite(throw_plant_after_s) or throw_plant_after_s < 0.0:
+		errors.append("throw_plant_after_s must not be negative")
+	if not is_finite(pocket_back_window_deg) or pocket_back_window_deg < 0.0 or pocket_back_window_deg > 90.0:
+		errors.append("pocket_back_window_deg must be between 0 and 90")
+	if not is_finite(pocket_back_window_lean_deg) or absf(pocket_back_window_lean_deg) > 45.0:
+		errors.append("pocket_back_window_lean_deg must be between -45 and 45")
 	if top_speed_mps <= 0.0:
 		errors.append("top speed must be positive")
 	if time_to_top_speed_s <= 0.0:

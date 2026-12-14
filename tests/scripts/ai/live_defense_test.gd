@@ -207,6 +207,26 @@ func test_leaving_live_stops_every_defender() -> void:
 	assert_bool(_all_still(_defense)).is_true()
 
 
+func test_cpu_defenders_get_slower_starts_and_give_them_back_at_the_whistle() -> void:
+	_line_up(SLANT_FLAT, COVER_3)
+	var human_role: StringName = _defense.keys()[0]
+	_defense[human_role].human_controlled = true
+	_snap()
+	_run(2)
+	var scale := _defense_driver.tuning.chaser_accel_scale
+	assert_float(scale).is_less(1.0)
+	for role: StringName in _defense:
+		var want := 1.0 if role == human_role else scale
+		assert_float(_defense[role].movement.accel_scale).override_failure_message(String(role)).is_equal(want)
+	# The offense keeps its own acceleration (#711).
+	for role: StringName in _offense:
+		assert_float(_offense[role].movement.accel_scale).is_equal(1.0)
+	_msm.end_play()
+	_defense_driver.step(STEP)
+	for role: StringName in _defense:
+		assert_float(_defense[role].movement.accel_scale).is_equal(1.0)
+
+
 # --- Tackles through the live Tackle node ---
 
 func test_ai_defense_tackles_an_ai_run_and_the_whistle_blows() -> void:
