@@ -54,7 +54,8 @@ for name in names:
         under = clips.CLIPS[combos[name]]()
         legs = (under["keys"], under["duration"], under["loop"])
     act, frames = keyrig.bake(rig, spec["action"], spec["keys"], spec["duration"], spec["loop"],
-                              layer=None if legs else spec.get("layer"), legs=legs)
+                              layer=None if legs else spec.get("layer"), legs=legs,
+                              mirror=spec.get("mirror", False))
     keyrig.strip_other_actions(act)
     # lowest point of the feet over the clip (sinking check)
     low = 9.0
