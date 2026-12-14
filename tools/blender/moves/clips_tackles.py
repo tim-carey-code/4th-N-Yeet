@@ -12,9 +12,12 @@ import math
 from clips import ANKLE, body, body_dir, run_pose
 from clips_batch1 import athletic, ball_arm, down_pose
 import keyrig
+import tuning
 
 FPS = 30
-PAIR_GAP_M = 0.75
+TACKLE = "data/players/tackle_motion_tuning.tres"
+PAIR_GAP_M = tuning.value(TACKLE, "tackle_anchor_distance_m")
+BIG_HIT_S = tuning.value(TACKLE, "big_hit_clip_s")  # TackleMotion plays the pair for this long
 
 
 def arms(p, left=None, l_elbow=(1, 0.2, -0.3), right=None, r_elbow=(-1, 0.2, -0.3), fingers=0.4):
@@ -187,9 +190,9 @@ def tackle_big_hit_defender():
 
     keys = [(0.0, start, "smooth"), (3 / FPS, load, "out"), (5 / FPS, hit, "in"),
             (8 / FPS, drive, "out"), (11 / FPS, follow, "smooth"), (15 / FPS, stand, "out"), (18 / FPS, settle, "smooth")]
-    return dict(action="TackleBigHitDefender", duration=0.6, loop=False, keys=keys,
+    return keyrig.retime(dict(action="TackleBigHitDefender", duration=18 / FPS, loop=False, keys=keys,
                 marks={"gather": 3, "contact": 5, "drive through": 8, "follow through": 11,
-                       "stands over him": 15})
+                       "stands over him": 15}), BIG_HIT_S)
 
 
 # ---------------------------------------------------------------- big hit, carrier
@@ -239,9 +242,9 @@ def tackle_big_hit_carrier():
     keys = [(0.0, start, "smooth"), (3 / FPS, brace, "smooth"), (5 / FPS, hit, "in"),
             (8 / FPS, fly, "out"), (11 / FPS, falling, "linear"), (13 / FPS, slam, "in"),
             (15 / FPS, bounce, "out"), (18 / FPS, end, "in")]
-    return dict(action="TackleBigHitCarrier", duration=0.6, loop=False, keys=keys,
+    return keyrig.retime(dict(action="TackleBigHitCarrier", duration=18 / FPS, loop=False, keys=keys,
                 marks={"brace": 3, "contact": 5, "off his feet": 8, "back hits": 13,
-                       "settled": 18})
+                       "settled": 18}), BIG_HIT_S)
 
 
 # ---------------------------------------------------------------- broken tackle

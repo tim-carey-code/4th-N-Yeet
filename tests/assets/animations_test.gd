@@ -1,4 +1,4 @@
-# Checks the keyframed move clips in assets/animations/ (issues #497, #517, #634, #630, #704): each .glb
+# Checks the keyframed move clips in assets/animations/ (issues #497, #517, #634, #630, #704, #719): each .glb
 # imports with its one named animation, the length and loop flag in the clip
 # notes, tracks only on bones the base_player skeleton has, and no root motion
 # (the hips stay over the origin; the game moves the capsule).
@@ -18,7 +18,7 @@ const CLIPS := {
 	"wall_run": [&"WallRun", 0.4, true],
 	"wall_kick_off": [&"WallKickOff", 0.3333, false],
 	"knockdown_fall": [&"KnockdownFall", 0.5333, false],
-	"get_up": [&"GetUp", 0.5, false],
+	"get_up": [&"GetUp", 0.4, false],
 	"tackle_dive_air": [&"TackleDiveAir", 0.3, true],
 	"tackle_whiff_land": [&"TackleWhiffLand", 0.5, false],
 	"tackle_big_hit_defender": [&"TackleBigHitDefender", 0.6, false],
@@ -101,6 +101,27 @@ func test_each_clip_has_its_animation_length_and_loop() -> void:
 		var loops := anim.loop_mode != Animation.LOOP_NONE
 		assert_bool(loops).override_failure_message("%s loop should be %s" % [file, CLIPS[file][2]]) \
 				.is_equal(CLIPS[file][2])
+
+
+## Clips whose length the game's tuning sets (#719 item 7): file -> [.tres, field].
+## The builder reads the same field (tools/blender/moves/tuning.py), so a tuning
+## change needs a rebuild of these clips, and this test says so until it happens.
+const DATA_TIMED := {
+	"get_up": ["res://data/players/tackle_motion_tuning.tres", &"carrier_getup_s"],
+	"tackle_big_hit_defender": ["res://data/players/tackle_motion_tuning.tres", &"big_hit_clip_s"],
+	"tackle_big_hit_carrier": ["res://data/players/tackle_motion_tuning.tres", &"big_hit_clip_s"],
+}
+
+
+func test_data_timed_clips_last_as_long_as_the_game_plays_them() -> void:
+	for file: String in DATA_TIMED:
+		var anim: Animation = _clip(file)[0]
+		if anim == null:
+			continue
+		var tuning: Resource = load(DATA_TIMED[file][0])
+		var want: float = tuning.get(DATA_TIMED[file][1])
+		assert_float(anim.length).override_failure_message("%s lasts %.3f s but %s is %.3f s: rebuild it" % [
+				file, anim.length, DATA_TIMED[file][1], want]).is_equal_approx(want, 1.0 / 60.0)
 
 
 func test_clips_only_animate_base_player_bones() -> void:

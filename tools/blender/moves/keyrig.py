@@ -303,6 +303,17 @@ class Rig:
         return basis, world
 
 
+def retime(spec, duration):
+    """The clip stretched or squeezed to last `duration` seconds (issue #719
+    item 7): key times scale, and so do the marks (frames, rounded). Use it
+    when the game's data says how long a clip plays, e.g. the get-up's
+    carrier_getup_s, so the clip ends where the game stops playing it."""
+    k = duration / spec["duration"]
+    keys = [(key[0] * k,) + tuple(key[1:]) for key in spec["keys"]]
+    marks = {name: int(round(f * k)) for name, f in spec.get("marks", {}).items()}
+    return dict(spec, duration=duration, keys=keys, marks=marks)
+
+
 DEFAULTS = {
     "hips": (0, 0.027, 0.919), "hips_rot": (0, 0, 0),
     "spine": (0, 0, 0), "chest": (0, 0, 0), "upper": (0, 0, 0), "neck": (0, 0, 0), "head": (0, 0, 0),
