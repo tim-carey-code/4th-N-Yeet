@@ -37,9 +37,11 @@ Godot 4.7.x is pinned (CI uses 4.7.2). With `godot` on your PATH:
 - Binary assets (models, textures, audio) are tracked with Git LFS. Run `git lfs install` once per machine.
 
 ## CI cost
-Keep GitHub Actions inside the free tier. Do not add a workflow or trigger that breaks these rules without a CEO OK.
+The repo is public, so standard GitHub Actions runner minutes are free (Tim, 2026-12-14). Spend them to keep the feedback loop fast, but keep these rules:
 - `CI` (`.github/workflows/ci.yml`) runs on pull requests and on demand. It does not run on push to `main`, since every change reaches `main` through a tested PR.
-- Its "Import and test" check reports on every PR so it can be a required check. A PR that only touches docs, design notes or prompts passes in seconds: a first step lists the changed files and skips the Godot, LFS and test steps. Do not add `paths-ignore` back, or docs-only PRs will wait forever for the required check.
-- Superseded runs are cancelled. Jobs have a 15-minute timeout (raised from 10 with a CEO OK on 2026-12-13, when the suite reached 8 to 10 minutes). Godot and Git LFS files are cached.
-- Windows and Linux export builds never run on PRs or on every merge. When they are added, they run only by hand (`workflow_dispatch`) or on a release tag.
-- Use `ubuntu-latest` runners. Windows runners cost 2x and macOS 10x on private repos.
+- The gdUnit4 suite runs as parallel shards (a matrix of whole test folders; never single suites, since some `scripts/ai` suites hit a cyclic-parse error alone). A new folder under `tests/` must be added to a shard: `tools/ci/check_shards.sh` fails CI otherwise.
+- The required check "Import and test" is a final aggregate job. It always reports and passes only if every shard passed, or if the PR is docs-only (shards skipped). Keep that exact name, since the main ruleset requires it. Do not add `paths-ignore`, or docs-only PRs will wait forever for the required check.
+- Git LFS bandwidth is still metered on public repos, so keep the LFS cache. Godot and the Godot import (`.godot/imported`) are cached too.
+- Superseded runs are cancelled. Jobs have a 15-minute timeout per shard.
+- Windows and Linux export builds never run on PRs or on every merge. When they are added, they run only by hand (`workflow_dispatch`) or on a release tag, unless Tim says otherwise.
+- Use `ubuntu-latest` runners. Free minutes apply to standard runners only; larger runners and any private repo are billed.
