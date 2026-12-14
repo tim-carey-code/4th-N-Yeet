@@ -143,6 +143,7 @@ func test_a_broken_tackle_with_contact_emits_the_signal_and_an_evaded_one_does_n
 func test_a_yeet_armor_bounce_emits_the_signal_with_the_armor_flag() -> void:
 	var seen := _contact_signals()
 	_tackle._live = true
+	_tackle.rng.seed = 737
 	_tackle.tuning = _tackle.tuning.duplicate() as TackleTuning
 	_tackle.tuning.broken_tackle_base = 0.0
 	_tackle.tuning.stumble_base = 0.0
@@ -390,8 +391,9 @@ func test_each_shed_move_plays_its_clip_fitted_to_its_time() -> void:
 		_step(0.05)
 		assert_str(_clip_is_on(_tv)).is_equal(String(pair[1]))
 		assert_float(_scale(_tv, pair[1])).is_equal_approx(0.5 / float(pair[2]), 0.001)
-		# The coded shed lean is off while the clip plays.
-		assert_bool(_tv._line_pose.is_equal_approx(Transform3D.IDENTITY)).is_true()
+		# The coded shed lean is off while the clip plays; only its sideways shift is left.
+		assert_bool(_tv._line_pose.basis.is_equal_approx(Basis.IDENTITY)).is_true()
+		assert_float(Vector2(_tv._line_pose.origin.y, _tv._line_pose.origin.z).length()).is_equal_approx(0.0, 0.0001)
 		_step(float(pair[2]) + 0.3)
 		assert_str(_clip_is_on(_tv)).is_empty()
 
@@ -419,7 +421,7 @@ func test_a_missing_shed_clip_keeps_the_coded_shed_pose() -> void:
 	assert_bool(_tv._line_pose.is_equal_approx(Transform3D.IDENTITY)).is_false()
 
 
-func test_the_right_shed_copy_is_the_authored_clip_mirrored_at_load() -> void:
+func test_the_left_shed_copy_is_the_authored_clip_mirrored_at_load() -> void:
 	var anim := Animation.new()
 	anim.length = 0.4
 	var t := anim.add_track(Animation.TYPE_ROTATION_3D)
@@ -430,8 +432,63 @@ func test_the_right_shed_copy_is_the_authored_clip_mirrored_at_load() -> void:
 	var v := _player().get_node("Visual") as PlayerVisual
 	v._ensure_move_clips(true)
 	var left := v.animation_player.get_animation(PlayerVisual.SHED_SWIM)
-	var right := v.animation_player.get_animation(PlayerVisual.SHED_SWIM_LEFT)
+	var mirrored := v.animation_player.get_animation(PlayerVisual.SHED_SWIM_LEFT)
 	assert_str(String(left.track_get_path(0)).get_slice(":", 1)).is_equal("LeftUpperArm")
-	assert_str(String(right.track_get_path(0)).get_slice(":", 1)).is_equal("RightUpperArm")
+	assert_str(String(mirrored.track_get_path(0)).get_slice(":", 1)).is_equal("RightUpperArm")
 	# The wall clips use the same flag.
 	assert_bool(PlayerVisual.MOVE_CLIPS[PlayerVisual.WALL_RUN_RIGHT].get("side_mirror", false)).is_true()
+
+
+# --- review fixes (PR 744) ---------------------------------------------------
+
+func test_a_left_handed_carrier_gets_up_with_the_mirrored_prone_get_up() -> void:
+	assert_bool(PlayerVisual.MOVE_CLIPS[PlayerVisual.GET_UP_PRONE].get("ball_hand", false)).is_true()
+	assert_bool(PlayerVisual.MOVE_CLIPS[PlayerVisual.CARRIER_DIVE].get("ball_hand", false)).is_true()
+
+
+func test_a_shed_clip_from_a_lockup_has_no_coded_lean_on_top_only_the_sideways_shift() -> void:
+	_install(_tv, PlayerVisual.SHED_SWIM, 0.4)
+	_tv._lockup_blend = 1.0
+	_tv.play_shed_move(Blocking.ShedMove.SWIM, -1.0)
+	_step(_tv.tuning.swim_s * 0.5)
+	assert_str(_clip_is_on(_tv)).is_equal(String(PlayerVisual.SHED_SWIM))
+	var pose := _tv._line_pose
+	assert_bool(pose.basis.is_equal_approx(Basis.IDENTITY)).is_true()
+	assert_float(pose.origin.y).is_equal_approx(0.0, 0.0001)
+	assert_float(pose.origin.z).is_equal_approx(0.0, 0.0001)
+	# He moves toward his right (-X), round the blocker.
+	assert_float(pose.origin.x).is_less(-0.05)
+
+
+func test_hit_react_does_not_cut_a_throw_on_the_run() -> void:
+	_install(_cv, PlayerVisual.HIT_REACT_CLIP, 0.28)
+	if not _cv.play_upper_body(&"qb_throw_on_run"):
+		return  # no throw clip in this model
+	_tackle.broken_tackle_contact.emit(_carrier, _tackler, false)
+	assert_str(String(_cv.upper_body.active_clip())).is_equal("qb_throw_on_run")
+
+
+func test_a_diver_or_a_wall_mover_does_not_bounce() -> void:
+	_install(_tv, PlayerVisual.BIG_HIT_REACT_CLIP, 0.38)
+	_tv._move_clip = PlayerVisual.TACKLE_DIVE_AIR
+	_tackle.broken_tackle_contact.emit(_carrier, _tackler, false)
+	assert_str(String(_tv._bhr_clip)).is_empty()
+	_tv._move_clip = &""
+	_tackler.wall_moves.state = WallMoves.State.values()[1]
+	_tackle.broken_tackle_contact.emit(_carrier, _tackler, false)
+	assert_str(String(_tv._bhr_clip)).is_empty()
+
+
+func test_a_hurdled_tacklers_get_up_window_is_the_rules_hurdle_get_up() -> void:
+	_tv._knockdown_forward = true
+	assert_float(_tv._line_getup_s()).is_equal(_tackle.tuning.hurdle_getup_s)
+	_tv._knockdown_forward = false
+	assert_float(_tv._line_getup_s()).is_equal(_tv.tuning.knockdown_getup_s)
+
+
+func test_the_strip_fades_in_quickly() -> void:
+	_install(_tv, PlayerVisual.STRIP_SWIPE, 0.26)
+	_tackle.strip_attempted.emit(_carrier, _tackler)
+	var shot := (_tv.animation_tree.tree_root as AnimationNodeBlendTree).get_node(UpperBodyLayer.NODE) as AnimationNodeOneShot
+	assert_float(shot.fadein_time).is_equal(_tv.upper_body_tuning.quick_fade_in_s)
+	assert_float(shot.fadein_time).is_less(_tv.upper_body_tuning.fade_in_s)

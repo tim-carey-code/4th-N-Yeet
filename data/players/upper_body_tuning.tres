@@ -7,6 +7,7 @@ script = ExtResource("1_upper")
 root_bone = &"Spine"
 fade_in_s = 0.08
 fade_out_s = 0.15
+quick_fade_in_s = 0.02
 catch_clip = &"catch_hands"
 catch_contact_s = 0.2
 catch_trigger_radius_m = 3.0

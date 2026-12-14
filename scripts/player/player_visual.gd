@@ -202,7 +202,9 @@ const SHED_RIP_LEFT := &"shed_rip_left"
 const SHED_POWER := &"shed_power"
 ## Where the airborne part of big_hit_react ends and the landing starts, as a share of the
 ## clip: a bounce (no airtime) starts there instead of at frame 0 (0.18 s of 0.38 s).
-const BIG_HIT_REACT_LANDING_SHARE := 0.18 / 0.38
+## Layer clips the carrier's hit_react may replace; any other (a throw, a pitch, a
+## catch) keeps the arms.
+const HIT_REACT_YIELDS_TO: Array[StringName] = [&"stiff_arm", &"ball_switch_hands", &"hit_react"]
 ## The lockup (#231): the blocker punching on a wide base, and the defender he holds
 ## up driving into him. They loop while Blocking holds the pair.
 const BLOCK_ENGAGE_BLOCKER := &"block_engage_blocker"
@@ -273,7 +275,7 @@ const MOVE_CLIPS := {
 	HURDLED_FALL: {"path": "res://assets/animations/hurdled_fall.glb", "source": &"HurdledFall",
 			"loop": false},
 	GET_UP_PRONE: {"path": "res://assets/animations/get_up_prone.glb", "source": &"GetUpProne",
-			"loop": false},
+			"loop": false, "ball_hand": true},
 	SHED_SWIM: {"path": "res://assets/animations/shed_swim.glb", "source": &"ShedSwim", "loop": false},
 	SHED_SWIM_LEFT: {"path": "res://assets/animations/shed_swim.glb", "source": &"ShedSwim",
 			"loop": false, "side_mirror": true},
@@ -878,8 +880,16 @@ func _on_tackler_tossed(_carrier: Node3D, tackler: Node3D) -> void:
 ## bounces, landing from the toss's airtime on, since a bounce has no air part.
 func _on_broken_tackle_contact(carrier: Node3D, tackler: Node3D, _armor: bool) -> void:
 	if _is_me(carrier):
-		play_upper_body(HIT_REACT_CLIP)
+		# Never cut a throw, a pitch or a catch the arms are already doing.
+		if not upper_body.is_playing() or upper_body.active_clip() in HIT_REACT_YIELDS_TO:
+			play_upper_body(HIT_REACT_CLIP)
 	elif _is_me(tackler):
+		# A defender in a wall move is not knocked back (Tackle._knock_back_defender), and a
+		# diver's lunge already ends in its own landing: neither bounces.
+		if controller.wall_moves != null and controller.wall_moves.state != WallMoves.State.NONE:
+			return
+		if _move_clip == TACKLE_DIVE_AIR or _move_clip == TACKLE_WHIFF_LAND:
+			return
 		_start_bhr_clip(BIG_HIT_REACT_CLIP, big_hit_react_landing_s())
 
 
@@ -1215,21 +1225,39 @@ func _step_line(delta: float) -> void:
 		_getup_age_s = 0.0
 	elif _getup_age_s >= 0.0:
 		_getup_age_s += delta
-		if _getup_age_s >= tuning.knockdown_getup_s:
+		if _getup_age_s >= _line_getup_s():
 			_getup_age_s = -1.0
-	# The authored lockup clips carry the lean and the punch themselves.
-	var pose := Transform3D.IDENTITY if _lockup_clip() != &"" \
-			else lockup_pose(_lockup_blend, _lockup_is_blocker, tuning)
 	if _shed_move >= 0:
 		_shed_age_s += delta
 		if _shed_age_s >= shed_duration(_shed_move, tuning):
 			_shed_move = -1
-		elif _shed_clip() == &"":
+	var shed_clip := _shed_clip()
+	# The authored lockup and shed clips carry the lean and the punch themselves (a shed
+	# clip starts on the lockup's lean, so the coded lean would double it).
+	var pose := Transform3D.IDENTITY if _lockup_clip() != &"" or shed_clip != &"" \
+			else lockup_pose(_lockup_blend, _lockup_is_blocker, tuning)
+	if _shed_move >= 0:
+		if shed_clip == &"":
 			pose = pose * shed_pose(_shed_move, _shed_age_s, _shed_side, tuning)
+		else:
+			# The clip steps past the blocker in place; the body still moves aside by the
+			# coded shift so he goes round the blocker, not through him.
+			pose = pose * Transform3D(Basis.IDENTITY,
+					Vector3(shed_pose(_shed_move, _shed_age_s, _shed_side, tuning).origin.x, 0.0, 0.0))
 	# The authored fall and get-up carry the body down and up themselves (#517).
 	if (_down_age_s >= 0.0 or _getup_age_s >= 0.0) and _line_clip() == &"":
 		pose = pose * knockdown_pose(_down_age_s, _getup_age_s, tuning, _knockdown_forward)
 	_line_pose = pose
+
+
+## Seconds the get-up after a knockdown lasts: a hurdled tackler's is the rules'
+## hurdle_getup_s, so the coded window and the fitted get_up_prone clip end together.
+func _line_getup_s() -> float:
+	if _knockdown_forward:
+		var hurdle_getup_s := _tackle_tuning_value(&"hurdle_getup_s")
+		if hurdle_getup_s > 0.0:
+			return hurdle_getup_s
+	return tuning.knockdown_getup_s
 
 
 ## Seconds a shed move lasts.
@@ -2264,6 +2292,12 @@ func play_upper_body(clip_name: StringName, play_s := -1.0) -> bool:
 	var length := animation_player.get_animation(clip_name).length if play_s < 0.0 else play_s
 	if not upper_body.play(clip_name, length):
 		return false
+	# A quick clip (the strip's chop) would be over inside the usual fade-in.
+	var shot := (animation_tree.tree_root as AnimationNodeBlendTree).get_node(UpperBodyLayer.NODE) \
+			as AnimationNodeOneShot if animation_tree.tree_root is AnimationNodeBlendTree else null
+	if shot != null:
+		shot.fadein_time = upper_body_tuning.quick_fade_in_s \
+				if UpperBodyLayer.CLIPS[clip_name].get("quick_fade", false) else upper_body_tuning.fade_in_s
 	animation_tree.set(UpperBodyLayer.CLIP_PARAM, String(clip_name))
 	animation_tree.set(UpperBodyLayer.ONE_SHOT_PARAM, AnimationNodeOneShot.ONE_SHOT_REQUEST_FIRE)
 	return true

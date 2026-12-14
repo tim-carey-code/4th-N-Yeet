@@ -10,6 +10,9 @@ extends Resource
 ## Seconds the layer fades in over, and out over when the clip ends.
 @export var fade_in_s: float = 0.0
 @export var fade_out_s: float = 0.0
+## The fade-in of a "quick_fade" clip (the strip's chop, #737), whose contact frame
+## would otherwise land inside fade_in_s.
+@export var quick_fade_in_s: float = 0.0
 
 @export_group("Catch hands")
 ## The layer clip a catch attempt plays (a key of UpperBodyLayer.CLIPS).
@@ -25,7 +28,7 @@ func validate() -> PackedStringArray:
 	var errors := PackedStringArray()
 	if root_bone == &"":
 		errors.append("root_bone is empty")
-	if fade_in_s < 0.0 or fade_out_s < 0.0:
+	if fade_in_s < 0.0 or fade_out_s < 0.0 or quick_fade_in_s < 0.0:
 		errors.append("fades must not be negative")
 	if catch_clip == &"":
 		errors.append("catch_clip is empty")

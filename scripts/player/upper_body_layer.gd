@@ -58,6 +58,7 @@ const CLIPS := {
 		"path": "res://assets/animations/strip_swipe.glb",
 		"source": &"StripSwipe",
 		"ball_hand": true,
+		"quick_fade": true,
 	},
 	&"hit_react": {
 		"path": "res://assets/animations/hit_react.glb",

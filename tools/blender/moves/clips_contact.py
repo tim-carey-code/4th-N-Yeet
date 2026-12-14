@@ -227,21 +227,22 @@ def big_hit_react():
     arms(start, left=(0.32, -0.32, 1.14), l_elbow=(0.8, 0.8, -0.2), right=(-0.30, -0.28, 1.10),
          r_elbow=(-0.8, 0.8, -0.2), fingers=0.5)  # arms out front, closing on the carrier
 
-    hit = {"hips": (0, 0.10, 0.90), "hips_rot": (-4, 0, 0), "spine": (-2, 0, 0), "chest": (-8, 0, 0),
-           "neck": (12, 0, 0), "head": (16, 0, 0),
+    hit = {"hips": (0, 0.10, 0.90), "hips_rot": (-4, 0, 0), "spine": (-2, 0, 0), "chest": (-14, 0, -8),
+           "neck": (18, 0, 0), "head": (24, 0, 6),
            "l_foot": (0.16, -0.18, 0.22), "r_foot": (-0.14, 0.02, 0.19), "l_foot_rot": (14, 0),
            "r_foot_rot": (10, 0), "l_toes_free": 1, "r_toes_free": 1,
            "l_knee": (0.2, -1, 0.2), "r_knee": (-0.2, -1, 0.2)}
-    arms(hit, left=(0.50, -0.26, 1.38), l_elbow=(0.9, 0.6, 0.0), right=(-0.46, -0.22, 1.34),
-         r_elbow=(-0.9, 0.6, 0.0), fingers=0.0)
+    # One arm flung high and back, the other low and forward: no T-pose from the front.
+    arms(hit, left=(0.56, 0.00, 1.56), l_elbow=(0.9, 0.9, 0.2), right=(-0.28, -0.30, 1.14),
+         r_elbow=(-0.8, 0.6, -0.2), fingers=0.0)
 
-    apex = {"hips": (0, 0.20, 0.91), "hips_rot": (-12, 0, 0), "spine": (-2, 0, 0), "chest": (-6, 0, 0),
-            "neck": (14, 0, 0), "head": (18, 0, 0),
+    apex = {"hips": (0, 0.20, 0.91), "hips_rot": (-12, 0, 0), "spine": (-2, 0, 0), "chest": (-12, 0, -6),
+            "neck": (20, 0, 0), "head": (26, 0, 8),
             "l_foot": (0.17, -0.28, 0.24), "r_foot": (-0.15, -0.18, 0.22), "l_foot_rot": (18, 0),
             "r_foot_rot": (16, 0), "l_toes_free": 1, "r_toes_free": 1,
             "l_knee": (0.2, -1, 0.1), "r_knee": (-0.2, -1, 0.1)}
-    arms(apex, left=(0.54, -0.12, 1.48), l_elbow=(0.9, 0.5, 0.1), right=(-0.50, -0.10, 1.44),
-         r_elbow=(-0.9, 0.5, 0.1), fingers=0.0)
+    arms(apex, left=(0.54, 0.06, 1.58), l_elbow=(0.9, 0.9, 0.2), right=(-0.30, -0.30, 1.18),
+         r_elbow=(-0.8, 0.6, -0.2), fingers=0.0)
 
     # Landing: both feet flat ahead of the hips, the knees take it. The body is
     # still sliding back at the knockback speed, which the planted feet skid
@@ -260,6 +261,8 @@ def big_hit_react():
         return p
 
     land = planted(0.14, 0.74, 8, LY, ANKLE, RY, ANKLE, 1.38)
+    # Still unwinding from the hit: the right arm has not come far from where it was thrown.
+    arms(land, right=(-0.36, -0.26, 1.20), r_elbow=(-0.9, 0.7, 0.0), fingers=0.3)
     soak = planted(0.12, 0.66, 14, LY, ANKLE, RY, ANKLE, 1.24)
     step_r = planted(0.10, 0.68, 14, LY, ANKLE, -0.02, 0.20, 1.14, 0.44)      # right foot swinging back
     plant_r = planted(0.08, 0.72, 14, LY, ANKLE, STEP_RY, ANKLE, 1.08, 0.40)  # and down
@@ -274,7 +277,8 @@ def big_hit_react():
     arms(ready, left=(0.30, -0.28, 0.98), l_elbow=(0.8, 0.6, -0.4), right=(-0.30, -0.28, 0.98),
          r_elbow=(-0.8, 0.6, -0.4), fingers=0.8)
 
-    keys = [(0.0, start, "smooth"), (f(2), hit, "linear"), (f(4), apex, "smooth"),
+    keys = [(0.0, start, "smooth"), (f(2), hit, "linear", {"arc": {"l_hand": (0.08, -0.06, 0.0)}}),
+            (f(4), apex, "smooth", {"arc": {"l_hand": (0.06, -0.06, 0.0)}}),
             (f(n_land), land, "in"), (f(n_land + 2), soak, "smooth"), (f(n_land + 3), step_r, "smooth"),
             (f(n_land + 4), plant_r, "smooth"), (f(n_land + 5), step_l, "smooth"), (total, ready, "smooth")]
     return dict(action="BigHitReact", duration=total, loop=False, keys=keys,
@@ -304,7 +308,7 @@ def prone_pose(ball=True, head_turn=8):
 # ---------------------------------------------------------------- hurdled fall
 def hurdled_fall():
     """The tackler a hurdle beat. Clipped over his shoulder he pitches forward
-    with his hands out, goes horizontal (frame 4 is the dive-air pose, so a
+    with his hands out, goes horizontal (frame 5 is the dive-air pose, so a
     tackler who dived enters here), lands on his chest and forearms and settles
     prone with his head turned. The last frame is held while he lies there."""
     start = {"hips": (0, 0.03, 0.88), "hips_rot": (16, 0, 0), "chest": (3, 0, 0), "head": (-12, 0, 0),
@@ -318,16 +322,16 @@ def hurdled_fall():
                "l_foot": (0.13, 0.50, 0.36), "r_foot": (-0.14, 0.36, 0.30),
                "l_foot_rot": (-60, 0), "r_foot_rot": (-45, 0), "l_toes_free": 1, "r_toes_free": 1,
                "l_knee": (0.1, -0.5, -1), "r_knee": (-0.2, -1, 0.3)}
-    arms(clipped, left=(0.25, -0.10, 1.88), l_elbow=(1, 0.3, 0), right=(-0.25, -0.10, 1.88),
-         r_elbow=(-1, 0.3, 0), fingers=0.2)
+    arms(clipped, left=(0.28, -0.50, 1.46), l_elbow=(1, 0.5, 0), right=(-0.28, -0.50, 1.46),
+         r_elbow=(-1, 0.5, 0), fingers=0.2)  # hands forward and down, breaking the fall
 
     entry = dive_pose(0.0)  # what tackle_dive_air ends on, so a diver blends straight in
 
-    reach = {"hips": (0.0, 0.10, 0.44), "hips_rot": (84, 0, 0), "spine": (-2, 0, 0), "chest": (-6, 0, 0),
+    reach = {"hips": (0.0, 0.10, 0.34), "hips_rot": (84, 0, 0), "spine": (-2, 0, 0), "chest": (-6, 0, 0),
              "upper": (-5, 0, 0), "neck": (-24, 0, 0), "head": (-28, 0, 4)}
-    prone_legs(reach, 0.52, 0.90)
-    planted_hand(reach, "l", (0.30, -0.80, 0.18), (1, 0.3, 0.0))
-    planted_hand(reach, "r", (-0.30, -0.80, 0.18), (-1, 0.3, 0.0))
+    prone_legs(reach, 0.42, 0.90)
+    planted_hand(reach, "l", (0.30, -0.76, 0.15), (1, 0.3, 0.0))
+    planted_hand(reach, "r", (-0.30, -0.76, 0.15), (-1, 0.3, 0.0))
 
     chest = prone_pose(False, 4)
     chest.update(hips=(0, 0.05, 0.17), neck=(-22, 0, 0), head=(-26, 0, 4))
@@ -338,7 +342,7 @@ def hurdled_fall():
 
     settle = prone_pose(False, 10)
     keys = [(0.0, start, "in"), (f(3), clipped, "smooth"), (f(5), entry, "out"),
-            (f(7), reach, "in"), (f(8), chest, "linear"), (f(10), settle, "out")]
+            (f(7), reach, "linear"), (f(8), chest, "linear"), (f(10), settle, "out")]
     return dict(action="HurdledFall", duration=f(10), loop=False, keys=keys,
                 marks={"clipped": 3, "dive entry": 5, "hands reach": 7, "chest down": 8, "settled": 10})
 
@@ -348,18 +352,14 @@ def get_up_prone():
     """From flat on the chest: pulls the ball (if any) under him, pushes up on the
     off hand, the right knee comes under, the foot plants, drives up into the
     athletic stance. Fitted to hurdle_getup_s."""
-    start = prone_pose(True, 0)
-    start["head"] = (-14, 0, 0)
+    start = prone_pose(False, 10)  # hurdled_fall's last frame: both hands planted, head turned
 
     plant = {"hips": (0, 0.06, 0.26), "hips_rot": (80, 0, 0), "spine": (-2, 0, 0), "chest": (-6, 0, 0),
              "upper": (-5, 0, 0), "neck": (-22, 0, 0), "head": (-26, 0, 0)}
     prone_legs(plant, 0.30, 0.86)
     plant["r_foot_rot"] = (-80, -12)
     planted_hand(plant, "l", (0.32, -0.50, 0.08), (0.8, 0.6, 0.4))
-    plant["r_hand"] = body(plant, (-0.10, -0.14, 1.10))
-    plant["r_elbow"] = body_dir(plant, (-0.7, 0.4, 0.2))
-    plant["r_fingers"] = 2.0
-    plant["r_wrist"] = (0, 0, 0)
+    planted_hand(plant, "r", (-0.32, -0.50, 0.08), (-0.8, 0.6, 0.4))
 
     push = {"hips": (0.0, 0.10, 0.40), "hips_rot": (66, 0, -4), "spine": (-4, 0, 0), "chest": (-4, 0, 0),
             "neck": (-22, 0, 0), "head": (-24, 0, 0),
@@ -367,7 +367,7 @@ def get_up_prone():
             "l_foot_rot": (-80, 8), "r_foot_rot": (0, -10), "l_toes_free": 1,
             "l_knee": (0.2, -0.3, -1), "r_knee": (-0.6, -1, -0.3)}
     planted_hand(push, "l", (0.30, -0.42, 0.09), (0.6, 0.8, 0.2))
-    ball_arm(push, (0.02, 0.02, -0.06), (0.2, 0, 0))
+    planted_hand(push, "r", (-0.30, -0.42, 0.09), (-0.6, 0.8, 0.2))
 
     # The right foot plants once, where the athletic stance wants it, and stays
     # put while the hips come up over it; the left foot swings through and
@@ -377,18 +377,21 @@ def get_up_prone():
              "l_foot_rot": (-45, 8), "r_foot_rot": (0, -10), "l_knee": (0.3, -1, -0.4),
              "r_knee": (-0.3, -1, 0.2)}
     planted_hand(under, "l", (0.34, -0.30, 0.20), (0.8, 0.5, 0.1))
-    ball_arm(under, (0.0, 0.04, -0.06), (0.2, 0.2, 0))
+    planted_hand(under, "r", (-0.34, -0.30, 0.20), (-0.8, 0.5, 0.1))
+    under["r_fingers"] = 1.0  # starts closing on the ball as the hand comes off the turf
 
     drive = {"hips": (0.02, 0.07, 0.70), "hips_rot": (32, 2, 2), "chest": (6, 0, 0), "head": (-26, 0, 0),
              "l_foot": (0.20, 0.0, 0.20), "l_foot_rot": (-20, 8), "l_knee": (0.3, -1, 0),
              "r_foot": (-0.19, 0.15, ANKLE), "r_foot_rot": (0, -10), "r_knee": (-0.3, -1, 0)}
     carry(drive, (0.30, -0.26, 0.90), (0.8, 0.6, -0.2))
     ball_arm(drive, (-0.06, 0.10, -0.14), (-0.2, 0.5, 0.2))
+    drive["r_hand_dir"] = (-0.2, -1, -0.6)  # the ball hand keeps the same mode, too
     drive["l_hand_dir"] = (0.3, -1, -0.7)  # the free hand keeps one orientation mode from the turf to the stance
 
     end = athletic()
     end["r_foot"] = (-0.19, 0.15, ANKLE)
     end["l_hand_dir"] = (0.3, -1, -0.5)
+    end["r_hand_dir"] = (-0.2, -1, -0.5)
     keys = [(0.0, start, "smooth"), (f(3), plant, "smooth"),
             (f(6), push, "smooth", {"arc": {"r_foot": (0, 0, 0.16)}}), (f(8), under, "smooth"), (f(10), drive, "linear"), (f(12), end, "out")]
     return keyrig.retime(dict(action="GetUpProne", duration=f(12), loop=False, keys=keys,
