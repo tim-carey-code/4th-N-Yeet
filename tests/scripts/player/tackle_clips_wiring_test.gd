@@ -183,6 +183,7 @@ func test_a_wrap_lunge_and_a_missing_dive_clip_use_the_procedural_pose() -> void
 	_tackle.tuning = _tackle.tuning if _tackle.tuning != null else load("res://data/rules/tackle_tuning.tres")
 	_tackler.lunge_phase = PlayerController.LungePhase.ACTIVE
 	_tackler._lunge_attempt = Tackle.Attempt.WRAP
+	_tv._move_clips_ready[TacklingClips.TACKLE_LUNGE_WRAP] = false
 	_step(0.1)
 	assert_str(String(_tv.active_move_clip())).is_empty()
 	_tackler._lunge_attempt = Tackle.Attempt.DIVE

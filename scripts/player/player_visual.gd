@@ -369,6 +369,14 @@ const MOVE_CLIPS := {
 			"opposite": CarrierMoveClips.HEAD_FAKE_LEFT},
 	CarrierMoveClips.TRUCKED_FALL: {"path": "res://assets/animations/trucked_fall.glb",
 			"source": &"TruckedFall", "loop": false, "ball_hand": true},
+	TacklingClips.TACKLE_LUNGE_WRAP: {"path": "res://assets/animations/tackle_lunge_wrap.glb",
+			"source": &"TackleLungeWrap", "loop": false},
+	TacklingClips.TACKLE_LUNGE_BIG_HIT: {"path": "res://assets/animations/tackle_lunge_big_hit.glb",
+			"source": &"TackleLungeBigHit", "loop": false},
+	TacklingClips.TACKLE_WHIFF_STUMBLE: {"path": "res://assets/animations/tackle_whiff_stumble.glb",
+			"source": &"TackleWhiffStumble", "loop": false},
+	TacklingClips.PUMP_FAKE_BITE: {"path": "res://assets/animations/pump_fake_bite.glb",
+			"source": &"PumpFakeBite", "loop": false},
 }
 ## Carrier locomotion clips (#752, batch 7) for the carrier_locomotion blend space.
 const CARRIER_LOCO_CLIPS := {
@@ -386,6 +394,10 @@ const TACKLE_CLIPS := {
 			"loop": false},
 	TACKLE_BIG_HIT_CARRIER: {"scene": TACKLE_BIG_HIT_CARRIER_SCENE, "source": &"TackleBigHitCarrier",
 			"loop": false, "ball_hand": true},
+	TacklingClips.TACKLE_WRAP_BEHIND_DEFENDER: {"path": "res://assets/animations/tackle_wrap_behind_defender.glb",
+			"source": &"TackleWrapBehindDefender", "loop": false},
+	TacklingClips.TACKLE_WRAP_BEHIND_CARRIER: {"path": "res://assets/animations/tackle_wrap_behind_carrier.glb",
+			"source": &"TackleWrapBehindCarrier", "loop": false, "ball_hand": true},
 }
 ## Batch-4 snap and air clips (#739). SnapAirClips decides which one shows.
 const CENTER_STANCE := SnapAirClips.CENTER_STANCE
@@ -515,6 +527,7 @@ var _suppress_carrier_procedural := false
 var snap_air := SnapAirClips.new()
 var carrier_run := CarrierRunClips.new()
 var carrier_move_clips := CarrierMoveClips.new()
+var tackling_clips := TacklingClips.new()
 var _snap_pending := false
 var _stride_phase := 0.0
 var _amplitude := 0.0
@@ -869,6 +882,8 @@ func _physics_process(delta: float) -> void:
 	if tackle_motion != null:
 		tackle_motion.big_hit_clips = _has_move_clip(TACKLE_BIG_HIT_DEFENDER) \
 				and _has_move_clip(TACKLE_BIG_HIT_CARRIER)
+		tackle_motion.wrap_behind_clips = _has_move_clip(TacklingClips.TACKLE_WRAP_BEHIND_DEFENDER) \
+				and _has_move_clip(TacklingClips.TACKLE_WRAP_BEHIND_CARRIER)
 	var tackle_active := tackle_motion != null and tackle_motion.is_active()
 	var tackle_down := tackle_motion != null and tackle_motion.is_grounded_or_falling()
 	var down := diving or tackle_down
@@ -889,6 +904,7 @@ func _physics_process(delta: float) -> void:
 			RUN_START_FROM_MPS, _clip_length(CarrierRunClips.TURN_IN_PLACE_LEFT_90),
 			_clip_length(CarrierRunClips.TURN_IN_PLACE_RIGHT_90))
 	carrier_move_clips.step(delta)
+	tackling_clips.step(delta)
 	_sync_move_clip()
 	apply(0.0 if backpedaling else controller.get_speed(), airborne, down)
 	if planting and not airborne and not down and animation_tree != null:
@@ -1752,6 +1768,7 @@ func set_pre_snap(on: bool, role: StringName = &"") -> void:
 		snap_air.reset()
 		carrier_run.reset()
 		carrier_move_clips.reset()
+		tackling_clips.reset()
 		_snap_pending = false
 	elif _pre_snap:
 		_snap_pending = true
@@ -2172,11 +2189,17 @@ func is_drop_setting() -> bool:
 
 ## True while the clip on screen carries the ball tucked along the forearm (#704);
 ## the Ball draws itself there instead of out on the hand.
+## Plays the pump-fake-bite clip when a defender bites (#754).
+func play_pump_fake_bite(duration_s: float) -> void:
+	tackling_clips.start_pump_fake_bite(duration_s)
+
+
 func is_ball_tucked() -> bool:
 	var carrier_loco_or_turn := (_move_clip == &"" or _move_clip == CarrierRunClips.TURN_IN_PLACE_LEFT_90 \
 			or _move_clip == CarrierRunClips.TURN_IN_PLACE_RIGHT_90) and carrier_run.is_carrier_active()
 	var tucked_loco := _move_clip == QB_SCRAMBLE_RUN or carrier_loco_or_turn \
-			or CarrierMoveClips.is_carrier_move_clip(_move_clip)
+			or CarrierMoveClips.is_carrier_move_clip(_move_clip) \
+			or _tackle_clip == TacklingClips.TACKLE_WRAP_BEHIND_CARRIER
 	return tucked_loco and not is_winding_up() and upper_body.active_clip() == &""
 
 
@@ -2547,8 +2570,10 @@ func _write_transform() -> void:
 	var tackle_pose := tackle_motion.body_transform(tuning.pivot_height_m) if tackle_motion != null \
 			else Transform3D.IDENTITY
 	var action_pose := _action_pose
-	if tackle_motion != null and tackle_motion.is_active() \
-			and _action in [Action.TACKLE, Action.BIG_HIT, Action.DIVE_TACKLE, Action.HIT_REACT, Action.BIG_HIT_REACT]:
+	if (tackle_motion != null and tackle_motion.is_active() \
+			and _action in [Action.TACKLE, Action.BIG_HIT, Action.DIVE_TACKLE, Action.HIT_REACT, Action.BIG_HIT_REACT]) \
+			or _move_clip == TacklingClips.TACKLE_LUNGE_WRAP \
+			or _move_clip == TacklingClips.TACKLE_LUNGE_BIG_HIT:
 		action_pose = Transform3D.IDENTITY
 	# The SpinMove clip carries the full 360 on Hips; cancel the controller's spin_angle()
 	# so the visual does not spin twice (#578).
@@ -3271,6 +3296,9 @@ func _wanted_move_clip() -> StringName:
 	var dive_clip := _dive_tackle_clip()
 	if dive_clip != &"":
 		return dive_clip
+	var standing_tackle := _standing_tackle_clip()
+	if standing_tackle != &"":
+		return standing_tackle
 	var shed_clip := _shed_clip()
 	if shed_clip != &"":
 		return shed_clip
@@ -3348,7 +3376,18 @@ func _wanted_move_clip() -> StringName:
 		return _timed_clip
 	if carrier_run.turn_clip != &"" and _has_move_clip(carrier_run.turn_clip):
 		return carrier_run.turn_clip
+	var bite_clip := tackling_clips.active_bite_clip(_has_move_clip(TacklingClips.PUMP_FAKE_BITE))
+	if bite_clip != &"":
+		return bite_clip
 	return _style_run_clip_wanted()
+
+
+## Standing wrap or big-hit lunge and whiff-stumble clip (#754), or &"" if missing.
+func _standing_tackle_clip() -> StringName:
+	if controller == null:
+		return &""
+	var clip := TacklingClips.lunge_clip_for(controller.lunge_attempt(), controller.lunge_phase)
+	return clip if clip != &"" and _has_move_clip(clip) else &""
 
 
 func _has_carrier_loco_clips() -> bool:
@@ -3638,6 +3677,10 @@ func _clip_scale(clip_name: StringName) -> float:
 			var fake_s := carrier_motion.tuning.head_fake_s \
 					if carrier_motion != null and carrier_motion.tuning != null else 0.0
 			return _fit_scale(length_s, fake_s)
+		TacklingClips.TACKLE_LUNGE_WRAP, TacklingClips.TACKLE_LUNGE_BIG_HIT:
+			return _fit_scale(length_s, tuning.tackle_lunge_s)
+		TacklingClips.PUMP_FAKE_BITE:
+			return _fit_scale(length_s, tackling_clips.bite_duration_s)
 	return 1.0
 
 
