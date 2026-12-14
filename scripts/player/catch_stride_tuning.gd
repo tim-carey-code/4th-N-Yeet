@@ -27,6 +27,17 @@ extends Resource
 ## Hard catch: seconds he is held to hard_catch_speed_share of top speed
 ## while he gathers himself. Guess.
 @export var hard_catch_recover_s: float = 0.0
+## In-stride YAC burst (#462): speed multiplier applied for
+## in_stride_yac_boost_s after a clean in-stride catch. Guess.
+@export var in_stride_yac_boost_scale: float = 1.0
+## Duration of the in-stride YAC speed burst, in seconds (0 disables). Guess.
+@export var in_stride_yac_boost_s: float = 0.0
+## Seconds after catching a forward pass during which a BIG_HIT can jar the
+## ball loose as an incomplete knockout drop (#462). 0 disables. Guess.
+@export var knockout_drop_window_s: float = 0.0
+## Probability (0..1) that a BIG_HIT inside knockout_drop_window_s forces an
+## incomplete knockout drop instead of a tackle/fumble. Guess.
+@export var knockout_drop_chance: float = 0.0
 
 
 func validate() -> PackedStringArray:
@@ -47,4 +58,12 @@ func validate() -> PackedStringArray:
 		errors.append("hard catch recovery cannot be negative")
 	if hard_catch_speed_share >= in_stride_carry_share:
 		errors.append("a hard catch must slow him more than an in-stride one")
+	if in_stride_yac_boost_scale < 1.0:
+		errors.append("in-stride YAC boost scale must be at least 1.0")
+	if in_stride_yac_boost_s < 0.0:
+		errors.append("in-stride YAC boost duration cannot be negative")
+	if knockout_drop_window_s < 0.0:
+		errors.append("knockout drop window cannot be negative")
+	if knockout_drop_chance < 0.0 or knockout_drop_chance > 1.0:
+		errors.append("knockout drop chance must be between 0 and 1")
 	return errors

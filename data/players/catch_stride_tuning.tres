@@ -11,3 +11,8 @@ in_stride_carry_share = 0.9
 carry_time_s = 0.6
 hard_catch_speed_share = 0.35
 hard_catch_recover_s = 0.35
+; GUESS (#462): short YAC burst on clean in-stride catches and immediate big-hit knockout window.
+in_stride_yac_boost_scale = 1.15
+in_stride_yac_boost_s = 0.45
+knockout_drop_window_s = 0.35
+knockout_drop_chance = 0.75
