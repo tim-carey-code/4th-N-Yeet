@@ -298,7 +298,7 @@ func test_focus_stays_trapped_inside_advanced_video_menu() -> void:
 	add_child(opts)
 	opts.open()
 	var adv: AdvancedVideoMenu = opts.open_advanced_video()
-	var first := adv.get_control(&"fps_overlay")
+	var first := adv.get_control(&"quality_preset")
 	var top_neighbor := first.get_node_or_null(first.get_focus_neighbor(SIDE_TOP))
 	assert_object(top_neighbor).is_not_null()
 	assert_bool(adv.is_ancestor_of(top_neighbor)).is_true()
@@ -422,3 +422,45 @@ func test_tonemap_white_slider_is_disabled_for_modes_that_ignore_it() -> void:
 	assert_bool(white.editable).is_false()
 	adv.step_setting(&"tonemap_mode", 1)  # linear -> reinhard (uses it)
 	assert_bool(white.editable).is_true()
+
+
+func test_quality_presets_apply_all_six_tiers_and_switch_to_custom_on_edit() -> void:
+	var gs := _make_settings()
+	var adv := _open_advanced_menu(gs)
+	var section := AdvancedVideoApplier.SECTION
+	assert_str(String(gs.get_value(section, &"quality_preset"))).is_equal("medium")
+
+	# Non-preset user preference must be preserved when switching presets.
+	gs.set_value(section, &"camera_fov", 75)
+
+	var preset_choice := adv.get_control(&"quality_preset") as OptionButton
+	preset_choice.select(0)  # very_low
+	preset_choice.item_selected.emit(0)
+	assert_str(String(gs.get_value(section, &"quality_preset"))).is_equal("very_low")
+	assert_bool(bool(gs.get_value(section, &"shadows_enabled"))).is_false()
+	assert_float(float(gs.get_value(section, &"render_scale"))).is_equal_approx(0.7, 0.01)
+	assert_int(int(gs.get_value(section, &"camera_fov"))).is_equal(75)
+
+	preset_choice.select(5)  # ultra
+	preset_choice.item_selected.emit(5)
+	assert_str(String(gs.get_value(section, &"quality_preset"))).is_equal("ultra")
+	assert_bool(bool(gs.get_value(section, &"shadows_enabled"))).is_true()
+	assert_bool(bool(gs.get_value(section, &"sdfgi_enabled"))).is_true()
+	assert_bool(bool(gs.get_value(section, &"ssil_enabled"))).is_true()
+	assert_bool(bool(gs.get_value(section, &"volumetric_fog"))).is_true()
+	assert_str(String(gs.get_value(section, &"msaa_3d"))).is_equal("4x")
+	assert_str(String(gs.get_value(section, &"anisotropic_filtering"))).is_equal("16x")
+	assert_int(int(gs.get_value(section, &"camera_fov"))).is_equal(75)
+
+	# Editing any preset-controlled option flips quality_preset to custom.
+	var ssao := adv.get_control(&"ssao_enabled") as CheckButton
+	ssao.button_pressed = false
+	assert_str(String(gs.get_value(section, &"quality_preset"))).is_equal("custom")
+
+	# Editing a non-preset option when on a named preset keeps the preset name.
+	preset_choice.select(2)  # medium
+	preset_choice.item_selected.emit(2)
+	assert_str(String(gs.get_value(section, &"quality_preset"))).is_equal("medium")
+	var fov_slider := adv.get_control(&"camera_fov") as HSlider
+	fov_slider.value = 6.0
+	assert_str(String(gs.get_value(section, &"quality_preset"))).is_equal("medium")

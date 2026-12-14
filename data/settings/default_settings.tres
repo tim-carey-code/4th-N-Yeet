@@ -54,6 +54,7 @@ values = Dictionary[StringName, Dictionary]({
 &"msaa_3d": &"off",
 &"physics_interp": true,
 &"pos_shadow_size": 2048,
+&"quality_preset": &"medium",
 &"render_scale": 1.0,
 &"saturation": 1.0,
 &"screen_space_aa": &"fxaa",
@@ -189,6 +190,9 @@ limits = Dictionary[StringName, Dictionary]({
 },
 &"pos_shadow_size": {
 "options": [1024, 2048, 4096]
+},
+&"quality_preset": {
+"options": [&"very_low", &"low", &"medium", &"high", &"very_high", &"ultra", &"custom"]
 },
 &"render_scale": {
 "options": [0.5, 0.6, 0.7, 0.8, 0.9, 1.0, 1.1, 1.25, 1.5]

@@ -161,6 +161,17 @@ func set_value(section: StringName, key: StringName, value: Variant) -> bool:
 
 
 ## Puts every setting in a section back to its default.
+func set_values_bulk(section: StringName, updates: Dictionary) -> void:
+	_suppress_apply = true
+	for key: StringName in updates:
+		set_value(section, key, updates[key])
+	_suppress_apply = false
+	if section == DisplayApplier.SECTION:
+		DisplayApplier.apply(self)
+	elif section == AdvancedVideoApplier.SECTION:
+		AdvancedVideoApplier.apply(self)
+
+
 func reset_section(section: StringName) -> void:
 	if not _defaults.has(section):
 		push_error("GameSettings: unknown section %s" % section)

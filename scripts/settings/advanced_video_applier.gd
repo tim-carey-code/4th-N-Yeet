@@ -1,4 +1,4 @@
-# Applies the 51 "video_advanced" options onto Engine, SceneTree,
+# Applies the 52 "video_advanced" options onto Engine, SceneTree,
 # Viewport, RenderingServer, WorldEnvironment, DirectionalLight3D, MatchCamera,
 # and the live FPS/Hz overlay (#692). Headless-safe for CI and unit tests.
 class_name AdvancedVideoApplier
@@ -9,7 +9,8 @@ const OVERLAY_NAME := &"AdvancedFpsOverlay"
 const META_BASELINE := &"_adv_video_baseline"
 
 const SETTING_DEFS: Array[Dictionary] = [
-	# Display, Frame Rate, Hz & FOV (7)
+	# Display, Frame Rate, Hz & FOV (8)
+	{"key": &"quality_preset", "category_key": &"HUD_ADV_CAT_DISPLAY", "label_key": &"HUD_ADV_OPT_QUALITY_PRESET"},
 	{"key": &"fps_overlay", "category_key": &"HUD_ADV_CAT_DISPLAY", "label_key": &"HUD_ADV_OPT_FPS_OVERLAY"},
 	{"key": &"max_fps", "category_key": &"HUD_ADV_CAT_DISPLAY", "label_key": &"HUD_ADV_OPT_MAX_FPS"},
 	{"key": &"render_scale", "category_key": &"HUD_ADV_CAT_DISPLAY", "label_key": &"HUD_ADV_OPT_RENDER_SCALE"},
@@ -74,6 +75,176 @@ const LIGHTING_PRESETS := {
 	&"overcast": {"sun_color": Color(0.84, 0.88, 0.93), "sun_scale": 0.65, "ambient_color": Color(0.65, 0.7, 0.78), "ambient_scale": 1.2},
 	&"neon_high": {"sun_color": Color(0.95, 0.82, 1.0), "sun_scale": 1.1, "ambient_color": Color(0.28, 0.16, 0.48), "ambient_scale": 0.9},
 }
+
+const QUALITY_PRESETS := {
+	&"very_low": {
+		&"render_scale": 0.7,
+		&"upscaling_mode": &"fsr2",
+		&"fsr_sharpness": 0.4,
+		&"msaa_3d": &"off",
+		&"screen_space_aa": &"off",
+		&"taa": false,
+		&"debanding": false,
+		&"anisotropic_filtering": &"off",
+		&"mesh_lod_bias": 0.5,
+		&"shadows_enabled": false,
+		&"shadow_quality": &"hard",
+		&"dir_shadow_size": 1024,
+		&"pos_shadow_size": 1024,
+		&"shadow_max_distance": 40.0,
+		&"ssao_enabled": false,
+		&"ssao_quality": &"very_low",
+		&"ssil_enabled": false,
+		&"sdfgi_enabled": false,
+		&"sdfgi_cascades": 2,
+		&"ssr_enabled": false,
+		&"ssr_max_steps": 16,
+		&"glow_enabled": false,
+		&"volumetric_fog": false,
+	},
+	&"low": {
+		&"render_scale": 0.85,
+		&"upscaling_mode": &"fsr2",
+		&"fsr_sharpness": 0.3,
+		&"msaa_3d": &"off",
+		&"screen_space_aa": &"fxaa",
+		&"taa": false,
+		&"debanding": false,
+		&"anisotropic_filtering": &"2x",
+		&"mesh_lod_bias": 0.8,
+		&"shadows_enabled": true,
+		&"shadow_quality": &"hard",
+		&"dir_shadow_size": 1024,
+		&"pos_shadow_size": 1024,
+		&"shadow_max_distance": 60.0,
+		&"ssao_enabled": false,
+		&"ssao_quality": &"very_low",
+		&"ssil_enabled": false,
+		&"sdfgi_enabled": false,
+		&"sdfgi_cascades": 2,
+		&"ssr_enabled": false,
+		&"ssr_max_steps": 16,
+		&"glow_enabled": false,
+		&"volumetric_fog": false,
+	},
+	&"medium": {
+		&"render_scale": 1.0,
+		&"upscaling_mode": &"bilinear",
+		&"fsr_sharpness": 0.2,
+		&"msaa_3d": &"off",
+		&"screen_space_aa": &"fxaa",
+		&"taa": false,
+		&"debanding": false,
+		&"anisotropic_filtering": &"4x",
+		&"mesh_lod_bias": 1.0,
+		&"shadows_enabled": true,
+		&"shadow_quality": &"soft_low",
+		&"dir_shadow_size": 2048,
+		&"pos_shadow_size": 2048,
+		&"shadow_max_distance": 80.0,
+		&"ssao_enabled": false,
+		&"ssao_quality": &"medium",
+		&"ssil_enabled": false,
+		&"sdfgi_enabled": false,
+		&"sdfgi_cascades": 4,
+		&"ssr_enabled": false,
+		&"ssr_max_steps": 32,
+		&"glow_enabled": true,
+		&"volumetric_fog": false,
+	},
+	&"high": {
+		&"render_scale": 1.0,
+		&"upscaling_mode": &"bilinear",
+		&"fsr_sharpness": 0.2,
+		&"msaa_3d": &"2x",
+		&"screen_space_aa": &"fxaa",
+		&"taa": false,
+		&"debanding": true,
+		&"anisotropic_filtering": &"8x",
+		&"mesh_lod_bias": 1.2,
+		&"shadows_enabled": true,
+		&"shadow_quality": &"soft_medium",
+		&"dir_shadow_size": 2048,
+		&"pos_shadow_size": 2048,
+		&"shadow_max_distance": 100.0,
+		&"ssao_enabled": true,
+		&"ssao_quality": &"medium",
+		&"ssil_enabled": false,
+		&"sdfgi_enabled": false,
+		&"sdfgi_cascades": 4,
+		&"ssr_enabled": false,
+		&"ssr_max_steps": 32,
+		&"glow_enabled": true,
+		&"volumetric_fog": false,
+	},
+	&"very_high": {
+		&"render_scale": 1.0,
+		&"upscaling_mode": &"bilinear",
+		&"fsr_sharpness": 0.2,
+		&"msaa_3d": &"4x",
+		&"screen_space_aa": &"fxaa",
+		&"taa": true,
+		&"debanding": true,
+		&"anisotropic_filtering": &"16x",
+		&"mesh_lod_bias": 1.5,
+		&"shadows_enabled": true,
+		&"shadow_quality": &"soft_high",
+		&"dir_shadow_size": 4096,
+		&"pos_shadow_size": 4096,
+		&"shadow_max_distance": 120.0,
+		&"ssao_enabled": true,
+		&"ssao_quality": &"high",
+		&"ssil_enabled": true,
+		&"sdfgi_enabled": false,
+		&"sdfgi_cascades": 6,
+		&"ssr_enabled": true,
+		&"ssr_max_steps": 64,
+		&"glow_enabled": true,
+		&"volumetric_fog": true,
+	},
+	&"ultra": {
+		&"render_scale": 1.0,
+		&"upscaling_mode": &"bilinear",
+		&"fsr_sharpness": 0.2,
+		&"msaa_3d": &"4x",
+		&"screen_space_aa": &"fxaa",
+		&"taa": true,
+		&"debanding": true,
+		&"anisotropic_filtering": &"16x",
+		&"mesh_lod_bias": 2.0,
+		&"shadows_enabled": true,
+		&"shadow_quality": &"soft_high",
+		&"dir_shadow_size": 4096,
+		&"pos_shadow_size": 4096,
+		&"shadow_max_distance": 150.0,
+		&"ssao_enabled": true,
+		&"ssao_quality": &"ultra",
+		&"ssil_enabled": true,
+		&"sdfgi_enabled": true,
+		&"sdfgi_cascades": 8,
+		&"ssr_enabled": true,
+		&"ssr_max_steps": 128,
+		&"glow_enabled": true,
+		&"volumetric_fog": true,
+	},
+}
+
+
+static func is_preset_key(key: StringName) -> bool:
+	var medium_preset: Dictionary = QUALITY_PRESETS.get(&"medium", {})
+	return medium_preset.has(key)
+
+
+static func apply_quality_preset(settings: Node, preset_name: Variant) -> bool:
+	var key := StringName(str(preset_name))
+	if not QUALITY_PRESETS.has(key):
+		return false
+	var updates: Dictionary = QUALITY_PRESETS[key].duplicate()
+	updates[&"quality_preset"] = key
+	if settings != null and settings.has_method("set_values_bulk"):
+		settings.set_values_bulk(SECTION, updates)
+		return true
+	return false
 
 
 static func _read_setting(settings: Node, key: StringName, fallback: Variant) -> Variant:

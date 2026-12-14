@@ -270,7 +270,17 @@ func _build_row(list: VBoxContainer, def: Dictionary) -> void:
 
 
 func _set_value(key: StringName, value: Variant) -> void:
+	if key == &"quality_preset":
+		if AdvancedVideoApplier.apply_quality_preset(settings, value):
+			_refresh_all()
+			return
+		settings.set_value(SECTION, key, value)
+		_refresh_row(key)
+		return
 	settings.set_value(SECTION, key, value)
+	if AdvancedVideoApplier.is_preset_key(key) and StringName(str(settings.get_value(SECTION, &"quality_preset"))) != &"custom":
+		settings.set_value(SECTION, &"quality_preset", &"custom")
+		_refresh_row(&"quality_preset")
 	_refresh_row(key)
 	if key == &"tonemap_mode":
 		_refresh_row(&"tonemap_white")
