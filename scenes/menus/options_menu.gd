@@ -453,18 +453,10 @@ func apply_sizes(screen_height: float, screen_width: float = -1.0) -> void:
 		_reset_btn.custom_minimum_size = reset_min
 		_reset_btn.add_theme_font_size_override(&"font_size", btn_px)
 		_round_corners(_reset_btn, corner)
-	var base_chrome := _title_label.get_combined_minimum_size().y + _tab_label.get_combined_minimum_size().y \
-			+ tab_min.y + _note_label.get_combined_minimum_size().y + btn_min.y + sep * 5.0 + pad_y * 2.0
-	if _tab_scroll != null and _tab_content != null:
-		var avail_tab_h := maxf(screen_height * 0.94 - base_chrome, btn_min.y * 2.0)
-		var content_size := _tab_content.get_combined_minimum_size()
-		_tab_scroll.custom_minimum_size = Vector2(minf(maxf(btn_w, content_size.x), max_inner_w), minf(content_size.y, avail_tab_h))
-	if _scroll != null:
-		# The binding columns scroll when they are taller than what is left of
-		# the screen around them (title, tab labels, tab buttons, note, reset,
-		# Back, gaps and padding).
-		var avail := maxf(screen_height * 0.94 - base_chrome - reset_min.y - sep, bind_px * 4.0)
-		_scroll.custom_minimum_size.y = minf(avail, _bind_box.get_combined_minimum_size().y)
+	# Measure the room the scrolls get from the real layout instead of adding
+	# up the pieces by hand: with both scrolls emptied, the panel's minimum
+	# height is everything around them (title, tabs, note, reset, Back, gaps
+	# and padding). A hand-built sum drifted ~13 px short at small heights.
 	var box := _panel.get_theme_stylebox(&"panel") as StyleBoxFlat
 	if box != null:
 		box.set_corner_radius_all(corner)
@@ -472,6 +464,18 @@ func apply_sizes(screen_height: float, screen_width: float = -1.0) -> void:
 		box.content_margin_right = pad_x
 		box.content_margin_top = pad_y
 		box.content_margin_bottom = pad_y
+	if _tab_scroll != null:
+		_tab_scroll.custom_minimum_size = Vector2.ZERO
+	if _scroll != null:
+		_scroll.custom_minimum_size.y = 0.0
+	var chrome := _panel.get_combined_minimum_size().y
+	var room := maxf(screen_height * 0.94 - chrome, 0.0)
+	if _tab_scroll != null and _tab_content != null:
+		var content_size := _tab_content.get_combined_minimum_size()
+		_tab_scroll.custom_minimum_size = Vector2(minf(maxf(btn_w, content_size.x), max_inner_w), minf(content_size.y, maxf(room, btn_min.y * 2.0)))
+	if _scroll != null:
+		# The binding columns scroll when they are taller than the room left.
+		_scroll.custom_minimum_size.y = minf(maxf(room, bind_px * 4.0), _bind_box.get_combined_minimum_size().y)
 	_panel.custom_minimum_size = Vector2.ZERO
 	_panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER, Control.PRESET_MODE_MINSIZE)
 	_panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
