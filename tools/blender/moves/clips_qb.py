@@ -105,7 +105,7 @@ LIFT_1 = lifted(-0.14, 0.06, 0.18)          # bullet and on-the-run frame 1
 LOB_LIFT_1 = lifted(-0.06, 0.02, 0.08)      # lob frames 1 and 2
 LOB_LIFT_2 = lifted(-0.14, 0.07, 0.18)
 # the off elbow swings out in front so the forearm clears the chest
-LIFT_L_ELBOW = (0.5, -1.0, -0.2)
+LIFT_L_ELBOW = (0.6, -0.5, -0.6)
 
 
 # Throwing hand aims through an overhand throw (upper chest's rest frame).
@@ -470,7 +470,7 @@ def plant_feet(p, l_ball, l_yaw, l_raise, l_lift, r_ball, r_yaw, r_raise, l_knee
     return p
 
 
-def standing_throw(name, action, n, release, k):
+def standing_throw(name, action, n, release, k, hold):
     """A standing throw from the dropback set. k holds the tracks."""
     keys = []
     for f in range(n + 1):
@@ -484,7 +484,7 @@ def standing_throw(name, action, n, release, k):
         p["r_fingers"], p["l_fingers"] = c["r_fingers"], c["l_fingers"]
         keys.append((f / FPS, p, "linear"))
     return dict(action=action, duration=n / FPS, loop=False, keys=keys,
-                marks={"release": release})
+                marks={"release": release}, fix=dict(soften=30.0, plant=True, keep=(0, hold)))
 
 
 def qb_throw_bullet():
@@ -516,15 +516,15 @@ def qb_throw_bullet():
                  5: (-1, 0.0, -0.2), 6: (-0.8, 0.2, -0.8), 8: (-0.5, 0.4, -1), 11: (-0.6, 0.4, -1)},
         r_aim={0: CARRY_R_AIM, 1: CARRY_R_AIM, 2: AIM_COCK, 4: AIM_LAYBACK, 5: AIM_RELEASE, 6: AIM_SNAP,
                8: AIM_FINISH, 11: AIM_FINISH},
-        l={0: CARRY_L, 1: LIFT_1[1], 2: (0.58, -0.08, 1.40), 4: (0.55, -0.16, 1.34), 5: (0.36, -0.10, 1.16),
+        l={0: CARRY_L, 1: LIFT_1[1], 3: (0.57, -0.12, 1.38), 4: (0.55, -0.16, 1.34), 5: (0.36, -0.10, 1.16),
            7: (0.31, 0.02, 1.10), 11: (0.29, -0.06, 1.12)},
-        l_elbow={0: CARRY_L_ELBOW, 1: LIFT_L_ELBOW, 2: (0.1, 0.3, -1), 4: (0.4, 0.3, -1),
+        l_elbow={0: CARRY_L_ELBOW, 1: LIFT_L_ELBOW, 3: (0.1, 0.3, -1), 4: (0.4, 0.3, -1),
                  5: (0.7, 1, -0.6), 7: (0.5, 1, -0.5), 11: (0.6, 0.8, -0.7)},
-        l_aim={0: CARRY_L_AIM, 1: CARRY_L_AIM, 2: L_POINT, 4: L_POINT, 5: L_TUCK, 11: L_TUCK},
+        l_aim={0: CARRY_L_AIM, 1: CARRY_L_AIM, 3: L_POINT, 4: L_POINT, 5: L_TUCK, 11: L_TUCK},
         r_fingers={0: CARRY_FINGERS, 4: CARRY_FINGERS, 5: 0.7, 6: 0.4, 11: 0.9},
-        l_fingers={0: CARRY_FINGERS, 1: CARRY_FINGERS, 2: 0.3, 4: 0.4, 5: 1.6, 11: 1.4},
+        l_fingers={0: CARRY_FINGERS, 1: CARRY_FINGERS, 3: 0.3, 4: 0.4, 5: 1.6, 11: 1.4},
     )
-    return standing_throw("qb_throw_bullet", "QBThrowBullet", n, rel, k)
+    return standing_throw("qb_throw_bullet", "QBThrowBullet", n, rel, k, 1)
 
 
 def qb_throw_lob():
@@ -561,15 +561,15 @@ def qb_throw_lob():
         r_aim={0: CARRY_R_AIM, 2: CARRY_R_AIM, 3: AIM_COCK, 5: AIM_LAYBACK, 6: AIM_LOB_COMING,
                7: AIM_LOB_RELEASE, 8: AIM_SNAP,
                11: AIM_FINISH, 15: AIM_FINISH},
-        l={0: CARRY_L, 1: LOB_LIFT_1[1], 2: LOB_LIFT_2[1], 3: (0.56, -0.12, 1.50), 6: (0.56, -0.18, 1.42), 7: (0.42, -0.14, 1.22),
+        l={0: CARRY_L, 1: LOB_LIFT_1[1], 2: LOB_LIFT_2[1], 4: (0.56, -0.15, 1.47), 6: (0.56, -0.18, 1.42), 7: (0.42, -0.14, 1.22),
            10: (0.31, 0.02, 1.10), 15: (0.29, -0.06, 1.12)},
-        l_elbow={0: CARRY_L_ELBOW, 1: LIFT_L_ELBOW, 2: LIFT_L_ELBOW, 3: (0.1, 0.3, -1), 6: (0.3, 0.3, -1), 7: (0.6, 0.8, -0.7),
+        l_elbow={0: CARRY_L_ELBOW, 1: LIFT_L_ELBOW, 2: LIFT_L_ELBOW, 4: (0.1, 0.3, -1), 6: (0.3, 0.3, -1), 7: (0.6, 0.8, -0.7),
                  10: (0.5, 1, -0.5), 15: (0.6, 0.8, -0.7)},
-        l_aim={0: CARRY_L_AIM, 2: CARRY_L_AIM, 3: L_POINT, 6: L_POINT, 7: L_TUCK, 15: L_TUCK},
+        l_aim={0: CARRY_L_AIM, 2: CARRY_L_AIM, 4: L_POINT, 6: L_POINT, 7: L_TUCK, 15: L_TUCK},
         r_fingers={0: CARRY_FINGERS, 6: CARRY_FINGERS, 7: 0.7, 8: 0.4, 15: 0.9},
-        l_fingers={0: CARRY_FINGERS, 2: CARRY_FINGERS, 3: 0.3, 6: 0.4, 7: 1.4, 15: 1.4},
+        l_fingers={0: CARRY_FINGERS, 2: CARRY_FINGERS, 4: 0.3, 6: 0.4, 7: 1.4, 15: 1.4},
     )
-    return standing_throw("qb_throw_lob", "QBThrowLob", n, rel, k)
+    return standing_throw("qb_throw_lob", "QBThrowLob", n, rel, k, 2)
 
 
 # ---------------------------------------------------------------- on the run
@@ -675,7 +675,7 @@ def qb_pocket_move():
                 marks={"left foot lands": 0, "right foot lands": frames // 2})
 
 
-def upper_body_clip(action, n, period, release, k, look_yaw):
+def upper_body_clip(action, n, period, release, k, look_yaw, hold):
     """Upper-body clip over the scramble stride. In game UpperBodyLayer plays
     only Spine and below (data/players/upper_body_tuning.tres), so all the turn
     is in the spine chain. The legs only place the hips while solving the arms:
@@ -694,7 +694,7 @@ def upper_body_clip(action, n, period, release, k, look_yaw):
         p["r_fingers"], p["l_fingers"] = c["r_fingers"], c["l_fingers"]
         keys.append((t, p, "linear"))
     return dict(action=action, duration=n / FPS, loop=False, keys=keys,
-                marks={"release": release}, layer="upper")
+                marks={"release": release}, layer="upper", fix=dict(soften=30.0, keep=(0, hold)))
 
 
 ON_RUN_N, ON_RUN_REL = 16, 8
@@ -718,13 +718,13 @@ def throw_on_run_tracks():
                  8: (-1, 0.0, -0.2), 9: (-0.8, 0.2, -0.8), 11: (-0.5, 0.4, -1), 16: (-0.7, 0.4, -1)},
         r_aim={0: CARRY_R_AIM, 3: CARRY_R_AIM, 5: AIM_COCK, 7: AIM_LAYBACK, 8: AIM_RELEASE, 9: AIM_SNAP,
                11: AIM_FINISH, 16: (0.2, -0.8, -0.5, -0.8, 0.0, -0.3)},
-        l={0: CARRY_L, 2: gather[1], 3: LIFT_1[1], 5: (0.56, -0.14, 1.38), 7: (0.54, -0.18, 1.30),
+        l={0: CARRY_L, 2: gather[1], 3: LIFT_1[1], 6: (0.55, -0.16, 1.34), 7: (0.54, -0.18, 1.30),
            8: (0.36, -0.10, 1.14), 10: (0.31, 0.04, 1.08), 16: (0.27, -0.20, 1.08)},
-        l_elbow={0: CARRY_L_ELBOW, 2: CARRY_L_ELBOW, 3: LIFT_L_ELBOW, 5: (0.1, 0.3, -1), 7: (0.4, 0.3, -1),
+        l_elbow={0: CARRY_L_ELBOW, 2: CARRY_L_ELBOW, 3: LIFT_L_ELBOW, 6: (0.1, 0.3, -1), 7: (0.4, 0.3, -1),
                  8: (0.7, 1, -0.6), 10: (0.5, 1, -0.5), 16: (0.6, 0.6, -0.8)},
-        l_aim={0: CARRY_L_AIM, 3: CARRY_L_AIM, 5: L_POINT, 7: L_POINT, 8: L_TUCK, 16: L_TUCK},
+        l_aim={0: CARRY_L_AIM, 3: CARRY_L_AIM, 6: L_POINT, 7: L_POINT, 8: L_TUCK, 16: L_TUCK},
         r_fingers={0: CARRY_FINGERS, 7: CARRY_FINGERS, 8: 0.7, 9: 0.4, 16: 1.0},
-        l_fingers={0: CARRY_FINGERS, 3: CARRY_FINGERS, 5: 0.3, 7: 0.4, 8: 1.6, 16: 1.2},
+        l_fingers={0: CARRY_FINGERS, 3: CARRY_FINGERS, 6: 0.3, 7: 0.4, 8: 1.6, 16: 1.2},
     )
 
 
@@ -734,7 +734,7 @@ def qb_throw_on_run():
     as the shoulders coil back and the off arm reaches at the target, then the
     chest whips through and releases at frame 8 over the top; the arm finishes
     across the body and both hands come back in front."""
-    return upper_body_clip("QBThrowOnRun", ON_RUN_N, SCRAMBLE_T, ON_RUN_REL, throw_on_run_tracks(), 0.0)
+    return upper_body_clip("QBThrowOnRun", ON_RUN_N, SCRAMBLE_T, ON_RUN_REL, throw_on_run_tracks(), 0.0, 3)
 
 
 PLANT_SPEED = 3.0      # m/s the body is taken to drift at while a plant foot is down
@@ -819,7 +819,7 @@ def qb_throw_plant():
         p["r_fingers"], p["l_fingers"] = c["r_fingers"], c["l_fingers"]
         keys.append((f / FPS, p, "linear"))
     return dict(action="QBThrowPlant", duration=n / FPS, loop=False, keys=keys,
-                marks={"release": rel})
+                marks={"release": rel}, fix=dict(soften=30.0, plant=True, keep=(0, 3)))
 
 
 def qb_pitch_lateral():
@@ -847,7 +847,7 @@ def qb_pitch_lateral():
         r_fingers={0: CARRY_FINGERS, 3: CARRY_FINGERS, 4: 0.6, 5: 0.3, 9: 0.9},
         l_fingers={0: CARRY_FINGERS, 2: 0.8, 4: 0.6, 9: 1.0},
     )
-    return upper_body_clip("QBPitchLateral", n, 0.4, rel, k, 0.0)
+    return upper_body_clip("QBPitchLateral", n, 0.4, rel, k, 0.0, 2)
 
 
 CLIPS = {

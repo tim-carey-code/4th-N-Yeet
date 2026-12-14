@@ -168,7 +168,8 @@ def _live(win, clip_name, path, base, views, res):
         for track in list(arm.animation_data.nla_tracks):
             arm.animation_data.nla_tracks.remove(track)
     spec = clips.CLIPS[clip_name]()
-    act, frames = keyrig.bake(rig, "Sheet_" + spec["action"], spec["keys"], spec["duration"], spec["loop"])
+    act, frames = keyrig.bake(rig, "Sheet_" + spec["action"], spec["keys"], spec["duration"], spec["loop"],
+                              fix=spec.get("fix"))
     if getattr(act, "slots", None) and len(act.slots):
         arm.animation_data.action_slot = act.slots[0]
     for a in imported:  # the base file's clips: only the sheet's own action stays

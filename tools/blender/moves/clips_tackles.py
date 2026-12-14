@@ -130,7 +130,7 @@ def tackle_whiff_land():
     keys = [(0.0, start, "linear"), (2 / FPS, fall, "in"), (4 / FPS, impact, "in"),
             (5 / FPS, rebound, "out"), (7 / FPS, slide, "smooth"), (9 / FPS, plant, "smooth"), (11 / FPS, push, "out"),
             (13 / FPS, scramble, "linear"), (15 / FPS, end, "out")]
-    return dict(action="TackleWhiffLand", duration=0.5, loop=False, keys=keys,
+    return dict(action="TackleWhiffLand", duration=0.5, loop=False, keys=keys, fix=dict(soften=30.0, plant={"r": [(13, 15)]}),
                 marks={"chest hits": 4, "rebound": 5, "slide stops": 7, "hands planted": 9,
                        "arms straight": 11, "foot under": 13, "ready": 15})
 
@@ -169,7 +169,7 @@ def tackle_big_hit_defender():
 
     follow = {"hips": (0.06, -0.08, 0.79), "hips_rot": (36, 0, 4), "chest": (8, 0, 0),
               "head": (-28, 0, 0),
-              "l_foot": (0.30, -0.28, ANKLE), "r_foot": (-0.28, -0.02, ANKLE),
+              "l_foot": (0.19, -0.38, ANKLE), "r_foot": (-0.34, 0.12, ANKLE),
               "r_foot_rot": (0, -10), "l_knee": (0.3, -1, 0), "r_knee": (-0.3, -1, 0)}
     arms(follow, left=(0.34, -0.38, 0.92), l_elbow=(1, 0.3, -0.2),
          right=(-0.34, -0.36, 0.90), r_elbow=(-1, 0.3, -0.2), fingers=1.0)
@@ -189,8 +189,10 @@ def tackle_big_hit_defender():
          right=(-0.33, -0.04, 1.71), r_elbow=(-1, 0.0, -0.3), fingers=2.0)
 
     keys = [(0.0, start, "smooth"), (3 / FPS, load, "out"), (5 / FPS, hit, "in"),
-            (8 / FPS, drive, "out"), (11 / FPS, follow, "smooth"), (15 / FPS, stand, "out"), (18 / FPS, settle, "smooth")]
+            (8 / FPS, drive, "out"), (11 / FPS, follow, "smooth", {"arc": {"r_foot": (0, 0, 0.14)}}),
+            (15 / FPS, stand, "out", {"arc": {"l_foot": (0, 0, 0.14)}}), (18 / FPS, settle, "smooth")]
     return keyrig.retime(dict(action="TackleBigHitDefender", duration=18 / FPS, loop=False, keys=keys,
+                fix=dict(soften=30.0, plant=True),
                 marks={"gather": 3, "contact": 5, "drive through": 8, "follow through": 11,
                        "stands over him": 15}), BIG_HIT_S)
 
@@ -243,6 +245,7 @@ def tackle_big_hit_carrier():
             (8 / FPS, fly, "out"), (11 / FPS, falling, "linear"), (13 / FPS, slam, "in"),
             (15 / FPS, bounce, "out"), (18 / FPS, end, "in")]
     return keyrig.retime(dict(action="TackleBigHitCarrier", duration=18 / FPS, loop=False, keys=keys,
+                fix=dict(soften=30.0, plant=True),
                 marks={"brace": 3, "contact": 5, "off his feet": 8, "back hits": 13,
                        "settled": 18}), BIG_HIT_S)
 
@@ -294,7 +297,7 @@ def broken_tackle_stumble():
         p["r_foot"], p["r_foot_rot"] = _churn_foot((cycle + 0.5) % 1.0, -0.14)
         p["l_knee"], p["r_knee"] = (0.15, -1, 0), (-0.15, -1, 0)
         keys.append((f / FPS, p, "linear"))
-    return dict(action="BrokenTackleStumble", duration=frames / FPS, loop=False, keys=keys,
+    return dict(action="BrokenTackleStumble", duration=frames / FPS, loop=False, keys=keys, fix=dict(soften=30.0),
                 marks={"left plant": 0, "shoulder lowest": 5, "right plant": 6, "upright": 12})
 
 

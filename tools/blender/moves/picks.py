@@ -155,7 +155,8 @@ def render_picks(base, name, path, view="q34", options=OPTIONS, res=260):
         arm = keyrig.load_base(base)
         rig = keyrig.Rig(arm)
         act, frames = keyrig.bake(rig, spec["action"], spec["keys"], spec["duration"], spec["loop"],
-                                  layer=spec.get("layer"), mirror=spec.get("mirror", False))
+                                  layer=spec.get("layer"), mirror=spec.get("mirror", False),
+                                  fix=spec.get("fix"))
         keyrig.strip_other_actions(act)
         # The clip's own known issues are skipped, so this is what the option
         # breaks that the built clip doesn't.
