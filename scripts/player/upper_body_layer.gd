@@ -65,6 +65,13 @@ const CLIPS := {
 		"source": &"HitReact",
 		"ball_hand": true,
 	},
+	# Batch-5 style stiff arm (#745): the stiff arm that tosses the defender, same length
+	# and key frames as stiff_arm; the off arm is the mirror side for a left-hander.
+	&"style_stiff_arm": {
+		"path": "res://assets/animations/style_stiff_arm.glb",
+		"source": &"StyleStiffArm",
+		"ball_hand": true,
+	},
 	# Batch-3 upper taunts (#738), looked up by path like #737's. The ball arm is the
 	# run carry (right hand) in both, so they mirror for a left-handed carrier.
 	&"taunt_chest_thump": {

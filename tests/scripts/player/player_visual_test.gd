@@ -1364,14 +1364,16 @@ func test_non_dominant_shoulder_points_at_target_and_squares_on_release() -> voi
 			assert_float(Vector3(chest.x, 0.0, chest.z).normalized().dot(target_dir)).is_greater(0.9)
 
 
-## A trick throw (Style held) is still drawn in code (#388); a plain throw plays the
-## authored clips (#704, tested below).
+## A trick throw (Style held) is drawn in code (#388) when the model lacks the trick clips
+## (#745); a plain throw plays the authored clips (#704, tested below).
 func test_throw_motion_poses_bones_during_windup_and_release_and_clears_after() -> void:
 	var body := _player()
 	var ball := auto_free(Ball.new()) as Ball
 	add_child(ball)
 	body.ball = ball
 	var visual := _visual(body)
+	visual._move_clips_ready[PlayerVisual.QB_THROW_BEHIND_BACK] = false
+	visual._move_clips_ready[PlayerVisual.QB_THROW_THROUGH_LEGS] = false
 	var skeleton := visual.find_child("Skeleton3D", true, false) as Skeleton3D
 	visual.apply(0.0, false, false)
 	visual.animation_tree.advance(0.0)
@@ -1732,7 +1734,13 @@ func test_throw_clip_for_picks_the_run_throw_the_bullet_or_the_lob() -> void:
 	assert_str(String(PlayerVisual.throw_clip_for(none, fast, false, false, true, d))).is_empty()
 	assert_str(String(PlayerVisual.throw_clip_for(none, 0.0, true, false, true, d))) \
 			.is_equal(String(PlayerVisual.QB_THROW_BULLET))
+	# A Style trick throw from a stop plays its own clip (#745), mirrored for a left-hander like the
+	# bullet; on the run it stays in code (the clip plants its feet).
 	assert_str(String(PlayerVisual.throw_clip_for(PlayerVisual.Trick.BEHIND_BACK, 0.0, true, false, false, d))) \
+			.is_equal(String(PlayerVisual.QB_THROW_BEHIND_BACK))
+	assert_str(String(PlayerVisual.throw_clip_for(PlayerVisual.Trick.THROUGH_LEGS, 0.0, true, true, true, d))) \
+			.is_equal(String(PlayerVisual.QB_THROW_THROUGH_LEGS))
+	assert_str(String(PlayerVisual.throw_clip_for(PlayerVisual.Trick.BEHIND_BACK, fast, false, false, false, d))) \
 			.is_empty()
 
 
@@ -2094,10 +2102,17 @@ func test_a_scrambling_qb_carries_the_ball_tucked_along_his_forearm() -> void:
 	var elbow := skeleton.global_transform * skeleton.get_bone_global_pose(skeleton.find_bone(&"RightLowerArm")).origin
 	var mesh := ball.get_node("Mesh") as Node3D
 	var along := (wrist - elbow).normalized()
-	# The ball lies along the forearm, behind the wrist and a ball's radius off the arm.
-	assert_float(absf(mesh.global_basis.z.normalized().dot(along))).is_greater(0.99)
-	assert_float((mesh.global_position - wrist).dot(along)).is_equal_approx(-ball.tuning.carry_tuck_back_m, 0.005)
-	assert_float(mesh.global_position.distance_to(wrist)).is_less(0.15)
+	# The ball lies along the forearm, its nose toward the hand (#740) and its middle
+	# behind the wrist, a ball's radius off the arm.
+	assert_float(mesh.global_basis.z.normalized().dot(along)).is_greater(0.99)
+	assert_float((mesh.global_position - wrist).dot(along)).is_less(0.0)
+	assert_float(mesh.global_position.distance_to(wrist)).is_less(0.18)
+	# The nose is in the palm: the hand's middle is on the ball, so the fingers take hold.
+	var tuning := ball.tuning
+	var hand := (skeleton.global_transform * skeleton.get_bone_global_pose(skeleton.find_bone(&"RightHand"))).orthonormalized()
+	var palm := hand.origin + hand.basis.y * tuning.grip_palm_centre_m
+	assert_float(BallGrip.depth_at(mesh.global_transform.orthonormalized().affine_inverse() * palm, tuning.ball_radius_m,
+			tuning.ball_half_length_m, 0.0)).is_between(0.9, 1.6)
 
 
 ## #704, Tim's playtest note: in the pocket the ball is held in both hands at the

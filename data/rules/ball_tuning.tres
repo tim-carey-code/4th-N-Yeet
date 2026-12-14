@@ -51,6 +51,11 @@ grip_max_turn_dps = 900.0
 grip_lace_roll_deg = 50.0
 carry_seat_lace_roll_deg = 75.0
 carry_grip_blend_s = 0.1
+; Batch 5's carry shape numbers.
+carry_torso_radius_m = 0.15
+carry_thigh_radius_m = 0.085
+carry_tuck_nose_in_m = 0.0
+carry_tuck_in_m = 0.085
 ; The drawn spike celebration (#738, Decision 1, visual only): one bounce to about
 ; 1.5 m, then a short roll to rest. Possession never changes.
 spike_bounce_height_m = 1.5
