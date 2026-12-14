@@ -193,7 +193,7 @@ def render_picks(base, name, path, view="q34", options=OPTIONS, res=260):
 if __name__ == "__main__":
     sys.path.insert(0, HERE)
     import clips, clips_batch1, clips_batch3, clips_blocking, clips_qb, clips_snap, clips_tackles
-    for m in (clips_batch1, clips_tackles, clips_batch3, clips_qb, clips_blocking):
+    for m in (clips_batch1, clips_tackles, clips_batch3, clips_qb, clips_blocking, clips_snap):
         clips.CLIPS.update(m.CLIPS)
     argv = sys.argv[sys.argv.index("--") + 1:]
     base, out = argv[0], argv[1]
