@@ -66,6 +66,9 @@ signal lateral_caught(catcher: BallCatcher)
 ## The ball came loose (a dropped lateral, later tackle fumbles). The play
 ## stays live; anyone can pick it up.
 signal fumbled
+## A loose ball exited the stadium/arena bounds (#690): blows the whistle
+## immediately at the clamped spot and returns possession to `fumbling_team`.
+signal fumbled_out_of_bounds(spot: Vector3, fumbling_team: int)
 ## A loose ball was picked up. by_defense is true when the player is not on
 ## the team that had the ball at the snap (`team`): a turnover, returnable.
 ## Like `intercepted`, possession is left to the rules (#22).
@@ -118,6 +121,9 @@ enum State { DEAD, HELD, IN_FLIGHT, LATERAL, LOOSE }
 enum Throw { SLOT, WALL, AWAY }
 
 const EventsBus := preload("res://scripts/autoload/events.gd")
+const LOOSE_SPAWN_WALL_INSET_M := 0.25
+const LOOSE_OUT_MARGIN_M := 0.35
+const LOOSE_VOID_Y_M := -0.5
 
 @export var tuning: BallTuning = preload("res://data/rules/ball_tuning.tres")
 @export var pass_tuning: PassTuning = preload("res://data/rules/pass_tuning.tres")
@@ -207,6 +213,8 @@ var _flight_target: BallCatcher = null
 ## The team of the last player to hold the ball, for while nobody holds it
 ## (pitched or loose). -1 means nobody has held it since the snap.
 var _last_holding_team := -1
+var _loose_origin := Vector3.ZERO
+var _has_loose_origin := false
 @onready var _loose_body: RigidBody3D = get_node_or_null(^"Loose")
 ## The football model, for the cosmetic spiral spin (#216).
 @onready var _mesh: Node3D = get_node_or_null(^"Mesh")
@@ -254,6 +262,7 @@ func give_to(new_holder: Node3D) -> void:
 	_flight_target = null
 	_bank_active = false
 	_bank_bounced = false
+	_has_loose_origin = false
 	_set_loose(false)
 	_reset_visual_spin()
 	holder = new_holder
@@ -317,6 +326,8 @@ func lateral() -> bool:
 	if not solution.valid:
 		return false
 	_record_los_crossing(from)
+	_loose_origin = holder.global_position
+	_has_loose_origin = true
 	_start_flight(from, solution.velocity, gravity, solution.flight_time, target)
 	_designed_toss_catch_chance = -1.0
 	state = State.LATERAL
@@ -358,6 +369,8 @@ func pitch_designed_toss(target: BallCatcher) -> bool:
 	_designed_toss_catch_chance = Lateral.designed_toss_catch_chance(
 			holder_throw_accuracy(), def_yeet, lateral_tuning)
 	_record_los_crossing(from)
+	_loose_origin = holder.global_position
+	_has_loose_origin = true
 	_start_flight(from, solution.velocity, gravity, solution.flight_time, target)
 	state = State.LATERAL
 	lateraled.emit(carrier, target)
@@ -386,6 +399,9 @@ func fumble(velocity := Vector3.ZERO) -> void:
 	_press_slot = -1
 	_flight_target = null
 	_reset_visual_spin()
+	if not _has_loose_origin:
+		_loose_origin = holder.global_position if holder != null and is_instance_valid(holder) else global_position
+		_has_loose_origin = true
 	holder = null
 	state = State.LOOSE
 	_set_loose(true, velocity)
@@ -906,6 +922,23 @@ func advance(delta: float) -> void:
 			if _loose_body != null:
 				_settle_loose_body(delta)
 				global_transform = _loose_body.global_transform
+			if _live and _is_out_of_arena(global_position):
+				# NFL fumble-out-of-bounds rule (#690): forward fumble OOB returns to
+				# the fumble origin; backward fumble OOB is spotted where it went out.
+				var exit_pos := _clamp_inside_arena(global_position, 0.0)
+				var spot := exit_pos
+				if _has_loose_origin:
+					var origin_pos := _clamp_inside_arena(_loose_origin, 0.0)
+					var fumbler_dir := float(attack_dir if holding_team() == team else -attack_dir)
+					if (exit_pos.z - origin_pos.z) * fumbler_dir > 0.0:
+						spot = origin_pos
+				global_position = spot
+				_has_loose_origin = false
+				_set_loose(false)
+				state = State.DEAD
+				fumbled_out_of_bounds.emit(spot, holding_team())
+				_bus().match_play_ended.emit()
+				return
 			_record_los_crossing(global_position)
 			_try_recover()
 			if state == State.LOOSE:
@@ -1247,6 +1280,7 @@ func _on_phase_changed(phase: int, previous: int, _is_try: bool) -> void:
 		_pump_held = false
 		_lateral_pending = false
 		_pump_fake_left_s = 0.0
+		_has_loose_origin = false
 	if phase == MatchStateMachine.Phase.PRE_SNAP:
 		_forward_pass_thrown = false
 		_ball_crossed_los = false
@@ -1431,6 +1465,7 @@ func _set_loose(on: bool, velocity := Vector3.ZERO) -> void:
 	if _loose_body == null:
 		return
 	if on:
+		global_position = _clamp_inside_arena(global_position)
 		var mat := PhysicsMaterial.new()
 		mat.bounce = lateral_tuning.loose_bounce
 		mat.friction = lateral_tuning.loose_friction
@@ -1487,6 +1522,23 @@ func _settle_loose_body(delta: float) -> void:
 			body.angular_velocity = Vector3.ZERO
 			_loose_prev_vy = 0.0
 			body.sleeping = true
+
+
+func _clamp_inside_arena(pos: Vector3, inset_m: float = LOOSE_SPAWN_WALL_INSET_M) -> Vector3:
+	if arena == null:
+		return pos
+	var max_x := maxf(arena.total_width_m() * 0.5 - inset_m, 0.0)
+	var max_z := maxf(arena.total_length_m() * 0.5 - inset_m, 0.0)
+	return Vector3(clampf(pos.x, -max_x, max_x), maxf(pos.y, 0.15), clampf(pos.z, -max_z, max_z))
+
+
+func _is_out_of_arena(pos: Vector3) -> bool:
+	if pos.y < LOOSE_VOID_Y_M:
+		return true
+	if arena == null:
+		return false
+	return absf(pos.x) > arena.total_width_m() * 0.5 + LOOSE_OUT_MARGIN_M \
+			or absf(pos.z) > arena.total_length_m() * 0.5 + LOOSE_OUT_MARGIN_M
 
 
 ## Seeded oblong-football bounce kick on a turf impact faster than loose_bounce_gate_mps (#494).

@@ -235,6 +235,7 @@ var _spot_defense_has_ball := false
 ## when there is no one to follow (#679).
 var _whistle_point := Vector3.ZERO
 var _incomplete := false
+var _fumbled_out_of_bounds := false
 var _drive_play_pending := false
 var _drive_start_yd := 0.0
 var _drive_down := 0
@@ -391,6 +392,7 @@ func _ready() -> void:
 			push_error("Match: invalid match mode: %s" % e)
 	_rng.seed = seed_value
 	_build()
+	AdvancedVideoApplier.apply(get_node_or_null(^"/root/GameSettings"), self)
 	if auto_start:
 		start.call_deferred()
 
@@ -528,6 +530,7 @@ func resume_game() -> void:
 	if instant_replay != null:
 		instant_replay.close()
 	pause_menu.close()
+	options_menu.close_advanced_video()
 	options_menu.visible = false
 	_set_tree_paused(false)
 	# The menu's confirm button is often the snap button: a press that began in
@@ -769,6 +772,8 @@ func _build() -> void:
 	# Catch in stride (#232): the wall catch signal comes just before `caught`.
 	ball.wall_caught.connect(func(c: BallCatcher) -> void: _wall_catcher = c)
 	ball.caught.connect(_on_pass_caught)
+	ball.fumbled_out_of_bounds.connect(func(_spot_pos: Vector3, _team: int) -> void:
+		_fumbled_out_of_bounds = true)
 
 	tackle = Tackle.new()
 	tackle.name = "Tackle"
@@ -1170,6 +1175,7 @@ func _on_phase_changed(phase: int, _previous: int, is_try: bool) -> void:
 		Phase.LIVE:
 			plays_run += 1
 			_incomplete = false
+			_fumbled_out_of_bounds = false
 			_whistled_in_flight = false
 			_has_down_spot = false
 			_down_carrier = null
@@ -1883,7 +1889,7 @@ func _capture_spot() -> void:
 		else:
 			_whistle_reason = WhistleReason.OTHER
 		spot = to_team_yd(LiveBallPort.world_to_yd(at, setup.arena).y, offense_team)
-		defense_has_ball = ball.holder != null and ball.holding_team() != offense_team
+		defense_has_ball = (ball.holder != null or _fumbled_out_of_bounds) and ball.holding_team() != offense_team
 	# A score, decided the same way _record_drive_play() decides a touchdown.
 	if (defense_has_ball and spot <= 0.0) or (not defense_has_ball and spot >= setup.arena.field_length_yd):
 		_whistle_reason = WhistleReason.SCORE
@@ -1921,9 +1927,12 @@ func _spot() -> void:
 
 ## Weather's light and fog on the scene's Environment (#378). Clear leaves it alone.
 func _apply_weather_environment() -> void:
+	var world := get_node_or_null(^"WorldEnvironment") as WorldEnvironment
+	if world != null and world.environment != null:
+		# Give each match its own Environment copy so weather/settings never leak across matches.
+		world.environment = world.environment.duplicate() as Environment
 	if setup.weather == null:
 		return
-	var world := get_node_or_null(^"WorldEnvironment") as WorldEnvironment
 	if world != null:
 		weather.apply_environment(world.environment)
 

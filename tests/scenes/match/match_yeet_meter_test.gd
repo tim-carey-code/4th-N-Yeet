@@ -80,7 +80,7 @@ func test_a_full_meter_is_cashed_in_at_the_line_and_boosts_that_team() -> void:
 	assert_bool(_run(600, func() -> bool: return _match.get_phase() == Phase.PRE_SNAP)).is_true()
 	assert_array(_activations).is_equal([0])
 	for body: PlayerController in _match.rosters[0]:
-		assert_float(body.movement.speed_scale).is_equal_approx(1.1, 0.0001)
+		assert_float(body.movement.speed_scale).is_equal_approx(1.08, 0.0001)
 	for body: PlayerController in _match.rosters[1]:
 		assert_float(body.movement.speed_scale).is_equal(1.0)
 

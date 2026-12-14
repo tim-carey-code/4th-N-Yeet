@@ -1,0 +1,4 @@
+{
+  "_note": "Feel picks from the contact sheets (issue #719 item 8, tools/blender/moves/picks.py): clip name -> motion strength (C = 1.0, as built). build.py applies these on every build. Tim and Nick decide them.",
+  "_options": {"A": 0.6, "B": 0.8, "C": 1.0, "D": 1.2, "E": 1.4}
+}
