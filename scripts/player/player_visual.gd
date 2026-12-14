@@ -59,6 +59,11 @@ const TACKLE_WRAP_CARRIER_SCENE := preload("res://assets/animations/tackle_wrap_
 const DEFAULT_STANCE := preload("res://data/players/stance_tuning.tres")
 const DEFAULT_BONE_MIRROR_TABLE := preload("res://data/players/bone_mirror_table.tres")
 const STANCE_THREE_POINT_SCENE := preload("res://assets/animations/stance_three_point.glb")
+const STANCE_TWO_POINT_SCENE := preload("res://assets/animations/stance_two_point.glb")
+const STANCE_UNDER_CENTER_SCENE := preload("res://assets/animations/stance_under_center.glb")
+const STANCE_START_THREE_POINT_SCENE := preload("res://assets/animations/stance_start_three_point.glb")
+const STANCE_START_TWO_POINT_SCENE := preload("res://assets/animations/stance_start_two_point.glb")
+const QB_DROP_SET_SCENE := preload("res://assets/animations/qb_drop_set.glb")
 const JUKE_LEFT_SCENE := preload("res://assets/animations/juke_left.glb")
 const JUKE_RIGHT_SCENE := preload("res://assets/animations/juke_right.glb")
 const SPIN_MOVE_SCENE := preload("res://assets/animations/spin_move.glb")
@@ -99,7 +104,29 @@ const TACKLE_WRAP_DEFENDER := &"tackle_wrap_defender"
 const TACKLE_WRAP_CARRIER := &"tackle_wrap_carrier"
 ## The batch-2 three-point stance clip, as named in the player's animation library (#525).
 const STANCE_THREE_POINT := &"stance_three_point"
-const STANCE_SOURCE_CLIP := &"StanceThreePoint"
+## The other pre-snap stances (#730); StanceMotion's coded pose is their fallback.
+const STANCE_TWO_POINT := &"stance_two_point"
+const STANCE_UNDER_CENTER := &"stance_under_center"
+## The clip that plays each stance kind.
+const STANCE_CLIPS := {
+	StanceTuning.THREE_POINT: {"clip": STANCE_THREE_POINT, "scene": STANCE_THREE_POINT_SCENE,
+			"source": &"StanceThreePoint"},
+	StanceTuning.TWO_POINT: {"clip": STANCE_TWO_POINT, "scene": STANCE_TWO_POINT_SCENE,
+			"source": &"StanceTwoPoint"},
+	StanceTuning.QB_SET: {"clip": STANCE_UNDER_CENTER, "scene": STANCE_UNDER_CENTER_SCENE,
+			"source": &"StanceUnderCenter"},
+}
+## The first two steps out of a three-point or two-point stance (#730). Frame 0 is the
+## stance's own pose, so they replace the run start without a blend.
+const STANCE_START_THREE_POINT := &"stance_start_three_point"
+const STANCE_START_TWO_POINT := &"stance_start_two_point"
+## How long after leaving a stance a standstill-to-run still starts from it, seconds.
+const STANCE_START_WINDOW_S := 0.2
+## The least share of the run that must be forward to start out of a stance (a
+## backpedal from a two-point stance takes the ordinary run start).
+const STANCE_START_FORWARD_DOT := 0.5
+## The plant that ends a QB's drop in the set stance (#730).
+const QB_DROP_SET := &"qb_drop_set"
 ## Batch-2 carrier move and QB dropback clips, as named in the player's library (#578).
 const JUKE_LEFT := &"juke_left"
 const JUKE_RIGHT := &"juke_right"
@@ -211,6 +238,11 @@ const MOVE_CLIPS := {
 			"ball_hand": true, "opposite": PLANT_CUT_LEFT},
 	RUN_START: {"scene": RUN_START_SCENE, "source": &"RunStart", "loop": false, "ball_hand": true},
 	RUN_STOP: {"scene": RUN_STOP_SCENE, "source": &"RunStop", "loop": false, "ball_hand": true},
+	STANCE_START_THREE_POINT: {"scene": STANCE_START_THREE_POINT_SCENE,
+			"source": &"StanceStartThreePoint", "loop": false},
+	STANCE_START_TWO_POINT: {"scene": STANCE_START_TWO_POINT_SCENE,
+			"source": &"StanceStartTwoPoint", "loop": false},
+	QB_DROP_SET: {"scene": QB_DROP_SET_SCENE, "source": &"QBDropSet", "loop": false, "ball_hand": true},
 	BLOCK_ENGAGE_BLOCKER: {"scene": BLOCK_ENGAGE_BLOCKER_SCENE, "source": &"BlockEngageBlocker", "loop": true},
 	BLOCK_PANCAKE_FINISH: {"scene": BLOCK_PANCAKE_FINISH_SCENE, "source": &"BlockPancakeFinish", "loop": false},
 	BLOCK_ENGAGE_DEFENDER: {"scene": BLOCK_ENGAGE_DEFENDER_SCENE, "source": &"BlockEngageDefender",
@@ -243,9 +275,11 @@ const RUN_STOP_MAX_SCALE := 2.0
 const MIN_CLIP_SHARE := 0.6
 ## Clips a new stick input may not cut short: the juke plays out in full after the move
 ## (its clip is longer than the move), the others for MIN_CLIP_SHARE.
-const HELD_CLIPS := [JUKE_LEFT, JUKE_RIGHT, SPIN_MOVE, PLANT_CUT_LEFT, PLANT_CUT_RIGHT, RUN_START, RUN_STOP]
+const HELD_CLIPS := [JUKE_LEFT, JUKE_RIGHT, SPIN_MOVE, PLANT_CUT_LEFT, PLANT_CUT_RIGHT, RUN_START, RUN_STOP,
+		STANCE_START_THREE_POINT, STANCE_START_TWO_POINT]
 ## What may cut a held clip short only after its hold: locomotion and the stick clips.
-const SOFT_WANTS := [&"", PLANT_CUT_LEFT, PLANT_CUT_RIGHT, RUN_START, RUN_STOP]
+const SOFT_WANTS := [&"", PLANT_CUT_LEFT, PLANT_CUT_RIGHT, RUN_START, RUN_STOP,
+		STANCE_START_THREE_POINT, STANCE_START_TWO_POINT]
 ## When the hurdle clip's feet come down (frame 11 of 30 fps), in seconds.
 const HURDLE_TOUCHDOWN_S := 11.0 / 30.0
 const BLEND_PARAM := "parameters/locomotion/blend_position"
@@ -260,7 +294,7 @@ const TACKLE_TRANSITION_PARAM := "parameters/tackle/transition_request"
 const STANCE_TRANSITION_PARAM := "parameters/stance/transition_request"
 
 static var _wrap_clip_cache: Dictionary = {}
-static var _stance_clip_cache: Animation = null
+static var _stance_clip_cache: Dictionary = {}
 static var _move_clip_cache: Dictionary = {}
 
 @export var tuning: PlayerVisualTuning = DEFAULT_TUNING
@@ -429,8 +463,19 @@ var _pocket_twist_on := false
 var stance_role: StringName = &""
 var stance_motion: StanceMotion
 var _pre_snap := false
-var _stance_clip_ready := false
+## Stance kind -> true once its clip is in the library.
+var _stance_clips_ready: Dictionary = {}
 var _stance_clip_on := false
+## The stance kind whose clip was last on, and seconds since it went off (#730).
+var _stance_left_kind: StringName = &""
+var _stance_left_age_s := INF
+## Seconds since the snap while the stance clip is still held for a late start.
+var _stance_linger_s := 0.0
+## Seconds since the QB's drop ended in the pocket (#730), and whether it was running.
+var _drop_set_age_s := INF
+var _was_dropping := false
+var _move_node: AnimationNodeTransition
+var _stance_node: AnimationNodeTransition
 ## The crouch's drop, composed in _write_transform().
 var _stance_drop_pose := Transform3D.IDENTITY
 var _throw_start_yaw := 0.0
@@ -439,6 +484,10 @@ var _throw_start_yaw := 0.0
 var _line_pose := Transform3D.IDENTITY
 ## Eased 0 to 1 while a block holds this body, and which side of it he is on.
 var _lockup_blend := 0.0
+## The blocker's hand pin eases on its own, so a block ending does not snap the arms.
+var _hands_weight := 0.0
+var _hands_defender: PlayerController = null
+var _hands_skeleton: Skeleton3D = null
 var _lockup_is_blocker := false
 ## The shed move this defender is playing (Blocking.ShedMove) or -1, its age and side.
 var _shed_move := -1
@@ -491,7 +540,7 @@ func _ready() -> void:
 		push_error("PlayerVisual: model has no AnimationPlayer")
 		return
 	_ensure_tackle_wrap_clips()
-	_ensure_stance_clip()
+	_ensure_stance_clips()
 	_ensure_move_clips()
 	_ensure_upper_body_clips()
 	animation_tree = AnimationTree.new()
@@ -534,8 +583,10 @@ func _ready() -> void:
 			tackle_motion.pose_bones(skeleton)
 			if _move_clip != QB_DROPBACK:
 				dropback_motion.pose_bones(skeleton)
-			stance_motion.pose_bones(skeleton, stance_tuning)
+			if not _has_stance_clip(stance_motion.kind()):
+				stance_motion.pose_bones(skeleton, stance_tuning)
 			catch_reach.pose_bones(skeleton)
+			_pose_block_hands(skeleton)
 			# Last, on the finished pose: the legs no other code pose touches after it.
 			foot_lock.pose_bones(skeleton, skeleton.get_global_transform_interpolated(),
 					wants_foot_lock(), controller.get_speed(), animation_tree.get_process_delta_time()))
@@ -585,6 +636,7 @@ func _physics_process(delta: float) -> void:
 	_watch_tackle()
 	_watch_blocking()
 	_step_line(delta)
+	_step_hands(delta)
 	_step_throw(delta)
 	_step_dropback(delta)
 	_step_pre_snap(delta)
@@ -965,6 +1017,35 @@ func _watch_blocking() -> void:
 		_watched_blocking.defender_pancaked.connect(_on_defender_pancaked)
 
 
+## Eases the hand pin toward the defender he holds. Kept apart from the posing so the
+## arms keep easing off the last man after the block ends.
+func _step_hands(delta: float) -> void:
+	var held: PlayerController = null
+	if _move_clip == BLOCK_ENGAGE_BLOCKER and _watched_blocking != null:
+		held = _watched_blocking.defender_of(controller)
+	var want := 0.0
+	if held != null:
+		if held != _hands_defender:
+			_hands_defender = held
+			_hands_skeleton = held.find_child("Skeleton3D", true, false) as Skeleton3D
+		want = _lockup_blend * BlockHands.reach_weight(controller.global_position, controller.rotation.y,
+				held.global_position, tuning.lockup_hand_front_dot, tuning.lockup_hand_max_gap_m)
+	_hands_weight = move_toward(_hands_weight, want, delta / maxf(tuning.lockup_hand_ease_s, 0.001))
+
+
+## The blocker's hands on the chest of the defender he holds (#730), over the lockup clip.
+func _pose_block_hands(skeleton: Skeleton3D) -> void:
+	if _hands_weight <= 0.0 or not is_instance_valid(_hands_defender):
+		return
+	var chest := _hands_defender.global_position + Vector3.UP * tuning.lockup_hand_fallback_height_m
+	var bone := _hands_skeleton.find_bone("UpperChest") if is_instance_valid(_hands_skeleton) else -1
+	if bone >= 0:
+		chest = _hands_skeleton.get_global_transform_interpolated() * _hands_skeleton.get_bone_global_pose(bone).origin
+	var world := skeleton.get_global_transform_interpolated()
+	BlockHands.pose_bones(skeleton, world, BlockHands.wrist_targets(chest, world.origin,
+			tuning.lockup_hand_depth_m, tuning.lockup_hand_spread_m), _hands_weight, tuning.lockup_hand_stretch)
+
+
 ## A blocker won his block outright (PR 717): he plays the finish; the defender's
 ## fall comes from Blocking.is_downed in _step_line.
 func _on_defender_pancaked(blocker: PlayerController, _defender: PlayerController) -> void:
@@ -1254,23 +1335,66 @@ func is_stance_clip_on() -> bool:
 
 
 ## Holds the stance while the play is pre-snap, the body is set (not shifting or in
-## motion, not in the air) and its role has a stance; posed stances ease in and out,
-## the three-point stance crossfades its clip. A model without the clip stays standing.
+## motion, not in the air) and its role has a stance. A stance with a clip crossfades
+## it in; without the clip the two-point and under-center stances are posed in code,
+## and the three-point one stays standing.
 func _step_pre_snap(delta: float) -> void:
 	if stance_motion == null or stance_tuning == null:
 		return
 	var kind := stance_tuning.stance_for(stance_role) if _pre_snap else &""
-	# The three-point stance is a clip: without it the body stands as before.
-	var usable := kind != &"" and (kind != StanceTuning.THREE_POINT or _stance_clip_ready)
+	# The three-point stance has no coded pose: without its clip the body stands.
+	var usable := kind != &"" and (kind != StanceTuning.THREE_POINT or _has_stance_clip(kind))
 	var holding := _pre_snap and usable and not controller.is_airborne() \
 			and controller.get_speed() <= stance_tuning.break_speed_mps
 	stance_motion.step(delta, kind, holding, stance_tuning)
-	var clip_on := holding and kind == StanceTuning.THREE_POINT
-	if clip_on != _stance_clip_on:
-		_stance_clip_on = clip_on
+	var clip_kind: StringName = kind if holding and _has_stance_clip(kind) else &""
+	if _pre_snap:
+		_stance_linger_s = 0.0
+		_hands_weight = 0.0
+	elif _stance_clip_on and (_stance_left_kind == StanceTuning.THREE_POINT
+			or _stance_left_kind == StanceTuning.TWO_POINT) \
+			and _stance_linger_s < STANCE_START_WINDOW_S and not controller.is_airborne() \
+			and controller.get_speed() <= stance_tuning.break_speed_mps:
+		# He has not moved yet: stay down, so a late start does not rise and drop back.
+		_stance_linger_s += delta
+		clip_kind = _stance_left_kind
+	var clip_on := clip_kind != &""
+	_stance_left_age_s = 0.0 if clip_on else _stance_left_age_s + delta
+	if clip_on:
+		var changed := not _stance_clip_on or clip_kind != _stance_left_kind
+		_stance_clip_on = true
+		_stance_left_kind = clip_kind
+		if changed and animation_tree != null:
+			if _stance_node != null:
+				_stance_node.xfade_time = stance_tuning.clip_xfade_s
+			animation_tree.set(STANCE_TRANSITION_PARAM, String(clip_kind))
+	elif _stance_clip_on:
+		_stance_clip_on = false
 		if animation_tree != null:
-			animation_tree.set(STANCE_TRANSITION_PARAM, "three_point" if clip_on else "none")
-	_stance_drop_pose = Transform3D(Basis.IDENTITY, Vector3(0.0, -stance_motion.drop_m(stance_tuning), 0.0))
+			animation_tree.set(STANCE_TRANSITION_PARAM, "none")
+	var drop_m := 0.0 if _has_stance_clip(stance_motion.kind()) else stance_motion.drop_m(stance_tuning)
+	_stance_drop_pose = Transform3D(Basis.IDENTITY, Vector3(0.0, -drop_m, 0.0))
+
+
+func _has_stance_clip(kind: StringName) -> bool:
+	return _stance_clips_ready.get(kind, false)
+
+
+## The start clip for a body running forward out of the stance it just left, or &"".
+func _stance_start_clip() -> StringName:
+	if _pre_snap or _stance_left_age_s > STANCE_START_WINDOW_S:
+		return &""
+	var flat := Vector3(controller.velocity.x, 0.0, controller.velocity.z)
+	var yaw := controller.rotation.y
+	if flat.length() < 0.001 or flat.normalized().dot(Vector3(sin(yaw), 0.0, cos(yaw))) < STANCE_START_FORWARD_DOT:
+		return &""
+	var clip: StringName = &""
+	match _stance_left_kind:
+		StanceTuning.THREE_POINT:
+			clip = STANCE_START_THREE_POINT
+		StanceTuning.TWO_POINT:
+			clip = STANCE_START_TWO_POINT
+	return clip if clip != &"" and _has_move_clip(clip) else &""
 
 
 ## The trick a Style throw uses (#388), from the target in the body's own axes
@@ -1439,12 +1563,18 @@ func _step_dropback(delta: float) -> void:
 		# A backpedal with no drop on the play steps like a square 3-step drop.
 		var steps := controller.drop_steps if controller.drop_steps > 0 or not backpedal else 3
 		dropback_motion.step(delta, dropping or backpedal, steps, left, drop)
+	var dropping_now := is_dropping_back()
+	if _was_dropping and not dropping_now and controller.is_pocket_locked() and not is_winding_up():
+		_drop_set_age_s = 0.0
+	else:
+		_drop_set_age_s += delta
+	_was_dropping = dropping_now
 	# The crossover clip (#704) carries its own turn to the throwing side, so the
 	# stance yaw stays out while it plays (or the two would add up past 120 degrees);
 	# the pocket shuffle is square to the line, so it stays out then too.
 	var set_now := controller.pocket_set and not is_winding_up() and not is_following_through() \
 			and not (_move_clip in [QB_DROPBACK, QB_POCKET_SHUFFLE_RIGHT, QB_POCKET_SHUFFLE_LEFT,
-				QB_POCKET_SET, QB_SCRAMBLE_RUN, QB_POCKET_MOVE])
+				QB_POCKET_SET, QB_DROP_SET, QB_SCRAMBLE_RUN, QB_POCKET_MOVE])
 	if set_now:
 		_stance_blend = minf(_stance_blend + delta / maxf(drop.stance_in_s, 0.001), 1.0)
 	elif is_winding_up() or is_following_through():
@@ -1494,6 +1624,17 @@ func pocket_clip() -> StringName:
 	return QB_POCKET_SET if speed < PlayerController.FACING_MIN_MPS else &""
 
 
+## True while the plant out of the drop should show (#730): just dropped, still in
+## the pocket, not scrambling or throwing.
+func is_drop_setting() -> bool:
+	# A push on the stick out of the drop is a run, not a plant.
+	var settled := controller != null and (controller.get_speed() < PlayerController.FACING_MIN_MPS
+			or controller.movement == null or controller.movement.input_released)
+	return settled and _has_move_clip(QB_DROP_SET) \
+			and _drop_set_age_s < _clip_play_s(QB_DROP_SET) and controller.is_pocket_locked() \
+			and not controller.is_pocket_scrambling() and not is_winding_up() and not is_following_through()
+
+
 ## True while the clip on screen carries the ball tucked along the forearm (#704);
 ## the Ball draws itself there instead of out on the hand.
 func is_ball_tucked() -> bool:
@@ -1508,7 +1649,7 @@ func is_ball_in_palms() -> bool:
 		return false
 	if _throw_clip != &"" or upper_body.active_clip() in [QB_THROW_ON_RUN, QB_PITCH_LATERAL]:
 		return true
-	return _move_clip in [QB_DROPBACK, QB_POCKET_SHUFFLE_RIGHT, QB_POCKET_SHUFFLE_LEFT, QB_POCKET_SET,
+	return _move_clip in [QB_DROPBACK, QB_DROP_SET, QB_POCKET_SHUFFLE_RIGHT, QB_POCKET_SHUFFLE_LEFT, QB_POCKET_SET,
 			QB_POCKET_MOVE]
 
 
@@ -1525,9 +1666,11 @@ func throw_on_run_legs_clip() -> StringName:
 
 
 ## True while the clip on his legs plants its feet and wants them held to the turf
-## (#704): the throw plant, whose body brakes from whatever speed he was running at.
+## (#704): the throw plant, whose body brakes from whatever speed he was running at,
+## and the stance starts (#730), whose front foot stays down while the body speeds up.
 func wants_foot_lock() -> bool:
-	return throw_on_run_legs_clip() == QB_THROW_PLANT
+	return throw_on_run_legs_clip() == QB_THROW_PLANT \
+			or _move_clip == STANCE_START_THREE_POINT or _move_clip == STANCE_START_TWO_POINT
 
 
 ## Playback speed of the scramble run at a ground speed (#704).
@@ -1827,7 +1970,7 @@ func _init_tree_params() -> void:
 		animation_tree.set(_scale_param(clip_name), _clip_scale(clip_name))
 	animation_tree.set(DROPBACK_SCALE_PARAM, 1.0)
 	animation_tree.set(TACKLE_TRANSITION_PARAM, "locomotion")
-	animation_tree.set(STANCE_TRANSITION_PARAM, "three_point" if _stance_clip_on else "none")
+	animation_tree.set(STANCE_TRANSITION_PARAM, String(_stance_left_kind) if _stance_clip_on else "none")
 
 
 func _build_tree() -> AnimationNodeBlendTree:
@@ -1876,11 +2019,17 @@ func _build_tree() -> AnimationNodeBlendTree:
 	var stance_node := AnimationNodeTransition.new()
 	stance_node.xfade_time = stance_tuning.clip_xfade_s
 	stance_node.allow_transition_to_self = true
-	stance_node.input_count = 2
+	stance_node.input_count = 1 + STANCE_CLIPS.size()
 	stance_node.set_input_name(0, &"none")
-	stance_node.set_input_name(1, &"three_point")
-	root.add_node(&"stance_clip", _clip(STANCE_THREE_POINT))
+	var stance_index := 1
+	for kind: StringName in STANCE_CLIPS:
+		var stance_clip: StringName = STANCE_CLIPS[kind].clip
+		stance_node.set_input_name(stance_index, kind)
+		root.add_node(StringName("%s_clip" % stance_clip), _clip(stance_clip))
+		stance_index += 1
 	root.add_node(&"stance", stance_node)
+	_move_node = move_node
+	_stance_node = stance_node
 	root.connect_node(&"time_scale", 0, &"locomotion")
 	move_index = 1
 	for clip_name: StringName in MOVE_CLIPS:
@@ -1901,7 +2050,10 @@ func _build_tree() -> AnimationNodeBlendTree:
 		root.connect_node(&"tackle", tackle_index, StringName("%s_clip" % clip_name))
 		tackle_index += 1
 	root.connect_node(&"stance", 0, &"tackle")
-	root.connect_node(&"stance", 1, &"stance_clip")
+	stance_index = 1
+	for kind: StringName in STANCE_CLIPS:
+		root.connect_node(&"stance", stance_index, StringName("%s_clip" % STANCE_CLIPS[kind].clip))
+		stance_index += 1
 	_add_upper_body_nodes(root)
 	root.connect_node(&"upper_body", 0, &"stance")
 	root.connect_node(&"output", 0, &"upper_body")
@@ -2121,11 +2273,11 @@ func _ensure_tackle_wrap_clips() -> void:
 				lib.add_animation(clip_name, anim)
 
 
-## Adds the three-point stance clip to the player's library, its track paths renamed
-## from the clip file's `Skeleton3D:<Bone>` to this model's own path (#525). A model or
-## file without it leaves _stance_clip_ready false and the body stands as before.
-func _ensure_stance_clip() -> void:
-	_stance_clip_ready = false
+## Adds the stance clips to the player's library, their track paths renamed from the
+## clip file's `Skeleton3D:<Bone>` to this model's own path (#525, #730). A model or
+## file without one leaves that kind out of _stance_clips_ready.
+func _ensure_stance_clips() -> void:
+	_stance_clips_ready = {}
 	if animation_player == null:
 		return
 	var lib := animation_player.get_animation_library(&"")
@@ -2138,33 +2290,36 @@ func _ensure_stance_clip() -> void:
 		animation_player.remove_animation_library(&"")
 		animation_player.add_animation_library(&"", lib)
 		_owns_anim_library = true
-	if not lib.has_animation(STANCE_THREE_POINT):
-		var skeleton := find_child("Skeleton3D", true, false) as Skeleton3D
-		var root := animation_player.get_node_or_null(animation_player.root_node)
-		if skeleton == null or root == null:
-			return
-		var anim := _load_stance_clip(String(root.get_path_to(skeleton)))
-		if anim == null:
-			return
-		lib.add_animation(STANCE_THREE_POINT, anim)
-	_stance_clip_ready = true
+	for kind: StringName in STANCE_CLIPS:
+		var clip_name: StringName = STANCE_CLIPS[kind].clip
+		if not lib.has_animation(clip_name):
+			var skeleton := find_child("Skeleton3D", true, false) as Skeleton3D
+			var root := animation_player.get_node_or_null(animation_player.root_node)
+			if skeleton == null or root == null:
+				return
+			var anim := _load_stance_clip(kind, String(root.get_path_to(skeleton)))
+			if anim == null:
+				continue
+			lib.add_animation(clip_name, anim)
+		_stance_clips_ready[kind] = true
 
 
-## The stance clip with its tracks pointed at `skeleton_path` (for example
+## A kind's stance clip with its tracks pointed at `skeleton_path` (for example
 ## "Armature/Skeleton3D"), looping. Null when the clip file has no such clip.
-static func _load_stance_clip(skeleton_path: String) -> Animation:
-	if _stance_clip_cache == null:
-		if STANCE_THREE_POINT_SCENE == null:
-			return null
-		var scene := STANCE_THREE_POINT_SCENE.instantiate()
+static func _load_stance_clip(kind: StringName, skeleton_path: String) -> Animation:
+	if not _stance_clip_cache.has(kind):
+		var scene := (STANCE_CLIPS[kind].scene as PackedScene).instantiate()
 		var ap := scene.find_child("AnimationPlayer", true, false) as AnimationPlayer
-		if ap != null and ap.has_animation(STANCE_SOURCE_CLIP):
-			_stance_clip_cache = ap.get_animation(STANCE_SOURCE_CLIP).duplicate() as Animation
-			_stance_clip_cache.loop_mode = Animation.LOOP_LINEAR
+		var source: StringName = STANCE_CLIPS[kind].source
+		var cached: Animation = null
+		if ap != null and ap.has_animation(source):
+			cached = ap.get_animation(source).duplicate() as Animation
+			cached.loop_mode = Animation.LOOP_LINEAR
 		scene.free()
-		if _stance_clip_cache == null:
+		if cached == null:
 			return null
-	var anim := _stance_clip_cache.duplicate() as Animation
+		_stance_clip_cache[kind] = cached
+	var anim := (_stance_clip_cache[kind] as Animation).duplicate() as Animation
 	for i in anim.get_track_count():
 		var path := String(anim.track_get_path(i))
 		if path.begins_with("Skeleton3D:"):
@@ -2419,6 +2574,8 @@ func _wanted_move_clip() -> StringName:
 	var shuffle := pocket_shuffle_clip()
 	if shuffle != &"" and _has_move_clip(shuffle):
 		return shuffle
+	if is_drop_setting():
+		return QB_DROP_SET
 	var pocket := pocket_clip()
 	if pocket != &"" and _has_move_clip(pocket):
 		return pocket
@@ -2461,8 +2618,18 @@ func _step_locomotion_clips(delta: float) -> void:
 	elif not planting and grounded and not released and _loco_prev_speed <= RUN_START_FROM_MPS \
 			and speed > RUN_START_FROM_MPS and movement.target_speed_mps >= tuning.jog_speed_mps \
 			and _has_move_clip(RUN_START):
-		_start_timed_clip(RUN_START, run_start_clip_scale(
-				animation_player.get_animation(RUN_START).length, speed, movement))
+		var start := _stance_start_clip()
+		if start == &"":
+			start = RUN_START
+		else:
+			# Its first frame is the stance's pose: cut to it, a blend would drag the feet.
+			_stance_clip_on = false
+			_stance_left_age_s = INF
+			if animation_tree != null and _stance_node != null:
+				_stance_node.xfade_time = 0.0
+				animation_tree.set(STANCE_TRANSITION_PARAM, "none")
+		_start_timed_clip(start, run_start_clip_scale(
+				animation_player.get_animation(start).length, speed, movement))
 	elif not planting and grounded and released and not _was_released \
 			and speed >= tuning.jog_speed_mps and _has_move_clip(RUN_STOP):
 		# Fit the clip to the time the controller takes to stop from this speed.
@@ -2498,7 +2665,7 @@ func _timed_clip_valid() -> bool:
 			or _timed_clip_age_s >= _clip_play_s(_timed_clip):
 		return false
 	match _timed_clip:
-		RUN_START:
+		RUN_START, STANCE_START_THREE_POINT, STANCE_START_TWO_POINT:
 			return not controller.movement.input_released and controller.get_speed() > RUN_START_FROM_MPS
 		RUN_STOP:
 			return controller.movement.input_released
@@ -2528,6 +2695,9 @@ func _sync_move_clip() -> void:
 		_move_clip = wanted
 		_move_clip_age_s = 0.0
 		var target := String(wanted) if wanted != &"" else "locomotion"
+		if _move_node != null:
+			var cut := wanted == STANCE_START_THREE_POINT or wanted == STANCE_START_TWO_POINT
+			_move_node.xfade_time = 0.0 if cut else MOVE_XFADE_S
 		animation_tree.set(MOVE_TRANSITION_PARAM, target)
 	_timed_restart = false
 	if _is_carrier_move_clip_active():
@@ -2576,7 +2746,7 @@ func _clip_scale(clip_name: StringName) -> float:
 			return clampf(HURDLE_TOUCHDOWN_S / air_s, 0.5, 3.0) if air_s > 0.0 else 1.0
 		WALL_KICK_OFF, WALL_KICK_OFF_RIGHT:
 			return clampf(length_s / maxf(tuning.spring_s, 0.01), 0.5, 3.0) if length_s > 0.0 else 1.0
-		PLANT_CUT_LEFT, PLANT_CUT_RIGHT, RUN_START, RUN_STOP:
+		PLANT_CUT_LEFT, PLANT_CUT_RIGHT, RUN_START, RUN_STOP, STANCE_START_THREE_POINT, STANCE_START_TWO_POINT:
 			return _timed_clip_scale if clip_name == _timed_clip else 1.0
 		TACKLE_WHIFF_LAND:
 			# Lands as the lunge's whiff recovery ends.

@@ -299,6 +299,17 @@ func blocker_of(defender: Node) -> PlayerController:
 	return (engagements[defender.get_instance_id()] as Engagement).blocker
 
 
+## The defender this blocker is holding, or null.
+func defender_of(blocker: Node) -> PlayerController:
+	if blocker == null:
+		return null
+	for id: int in engagements:
+		var e: Engagement = engagements[id]
+		if e.blocker == blocker and is_instance_valid(e.defender):
+			return e.defender
+	return null
+
+
 ## True when a tackle by this defender must do nothing: he is held and the
 ## carrier is further than engaged_tackle_reach_m from him.
 func blocks_tackle(tackler: Node3D, carrier: Node3D) -> bool:

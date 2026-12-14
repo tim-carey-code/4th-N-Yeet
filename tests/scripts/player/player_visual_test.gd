@@ -870,10 +870,16 @@ func test_a_held_block_locks_both_bodies_up_and_a_play_ending_releases_them() ->
 		# The defender sits lower than the blocker in the code lockup.
 		var hips := Vector3(0.0, _tuning.pivot_height_m, 0.0)
 		assert_float((dv._line_pose * hips).y).is_less((bv._line_pose * hips).y)
+	assert_float(bv._hands_weight).is_greater(0.5)
 	blocking.release_all()
+	var held := bv._hands_weight
+	bv._physics_process(FRAME)
+	# The arms ease off the chest instead of snapping (#730).
+	assert_float(bv._hands_weight).is_between(held * 0.5, held - 0.001)
 	for i in 20:
 		bv._physics_process(FRAME)
 		dv._physics_process(FRAME)
+	assert_float(bv._hands_weight).is_equal(0.0)
 	assert_bool(bv.is_in_line_play()).is_false()
 	assert_bool(dv.is_in_line_play()).is_false()
 
@@ -1917,6 +1923,20 @@ func test_throw_clip_tuning_bad_values_are_caught() -> void:
 	bad.throw_on_run_min_mps = -1.0
 	bad.shuffle_max_scale = 0.5
 	assert_int(bad.validate().size()).is_equal(5)
+
+
+## #730: the drop ends with the plant into the set stance, then the set bounce.
+func test_the_drop_ends_in_the_plant_then_the_pocket_set() -> void:
+	var body := _pocket_qb(true)[0] as PlayerController
+	var visual := _visual(body)
+	body.drop_steps = 3
+	body.drop_progress = 0.5
+	_step_with_visual(body, 6)
+	body.drop_progress = 1.0
+	_step_with_visual(body, 2)
+	assert_str(String(visual.active_move_clip())).is_equal(String(PlayerVisual.QB_DROP_SET))
+	_step_with_visual(body, 30)
+	assert_str(String(visual.active_move_clip())).is_equal(String(PlayerVisual.QB_POCKET_SET))
 
 
 ## #704: standing in the pocket he bounces in the set stance the throws start from.
