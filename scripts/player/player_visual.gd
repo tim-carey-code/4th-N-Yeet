@@ -80,6 +80,7 @@ const BLOCK_PANCAKE_FINISH_SCENE := preload("res://assets/animations/block_panca
 const BLOCK_ENGAGE_DEFENDER_SCENE := preload("res://assets/animations/block_engage_defender.glb")
 const QB_POCKET_MOVE_SCENE := preload("res://assets/animations/qb_pocket_move.glb")
 const HURDLE_SCENE := preload("res://assets/animations/hurdle.glb")
+const STYLE_HURDLE_SCENE := preload("res://assets/animations/style_hurdle.glb")
 const WALL_RUN_SCENE := preload("res://assets/animations/wall_run.glb")
 const WALL_KICK_OFF_SCENE := preload("res://assets/animations/wall_kick_off.glb")
 const KNOCKDOWN_FALL_SCENE := preload("res://assets/animations/knockdown_fall.glb")
@@ -168,6 +169,9 @@ const PITCH_CLIP_START_S := 2.0 / 30.0
 ## character's left; the `_right` copies are mirrored at load for a wall on the right
 ## (the ball then rides in the left arm, whichever hand the carrier favours).
 const HURDLE := &"hurdle"
+## The Style (Ctrl + jump) reverse hurdle: turns the back to the tackler and keeps spinning at a steady rate
+## through the landing (a pivot over the left foot) to face upfield. The turn is in the clip, not in CarrierMotion.
+const STYLE_HURDLE := &"style_hurdle"
 const WALL_RUN := &"wall_run"
 const WALL_RUN_RIGHT := &"wall_run_right"
 const WALL_KICK_OFF := &"wall_kick_off"
@@ -242,6 +246,8 @@ const MOVE_CLIPS := {
 	QB_POCKET_MOVE: {"scene": QB_POCKET_MOVE_SCENE, "source": &"QBPocketMove", "loop": true,
 			"ball_hand": true},
 	HURDLE: {"scene": HURDLE_SCENE, "source": &"Hurdle", "loop": false, "ball_hand": true},
+	STYLE_HURDLE: {"scene": STYLE_HURDLE_SCENE, "source": &"StyleHurdle", "loop": false,
+			"ball_hand": true},
 	WALL_RUN: {"scene": WALL_RUN_SCENE, "source": &"WallRun", "loop": true},
 	WALL_RUN_RIGHT: {"scene": WALL_RUN_SCENE, "source": &"WallRun", "loop": true, "side_mirror": true},
 	WALL_KICK_OFF: {"scene": WALL_KICK_OFF_SCENE, "source": &"WallKickOff", "loop": false},
@@ -318,6 +324,8 @@ const SOFT_WANTS := [&"", PLANT_CUT_LEFT, PLANT_CUT_RIGHT, RUN_START, RUN_STOP,
 		STANCE_START_THREE_POINT, STANCE_START_TWO_POINT]
 ## When the hurdle clip's feet come down (frame 11 of 30 fps), in seconds.
 const HURDLE_TOUCHDOWN_S := 11.0 / 30.0
+## The style hurdle clip's feet come down on frame 26 of 34; the last 8 frames are on the ground.
+const STYLE_HURDLE_TOUCHDOWN_S := 26.0 / 30.0
 const BLEND_PARAM := "parameters/locomotion/blend_position"
 const SCALE_PARAM := "parameters/time_scale/scale"
 const MOVE_TRANSITION_PARAM := "parameters/move/transition_request"
@@ -2632,7 +2640,7 @@ func _has_move_clip(clip_name: StringName) -> bool:
 
 func _is_carrier_move_clip_active() -> bool:
 	return _move_clip == JUKE_LEFT or _move_clip == JUKE_RIGHT or _move_clip == SPIN_MOVE \
-			or _move_clip == HURDLE
+			or _move_clip == HURDLE or _move_clip == STYLE_HURDLE
 
 
 func _is_carrier_procedural_suppressed() -> bool:
@@ -2640,11 +2648,22 @@ func _is_carrier_procedural_suppressed() -> bool:
 			or _hurdle_clip_wanted()
 
 
-## The plain hurdle (not the style hurdle, which turns backwards over the defender and
-## stays procedural) is playing in CarrierMotion and the model has its clip (#517).
+## A hurdle is playing in CarrierMotion and the model has its clip (#517): the plain
+## hurdle's, or the style hurdle's (it turns backwards over the defender and round again).
+## Without the style clip the style hurdle stays procedural.
 func _hurdle_clip_wanted() -> bool:
-	return carrier_motion != null and carrier_motion.motion == CarrierMotion.Motion.HURDLE \
-			and _has_move_clip(HURDLE)
+	return _hurdle_clip() != &""
+
+
+## The clip for the hurdle CarrierMotion is playing, or &"" when there is none.
+func _hurdle_clip() -> StringName:
+	if carrier_motion == null:
+		return &""
+	if carrier_motion.motion == CarrierMotion.Motion.HURDLE and _has_move_clip(HURDLE):
+		return HURDLE
+	if carrier_motion.motion == CarrierMotion.Motion.STYLE_HURDLE and _has_move_clip(STYLE_HURDLE):
+		return STYLE_HURDLE
+	return &""
 
 
 ## The wall run or kick-off clip for the wall on this side (a wall on the body's left is
@@ -2804,11 +2823,13 @@ func _wanted_move_clip() -> StringName:
 	var wall_clip := _wall_clip()
 	if wall_clip != &"":
 		return wall_clip
-	if _hurdle_clip_wanted():
-		return HURDLE
+	var hurdle_clip := _hurdle_clip()
+	if hurdle_clip != &"":
+		return hurdle_clip
 	# The hurdle clip's landing plays out even after the jump window closes.
-	if _move_clip == HURDLE and _move_clip_age_s < _clip_play_s(HURDLE) and _has_move_clip(HURDLE):
-		return HURDLE
+	if (_move_clip == HURDLE or _move_clip == STYLE_HURDLE) \
+			and _move_clip_age_s < _clip_play_s(_move_clip) and _has_move_clip(_move_clip):
+		return _move_clip
 	if controller.carrier_moves != null:
 		match controller.carrier_moves.state:
 			CarrierMoves.State.JUKE:
@@ -3029,12 +3050,14 @@ func _clip_scale(clip_name: StringName) -> float:
 			return JUKE_CLIP_SCALE
 		SPIN_MOVE:
 			return SPIN_CLIP_SCALE
-		HURDLE:
-			# The clip's feet touch down on frame 11 (see moves_batch1.md): put that on
-			# the controller's touchdown, so the jump's height stays the game's.
+		HURDLE, STYLE_HURDLE:
+			# The clip's feet touch down on frame 11 (26 for the style hurdle, see
+			# moves_batch1.md): put that on the controller's touchdown, so the jump's
+			# height stays the game's.
 			var air_s := controller.wall_moves.hurdle_airtime() \
 					if controller != null and controller.wall_moves != null else 0.0
-			return clampf(HURDLE_TOUCHDOWN_S / air_s, 0.5, 3.0) if air_s > 0.0 else 1.0
+			var down_s := STYLE_HURDLE_TOUCHDOWN_S if clip_name == STYLE_HURDLE else HURDLE_TOUCHDOWN_S
+			return clampf(down_s / air_s, 0.5, 3.0) if air_s > 0.0 else 1.0
 		WALL_KICK_OFF, WALL_KICK_OFF_RIGHT:
 			return clampf(length_s / maxf(tuning.spring_s, 0.01), 0.5, 3.0) if length_s > 0.0 else 1.0
 		PLANT_CUT_LEFT, PLANT_CUT_RIGHT, RUN_START, RUN_STOP, STANCE_START_THREE_POINT, STANCE_START_TWO_POINT:
