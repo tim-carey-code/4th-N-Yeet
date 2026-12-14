@@ -51,6 +51,11 @@ const CLIPS := {
 		"scene": preload("res://assets/animations/qb_pitch_lateral.glb"),
 		"source": &"QBPitchLateral",
 	},
+	# The QB catching the shotgun snap (#739), right-handed.
+	&"qb_catch_snap": {
+		"scene": preload("res://assets/animations/qb_catch_snap.glb"),
+		"source": &"QBCatchSnap",
+	},
 }
 
 static var _clip_cache: Dictionary = {}

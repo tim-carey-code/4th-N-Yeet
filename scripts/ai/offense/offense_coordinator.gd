@@ -162,6 +162,14 @@ func setup(p_play: Play, p_arena: ArenaData, p_tuning: OffenseAITuning,
 	return true
 
 
+## Seconds the snap takes from the center to the QB (#739), 0 with no center.
+func _snap_time_s() -> float:
+	if qb == null or not brains.has(&"C"):
+		return 0.0
+	return SnapAirClips.snap_time_s(
+			brains[&"C"].position_yd.distance_to(qb.position_yd) * ArenaData.YARDS_TO_METERS, ball_tuning)
+
+
 ## Run play: on a standard run the QB and carrier walk to a shared mesh point (#230).
 ## On a designed toss play (#384) the carrier swings wide immediately on snap and
 ## the QB pitches after toss_release_delay_s instead of meeting at a mesh point.
@@ -187,7 +195,8 @@ func _plan_handoff_mesh() -> void:
 		return
 	if play != null and play.is_toss_play:
 		qb.is_toss_play = true
-		qb.toss_timer_s = 0.0
+		# The CPU counts the toss from the catch of the snap (#739).
+		qb.toss_timer_s = -_snap_time_s()
 		qb.has_mesh = false
 		var toss_carrier := brains[carry_role] as CarrierAI
 		if toss_carrier != null:

@@ -42,8 +42,9 @@ func test_toss_sweep_rb_swings_immediately_and_qb_pitches_after_delay() -> void:
 	coord.step(0.05, [])
 	assert_float(absf(hb.position_yd.x - start_x)).is_greater(0.05)
 	assert_int(coord.qb.last_decision).is_equal(QBAI.Decision.NONE)
-	# Once toss_release_delay_s passes, QB pitches the designed toss to HB.
-	for i in 6:
+	# Once the snap is caught and toss_release_delay_s passes, QB pitches the designed toss to HB.
+	var wait_s := -coord.qb.toss_timer_s + coord.tuning.toss_release_delay_s
+	for i in ceili(wait_s / 0.05) + 1:
 		coord.step(0.05, [])
 	assert_int(coord.qb.last_decision).is_equal(QBAI.Decision.TOSS)
 	assert_str(String(coord.ball_carrier_role)).is_equal("HB")
@@ -96,3 +97,14 @@ func test_a_failed_toss_becomes_a_handoff() -> void:
 		coord.step(0.05, [])
 	assert_array(port.handed).is_equal([&"HB"])
 	assert_int(coord.status).is_equal(OffenseCoordinator.PlayStatus.HANDOFF_RUNNING)
+
+
+## The CPU counts the toss from the catch of the center's snap (#739).
+func test_the_cpu_toss_waits_for_the_snap() -> void:
+	var coord := OffenseCoordinator.new()
+	assert_bool(coord.setup(TOSS_PLAY, load("res://data/arenas/capsule_7v7.tres"),
+			load("res://data/difficulty/offense_ai_default.tres"), 25.0)).is_true()
+	var apart: float = coord.brains[&"C"].position_yd.distance_to(coord.qb.position_yd) * ArenaData.YARDS_TO_METERS
+	var arrival := SnapAirClips.snap_time_s(apart, coord.ball_tuning)
+	assert_float(coord.qb.toss_timer_s).is_equal_approx(-arrival, 0.001)
+	assert_float(arrival).is_greater(SnapAirClips.CENTER_SNAP_RELEASE_S)
