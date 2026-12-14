@@ -33,3 +33,5 @@ environment = SubResource("Env_match")
 transform = Transform3D(0.866, -0.354, 0.354, 0, 0.707, 0.707, -0.5, -0.612, 0.612, 0, 20, 0)
 light_color = Color(1, 0.86, 0.72, 1)
 shadow_enabled = true
+directional_shadow_mode = 1
+directional_shadow_max_distance = 65.0
