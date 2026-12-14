@@ -37,7 +37,7 @@ Godot 4.7.x is pinned (CI uses 4.7.2). With `godot` on your PATH:
 - Binary assets (models, textures, audio) are tracked with Git LFS. Run `git lfs install` once per machine.
 
 ## CI cost
-The repo is public, so standard GitHub Actions runner minutes are free (Tim, 2026-12-14). Spend them to keep the feedback loop fast, but keep these rules:
+The repo is public, so standard GitHub Actions runner minutes are free (Tim, 2026-12-14). The goal is a fast feedback loop, not saving minutes: make runs faster (parallel shards, caching), never by dropping tests or coverage. Keep these rules:
 - `CI` (`.github/workflows/ci.yml`) runs on pull requests and on demand. It does not run on push to `main`, since every change reaches `main` through a tested PR.
 - The gdUnit4 suite runs as parallel shards (a matrix of whole test folders; never single suites, since some `scripts/ai` suites hit a cyclic-parse error alone). A new folder under `tests/` must be added to a shard: `tools/ci/check_shards.sh` fails CI otherwise.
 - The required check "Import and test" is a final aggregate job. It always reports and passes only if every shard passed, or if the PR is docs-only (shards skipped). Keep that exact name, since the main ruleset requires it. Do not add `paths-ignore`, or docs-only PRs will wait forever for the required check.
