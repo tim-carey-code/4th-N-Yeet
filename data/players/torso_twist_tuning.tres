@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="TorsoTwistTuning" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/player/torso_twist_tuning.gd" id="1_twist"]
+
+[resource]
+script = ExtResource("1_twist")
+enabled = true
+bones = Array[StringName]([&"Spine", &"Chest", &"UpperChest", &"Neck"])
+shares = PackedFloat32Array(0.25, 0.3, 0.3, 0.15)
+max_yaw_deg = 35.0
+follow_s = 0.12
+max_turn_rate_deg_s = 300.0
+blend_in_s = 0.15
+blend_out_s = 0.25

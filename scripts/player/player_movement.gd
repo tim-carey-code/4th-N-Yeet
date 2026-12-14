@@ -17,6 +17,10 @@ var speed_scale := 1.0
 ## Blocking sets it below 1 for a held defender and his blocker. Unlike
 ## speed_scale it bites at once, so a defender stops on contact.
 var hold_scale := 1.0
+## Multiplies acceleration only (never top speed or braking): 1.0 normally. The live
+## defense driver lowers it for the CPU defenders it steers, so a juke or cut still buys
+## the carrier space after the quick starts of #711.
+var accel_scale := 1.0
 ## Optional movement mode & directional cone tuning (#607). Null preserves
 ## unconstrained omni-directional movement.
 var mode_tuning: MovementModeTuning = null
@@ -90,7 +94,7 @@ func step(direction: Vector3, turbo_held: bool, delta: float) -> Vector3:
 
 func _steer(direction: Vector3, target_speed: float, delta: float) -> Vector3:
 	var speed := velocity.length()
-	var acceleration := tuning.acceleration()
+	var acceleration := tuning.acceleration() * accel_scale
 	if is_zero_approx(speed):
 		var launch := maxf(acceleration * delta, target_speed * tuning.launch_speed_share)
 		return direction * minf(launch, target_speed)

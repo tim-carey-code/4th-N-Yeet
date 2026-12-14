@@ -1,4 +1,4 @@
-# Checks the keyframed move clips in assets/animations/ (issues #497, #517, #634, #630): each .glb
+# Checks the keyframed move clips in assets/animations/ (issues #497, #517, #634, #630, #704): each .glb
 # imports with its one named animation, the length and loop flag in the clip
 # notes, tracks only on bones the base_player skeleton has, and no root motion
 # (the hips stay over the origin; the game moves the capsule).
@@ -9,7 +9,7 @@ const CHARACTER := "res://assets/characters/base_player.glb"
 ## file -> [animation name, length in seconds, loops]
 const CLIPS := {
 	"stance_three_point": [&"StanceThreePoint", 1.5, true],
-	"qb_dropback": [&"QBDropback", 0.8, true],
+	"qb_dropback": [&"QBDropback", 0.4, true],
 	"juke_left": [&"JukeLeft", 0.4, false],
 	"juke_right": [&"JukeRight", 0.4, false],
 	"spin_move": [&"SpinMove", 0.5, false],
@@ -28,6 +28,19 @@ const CLIPS := {
 	"plant_cut_right": [&"PlantCutRight", 0.3, false],
 	"run_start": [&"RunStart", 0.3333, false],
 	"run_stop": [&"RunStop", 0.3333, false],
+	"qb_throw_bullet": [&"QBThrowBullet", 0.3667, false],
+	"qb_throw_lob": [&"QBThrowLob", 0.5, false],
+	"qb_throw_on_run": [&"QBThrowOnRun", 0.5333, false],
+	"qb_throw_plant": [&"QBThrowPlant", 0.5333, false],
+	"block_pancake_finish": [&"BlockPancakeFinish", 0.5333, false],
+	"qb_pitch_lateral": [&"QBPitchLateral", 0.3, false],
+	"qb_pocket_shuffle_right": [&"QBPocketShuffleRight", 0.4, true],
+	"qb_pocket_shuffle_left": [&"QBPocketShuffleLeft", 0.4, true],
+	"qb_pocket_set": [&"QBPocketSet", 1.0, true],
+	"qb_scramble_run": [&"QBScrambleRun", 0.7333, true],
+	"block_engage_blocker": [&"BlockEngageBlocker", 0.6667, true],
+	"block_engage_defender": [&"BlockEngageDefender", 0.6667, true],
+	"qb_pocket_move": [&"QBPocketMove", 0.6667, true],
 }
 ## How far the hips may drift sideways or back and forth from the origin.
 const MAX_HIPS_DRIFT_M := 0.25
