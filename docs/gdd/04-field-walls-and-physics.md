@@ -35,7 +35,7 @@ The field is 50 yards between goal lines plus two 8-yard end zones, 32 yards wid
 | --- | --- | --- |
 | Top speed, no turbo | 8.0 m/s | 6.65 to 8.65 m/s |
 | Turbo multiplier | 1.25x | Fixed |
-| Time to top speed | 1.1 s | 0.725 to 1.475 s |
+| Time to top speed | 1.1 s | 0.25 to 0.6 s |
 | Lob pass speed (downfield) | 16 m/s | 13 to 19 m/s |
 | Lob minimum apex | 4.5 m | Fixed |
 | Bullet pass speed | 24 m/s | 19 to 28 m/s |

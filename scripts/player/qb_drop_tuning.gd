@@ -27,13 +27,60 @@ extends Resource
 ## Sideways cross of the feet on a 5 and 7-step drop, as a share of a full aim.
 @export_range(0.0, 1.0) var crossover: float = 0.35
 ## A pocket QB moving more than this far off his facing (the cosine of the angle
-## between his run and where he faces; -0.1 is about 95 degrees) backpedals with
-## the dropback clip instead of the forward run (#654).
-@export_range(-1.0, 0.0) var backpedal_cos: float = -0.1
+## between his run and where he faces; -0.25 is about 105 degrees) backpedals with
+## the dropback clip instead of the forward run (#654). The crossover clip (#704) is
+## made for going back, so a slide closer to sideways shuffles instead (see Pocket
+## shuffle).
+@export_range(-1.0, 0.0) var backpedal_cos: float = -0.25
 ## Ground speed the dropback clip's steps were made for, in m/s: it plays at
-## speed / this, from 1x up to backpedal_max_scale (#578, #654).
-@export var backpedal_clip_base_mps: float = 1.8
-@export var backpedal_max_scale: float = 2.5
+## speed / this, from 1x up to backpedal_max_scale (#578, #654). The skip drop
+## from #704 is made for 3.6 m/s (a 0.4 s loop). The cap is low (1.4x) so a fast
+## drop slides a little instead of the feet going frantic (Tim's playtest, #704).
+@export var backpedal_clip_base_mps: float = 3.6
+@export var backpedal_max_scale: float = 1.4
+## Slowest the dropback clip plays, as a share of its own speed (#704): below
+## backpedal_clip_base_mps the steps slow down with the body instead of running
+## at full pace on the spot.
+@export_range(0.0, 1.0) var backpedal_min_scale: float = 0.5
+
+@export_group("Pocket shuffle")
+## A pocket QB moving sideways (facing upfield, not backpedaling, not yet turned to
+## scramble) shuffles with the pocket shuffle clips (#704): square to the line,
+## quick chop steps, ball high and ready. He shuffles when his sideways share of the
+## run (the sine of its angle off his facing) is at least this.
+@export_range(0.0, 1.0) var shuffle_sin: float = 0.6
+## Ground speed the shuffle clips' steps were made for, m/s (0.8 m a 0.33 s loop),
+## and the slowest and fastest they play, as a share of their own speed.
+@export var shuffle_clip_base_mps: float = 3.0
+@export_range(0.0, 1.0) var shuffle_min_scale: float = 0.5
+@export var shuffle_max_scale: float = 2.2
+
+@export_group("Scramble run")
+## Ground speed the scramble run's steps were made for (two bounding steps a
+## 0.73 s loop, each foot down for 0.9 m), and the slowest and fastest it plays, as
+## a share of its own speed (#704). A planted foot stays still on the turf only
+## while his speed is inside base x min to base x max; past the cap it slides. The
+## clip's own cadence is slow (2.7 steps a second), so the cap can reach the
+## fastest turbo run without the feet going frantic.
+@export var scramble_clip_base_mps: float = 9.0
+@export_range(0.0, 1.0) var scramble_min_scale: float = 0.4
+@export var scramble_max_scale: float = 1.32
+
+@export_group("Pocket move")
+## Ground speed the pocket move clip's short steps were made for (#704), and the
+## slowest and fastest it plays, as a share of its own speed.
+@export var pocket_move_clip_base_mps: float = 2.4
+@export_range(0.0, 1.0) var pocket_move_min_scale: float = 0.6
+@export var pocket_move_max_scale: float = 1.15
+
+@export_group("Throw clips")
+## A QB throwing at or above this speed (m/s) and not set in the pocket throws on
+## the run (#704): the upper-body clip over the legs' run. Slower, he plants and
+## throws the bullet or the lob with his whole body.
+@export var throw_on_run_min_mps: float = 2.0
+## Throwing on the run his hips turn at most this far toward the target (#704);
+## the chest twist turns the rest, so his legs keep running where he goes.
+@export_range(0.0, 180.0) var throw_on_run_body_turn_deg: float = 25.0
 
 
 ## Yards of drop for a step count (3, 5 or 7); 0 for anything else.
@@ -77,4 +124,25 @@ func validate() -> PackedStringArray:
 		errors.append("backpedal_clip_base_mps must be above 0")
 	if not is_finite(backpedal_max_scale) or backpedal_max_scale < 1.0:
 		errors.append("backpedal_max_scale must be at least 1")
+	if not is_finite(backpedal_min_scale) or backpedal_min_scale <= 0.0 or backpedal_min_scale > 1.0:
+		errors.append("backpedal_min_scale must be above 0 and at most 1")
+	if not is_finite(shuffle_sin) or shuffle_sin < 0.0 or shuffle_sin > 1.0:
+		errors.append("shuffle_sin must be between 0 and 1")
+	if not is_finite(shuffle_clip_base_mps) or shuffle_clip_base_mps <= 0.0:
+		errors.append("shuffle_clip_base_mps must be above 0")
+	if not is_finite(shuffle_min_scale) or shuffle_min_scale <= 0.0 \
+			or not is_finite(shuffle_max_scale) or shuffle_max_scale < maxf(shuffle_min_scale, 1.0):
+		errors.append("shuffle_min_scale must be above 0 and shuffle_max_scale at least 1 and the min")
+	if not is_finite(scramble_clip_base_mps) or scramble_clip_base_mps <= 0.0:
+		errors.append("scramble_clip_base_mps must be above 0")
+	if not is_finite(scramble_min_scale) or scramble_min_scale <= 0.0 \
+			or not is_finite(scramble_max_scale) or scramble_max_scale < maxf(scramble_min_scale, 1.0):
+		errors.append("scramble_min_scale must be above 0 and scramble_max_scale at least 1 and the min")
+	if not is_finite(pocket_move_clip_base_mps) or pocket_move_clip_base_mps <= 0.0:
+		errors.append("pocket_move_clip_base_mps must be above 0")
+	if not is_finite(pocket_move_min_scale) or pocket_move_min_scale <= 0.0 \
+			or not is_finite(pocket_move_max_scale) or pocket_move_max_scale < maxf(pocket_move_min_scale, 1.0):
+		errors.append("pocket_move_min_scale must be above 0 and pocket_move_max_scale at least 1 and the min")
+	if not is_finite(throw_on_run_min_mps) or throw_on_run_min_mps < 0.0:
+		errors.append("throw_on_run_min_mps must not be negative")
 	return errors

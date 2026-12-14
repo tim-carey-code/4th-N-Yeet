@@ -164,10 +164,19 @@ func wall_jump() -> Vector3:
 
 
 ## A standing jump off the turf (issue #119): keeps the run's flat speed and
-## rises standing_jump_height_m. Call on the turf with no wall move going.
-func start_jump(run_velocity: Vector3) -> Vector3:
+## rises standing_jump_height_m (plus hurdle_extra_height_m for a carrier's hurdle).
+## Call on the turf with no wall move going.
+func start_jump(run_velocity: Vector3, hurdle := false) -> Vector3:
 	state = State.AIRBORNE
-	return Vector3(run_velocity.x, 0.0, run_velocity.z) + Vector3.UP * jump_up_speed(0.0)
+	var extra := tuning.hurdle_extra_height_m if hurdle else 0.0
+	return Vector3(run_velocity.x, 0.0, run_velocity.z) + Vector3.UP * jump_up_speed(extra)
+
+
+## Seconds from take-off to landing for a carrier's hurdle (#517).
+func hurdle_airtime() -> float:
+	if gravity_mps2 <= 0.0:
+		return 0.0
+	return 2.0 * jump_up_speed(tuning.hurdle_extra_height_m) / gravity_mps2
 
 
 ## Can a mid-air Jump kick off this wall (#259)? Needs the air (a standing jump

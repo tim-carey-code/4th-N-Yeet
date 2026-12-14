@@ -1,12 +1,12 @@
-# Records a play for Instant Replay (issue #261). While the match is LIVE it
-# samples every player body's and the ball's transform at sample_hz into a
-# bounded ReplayClip. It only reads transforms, so it can't change physics,
-# rules or stats.
+# Records a play for Instant Replay (issue #261). While the match is LIVE or in
+# its post-play WHISTLE hold (#679) it samples every player body's and the
+# ball's transform at sample_hz into a bounded ReplayClip. It only reads
+# transforms, so it can't change physics, rules or stats.
 #
 # Two clips are kept: current (the play being recorded, or the one that just
-# ended) and previous (the play before it). At every snap a new current starts
-# and the old one becomes previous, so previous survives the whistle and the
-# play call until the next snap.
+# ended) and previous (the play before it). At every snap (LIVE entry) a new
+# current starts and the old one becomes previous, so previous survives the
+# whistle, the post-play hold and the play call until the next snap.
 class_name ReplayRecorder
 extends RefCounted
 
@@ -38,10 +38,12 @@ func is_recording() -> bool:
 	return _live
 
 
-## Call on every match phase change.
+## Call on every match phase change. Records through the WHISTLE hold (#679);
+## a new clip starts only when a play goes live.
 func on_phase(phase: int) -> void:
-	_live = phase == MatchStateMachine.Phase.LIVE
-	if not _live:
+	_live = phase == MatchStateMachine.Phase.LIVE \
+			or phase == MatchStateMachine.Phase.WHISTLE
+	if phase != MatchStateMachine.Phase.LIVE:
 		return
 	if current != null and not current.is_empty():
 		previous = current
