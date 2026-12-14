@@ -93,7 +93,7 @@ func validate() -> PackedStringArray:
 @export var carry_offset_m := Vector3(0.36, -0.22, 0.22)
 ## A tucked ball (#704) sits this far back from the wrist along the forearm and
 ## this far off the forearm toward the ribs.
-@export var carry_tuck_back_m := 0.09
-@export var carry_tuck_in_m := 0.07
+@export var carry_tuck_back_m := 0.115
+@export var carry_tuck_in_m := 0.085
 ## Tip of the football rises when the holder can pass.
 @export var carry_ready_angle_deg := 40.0

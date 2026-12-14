@@ -1320,13 +1320,24 @@ func _update_held_mesh(smooth := false) -> void:
 			var inward := chest - hand.origin
 			inward = (inward - along * inward.dot(along)).normalized()
 			if along.is_normalized() and inward.is_normalized():
-				_mesh.global_transform = Transform3D(Basis(inward.cross(-along), inward, -along).orthonormalized(),
-						hand.origin - along * tuning.carry_tuck_back_m + inward * tuning.carry_tuck_in_m)
+				_place_held_mesh(Transform3D(Basis(inward.cross(-along), inward, -along).orthonormalized(),
+						hand.origin - along * tuning.carry_tuck_back_m + inward * tuning.carry_tuck_in_m), smooth)
 				return
 	if _live and not _forward_pass_thrown and not forward_passes_disabled \
 			and not _ball_crossed_los and _last_holding_team == team:
 		facing = facing.rotated(facing.x, -deg_to_rad(tuning.carry_ready_angle_deg))
-	_mesh.global_transform = Transform3D(facing, at)
+	_place_held_mesh(Transform3D(facing, at), smooth)
+
+
+## Puts the held ball's model at a world transform. On the per-frame redraw the
+## model is placed against this node as it is drawn between physics ticks: the
+## renderer draws a child from its parent's interpolated transform, so placing it
+## against the tick's own transform would leave the ball a tick behind the hand.
+func _place_held_mesh(world: Transform3D, smooth: bool) -> void:
+	if smooth and is_inside_tree():
+		_mesh.transform = get_global_transform_interpolated().affine_inverse() * world
+	else:
+		_mesh.global_transform = world
 
 
 func _start_flight(from: Vector3, velocity: Vector3, gravity: float, flight_time: float,

@@ -575,11 +575,14 @@ def run_hips(t, period):
 SCRAMBLE_T = 22 / FPS     # two long 2.2 m strides a loop at SCRAMBLE_SPEED
 SCRAMBLE_SPEED = 6.0      # m/s the scramble is made for
 SCRAMBLE_CONTACT = 0.13   # s each foot is on the turf; the rest of the step is flight
-# Ball tucked low in the right arm: wrist at the front of the low ribs, elbow
-# pinned back, fingers forward round the ball's nose (upper chest's rest frame).
-TUCK_R = (-0.22, -0.30, 1.13)
-TUCK_R_ELBOW = (-0.5, 1.0, -0.8)
-TUCK_R_AIM = (0.6, -0.7, 0.3, 0.5, 0.7, 0.5)
+# Ball tucked high and tight (upper chest's rest frame): the forearm lies along
+# the outside of the ball at the low ribs, elbow back, and the flat hand caps the
+# ball's nose, palm back at it. In game Ball lays the ball along the forearm
+# (carry_tuck_back_m, carry_tuck_in_m), between the arm and the ribs.
+TUCK_R = (-0.24, -0.27, 1.31)
+TUCK_R_ELBOW = (-1.0, 0.6, -0.5)
+TUCK_R_AIM = (0.85, -0.15, 0.5, -0.25, 0.95, 0.1)
+TUCK_FINGERS = 0.3        # the model's fingers are not skinned to the finger bones, so this barely shows
 # The free left arm's run swing: wrist forward and up, then back by the hip.
 PUMP_MID = (0.24, -0.10, 1.18)
 PUMP_SWING = (-0.02, 0.24, -0.10)   # added at the back of the swing, taken off at the front
@@ -612,7 +615,7 @@ def qb_scramble_run():
         pump = tuple(m + s * back for m, s in zip(PUMP_MID, PUMP_SWING))
         tuck = (TUCK_R[0], TUCK_R[1] - 0.025 * back, TUCK_R[2] - 0.02 * math.cos(2 * w - 1.6))
         hands(p, tuck, TUCK_R_ELBOW, TUCK_R_AIM, pump, PUMP_ELBOW)
-        p["r_fingers"], p["l_fingers"] = 2.0, 1.1
+        p["r_fingers"], p["l_fingers"] = TUCK_FINGERS, 0.8
         keys.append((t, p, "linear"))
     return dict(action="QBScrambleRun", duration=SCRAMBLE_T, loop=True, keys=keys,
                 marks={"left foot lands": 0, "right foot lands": frames // 2})

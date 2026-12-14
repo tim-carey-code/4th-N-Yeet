@@ -99,7 +99,11 @@ A side-on drift, as in Tim's references: the same skip steps as the drop (`skip_
 
 ## Tucked ball in the scramble (animation pass)
 
-- Playtest bug: in the scramble the ball was not in his hand. Two causes. The ball was drawn on the hand once a physics tick while the hand's pose changes every rendered frame, so at a run it trailed the hand. And the tuck pose left the hand open in front of the belly with the ball hung off the wrist.
-- `Ball` now redraws the held ball every rendered frame on the interpolated body, and while `PlayerVisual.is_ball_tucked()` (the scramble run) it lays the ball along the forearm between the arm and the ribs (`carry_tuck_back_m`, `carry_tuck_in_m` in `ball_tuning.gd`).
-- `qb_scramble_run` tuck re-posed (`TUCK_R*`): forearm forward along the low ribs, elbow back, hand under the ball's nose. Checked in a capture of the game's own player and ball, not only the clip preview.
-- Known: the fingers still read as an open, cupped hand in game.
+- Playtest bug, reported twice: in the scramble the ball was not in his hand or his arm, it floated at his hip. Three causes, found by capturing a real match (human QB, turbo scramble) instead of a clip preview:
+  - The tuck pose was authored in the chest's rest frame and the run's forward lean swung the forearm down, so the wrist sat at hip height with the hand open in front.
+  - The held ball was drawn on the hand once a physics tick while the pose changes every rendered frame.
+  - The ball's model is a child of the `Ball` node, which is drawn between physics ticks, so a model placed against the tick's own transform is drawn up to a tick behind the hand (0.18 m at a full scramble).
+- `Ball` now redraws the held ball every rendered frame from the interpolated body and places the model against its own interpolated transform (`_place_held_mesh`). This fixes every carrier, not only the QB.
+- While `PlayerVisual.is_ball_tucked()` (the scramble run) the ball lies along the forearm, between the arm and the ribs (`carry_tuck_back_m`, `carry_tuck_in_m` in `ball_tuning.gd`).
+- `qb_scramble_run` tuck re-posed (`TUCK_R*`) in the live Blender session with a ball in view: forearm along the outside of the ball at the low ribs, elbow back, flat hand capping the nose.
+- Known: the model's fingers are not skinned to the finger bones, so the hand stays flat whatever the finger keys say. Wrapping the fingers needs a model fix, not a clip.
