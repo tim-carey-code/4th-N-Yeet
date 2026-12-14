@@ -29,8 +29,8 @@ def stance_two_point():
             "neck": (-16, 0, 0), "head": (-18, 0, 0),
             "l_foot": (0.19, -0.05, ANKLE), "l_foot_rot": (0, 8), "l_knee": (0.25, -1, 0),
             "r_foot": (-0.19, 0.29, heel(20)), "r_foot_rot": (-20, -10), "r_knee": (-0.25, -1, 0),
-            "l_hand": (0.24, -0.26, 0.84 + 0.006 * b), "l_elbow": (0.8, 0.7, 0.0),
-            "r_hand": (-0.24, -0.20, 0.83 + 0.006 * b), "r_elbow": (-0.8, 0.7, 0.0),
+            "l_hand": (0.14, -0.36, 0.80 + 0.006 * b), "l_elbow": (0.35, 1.0, 0.0),
+            "r_hand": (-0.14, -0.30, 0.79 + 0.006 * b), "r_elbow": (-0.35, 1.0, 0.0),
             "l_fingers": 1.0, "r_fingers": 1.0,
         }
     return _loop("StanceTwoPoint", pose)
