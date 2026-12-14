@@ -575,6 +575,7 @@ func _ready() -> void:
 		animation_tree.mixer_applied.connect(func() -> void:
 			if tackle_motion.active_clip() != &"":
 				foot_lock.reset()
+				_pose_ball_grip(skeleton)  # a downed carrier still has the ball in hand
 				return
 			# The twist goes first: the poses after it that aim a limb at a point
 			# (the catch reach) then aim from the twisted chest.
@@ -2614,9 +2615,9 @@ func held_ball() -> Ball:
 
 ## Fingers round the ball (#734), after every pose that moves the arms.
 func _pose_ball_grip(skeleton: Skeleton3D) -> void:
-	var ball := _held_ball if is_instance_valid(_held_ball) else _watched_ball
-	var held: Variant = ball.grip_transform(skeleton) if is_instance_valid(ball) else null
-	_ball_grip.pose_bones(skeleton, held, ball.tuning if is_instance_valid(ball) else null,
+	var ball := held_ball()
+	var held: Variant = ball.grip_transform(skeleton) if ball != null else null
+	_ball_grip.pose_bones(skeleton, held, ball.tuning if ball != null else null,
 			animation_tree.get_process_delta_time() if animation_tree != null else 0.0)
 
 

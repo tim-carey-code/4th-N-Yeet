@@ -223,9 +223,6 @@ var _carry_skeleton: Skeleton3D
 const GRIP_HAND := 0
 const GRIP_TUCK := 1
 const GRIP_PALM := 2
-## The last roll of the laces round the nose in an open carry, kept when the palm
-## lines up with the nose and no longer says which way they face (#734).
-var _seat_laces := Vector3.ZERO
 
 var _carry_bone := -1
 var _carry_left := false
@@ -1318,7 +1315,6 @@ func _find_carry_hand() -> void:
 	if is_instance_valid(_carry_visual) and _carry_visual.has_method(&"set_held_ball"):
 		_carry_visual.set_held_ball(null)
 	_carry_visual = null
-	_seat_laces = Vector3.ZERO
 	_carry_left = false
 	_carry_body = holder
 	if not is_instance_valid(holder):
@@ -1425,7 +1421,8 @@ func _held_in_hand(root: Transform3D, hand: Transform3D, ready: Basis) -> Array:
 		# finger pads. Locked to the hand, the fingers wrap the ball where it is drawn.
 		var twist := deg_to_rad(tuning.carry_hold_twist_deg) * (-1.0 if _carry_left else 1.0)
 		var nose := hand.basis.y.rotated(palm, twist)
-		var basis := _laces_to_fingers(Basis(nose.cross(palm), -palm, nose).orthonormalized(), hand, palm)
+		var basis := _laces_to_fingers(Basis(nose.cross(palm), -palm, nose).orthonormalized(), hand, palm,
+				tuning.grip_lace_roll_deg)
 		world = Transform3D(basis, hand.origin + hand.basis.y * tuning.carry_palm_along_m
 				+ palm * tuning.carry_palm_out_m)
 	return [grip, world]
@@ -1433,17 +1430,21 @@ func _held_in_hand(root: Transform3D, hand: Transform3D, ready: Basis) -> Array:
 
 ## The ball seated in an open carry hand (#734): its surface on the palm, not the
 ## hand through it, rolled about its nose so the laces sit under the fingers.
-func _seated_in_hand(hand: Transform3D, ready: Basis) -> Transform3D:
+## Worked out from the hand alone, so it keeps no state and turns with the hand.
+func _seated_in_hand(hand: Transform3D, _facing: Basis) -> Transform3D:
 	var palm := hand.basis.x if _carry_left else -hand.basis.x
-	var nose := ready.z.normalized()
-	var laces := -palm - nose * (-palm).dot(nose)
-	if laces.length_squared() > 0.01:
-		_seat_laces = laces.normalized()
-	elif _seat_laces == Vector3.ZERO:
-		_seat_laces = (ready.y - nose * ready.y.dot(nose)).normalized()
-	# Near the nose the palm says little about the roll: keep the last one.
-	laces = (_seat_laces - nose * _seat_laces.dot(nose)).normalized()
-	var basis := _laces_to_fingers(Basis(laces.cross(nose), laces, nose).orthonormalized(), hand, palm)
+	# Locked to the hand, so it never turns or flips in the hand: the nose along
+	# carry_seat_nose, which is where a runner's facing sits in his carry hand on
+	# average, so the ball still points upfield; laces under the finger pads.
+	var local := tuning.carry_seat_nose.normalized()
+	if _carry_left:
+		local.x = -local.x
+	var nose := (hand.basis * local).normalized()
+	var side := nose.cross(palm)
+	if side.length_squared() < 0.0001:
+		side = nose.cross(hand.basis.y)
+	var basis := _laces_to_fingers(Basis(side.normalized(), nose.cross(side).normalized(), nose), hand, palm,
+			tuning.carry_seat_lace_roll_deg)
 	var n := basis.inverse() * palm
 	var r := tuning.ball_radius_m
 	var h := tuning.ball_half_length_m
@@ -1452,16 +1453,24 @@ func _seated_in_hand(hand: Transform3D, ready: Basis) -> Transform3D:
 			+ palm * (support + tuning.carry_palm_skin_m))
 
 
-## Rolls a ball basis (laces on +Y, toward the palm) about its nose so the laces
-## sit under the finger pads, grip_lace_roll_deg round from the palm.
-func _laces_to_fingers(basis: Basis, hand: Transform3D, palm: Vector3) -> Basis:
-	var nose := basis.z
-	var fingers := hand.basis.y - nose * hand.basis.y.dot(nose)
-	if fingers.length_squared() < 0.0001:
+## Rolls a ball basis (laces on +Y) about its nose so the laces face a direction
+## fixed in the hand: roll_deg round from the palm toward the fingers,
+## where the finger pads wrap. Built from the hand alone, so it turns with the hand
+## and never flips side.
+func _laces_to_fingers(basis: Basis, hand: Transform3D, palm: Vector3, roll_deg: float) -> Basis:
+	var nose := basis.z.normalized()
+	var r := deg_to_rad(roll_deg)
+	var want := -palm * cos(r) + hand.basis.y.normalized() * sin(r)
+	var laces := want - nose * want.dot(nose)
+	# Where that direction runs along the nose it no longer says which way the
+	# laces face, so they ease back to the basis's own roll instead of spinning.
+	var own := basis.y - nose * basis.y.dot(nose)
+	var s := smoothstep(0.25, 0.6, laces.length())
+	laces = laces.normalized() * s + own.normalized() * (1.0 - s) if laces.length_squared() > 0.000001 else own
+	if laces.length_squared() < 0.0001:
 		return basis
-	# Positive roll turns +Y toward the fingers' side of the nose.
-	var sign := 1.0 if basis.y.cross(fingers.normalized()).dot(nose) >= 0.0 else -1.0
-	return basis.rotated(nose, sign * deg_to_rad(tuning.grip_lace_roll_deg)).orthonormalized()
+	laces = laces.normalized()
+	return Basis(laces.cross(nose), laces, nose).orthonormalized()
 
 
 ## The held ball in `skeleton`'s own space, worked out from the hand as it is posed

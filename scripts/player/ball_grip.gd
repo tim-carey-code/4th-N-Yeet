@@ -107,33 +107,40 @@ func _wrap(skeleton: Skeleton3D, prefix: String, thumb: bool, palm: Vector3, hel
 	for bone in bones:
 		clip.append(skeleton.get_bone_pose_rotation(bone))
 	var target := clip.duplicate()
+	var solving := weight > 0.0 or _finger_in_ball(skeleton, bones, clip, held, tuning)
 	# A hand too far off to hold the ball can still have a finger of its clip in
 	# it (the off hand on a ball held to the belly): that finger is solved too, and
 	# takes only as much of the wrap as gets it out.
-	if weight > 0.0 or _finger_in_ball(skeleton, bones, clip, held, tuning):
+	if solving:
 		var solved := _solve(skeleton, bones, thumb, palm, held, tuning)
-		var reach: float = solved[1]
-		var share := weight * reach
-		if (solved[0] as Array).size() == 3:
+		var wrap: Array = solved[0]
+		var share := weight * (solved[1] as float)
+		if wrap.size() == 3:
 			# Part way between the clip and the wrap (fading in, or a finger at the
 			# ball's edge), a clip fist could pass through the ball: take more of the
 			# wrap, which is clear of it, until the finger is out.
-			if share < 1.0 and _finger_in_ball(skeleton, bones, _blend(clip, solved[0], share), held, tuning):
+			if share < 1.0 and _finger_in_ball(skeleton, bones, _blend(clip, wrap, share), held, tuning):
 				var lo := share
 				var hi := 1.0
 				for _r in REFINE_STEPS + 1:
 					var mid := (lo + hi) * 0.5
-					if _finger_in_ball(skeleton, bones, _blend(clip, solved[0], mid), held, tuning):
+					if _finger_in_ball(skeleton, bones, _blend(clip, wrap, mid), held, tuning):
 						lo = mid
 					else:
 						hi = mid
 				share = hi
-			target = _blend(clip, solved[0], share)
+			target = _blend(clip, wrap, share)
+		solving = share > 0.0
+	# Each joint turns no faster than grip_max_turn_dps, so a finger that finds or
+	# loses the ball eases there instead of snapping in one frame. Only joints the
+	# grip moves, or is easing back, are limited: the clip's own motion is not.
+	if not solving and not _last.has(bones[0]):
 		for i in 3:
 			skeleton.set_bone_pose_rotation(bones[i], clip[i])
-	# Each joint turns no faster than grip_max_turn_dps, so a finger that finds or
-	# loses the ball eases there instead of snapping in one frame.
+		return
 	var max_turn := deg_to_rad(tuning.grip_max_turn_dps) * delta
+	var limited: Array[Quaternion] = []
+	var settled := true
 	for i in 3:
 		var q: Quaternion = target[i]
 		if _last.has(bones[i]) and tuning.grip_max_turn_dps > 0.0:
@@ -141,8 +148,19 @@ func _wrap(skeleton: Skeleton3D, prefix: String, thumb: bool, palm: Vector3, hel
 			var angle := from.angle_to(q)
 			if angle > max_turn:
 				q = from.slerp(q, max_turn / angle)
-		_last[bones[i]] = q
-		skeleton.set_bone_pose_rotation(bones[i], q)
+				settled = false
+		limited.append(q)
+	# Never leave a finger in the ball for the sake of the limit.
+	if not settled and _finger_in_ball(skeleton, bones, limited, held, tuning) \
+			and not _finger_in_ball(skeleton, bones, target, held, tuning):
+		limited = target
+		settled = true
+	for i in 3:
+		skeleton.set_bone_pose_rotation(bones[i], limited[i])
+		if solving or not settled:
+			_last[bones[i]] = limited[i]
+		else:
+			_last.erase(bones[i])  # eased back to the clip: the clip has it again
 
 
 static func _blend(from: Array[Quaternion], to: Array, t: float) -> Array[Quaternion]:
@@ -221,8 +239,6 @@ static func _solve(skeleton: Skeleton3D, bones: Array[int], thumb: bool, palm: V
 			if i == 0 and angle >= max_curl and not _touches(points, max_curl, axis, pose.origin, to_ball, tuning):
 				var gap := _gap_m(points, max_curl, axis, pose.origin, to_ball, tuning)
 				reach = 1.0 - smoothstep(0.0, maxf(tuning.grip_miss_fade_m, 0.0001), gap)
-				if reach <= 0.0:
-					return [out, 0.0]
 		var parent := skeleton.get_bone_global_pose(skeleton.get_bone_parent(bones[i])).basis.orthonormalized()
 		var turned := Basis(axis, angle) * pose.basis.orthonormalized()
 		var q := (parent.inverse() * turned).get_rotation_quaternion()
