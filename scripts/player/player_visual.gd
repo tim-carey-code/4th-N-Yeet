@@ -353,6 +353,22 @@ const MOVE_CLIPS := {
 	CarrierRunClips.TURN_IN_PLACE_RIGHT_90: {"path": "res://assets/animations/turn_in_place_right_90.glb",
 			"source": &"TurnInPlaceRight90", "loop": false, "ball_hand": true,
 			"opposite": CarrierRunClips.TURN_IN_PLACE_LEFT_90},
+	CarrierMoveClips.TRUCK_SHOULDER: {"path": "res://assets/animations/truck_shoulder.glb",
+			"source": &"TruckShoulder", "loop": false, "ball_hand": true},
+	CarrierMoveClips.JUKE_HOP_LEFT: {"path": "res://assets/animations/juke_hop_left.glb",
+			"source": &"JukeHopLeft", "loop": false, "ball_hand": true,
+			"opposite": CarrierMoveClips.JUKE_HOP_RIGHT},
+	CarrierMoveClips.JUKE_HOP_RIGHT: {"path": "res://assets/animations/juke_hop_right.glb",
+			"source": &"JukeHopRight", "loop": false, "ball_hand": true,
+			"opposite": CarrierMoveClips.JUKE_HOP_LEFT},
+	CarrierMoveClips.HEAD_FAKE_LEFT: {"path": "res://assets/animations/head_fake_left.glb",
+			"source": &"HeadFakeLeft", "loop": false, "ball_hand": true,
+			"opposite": CarrierMoveClips.HEAD_FAKE_RIGHT},
+	CarrierMoveClips.HEAD_FAKE_RIGHT: {"path": "res://assets/animations/head_fake_right.glb",
+			"source": &"HeadFakeRight", "loop": false, "ball_hand": true,
+			"opposite": CarrierMoveClips.HEAD_FAKE_LEFT},
+	CarrierMoveClips.TRUCKED_FALL: {"path": "res://assets/animations/trucked_fall.glb",
+			"source": &"TruckedFall", "loop": false},
 }
 ## Carrier locomotion clips (#752, batch 7) for the carrier_locomotion blend space.
 const CARRIER_LOCO_CLIPS := {
@@ -407,7 +423,9 @@ const MIN_CLIP_SHARE := 0.6
 ## Clips a new stick input may not cut short: the juke plays out in full after the move
 ## (its clip is longer than the move), the others for MIN_CLIP_SHARE.
 const HELD_CLIPS := [JUKE_LEFT, JUKE_RIGHT, SPIN_MOVE, PLANT_CUT_LEFT, PLANT_CUT_RIGHT, RUN_START, RUN_STOP,
-		STANCE_START_THREE_POINT, STANCE_START_TWO_POINT]
+		STANCE_START_THREE_POINT, STANCE_START_TWO_POINT,
+		CarrierMoveClips.TRUCK_SHOULDER, CarrierMoveClips.JUKE_HOP_LEFT, CarrierMoveClips.JUKE_HOP_RIGHT,
+		CarrierMoveClips.HEAD_FAKE_LEFT, CarrierMoveClips.HEAD_FAKE_RIGHT]
 ## What the center's snap holds against until the ball has left his hand (#739).
 const SNAP_HOLDS_OFF := [&"", PLANT_CUT_LEFT, PLANT_CUT_RIGHT, RUN_START, RUN_STOP,
 		BLOCK_ENGAGE_BLOCKER, BLOCK_ENGAGE_DEFENDER]
@@ -496,6 +514,7 @@ var _suppress_carrier_procedural := false
 ## The snap, jump, swat and landing clips (#739), and whether the ball has just been snapped.
 var snap_air := SnapAirClips.new()
 var carrier_run := CarrierRunClips.new()
+var carrier_move_clips := CarrierMoveClips.new()
 var _snap_pending := false
 var _stride_phase := 0.0
 var _amplitude := 0.0
@@ -797,6 +816,8 @@ func _exit_tree() -> void:
 		_watched_tackle.strip_attempted.disconnect(_on_strip_attempted)
 		_watched_tackle.tackle_resolved.disconnect(_on_tackle_resolved)
 		_watched_tackle.tackler_tossed.disconnect(_on_tackler_tossed)
+		_watched_tackle.broken_tackle_contact.disconnect(_on_broken_tackle_contact)
+		_watched_tackle.move_beat_tackle.disconnect(_on_move_beat_tackle)
 	_watched_tackle = null
 	if is_instance_valid(_watched_blocking):
 		_watched_blocking.shed_move.disconnect(_on_shed_move)
@@ -867,6 +888,7 @@ func _physics_process(delta: float) -> void:
 			down or carrier_active or is_in_action() or is_in_line_play() or is_in_flair() or tackle_active or backpedaling,
 			RUN_START_FROM_MPS, _clip_length(CarrierRunClips.TURN_IN_PLACE_LEFT_90),
 			_clip_length(CarrierRunClips.TURN_IN_PLACE_RIGHT_90))
+	carrier_move_clips.step(delta)
 	_sync_move_clip()
 	apply(0.0 if backpedaling else controller.get_speed(), airborne, down)
 	if planting and not airborne and not down and animation_tree != null:
@@ -961,6 +983,7 @@ func _watch_tackle() -> void:
 		_watched_tackle.tackle_resolved.disconnect(_on_tackle_resolved)
 		_watched_tackle.tackler_tossed.disconnect(_on_tackler_tossed)
 		_watched_tackle.broken_tackle_contact.disconnect(_on_broken_tackle_contact)
+		_watched_tackle.move_beat_tackle.disconnect(_on_move_beat_tackle)
 	_watched_tackle = tackle if is_instance_valid(tackle) else null
 	if _watched_tackle != null:
 		_watched_tackle.tackle_attempted.connect(_on_tackle_attempted)
@@ -968,6 +991,7 @@ func _watch_tackle() -> void:
 		_watched_tackle.tackle_resolved.connect(_on_tackle_resolved)
 		_watched_tackle.tackler_tossed.connect(_on_tackler_tossed)
 		_watched_tackle.broken_tackle_contact.connect(_on_broken_tackle_contact)
+		_watched_tackle.move_beat_tackle.connect(_on_move_beat_tackle)
 
 
 func _on_tackle_attempted(_carrier: Node3D, tackler: Node3D, attempt: int) -> void:
@@ -1012,6 +1036,17 @@ func _on_tackler_tossed(_carrier: Node3D, tackler: Node3D) -> void:
 		play_action(Action.BIG_HIT_REACT)
 
 
+## A defender beaten by a truck falls flat and gets up through the knockdown path (#753).
+func _on_move_beat_tackle(_carrier: Node3D, tackler: Node3D, move: int) -> void:
+	if not _is_me(tackler) or move != CarrierMoves.State.TRUCK:
+		return
+	if not _has_move_clip(CarrierMoveClips.TRUCKED_FALL):
+		return
+	_bhr_age_s = INF
+	carrier_move_clips.start_trucked_fall(
+			_clip_length(CarrierMoveClips.TRUCKED_FALL), tuning.knockdown_getup_s)
+
+
 ## A broken tackle with contact (#737). The carrier who ran through it jolts with the
 ## upper-body hit_react clip, his legs still running; the defender who was knocked back
 ## bounces, landing from the toss's airtime on, since a bounce has no air part.
@@ -1021,6 +1056,8 @@ func _on_broken_tackle_contact(carrier: Node3D, tackler: Node3D, _armor: bool) -
 		if not upper_body.is_playing() or upper_body.active_clip() in HIT_REACT_YIELDS_TO:
 			play_upper_body(HIT_REACT_CLIP)
 	elif _is_me(tackler):
+		if carrier_move_clips.is_trucked_down():
+			return
 		# A defender in a wall move is not knocked back (Tackle._knock_back_defender), and a
 		# diver's lunge already ends in its own landing: neither bounces.
 		if controller.wall_moves != null and controller.wall_moves.state != WallMoves.State.NONE:
@@ -1714,6 +1751,7 @@ func set_pre_snap(on: bool, role: StringName = &"") -> void:
 	if on:
 		snap_air.reset()
 		carrier_run.reset()
+		carrier_move_clips.reset()
 		_snap_pending = false
 	elif _pre_snap:
 		_snap_pending = true
@@ -2137,7 +2175,8 @@ func is_drop_setting() -> bool:
 func is_ball_tucked() -> bool:
 	var carrier_loco_or_turn := (_move_clip == &"" or _move_clip == CarrierRunClips.TURN_IN_PLACE_LEFT_90 \
 			or _move_clip == CarrierRunClips.TURN_IN_PLACE_RIGHT_90) and carrier_run.is_carrier_active()
-	var tucked_loco := _move_clip == QB_SCRAMBLE_RUN or carrier_loco_or_turn
+	var tucked_loco := _move_clip == QB_SCRAMBLE_RUN or carrier_loco_or_turn \
+			or CarrierMoveClips.is_carrier_move_clip(_move_clip)
 	return tucked_loco and not is_winding_up() and upper_body.active_clip() == &""
 
 
@@ -2501,6 +2540,10 @@ func _write_transform() -> void:
 	var carrier_pose := carrier_motion.body_transform(tuning.pivot_height_m) if carrier_motion != null \
 			and not _is_carrier_procedural_suppressed() \
 			else Transform3D.IDENTITY
+	if CarrierMoveClips.is_juke_hop(_move_clip) and carrier_motion != null:
+		# Keep the controller's juke_hop_lift_m height while the hop clip owns the bones (#753).
+		var lift_y := maxf((carrier_motion.current[CarrierPose.Channel.SHIFT] as Vector3).y, 0.0)
+		carrier_pose = Transform3D(Basis.IDENTITY, Vector3(0.0, lift_y, 0.0))
 	var tackle_pose := tackle_motion.body_transform(tuning.pivot_height_m) if tackle_motion != null \
 			else Transform3D.IDENTITY
 	var action_pose := _action_pose
@@ -3062,7 +3105,7 @@ func _has_move_clip(clip_name: StringName) -> bool:
 
 func _is_carrier_move_clip_active() -> bool:
 	return _move_clip == JUKE_LEFT or _move_clip == JUKE_RIGHT or _move_clip == SPIN_MOVE \
-			or _move_clip == HURDLE
+			or _move_clip == HURDLE or CarrierMoveClips.is_carrier_move_clip(_move_clip)
 
 
 func _is_carrier_procedural_suppressed() -> bool:
@@ -3237,6 +3280,10 @@ func _wanted_move_clip() -> StringName:
 	# A stumble the carrier keeps his feet through (#634).
 	if _stumble_age_s < _clip_play_s(BROKEN_TACKLE_STUMBLE) and _has_move_clip(BROKEN_TACKLE_STUMBLE):
 		return BROKEN_TACKLE_STUMBLE
+	var trucked := carrier_move_clips.active_fall_clip(
+			_has_move_clip(CarrierMoveClips.TRUCKED_FALL), _has_move_clip(GET_UP))
+	if trucked != &"":
+		return trucked
 	var line_clip := _line_clip()
 	if line_clip != &"":
 		return line_clip
@@ -3266,8 +3313,14 @@ func _wanted_move_clip() -> StringName:
 	if controller.carrier_moves != null:
 		match controller.carrier_moves.state:
 			CarrierMoves.State.JUKE:
-				var juke_clip := JUKE_LEFT if controller.carrier_moves.juke_side < 0 else JUKE_RIGHT
-				return juke_clip if _has_move_clip(juke_clip) else &""
+				var juke_clip := CarrierMoveClips.juke_clip_for(
+						controller.carrier_moves.juke_variant, controller.carrier_moves.juke_side)
+				if _has_move_clip(juke_clip):
+					return juke_clip
+				var fallback_juke := JUKE_LEFT if controller.carrier_moves.juke_side < 0 else JUKE_RIGHT
+				return fallback_juke if _has_move_clip(fallback_juke) else &""
+			CarrierMoves.State.TRUCK:
+				return CarrierMoveClips.TRUCK_SHOULDER if _has_move_clip(CarrierMoveClips.TRUCK_SHOULDER) else &""
 			CarrierMoves.State.SPIN:
 				return SPIN_MOVE if _has_move_clip(SPIN_MOVE) else &""
 			CarrierMoves.State.TAUNT:
@@ -3572,6 +3625,19 @@ func _clip_scale(clip_name: StringName) -> float:
 			return clampf(length_s / maxf(tuning.knockdown_getup_s, 0.01), 0.5, 3.0) if length_s > 0.0 else 1.0
 		CarrierRunClips.TURN_IN_PLACE_LEFT_90, CarrierRunClips.TURN_IN_PLACE_RIGHT_90:
 			return carrier_run.turn_scale
+		CarrierMoveClips.TRUCK_SHOULDER:
+			var truck_s := controller.carrier_moves.tuning.truck_duration_s \
+					if controller != null and controller.carrier_moves != null \
+					and controller.carrier_moves.tuning != null else 0.0
+			return _fit_scale(length_s, truck_s)
+		CarrierMoveClips.JUKE_HOP_LEFT, CarrierMoveClips.JUKE_HOP_RIGHT:
+			var hop_s := carrier_motion.tuning.juke_hop_s \
+					if carrier_motion != null and carrier_motion.tuning != null else 0.0
+			return _fit_scale(length_s, hop_s)
+		CarrierMoveClips.HEAD_FAKE_LEFT, CarrierMoveClips.HEAD_FAKE_RIGHT:
+			var fake_s := carrier_motion.tuning.head_fake_s \
+					if carrier_motion != null and carrier_motion.tuning != null else 0.0
+			return _fit_scale(length_s, fake_s)
 	return 1.0
 
 
