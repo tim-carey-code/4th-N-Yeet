@@ -24,6 +24,17 @@ JOG_T = 22 / FPS
 SPRINT_T = 20 / FPS
 TURN_T = 12 / FPS
 
+# Tucked right elbow closer to the ribs than clips_qb.TUCK_R_ELBOW so it does not flare out.
+CARRY_R_ELBOW = (-0.38, 0.85, -0.75)
+
+# Shared staggered ready stance for carrier_idle and the start/end of turn_in_place.
+IDLE_L_BALL = (0.14, -0.10)
+IDLE_L_YAW = 8.0
+IDLE_R_BALL = (-0.15, 0.12)
+IDLE_R_YAW = -10.0
+IDLE_GUARD_L = (0.24, -0.24, 1.14)
+IDLE_GUARD_L_ELBOW = (0.45, 0.9, -0.6)
+
 
 def _tucked_arms(p, swing_cos):
     """Right arm keeps the ball tucked along the forearm; left arm pumps."""
@@ -36,7 +47,7 @@ def _tucked_arms(p, swing_cos):
     clips_qb.hands(
         p,
         tuck,
-        clips_qb.TUCK_R_ELBOW,
+        CARRY_R_ELBOW,
         clips_qb.TUCK_R_AIM,
         pump,
         clips_qb.PUMP_ELBOW,
@@ -45,13 +56,28 @@ def _tucked_arms(p, swing_cos):
     p["l_fingers"] = 0.8
 
 
+def _carrier_run_legs(p, t, period, speed, lift, contact):
+    """In-place carrier stride with natural lower ankle lift and trailing swing toe angle."""
+    g = (0.0, speed)
+    lf = clips_qb.stride_foot(
+        t, period, 0.0, contact, g, (0.10, 0.02), 4, (0, 5, 30), lift,
+        (0.02, 0.0), -16.0, carry_v=0.35,
+    )
+    rf = clips_qb.stride_foot(
+        t, period, period / 2.0, contact, g, (-0.10, 0.02), -4, (0, 5, 30), lift,
+        (-0.02, 0.0), -16.0, carry_v=0.35,
+    )
+    clips_qb.put_foot(p, "l", lf, (0.1, -1, 0.0) if lf["down"] else (0.1, -1, 0.35))
+    clips_qb.put_foot(p, "r", rf, (-0.1, -1, 0.0) if rf["down"] else (-0.1, -1, 0.35))
+
+
 def carrier_idle():
     """Athletic ready stance with the ball tucked in the right arm, staggered
     planted feet, and a slow breathing cycle."""
     frames = int(round(IDLE_S * FPS))
     keys = []
-    l_pos, l_rot = clips_qb.on_ball((0.14, -0.10), 8.0, 0.0)
-    r_pos, r_rot = clips_qb.on_ball((-0.15, 0.12), -10.0, 0.0)
+    l_pos, l_rot = clips_qb.on_ball(IDLE_L_BALL, IDLE_L_YAW, 0.0)
+    r_pos, r_rot = clips_qb.on_ball(IDLE_R_BALL, IDLE_R_YAW, 0.0)
     for f in range(frames + 1):
         t = f / FPS
         b = 0.5 * (1.0 - math.cos(2 * math.pi * t / IDLE_S))
@@ -70,14 +96,14 @@ def carrier_idle():
         }
         clips_qb.eyes(p, 0.0, -2.0)
         tuck = (clips_qb.TUCK_R[0], clips_qb.TUCK_R[1], clips_qb.TUCK_R[2] - 0.008 * b)
-        guard_l = (0.24, -0.24, 1.14 - 0.01 * b)
+        guard_l = (IDLE_GUARD_L[0], IDLE_GUARD_L[1], IDLE_GUARD_L[2] - 0.01 * b)
         clips_qb.hands(
             p,
             tuck,
-            clips_qb.TUCK_R_ELBOW,
+            CARRY_R_ELBOW,
             clips_qb.TUCK_R_AIM,
             guard_l,
-            (0.45, 0.9, -0.6),
+            IDLE_GUARD_L_ELBOW,
         )
         p["r_fingers"] = clips_qb.TUCK_FINGERS
         p["l_fingers"] = 0.6
@@ -103,13 +129,13 @@ def carrier_jog():
         bob = math.cos(2 * w - 1.0)
         sway = math.sin(w - 0.5)
         p = {
-            "hips": (0.018 * swing, 0.03, 0.885 - 0.032 * bob),
+            "hips": (0.018 * swing, 0.03, 0.885 - 0.030 * bob),
             "hips_rot": (10.0, -2.5 * swing, 6.0 * swing),
             "spine": (3.0 + 1.5 * bob, 2.0 * sway, -4.5 * swing),
             "chest": (2.5 + 1.0 * bob, 1.5 * sway, -4.0 * swing),
             "upper": (1.0, 0.5 * sway, -2.5 * swing),
         }
-        clips_qb.run_legs(p, t, JOG_T, JOG_SPEED, lift=0.24, contact=0.14)
+        _carrier_run_legs(p, t, JOG_T, JOG_SPEED, lift=0.16, contact=0.15)
         clips_qb.eyes(p, 0.0, -2.0)
         _tucked_arms(p, math.cos(w - 0.25))
         keys.append((t, p, "linear"))
@@ -134,13 +160,13 @@ def carrier_sprint():
         bob = math.cos(2 * w - 1.0)
         sway = math.sin(w - 0.6)
         p = {
-            "hips": (0.024 * swing, 0.03, 0.870 - 0.048 * bob),
+            "hips": (0.024 * swing, 0.03, 0.870 - 0.044 * bob),
             "hips_rot": (17.0, -3.5 * swing, 8.5 * swing),
             "spine": (4.0 + 2.0 * bob, 2.5 * sway, -6.5 * swing),
             "chest": (3.0 + 1.5 * bob, 2.0 * sway, -5.0 * swing),
             "upper": (1.0, 0.5 * sway, -3.0 * swing),
         }
-        clips_qb.run_legs(p, t, SPRINT_T, SPRINT_SPEED, lift=0.38, contact=0.10)
+        _carrier_run_legs(p, t, SPRINT_T, SPRINT_SPEED, lift=0.24, contact=0.11)
         clips_qb.eyes(p, 0.0, -2.0)
         _tucked_arms(p, math.cos(w - 0.25))
         keys.append((t, p, "linear"))
@@ -154,50 +180,51 @@ def carrier_sprint():
 
 
 def turn_in_place_left_90():
-    """In-place left pivot step for turning while slower than RUN_START_FROM_MPS.
-    Right foot holds the turf while the left opens out, then left plants while
-    the right gathers back under the hips."""
+    """In-place left pivot step starting and ending on carrier_idle's staggered
+    stance with the ball tucked in the right forearm. Whenever a foot is planted,
+    its ball stays strictly fixed on the turf (zero slide)."""
     frames = int(round(TURN_T * FPS))
     keys = []
-    l_rest_ball = (0.14, -0.02)
-    l_open_ball = (0.24, -0.10)
-    r_rest_ball = (-0.14, 0.02)
-    r_gather_ball = (-0.14, 0.02)
-
     for f in range(frames + 1):
         t = f / FPS
         u = f / frames
-        # Left foot lifts f1..f4, plants f4..f12; right foot stays planted f0..f5, gathers f5..f10.
-        if f <= 4:
-            s = 0.5 * (1.0 - math.cos(math.pi * f / 4.0))
-            lx = l_rest_ball[0] + (l_open_ball[0] - l_rest_ball[0]) * s
-            ly = l_rest_ball[1] + (l_open_ball[1] - l_rest_ball[1]) * s
-            l_raise = 18.0 * math.sin(math.pi * f / 4.0)
-            l_yaw = 22.0 * s
-            l_lift_z = 0.06 * math.sin(math.pi * f / 4.0)
-        else:
-            s = 0.5 * (1.0 - math.cos(math.pi * (f - 4) / (frames - 4)))
-            lx = l_open_ball[0] + (l_rest_ball[0] - l_open_ball[0]) * s
-            ly = l_open_ball[1] + (l_rest_ball[1] - l_open_ball[1]) * s
+        # f0..f5: right foot stays fixed at IDLE_R_BALL while left steps in the air and lands back at IDLE_L_BALL.
+        # f5..f11: left foot stays fixed at IDLE_L_BALL while right gathers in the air and lands back at IDLE_R_BALL.
+        # f11..f12: both feet fixed at IDLE_L_BALL / IDLE_R_BALL.
+        if f <= 5:
+            s = f / 5.0
+            arc = math.sin(math.pi * s)
+            lx = IDLE_L_BALL[0] + 0.08 * arc
+            ly = IDLE_L_BALL[1] - 0.04 * arc
+            l_raise = 14.0 * arc
+            l_yaw = IDLE_L_YAW + 18.0 * (0.5 * (1.0 - math.cos(math.pi * s)))
+            l_lift_z = 0.07 * arc
+
+            rx, ry = IDLE_R_BALL
+            r_raise = 0.0
+            r_yaw = IDLE_R_YAW - 8.0 * (0.5 * (1.0 - math.cos(math.pi * s)))
+            r_lift_z = 0.0
+        elif f <= 11:
+            s = (f - 5) / 6.0
+            arc = math.sin(math.pi * s)
+            lx, ly = IDLE_L_BALL
             l_raise = 0.0
-            l_yaw = 22.0 * (1.0 - s)
+            l_yaw = IDLE_L_YAW + 18.0 * (1.0 - 0.5 * (1.0 - math.cos(math.pi * s)))
             l_lift_z = 0.0
 
-        if f <= 5:
-            rx, ry = r_rest_ball
-            r_raise = 0.0
-            r_yaw = -12.0 * (f / 5.0)
-            r_lift_z = 0.0
-        elif f <= 10:
-            s = 0.5 * (1.0 - math.cos(math.pi * (f - 5) / 5.0))
-            rx, ry = r_gather_ball
-            r_raise = 20.0 * math.sin(math.pi * (f - 5) / 5.0)
-            r_yaw = -12.0 * (1.0 - s)
-            r_lift_z = 0.07 * math.sin(math.pi * (f - 5) / 5.0)
+            rx = IDLE_R_BALL[0] - 0.05 * arc
+            ry = IDLE_R_BALL[1] - 0.03 * arc
+            r_raise = 16.0 * arc
+            r_yaw = IDLE_R_YAW - 8.0 * (1.0 - 0.5 * (1.0 - math.cos(math.pi * s)))
+            r_lift_z = 0.07 * arc
         else:
-            rx, ry = r_rest_ball
+            lx, ly = IDLE_L_BALL
+            l_raise = 0.0
+            l_yaw = IDLE_L_YAW
+            l_lift_z = 0.0
+            rx, ry = IDLE_R_BALL
             r_raise = 0.0
-            r_yaw = 0.0
+            r_yaw = IDLE_R_YAW
             r_lift_z = 0.0
 
         l_pos, l_rot = clips_qb.on_ball((lx, ly), l_yaw, l_raise)
@@ -207,28 +234,34 @@ def turn_in_place_left_90():
 
         turn_pulse = math.sin(math.pi * u)
         p = {
-            "hips": (0.02 * turn_pulse, 0.03, 0.89 - 0.025 * turn_pulse),
-            "hips_rot": (7.0, -3.0 * turn_pulse, 14.0 * turn_pulse),
-            "spine": (3.0, 1.5 * turn_pulse, 6.0 * turn_pulse),
-            "chest": (2.0, 1.0 * turn_pulse, 6.0 * turn_pulse),
-            "upper": (1.0, 0.0, 4.0 * turn_pulse),
+            "hips": (0.015 * turn_pulse, 0.03, 0.885 - 0.020 * turn_pulse),
+            "hips_rot": (7.0, -2.5 * turn_pulse, -8.0 + 18.0 * turn_pulse),
+            "spine": (3.0, 1.0 * turn_pulse, 3.0 + 5.0 * turn_pulse),
+            "chest": (2.0, 0.8 * turn_pulse, 3.0 + 5.0 * turn_pulse),
+            "upper": (1.0, 0.0, 2.0 + 3.0 * turn_pulse),
             "l_foot": l_pos,
             "l_foot_rot": l_rot,
-            "l_knee": (0.22, -1.0, 0.0),
+            "l_knee": (0.18 + 0.04 * turn_pulse, -1.0, 0.0),
             "r_foot": r_pos,
             "r_foot_rot": r_rot,
             "r_knee": (-0.18, -1.0, 0.0),
         }
-        clips_qb.eyes(p, 12.0 * turn_pulse, -2.0)
+        clips_qb.eyes(p, 10.0 * turn_pulse, -2.0)
+        tuck = (clips_qb.TUCK_R[0], clips_qb.TUCK_R[1], clips_qb.TUCK_R[2] - 0.01 * turn_pulse)
+        guard_l = (
+            IDLE_GUARD_L[0],
+            IDLE_GUARD_L[1] - 0.02 * turn_pulse,
+            IDLE_GUARD_L[2] - 0.01 * turn_pulse,
+        )
         clips_qb.hands(
             p,
-            (-0.24, -0.22, 1.14),
-            (-0.45, 0.9, -0.6),
-            None,
-            (0.24, -0.24, 1.16),
-            (0.45, 0.9, -0.6),
+            tuck,
+            CARRY_R_ELBOW,
+            clips_qb.TUCK_R_AIM,
+            guard_l,
+            IDLE_GUARD_L_ELBOW,
         )
-        p["r_fingers"] = 0.6
+        p["r_fingers"] = clips_qb.TUCK_FINGERS
         p["l_fingers"] = 0.6
         keys.append((t, p, "linear"))
 
@@ -237,7 +270,7 @@ def turn_in_place_left_90():
         duration=TURN_T,
         loop=False,
         keys=keys,
-        marks={"left step": 4, "right gather": 9},
+        marks={"left step": 3, "left plant": 5, "right gather": 8},
     )
 
 

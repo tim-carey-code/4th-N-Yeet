@@ -2041,8 +2041,9 @@ func is_drop_setting() -> bool:
 ## True while the clip on screen carries the ball tucked along the forearm (#704);
 ## the Ball draws itself there instead of out on the hand.
 func is_ball_tucked() -> bool:
-	var tucked_loco := _move_clip == QB_SCRAMBLE_RUN \
-			or (_move_clip == &"" and carrier_run.is_carrier_active())
+	var carrier_loco_or_turn := (_move_clip == &"" or _move_clip == CarrierRunClips.TURN_IN_PLACE_LEFT_90 \
+			or _move_clip == CarrierRunClips.TURN_IN_PLACE_RIGHT_90) and carrier_run.is_carrier_active()
+	var tucked_loco := _move_clip == QB_SCRAMBLE_RUN or carrier_loco_or_turn
 	return tucked_loco and not is_winding_up() and upper_body.active_clip() == &""
 
 
