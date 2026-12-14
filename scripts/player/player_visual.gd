@@ -385,6 +385,8 @@ var _trick := Trick.NONE
 var _windup_age_s := INF
 var _release_age_s := INF
 var _watched_ball: Ball
+var _held_ball: Ball
+var _ball_grip := BallGrip.new()
 var _watched_tackle: Tackle
 ## The throw pose last computed, composed in _write_transform().
 var _throw_pose := Transform3D.IDENTITY
@@ -573,6 +575,7 @@ func _ready() -> void:
 		animation_tree.mixer_applied.connect(func() -> void:
 			if tackle_motion.active_clip() != &"":
 				foot_lock.reset()
+				_pose_ball_grip(skeleton)  # a downed carrier still has the ball in hand
 				return
 			# The twist goes first: the poses after it that aim a limb at a point
 			# (the catch reach) then aim from the twisted chest.
@@ -587,6 +590,7 @@ func _ready() -> void:
 				stance_motion.pose_bones(skeleton, stance_tuning)
 			catch_reach.pose_bones(skeleton)
 			_pose_block_hands(skeleton)
+			_pose_ball_grip(skeleton)
 			# Last, on the finished pose: the legs no other code pose touches after it.
 			foot_lock.pose_bones(skeleton, skeleton.get_global_transform_interpolated(),
 					wants_foot_lock(), controller.get_speed(), animation_tree.get_process_delta_time()))
@@ -2597,6 +2601,24 @@ func _held_move_clip(wanted: StringName) -> StringName:
 		_timed_restart = false
 		return _move_clip
 	return wanted
+
+
+## The Ball tells the visual of whoever holds it (#734), so a CPU player, whose
+## controller may have no ball set, still wraps his fingers round it.
+func set_held_ball(ball: Ball) -> void:
+	_held_ball = ball
+
+
+func held_ball() -> Ball:
+	return _held_ball if is_instance_valid(_held_ball) else null
+
+
+## Fingers round the ball (#734), after every pose that moves the arms.
+func _pose_ball_grip(skeleton: Skeleton3D) -> void:
+	var ball := held_ball()
+	var held: Variant = ball.grip_transform(skeleton) if ball != null else null
+	_ball_grip.pose_bones(skeleton, held, ball.tuning if ball != null else null,
+			animation_tree.get_process_delta_time() if animation_tree != null else 0.0)
 
 
 ## Starts the sharp cut, run start or run stop clip over the legs (#630): from the

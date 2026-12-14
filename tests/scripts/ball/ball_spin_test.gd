@@ -149,8 +149,16 @@ func test_the_shipped_rig_supplies_both_animated_hand_positions() -> void:
 		var bone := skeleton.find_bone("LeftHand" if hand == PlayerData.Hand.LEFT else "RightHand")
 		assert_int(bone).is_greater_equal(0)
 		var palm := skeleton.global_transform * skeleton.get_bone_global_pose(bone)
-		var expected := palm * (Vector3.UP * _ball.tuning.carry_grip_m)
-		assert_vector(_mesh().global_position).is_equal_approx(expected, Vector3.ONE * 0.0001)
+		# Seated on the palm (#734): along the fingers by carry_grip_m, and out of
+		# the palm far enough that the hand is not inside the ball.
+		var at := palm.orthonormalized().affine_inverse() * _mesh().global_position
+		var out := at.x if hand == PlayerData.Hand.LEFT else -at.x
+		assert_float(at.y).is_equal_approx(_ball.tuning.carry_grip_m, 0.0001)
+		assert_float(at.z).is_equal_approx(0.0, 0.0001)
+		assert_float(out).is_between(_ball.tuning.ball_radius_m + _ball.tuning.carry_palm_skin_m - 0.0001,
+				_ball.tuning.ball_half_length_m + _ball.tuning.carry_palm_skin_m)
+		# Whoever holds it, CPU or human, his visual is told, so his fingers wrap it.
+		assert_object((player.get_node(^"Visual") as PlayerVisual).held_ball()).is_same(_ball)
 
 
 func test_lateral_pitch_does_not_spin() -> void:

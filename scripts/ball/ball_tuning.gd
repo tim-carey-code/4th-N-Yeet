@@ -65,6 +65,15 @@ func validate() -> PackedStringArray:
 		errors.append("set-stance throw windup must be between 0 and 1 second")
 	if carry_grip_m < 0.0 or not carry_offset_m.is_finite() or carry_offset_m.x <= 0.0:
 		errors.append("carry grip and offset must put the ball on the holder's side")
+	if not carry_seat_nose.is_finite() or carry_seat_nose.length() < 0.001:
+		errors.append("carry seat nose must be a direction")
+	if ball_radius_m <= 0.0 or ball_half_length_m < ball_radius_m or carry_palm_skin_m < 0.0 \
+			or grip_finger_radius_m < 0.0 or grip_max_curl_deg < 0.0 or grip_thumb_curl_deg < 0.0 \
+			or grip_reach_m < 0.0 or grip_fade_m < 0.0 or grip_palm_centre_m < 0.0 or grip_palm_probe_m < 0.0 \
+			or grip_tip_m < 0.0 or grip_min_curl_deg > 0.0 or grip_thumb_open_deg > 0.0 or grip_miss_fade_m < 0.0 or grip_step_deg <= 0.0 or grip_fade_in_s < 0.0 \
+			or grip_max_turn_dps < 0.0 or absf(grip_lace_roll_deg) > 90.0 \
+			or absf(carry_seat_lace_roll_deg) > 90.0:
+		errors.append("ball size and grip values must be positive (min curl not), long axis at least the radius, lace roll within 90 degrees")
 	if carry_palm_along_m < 0.0 or carry_palm_out_m < 0.0 or carry_grip_blend_s < 0.0:
 		errors.append("carry palm offsets and the grip blend must not be negative")
 	if carry_hold_twist_deg < -90.0 or carry_hold_twist_deg > 90.0:
@@ -92,6 +101,44 @@ func validate() -> PackedStringArray:
 @export_group("Held ball visual")
 ## Offset from the hand bone toward the fingers, in meters.
 @export var carry_grip_m := 0.055
+## The model's size: it is seated on the palm and gripped by these (#734).
+@export var ball_radius_m := 0.0856
+@export var ball_half_length_m := 0.14
+## The ball's nose in an open carry, in the right hand bone's space (mirrored
+## for the left): where a runner's facing sits in his hand through the run clip,
+## so the ball is locked to the hand and still points upfield (#734).
+@export var carry_seat_nose := Vector3(0.5, 0.7, 0.5)
+## Flesh between the hand bone and the ball's surface in an open carry.
+@export var carry_palm_skin_m := 0.015
+## Fingers stop this far (their own half-thickness) short of the ball's surface,
+## curl no further than these, and only a hand this close to the ball takes hold.
+@export var grip_finger_radius_m := 0.01
+@export var grip_max_curl_deg := 65.0
+@export var grip_thumb_curl_deg := 35.0
+@export var grip_reach_m := 0.05
+## The grip fades out over this much more distance past the reach.
+@export var grip_fade_m := 0.05
+## The middle of the palm, along the hand bone toward the fingers, and how far off
+## the palm the hand's distance to the ball is measured.
+@export var grip_palm_centre_m := 0.07
+@export var grip_palm_probe_m := 0.02
+## A fingertip's length past its last joint (no bone marks it).
+@export var grip_tip_m := 0.022
+## A joint that starts inside the ball straightens back at most this far (negative).
+@export var grip_min_curl_deg := -10.0
+## The thumb's base may swing this far away from the ball (negative).
+@export var grip_thumb_open_deg := -40.0
+## A finger that misses the ball at full curl lets go over this much miss.
+@export var grip_miss_fade_m := 0.02
+## The curl search's step; each hit is refined to about a sixteenth of it.
+@export var grip_step_deg := 4.0
+## A new hold fades the fingers in over this long, and no finger joint turns faster.
+@export var grip_fade_in_s := 0.1
+@export var grip_max_turn_dps := 900.0
+## The laces roll this far round the nose from the palm toward the finger pads:
+## in the QB's palms, and in an open carry, where the fingers wrap further round.
+@export var grip_lace_roll_deg := 50.0
+@export var carry_seat_lace_roll_deg := 75.0
 ## Without a hand bone, offset from the neutral held-ball position. Positive X
 ## is the side distance and is mirrored for the right hand.
 @export var carry_offset_m := Vector3(0.36, -0.22, 0.22)

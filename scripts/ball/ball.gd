@@ -1312,6 +1312,8 @@ func _find_carry_hand() -> void:
 	_carry_bone = -1
 	_carry_forearm = -1
 	_carry_chest = -1
+	if is_instance_valid(_carry_visual) and _carry_visual.has_method(&"set_held_ball"):
+		_carry_visual.set_held_ball(null)
 	_carry_visual = null
 	_carry_left = false
 	_carry_body = holder
@@ -1334,6 +1336,9 @@ func _find_carry_hand() -> void:
 			_carry_forearm = skeleton.find_bone("LeftLowerArm" if _carry_left else "RightLowerArm")
 			_carry_chest = skeleton.find_bone("Chest")
 			_carry_visual = visual
+			# Every holder's visual hears it holds the ball, CPU or human (#734).
+			if visual.has_method(&"set_held_ball"):
+				visual.set_held_ball(self)
 			if _mesh != null:
 				_mesh.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 			return
@@ -1350,17 +1355,47 @@ func _update_held_mesh(smooth := false) -> void:
 	var offset := tuning.carry_offset_m
 	if not _carry_left:
 		offset.x = -offset.x
-	var can_pass := _live and not _forward_pass_thrown and not forward_passes_disabled \
-			and not _ball_crossed_los and _last_holding_team == team
-	var ready := facing.rotated(facing.x, -deg_to_rad(tuning.carry_ready_angle_deg)) if can_pass else facing
+	var ready := _ready_basis(smooth)
 	if not is_instance_valid(_carry_skeleton):
 		_place_held_mesh(Transform3D(ready, global_position + facing * offset), smooth)
 		return
 	var root := _carry_skeleton.get_global_transform_interpolated() if smooth \
 			else _carry_skeleton.global_transform
 	var hand := (root * _carry_skeleton.get_bone_global_pose(_carry_bone)).orthonormalized()
+	var held := _held_in_hand(root, hand, ready)
+	var grip: int = held[0]
+	var world: Transform3D = held[1]
+	# A change of grip eases over carry_grip_blend_s, measured against the hand, so
+	# the ball does not jump between the hand, the palm and the tuck.
+	if grip != _grip:
+		if _grip >= 0 and tuning.carry_grip_blend_s > 0.0:
+			_grip_from = _grip_last
+			_grip_blend_left_s = tuning.carry_grip_blend_s
+		_grip = grip
+	var local := hand.affine_inverse() * world
+	if _grip_blend_left_s > 0.0:
+		if not smooth:
+			_grip_blend_left_s = maxf(_grip_blend_left_s - get_physics_process_delta_time(), 0.0)
+		local = _grip_from.interpolate_with(local, smoothstep(0.0, 1.0,
+				1.0 - _grip_blend_left_s / tuning.carry_grip_blend_s))
+	_grip_last = local
+	_place_held_mesh(hand * local, smooth)
+
+
+## The carrier's facing, tipped carry_ready_angle_deg nose-up while he may still pass.
+func _ready_basis(smooth: bool) -> Basis:
+	var facing := (_carry_body.get_global_transform_interpolated().basis if smooth \
+			else _carry_body.global_basis).orthonormalized()
+	var can_pass := _live and not _forward_pass_thrown and not forward_passes_disabled \
+			and not _ball_crossed_los and _last_holding_team == team
+	return facing.rotated(facing.x, -deg_to_rad(tuning.carry_ready_angle_deg)) if can_pass else facing
+
+
+## Which grip the hand holds the ball in, and the ball's world transform in it:
+## [grip, Transform3D]. `hand` is the carry hand bone in world space.
+func _held_in_hand(root: Transform3D, hand: Transform3D, ready: Basis) -> Array:
 	var grip := GRIP_HAND
-	var world := Transform3D(ready, hand * (Vector3.UP * tuning.carry_grip_m))
+	var world := _seated_in_hand(hand, ready)
 	var visual_ok := is_instance_valid(_carry_visual)
 	if _carry_forearm >= 0 and _carry_chest >= 0 and visual_ok \
 			and _carry_visual.has_method(&"is_ball_tucked") and _carry_visual.is_ball_tucked():
@@ -1381,30 +1416,80 @@ func _update_held_mesh(smooth := false) -> void:
 		# faces the hand bone's -X on a right hand and +X on a left.
 		grip = GRIP_PALM
 		var palm := hand.basis.x if _carry_left else -hand.basis.x
-		var basis := ready
-		if not is_winding_up():
-			# Held, not thrown: the ball turns with the hand, its nose along the
-			# fingers turned carry_hold_twist_deg across the palm, laces to the palm.
-			var twist := deg_to_rad(tuning.carry_hold_twist_deg) * (-1.0 if _carry_left else 1.0)
-			var nose := hand.basis.y.rotated(palm, twist)
-			basis = Basis(nose.cross(palm), -palm, nose).orthonormalized()
+		# Held and wound up alike (#734), the ball turns with the hand, its nose along
+		# the fingers turned carry_hold_twist_deg across the palm, laces under the
+		# finger pads. Locked to the hand, the fingers wrap the ball where it is drawn.
+		var twist := deg_to_rad(tuning.carry_hold_twist_deg) * (-1.0 if _carry_left else 1.0)
+		var nose := hand.basis.y.rotated(palm, twist)
+		var basis := _laces_to_fingers(Basis(nose.cross(palm), -palm, nose).orthonormalized(), hand, palm,
+				tuning.grip_lace_roll_deg)
 		world = Transform3D(basis, hand.origin + hand.basis.y * tuning.carry_palm_along_m
 				+ palm * tuning.carry_palm_out_m)
-	# A change of grip eases over carry_grip_blend_s, measured against the hand, so
-	# the ball does not jump between the hand, the palm and the tuck.
-	if grip != _grip:
-		if _grip >= 0 and tuning.carry_grip_blend_s > 0.0:
-			_grip_from = _grip_last
-			_grip_blend_left_s = tuning.carry_grip_blend_s
-		_grip = grip
-	var local := hand.affine_inverse() * world
-	if _grip_blend_left_s > 0.0:
-		if not smooth:
-			_grip_blend_left_s = maxf(_grip_blend_left_s - get_physics_process_delta_time(), 0.0)
+	return [grip, world]
+
+
+## The ball seated in an open carry hand (#734): its surface on the palm, not the
+## hand through it, rolled about its nose so the laces sit under the fingers.
+## Worked out from the hand alone, so it keeps no state and turns with the hand.
+func _seated_in_hand(hand: Transform3D, _facing: Basis) -> Transform3D:
+	var palm := hand.basis.x if _carry_left else -hand.basis.x
+	# Locked to the hand, so it never turns or flips in the hand: the nose along
+	# carry_seat_nose, which is where a runner's facing sits in his carry hand on
+	# average, so the ball still points upfield; laces under the finger pads.
+	var local := tuning.carry_seat_nose.normalized()
+	if _carry_left:
+		local.x = -local.x
+	var nose := (hand.basis * local).normalized()
+	var side := nose.cross(palm)
+	if side.length_squared() < 0.0001:
+		side = nose.cross(hand.basis.y)
+	var basis := _laces_to_fingers(Basis(side.normalized(), nose.cross(side).normalized(), nose), hand, palm,
+			tuning.carry_seat_lace_roll_deg)
+	var n := basis.inverse() * palm
+	var r := tuning.ball_radius_m
+	var h := tuning.ball_half_length_m
+	var support := Vector3(n.x * r, n.y * r, n.z * h).length()
+	return Transform3D(basis, hand.origin + hand.basis.y * tuning.carry_grip_m
+			+ palm * (support + tuning.carry_palm_skin_m))
+
+
+## Rolls a ball basis (laces on +Y) about its nose so the laces face a direction
+## fixed in the hand: roll_deg round from the palm toward the fingers,
+## where the finger pads wrap. Built from the hand alone, so it turns with the hand
+## and never flips side.
+func _laces_to_fingers(basis: Basis, hand: Transform3D, palm: Vector3, roll_deg: float) -> Basis:
+	var nose := basis.z.normalized()
+	var r := deg_to_rad(roll_deg)
+	var want := -palm * cos(r) + hand.basis.y.normalized() * sin(r)
+	var laces := want - nose * want.dot(nose)
+	# Where that direction runs along the nose it no longer says which way the
+	# laces face, so they ease back to the basis's own roll instead of spinning.
+	var own := basis.y - nose * basis.y.dot(nose)
+	var s := smoothstep(0.25, 0.6, laces.length())
+	laces = laces.normalized() * s + own.normalized() * (1.0 - s) if laces.length_squared() > 0.000001 else own
+	if laces.length_squared() < 0.0001:
+		return basis
+	laces = laces.normalized()
+	return Basis(laces.cross(nose), laces, nose).orthonormalized()
+
+
+## The held ball in `skeleton`'s own space, worked out from the hand as it is posed
+## now, or null when this skeleton does not hold it. PlayerVisual wraps the fingers
+## round it, before this frame's _process draws the ball in the same place.
+func grip_transform(skeleton: Skeleton3D) -> Variant:
+	if state != State.HELD or skeleton == null or skeleton != _carry_skeleton or _grip < 0 \
+			or not is_instance_valid(_carry_body):
+		return null
+	var root := skeleton.get_global_transform_interpolated()
+	var hand := (root * skeleton.get_bone_global_pose(_carry_bone)).orthonormalized()
+	var held := _held_in_hand(root, hand, _ready_basis(true))
+	var local: Transform3D = hand.affine_inverse() * (held[1] as Transform3D)
+	if held[0] != _grip:
+		local = _grip_last
+	elif _grip_blend_left_s > 0.0 and tuning.carry_grip_blend_s > 0.0:
 		local = _grip_from.interpolate_with(local, smoothstep(0.0, 1.0,
 				1.0 - _grip_blend_left_s / tuning.carry_grip_blend_s))
-	_grip_last = local
-	_place_held_mesh(hand * local, smooth)
+	return root.affine_inverse() * (hand * local)
 
 
 ## Puts the held ball's model at a world transform. On the per-frame redraw the
