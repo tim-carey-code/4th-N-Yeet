@@ -158,6 +158,7 @@ func test_an_overhead_defensive_swat_knocks_the_pitch_loose() -> void:
 	var mate := _c(OFFENSE, Vector3(6, 0, 0))
 	var defender := _c(DEFENSE, Vector3(3, 0, 0))
 	_ball.lateral_tuning.pitch_scatter_m = 0.0
+	_ball.lateral_tuning.pitch_min_rise_m = 1.3
 	_live(carrier)
 	assert_bool(_ball.lateral()).is_true()
 	_fly()
@@ -765,14 +766,14 @@ func test_validate_rejects_a_negative_lead_time() -> void:
 func test_a_carrier_running_upfield_leads_a_back_who_runs_upfield_with_him() -> void:
 	var carrier := _c(OFFENSE, Vector3(0, 0, 10))
 	carrier.velocity = Vector3(0, 0, 5.4)
-	var back := _c(OFFENSE, Vector3(-3, 0, 8))
+	var back := _c(OFFENSE, Vector3(-3, 0, 9))
 	back.velocity = Vector3(-1.0, 0, 4.8)
 	_ball.lateral_tuning.pitch_scatter_m = 0.0
 	_live(carrier)
 	assert_bool(_ball.lateral()).is_true()
 	var flight := _ball.flight_time_left()
 	var landing := _ball.position_in(flight)
-	var arrives := Vector2(-3.0, 8.0) + Vector2(-1.0, 4.8) * flight
+	var arrives := Vector2(-3.0, 9.0) + Vector2(-1.0, 4.8) * flight
 	assert_float(Vector2(landing.x, landing.z).distance_to(arrives)).is_less(0.35)
 	assert_float(landing.z).is_greater(10.0)  # ahead of the release point, behind the carrier's own run
 
@@ -805,3 +806,22 @@ func test_validate_rejects_a_negative_forward_allowance() -> void:
 	var t := _ball.lateral_tuning.duplicate() as LateralTuning
 	t.max_forward_allow_m = -1.0
 	assert_bool(t.validate().is_empty()).is_false()
+
+
+func test_low_lateral_leads_and_connects_with_running_teammate() -> void:
+	var carrier := _c(OFFENSE, Vector3(0, 0, 10))
+	carrier.velocity = Vector3(0, 0, 6.0)
+	var back := _c(OFFENSE, Vector3(-4, 0, 8))
+	back.velocity = Vector3(0, 0, 6.0)
+	_live(carrier)
+	assert_bool(_ball.lateral()).is_true()
+	var flight := _ball.flight_time_left()
+	var peak := _ball.position_in(flight * 0.5)
+	assert_float(peak.y).is_less(_ball.tuning.catch_height_m + 0.5)
+	for _i in ceili(flight / 0.016) + 5:
+		back.global_position += back.velocity * 0.016
+		_ball.advance(0.016)
+		if _ball.state == Ball.State.HELD:
+			break
+	assert_int(_ball.state).is_equal(Ball.State.HELD)
+	assert_object(_ball.holder).is_same(back)

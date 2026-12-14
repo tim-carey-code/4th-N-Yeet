@@ -246,3 +246,74 @@ func test_the_human_runners_steps_are_not_eaten_by_ai_runners() -> void:
 	assert_int(rec.log.size()).is_equal(2)
 	sfx.events.free()
 	sfx.free()
+
+
+func test_shipped_markers_cover_existing_clips_and_validate() -> void:
+	assert_array(TABLE.validate()).is_empty()
+	for clip_name: StringName in [&"juke_left", &"juke_right", &"spin_move", &"catch_hands"]:
+		assert_int(TABLE.markers_for(clip_name).size()).is_greater(0)
+	assert_float(TABLE.first_marker_phase(&"juke_left", AnimMarker.Kind.MOMENTUM_END)).is_greater(0.0)
+	assert_float(TABLE.first_marker_phase(&"catch_hands", AnimMarker.Kind.CONTACT)).is_greater(0.0)
+	assert_float(TABLE.first_marker_phase(&"unknown_clip", AnimMarker.Kind.CANCEL)).is_equal(-1.0)
+	assert_bool(TABLE.has_active_marker(&"juke_left", AnimMarker.Kind.UNTOUCHABLE, 0.25)).is_true()
+	assert_bool(TABLE.has_active_marker(&"juke_left", AnimMarker.Kind.UNTOUCHABLE, 0.05)).is_false()
+	assert_bool(TABLE.has_active_marker(&"juke_left", AnimMarker.Kind.UNTOUCHABLE, 0.45)).is_false()
+
+
+func test_marker_window_and_crossing_boundaries() -> void:
+	var table := AnimEventTable.new()
+	var win := AnimMarker.new()
+	win.clip = &"juke_left"
+	win.kind = AnimMarker.Kind.UNTOUCHABLE
+	win.phase = 0.2
+	win.end_phase = 0.5
+	var pt := AnimMarker.new()
+	pt.clip = &"juke_left"
+	pt.kind = AnimMarker.Kind.CONTACT
+	pt.phase = 0.6
+	var zero_pt := AnimMarker.new()
+	zero_pt.clip = &"juke_left"
+	zero_pt.kind = AnimMarker.Kind.MOMENTUM_END
+	zero_pt.phase = 0.0
+	table.markers = [win, pt, zero_pt]
+
+	# Half-open window [phase, end_phase): phase inclusive, end_phase exclusive.
+	assert_bool(win.is_window()).is_true()
+	assert_bool(win.is_active_at(0.19)).is_false()
+	assert_bool(win.is_active_at(0.2)).is_true()
+	assert_bool(win.is_active_at(0.49)).is_true()
+	assert_bool(win.is_active_at(0.5)).is_false()
+
+	# Point markers are not windows.
+	assert_bool(pt.is_window()).is_false()
+	assert_bool(pt.is_active_at(0.6)).is_false()
+
+	# crossed_markers uses (from_phase, to_phase]: fires once at exact to_phase == phase.
+	assert_array(table.crossed_markers(&"juke_left", 0.5, 0.59)).is_empty()
+	assert_array(table.crossed_markers(&"juke_left", 0.5, 0.6)).is_equal([pt])
+	assert_array(table.crossed_markers(&"juke_left", 0.6, 0.8)).is_empty()
+	assert_array(table.crossed_markers(&"juke_left", 0.6, 0.6)).is_empty()
+	assert_array(table.crossed_markers(&"juke_left", 0.7, 0.5)).is_empty()
+	assert_array(table.crossed_markers(&"juke_left", -0.01, 0.0)).is_equal([zero_pt])
+	assert_str(String(AnimMarker.kind_name(AnimMarker.Kind.CANCEL))).is_equal("cancel")
+
+
+func test_validate_flags_bad_markers() -> void:
+	var table := AnimEventTable.new()
+	table.markers = [null]
+	assert_array(table.validate()).contains(["empty marker slot"])
+
+	var m := AnimMarker.new()
+	table.markers = [m]
+	assert_array(table.validate()).contains(["marker without clip"])
+
+	m.clip = &"spin_move"
+	m.phase = 0.6
+	m.end_phase = 0.3
+	assert_array(table.validate()).contains(["marker on spin_move has end_phase before phase"])
+
+	m.phase = -0.1
+	m.end_phase = 1.2
+	var problems := table.validate()
+	assert_array(problems).contains(["marker on spin_move has out-of-range phase"])
+	assert_array(problems).contains(["marker on spin_move has out-of-range end_phase"])

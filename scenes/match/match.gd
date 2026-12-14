@@ -391,6 +391,7 @@ func _ready() -> void:
 			push_error("Match: invalid match mode: %s" % e)
 	_rng.seed = seed_value
 	_build()
+	AdvancedVideoApplier.apply(get_node_or_null(^"/root/GameSettings"), self)
 	if auto_start:
 		start.call_deferred()
 
@@ -528,6 +529,7 @@ func resume_game() -> void:
 	if instant_replay != null:
 		instant_replay.close()
 	pause_menu.close()
+	options_menu.close_advanced_video()
 	options_menu.visible = false
 	_set_tree_paused(false)
 	# The menu's confirm button is often the snap button: a press that began in
@@ -1925,9 +1927,12 @@ func _spot() -> void:
 
 ## Weather's light and fog on the scene's Environment (#378). Clear leaves it alone.
 func _apply_weather_environment() -> void:
+	var world := get_node_or_null(^"WorldEnvironment") as WorldEnvironment
+	if world != null and world.environment != null:
+		# Give each match its own Environment copy so weather/settings never leak across matches.
+		world.environment = world.environment.duplicate() as Environment
 	if setup.weather == null:
 		return
-	var world := get_node_or_null(^"WorldEnvironment") as WorldEnvironment
 	if world != null:
 		weather.apply_environment(world.environment)
 

@@ -14,6 +14,8 @@ const CLIPS := {
 	"juke_right": [&"JukeRight", 0.4, false],
 	"spin_move": [&"SpinMove", 0.5, false],
 	"catch_hands": [&"CatchHands", 0.4667, false],
+	"stiff_arm": [&"StiffArm", 0.367, false],
+	"ball_switch_hands": [&"BallSwitchHands", 0.30, false],
 	"hurdle": [&"Hurdle", 0.5, false],
 	"wall_run": [&"WallRun", 0.4, true],
 	"wall_kick_off": [&"WallKickOff", 0.3333, false],

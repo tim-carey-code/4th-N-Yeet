@@ -63,8 +63,8 @@ Our rules follow the spirit of arcade street football: 7v7, no penalties, no kic
 
 *Cash-in / Gamebreaker effects (requires full meter, `100%`):*
 - **Duration:** One possession (ends on possession change, or after `8` plays if possession never flips). Meter empties to `0` on activation.
-- **Offense:** `+10%` to speed, break-tackle, and catching ratings (clamped `<= 100`), plus **one unstoppable tackle shrug-off** (first down-by-contact tackle becomes a broken tackle).
-- **Defense:** `+10%` to speed and catching ratings, plus **one guaranteed strip attempt** (first strip swipe forces a fumble).
+- **Offense:** `+8%` to speed, break-tackle, and catching ratings (`+11.5%` human carrier speed), plus **one unstoppable tackle shrug-off** (first down-by-contact tackle becomes a broken tackle).
+- **Defense:** `+8%` to speed and catching ratings (`+11.5%` human defender speed), plus **one guaranteed strip attempt** (first strip swipe forces a fumble).
 
 *Risk / reward fumble & strip multipliers (`TackleTuning`):*
 

@@ -217,10 +217,76 @@ def catch_hands():
                 marks={"hands out": 4, "ball contact": 6, "give / secure": 9, "tucked": 13}, layer="upper")
 
 
+# ---------------------------------------------------------------- stiff arm (#577)
+def stiff_arm():
+    """Upper-body stiff-arm: free left arm punches straight out with open palm,
+    ball arm tucks tight against the ribs, torso leans away."""
+    feet = {"l_foot": (0.15, -0.10, ANKLE), "r_foot": (-0.15, 0.10, ANKLE),
+            "l_foot_rot": (0, 6), "r_foot_rot": (0, -6),
+            "l_knee": (0.2, -1, 0), "r_knee": (-0.2, -1, 0)}
+
+    def p(hips_z, lean, extra):
+        d = dict(feet)
+        d.update({"hips": (0, 0.04, hips_z), "hips_rot": (lean, 0, 0), "head": (-6, 0, 0)})
+        d.update(extra)
+        return d
+
+    cock = p(0.87, 10, {"r_hand": BALL_HAND, "r_elbow": BALL_ELBOW, "r_fingers": 2.0,
+                        "l_hand": (0.24, -0.22, 1.12), "l_elbow": (0.7, 0.6, -0.9),
+                        "l_fingers": 0.4, "chest": (6, 0, 6)})
+    extend = p(0.87, 12, {"r_hand": BALL_HAND, "r_elbow": BALL_ELBOW, "r_fingers": 2.0,
+                          "l_hand": (0.34, -0.58, 1.24), "l_elbow": (0.3, 0.2, -0.4),
+                          "l_wrist": (-45, 0, 0), "l_fingers": 0.0,
+                          "chest": (8, -14, -10), "head": (-4, 12, 0)})
+    hold = p(0.87, 12, {"r_hand": BALL_HAND, "r_elbow": BALL_ELBOW, "r_fingers": 2.0,
+                        "l_hand": (0.35, -0.60, 1.24), "l_elbow": (0.3, 0.2, -0.4),
+                        "l_wrist": (-45, 0, 0), "l_fingers": 0.0,
+                        "chest": (8, -14, -10), "head": (-4, 12, 0)})
+    return_tuck = p(0.88, 10, {"r_hand": BALL_HAND, "r_elbow": BALL_ELBOW, "r_fingers": 2.0,
+                               "l_hand": (0.22, -0.18, 1.05), "l_elbow": (0.8, 0.4, -0.8),
+                               "l_fingers": 1.2, "chest": (6, 0, 0)})
+    keys = [(0.0, cock, "smooth"), (0.10, extend, "out"),
+            (0.233, hold, "linear"), (0.367, return_tuck, "smooth")]
+    return dict(action="StiffArm", duration=0.367, loop=False, keys=keys,
+                marks={"cock": 0, "extend": 3, "hold": 7, "return": 11}, layer="upper")
+
+
+# ---------------------------------------------------------------- ball switch hands (#577)
+def ball_switch_hands():
+    """Upper-body hand swap: sweeps the ball across the chest from the right
+    arm to a tight tuck in the left arm while the legs keep churning."""
+    feet = {"l_foot": (0.15, -0.10, ANKLE), "r_foot": (-0.15, 0.10, ANKLE),
+            "l_foot_rot": (0, 6), "r_foot_rot": (0, -6),
+            "l_knee": (0.2, -1, 0), "r_knee": (-0.2, -1, 0)}
+
+    def p(hips_z, lean, extra):
+        d = dict(feet)
+        d.update({"hips": (0, 0.04, hips_z), "hips_rot": (lean, 0, 0), "head": (-6, 0, 0)})
+        d.update(extra)
+        return d
+
+    start_r = p(0.87, 10, {"r_hand": BALL_HAND, "r_elbow": BALL_ELBOW, "r_fingers": 2.0,
+                           "l_hand": (0.14, -0.22, 1.08), "l_elbow": (0.7, 0.5, -0.9),
+                           "l_fingers": 1.0, "chest": (6, 0, 6)})
+    cross = p(0.86, 11, {"r_hand": (-0.04, -0.26, 1.16), "r_elbow": (-0.8, 0.5, -1.0),
+                         "l_hand": (0.04, -0.26, 1.16), "l_elbow": (0.8, 0.5, -1.0),
+                         "r_fingers": 1.4, "l_fingers": 1.4, "chest": (8, 0, 0)})
+    tuck_l = p(0.87, 10, {"l_hand": (-BALL_HAND[0], BALL_HAND[1], BALL_HAND[2]),
+                          "l_elbow": (-BALL_ELBOW[0], BALL_ELBOW[1], BALL_ELBOW[2]),
+                          "l_fingers": 2.0,
+                          "r_hand": (-0.18, -0.20, 1.05), "r_elbow": (-0.8, 0.4, -0.8),
+                          "r_fingers": 1.0, "chest": (6, 0, -6)})
+    keys = [(0.0, start_r, "smooth"), (0.133, cross, "linear"), (0.30, tuck_l, "smooth")]
+    return dict(action="BallSwitchHands", duration=0.30, loop=False, keys=keys,
+                marks={"start": 0, "cross": 4, "tucked": 9}, layer="upper")
+
+
 CLIPS = {
     "stance_three_point": stance_three_point,
     "juke_left": lambda: juke(+1),
     "juke_right": lambda: juke(-1),
     "spin_move": spin_move,
     "catch_hands": catch_hands,
+    "stiff_arm": stiff_arm,
+    "ball_switch_hands": ball_switch_hands,
 }
