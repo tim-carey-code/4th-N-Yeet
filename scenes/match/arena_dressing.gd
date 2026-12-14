@@ -304,6 +304,7 @@ func _panel_strip(parent: Node3D, spec: Dictionary, surface: int, h: float) -> v
 	var node := MultiMeshInstance3D.new()
 	node.name = "Panels_%d" % spec["wall"]
 	node.multimesh = mm
+	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	var m := StandardMaterial3D.new()
 	m.vertex_color_use_as_albedo = true
 	node.material_override = m
@@ -319,6 +320,7 @@ func _trim_strip(parent: Node3D, spec: Dictionary, h: float) -> void:
 	var node := MeshInstance3D.new()
 	node.name = "Trim_%d" % spec["wall"]
 	node.mesh = quad
+	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	node.material_override = _unshaded(TRIM_COLOR)
 	var pos: Vector3 = spec["origin"] + out * PAINT_OFFSET_M * 1.5
 	pos.y = h - TRIM_HEIGHT_M
@@ -411,6 +413,7 @@ func _build_jumbotrons() -> void:
 		var screen := MeshInstance3D.new()
 		screen.name = "Screen"
 		screen.mesh = quad
+		screen.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		var m := StandardMaterial3D.new()
 		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 		m.albedo_texture = screen_tex
@@ -488,6 +491,7 @@ func _build_containers() -> void:
 	var node := MultiMeshInstance3D.new()
 	node.name = "Containers"
 	node.multimesh = mm
+	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	# Tint the model's own material per instance.
 	var src := mesh.surface_get_material(0)
 	if src is BaseMaterial3D:
@@ -531,6 +535,7 @@ func _plane(parent: Node3D, plane_name: String, size: Vector2, pos: Vector3, col
 	mi.name = plane_name
 	mi.mesh = pm
 	mi.position = pos
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	mi.material_override = _unshaded(color)
 	parent.add_child(mi)
 	return mi
