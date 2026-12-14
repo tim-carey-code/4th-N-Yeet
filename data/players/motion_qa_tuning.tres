@@ -39,7 +39,6 @@ known_issues = {
 "juke_right": PackedStringArray("foot_slide"),
 "knockdown_fall": PackedStringArray("foot_slide", "pops"),
 "qb_pitch_lateral": PackedStringArray("pops"),
-"qb_scramble_run": PackedStringArray("pops"),
 "qb_throw_bullet": PackedStringArray("foot_slide", "pops"),
 "qb_throw_lob": PackedStringArray("pops"),
 "qb_throw_on_run": PackedStringArray("pops"),
@@ -52,6 +51,5 @@ known_issues = {
 "tackle_whiff_land": PackedStringArray("foot_slide", "pops"),
 "tackle_wrap_carrier": PackedStringArray("foot_slide"),
 "tackle_wrap_defender": PackedStringArray("foot_slide"),
-"wall_kick_off": PackedStringArray("pops"),
 "wall_run": PackedStringArray("pops")
 }
