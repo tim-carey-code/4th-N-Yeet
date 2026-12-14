@@ -184,7 +184,7 @@ def run_start():
     keys = [(0.0, idle, "smooth"), (2 / FPS, load, "out"), (4 / FPS, drive1, "linear"),
             (5 / FPS, step1, "in"), (7 / FPS, drive2, "linear"), (9 / FPS, step2, "linear"),
             (10 / FPS, run, "linear")]
-    return dict(action="RunStart", duration=10 / FPS, loop=False, keys=keys,
+    return dict(action="RunStart", duration=10 / FPS, loop=False, keys=keys, fix=dict(plant=True),
                 marks={"pads drop": 2, "first step (right)": 5, "second step (left)": 9})
 
 
@@ -232,7 +232,7 @@ def run_stop():
 
     keys = [(0.0, run, "smooth"), (2 / FPS, dig, "out"), (4 / FPS, sit, "out"),
             (6 / FPS, step, "smooth"), (8 / FPS, catch, "smooth"), (10 / FPS, ready, "out")]
-    return dict(action="RunStop", duration=10 / FPS, loop=False, keys=keys,
+    return dict(action="RunStop", duration=10 / FPS, loop=False, keys=keys, fix=dict(soften=30.0, plant=True),
                 marks={"right heel digs": 2, "lowest": 4, "left heel": 6, "both feet down": 8,
                        "settled": 10})
 

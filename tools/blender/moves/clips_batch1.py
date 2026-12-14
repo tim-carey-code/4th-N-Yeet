@@ -100,7 +100,7 @@ def hurdle():
     keys = [(0.0, start, "smooth"), (2 / 30, crouch, "out"), (4 / 30, takeoff, "in"),
             (6 / 30, apex_in, "out"), (8 / 30, apex_out, "linear"), (10 / 30, reach, "in"),
             (11 / 30, land, "linear"), (12 / 30, absorb, "out"), (15 / 30, end, "smooth")]
-    return dict(action="Hurdle", duration=0.5, loop=False, keys=keys,
+    return dict(action="Hurdle", duration=0.5, loop=False, keys=keys, fix=dict(soften=30.0, plant=True),
                 marks={"crouch": 2, "take-off": 4, "knees tucked": 7, "both feet land": 11,
                        "deepest": 12})
 
@@ -145,7 +145,7 @@ def wall_run():
         ball_arm(p, (-0.03 * abs(pump) / 0.3, 0.10 * pump / 0.3 + 0.02, -0.07 * abs(pump) / 0.3 + 0.06 * (pump < 0)),
                  (0, 0.5 * pump / 0.3, 0.2 * abs(pump) / 0.3))
         keys.append((f / 30, p, "linear"))
-    return dict(action="WallRun", duration=T, loop=True, keys=keys,
+    return dict(action="WallRun", duration=T, loop=True, keys=keys, fix=dict(soften=30.0),
                 marks={"inside foot lands": 0, "outside foot lands": 6})
 
 
@@ -247,7 +247,7 @@ def knockdown_fall():
     keys = [(0.0, start, "smooth"), (3 / 30, fold, "out"), (6 / 30, buckle, "linear"),
             (9 / 30, seat, "in"), (11 / 30, flat, "in"), (13 / 30, bounce, "out"),
             (16 / 30, end, "smooth")]
-    return dict(action="KnockdownFall", duration=16 / 30, loop=False, keys=keys,
+    return dict(action="KnockdownFall", duration=16 / 30, loop=False, keys=keys, fix=dict(soften=30.0, plant=True),
                 marks={"hit / fold": 3, "knees buckle": 6, "seat hits": 9, "back hits": 11,
                        "settled": 16})
 
@@ -270,7 +270,7 @@ def get_up():
     post = {"hips": (0.06, 0.02, 0.38), "hips_rot": (46, 16, 12), "spine": (8, 0, 0),
             "chest": (8, 0, -6), "head": (-22, 0, -6),
             "l_foot": (0.26, 0.28, 0.21), "l_foot_rot": (-50, 10), "l_knee": (0.5, -1, -0.4),
-            "r_foot": (-0.20, -0.18, ANKLE), "r_foot_rot": (0, -10), "r_knee": (-0.3, -1, 0.2),
+            "r_foot": (-0.19, 0.12, ANKLE), "r_foot_rot": (0, -10), "r_knee": (-0.3, -1, 0.2),
             "l_hand": (0.36, -0.30, 0.15), "l_elbow": (0.8, 0.5, 0.1), "l_fingers": 0.0,
             "l_wrist": (50, 0, 0)}
     ball_arm(post, (0.02, 0.02, -0.04), (0.2, 0, 0))
@@ -278,16 +278,16 @@ def get_up():
     drive = {"hips": (0.02, 0.07, 0.64), "hips_rot": (36, 4, 4), "chest": (6, 0, 0),
              "head": (-28, 0, 0),
              "l_foot": (0.20, 0.10, 0.19), "l_foot_rot": (-30, 8), "l_knee": (0.3, -1, 0),
-             "r_foot": (-0.19, 0.02, ANKLE), "r_foot_rot": (0, -10), "r_knee": (-0.3, -1, 0)}
+             "r_foot": (-0.19, 0.13, ANKLE), "r_foot_rot": (0, -10), "r_knee": (-0.3, -1, 0)}
     carry(drive, (0.34, -0.32, 0.72), (0.8, 0.6, -0.2))
     ball_arm(drive, (-0.06, 0.12, -0.16), (-0.2, 0.6, 0.2))  # swings back as he drives up
 
     end = athletic()
-    keys = [(0.0, start, "smooth"), (4 / 30, roll, "smooth"), (7 / 30, post, "smooth"),
-            (10 / 30, drive, "linear"), (15 / 30, end, "out")]
+    keys = [(0.0, start, "smooth"), (4 / 30, roll, "smooth"), (7 / 30, post, "smooth", {"arc": {"l_foot": (0, 0, 0.22), "r_foot": (0, 0, 0.18)}}),
+            (10 / 30, drive, "linear"), (15 / 30, end, "out", {"arc": {"l_foot": (0, 0, 0.14)}})]
     # Authored over 0.5 s, played over the game's carrier_getup_s (TackleMotion's
     # GETUP phase), so the athletic stance lands when the phase ends (#719 item 7).
-    spec = dict(action="GetUp", duration=0.5, loop=False, keys=keys,
+    spec = dict(action="GetUp", duration=0.5, loop=False, keys=keys, fix=dict(soften=30.0, plant=True),
                 marks={"off hand down": 4, "foot planted": 7, "drive": 10, "athletic stance": 15})
     return keyrig.retime(spec, tuning.value("data/players/tackle_motion_tuning.tres", "carrier_getup_s"))
 

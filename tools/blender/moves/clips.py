@@ -130,7 +130,7 @@ def juke(side):
                  other + "_foot": mirror_x((-0.18, -0.02, 0.22))})
     push = {"hips": (0.06 * s, 0.03, 0.84), "hips_rot": (14, 14 * s, 14 * s),
             "chest": (4, 2 * s, 6 * s), "head": (-12, -6 * s, 6 * s),
-            plant + "_foot": mirror_x((0.30, 0.10, 0.16)), plant + "_foot_rot": (-30, 10 * s),
+            plant + "_foot": mirror_x((0.30, 0.10, 0.22)), plant + "_foot_rot": (-30, 10 * s),
             plant + "_knee": mirror_x((0.4, -1, 0)),
             other + "_foot": mirror_x((-0.36, -0.10, ANKLE + 0.01)), other + "_foot_rot": (0, 12 * s),
             other + "_knee": mirror_x((-0.5, -1, 0))}
@@ -142,7 +142,7 @@ def juke(side):
         carry(p, free, (0.6, 0.8, -0.3))
     keys = [(0.0, start, "smooth"), (0.10, load, "out"), (0.167, deep, "smooth"),
             (0.267, push, "in"), (0.40, end, "smooth")]
-    return dict(action="JukeLeft" if s > 0 else "JukeRight", duration=0.40, loop=False, keys=keys,
+    return dict(action="JukeLeft" if s > 0 else "JukeRight", duration=0.40, loop=False, keys=keys, fix=dict(plant=True),
                 marks={"plant (foot down)": 3, "plant (deepest load)": 5, "push-off": 8,
                        "new line, back to run": 12})
 
@@ -169,15 +169,16 @@ def spin_move():
     plant = pivot_pose(25, 0.82, 16, (-0.20, 0.22), 0.18, 30, l_heel=0)
     quarter = pivot_pose(110, 0.80, 14, (-0.34, 0.10), 0.14, 40)
     back = pivot_pose(185, 0.80, 12, (-0.30, -0.06), 0.10, 40)
-    land = pivot_pose(275, 0.81, 12, (-0.22, -0.12), 0.0, 30)
-    exit_ = pivot_pose(330, 0.85, 12, (-0.14, -0.10), 0.0, 12)
+    land = pivot_pose(275, 0.81, 12, (-0.22, -0.12), 0.08, 30)
+    exit_ = pivot_pose(330, 0.85, 12, (-0.14, -0.10), 0.07, 12)
     exit_["l_foot"] = yaw_pt(330, (0.10, 0.20, 0.20))
     exit_["l_foot_rot"] = (-25, 330)
     end = run_pose(lead="r", yaw=360)
     keys = [(0.0, start, "smooth"), (0.067, plant, "out"), (0.15, quarter, "linear"),
             (0.233, back, "linear"), (0.333, land, "linear"), (0.40, exit_, "out"),
             (0.50, end, "smooth")]
-    return dict(action="SpinMove", duration=0.50, loop=False, keys=keys, marks=marks)
+    return dict(action="SpinMove", duration=0.50, loop=False, keys=keys, marks=marks,
+                fix=dict(soften=30.0, plant=True))
 
 
 # ---------------------------------------------------------------- catch

@@ -9,6 +9,7 @@ skeleton-only animation clips:
 """
 import math
 import os
+import sys
 
 import bpy
 from mathutils import Euler, Vector
@@ -17,6 +18,8 @@ from mathutils import Euler, Vector
 REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 BASE_PLAYER_GLB = os.path.join(REPO_ROOT, "assets", "characters", "base_player.glb")
 OUT_DIR = os.path.join(REPO_ROOT, "assets", "animations")
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "moves"))
+import cleanup  # noqa: E402  (needs the path above)
 
 
 def reset_scene():
@@ -288,6 +291,15 @@ def build_carrier_keyframes():
     ]
 
 
+# Frames over which each foot is down: (ball of the left foot, of the right).
+# The keys above pose the legs alone, so the feet skated and sank (#746).
+PLANTS = {
+    # the right foot steps back into the lunge (raised clear), then drags up
+    "tackle_wrap_defender": {"l": [(0, 26)], "r": [(1, 8, 0.07), (9, 26)]},
+    "tackle_wrap_carrier": {"l": [(0, 18)], "r": [(3, 22)]},  # legs slide out from under him
+}
+
+
 def export_clip(clip_name, keyframes):
     reset_scene()
     armature = get_armature()
@@ -297,6 +309,8 @@ def export_clip(clip_name, keyframes):
 
     for frame, world_hips_delta, bone_rotations in keyframes:
         key_pose(armature, frame, bone_rotations, world_hips_delta=world_hips_delta)
+
+    cleanup.plant(armature, bpy.context.scene.frame_end, PLANTS[clip_name], floor=0.023)
 
     os.makedirs(OUT_DIR, exist_ok=True)
     out_path = os.path.join(OUT_DIR, f"{clip_name}.glb")

@@ -456,7 +456,7 @@ def layer_bones(rig, layer):
     raise ValueError("layer is 'upper' or 'lower', not %r" % (layer,))
 
 
-def bake(rig, action_name, keys, duration_s, loop, layer=None, legs=None, mirror=False):
+def bake(rig, action_name, keys, duration_s, loop, layer=None, legs=None, mirror=False, fix=None):
     """Keys every frame from 0 to duration (inclusive) into a new action.
 
     layer="upper" or "lower" keys only that layer's bones (layer_bones), so an
@@ -472,7 +472,10 @@ def bake(rig, action_name, keys, duration_s, loop, layer=None, legs=None, mirror
 
     mirror=True bakes the mirror image of the keys (left and right swapped,
     x flipped; issue #719 item 6), so a right-side clip comes from its
-    left-side keys instead of a second set."""
+    left-side keys instead of a second set.
+
+    fix is a clip spec's clean-up passes (cleanup.py, issue #746): pops eased
+    out and planted feet held to a steady line."""
     keyed = layer_bones(rig, layer) if layer else None
     lower = layer_bones(rig, "lower") if legs else ()
     arm = rig.arm
@@ -516,6 +519,9 @@ def bake(rig, action_name, keys, duration_s, loop, layer=None, legs=None, mirror
     bpy.context.scene.frame_start = 0
     bpy.context.scene.frame_end = frames
     bpy.context.scene.render.fps = FPS
+    if fix:
+        import cleanup  # here, because cleanup uses this module's IK
+        cleanup.run(arm, frames, loop, fix)
     return act, frames
 
 
