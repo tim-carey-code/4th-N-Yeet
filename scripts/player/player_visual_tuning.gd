@@ -11,6 +11,9 @@ extends Resource
 ## Ground speed in m/s at which the `Sprint` clip does not slide. Estimated
 ## from the clip's stride and cadence (about 5.8 m/s).
 @export var sprint_speed_mps: float = 0.0
+## A body touching down slower than this, in m/s, takes the standing landing; at
+## this speed and up, the running one (#739). GUESS.
+@export var land_stand_max_mps: float = 0.0
 ## Slowest and fastest clip playback rate used to match a speed. Above the
 ## sprint speed the clip speeds up (top speed 8 m/s, turbo 9.6 m/s).
 @export var min_time_scale: float = 0.0
@@ -119,6 +122,9 @@ extends Resource
 ## tackle when the hurdle beat him (#737): the clip's pose at that time matches
 ## tackle_dive_air. An upright tackler starts it from 0.
 @export var hurdled_fall_diver_entry_s: float = 0.0
+## Cross-fade out of the through-the-legs trick throw (#745), which ends facing away
+## from the aim: long enough that the turn back round reads as a turn, not a snap.
+@export var trick_turn_back_s: float = 0.0
 
 @export_group("Action poses (issue #288)")
 ## Dive layout (#288): forward pitch close to the turf, vertical drop and reach.
@@ -168,6 +174,8 @@ extends Resource
 
 func validate() -> PackedStringArray:
 	var errors := PackedStringArray()
+	if land_stand_max_mps < 0.0:
+		errors.append("land_stand_max_mps must not be negative")
 	if jog_speed_mps <= 0.0:
 		errors.append("jog_speed_mps must be above 0")
 	if sprint_speed_mps <= jog_speed_mps:
@@ -234,6 +242,8 @@ func validate() -> PackedStringArray:
 			errors.append("line play distances cannot be negative")
 	if hurdled_fall_diver_entry_s < 0.0:
 		errors.append("hurdled_fall_diver_entry_s cannot be negative")
+	if trick_turn_back_s <= 0.0:
+		errors.append("trick_turn_back_s must be above 0")
 	if yeet_trail_interval_s <= 0.0:
 		errors.append("yeet_trail_interval_s must be above 0")
 	if yeet_trail_lifetime_s <= 0.0:

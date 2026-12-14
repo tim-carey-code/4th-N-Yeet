@@ -11,7 +11,11 @@ const THREE_POINT := &"three_point"
 const TWO_POINT := &"two_point"
 ## The QB set under center, hands forward.
 const QB_SET := &"qb_set"
-const KINDS: Array[StringName] = [THREE_POINT, TWO_POINT, QB_SET]
+## The center over the ball, his snapping hand on it (#739).
+const CENTER := &"center"
+## The QB waiting in the shotgun, hands out as a target (#739).
+const QB_GUN := &"qb_gun"
+const KINDS: Array[StringName] = [THREE_POINT, TWO_POINT, QB_SET, CENTER, QB_GUN]
 
 ## Formation role (trailing digits ignored, so WR1 and WR2 are "WR") to a stance
 ## kind. A role not listed stands as before.

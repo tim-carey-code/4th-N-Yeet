@@ -5,14 +5,14 @@
 [resource]
 script = ExtResource("1_stance")
 role_stances = {
-"C": &"three_point",
+"C": &"center",
 "DE": &"three_point",
 "DL": &"three_point",
 "DT": &"three_point",
 "G": &"three_point",
 "T": &"three_point",
 "TE": &"three_point",
-"QB": &"qb_set",
+"QB": &"qb_gun",
 "CB": &"two_point",
 "FS": &"two_point",
 "HB": &"two_point",

@@ -116,6 +116,10 @@ const STANCE_CLIPS := {
 			"source": &"StanceTwoPoint"},
 	StanceTuning.QB_SET: {"clip": STANCE_UNDER_CENTER, "scene": STANCE_UNDER_CENTER_SCENE,
 			"source": &"StanceUnderCenter"},
+	StanceTuning.CENTER: {"clip": SnapAirClips.CENTER_STANCE, "scene": CENTER_STANCE_SCENE,
+			"source": &"CenterStance"},
+	StanceTuning.QB_GUN: {"clip": SnapAirClips.QB_SHOTGUN_STANCE, "scene": QB_SHOTGUN_STANCE_SCENE,
+			"source": &"QBShotgunStance"},
 }
 ## The first two steps out of a three-point or two-point stance (#730). Frame 0 is the
 ## stance's own pose, so they replace the run start without a blend.
@@ -137,6 +141,13 @@ const QB_DROPBACK := &"qb_dropback"
 ## set stance; the throw on the run and the option pitch are upper-body layer clips.
 const QB_THROW_BULLET := &"qb_throw_bullet"
 const QB_THROW_LOB := &"qb_throw_lob"
+## The Style trick throws (#745): full-body clips from the set stance, like the bullet.
+const QB_THROW_BEHIND_BACK := &"qb_throw_behind_back"
+const QB_THROW_THROUGH_LEGS := &"qb_throw_through_legs"
+## The throw clips that play through the `move` transition (the layer's throw on the run
+## and the pitch are not).
+const THROW_MOVE_CLIPS: Array[StringName] = [QB_THROW_BULLET, QB_THROW_LOB, QB_THROW_BEHIND_BACK,
+		QB_THROW_THROUGH_LEGS]
 const QB_THROW_ON_RUN := &"qb_throw_on_run"
 ## Legs of a throw on the run with a plant (#704); the upper-body clip plays over it.
 const QB_THROW_PLANT := &"qb_throw_plant"
@@ -158,6 +169,8 @@ const THROW_CLIP_RELEASE_S := {
 	QB_THROW_ON_RUN: 8.0 / 30.0,
 	QB_THROW_PLANT: 8.0 / 30.0,
 	QB_PITCH_LATERAL: 4.0 / 30.0,
+	QB_THROW_BEHIND_BACK: 10.0 / 30.0,
+	QB_THROW_THROUGH_LEGS: 9.0 / 30.0,
 }
 ## The last stretch of a throw clip before its release, seconds, always plays at its
 ## own speed so the arm whips through; a longer windup slows only the lift before it.
@@ -204,11 +217,36 @@ const SHED_SWIM_LEFT := &"shed_swim_left"
 const SHED_RIP := &"shed_rip"
 const SHED_RIP_LEFT := &"shed_rip_left"
 const SHED_POWER := &"shed_power"
+## Batch-5 style clips (#745), looked up by path like the batch-2 ones: a file that is not
+## in assets/animations/ is a missing clip and its coded pose stays. The style runs loop
+## while FlairPose's style run is on (index = FlairPose.StyleRun); the jarred fumble plays
+## on a FUMBLE outcome. The style hurdle (backwards over the defender) stays coded here.
+const STYLE_RUN_THROUGH_LEGS := &"style_run_through_legs"
+const STYLE_RUN_BACKWARDS := &"style_run_backwards"
+const STYLE_RUN_DANCE := &"style_run_dance"
+const STYLE_RUN_CLIPS: Array[StringName] = [STYLE_RUN_THROUGH_LEGS, STYLE_RUN_BACKWARDS, STYLE_RUN_DANCE]
+## The upper-layer stiff arm that tosses the defender (UpperBodyLayer.CLIPS).
+const STYLE_STIFF_ARM := &"style_stiff_arm"
+const FUMBLE_JARRED := &"fumble_jarred"
+## Batch-3 celebration and taunt clips (#738). The three touchdowns and the high
+## step drive the whole body; the chest thump and the ball spin play on the upper
+## layer. Like #737's, their files are looked up by path, so a clip that is not in
+## assets/animations/ yet is just missing and its coded FlairPose pose stays.
+const CELEBRATE_SPIKE := &"celebrate_spike"
+const CELEBRATE_BACKFLIP := &"celebrate_backflip"
+const CELEBRATE_ARCADE_POSE := &"celebrate_arcade_pose"
+const TAUNT_HIGH_STEP := &"taunt_high_step"
+## The two upper-layer taunts (#738), started by _on_taunted() for the taunt's
+## length and stopped when the taunt cancels or ends.
+const TAUNT_CHEST_THUMP_CLIP := &"taunt_chest_thump"
+const TAUNT_BALL_SPIN_CLIP := &"taunt_ball_spin"
+const TAUNT_UPPER_CLIPS: Array[StringName] = [TAUNT_CHEST_THUMP_CLIP, TAUNT_BALL_SPIN_CLIP]
 ## Where the airborne part of big_hit_react ends and the landing starts, as a share of the
 ## clip: a bounce (no airtime) starts there instead of at frame 0 (0.18 s of 0.38 s).
 ## Layer clips the carrier's hit_react may replace; any other (a throw, a pitch, a
 ## catch) keeps the arms.
-const HIT_REACT_YIELDS_TO: Array[StringName] = [&"stiff_arm", &"ball_switch_hands", &"hit_react"]
+const HIT_REACT_YIELDS_TO: Array[StringName] = [&"stiff_arm", &"style_stiff_arm", &"ball_switch_hands",
+		&"hit_react"]
 ## The lockup (#231): the blocker punching on a wide base, and the defender he holds
 ## up driving into him. They loop while Blocking holds the pair.
 const BLOCK_ENGAGE_BLOCKER := &"block_engage_blocker"
@@ -274,6 +312,12 @@ const MOVE_CLIPS := {
 	BLOCK_PANCAKE_FINISH: {"scene": BLOCK_PANCAKE_FINISH_SCENE, "source": &"BlockPancakeFinish", "loop": false},
 	BLOCK_ENGAGE_DEFENDER: {"scene": BLOCK_ENGAGE_DEFENDER_SCENE, "source": &"BlockEngageDefender",
 			"loop": true},
+	SnapAirClips.CENTER_SNAP: {"scene": CENTER_SNAP_SCENE, "source": &"CenterSnap", "loop": false},
+	SnapAirClips.JUMP_AIR: {"scene": JUMP_AIR_SCENE, "source": &"JumpAir", "loop": false, "ball_hand": true},
+	SnapAirClips.SWAT_LEAP: {"scene": SWAT_LEAP_SCENE, "source": &"SwatLeap", "loop": false},
+	SnapAirClips.LAND_RUN: {"scene": LAND_RUN_SCENE, "source": &"LandRun", "loop": false, "ball_hand": true},
+	SnapAirClips.LAND_STAND: {"scene": LAND_STAND_SCENE, "source": &"LandStand", "loop": false,
+			"ball_hand": true},
 	CARRIER_DIVE: {"path": "res://assets/animations/carrier_dive.glb", "source": &"CarrierDive",
 			"loop": false, "ball_hand": true},
 	BIG_HIT_REACT_CLIP: {"path": "res://assets/animations/big_hit_react.glb", "source": &"BigHitReact",
@@ -289,6 +333,26 @@ const MOVE_CLIPS := {
 	SHED_RIP_LEFT: {"path": "res://assets/animations/shed_rip.glb", "source": &"ShedRip",
 			"loop": false, "side_mirror": true},
 	SHED_POWER: {"path": "res://assets/animations/shed_power.glb", "source": &"ShedPower", "loop": false},
+	STYLE_RUN_THROUGH_LEGS: {"path": "res://assets/animations/style_run_through_legs.glb",
+			"source": &"StyleRunThroughLegs", "loop": true, "ball_hand": true},
+	STYLE_RUN_BACKWARDS: {"path": "res://assets/animations/style_run_backwards.glb",
+			"source": &"StyleRunBackwards", "loop": true, "ball_hand": true},
+	STYLE_RUN_DANCE: {"path": "res://assets/animations/style_run_dance.glb",
+			"source": &"StyleRunDance", "loop": true, "ball_hand": true},
+	QB_THROW_BEHIND_BACK: {"path": "res://assets/animations/qb_throw_behind_back.glb",
+			"source": &"QBThrowBehindBack", "loop": false, "ball_hand": true},
+	QB_THROW_THROUGH_LEGS: {"path": "res://assets/animations/qb_throw_through_legs.glb",
+			"source": &"QBThrowThroughLegs", "loop": false, "ball_hand": true},
+	FUMBLE_JARRED: {"path": "res://assets/animations/fumble_jarred.glb", "source": &"FumbleJarred",
+			"loop": false, "ball_hand": true},
+	CELEBRATE_SPIKE: {"path": "res://assets/animations/celebrate_spike.glb", "source": &"CelebrateSpike",
+			"loop": false, "ball_hand": true},
+	CELEBRATE_BACKFLIP: {"path": "res://assets/animations/celebrate_backflip.glb",
+			"source": &"CelebrateBackflip", "loop": false, "ball_hand": true},
+	CELEBRATE_ARCADE_POSE: {"path": "res://assets/animations/celebrate_arcade_pose.glb",
+			"source": &"CelebrateArcadePose", "loop": false, "ball_hand": true},
+	TAUNT_HIGH_STEP: {"path": "res://assets/animations/taunt_high_step.glb", "source": &"TauntHighStep",
+			"loop": true, "ball_hand": true},
 }
 ## Clips that are inputs of the tree's `tackle` transition after the two wrap clips,
 ## in this order (#634). Same entry keys as MOVE_CLIPS.
@@ -298,6 +362,22 @@ const TACKLE_CLIPS := {
 	TACKLE_BIG_HIT_CARRIER: {"scene": TACKLE_BIG_HIT_CARRIER_SCENE, "source": &"TackleBigHitCarrier",
 			"loop": false, "ball_hand": true},
 }
+## Batch-4 snap and air clips (#739). SnapAirClips decides which one shows.
+const CENTER_STANCE := SnapAirClips.CENTER_STANCE
+const CENTER_SNAP := SnapAirClips.CENTER_SNAP
+const QB_SHOTGUN_STANCE := SnapAirClips.QB_SHOTGUN_STANCE
+const QB_CATCH_SNAP := SnapAirClips.QB_CATCH_SNAP
+const JUMP_AIR := SnapAirClips.JUMP_AIR
+const SWAT_LEAP := SnapAirClips.SWAT_LEAP
+const LAND_RUN := SnapAirClips.LAND_RUN
+const LAND_STAND := SnapAirClips.LAND_STAND
+const CENTER_STANCE_SCENE := preload("res://assets/animations/center_stance.glb")
+const CENTER_SNAP_SCENE := preload("res://assets/animations/center_snap.glb")
+const QB_SHOTGUN_STANCE_SCENE := preload("res://assets/animations/qb_shotgun_stance.glb")
+const JUMP_AIR_SCENE := preload("res://assets/animations/jump_air.glb")
+const SWAT_LEAP_SCENE := preload("res://assets/animations/swat_leap.glb")
+const LAND_RUN_SCENE := preload("res://assets/animations/land_run.glb")
+const LAND_STAND_SCENE := preload("res://assets/animations/land_stand.glb")
 ## Playback speed of the authored clips that are not fitted to a gameplay time (#517):
 ## the fall plays a little fast so a knocked-down blocker is down by the time the
 ## controller has him there.
@@ -319,6 +399,9 @@ const MIN_CLIP_SHARE := 0.6
 ## (its clip is longer than the move), the others for MIN_CLIP_SHARE.
 const HELD_CLIPS := [JUKE_LEFT, JUKE_RIGHT, SPIN_MOVE, PLANT_CUT_LEFT, PLANT_CUT_RIGHT, RUN_START, RUN_STOP,
 		STANCE_START_THREE_POINT, STANCE_START_TWO_POINT]
+## What the center's snap holds against until the ball has left his hand (#739).
+const SNAP_HOLDS_OFF := [&"", PLANT_CUT_LEFT, PLANT_CUT_RIGHT, RUN_START, RUN_STOP,
+		BLOCK_ENGAGE_BLOCKER, BLOCK_ENGAGE_DEFENDER]
 ## What may cut a held clip short only after its hold: locomotion and the stick clips.
 const SOFT_WANTS := [&"", PLANT_CUT_LEFT, PLANT_CUT_RIGHT, RUN_START, RUN_STOP,
 		STANCE_START_THREE_POINT, STANCE_START_TWO_POINT]
@@ -384,6 +467,8 @@ var _move_clip: StringName = &""
 var _move_clip_age_s := 0.0
 ## Seconds since this carrier stumbled through a tackle (#634); INF when not.
 var _stumble_age_s := INF
+## Seconds since this carrier had the ball jarred loose (#745); INF when not.
+var _fumble_age_s := INF
 ## Seconds since this blocker pancaked his man (PR 717); INF when not.
 var _pancake_age_s := INF
 ## The cut, run start or run stop clip being played (#630), its age, its speed and whether
@@ -399,6 +484,9 @@ var _move_clips_ready: Dictionary = {}
 var _move_clips_mirrored := false
 var _owns_anim_library := false
 var _suppress_carrier_procedural := false
+## The snap, jump, swat and landing clips (#739), and whether the ball has just been snapped.
+var snap_air := SnapAirClips.new()
+var _snap_pending := false
 var _stride_phase := 0.0
 var _amplitude := 0.0
 var _last_speed := 0.0
@@ -415,6 +503,9 @@ var _style_run_blend := 0.0
 var _taunt_age_s := -1.0
 var _celebrate_age_s := -1.0
 var _celebrate_kind := 0
+## The FlairPose.Taunt kind the current taunt picked (set when taunted, #738):
+## it chooses the taunt's clip, so a roster-index pick cannot drift mid-taunt.
+var _taunt_kind := -1
 ## The throw being drawn (#263): the windup's length and age while winding up, and
 ## seconds since the release; INF when not.
 var _windup_s := 0.0
@@ -474,10 +565,10 @@ var dropback_motion: DropbackMotion
 var _stance_blend := 0.0
 var _stance_yaw := 0.0
 var _stance_pose := Transform3D.IDENTITY
-## The authored clip drawing the throw under way (#704): QB_THROW_BULLET or
-## QB_THROW_LOB through the `move` transition, QB_THROW_ON_RUN on the upper body,
-## or &"" when the throw is drawn in code (a trick throw, a left-hander on the run,
-## a model without the clips).
+## The authored clip drawing the throw under way (#704): QB_THROW_BULLET, QB_THROW_LOB
+## or a trick throw (#745) through the `move` transition, QB_THROW_ON_RUN on the upper
+## body, or &"" when the throw is drawn in code (a trick throw on the run, a left-hander
+## on the run, a model without the clips).
 var _throw_clip: StringName = &""
 ## Seconds into the option pitch clip, INF when none is playing.
 var _pitch_age_s := INF
@@ -584,6 +675,11 @@ func _ready() -> void:
 		controller.celebrated.connect(_on_celebrated)
 		controller.wall_run_started.connect(_on_wall_touch)
 		controller.wall_catch_started.connect(_on_wall_touch)
+		controller.jumped.connect(snap_air.jumped)
+		controller.hurdled.connect(snap_air.hurdled)
+		controller.swatted.connect(snap_air.swatted)
+		controller.wall_jumped.connect(snap_air.off_wall)
+		controller.wall_run_ended.connect(snap_air.off_wall)
 		controller.dive_landed.connect(_on_dive_landed)
 	for e in anim_events.validate():
 		push_error("PlayerVisual: invalid anim event table: %s" % e)
@@ -671,6 +767,12 @@ func _exit_tree() -> void:
 			controller.wall_run_started.disconnect(_on_wall_touch)
 		if controller.wall_catch_started.is_connected(_on_wall_touch):
 			controller.wall_catch_started.disconnect(_on_wall_touch)
+		if controller.jumped.is_connected(snap_air.jumped):
+			controller.jumped.disconnect(snap_air.jumped)
+			controller.hurdled.disconnect(snap_air.hurdled)
+			controller.swatted.disconnect(snap_air.swatted)
+			controller.wall_jumped.disconnect(snap_air.off_wall)
+			controller.wall_run_ended.disconnect(snap_air.off_wall)
 		if controller.dive_landed.is_connected(_on_dive_landed):
 			controller.dive_landed.disconnect(_on_dive_landed)
 	if is_instance_valid(_watched_ball):
@@ -723,6 +825,7 @@ func _physics_process(delta: float) -> void:
 	_sync_tackle_clip()
 	_move_clip_age_s += delta
 	_stumble_age_s += delta
+	_fumble_age_s += delta
 	_pancake_age_s += delta
 	if _bhr_age_s < INF:
 		_bhr_age_s += delta
@@ -731,6 +834,7 @@ func _physics_process(delta: float) -> void:
 		if _dive_down_age_s >= _dive_down_total_s():
 			_dive_down_age_s = -1.0
 	_step_locomotion_clips(delta)
+	_step_snap_air(delta)
 	if tackle_motion != null:
 		tackle_motion.big_hit_clips = _has_move_clip(TACKLE_BIG_HIT_DEFENDER) \
 				and _has_move_clip(TACKLE_BIG_HIT_CARRIER)
@@ -871,6 +975,9 @@ func _on_tackle_resolved(carrier: Node3D, _tackler: Node3D, outcome: int) -> voi
 	elif outcome == Tackle.Outcome.STUMBLE and _has_move_clip(BROKEN_TACKLE_STUMBLE):
 		# The clip is the stumble; the coded recoil would double it (#634).
 		_stumble_age_s = 0.0
+	elif outcome == Tackle.Outcome.FUMBLE and _has_move_clip(FUMBLE_JARRED):
+		# The ball knocked loose: the clip is the jolt, the coded recoil would double it (#745).
+		_fumble_age_s = 0.0
 	elif outcome in [Tackle.Outcome.STUMBLE, Tackle.Outcome.WRAP, Tackle.Outcome.FUMBLE]:
 		play_action(Action.HIT_REACT)
 
@@ -1108,7 +1215,10 @@ func _step_flair(delta: float) -> void:
 	_style_run_blend = move_toward(_style_run_blend, 1.0 if running else 0.0,
 			delta / maxf(flair.style_run_blend_s, 0.001))
 	var pivot := tuning.pivot_height_m
-	var pose := FlairPose.style_run_pose(_pick(flair.style_run_order), _stride_phase,
+	# The authored style run carries its own fold, half-turn or sway, and its own blend in
+	# and out (the move transition's cross-fade); the coded pose is the fallback (#745).
+	var pose := Transform3D.IDENTITY if style_run_clip() != &"" \
+			else FlairPose.style_run_pose(_pick(flair.style_run_order), _stride_phase,
 			_style_run_blend, flair, pivot)
 	if _taunt_age_s >= 0.0:
 		_taunt_age_s += delta
@@ -1116,26 +1226,123 @@ func _step_flair(delta: float) -> void:
 		# A taunt that another move, a tackle or the end of the play cancelled stops here.
 		if _taunt_age_s >= length or not controller.carrier_moves.is_taunting():
 			_taunt_age_s = -1.0
+			# Its upper-layer clip stops with it (#738). A hit react or a throw that
+			# took the layer over mid-taunt keeps playing.
+			if upper_body.active_clip() in TAUNT_UPPER_CLIPS:
+				stop_upper_body()
 		else:
-			pose = FlairPose.taunt_pose(_pick(flair.taunt_order), _taunt_age_s / length, flair, pivot) * pose
+			var kind := _taunt_kind if _taunt_kind >= 0 else _pick(flair.taunt_order)
+			# While the taunt's authored clip plays (#738) the coded taunt pose is
+			# off; without the clip (or when play_upper_body could not start it) the
+			# coded pose stays as the fallback.
+			if not _taunt_clip_is_on(kind):
+				pose = FlairPose.taunt_pose(kind, _taunt_age_s / length, flair, pivot) * pose
 	if _celebrate_age_s >= 0.0:
 		_celebrate_age_s += delta
 		if _celebrate_age_s >= flair.celebration_s:
 			_celebrate_age_s = -1.0
 		else:
-			pose = FlairPose.celebration_pose(_celebrate_kind, _celebrate_age_s / flair.celebration_s,
-					flair, pivot) * pose
+			# The celebration's clip drives the body while the model has it (#738);
+			# the coded celebration pose stays as the fallback without it.
+			var clip := _celebration_clip(_celebrate_kind)
+			if clip == &"" or not _has_move_clip(clip):
+				pose = FlairPose.celebration_pose(_celebrate_kind, _celebrate_age_s / flair.celebration_s,
+						flair, pivot) * pose
 	_flair_pose = pose
+
+
+## The authored clip of the style run this body is on (#745), looked up by his pick from
+## flair.style_run_order, or &"" when he is not on one or the model lacks the clip (the
+## coded FlairPose.style_run_pose stays then).
+func style_run_clip() -> StringName:
+	if flair == null or flair.style_run_order.is_empty():
+		return &""
+	var kind := _pick(flair.style_run_order)
+	if kind < 0 or kind >= STYLE_RUN_CLIPS.size():
+		return &""
+	var clip := STYLE_RUN_CLIPS[kind]
+	return clip if _has_move_clip(clip) else &""
+
+
+## True while the style run's clip is wanted on screen: Turbo and Style held on the run and
+## no celebration drawn over it.
+func _style_run_clip_wanted() -> StringName:
+	if controller == null or not controller.is_style_running() or _celebrate_age_s >= 0.0:
+		return &""
+	return style_run_clip()
+
+
+## Playback speed of a style run loop (#745): its two steps keep pace with the run clips'
+## stride, `stride_hz` steps a second at the run clips' own time scale.
+static func style_run_clip_scale(length_s: float, run_time_scale: float, stride_hz: float) -> float:
+	if length_s <= 0.0 or stride_hz <= 0.0:
+		return 1.0
+	return maxf(length_s * stride_hz * run_time_scale * 0.5, 0.0)
 
 
 func _on_taunted() -> void:
 	_taunt_age_s = 0.0
+	_taunt_kind = _pick(flair.taunt_order)
+	# The chest thump and the ball spin play their upper-layer clips for the taunt's
+	# length (#738); false (no clip in the model) keeps the coded taunt pose.
+	match _taunt_kind:
+		FlairPose.Taunt.CHEST_THUMP:
+			play_upper_body(TAUNT_CHEST_THUMP_CLIP, controller.carrier_tuning.taunt_duration_s)
+		FlairPose.Taunt.BALL_SPIN:
+			play_upper_body(TAUNT_BALL_SPIN_CLIP, controller.carrier_tuning.taunt_duration_s)
 
 
 func _on_celebrated(kind: int) -> void:
 	_celebrate_kind = kind if kind >= 0 else _pick(flair.celebration_order)
+	# Decision 2 (#738): a body without the ball never spikes; he takes the next
+	# celebration in the order that is not the spike. The spike stays only when the
+	# order has nothing else, spiking an imagined ball as before.
+	if _celebrate_kind == FlairPose.Celebration.SPIKE and not _is_ball_holder():
+		var order := flair.celebration_order
+		var start := maxi(order.find(_pick(order)), 0)
+		for i in order.size():
+			var candidate: int = order[(start + 1 + i) % order.size()]
+			if candidate != FlairPose.Celebration.SPIKE:
+				_celebrate_kind = candidate
+				break
 	_celebrate_age_s = 0.0
 	_taunt_age_s = -1.0
+	# A celebration ends a taunt, so its upper-layer clip stops with it (#738).
+	if upper_body.active_clip() in TAUNT_UPPER_CLIPS:
+		stop_upper_body()
+
+
+## True while this body's controller holds the ball (the match's scorer), so
+## Decision 2 (#738) keeps the spike clip to him.
+func _is_ball_holder() -> bool:
+	return controller != null and controller.is_carrier()
+
+
+## Whether the taunt's authored clip is on screen now: the high step on the whole
+## body, the chest thump and the ball spin on the upper layer (#738). The coded
+## taunt pose plays only while this is false.
+func _taunt_clip_is_on(kind: int) -> bool:
+	match kind:
+		FlairPose.Taunt.HIGH_STEP:
+			return _move_clip == TAUNT_HIGH_STEP
+		FlairPose.Taunt.CHEST_THUMP:
+			return upper_body.active_clip() == TAUNT_CHEST_THUMP_CLIP
+		FlairPose.Taunt.BALL_SPIN:
+			return upper_body.active_clip() == TAUNT_BALL_SPIN_CLIP
+	return false
+
+
+## The celebration's full-body clip for a FlairPose.Celebration kind, or &"" for
+## a kind without a clip (#738).
+static func _celebration_clip(kind: int) -> StringName:
+	match kind:
+		FlairPose.Celebration.SPIKE:
+			return CELEBRATE_SPIKE
+		FlairPose.Celebration.BACKFLIP:
+			return CELEBRATE_BACKFLIP
+		FlairPose.Celebration.ARCADE_POSE:
+			return CELEBRATE_ARCADE_POSE
+	return &""
 
 
 ## Blocking is reached through the Tackle node, like the debug visualizer does.
@@ -1372,9 +1579,9 @@ func _on_throw_aimed(thrower: Node3D, aim: Vector3, style: bool) -> void:
 
 
 ## Picks and starts the authored clip for the throw just aimed (#704): on the run
-## the upper-body clip over the legs, from a stop the bullet or the lob. A trick
-## throw, a left-hander on the run (the layer clip is right-handed) or a model
-## without the clips keeps the throw drawn in code.
+## the upper-body clip over the legs, from a stop the bullet or the lob, or the trick
+## clip of a Style throw (#745). A trick throw on the run, a left-hander on the run (the
+## layer clip is right-handed) or a model without the clips keeps the throw drawn in code.
 func _start_throw_clip() -> void:
 	var lob := _watched_ball != null and _watched_ball.windup_is_lob()
 	var clip := throw_clip_for(_trick, controller.get_speed(), controller.pocket_set, lob,
@@ -1394,15 +1601,21 @@ func _start_throw_clip() -> void:
 	_throw_clip = clip
 
 
-## The clip a throw plays (#704), or &"" to draw it in code: a trick throw stays in
-## code; at throw_on_run_min_mps and up, not set in the pocket, it is the throw on the
-## run (right-handers only, the layer clip is not mirrored); otherwise the lob or the
-## bullet (mirrored for a left-hander like the other ball-hand clips).
+## The clip a throw plays (#704), or &"" to draw it in code: at throw_on_run_min_mps and
+## up, not set in the pocket, it is the throw on the run (right-handers only, the layer
+## clip is not mirrored); otherwise the lob or the bullet (mirrored for a left-hander like
+## the other ball-hand clips). A Style trick throw (#745) plays its own full-body clip from
+## a stop; on the run it stays in code, since the clip plants its feet.
 static func throw_clip_for(trick: Trick, speed_mps: float, pocket_set: bool, lob: bool,
 		left_handed: bool, d: QBDropTuning) -> StringName:
-	if trick != Trick.NONE or d == null:
+	if d == null:
 		return &""
-	if speed_mps >= d.throw_on_run_min_mps and not pocket_set:
+	var on_run := speed_mps >= d.throw_on_run_min_mps and not pocket_set
+	if trick != Trick.NONE:
+		if on_run:
+			return &""
+		return QB_THROW_BEHIND_BACK if trick == Trick.BEHIND_BACK else QB_THROW_THROUGH_LEGS
+	if on_run:
 		return &"" if left_handed else QB_THROW_ON_RUN
 	return QB_THROW_LOB if lob else QB_THROW_BULLET
 
@@ -1476,12 +1689,17 @@ func _on_lateraled(from: Node3D, _to: Node3D) -> void:
 func set_pre_snap(on: bool, role: StringName = &"") -> void:
 	if role != &"":
 		stance_role = role
+	if on:
+		snap_air.reset()
+		_snap_pending = false
+	elif _pre_snap:
+		_snap_pending = true
 	_pre_snap = on
 	if on:
 		_dive_down_age_s = -1.0
 
 
-## The stance kind in effect right now: StanceTuning.THREE_POINT, TWO_POINT, QB_SET or &"".
+## The stance kind in effect right now, one of StanceTuning.KINDS or &"".
 func stance_kind() -> StringName:
 	return stance_motion.kind() if stance_motion != null else &""
 
@@ -1498,7 +1716,16 @@ func is_stance_clip_on() -> bool:
 func _step_pre_snap(delta: float) -> void:
 	if stance_motion == null or stance_tuning == null:
 		return
+	if _snap_pending:
+		_snap_pending = false
+		_on_snap()
 	var kind := stance_tuning.stance_for(stance_role) if _pre_snap else &""
+	# A center without his own clip takes the three-point stance (#739).
+	if kind == StanceTuning.CENTER and not _has_stance_clip(kind):
+		kind = StanceTuning.THREE_POINT
+	# The shotgun stance has no coded pose either: without its clip the QB stands.
+	if kind == StanceTuning.QB_GUN and not _has_stance_clip(kind):
+		kind = &""
 	# The three-point stance has no coded pose: without its clip the body stands.
 	var usable := kind != &"" and (kind != StanceTuning.THREE_POINT or _has_stance_clip(kind))
 	var holding := _pre_snap and usable and not controller.is_airborne() \
@@ -1531,6 +1758,96 @@ func _step_pre_snap(delta: float) -> void:
 			animation_tree.set(STANCE_TRANSITION_PARAM, "none")
 	var drop_m := 0.0 if _has_stance_clip(stance_motion.kind()) else stance_motion.drop_m(stance_tuning)
 	_stance_drop_pose = Transform3D(Basis.IDENTITY, Vector3(0.0, -drop_m, 0.0))
+
+
+## The snap (#739): a center in his stance snaps the ball, a QB in the shotgun
+## catches it on his upper body while his legs start the drop.
+func _on_snap() -> void:
+	if not _stance_clip_on:
+		return
+	if _stance_left_kind == StanceTuning.CENTER and _has_move_clip(CENTER_SNAP):
+		# Its first frame is the stance's pose: cut to it, a blend would drag the feet.
+		snap_air.start_snap()
+		_stance_clip_on = false
+		_stance_left_age_s = INF
+		if animation_tree != null and _stance_node != null:
+			_stance_node.xfade_time = 0.0
+			animation_tree.set(STANCE_TRANSITION_PARAM, "none")
+	elif _stance_left_kind == StanceTuning.QB_GUN:
+		_start_snap_catch()
+
+
+func _start_snap_catch() -> void:
+	var ball := held_ball()
+	if ball == null or is_left_handed_carrier() or animation_player == null \
+			or not animation_player.has_animation(QB_CATCH_SNAP):
+		return
+	var arrival_s := ball.snap_arrival_s()
+	if arrival_s <= 0.0:
+		return
+	var speed := SnapAirClips.catch_scale(arrival_s)
+	if play_upper_body(QB_CATCH_SNAP, animation_player.get_animation(QB_CATCH_SNAP).length / speed):
+		snap_air.catch_speed = speed
+		snap_air.catch_age_s = 0.0
+
+
+## Feeds SnapAirClips this frame and scrubs the clips it fits to gameplay times.
+func _step_snap_air(delta: float) -> void:
+	if controller == null:
+		return
+	var blocked := controller.carrier_moves.state == CarrierMoves.State.DIVE \
+			or (tackle_motion != null and tackle_motion.is_active()) \
+			or controller.is_wall_running() or controller.is_wall_catching()
+	var kick_off := _wall_clip() != &""
+	var gravity := controller.wall_moves.gravity_mps2 if controller.wall_moves != null else 0.0
+	snap_air.step(delta, controller.is_airborne(), blocked, kick_off, controller.velocity.y, gravity,
+			controller.global_position.y if controller.is_inside_tree() else 0.0, controller.get_speed(),
+			_clip_length(JUMP_AIR), _clip_length(SWAT_LEAP), tuning.land_stand_max_mps,
+			tuning.sprint_speed_mps)
+	if animation_tree == null:
+		return
+	if snap_air.air != &"":
+		animation_tree.set("parameters/%s_seek/seek_request" % snap_air.air,
+				snap_air.air_time_s(_clip_length(snap_air.air)))
+	if upper_body.active_clip() == QB_CATCH_SNAP:
+		snap_air.catch_age_s += delta
+		var ball := held_ball()
+		# A throw, a pitch or a handoff takes the ball and the arms.
+		if ball == null or ball.state != Ball.State.HELD or not _is_me(ball.holder) or is_winding_up():
+			stop_upper_body()
+		else:
+			animation_tree.set(UpperBodyLayer.SEEK_PARAM, snap_air.catch_age_s * snap_air.catch_speed)
+
+
+func _clip_length(clip_name: StringName) -> float:
+	if animation_player == null or not animation_player.has_animation(clip_name):
+		return 0.0
+	return animation_player.get_animation(clip_name).length
+
+
+## True while the center's snap clip shows (#739). Past the release a move off
+## the spot ends it.
+func _center_snapping() -> bool:
+	return _has_move_clip(CENTER_SNAP) and snap_air.snap_age_s < _clip_play_s(CENTER_SNAP) \
+			and (snap_air.snap_age_s < SnapAirClips.CENTER_SNAP_RELEASE_S
+			or controller.get_speed() <= stance_tuning.break_speed_mps)
+
+
+## The landing clip still showing (#739), or &"". After its hold the stick may drop it.
+func _landing_clip() -> StringName:
+	var clip := snap_air.land
+	if clip == &"" or not _has_move_clip(clip):
+		return &""
+	var stick := false
+	if clip == LAND_STAND:
+		stick = controller.get_speed() > stance_tuning.break_speed_mps
+	else:
+		var movement := controller.movement
+		stick = movement != null and (movement.input_released or movement.is_planting())
+	if controller.carrier_moves != null and controller.carrier_moves.state in [
+			CarrierMoves.State.JUKE, CarrierMoves.State.SPIN]:
+		stick = true
+	return clip if snap_air.landing_on(_clip_length(clip), stick, MIN_CLIP_SHARE) else &""
 
 
 func _has_stance_clip(kind: StringName) -> bool:
@@ -1804,10 +2121,48 @@ func is_ball_tucked() -> bool:
 func is_ball_in_palms() -> bool:
 	if is_ball_tucked():
 		return false
+	# The snap's catch (#739): the ball is in his palms from the catch frame.
+	if upper_body.active_clip() == QB_CATCH_SNAP:
+		return snap_air.catch_age_s * snap_air.catch_speed >= SnapAirClips.QB_CATCH_S
 	if _throw_clip != &"" or upper_body.active_clip() in [QB_THROW_ON_RUN, QB_PITCH_LATERAL]:
+		return true
+	# The ball-spin taunt holds the ball out on the open palm (issue #738, Decision 3),
+	# so it is drawn there and spins about the palm normal while the clip plays.
+	if upper_body.active_clip() == TAUNT_BALL_SPIN_CLIP and _taunt_age_s >= 0.0:
 		return true
 	return _move_clip in [QB_DROPBACK, QB_DROP_SET, QB_POCKET_SHUFFLE_RIGHT, QB_POCKET_SHUFFLE_LEFT, QB_POCKET_SET,
 			QB_POCKET_MOVE]
+
+
+## The ball-spin taunt's progress 0 to 1 while its upper-layer clip plays (#738),
+## or -1.0 when it is not. Ball reads this to spin the drawn ball on the palm
+## (Decision 3: the ball spins, not the body).
+func ball_spin_progress() -> float:
+	if _taunt_age_s < 0.0 or controller == null \
+			or upper_body.active_clip() != TAUNT_BALL_SPIN_CLIP:
+		return -1.0
+	var length := maxf(controller.carrier_tuning.taunt_duration_s, 0.001)
+	return clampf(_taunt_age_s / length, 0.0, 1.0)
+
+
+## Full turns the ball-spin taunt spins the ball over the taunt (flair data, #738).
+func ball_spin_turns() -> float:
+	return flair.ball_spin_turns
+
+
+## Seconds into the spike celebration while it plays (#738), or -1.0 when it is not.
+## Ball draws the ball leaving the hand flair.spike_release_s seconds into this;
+## possession never changes (Decision 1: visual only).
+func spike_celebration_age_s() -> float:
+	if _celebrate_age_s < 0.0 or _celebrate_kind != FlairPose.Celebration.SPIKE:
+		return -1.0
+	return _celebrate_age_s
+
+
+## The spike's drawn release time, the same number the clip's release mark is
+## placed at (flair.spike_release_s, #738).
+func spike_release_s() -> float:
+	return flair.spike_release_s
 
 
 ## The pocket run his legs keep under a throw on the run (#704), or &"" when he is
@@ -1827,7 +2182,8 @@ func throw_on_run_legs_clip() -> StringName:
 ## and the stance starts (#730), whose front foot stays down while the body speeds up.
 func wants_foot_lock() -> bool:
 	return throw_on_run_legs_clip() == QB_THROW_PLANT \
-			or _move_clip == STANCE_START_THREE_POINT or _move_clip == STANCE_START_TWO_POINT
+			or _move_clip == STANCE_START_THREE_POINT or _move_clip == STANCE_START_TWO_POINT \
+			or _move_clip == LAND_STAND
 
 
 ## Playback speed of the scramble run at a ground speed (#704).
@@ -1843,6 +2199,20 @@ static func pocket_move_clip_scale(speed_mps: float, d: QBDropTuning) -> float:
 ## Playback speed of the shuffle clips at a ground speed (#704).
 static func shuffle_clip_scale(speed_mps: float, d: QBDropTuning) -> float:
 	return clampf(speed_mps / d.shuffle_clip_base_mps, d.shuffle_min_scale, d.shuffle_max_scale)
+
+
+## Playback speed of the high-step taunt clip at a ground speed (#738): its steps
+## keep pace with the taunting carrier between the visual tuning's time-scale
+## bounds. The clip is authored at the taunt's run speed v_ref, which is
+## top_speed_mps * (1 - taunt_speed_cost), the speed CarrierMoves taunts at.
+static func high_step_clip_scale(speed_mps: float, movement_tuning: MovementTuning,
+		carrier_tuning: CarrierMoveTuning, t: PlayerVisualTuning) -> float:
+	if movement_tuning == null or carrier_tuning == null or t == null:
+		return 1.0
+	var v_ref := movement_tuning.top_speed_mps * (1.0 - carrier_tuning.taunt_speed_cost)
+	if v_ref <= 0.0:
+		return 1.0
+	return clampf(speed_mps / v_ref, t.min_time_scale, t.max_time_scale)
 
 
 ## The chest's yaw in the pocket stance (#439): toward the throwing-arm sideline, so
@@ -2328,7 +2698,11 @@ func _step_upper_body(delta: float) -> void:
 	if controller.carrier_moves != null:
 		var move_state := controller.carrier_moves.state
 		if move_state == CarrierMoves.State.STIFF_ARM and _last_carrier_move_state != CarrierMoves.State.STIFF_ARM:
-			play_upper_body(&"stiff_arm")
+			# The style stiff arm has its own clip (#745); without it the plain one plays.
+			var style_arm := carrier_motion != null \
+					and carrier_motion.motion == CarrierMotion.Motion.STYLE_STIFF_ARM
+			if not (style_arm and play_upper_body(STYLE_STIFF_ARM)):
+				play_upper_body(&"stiff_arm")
 		elif move_state == CarrierMoves.State.JUKE and _last_carrier_move_state != CarrierMoves.State.JUKE:
 			if _last_juke_side != 0 and controller.carrier_moves.juke_side != _last_juke_side:
 				play_upper_body(&"ball_switch_hands")
@@ -2645,25 +3019,23 @@ func _is_carrier_move_clip_active() -> bool:
 
 func _is_carrier_procedural_suppressed() -> bool:
 	return _is_carrier_move_clip_active() or _suppress_carrier_procedural \
-			or _hurdle_clip_wanted()
+			or _hurdle_clip_wanted() != &""
 
 
-## A hurdle is playing in CarrierMotion and the model has its clip (#517): the plain
-## hurdle's, or the style hurdle's (it turns backwards over the defender and round again).
-## Without the style clip the style hurdle stays procedural.
-func _hurdle_clip_wanted() -> bool:
-	return _hurdle_clip() != &""
-
-
-## The clip for the hurdle CarrierMotion is playing, or &"" when there is none.
-func _hurdle_clip() -> StringName:
+## The hurdle clip CarrierMotion's hurdle is on and the model has (#517): hurdle.glb for the
+## plain hurdle, style_hurdle.glb for the style hurdle (it turns backwards over the defender and
+## round again). &"" with no hurdle on, or without the clip: the coded pose stays (the style
+## hurdle stays procedural without its clip).
+func _hurdle_clip_wanted() -> StringName:
 	if carrier_motion == null:
 		return &""
-	if carrier_motion.motion == CarrierMotion.Motion.HURDLE and _has_move_clip(HURDLE):
-		return HURDLE
-	if carrier_motion.motion == CarrierMotion.Motion.STYLE_HURDLE and _has_move_clip(STYLE_HURDLE):
-		return STYLE_HURDLE
-	return &""
+	var clip := &""
+	match carrier_motion.motion:
+		CarrierMotion.Motion.HURDLE:
+			clip = HURDLE
+		CarrierMotion.Motion.STYLE_HURDLE:
+			clip = STYLE_HURDLE
+	return clip if clip != &"" and _has_move_clip(clip) else &""
 
 
 ## The wall run or kick-off clip for the wall on this side (a wall on the body's left is
@@ -2814,22 +3186,38 @@ func _wanted_move_clip() -> StringName:
 	var shed_clip := _shed_clip()
 	if shed_clip != &"":
 		return shed_clip
+	# The ball knocked loose by a hit or a strip (#745).
+	if _fumble_age_s < _clip_play_s(FUMBLE_JARRED) and _has_move_clip(FUMBLE_JARRED):
+		return FUMBLE_JARRED
 	# A stumble the carrier keeps his feet through (#634).
 	if _stumble_age_s < _clip_play_s(BROKEN_TACKLE_STUMBLE) and _has_move_clip(BROKEN_TACKLE_STUMBLE):
 		return BROKEN_TACKLE_STUMBLE
 	var line_clip := _line_clip()
 	if line_clip != &"":
 		return line_clip
+	if _center_snapping():
+		return CENTER_SNAP
 	var wall_clip := _wall_clip()
 	if wall_clip != &"":
 		return wall_clip
-	var hurdle_clip := _hurdle_clip()
+	var hurdle_clip := _hurdle_clip_wanted()
 	if hurdle_clip != &"":
 		return hurdle_clip
 	# The hurdle clip's landing plays out even after the jump window closes.
-	if (_move_clip == HURDLE or _move_clip == STYLE_HURDLE) \
-			and _move_clip_age_s < _clip_play_s(_move_clip) and _has_move_clip(_move_clip):
+	if (_move_clip == HURDLE or _move_clip == STYLE_HURDLE) and _has_move_clip(_move_clip) \
+			and _move_clip_age_s < _clip_play_s(_move_clip):
 		return _move_clip
+	if snap_air.air != &"" and _has_move_clip(snap_air.air):
+		return snap_air.air
+	var landing := _landing_clip()
+	if landing != &"":
+		return landing
+	# A touchdown celebration drives the whole body while it plays (#738): the tackle,
+	# dive, shed and line clips above still outrank it, and without the clip the coded
+	# celebration pose stays on the body below.
+	var celebration_clip := _celebration_clip(_celebrate_kind)
+	if _celebrate_age_s >= 0.0 and celebration_clip != &"" and _has_move_clip(celebration_clip):
+		return celebration_clip
 	if controller.carrier_moves != null:
 		match controller.carrier_moves.state:
 			CarrierMoves.State.JUKE:
@@ -2837,7 +3225,13 @@ func _wanted_move_clip() -> StringName:
 				return juke_clip if _has_move_clip(juke_clip) else &""
 			CarrierMoves.State.SPIN:
 				return SPIN_MOVE if _has_move_clip(SPIN_MOVE) else &""
-	if (_throw_clip == QB_THROW_BULLET or _throw_clip == QB_THROW_LOB) and _throw_clip_running():
+			CarrierMoves.State.TAUNT:
+				# The high step's looped clip drives the whole body while the pick is
+				# the high step and the model has it (#738); without it the coded
+				# high-step bob stays. The other two taunts play on the upper layer.
+				if _taunt_kind == FlairPose.Taunt.HIGH_STEP and _has_move_clip(TAUNT_HIGH_STEP):
+					return TAUNT_HIGH_STEP
+	if THROW_MOVE_CLIPS.has(_throw_clip) and _throw_clip_running():
 		return _throw_clip
 	var run_legs := throw_on_run_legs_clip()
 	if run_legs != &"":
@@ -2854,12 +3248,15 @@ func _wanted_move_clip() -> StringName:
 		return pocket
 	if _timed_clip != &"" and _timed_clip_valid():
 		return _timed_clip
-	return &""
+	return _style_run_clip_wanted()
 
 
 ## Keeps a juke, spin, cut, run start or run stop clip on screen against new stick input
 ## (button mashing) until it has played its hold; anything else takes over at once.
 func _held_move_clip(wanted: StringName) -> StringName:
+	if _move_clip == CENTER_SNAP and snap_air.snap_age_s < SnapAirClips.CENTER_SNAP_RELEASE_S \
+			and SNAP_HOLDS_OFF.has(wanted):
+		return CENTER_SNAP
 	if _move_clip == &"" or not HELD_CLIPS.has(_move_clip) or not SOFT_WANTS.has(wanted):
 		return wanted
 	if wanted == _move_clip and not _timed_restart:
@@ -2885,6 +3282,8 @@ func held_ball() -> Ball:
 ## Fingers round the ball (#734), after every pose that moves the arms.
 func _pose_ball_grip(skeleton: Skeleton3D) -> void:
 	var ball := held_ball()
+	if ball != null:
+		ball.clear_arm_of_body(skeleton)  # palm on the body: swing the arm out (#741)
 	var held: Variant = ball.grip_transform(skeleton) if ball != null else null
 	_ball_grip.pose_bones(skeleton, held, ball.tuning if ball != null else null,
 			animation_tree.get_process_delta_time() if animation_tree != null else 0.0)
@@ -2987,12 +3386,20 @@ func _sync_move_clip() -> void:
 	if wanted != _move_clip or react_restart or (_timed_restart and wanted == _timed_clip and wanted != &""):
 		if wanted == BIG_HIT_REACT_CLIP or wanted == HURDLED_FALL:
 			animation_tree.set("parameters/%s_seek/seek_request" % wanted, _entry_s(wanted))
+		var leaving := _move_clip
 		_move_clip = wanted
 		_move_clip_age_s = 0.0
 		var target := String(wanted) if wanted != &"" else "locomotion"
 		if _move_node != null:
-			var cut := wanted == STANCE_START_THREE_POINT or wanted == STANCE_START_TWO_POINT
-			_move_node.xfade_time = 0.0 if cut else MOVE_XFADE_S
+			var cut := wanted == STANCE_START_THREE_POINT or wanted == STANCE_START_TWO_POINT \
+					or wanted == CENTER_SNAP
+			# A style run blends in and out over the coded pose's blend time (#745).
+			var xfade := flair.style_run_blend_s if STYLE_RUN_CLIPS.has(wanted) \
+					or STYLE_RUN_CLIPS.has(leaving) else MOVE_XFADE_S
+			# The through-the-legs throw ends turned away from the aim: turn back slower.
+			if leaving == QB_THROW_THROUGH_LEGS:
+				xfade = tuning.trick_turn_back_s
+			_move_node.xfade_time = 0.0 if cut else xfade
 		animation_tree.set(MOVE_TRANSITION_PARAM, target)
 	_timed_restart = false
 	if _is_carrier_move_clip_active():
@@ -3018,10 +3425,11 @@ static func dropback_clip_scale(speed_mps: float, d: QBDropTuning) -> float:
 
 
 ## Clips with a seek node in front of them: the throws are scrubbed to the windup (#704),
-## the big-hit reaction and the hurdled fall start part-way in (#737).
+## the big-hit reaction and the hurdled fall start part-way in (#737), and the air clips
+## are fitted to the time left in the air (#739).
 static func _has_seek(clip_name: StringName) -> bool:
 	return THROW_CLIP_RELEASE_S.has(clip_name) or clip_name == BIG_HIT_REACT_CLIP \
-			or clip_name == HURDLED_FALL
+			or clip_name == HURDLED_FALL or clip_name == JUMP_AIR or clip_name == SWAT_LEAP
 
 
 ## Where a clip that starts part-way in begins, in clip seconds (#737): a bounce starts
@@ -3039,7 +3447,8 @@ static func _scale_param(clip_name: StringName) -> String:
 	return "parameters/%s_scale/scale" % clip_name
 
 
-## Playback speed of a move clip: the juke and spin run fast, the hurdle lands as the
+## Playback speed of a move clip: the juke and spin run fast, the hurdle (and the style
+## hurdle, with the same key frames, #745) lands as the
 ## jump does, the kick-off and get-up fit the controller's own times (#517).
 func _clip_scale(clip_name: StringName) -> float:
 	var length_s := 0.0
@@ -3058,6 +3467,8 @@ func _clip_scale(clip_name: StringName) -> float:
 					if controller != null and controller.wall_moves != null else 0.0
 			var down_s := STYLE_HURDLE_TOUCHDOWN_S if clip_name == STYLE_HURDLE else HURDLE_TOUCHDOWN_S
 			return clampf(down_s / air_s, 0.5, 3.0) if air_s > 0.0 else 1.0
+		LAND_RUN:
+			return snap_air.land_speed
 		WALL_KICK_OFF, WALL_KICK_OFF_RIGHT:
 			return clampf(length_s / maxf(tuning.spring_s, 0.01), 0.5, 3.0) if length_s > 0.0 else 1.0
 		PLANT_CUT_LEFT, PLANT_CUT_RIGHT, RUN_START, RUN_STOP, STANCE_START_THREE_POINT, STANCE_START_TWO_POINT:
@@ -3091,8 +3502,21 @@ func _clip_scale(clip_name: StringName) -> float:
 				if hurdle_getup_s > 0.0:
 					getup_s = hurdle_getup_s
 			return _fit_scale(length_s, getup_s)
+		STYLE_RUN_THROUGH_LEGS, STYLE_RUN_BACKWARDS, STYLE_RUN_DANCE:
+			return style_run_clip_scale(length_s, time_scale, tuning.stride_hz)
 		KNOCKDOWN_FALL:
 			return KNOCKDOWN_FALL_CLIP_SCALE
+		TAUNT_HIGH_STEP:
+			# The high step keeps pace with the taunting carrier (#738). Guarded like
+			# the tree's other cases: the scale params are built in _ready, before
+			# the controller's movement node exists.
+			var speed := 0.0
+			var mt: MovementTuning = null
+			if controller != null and controller.movement != null:
+				speed = controller.get_speed()
+				mt = controller.movement.tuning
+			return high_step_clip_scale(speed, mt,
+					controller.carrier_tuning if controller != null else null, tuning)
 		GET_UP:
 			return clampf(length_s / maxf(tuning.knockdown_getup_s, 0.01), 0.5, 3.0) if length_s > 0.0 else 1.0
 	return 1.0

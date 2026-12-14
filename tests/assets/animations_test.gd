@@ -1,4 +1,4 @@
-# Checks the keyframed move clips in assets/animations/ (issues #497, #517, #634, #630, #704, #719): each .glb
+# Checks the keyframed move clips in assets/animations/ (issues #497, #517, #634, #630, #704, #719, #739): each .glb
 # imports with its one named animation, the length and loop flag in the clip
 # notes, tracks only on bones the base_player skeleton has, and no root motion
 # (the hips stay over the origin; the game moves the capsule).
@@ -44,6 +44,14 @@ const CLIPS := {
 	"block_engage_blocker": [&"BlockEngageBlocker", 0.6667, true],
 	"block_engage_defender": [&"BlockEngageDefender", 0.6667, true],
 	"qb_pocket_move": [&"QBPocketMove", 0.6667, true],
+	"center_stance": [&"CenterStance", 1.5, true],
+	"center_snap": [&"CenterSnap", 0.3333, false],
+	"qb_shotgun_stance": [&"QBShotgunStance", 1.5, true],
+	"qb_catch_snap": [&"QBCatchSnap", 0.5, false],
+	"jump_air": [&"JumpAir", 0.4472, false],
+	"swat_leap": [&"SwatLeap", 0.4472, false],
+	"land_run": [&"LandRun", 0.2667, false],
+	"land_stand": [&"LandStand", 0.3, false],
 }
 ## How far the hips may drift sideways or back and forth from the origin.
 const MAX_HIPS_DRIFT_M := 0.25

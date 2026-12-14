@@ -42,6 +42,17 @@ extends Resource
 @export var min_contested_catch_chance: float = 0.0
 
 
+@export_group("Snap drawing")
+## Where the ball lies on the turf before the snap, in the center's axes (+Z
+## forward, +X left), meters. From the center_snap clips' ball (#739). Looks only.
+@export var snap_ball_local_m := Vector3.ZERO
+## How high the snap arcs over a straight line, meters. GUESS.
+@export var snap_arc_m: float = 0.0
+## Speed of the snap to the QB, m/s. The CPU toss timer waits for it. GUESS.
+@export var snap_speed_mps: float = 0.0
+@export_group("")
+
+
 ## Problems with these values, one line each. Empty means valid.
 func validate() -> PackedStringArray:
 	var errors := PackedStringArray()
@@ -57,6 +68,8 @@ func validate() -> PackedStringArray:
 			extra_defender_int_bonus, min_contested_catch_chance]:
 		if chance < 0.0 or chance > 1.0:
 			errors.append("chances must be between 0 and 1, got %s" % chance)
+	if not snap_ball_local_m.is_finite() or snap_arc_m < 0.0 or snap_speed_mps <= 0.0:
+		errors.append("the snap needs a finite ball spot, an arc of 0 or more and a speed above 0")
 	if spiral_spin_rad_per_s < 0.0:
 		errors.append("spiral spin rate cannot be negative")
 	if throw_windup_s < 0.0 or throw_windup_s > 1.0:
@@ -80,6 +93,9 @@ func validate() -> PackedStringArray:
 		errors.append("carry hold twist must be between -90 and 90 degrees")
 	if carry_ready_angle_deg < 0.0 or carry_ready_angle_deg > 90.0:
 		errors.append("carry ready angle must be between 0 and 90 degrees")
+	if spike_bounce_height_m < 0.0 or spike_roll_m < 0.0 or spike_roll_s <= 0.0 \
+			or spike_gravity_mps2 <= 0.0:
+		errors.append("spike draw values must be non-negative (roll time and gravity positive)")
 	return errors
 
 ## Seconds the QB's fake motion lasts after a pump fake (#113). He can throw or
@@ -142,9 +158,13 @@ func validate() -> PackedStringArray:
 ## Without a hand bone, offset from the neutral held-ball position. Positive X
 ## is the side distance and is mirrored for the right hand.
 @export var carry_offset_m := Vector3(0.36, -0.22, 0.22)
-## A tucked ball (#704) sits this far back from the wrist along the forearm and
-## this far off the forearm toward the ribs.
-@export var carry_tuck_back_m := 0.115
+## The body a seated ball must stay out of (#741): torso and thigh radii round the
+## bone lines; the carry arm swings out until the ball seated on the palm clears them.
+@export var carry_torso_radius_m := 0.15
+@export var carry_thigh_radius_m := 0.085
+## A tucked ball (#704) has its nose this far past the palm's middle along the
+## forearm (#740) and its middle this far off the forearm toward the ribs.
+@export var carry_tuck_nose_in_m := 0.0
 @export var carry_tuck_in_m := 0.085
 ## Tip of the football rises when the holder can pass.
 @export var carry_ready_angle_deg := 40.0
@@ -158,3 +178,13 @@ func validate() -> PackedStringArray:
 @export var carry_hold_twist_deg := 30.0
 ## Seconds the ball takes to move between one grip and another (hand, palm, tuck).
 @export var carry_grip_blend_s := 0.1
+## The drawn spike celebration (#738, Decision 1, visual only): once the holder's
+## spike celebration passes flair.spike_release_s, the ball mesh leaves the hand,
+## drops to the turf, bounces once to this height, then rolls this far over this
+## many seconds to rest. Possession never changes; the drawing resets on
+## give_to() or the next play.
+@export var spike_bounce_height_m := 1.5
+@export var spike_roll_m := 0.6
+@export var spike_roll_s := 0.7
+## The gravity the drawn drop and bounce are drawn with (movement tuning's).
+@export var spike_gravity_mps2 := 20.0

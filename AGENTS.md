@@ -14,11 +14,15 @@ This is 4th N Yeet, a 3D arcade football game in Godot 4.7 (GDScript). Read `doc
 ## Working rules
 - One issue, one branch, one PR. Branch names: `feature/<issue#>-<short-name>`, `fix/<issue#>-<short-name>`, `asset/<issue#>-<short-name>`. If your tool picks the branch name (Claude Code cloud sessions use `claude/...`), keep it and name the branch in your claim comment.
 - Every PR needs: what changed, how it was tested, and a short demo (GIF or test output) if it touches gameplay or UI.
+- Run only the affected test folders locally (`godot ... GdUnitCmdTool.gd -a res://tests/scripts/player -c`, repeat `-a` for more). CI runs the full suite once per PR, in parallel shards, so do not run the whole suite locally unless you changed shared code (autoloads, `data/`, `project.godot`).
 - Tests are required for gameplay logic. Use gdUnit4 (vendored in `addons/gdUnit4/`; CI runs only gdUnit4); headless AI-vs-AI runs for AI changes.
 - Rules, balance and teams live in `data/` as Godot `.tres` resources (`docs/decisions/0009-game-data-as-tres.md`). Save games stay JSON in `user://`. Do not hard-code numbers in scripts.
 - No hard-coded team size. Everything must work for 7v7 and the future 11v11 (see `docs/gdd/04-field-walls-and-physics.md`).
 - Player-facing text goes through the translation tables, never hard-coded in scenes.
 - Keep every player-facing AI-generated asset's prompt and chosen output in `art/prompts/` with date and tool (needed for the Steam AI disclosure).
+
+## Before you plan new work
+Before you propose, plan or file anything new, check it is not already planned. Search open issues (especially label `later`: `gh issue list --label later`), [`docs/backlog.md`](docs/backlog.md), the issue list and the plan docs linked from them. If the idea is already planned or backlogged, say so and link the issue instead of re-planning it or filing a duplicate. When a CEO parks an idea, file one issue labelled `later` and add a line to `docs/backlog.md`.
 
 ## Claiming work
 Every agent works under the same GitHub account, so an issue's assignee does not say which agent has it. Claim it like this, before you write anything:
@@ -49,6 +53,7 @@ A stacked PR is one whose base is another open feature branch, not `main`. Prefe
 - Merge stacks bottom-up. Merge the lowest PR first, then the next one. Never merge a higher PR first.
 - Before merging a stacked PR, check that its base is `main`. If it still shows another feature branch, retarget it: `gh api -X PATCH repos/{owner}/{repo}/pulls/{n} -f base=main`. Check the diff shows only its own commits.
 - The repo setting "Automatically delete head branches" must stay on. When the lower PR merges and its branch is deleted, GitHub retargets the dependent PR to `main`. Still check the base, because a stack has landed on a feature branch before.
+- CI check "PR base is main" (`ci.yml`) fails any PR whose base is not `main`. Retarget the PR, then re-run the check.
 - After the last PR in a stack merges, confirm its code is on `main`.
 
 ## Shared files

@@ -51,6 +51,11 @@ const CLIPS := {
 		"scene": preload("res://assets/animations/qb_pitch_lateral.glb"),
 		"source": &"QBPitchLateral",
 	},
+	# The QB catching the shotgun snap (#739), right-handed.
+	&"qb_catch_snap": {
+		"scene": preload("res://assets/animations/qb_catch_snap.glb"),
+		"source": &"QBCatchSnap",
+	},
 	# Batch-2 contact clips (#737), looked up by path so a file that is not there yet is
 	# just a missing clip. "ball_hand" clips are authored for the right hand and mirrored
 	# at load for a left-handed player (the strip arm is the dominant hand).
@@ -63,6 +68,25 @@ const CLIPS := {
 	&"hit_react": {
 		"path": "res://assets/animations/hit_react.glb",
 		"source": &"HitReact",
+		"ball_hand": true,
+	},
+	# Batch-5 style stiff arm (#745): the stiff arm that tosses the defender, same length
+	# and key frames as stiff_arm; the off arm is the mirror side for a left-hander.
+	&"style_stiff_arm": {
+		"path": "res://assets/animations/style_stiff_arm.glb",
+		"source": &"StyleStiffArm",
+		"ball_hand": true,
+	},
+	# Batch-3 upper taunts (#738), looked up by path like #737's. The ball arm is the
+	# run carry (right hand) in both, so they mirror for a left-handed carrier.
+	&"taunt_chest_thump": {
+		"path": "res://assets/animations/taunt_chest_thump.glb",
+		"source": &"TauntChestThump",
+		"ball_hand": true,
+	},
+	&"taunt_ball_spin": {
+		"path": "res://assets/animations/taunt_ball_spin.glb",
+		"source": &"TauntBallSpin",
 		"ball_hand": true,
 	},
 }
