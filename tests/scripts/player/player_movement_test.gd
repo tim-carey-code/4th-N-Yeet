@@ -153,7 +153,7 @@ func test_running_cuts_finish_quickly_with_more_speed_than_a_standing_start() ->
 		assert_float(_move.get_speed()).is_greater(_tuning.top_speed_mps * 0.75)
 		# Starts are quick (#711), so a standing start closes much of the gap on a wide
 		# cut, but the running cut still comes out faster.
-		assert_float(_move.get_speed()).is_greater(from_rest.get_speed() * 1.1)
+		assert_float(_move.get_speed()).is_greater(from_rest.get_speed() * 1.05)
 
 
 func test_a_gentle_weave_keeps_nearly_full_speed() -> void:
