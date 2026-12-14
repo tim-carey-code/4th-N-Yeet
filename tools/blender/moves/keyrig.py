@@ -32,6 +32,8 @@ Pose keys (all optional):
             and the palm faces p. Replaces hand_dir and the wrist rotation.
 """
 import math
+import os
+import re
 
 import bpy
 from mathutils import Euler, Matrix, Quaternion, Vector
@@ -124,6 +126,38 @@ class Rig:
         for pb in self.pose:
             pb.matrix_basis = Matrix.Identity(4)
         return out
+
+    def mirrored(self, world):
+        """{bone: matrix_basis} of the mirror image of a solved pose (world
+        from solve()): each bone takes its opposite's world transform
+        reflected across the body's middle (x -> -x). Exact for any bone roll:
+        the reflection is measured against both bones' rest poses."""
+        if not hasattr(self, "_pairs"):
+            self._pairs = mirror_pairs()
+            s = Matrix.Diagonal((-1, 1, 1))
+            self._fix = {}
+            for name in self.order:
+                opp = self._pairs.get(name, name)
+                r_self = self.rest[opp].to_3x3()
+                r_opp = self.rest[name].to_3x3()
+                # rotation that maps the reflected rest of opp onto name's rest
+                self._fix[name] = (s @ r_self @ s).inverted() @ r_opp
+        s = Matrix.Diagonal((-1, 1, 1))
+        flipped = {}
+        for name in self.order:
+            w = world[self._pairs.get(name, name)]
+            rot = s @ w.to_3x3() @ s @ self._fix[name]
+            m = rot.to_4x4()
+            m.translation = s @ w.translation
+            flipped[name] = m
+        basis = {}
+        for name in self.order:
+            b = self.bones[name]
+            if b.parent:
+                basis[name] = (flipped[b.parent.name] @ self.local_rest(name)).inverted() @ flipped[name]
+            else:
+                basis[name] = self.rest[name].inverted() @ flipped[name]
+        return basis
 
     def local_rest(self, name):
         b = self.bones[name]
@@ -256,6 +290,33 @@ class Rig:
         return basis, world
 
 
+MIRROR_TABLE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..",
+                            "data", "players", "bone_mirror_table.tres")
+
+
+def mirror_pairs(path=MIRROR_TABLE):
+    """{bone: opposite bone} from the game's bone mirror table (both ways), so
+    the build and the runtime ClipMirror share one left/right list."""
+    text = open(path).read()
+    out = {}
+    for a, b in re.findall(r'&"(\w+)":\s*&"(\w+)"', text):
+        out[a], out[b] = b, a
+    return out
+
+
+def mirror_clip(spec, action):
+    """The mirror image of a clip spec (issue #719 item 6): same keys, baked
+    with left and right swapped (bake(mirror=True)), marks renamed left <->
+    right. Use it for a new right-side clip instead of a second set of keys:
+
+        "dive_right": lambda: keyrig.mirror_clip(dive_left(), "Dive_R"),
+    """
+    swap = {"left": "right", "right": "left", "Left": "Right", "Right": "Left"}
+    marks = {re.sub(r"left|right|Left|Right", lambda m: swap[m.group(0)], k): v
+             for k, v in spec.get("marks", {}).items()}
+    return dict(spec, action=action, marks=marks, mirror=not spec.get("mirror", False))
+
+
 DEFAULTS = {
     "hips": (0, 0.027, 0.919), "hips_rot": (0, 0, 0),
     "spine": (0, 0, 0), "chest": (0, 0, 0), "upper": (0, 0, 0), "neck": (0, 0, 0), "head": (0, 0, 0),
@@ -284,8 +345,11 @@ def sample(keys, t):
     return dict(keys[-1][1])
 
 
-def bake(rig, action_name, keys, duration_s, loop):
-    """Keys every frame from 0 to duration (inclusive) into a new action."""
+def bake(rig, action_name, keys, duration_s, loop, mirror=False):
+    """Keys every frame from 0 to duration (inclusive) into a new action.
+    mirror=True bakes the mirror image of the keys (left and right swapped,
+    x flipped; issue #719 item 6), so a right-side clip comes from its
+    left-side keys instead of a second set."""
     arm = rig.arm
     act = bpy.data.actions.new(action_name)
     arm.animation_data_create()
@@ -294,7 +358,9 @@ def bake(rig, action_name, keys, duration_s, loop):
     prev = {}
     for f in range(frames + 1):
         t = f / FPS
-        basis, _ = rig.solve(sample(keys, t))
+        basis, world = rig.solve(sample(keys, t))
+        if mirror:
+            basis = rig.mirrored(world)
         for name, m in basis.items():
             pb = rig.pose[name]
             loc, rot, scale = m.decompose()

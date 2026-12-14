@@ -26,7 +26,8 @@ for name in names:
     spec = clips.CLIPS[name]()
     arm = keyrig.load_base(base)
     rig = keyrig.Rig(arm)
-    act, frames = keyrig.bake(rig, spec["action"], spec["keys"], spec["duration"], spec["loop"])
+    act, frames = keyrig.bake(rig, spec["action"], spec["keys"], spec["duration"], spec["loop"],
+                               mirror=spec.get("mirror", False))
     keyrig.strip_other_actions(act)
     # lowest point of the feet over the clip (sinking check)
     low = 9.0
