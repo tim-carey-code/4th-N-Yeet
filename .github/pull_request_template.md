@@ -15,4 +15,5 @@ Closes #
 - [ ] Player-facing text goes through translation tables
 - [ ] AI-generated assets have their prompt logged in `art/prompts/`
 - [ ] Deck-readiness check on desktop for UI or performance changes (1280x800, Steam Deck preset, controller only, text at least 9 px). Not a real Deck test
+- [ ] Work is done and CI is green: PR is marked ready for review (not left in draft)
 - [ ] Needs a CEO decision? Say what, below.

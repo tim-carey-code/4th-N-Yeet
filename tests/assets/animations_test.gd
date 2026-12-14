@@ -17,6 +17,7 @@ const CLIPS := {
 	"stiff_arm": [&"StiffArm", 0.367, false],
 	"ball_switch_hands": [&"BallSwitchHands", 0.30, false],
 	"hurdle": [&"Hurdle", 0.5, false],
+	"style_hurdle": [&"StyleHurdle", 1.1333, false],
 	"wall_run": [&"WallRun", 0.4, true],
 	"wall_kick_off": [&"WallKickOff", 0.3333, false],
 	"knockdown_fall": [&"KnockdownFall", 0.5333, false],
