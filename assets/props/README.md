@@ -5,6 +5,7 @@ Game-ready props, one `.glb` each (Git LFS). Raw AI downloads stay out of the re
 | Prop | Tris | Size | Used in | Made with |
 | --- | --- | --- | --- | --- |
 | `football.glb` | 7,832 | 0.28 m long, long axis on -Z, centred | `scenes/match/ball.tscn` (`Mesh`) | Meshy (paid), then `tools/godot/clean_prop.gd` |
+| `traffic_cone.glb` | 362 | 0.7 m tall, 0.38 m base, origin at the bottom | `scenes/props/traffic_cone.tscn` (`Mesh`) | Blender script, `tools/blender/make_cone.py` |
 
 Remake the football from the raw download, run from the repo root:
 

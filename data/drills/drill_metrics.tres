@@ -50,7 +50,7 @@ script = ExtResource("1_wd13s")
 drill = &"top_speed"
 metric = &"frames_to_100pct_turbo"
 unit = &"frames"
-description = "Frames from standstill to turbo top speed"
+description = "Frames from the turbo press to turbo top speed, starting at top speed"
 
 [sub_resource type="Resource" id="Resource_lx0dw"]
 script = ExtResource("1_wd13s")
@@ -363,9 +363,9 @@ description = "Frames from landing until the body can move"
 [sub_resource type="Resource" id="Resource_gcirm"]
 script = ExtResource("1_wd13s")
 drill = &"wall_run"
-metric = &"min_entry_speed"
+metric = &"entry_speed"
 unit = &"m/s"
-description = "Lowest entry speed that starts a wall run"
+description = "Speed when the wall run starts"
 
 [sub_resource type="Resource" id="Resource_oli1b"]
 script = ExtResource("1_wd13s")
@@ -414,21 +414,21 @@ script = ExtResource("1_wd13s")
 drill = &"wall_catch"
 metric = &"catch_window_frames"
 unit = &"frames"
-description = "Frames the catch window stays open"
+description = "Frames from leap start through catch resolution"
 
 [sub_resource type="Resource" id="Resource_2igwk"]
 script = ExtResource("1_wd13s")
 drill = &"wall_catch"
 metric = &"airtime_frames"
 unit = &"frames"
-description = "Frames off the ground during the catch"
+description = "Frames off the ground through the leap"
 
 [sub_resource type="Resource" id="Resource_s1vxx"]
 script = ExtResource("1_wd13s")
 drill = &"wall_catch"
 metric = &"landing_speed"
 unit = &"m/s"
-description = "Speed on landing"
+description = "Speed of the first grounded sample after the leap"
 
 [sub_resource type="Resource" id="Resource_c2dpe"]
 script = ExtResource("1_wd13s")
@@ -457,6 +457,7 @@ drill = &"tackle_front"
 metric = &"hit_tier"
 unit = &"enum"
 description = "Hit tier the contact rolled"
+enum_labels = PackedStringArray("LIGHT", "SOLID", "HEAVY", "MONSTER")
 
 [sub_resource type="Resource" id="Resource_op7lj"]
 script = ExtResource("1_wd13s")
@@ -464,13 +465,14 @@ drill = &"tackle_front"
 metric = &"outcome"
 unit = &"enum"
 description = "Tackle outcome"
+enum_labels = PackedStringArray("NONE", "BROKEN_TACKLE", "STUMBLE", "WRAP", "BIG_HIT", "WALL_PIN", "FUMBLE")
 
 [sub_resource type="Resource" id="Resource_03cwf"]
 script = ExtResource("1_wd13s")
 drill = &"tackle_front"
 metric = &"knockback"
 unit = &"m"
-description = "Distance the carrier is knocked back"
+description = "Distance the carrier travels in the 30 frames after contact"
 
 [sub_resource type="Resource" id="Resource_i3x3q"]
 script = ExtResource("1_wd13s")
@@ -499,6 +501,7 @@ drill = &"tackle_side"
 metric = &"hit_tier"
 unit = &"enum"
 description = "Hit tier the contact rolled"
+enum_labels = PackedStringArray("LIGHT", "SOLID", "HEAVY", "MONSTER")
 
 [sub_resource type="Resource" id="Resource_tmrxt"]
 script = ExtResource("1_wd13s")
@@ -506,13 +509,14 @@ drill = &"tackle_side"
 metric = &"outcome"
 unit = &"enum"
 description = "Tackle outcome"
+enum_labels = PackedStringArray("NONE", "BROKEN_TACKLE", "STUMBLE", "WRAP", "BIG_HIT", "WALL_PIN", "FUMBLE")
 
 [sub_resource type="Resource" id="Resource_ernpt"]
 script = ExtResource("1_wd13s")
 drill = &"tackle_side"
 metric = &"knockback"
 unit = &"m"
-description = "Distance the carrier is knocked back"
+description = "Distance the carrier travels in the 30 frames after contact"
 
 [sub_resource type="Resource" id="Resource_c3bm0"]
 script = ExtResource("1_wd13s")
@@ -541,6 +545,7 @@ drill = &"tackle_back"
 metric = &"hit_tier"
 unit = &"enum"
 description = "Hit tier the contact rolled"
+enum_labels = PackedStringArray("LIGHT", "SOLID", "HEAVY", "MONSTER")
 
 [sub_resource type="Resource" id="Resource_os4cv"]
 script = ExtResource("1_wd13s")
@@ -548,20 +553,21 @@ drill = &"tackle_back"
 metric = &"outcome"
 unit = &"enum"
 description = "Tackle outcome"
+enum_labels = PackedStringArray("NONE", "BROKEN_TACKLE", "STUMBLE", "WRAP", "BIG_HIT", "WALL_PIN", "FUMBLE")
 
 [sub_resource type="Resource" id="Resource_t4eje"]
 script = ExtResource("1_wd13s")
 drill = &"tackle_back"
 metric = &"knockback"
 unit = &"m"
-description = "Distance the carrier is knocked back"
+description = "Distance the carrier travels in the 30 frames after contact"
 
 [sub_resource type="Resource" id="Resource_hwgi7"]
 script = ExtResource("1_wd13s")
 drill = &"pursuit_angle"
 metric = &"lead_angle"
 unit = &"deg"
-description = "Angle the defender leads the carrier by"
+description = "Largest angle the defender aims ahead of the carrier"
 
 [sub_resource type="Resource" id="Resource_mtcxq"]
 script = ExtResource("1_wd13s")
@@ -575,7 +581,7 @@ script = ExtResource("1_wd13s")
 drill = &"pursuit_angle"
 metric = &"intercept_distance"
 unit = &"m"
-description = "Distance the carrier ran before the intercept"
+description = "Distance the pursuing defender ran before the intercept (or the timeout)"
 
 [sub_resource type="Resource" id="Resource_pi07h"]
 script = ExtResource("1_wd13s")

@@ -1,6 +1,6 @@
 # Upper-body animation layer (#549)
 
-An authored clip plays on the spine, arms and head while the run clips keep the hips and legs. Today it plays the catch hands (`assets/animations/catch_hands.glb`). Stiff arm, throw and others plug into the same layer.
+An authored clip plays on the spine, arms and head while the run clips keep the hips and legs. Today it plays the catch hands (`assets/animations/catch_hands.glb`), the QB's throw on the run and his option pitch (#704, `assets/animations/moves_qb.md`). A time-seek node (`upper_seek`) sits between the one-shot and the clips: a throw clip is scrubbed to the ball's windup so its release frame lands as the ball leaves the hand; with no seek request a clip just plays. `play_upper_body(name, play_s)` takes an optional hold time for such a scrubbed clip.
 
 ## How it works
 - `PlayerVisual._build_tree()` ends with a filtered `AnimationNodeOneShot` named `upper_body`. Input 0 is the run, stance and tackle result; input 1 is a clip selector (`upper_clip`) with one input per layer clip.

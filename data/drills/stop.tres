@@ -1,0 +1,26 @@
+[gd_resource type="Resource" script_class="DrillDefinition" format=3]
+
+[ext_resource type="Script" path="res://scripts/tools/drills/drill_body_spec.gd" id="1_a5uv2"]
+[ext_resource type="Script" path="res://scripts/tools/drills/drill_command.gd" id="2_o0o6e"]
+[ext_resource type="Script" path="res://scripts/tools/drills/drill_definition.gd" id="3_olh6u"]
+
+[sub_resource type="Resource" id="Resource_4tcu5"]
+script = ExtResource("1_a5uv2")
+start = Vector3(0, 0, -25)
+
+[sub_resource type="Resource" id="Resource_pxchb"]
+script = ExtResource("2_o0o6e")
+
+[sub_resource type="Resource" id="Resource_j6q6a"]
+script = ExtResource("2_o0o6e")
+frame = 180
+strength = 0.0
+
+[resource]
+script = ExtResource("3_olh6u")
+id = &"stop"
+display_name = "Stop"
+bodies = Array[ExtResource("1_a5uv2")]([SubResource("Resource_4tcu5")])
+commands = Array[ExtResource("2_o0o6e")]([SubResource("Resource_pxchb"), SubResource("Resource_j6q6a")])
+max_frames = 420
+end_when_stopped = true

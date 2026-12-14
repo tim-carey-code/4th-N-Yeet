@@ -17,8 +17,25 @@ const UNITS: Array[StringName] = [&"frames", &"m", &"m/s", &"deg", &"pct", &"cou
 @export var unit: StringName = &""
 ## One line on what is measured, for docs/tools/drills.md.
 @export var description: String = ""
+## Enum metrics only: the name of each value, index = the number the drill
+## writes (issue #618). Reference files give enums by name, so a reordered
+## enum can't silently change what a reference row means.
+@export var enum_labels: PackedStringArray = []
 
 
 ## The key #618 joins on: "drill/metric".
 func key() -> String:
 	return "%s/%s" % [drill, metric]
+
+
+## The name of an enum value, or the number itself when it has no name
+## (a drill writes -1 when the event never happened).
+func label_of(value: int) -> String:
+	if value >= 0 and value < enum_labels.size():
+		return enum_labels[value]
+	return str(value)
+
+
+## The number of an enum name, or -1 when the name is unknown.
+func value_of(label: String) -> int:
+	return enum_labels.find(label)

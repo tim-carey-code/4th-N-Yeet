@@ -1,0 +1,57 @@
+[gd_resource type="Resource" script_class="FeelDiffToleranceTable" format=3]
+
+[ext_resource type="Script" path="res://scripts/tools/feel_diff/feel_diff_tolerance.gd" id="1_tol"]
+[ext_resource type="Script" path="res://scripts/tools/feel_diff/feel_diff_tolerance_table.gd" id="2_tab"]
+
+[sub_resource type="Resource" id="Tol_frames"]
+script = ExtResource("1_tol")
+unit = &"frames"
+abs_tol = 1.0
+note = "One frame at 60 Hz (issue #618)"
+
+[sub_resource type="Resource" id="Tol_speed"]
+script = ExtResource("1_tol")
+unit = &"m/s"
+abs_tol = 0.05
+pct_tol = 5.0
+note = "5 percent with a 0.05 m/s floor (issue #618)"
+
+[sub_resource type="Resource" id="Tol_m"]
+script = ExtResource("1_tol")
+unit = &"m"
+abs_tol = 0.05
+pct_tol = 5.0
+note = "5 percent with a 0.05 m floor (starting guess)"
+
+[sub_resource type="Resource" id="Tol_deg"]
+script = ExtResource("1_tol")
+unit = &"deg"
+abs_tol = 3.0
+note = "3 degrees (starting guess)"
+
+[sub_resource type="Resource" id="Tol_pct"]
+script = ExtResource("1_tol")
+unit = &"pct"
+abs_tol = 3.0
+note = "3 points (starting guess)"
+
+[sub_resource type="Resource" id="Tol_count"]
+script = ExtResource("1_tol")
+unit = &"count"
+note = "Exact (starting guess)"
+
+[sub_resource type="Resource" id="Tol_flag"]
+script = ExtResource("1_tol")
+unit = &"flag"
+note = "Exact share of reps that read 1 (starting guess)"
+
+[sub_resource type="Resource" id="Tol_enum"]
+script = ExtResource("1_tol")
+unit = &"enum"
+mode = "match"
+note = "Most common value must equal the reference (starting guess)"
+
+[resource]
+script = ExtResource("2_tab")
+unit_defaults = Array[ExtResource("1_tol")]([SubResource("Tol_frames"), SubResource("Tol_speed"), SubResource("Tol_m"), SubResource("Tol_deg"), SubResource("Tol_pct"), SubResource("Tol_count"), SubResource("Tol_flag"), SubResource("Tol_enum")])
+overrides = Array[ExtResource("1_tol")]([])

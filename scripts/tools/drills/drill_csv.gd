@@ -16,11 +16,25 @@ const COLUMNS: PackedStringArray = [
 ## Decimal places for a float value. Whole numbers print with none.
 const DECIMALS := 4
 
+## Columns of the per-frame trace file (--trace).
+const TRACE_COLUMNS: PackedStringArray = [
+	"drill", "arena", "preset", "rep", "seed", "frame", "speed", "heading_deg", "x", "z",
+]
+
 var _lines: PackedStringArray = []
 
 
-func _init() -> void:
-	_lines.append(",".join(COLUMNS))
+## `columns` is the header; COLUMNS for the metrics file, TRACE_COLUMNS for the trace.
+func _init(columns: PackedStringArray = COLUMNS) -> void:
+	_lines.append(",".join(columns))
+
+
+## Adds one raw row (already-formatted fields, escaped here).
+func add_fields(fields: PackedStringArray) -> void:
+	var out := PackedStringArray()
+	for f in fields:
+		out.append(escape(f))
+	_lines.append(",".join(out))
 
 
 ## Adds one measured number. `value` may be an int or a float.

@@ -47,7 +47,8 @@ func _left_handed() -> void:
 func test_tuning_is_valid_and_catches_mistakes() -> void:
 	assert_array(_tuning.validate()).is_empty()
 	for bad: Array in [["blend_in_s", 0.0], ["head_fake_share", 1.0], ["toss_share", 0.1],
-			["style_hurdle_return_share", 0.1], ["juke_hop_lift_m", -1.0], ["grab", null]]:
+			["style_hurdle_return_share", 0.1], ["juke_hop_lift_m", -1.0], ["grab", null],
+			["wall_catch_finish", null], ["wall_catch_finish_s", 0.0]]:
 		var t := _tuning.duplicate() as CarrierMotionTuning
 		t.set(bad[0], bad[1])
 		assert_array(t.validate()).override_failure_message("%s was accepted" % bad[0]).is_not_empty()
@@ -134,7 +135,7 @@ func test_the_style_hurdle_is_backwards_mid_jump_and_forward_by_the_landing() ->
 	assert_float(CarrierMotion.style_hurdle_yaw_deg(1.0, _tuning)).is_equal_approx(360.0, 0.01)
 	_body.carrier_moves.start_hurdle(true)
 	_body.hurdled.emit()
-	var airtime := _body.wall_moves.wall_catch_airtime()
+	var airtime := _body.wall_moves.hurdle_airtime()
 	_step(airtime * 0.5)
 	assert_float((_motion.body_transform(0.9).basis * Vector3.BACK).z).is_less(-0.8)
 	_step(airtime * 0.5)
@@ -232,3 +233,40 @@ func test_a_tossed_defender_reels() -> void:
 	_visual._physics_process(FRAME)
 	tackle.tackler_tossed.emit(null, _body)
 	assert_int(_visual.current_action()).is_equal(PlayerVisual.Action.BIG_HIT_REACT)
+
+
+func test_landing_a_wall_catch_holds_the_finish_pose_then_settles() -> void:
+	_body.wall_catch_landed.emit()
+	assert_int(_motion.motion).is_equal(Motion.WALL_CATCH_FINISH)
+	_step(_tuning.wall_catch_finish_s * 0.5)
+	assert_int(_motion.motion).is_equal(Motion.WALL_CATCH_FINISH)
+	_step(_tuning.wall_catch_finish_s * 0.6)
+	assert_int(_motion.motion).is_equal(Motion.NONE)
+	_step(_tuning.blend_out_s + 0.1)
+	assert_bool(_motion.is_active()).is_false()
+
+
+func test_the_wall_catch_finish_throws_both_arms_out_whichever_hand_holds_the_ball() -> void:
+	for left_handed: bool in [false, true]:
+		var c := _tuning.wall_catch_finish.channels(false, left_handed)
+		assert_float(c[Channel.LEFT_ARM].x).is_greater(0.9)
+		assert_float(c[Channel.RIGHT_ARM].x).is_less(-0.9)
+		assert_float(c[Channel.LEFT_FOREARM].x).is_greater(0.9)
+		assert_float(c[Channel.RIGHT_FOREARM].x).is_less(-0.9)
+		# Feet wide: each thigh points outward on its own side.
+		assert_float(c[Channel.LEFT_THIGH].x).is_greater(0.0)
+		assert_float(c[Channel.RIGHT_THIGH].x).is_less(0.0)
+
+
+func test_a_new_wall_catch_cuts_the_finish_pose_off() -> void:
+	_body.wall_catch_landed.emit()
+	assert_int(_motion.motion).is_equal(Motion.WALL_CATCH_FINISH)
+	_body.wall_catch_started.emit(Vector3.RIGHT)
+	assert_int(_motion.motion).is_equal(Motion.NONE)
+
+
+func test_a_wall_jump_cuts_the_finish_pose_off() -> void:
+	_body.wall_catch_landed.emit()
+	assert_int(_motion.motion).is_equal(Motion.WALL_CATCH_FINISH)
+	_body.wall_jumped.emit()
+	assert_int(_motion.motion).is_equal(Motion.NONE)

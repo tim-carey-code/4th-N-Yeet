@@ -19,3 +19,15 @@ const COMMANDS: Array[StringName] = [
 @export var value: float = 0.0
 ## "move" only: stick length 0..1. Ignored by button commands.
 @export_range(0.0, 1.0) var strength: float = 1.0
+## Button commands only: press on `frame`, release the next frame, and repeat
+## every `repeat_every` frames until `repeat_until` (exclusive). 0 is a single
+## command. Used to ask for a move again as soon as its cooldown ends.
+@export var repeat_every: int = 0
+@export var repeat_until: int = 0
+## `frame` counts from the first frame the body is on a wall run, not from the
+## drill start. The command waits until then.
+@export var from_wall_run_start: bool = false
+## The command fires once, on the first frame at or after `frame` that the
+## body's centre is within this many metres of the +x wall (0 = off). Wall
+## drills use it so the jump comes at the same spot on any arena width.
+@export var when_wall_within_m: float = 0.0

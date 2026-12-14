@@ -100,6 +100,9 @@ signal hurdled
 signal taunted
 ## An open-field taunt finished its full duration without being cancelled (#270).
 signal taunt_completed
+## A carrier move resolved (#636): the (kind, variant, result) record the match's
+## style scorer reads, relayed from CarrierMoves so match nodes bind to the body.
+signal move_recorded(record: CarrierMoveRecord)
 ## A touchdown celebration starts on this body (issue #394). kind is the match's
 ## pick (FlairPose.Celebration) or -1 to let the visual choose.
 signal celebrated(kind: int)
@@ -122,6 +125,9 @@ const EventsBus := preload("res://scripts/autoload/events.gd")
 ## pure sideways run is not read as backwards) is dropping back. Geometry tolerance,
 ## not tuning.
 const POCKET_BACKWARD_DOT := -0.01
+## Degrees a QB facing his run must come inside the pocket back window's edge
+## before he squares up again (#704), so the edge does not flicker.
+const POCKET_WINDOW_SLACK_DEG := 5.0
 const DEFAULT_TUNING := preload("res://data/players/movement_tuning.tres")
 const DEFAULT_RATING_MAPPING := preload("res://data/players/rating_mapping.tres")
 const DEFAULT_WALL_TUNING := preload("res://data/players/wall_move_tuning.tres")
@@ -205,6 +211,12 @@ var pocket_set := false
 ## The pocket QB has turned to face his scramble (#654); kept until his run points
 ## clearly back again, he slows to a stop or leaves the pocket.
 var _pocket_scrambling := false
+## Seconds a pocket QB who just threw keeps his pocket pace (#704).
+var _pocket_pace_left_s := 0.0
+## Seconds of the throw plant's pace left after the release (#704).
+var _throw_plant_left_s := 0.0
+## Seconds a scrambling pocket QB has been standing still (#704).
+var _pocket_still_s := 0.0
 ## While true a human body follows move_command (the QB's auto drop) until the stick
 ## is pushed past AUTO_MOVE_STICK_DEADZONE, which latches auto_move_cancelled.
 var auto_move := false
@@ -267,6 +279,12 @@ var _wall_jump_airborne := false
 ## Turbo + Jump started the wall run (#259): it springs off after
 ## wall_assist_steps_s without a second press.
 var _assisted_wall_run := false
+## A wall run that springs off toward an incoming pass (wall catch on the run).
+var _wall_catch_run := false
+## Seconds left to the point of the pass the leap is steering for; 0 when not steering.
+var _wall_catch_steer_s := 0.0
+## Height of the turf the wall catch run started from: where the reach is measured.
+var _wall_catch_plant_y := 0.0
 ## Speed toward the wall that closes the gap during an assisted wall run's steps.
 var _wall_pull_mps := 0.0
 ## Seconds since the last wall jump (issue #277's i-frames); INF before the first.
@@ -344,6 +362,7 @@ func _ready() -> void:
 		for e in carrier_tuning.validate():
 			push_error("PlayerController: invalid carrier move tuning: %s" % e)
 	carrier_moves = CarrierMoves.new(carrier_tuning)
+	carrier_moves.move_resolved.connect(_on_carrier_move_resolved)
 	_read_body_size()
 	_base_facing_yaw = rotation.y
 	_bus().match_phase_changed.connect(_on_match_phase_changed)
@@ -358,14 +377,31 @@ func _physics_process(delta: float) -> void:
 	physics_step(delta)
 
 
-## One movement step: read input (or the AI command), update speed, turbo and
-## wall moves, then move the body. Public so tests can step it.
+## One movement step, in a fixed order (#621). Public so tests and the manual
+## match step can call it; the engine callback is just this call.
+##   1. plan: read input or the AI command, buffered presses, wall moves, the
+##      tackle lunge (its contact resolves here, before the body moves)
+##   2. move: exactly one move_and_slide(), then the fence bounce
+##   3. land: wall landings, swat end, velocity sync, dive and taunt events
+##   4. face: facing and spin, then the turbo signal
+## A tackle slide skips 1, 3 and 4 and does its own single move.
 func physics_step(delta: float) -> void:
 	_since_wall_jump_s += delta
 	if _tackle_sliding:
 		_step_tackle_slide(delta)
 		return
 	var before := movement.turbo
+	var held := _phase_plan(delta)
+	_phase_move()
+	_phase_land()
+	_phase_face(delta, held)
+	if movement.turbo != before:
+		turbo_changed.emit(movement.turbo)
+
+
+## Phase 1 of physics_step: decides this tick's velocity (and any action started
+## this tick) without moving the body. Returns whether turbo was held.
+func _phase_plan(delta: float) -> bool:
 	var stick := read_move_input() if human_controlled else move_command
 	if human_controlled and auto_move:
 		# A human QB's auto drop (#439): any real stick push takes over for the play.
@@ -408,12 +444,15 @@ func physics_step(delta: float) -> void:
 					gameplay_input.clear()
 			else:
 				velocity = wall_moves.air_step(velocity, delta)
+				_steer_wall_catch(delta)
 			_tick_carrier_moves(delta)
 		_:
 			var style_held := read_style_input() if human_controlled else style_command
 			if lunge_phase != LungePhase.NONE:
 				velocity = _step_tackle_lunge(dir, held, delta)
 			else:
+				_pocket_pace_left_s = maxf(_pocket_pace_left_s - delta, 0.0)
+				dir = _throw_plant_dir(_pocket_shuffle_dir(dir, held), delta)
 				var flat := _carrier_step(movement.step(dir, held, delta), delta, held, style_held)
 				var fall := velocity.y
 				if is_on_floor():
@@ -437,9 +476,19 @@ func physics_step(delta: float) -> void:
 						gameplay_input.clear()
 				elif jump_pressed:
 					_try_standing_jump(style_held)
+	return held
+
+
+## Phase 2 of physics_step: the one body move of the tick.
+func _phase_move() -> void:
 	var pushed := velocity
 	move_and_slide()
 	_bounce_off_fences(pushed)
+
+
+## Phase 3 of physics_step: reads the body's result of the move (landing) and
+## syncs the speed model to it.
+func _phase_land() -> void:
 	if wall_moves.state in [WallMoves.State.AIRBORNE, WallMoves.State.WALL_CATCH] \
 			and is_on_floor() and velocity.y <= 0.0:
 		if wall_moves.state == WallMoves.State.WALL_CATCH:
@@ -461,6 +510,10 @@ func physics_step(delta: float) -> void:
 			_bus().match_play_ended.emit()
 	if carrier_moves.consume_taunt_completed():
 		taunt_completed.emit()
+
+
+## Phase 4 of physics_step: turns the body toward its motion or the pocket.
+func _phase_face(delta: float, held: bool) -> void:
 	var flat_now := Vector3(velocity.x, 0.0, velocity.z)
 	if lunge_phase == LungePhase.WINDUP or lunge_phase == LungePhase.ACTIVE:
 		flat_now = _lunge_dir * (_lunge_tuning.lunge_speed_mps if _lunge_tuning != null else 1.0)
@@ -474,27 +527,49 @@ func physics_step(delta: float) -> void:
 	var target_yaw := _base_facing_yaw
 	if not pocket_locked:
 		_pocket_scrambling = false
+		_pocket_still_s = 0.0
 	if pocket_locked:
 		var upfield := LiveBallPort.yd_dir_to_world(Vector2(0.0, float(ball.attack_dir)))
 		var moving := flat_now.length() >= FACING_MIN_MPS
 		var flat_dir := flat_now.normalized() if moving else Vector3.ZERO
 		var upfield_dot := flat_dir.dot(upfield)
 		if not moving:
-			_pocket_scrambling = false
+			# A scramble survives a brief slow-down (a cut, a stutter, a stick wiggle
+			# through the middle) so the facing does not snap upfield and back (#704);
+			# only standing still for pocket_scramble_hold_s ends it.
+			_pocket_still_s += delta
+			if _pocket_still_s >= tuning.pocket_scramble_hold_s:
+				_pocket_scrambling = false
+		elif tuning.pocket_back_window_deg > 0.0:
+			# #704: in the pocket he faces where he moves, left, right or up, with
+			# or without turbo, ball still up by his ear. Only a pull back inside
+			# the back window keeps him square to the line for the skip drop. The
+			# window leans toward his throwing hand; once he faces his run he must
+			# come a little further inside it to square up again, so its edge
+			# does not flicker.
+			var edge := tuning.pocket_back_window_deg - (POCKET_WINDOW_SLACK_DEG if _pocket_scrambling else 0.0)
+			# Turbo turns him to his run any way, back included.
+			_pocket_scrambling = held or not _in_pocket_back_window(flat_dir, upfield, edge)
 		elif _pocket_scrambling:
+			_pocket_still_s = 0.0
 			# Once turned to his run he keeps facing it through a slight drift behind
 			# square, so the facing does not flip at the edge (#654); a clear pull back
 			# turns him upfield again.
 			_pocket_scrambling = upfield_dot >= tuning.pocket_relock_dot
 		else:
 			# Running backwards (the dropback) never releases the lock, turbo or not;
-			# only a run sideways or forward past the tuned angles does. Human and CPU
-			# alike, so a CPU rollout faces his run instead of crab-walking (#654).
+			# only a run sideways or forward past the tuned angles does. A CPU rollout
+			# faces his run instead of crab-walking (#654). A human QB sliding sideways
+			# without turbo stays square and shuffles in the pocket, ball ready (#704);
+			# turbo turns him to run.
+			var sideways := absf(flat_dir.cross(upfield).y) > tuning.pocket_scramble_side_sin \
+					and not (human_controlled and tuning.pocket_shuffle_without_turbo and not held)
 			_pocket_scrambling = upfield_dot > POCKET_BACKWARD_DOT \
-					and (absf(flat_dir.cross(upfield).y) > tuning.pocket_scramble_side_sin \
-					or (held and upfield_dot < tuning.pocket_scramble_turbo_cos))
+					and (sideways or (held and upfield_dot < tuning.pocket_scramble_turbo_cos))
+		if moving:
+			_pocket_still_s = 0.0
 		if _pocket_scrambling:
-			target_yaw = atan2(flat_now.x, flat_now.z)
+			target_yaw = atan2(flat_now.x, flat_now.z) if moving else _base_facing_yaw
 		else:
 			# Keep the QB facing upfield while in the pocket / dropping back (#418).
 			target_yaw = atan2(upfield.x, upfield.z)
@@ -509,8 +584,66 @@ func physics_step(delta: float) -> void:
 		else:
 			_base_facing_yaw = target_yaw
 	rotation.y = _base_facing_yaw + spin_angle
-	if movement.turbo != before:
-		turbo_changed.emit(movement.turbo)
+
+
+## True when a run direction lies within edge_deg of straight back, leaned
+## pocket_back_window_lean_deg toward the QB's throwing hand (#704).
+func _in_pocket_back_window(flat_dir: Vector3, upfield: Vector3, edge_deg: float) -> bool:
+	var throwing_side := upfield.cross(Vector3.UP)
+	if player_data != null and player_data.dominant_hand == PlayerData.Hand.LEFT:
+		throwing_side = -throwing_side
+	var lean := deg_to_rad(tuning.pocket_back_window_lean_deg)
+	var centre := (-upfield * cos(lean) + throwing_side * sin(lean)).normalized()
+	return flat_dir.dot(centre) >= cos(deg_to_rad(edge_deg))
+
+
+## True while this body winds up a throw that plants him (#704).
+func is_throw_planting() -> bool:
+	if tuning == null or tuning.throw_plant_speed_share >= 1.0 or ball == null \
+			or not is_instance_valid(ball) or not ball.is_winding_up() \
+			or ball.holder == null or not is_instance_valid(ball.holder):
+		return false
+	return ball.holder == self or ball.holder.get_parent() == self
+
+
+## A thrower plants for his throw (#704): through the windup, and for
+## throw_plant_after_s after the release, his stick is scaled by
+## throw_plant_speed_share, so a throw on the run costs him his speed for a beat.
+func _throw_plant_dir(dir: Vector3, delta: float) -> Vector3:
+	if is_throw_planting():
+		_throw_plant_left_s = tuning.throw_plant_after_s
+	elif _throw_plant_left_s > 0.0:
+		_throw_plant_left_s = maxf(_throw_plant_left_s - delta, 0.0)
+	else:
+		return dir
+	return dir * tuning.throw_plant_speed_share
+
+
+## A human QB sliding sideways in the pocket without turbo shuffles (#704): his
+## stick is scaled by pocket_shuffle_speed_share so the slide stays a quick chop
+## at shuffle pace, not a sprint sideways. Turbo, a scramble or any other run
+## keeps the stick as it is.
+func _pocket_shuffle_dir(dir: Vector3, held: bool) -> Vector3:
+	if not human_controlled or held or tuning == null or dir.length_squared() < 0.0001:
+		return dir
+	if not is_pocket_locked():
+		# Just after a pass he keeps his pocket pace through the follow-through (#704).
+		if _pocket_pace_left_s > 0.0 and ball != null and is_instance_valid(ball) \
+				and ball.state == Ball.State.IN_FLIGHT:
+			return dir * tuning.pocket_move_speed_share
+		_pocket_pace_left_s = 0.0
+		return dir
+	if _pocket_scrambling or not tuning.pocket_shuffle_without_turbo:
+		# The drop itself keeps its own pace; after it he works the pocket.
+		if drop_progress < 1.0:
+			return dir
+		_pocket_pace_left_s = tuning.pocket_move_after_throw_s
+		return dir * tuning.pocket_move_speed_share
+	var upfield := LiveBallPort.yd_dir_to_world(Vector2(0.0, float(ball.attack_dir)))
+	var flat := Vector3(dir.x, 0.0, dir.z).normalized()
+	if absf(flat.cross(upfield).y) <= tuning.pocket_scramble_side_sin:
+		return dir
+	return dir * tuning.pocket_shuffle_speed_share
 
 
 ## True while he is the QB holding the ball behind the line with a forward pass
@@ -634,6 +767,11 @@ func is_lunging() -> bool:
 
 func is_lunge_recovering() -> bool:
 	return lunge_phase == LungePhase.RECOVER
+
+
+## The Tackle.Attempt of the lunge in progress (-1 when none).
+func lunge_attempt() -> int:
+	return _lunge_attempt if lunge_phase != LungePhase.NONE else -1
 
 
 func is_in_tackle_lunge() -> bool:
@@ -850,7 +988,13 @@ func pass_incoming() -> bool:
 			and incoming_ball.state == Ball.State.IN_FLIGHT and incoming_ball.team == c.team
 
 
-## Can this CPU receiver or defender reach the pass during a leap?
+## True while any pass, from either team, is in the air.
+func _pass_in_flight() -> bool:
+	return incoming_ball != null and is_instance_valid(incoming_ball) \
+			and incoming_ball.state == Ball.State.IN_FLIGHT and incoming_ball.tuning != null
+
+
+## Can this CPU receiver or defender reach the pass with a wall catch run?
 ## try_wall_catch() checks whether the player has a runnable wall nearby.
 func ai_wants_wall_catch() -> bool:
 	if wall_moves.state != WallMoves.State.NONE or not is_on_floor() \
@@ -858,14 +1002,40 @@ func ai_wants_wall_catch() -> bool:
 			or incoming_ball.tuning == null:
 		return false
 	var c := get_catcher()
-	return c != null and wall_moves.should_wall_catch(c.global_position, c.reach_m,
-			incoming_ball.tuning, incoming_ball.position_in,
-			incoming_ball.flight_time_left())
+	return c != null and _ai_wants_wall_catch_run(c)
 
 
-## Plants and leaps for a wall catch if a wall-move wall is within
-## wall_catch_range_m. Returns true if the leap started. last_wall_check says
-## why not. Works without a pass in the air (the leap just finds nothing).
+## A CPU player at a wall starts the climb early enough to finish it: when the
+## pass will arrive, within the time the climb and the spring take, over his head
+## or out of his standing reach, and the spring can reach it from where he will
+## be. Receivers and defenders both (a defender can pick it off).
+func _ai_wants_wall_catch_run(c: BallCatcher) -> bool:
+	if wall_tuning == null:
+		return false
+	var left := incoming_ball.flight_time_left()
+	var airtime := wall_moves.wall_catch_airtime()
+	if left < wall_tuning.wall_catch_min_lead_s or left > wall_tuning.wall_catch_cpu_start_s:
+		return false
+	var flat := Vector3(velocity.x, 0.0, velocity.z)
+	var target := incoming_ball.position_in(left)
+	var standing_top := c.global_position.y + c.reach_m
+	if target.y > standing_top + wall_tuning.wall_catch_reach_bonus_m:
+		return false
+	var spring_in := wall_moves.wall_catch_run_duration(left)
+	var predicted := c.global_position + flat * spring_in
+	var gap := Vector2(target.x - predicted.x, target.z - predicted.z).length()
+	var radius := incoming_ball.tuning.catch_radius_m
+	# Only when the wall catch is needed: over his head, or out of his standing
+	# reach once the climb is done. A pass he can take where he stands is not.
+	if target.y <= standing_top and gap <= radius:
+		return false
+	var snap_s := clampf(left - spring_in, 0.2, airtime)
+	return gap <= wall_tuning.wall_catch_snap_speed_mps * snap_s + radius
+
+
+## Starts a wall catch run if a wall-move wall is within wall_catch_range_m and a
+## pass is on the way. Returns true if it started. last_wall_check says why not
+## when the wall is the problem.
 func try_wall_catch() -> bool:
 	if wall_tuning == null:
 		return false
@@ -879,12 +1049,76 @@ func try_wall_catch() -> bool:
 			Field.allows_wall_moves(collider), is_on_floor())
 	if last_wall_check != WallMoves.Check.OK:
 		return false
-	velocity = wall_moves.start_wall_catch(velocity, normal)
-	var c := get_catcher()
-	if c != null:
-		c.begin_leap(wall_tuning.wall_catch_reach_bonus_m)
-	wall_catch_started.emit(normal)
+	return _start_wall_catch_run(hit, normal, collider)
+
+
+## A player at the wall with time before the pass arrives climbs it (the same
+## wall run as any, from any speed: a receiver who stops to climb is fine) and
+## springs off slightly toward the pass in _wall_run_step: that is the only wall
+## catch. Returns false when there is no pass, no time or too much time (the
+## climb would end before the pass is near); nothing happens then.
+func _start_wall_catch_run(hit: Dictionary, normal: Vector3, collider: Object) -> bool:
+	if not _pass_in_flight():
+		return false
+	var left := incoming_ball.flight_time_left()
+	if left < wall_tuning.wall_catch_min_lead_s or left > wall_moves.wall_catch_max_lead():
+		return false
+	_assisted_wall_run = false
+	_wall_pull_mps = 0.0
+	_wall_catch_run = true
+	_wall_catch_plant_y = global_position.y
+	wall_moves.start_wall_run(velocity, normal, wall_moves.wall_catch_run_duration(left))
+	velocity = _wall_run_velocity(get_physics_process_delta_time())
+	wall_run_started.emit(normal)
+	_check_hotspot_contact(hit)
 	return true
+
+
+## While leaping for a pass, keeps steering toward the point of its flight the
+## leap is meeting, so a small miss at the spring is made up in the air. Flat
+## speed only, never faster than the spring's cap and never into the wall.
+func _steer_wall_catch(delta: float) -> void:
+	if _wall_catch_steer_s <= 0.0 or wall_moves.state != WallMoves.State.WALL_CATCH:
+		return
+	if not _pass_in_flight():
+		_wall_catch_steer_s = 0.0
+		return
+	_wall_catch_steer_s = maxf(_wall_catch_steer_s - delta, 0.0)
+	if _wall_catch_steer_s < 0.05:
+		return
+	var to_ball := incoming_ball.position_in(_wall_catch_steer_s) - global_position
+	var wanted := wall_moves.wall_catch_spring(to_ball, _wall_catch_steer_s)
+	var flat := Vector2(velocity.x, velocity.z).move_toward(Vector2(wanted.x, wanted.z),
+			wall_tuning.wall_catch_steer_accel_mps2 * delta)
+	velocity = Vector3(flat.x, velocity.y, flat.y)
+
+
+## Springs off the wall run for a wall catch: snaps toward where the pass will
+## be, leaping with the wall catch reach.
+func _spring_for_wall_catch() -> void:
+	var left := incoming_ball.flight_time_left()
+	var c := get_catcher()
+	# Meet the pass where the leap can reach it, nearest the top of the leap; when
+	# no point can be met yet, head for where it ends.
+	var meet_s := -1.0
+	if c != null:
+		# The catch reach is measured from the turf the climb began on, not from
+		# his height up the wall.
+		var feet := Vector3(c.global_position.x, _wall_catch_plant_y, c.global_position.z)
+		meet_s = wall_moves.wall_catch_intercept_time(feet, c.reach_m,
+				incoming_ball.tuning.catch_radius_m, incoming_ball.position_in, left)
+	if meet_s < 0.0:
+		meet_s = clampf(left, 0.2, wall_moves.wall_catch_airtime())
+	var to_ball := incoming_ball.position_in(meet_s) - global_position
+	var normal := wall_moves.wall_normal
+	_wall_catch_run = false
+	_wall_catch_steer_s = meet_s
+	_hotspot_inside = false
+	velocity = wall_moves.wall_catch_spring(to_ball, meet_s)
+	if c != null:
+		c.begin_leap(wall_tuning.wall_catch_reach_bonus_m, _wall_catch_plant_y)
+	wall_jumped.emit()
+	wall_catch_started.emit(normal)
 
 
 ## Turbo bar, 0.0 to 1.0.
@@ -902,6 +1136,7 @@ func seconds_since_wall_jump() -> float:
 ## through the usual landing check. Never counts as a wall jump.
 func apply_knockback(launch: Vector3) -> void:
 	_reset_tackle_lunge()
+	_end_wall_catch()
 	velocity = launch
 	wall_moves.state = WallMoves.State.AIRBORNE
 	_wall_jump_airborne = false
@@ -919,6 +1154,7 @@ func start_tackle_slide(slide_velocity: Vector3, decel_mps2: float,
 		anchor_carrier: Node3D = null, anchor_offset: Vector3 = Vector3.ZERO,
 		anchor_lerp_s: float = 0.0) -> void:
 	_reset_tackle_lunge()
+	_end_wall_catch()
 	_tackle_sliding = true
 	_tackle_slide_decel_mps2 = maxf(decel_mps2, 0.0)
 	_tackle_anchor_carrier = anchor_carrier
@@ -999,6 +1235,7 @@ func _on_match_phase_changed(phase: int, _previous: int, _is_try: bool) -> void:
 	if not _live:
 		_style_run = false
 		_reset_tackle_lunge()
+		_end_wall_catch()
 		carrier_moves.reset()
 		_carry_left_s = 0.0
 		_recover_left_s = 0.0
@@ -1179,6 +1416,11 @@ func _start_carrier_move(action: StringName, run: Vector3, turbo_held: bool, sty
 	return run
 
 
+## Relays a resolved carrier move to the match's style scorer (#636).
+func _on_carrier_move_resolved(record: CarrierMoveRecord) -> void:
+	move_recorded.emit(record)
+
+
 func read_style_input() -> bool:
 	return read_action_held(&"style")
 
@@ -1197,6 +1439,7 @@ func read_action_held(action_name: StringName) -> bool:
 
 
 func _land_wall_catch() -> void:
+	_wall_catch_steer_s = 0.0
 	wall_moves.land()
 	var c := get_catcher()
 	if c != null:
@@ -1223,9 +1466,10 @@ func _try_standing_jump(style_held: bool = false) -> bool:
 	# switch_defender, and that must not leap.
 	if human_controlled and not is_carrier():
 		return false
-	velocity = wall_moves.start_jump(velocity)
+	var hurdling := is_carrier() and carrier_moves.check_hurdle() == CarrierMoves.Check.OK
+	velocity = wall_moves.start_jump(velocity, hurdling)
 	jumped.emit()
-	if is_carrier() and carrier_moves.check_hurdle() == CarrierMoves.Check.OK:
+	if hurdling:
 		carrier_moves.start_hurdle(style_held)
 		hurdled.emit()
 	return true
@@ -1246,6 +1490,7 @@ func _try_wall_run(delta: float, turbo_held: bool = false) -> bool:
 	if last_wall_check != WallMoves.Check.OK:
 		wall_run_refused.emit(last_wall_check)
 		return false
+	_wall_catch_run = false  # an ordinary wall run is never a catch climb
 	_assisted_wall_run = turbo_held
 	var gap := maxf((hit["position"] as Vector3 - global_position).dot(-normal) - _body_radius, 0.0)
 	_wall_pull_mps = gap / wall_tuning.wall_assist_steps_s if turbo_held else 0.0
@@ -1281,7 +1526,15 @@ func _try_air_wall_jump(turbo_held: bool) -> bool:
 	return true
 
 
+## Drops a wall catch in progress (a hit, a takedown slide, the play ending): no
+## catch climb to finish and no steering toward the pass.
+func _end_wall_catch() -> void:
+	_wall_catch_run = false
+	_wall_catch_steer_s = 0.0
+
+
 func _start_wall_jump_flight() -> void:
+	_wall_catch_run = false  # a second Jump press ends a catch climb as a plain kick-off
 	_wall_jump_airborne = true
 	_assisted_wall_run = false
 	_since_wall_jump_s = 0.0
@@ -1292,17 +1545,27 @@ func _start_wall_jump_flight() -> void:
 
 
 func _wall_run_step(jump_pressed: bool, delta: float) -> void:
+	if _wall_catch_run:
+		if not _pass_in_flight():
+			_wall_catch_run = false
+		elif wall_moves.should_spring_for_catch(incoming_ball.flight_time_left()):
+			_spring_for_wall_catch()
+			return
 	var sprung := _assisted_wall_run and wall_moves.wall_run_time() >= wall_tuning.wall_assist_steps_s
 	if jump_pressed or sprung:
 		velocity = wall_moves.wall_jump()
 		_start_wall_jump_flight()
 		return
 	var reach := wall_tuning.wall_assist_reach_m if _assisted_wall_run else wall_tuning.wall_reach_m
+	if _wall_catch_run:
+		# A catch climb may start as far from the wall as the catch range allows.
+		reach = maxf(reach, wall_tuning.wall_catch_range_m)
 	var hit := _cast_wall(-wall_moves.wall_normal, _body_radius + reach + WALL_RAY_MARGIN_M)
 	var same_wall := not hit.is_empty() \
 			and _flat_normal(hit["normal"]).dot(wall_moves.wall_normal) >= SAME_WALL_DOT \
 			and Field.allows_wall_moves(hit["collider"])
 	if not same_wall:
+		_wall_catch_run = false
 		velocity = wall_moves.lose_wall(velocity)
 		velocity = wall_moves.air_step(velocity, delta)
 		wall_run_ended.emit()
@@ -1311,6 +1574,7 @@ func _wall_run_step(jump_pressed: bool, delta: float) -> void:
 	velocity = _wall_run_velocity(delta)
 	_check_hotspot_contact(hit)
 	if wall_moves.state == WallMoves.State.NONE:
+		_wall_catch_run = false
 		wall_run_ended.emit()
 
 

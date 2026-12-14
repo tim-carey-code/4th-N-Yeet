@@ -22,9 +22,12 @@
 # - LIVE: the drivers play it out. A carrier who crosses the goal line his team
 #   attacks is whistled down there (a score); a play longer than
 #   setup.max_play_s is whistled where the ball is.
-# - WHISTLE: the ball is spotted for MatchRules (Events.match_ball_spotted):
-#   where the carrier went down, or the line of scrimmage after an incomplete
-#   pass or a throw-away.
+# - WHISTLE: the whistle frame captures the spot (where the carrier went down,
+#   or the line of scrimmage after an incomplete pass, a throw-away or a pass
+#   still in the air), then the match holds setup.post_play_hold_s on the play
+#   before spotting it for MatchRules (Events.match_ball_spotted) and moving on
+#   (#679). A scoring whistle and a hold of 0 resolve on the whistle frame, and
+#   the game clock stays stopped through the hold.
 # - QUARTER_END / HALF_END: after setup.period_break_s, play goes on.
 #
 # Human control (human_team >= 0, #28): that team's play calls come from the
@@ -216,9 +219,21 @@ var _phase_time := 0.0
 var _calls_pending := false
 ## Seconds the next play call waits while a touchdown celebration plays (#394).
 var _celebration_left_s := 0.0
-## Seconds left in the post-tackle ground-hold before the next play call (#421).
-var _tackle_hold_left_s := 0.0
+## Seconds left in the post-play WHISTLE hold before the play resolves (#679).
+## Replaces #421's post-tackle PLAY_CALL hold, which ate play clock instead.
+var _post_play_hold_left_s := 0.0
 var _spot_pending := false
+## Why the whistle blew, derived from the spot captured on the whistle frame
+## (#679). Only SCORE changes flow (it skips the hold).
+enum WhistleReason { SCORE, DOWN, INCOMPLETE, OTHER }
+var _whistle_reason := WhistleReason.OTHER
+## The spot captured on the whistle frame (#679), in yards from the offense's
+## own goal line, and whether the defense ended up holding the ball.
+var _spot_team_yd := 0.0
+var _spot_defense_has_ball := false
+## Where the ball was on the whistle frame; the camera's whistle shot aims here
+## when there is no one to follow (#679).
+var _whistle_point := Vector3.ZERO
 var _incomplete := false
 var _drive_play_pending := false
 var _drive_start_yd := 0.0
@@ -760,6 +775,9 @@ func _build() -> void:
 	tackle.events = events
 	tackle.rng.seed = seed_value * 31 + 7
 	tackle.fumble_rng.seed = seed_value * 17 + 3
+	# The fumble launch's scatter (issue #680): each seeded match scatters
+	# differently but repeatably.
+	tackle.fumble_scatter_rng.seed = seed_value * 13 + 11
 	tackle.fumble_scale = weather.preset.fumble_scale
 	tackle.arena = setup.arena
 	# A tackle or a strip that knocks the ball loose (issue #120).
@@ -770,8 +788,7 @@ func _build() -> void:
 			_mark_drive_play(DriveLog.FLAG_BIG_HIT)
 		_down_carrier = carrier
 		_down_spot = carrier.global_position
-		_has_down_spot = true
-		_start_tackle_down_hold())
+		_has_down_spot = true)
 	add_child(tackle)
 
 	# Blockers hold defenders up (issue #231).
@@ -1149,28 +1166,28 @@ func _on_phase_changed(phase: int, _previous: int, is_try: bool) -> void:
 			human_flipped = false
 			human_audibled = false
 		Phase.PRE_SNAP:
-			_tackle_hold_left_s = 0.0
+			_clear_post_play()
 		Phase.LIVE:
 			plays_run += 1
 			_incomplete = false
 			_whistled_in_flight = false
 			_has_down_spot = false
 			_down_carrier = null
-			_tackle_hold_left_s = 0.0
+			_clear_post_play()
 			if not is_try:
 				_begin_drive_play()
 		Phase.WHISTLE:
 			_spot_pending = true
 		Phase.QUARTER_END:
-			_tackle_hold_left_s = 0.0
+			_clear_post_play()
 			# A tie at the end of regulation enters overtime via QUARTER_END.
 			if rules.is_untimed():
 				drive_log.finish_drive(DriveLog.Result.GAME_END, clock.get_game_clock_sec())
 		Phase.HALF_END:
-			_tackle_hold_left_s = 0.0
+			_clear_post_play()
 			drive_log.finish_drive(DriveLog.Result.END_OF_HALF, clock.get_game_clock_sec())
 		Phase.GAME_END:
-			_tackle_hold_left_s = 0.0
+			_clear_post_play()
 			drive_log.finish_drive(DriveLog.Result.GAME_END, clock.get_game_clock_sec())
 			for d in offense_drivers:
 				d.deactivate()
@@ -1213,8 +1230,6 @@ func _tick(delta: float) -> void:
 		Phase.PLAY_CALL:
 			if _celebration_left_s > 0.0:
 				_celebration_left_s -= delta
-			elif _tackle_hold_left_s > 0.0:
-				_tackle_hold_left_s -= delta
 			elif _calls_pending:
 				_calls_pending = false
 				_call_plays()
@@ -1240,6 +1255,11 @@ func _tick(delta: float) -> void:
 		Phase.WHISTLE:
 			if _spot_pending:
 				_spot_pending = false
+				_capture_spot()
+				_start_post_play_hold()
+			if _post_play_hold_left_s > 0.0:
+				_post_play_hold_left_s -= delta
+			else:
 				_spot()
 		Phase.QUARTER_END, Phase.HALF_END:
 			if _phase_time >= setup.period_break_s:
@@ -1563,8 +1583,9 @@ func _step_pre_snap_shifts(delta: float) -> void:
 ## every offensive player at most offense_los_gap_yd short of it, so nobody can
 ## cross the line (a human defender onto the QB, a human receiver past the ball).
 ## Only the downfield position changes; speed toward the line is dropped.
-## Never clamps while `_calls_pending` is true (tackle hold / TD celebration):
-## teams have not lined up for the next play yet and must stay at the play's end spot.
+## Never clamps while `_calls_pending` is true (TD celebration): teams have not
+## lined up for the next play yet and must stay at the play's end spot. It is
+## already off in WHISTLE, so the post-play hold (#679) never clamps either.
 func _clamp_to_los() -> void:
 	if _phase != Phase.PRE_SNAP and (_phase != Phase.PLAY_CALL or _calls_pending):
 		return
@@ -1839,16 +1860,18 @@ func _update_scrimmage_marker() -> void:
 	field.set_line_of_scrimmage_yd(-1.0 if _is_try else los_field_yd)
 
 
-## Spots the ball for MatchRules, in yards from the offense's own goal line.
-## An incomplete pass, a throw-away, or a pass still in the air at the whistle
-## (max_play_s) goes back to the line of scrimmage.
-func _spot() -> void:
+## Captures the spot on the whistle frame (#679): everything `_spot()` reads
+## today, stored so a post-play hold later resolves the play where it ended,
+## not where sliding bodies coasted to. Also derives why the whistle blew.
+func _capture_spot() -> void:
 	var los_team_yd := to_team_yd(los_field_yd, offense_team)
 	var spot := los_team_yd
 	var defense_has_ball := false
 	var oc := offense_drivers[offense_team].coordinator
 	var thrown_away := oc != null and oc.status == OffenseCoordinator.PlayStatus.THROW_AWAY
-	if not _incomplete and not thrown_away and not _whistled_in_flight:
+	if _incomplete or thrown_away or _whistled_in_flight:
+		_whistle_reason = WhistleReason.INCOMPLETE
+	else:
 		var at: Vector3 = ball.holder.global_position if ball.holder != null and is_instance_valid(ball.holder) \
 				else ball.global_position
 		if _has_down_spot:
@@ -1856,9 +1879,27 @@ func _spot() -> void:
 					and (_down_carrier as PlayerController).is_tackle_sliding():
 				_down_spot = _down_carrier.global_position
 			at = _down_spot
+			_whistle_reason = WhistleReason.DOWN
+		else:
+			_whistle_reason = WhistleReason.OTHER
 		spot = to_team_yd(LiveBallPort.world_to_yd(at, setup.arena).y, offense_team)
 		defense_has_ball = ball.holder != null and ball.holding_team() != offense_team
-	var yards_gained := spot - los_team_yd
+	# A score, decided the same way _record_drive_play() decides a touchdown.
+	if (defense_has_ball and spot <= 0.0) or (not defense_has_ball and spot >= setup.arena.field_length_yd):
+		_whistle_reason = WhistleReason.SCORE
+	_spot_team_yd = spot
+	_spot_defense_has_ball = defense_has_ball
+	_whistle_point = ball.global_position if is_instance_valid(ball) else Vector3.ZERO
+
+
+## Spots the ball for MatchRules from the spot captured on the whistle frame
+## (#679), in yards from the offense's own goal line. An incomplete pass, a
+## throw-away, or a pass still in the air at the whistle (max_play_s) went back
+## to the line of scrimmage; _capture_spot() already decided that.
+func _spot() -> void:
+	var spot := _spot_team_yd
+	var defense_has_ball := _spot_defense_has_ball
+	var yards_gained := spot - to_team_yd(los_field_yd, offense_team)
 	var def_team := 1 - offense_team
 	if defense_has_ball:
 		_record_momentum(def_team, MomentumTracker.Event.TURNOVER)
@@ -1991,7 +2032,7 @@ func _start_celebration(team: int) -> void:
 		scorer = holder.get_parent() as PlayerController
 	if scorer == null:
 		return
-	_tackle_hold_left_s = 0.0
+	_post_play_hold_left_s = 0.0
 	_celebration_left_s = setup.touchdown_celebration_s
 	scorer.celebrate()
 	camera.set_celebration_shot(scorer)
@@ -2000,12 +2041,33 @@ func _start_celebration(team: int) -> void:
 			body.celebrate()
 
 
-## Holds the camera on the tackled carrier and tackler before the next play call
-## opens (issue #421). tackle_down_hold_s of 0 keeps the instant pace.
-func _start_tackle_down_hold() -> void:
-	if setup.tackle_down_hold_s <= 0.0:
-		return
-	_tackle_hold_left_s = setup.tackle_down_hold_s
+## Starts the post-play WHISTLE hold (#679): the camera takes the whistle shot,
+## then the play resolves after setup.post_play_hold_s. A scoring whistle and a
+## setup of 0 keep the old single-tick pace.
+func _start_post_play_hold() -> void:
+	if camera != null and _whistle_reason != WhistleReason.SCORE:
+		camera.set_whistle_shot(_whistle_target(), _whistle_point)
+	_post_play_hold_left_s = 0.0 if _whistle_reason == WhistleReason.SCORE \
+			else setup.post_play_hold_s
+
+
+## The node the whistle shot follows (#679): the downed carrier, else the ball
+## holder, else none (the camera then holds the whistle-frame ball point).
+func _whistle_target() -> Node3D:
+	if _has_down_spot and is_instance_valid(_down_carrier):
+		return _down_carrier
+	if ball.holder != null and is_instance_valid(ball.holder):
+		return ball.holder
+	return null
+
+
+## Ends the post-play hold and forgets its snapshot: on every phase exit and
+## reset, so a stale spot can never resolve a later play (#679).
+func _clear_post_play() -> void:
+	_post_play_hold_left_s = 0.0
+	_spot_team_yd = 0.0
+	_spot_defense_has_ball = false
+	_whistle_reason = WhistleReason.OTHER
 
 
 func _on_drive_play_resolved(outcome: int, was_try: bool) -> void:
@@ -2045,6 +2107,7 @@ func practice_reset_play(keep_plays: bool = true) -> void:
 	_celebration_left_s = 0.0
 	_calls_pending = false
 	_spot_pending = false
+	_clear_post_play()
 	_human_calling = false
 	if picker != null:
 		picker.close()

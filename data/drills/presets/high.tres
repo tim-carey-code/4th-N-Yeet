@@ -6,3 +6,4 @@
 script = ExtResource("1_eu8y1")
 id = &"high"
 rating = 99
+rating_names = Array[StringName]([&"speed", &"agility", &"break_tackle", &"tackling", &"strength", &"hit_power"])

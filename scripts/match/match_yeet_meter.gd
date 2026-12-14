@@ -5,13 +5,15 @@ extends Node
 ## announces the meter on Events (yeet_meter_changed, _activated, _ended).
 ##
 ## Fills: touchdowns (Events.match_scored), wall catches and interceptions (the
-## Ball; a completed style pass too, #461), big hits, forced fumbles and moves that beat a tackler (the Tackle),
-## each credited to the team that made the play (a move chained with others on
-## the carry fills more, see YeetMeter.combo_multiplier), and sacks (the SackDetector,
-## #226) credited to the sacker's team. A wall run or wall jump touching a
-## hotspot pays one big fill per play (issue #516) and opens a short window:
-## the carrier's next move that beats a tackle pays hotspot_combo_bonus and
-## announces itself on hotspot_combo_paid for the bigger banner.
+## Ball; a completed style pass too, #461), big hits and forced fumbles (the
+## Tackle), carrier moves that beat a tackler or finish a taunt (the body's
+## move_recorded record, #636), each credited to the team that made the play (a
+## move chained with others on the carry fills more, see YeetMeter.combo_multiplier),
+## and sacks (the SackDetector, #226) credited to the sacker's team. A wall run or
+## wall jump touching a hotspot pays one big fill per play (issue #516) and opens
+## a short window: the carrier's next move that beats a tackle pays
+## hotspot_combo_bonus and announces itself on hotspot_combo_paid for the bigger
+## banner.
 ##
 ## Cashing in: the human presses the yeet button (the `yeet` action of their
 ## slot) while the offense is lined up or the play is live; CPU teams cash in
@@ -136,7 +138,7 @@ func bind_rosters(rosters: Array) -> void:
 			var player := body as PlayerController
 			if player == null:
 				continue
-			player.taunt_completed.connect(_on_taunt_completed.bind(player))
+			player.move_recorded.connect(_on_move_recorded.bind(player))
 			player.hotspot_hit.connect(_on_hotspot_hit)
 			_bound_players.append(player)
 
@@ -169,7 +171,6 @@ func bind_tackle(tackle: Tackle) -> void:
 	tackle.team_of = team_of
 	tackle.carrier_down.connect(_on_carrier_down)
 	tackle.forced_fumble.connect(_on_forced_fumble)
-	tackle.move_beat_tackle.connect(_on_move_beat_tackle)
 	tackle.wall_iframes_beat_tackle.connect(_on_wall_iframes_beat_tackle)
 	tackle.wall_pinned.connect(_on_wall_pinned)
 	tackle.wall_slam_tackle.connect(_on_wall_slam_tackle)
@@ -190,7 +191,6 @@ func _unbind() -> void:
 	if _tackle != null and is_instance_valid(_tackle):
 		_tackle.carrier_down.disconnect(_on_carrier_down)
 		_tackle.forced_fumble.disconnect(_on_forced_fumble)
-		_tackle.move_beat_tackle.disconnect(_on_move_beat_tackle)
 		_tackle.wall_iframes_beat_tackle.disconnect(_on_wall_iframes_beat_tackle)
 		if _tackle.wall_pinned.is_connected(_on_wall_pinned):
 			_tackle.wall_pinned.disconnect(_on_wall_pinned)
@@ -269,7 +269,20 @@ func _on_style_passed(catcher: BallCatcher, style_bonus: float) -> void:
 		meter.add_points(catcher.team, style_bonus, &"style_pass", true)
 
 
-func _on_taunt_completed(player: PlayerController) -> void:
+## A carrier move resolved (#636). Two results score: beating a tackle, and a
+## taunt that ran its full duration. Every other result still arrives as a
+## record, so the scorer and later readers see it, but it pays nothing. `player`
+## is bound by bind_rosters(), so it arrives after the signal's own argument.
+func _on_move_recorded(record: CarrierMoveRecord, player: PlayerController) -> void:
+	if record == null:
+		return
+	if record.kind == CarrierMoves.State.TAUNT and record.result == CarrierMoveRecord.Result.COMPLETED:
+		_award_completed_taunt(player)
+	elif record.result == CarrierMoveRecord.Result.BEAT_TACKLE:
+		_award_beat_tackle(player, record)
+
+
+func _award_completed_taunt(player: PlayerController) -> void:
 	var team := team_of(player)
 	if team < 0:
 		return
@@ -286,7 +299,7 @@ func _on_taunt_completed(player: PlayerController) -> void:
 func _unbind_rosters() -> void:
 	for player in _bound_players:
 		if is_instance_valid(player):
-			for announced: Signal in [player.taunt_completed, player.hotspot_hit]:
+			for announced: Signal in [player.move_recorded, player.hotspot_hit]:
 				for conn in announced.get_connections():
 					if conn["callable"].get_object() == self:
 						announced.disconnect(conn["callable"])
@@ -306,23 +319,22 @@ func _on_forced_fumble(_carrier: Node3D, tackler: Node3D, _velocity: Vector3) ->
 	meter.add_event(team_of(tackler), YeetMeter.Event.FORCED_FUMBLE)
 
 
-func _on_move_beat_tackle(carrier: Node3D, _tackler: Node3D, move: int) -> void:
+## A move beat a tackle (#636): the record carries whether it was the style
+## version and the combo it landed on, so nothing reads live move state here.
+func _award_beat_tackle(carrier: Node3D, record: CarrierMoveRecord) -> void:
 	if _hotspot_combo_left_s > 0.0 and carrier == _hotspot_carrier \
-			and _event_for_move(move) >= 0:
+			and _event_for_move(record.kind) >= 0:
 		_hotspot_combo_left_s = 0.0
 		_hotspot_carrier = null
-		_pay_hotspot_combo(carrier, move)
-	var event := _event_for_move(move)
+		_pay_hotspot_combo(carrier, record.kind)
+	var event := _event_for_move(record.kind)
 	if event >= 0:
-		var moves: CarrierMoves = carrier.get("carrier_moves") as CarrierMoves if is_instance_valid(carrier) else null
-		var styled := moves != null and moves.is_style_evade()
-		var combo := moves.combo_count if moves != null else 1
-		if styled and style_rules != null:
+		if record.style and style_rules != null:
 			meter.add_points(team_of(carrier),
-					meter.fill_for(event) * style_rules.style_move_multiplier * meter.combo_multiplier(combo),
+					meter.fill_for(event) * style_rules.style_move_multiplier * meter.combo_multiplier(record.combo),
 					YeetMeter.EVENT_KINDS.get(event, &""), true)
 		else:
-			meter.add_event(team_of(carrier), event, styled, combo)
+			meter.add_event(team_of(carrier), event, record.style, record.combo)
 
 
 ## A wall run or wall jump touched a hotspot (issue #516): the carrier's team
