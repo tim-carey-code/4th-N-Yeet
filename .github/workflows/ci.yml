@@ -1,12 +1,16 @@
 name: CI
 
-# Kept cheap on purpose (see CLAUDE.md, "CI cost"):
+# Fast on purpose (see CLAUDE.md, "CI cost"). The repo is public, so runner minutes are free;
+# Git LFS bandwidth is still metered, so LFS files stay cached.
 # - runs on pull requests only, plus a manual "Run workflow" button
-# - always reports "Import and test", so it can be a required check, but a PR
-#   that only touches docs, design notes or prompts passes in seconds without
-#   downloading Godot or LFS files
+# - "changes" decides whether the PR touches more than docs
+# - "test" runs the gdUnit4 suite as parallel shards, split by whole test folders
+#   (never single suites: some scripts/ai suites hit a cyclic-parse error alone)
+# - "Import and test" is the required status check. It always reports and passes only if
+#   every shard passed (or was skipped for a docs-only PR)
 # - cancels an older run on the same branch when a new commit is pushed
-# - caches the Godot binary and Git LFS files so each run downloads little
+# - caches Godot, Git LFS files and the Godot import
+# - "PR base is main" fails any pull request whose base branch is not main (stacked PRs landed off main 3 times)
 # - export builds never run here
 on:
   pull_request:
@@ -23,10 +27,30 @@ env:
   GODOT_VERSION: 4.7.2
 
 jobs:
-  check:
-    name: Import and test
+  # Tiny and independent of the test jobs. Skipped on manual runs (no PR, so no base).
+  # After retargeting a PR to main, re-run this check (changing the base does not re-trigger CI by itself).
+  base:
+    name: PR base is main
+    if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 2
+    steps:
+      - name: Fail if the PR base is not main
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          if [ "$BASE_REF" != "main" ]; then
+            echo "::error::This PR targets '$BASE_REF', not main. Retarget it: gh api -X PATCH repos/{owner}/{repo}/pulls/{n} -f base=main (see AGENTS.md, Stacked PRs)."
+            exit 1
+          fi
+          echo "Base is main."
+
+  changes:
+    name: Detect changes
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      code: ${{ steps.changes.outputs.code }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -38,7 +62,10 @@ jobs:
       - name: Check studio/STUDIO.md matches roles and skills
         run: tools/ci/check_studio.sh
 
-      # Docs-only PRs skip every step below, so the required check still reports green.
+      - name: Check every test folder is in a CI shard
+        run: tools/ci/check_shards.sh
+
+      # Docs-only PRs skip the shards, so the required check still reports green.
       - name: Check for non-docs changes
         id: changes
         run: |
@@ -55,24 +82,45 @@ jobs:
           echo "code=$code" >> "$GITHUB_OUTPUT"
           if [ "$code" = false ]; then echo "Docs-only change: skipping import and tests."; fi
 
+  test:
+    name: Test (${{ matrix.shard }})
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        # Balanced by measured time (first run: scenes 5 min, match-ai 3.5, player 1.3, rest 1.6). Every folder under tests/ must be
+        # listed in exactly one shard: tools/ci/check_shards.sh fails the "changes" check otherwise.
+        include:
+          - shard: scenes-match
+            paths: "tests/scenes/match"
+          - shard: match-ai
+            paths: "tests/scripts/match tests/scripts/ai"
+          - shard: player
+            paths: "tests/scripts/player tests/scenes/dev tests/scenes/menus tests/scenes/props tests/scenes/tutorial tests/art tests/assets tests/audio tests/translations tests/smoke_test.gd"
+          - shard: rest
+            paths: "tests/autoload tests/scripts/ball tests/scripts/camera tests/scripts/data tests/scripts/franchise tests/scripts/settings tests/scripts/tools tests/scripts/ui"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: false
+
       # Pull LFS files through a cache, so repeat runs don't spend the LFS bandwidth quota.
       - name: List LFS files
-        if: steps.changes.outputs.code == 'true'
         run: git lfs ls-files --long | cut -d ' ' -f1 | sort > .lfs-assets-id
 
       - name: Cache LFS files
-        if: steps.changes.outputs.code == 'true'
         uses: actions/cache@v4
         with:
           path: .git/lfs
           key: lfs-${{ hashFiles('.lfs-assets-id') }}
 
       - name: Pull LFS files
-        if: steps.changes.outputs.code == 'true'
         run: git lfs pull
 
       - name: Cache Godot
-        if: steps.changes.outputs.code == 'true'
         id: cache-godot
         uses: actions/cache@v4
         with:
@@ -80,7 +128,7 @@ jobs:
           key: godot-${{ env.GODOT_VERSION }}-linux-x86_64
 
       - name: Download Godot ${{ env.GODOT_VERSION }}
-        if: steps.changes.outputs.code == 'true' && steps.cache-godot.outputs.cache-hit != 'true'
+        if: steps.cache-godot.outputs.cache-hit != 'true'
         run: |
           mkdir -p ~/godot
           curl -sSL -o godot.zip "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-stable/Godot_v${GODOT_VERSION}-stable_linux.x86_64.zip"
@@ -89,30 +137,63 @@ jobs:
           rm godot.zip
 
       - name: Install Godot
-        if: steps.changes.outputs.code == 'true'
         run: |
           sudo ln -sf ~/godot/godot /usr/local/bin/godot
           godot --version
 
-      - name: Import project
-        if: steps.changes.outputs.code == 'true'
-        run: |
-          godot --headless --path . --import 2>&1 | tee import.log
-          if grep -E "SCRIPT ERROR|Parse Error|ERROR:" import.log; then
-            echo "::error::Godot reported errors during import"
-            exit 1
-          fi
+      # Imported assets, keyed on the asset hashes (LFS object ids), the .import settings and project.godot.
+      # A hit makes the import step a quick re-scan instead of a full import.
+      - name: Cache Godot import
+        uses: actions/cache@v4
+        with:
+          path: |
+            .godot/imported
+            .godot/uid_cache.bin
+          key: godot-import-${{ env.GODOT_VERSION }}-${{ hashFiles('.lfs-assets-id', '**/*.import', 'project.godot') }}
+          restore-keys: |
+            godot-import-${{ env.GODOT_VERSION }}-
 
-      - name: Run gdUnit4 tests
-        if: steps.changes.outputs.code == 'true'
+      - name: Import project
+        run: |
+          # The import sometimes logs a one-off thread error ("caller thread can't call propagate_notification")
+          # that a second run does not repeat. With 4 shards a flake is 4x as likely, so retry once.
+          for attempt in 1 2; do
+            godot --headless --path . --import 2>&1 | tee import.log
+            if ! grep -E "SCRIPT ERROR|Parse Error|ERROR:" import.log; then exit 0; fi
+            echo "::warning::Godot reported errors during import (attempt $attempt)"
+          done
+          echo "::error::Godot reported errors during import"
+          exit 1
+
+      - name: Run gdUnit4 tests (${{ matrix.shard }})
         run: |
           # gdUnit4 exits 0 when every test passes and non-zero (100) when one fails, which fails this step.
-          godot --headless --path . -s res://addons/gdUnit4/bin/GdUnitCmdTool.gd -a res://tests --ignoreHeadlessMode -c
+          args=()
+          for p in ${{ matrix.paths }}; do args+=(-a "res://$p"); done
+          godot --headless --path . -s res://addons/gdUnit4/bin/GdUnitCmdTool.gd "${args[@]}" --ignoreHeadlessMode -c
 
       - name: Upload test report
-        if: always() && steps.changes.outputs.code == 'true'
+        if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: gdunit4-report
+          name: gdunit4-report-${{ matrix.shard }}
           path: reports/
           if-no-files-found: ignore
+
+  # The required status check in the main ruleset. Keep this name exactly.
+  check:
+    name: Import and test
+    needs: [changes, test]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Pass only if every shard passed
+        run: |
+          echo "changes: ${{ needs.changes.result }}, test: ${{ needs.test.result }}"
+          if [ "${{ needs.changes.result }}" != "success" ]; then exit 1; fi
+          # "skipped" is fine: it means a docs-only PR.
+          case "${{ needs.test.result }}" in
+            success|skipped) ;;
+            *) exit 1 ;;
+          esac

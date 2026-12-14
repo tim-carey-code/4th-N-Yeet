@@ -10,3 +10,5 @@ Every agent and human who adds or changes a move clip follows this. It was decid
 6. **Bots never merge.** Only Tim or Nick merges.
 
 No MCP or no access to Tim's PC (for example Nick's bot)? Use the frame sheets and contact sheets from #727 and #729 as the visual check, and say so in the PR.
+
+**Tests.** Run only the affected folders locally, usually `tests/assets` and `tests/scripts/player` (`godot --headless --path . -s res://addons/gdUnit4/bin/GdUnitCmdTool.gd -a res://tests/assets -a res://tests/scripts/player --ignoreHeadlessMode -c`). CI runs the full suite once per PR, in parallel shards.
