@@ -30,6 +30,14 @@ Pose keys (all optional):
   l_fingers, r_fingers  0 = flat/open (rest), 1 = Idle_A relaxed, 2 = fist.
   l_hand_aim, r_hand_aim  (fx, fy, fz, px, py, pz): the fingers point along f
             and the palm faces p. Replaces hand_dir and the wrist rotation.
+
+A key is (time_s, pose, ease[, opts]). ease shapes the way INTO the key:
+linear, in, out, smooth, anticipate (dips back first), overshoot (runs past
+and settles back) or spring (settles with dying swings). opts (issue #719):
+  hold  seconds the pose stays put after this key before moving on.
+  arc   {position key: (dx, dy, dz)}: on the way into this key that position
+        follows a curve bowed by (dx, dy, dz) at its middle (a swing, a step
+        over), instead of a straight line.
 """
 import math
 import os
@@ -77,6 +85,18 @@ def ik(root, target, l1, l2, pole):
     return root + l1 * (cos_a * u + math.sqrt(1 - cos_a * cos_a) * v)
 
 
+def hinge_axis(root, target, pole):
+    """Unit normal of the bend plane ik() puts the joint in: across the limb,
+    so that crossing it with a bone gives the side the joint bends toward."""
+    to = target - root
+    u = to.normalized() if to.length > 1e-6 else Vector((0, 0, -1))
+    v = pole - pole.dot(u) * u
+    if v.length < 1e-6:
+        v = FORWARD - FORWARD.dot(u) * u
+    v.normalize()
+    return u.cross(v).normalized()
+
+
 def lerp(a, b, t):
     if a is None or b is None:
         return b if t >= 0.5 else a
@@ -85,13 +105,33 @@ def lerp(a, b, t):
     return tuple(x + (y - x) * t for x, y in zip(a, b))
 
 
+# Strength of the anticipate / overshoot easings: how far past the ends the
+# curve swings, as a share of the move (about 10 % at 1.70158).
+BACK = 1.70158
+# Spring: how many half-swings it makes settling, and how fast they die out.
+SPRING_SWINGS = 3
+SPRING_DAMP = 6.0
+
+
 def ease(t, kind):
+    """Share of the move done at t (0..1). Besides linear / in / out / smooth:
+    anticipate dips back before it goes, overshoot runs past the end and comes
+    back, spring settles on the end with a few dying swings."""
     if kind == "linear":
         return t
     if kind == "in":
         return t * t
     if kind == "out":
         return 1 - (1 - t) * (1 - t)
+    if kind == "anticipate":
+        return t * t * ((BACK + 1) * t - BACK)
+    if kind == "overshoot":
+        u = t - 1
+        return 1 + u * u * ((BACK + 1) * u + BACK)
+    if kind == "spring":
+        if t >= 1:
+            return 1.0
+        return 1 - math.exp(-SPRING_DAMP * t) * math.cos(SPRING_SWINGS * math.pi * t)
     return t * t * (3 - 2 * t)  # smooth
 
 
@@ -206,8 +246,15 @@ class Rig:
             root = mu.translation.copy()
             l1, l2 = self.length[upper], self.length[lower]
             joint = ik(root, Vector(target), l1, l2, Vector(pole))
-            set_world(upper, aimed(upper, joint - root, Vector(pole), rest_pole))
-            set_world(lower, aimed(lower, Vector(target) - joint, Vector(pole), rest_pole))
+            # Both bones turn about one hinge axis, the normal of the plane the
+            # pole puts the joint in. Aiming each bone at the raw pole instead
+            # rolls it 180 degrees about itself on the frame the pole lines up
+            # with it (a thigh raised toward a forward knee pole, a shin folded
+            # back past it), which twists the skin for a frame (#719).
+            hinge = hinge_axis(root, Vector(target), Vector(pole))
+            up_dir, low_dir = joint - root, Vector(target) - joint
+            set_world(upper, aimed(upper, up_dir, hinge.cross(up_dir.normalized()), rest_pole))
+            set_world(lower, aimed(lower, low_dir, hinge.cross(low_dir.normalized()), rest_pole))
 
         for name in self.order:
             if name in world:
@@ -290,6 +337,17 @@ class Rig:
         return basis, world
 
 
+def retime(spec, duration):
+    """The clip stretched or squeezed to last `duration` seconds (issue #719
+    item 7): key times scale, and so do the marks (frames, rounded). Use it
+    when the game's data says how long a clip plays, e.g. the get-up's
+    carrier_getup_s, so the clip ends where the game stops playing it."""
+    k = duration / spec["duration"]
+    keys = [(key[0] * k,) + tuple(key[1:]) for key in spec["keys"]]
+    marks = {name: int(round(f * k)) for name, f in spec.get("marks", {}).items()}
+    return dict(spec, duration=duration, keys=keys, marks=marks)
+
+
 MIRROR_TABLE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..",
                             "data", "players", "bone_mirror_table.tres")
 
@@ -331,25 +389,92 @@ DEFAULTS = {
 }
 
 
+def _opts(key):
+    return key[3] if len(key) > 3 else {}
+
+
+def arc(a, b, bend, u):
+    """Point u (0..1) along a quadratic curve from a to b that passes through
+    the midpoint moved by bend at u = 0.5. bend None or zero is a straight line."""
+    if a is None or b is None or not bend:
+        return lerp(a, b, u)
+    c = tuple((x + y) / 2 + 2 * d for x, y, d in zip(a, b, bend))
+    return tuple((1 - u) ** 2 * x + 2 * u * (1 - u) * m + u * u * y
+                 for x, m, y in zip(a, c, b))
+
+
 def sample(keys, t):
-    """keys: [(time_s, pose_dict, ease_kind)]; ease applies on the way INTO the key."""
+    """keys: [(time_s, pose_dict, ease_kind[, opts])]; ease applies on the way
+    INTO the key. opts (all optional):
+      hold  seconds the pose stays put at this key before it starts toward the
+            next one (the next key's time still says when it arrives).
+      arc   {position key: (dx, dy, dz)}: on the way INTO this key that hand,
+            foot or hips position travels a curve whose midpoint is moved by
+            (dx, dy, dz), instead of a straight line (a swing, a step over).
+    """
     if t <= keys[0][0]:
         return dict(keys[0][1])
-    for (t0, a, _), (t1, b, kind) in zip(keys, keys[1:]):
+    for k0, k1 in zip(keys, keys[1:]):
+        (t0, a, _), (t1, b, kind) = k0[:3], k1[:3]
         if t <= t1:
-            u = ease((t - t0) / (t1 - t0), kind)
+            start = min(t0 + _opts(k0).get("hold", 0.0), t1)
+            if t <= start:
+                return dict(a)
+            u = ease((t - start) / (t1 - start), kind)
+            bends = _opts(k1).get("arc", {})
             out = {}
             for k in set(a) | set(b):
-                out[k] = lerp(a.get(k, DEFAULTS.get(k)), b.get(k, DEFAULTS.get(k)), u)
+                out[k] = arc(a.get(k, DEFAULTS.get(k)), b.get(k, DEFAULTS.get(k)), bends.get(k), u)
             return out
     return dict(keys[-1][1])
 
 
-def bake(rig, action_name, keys, duration_s, loop, mirror=False):
+UPPER_BODY_TUNING = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..",
+                                 "data", "players", "upper_body_tuning.tres")
+
+
+def layer_root(path=UPPER_BODY_TUNING):
+    """The bone the game's upper-body layer starts at (UpperBodyTuning.root_bone)."""
+    m = re.search(r'^root_bone\s*=\s*&"(\w+)"', open(path).read(), re.M)
+    return m.group(1) if m else "Spine"
+
+
+def layer_bones(rig, layer):
+    """Bones of one animation layer (issue #719 item 5), split the way the game
+    splits them: "upper" is the layer root and every bone below it (what
+    UpperBodyLayer plays), "lower" is the rest (hips, legs, root)."""
+    upper = set()
+    todo = [rig.bones[layer_root()]]
+    while todo:
+        b = todo.pop()
+        upper.add(b.name)
+        todo.extend(b.children)
+    if layer == "upper":
+        return upper
+    if layer == "lower":
+        return set(rig.order) - upper
+    raise ValueError("layer is 'upper' or 'lower', not %r" % (layer,))
+
+
+def bake(rig, action_name, keys, duration_s, loop, layer=None, legs=None, mirror=False):
     """Keys every frame from 0 to duration (inclusive) into a new action.
+
+    layer="upper" or "lower" keys only that layer's bones (layer_bones), so an
+    upper-body clip is its own action with no leg motion, the way the game
+    plays it. The other bones stay at rest, and Godot drops their constant
+    tracks on import.
+
+    legs=(keys, duration_s, loop) puts another clip under this one: its lower
+    layer, this clip's upper layer, joined bone by bone in each bone's own
+    space the way the game's filtered blend joins them. A looping legs clip
+    repeats under a longer upper clip. For previews of leg set x upper-body
+    combinations; the game files stay one layer each.
+
     mirror=True bakes the mirror image of the keys (left and right swapped,
     x flipped; issue #719 item 6), so a right-side clip comes from its
     left-side keys instead of a second set."""
+    keyed = layer_bones(rig, layer) if layer else None
+    lower = layer_bones(rig, "lower") if legs else ()
     arm = rig.arm
     act = bpy.data.actions.new(action_name)
     arm.animation_data_create()
@@ -361,7 +486,15 @@ def bake(rig, action_name, keys, duration_s, loop, mirror=False):
         basis, world = rig.solve(sample(keys, t))
         if mirror:
             basis = rig.mirrored(world)
+        if legs:
+            leg_keys, leg_s, leg_loop = legs
+            leg_t = t % leg_s if leg_loop and leg_s > 0 else min(t, leg_s)
+            leg_basis, _ = rig.solve(sample(leg_keys, leg_t))
+            for name in lower:
+                basis[name] = leg_basis[name]
         for name, m in basis.items():
+            if keyed is not None and name not in keyed:
+                continue
             pb = rig.pose[name]
             loc, rot, scale = m.decompose()
             if name in prev and prev[name].dot(rot) < 0:
@@ -374,6 +507,9 @@ def bake(rig, action_name, keys, duration_s, loop, mirror=False):
             pb.keyframe_insert("location", frame=f)
             pb.keyframe_insert("rotation_quaternion", frame=f)
             pb.keyframe_insert("scale", frame=f)
+    # Every frame is keyed, so the shape of the motion (easing, arcs, holds)
+    # is all in the keys; LINEAR only joins neighbouring frames, the way Godot
+    # plays the exported tracks.
     for fc in _fcurves(act):
         for kp in fc.keyframe_points:
             kp.interpolation = "LINEAR"

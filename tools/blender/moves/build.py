@@ -2,6 +2,10 @@
 
     python tools/blender/moves/build.py base_player.glb out_dir [--render] [--clips a,b]
     blender --background --python tools/blender/moves/build.py -- base_player.glb out_dir ...
+    ... --combo qb_throw_on_run:qb_pocket_move   (preview an upper-body clip over a leg set)
+
+A spec with layer="upper" (or "lower") keys only that layer's bones, so it is
+its own action the way the game layers it (issue #719 item 5).
 """
 import json, os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -20,14 +24,29 @@ do_render = "--render" in argv
 names = list(clips.CLIPS)
 if "--clips" in argv:
     names = argv[argv.index("--clips") + 1].split(",")
+# --combo upper:legs[,upper:legs] (#719 item 5) builds preview files
+# combo_<upper>__<legs>.glb: the upper clip's upper layer over the legs clip's
+# lower layer. They are for looking at combinations, not for the game.
+combos = {}
+if "--combo" in argv:
+    for pair in argv[argv.index("--combo") + 1].split(","):
+        upper, under = pair.split(":")
+        combos["combo_%s__%s" % (upper, under)] = under
+        clips.CLIPS["combo_%s__%s" % (upper, under)] = clips.CLIPS[upper]
+    names = list(combos) if "--clips" not in argv else names + list(combos)
 os.makedirs(out, exist_ok=True)
 summary = {}
 for name in names:
     spec = clips.CLIPS[name]()
     arm = keyrig.load_base(base)
     rig = keyrig.Rig(arm)
+    legs = None
+    if name in combos:  # preview only: an upper-body clip over a leg set
+        under = clips.CLIPS[combos[name]]()
+        legs = (under["keys"], under["duration"], under["loop"])
     act, frames = keyrig.bake(rig, spec["action"], spec["keys"], spec["duration"], spec["loop"],
-                               mirror=spec.get("mirror", False))
+                              layer=None if legs else spec.get("layer"), legs=legs,
+                              mirror=spec.get("mirror", False))
     keyrig.strip_other_actions(act)
     # lowest point of the feet over the clip (sinking check)
     low = 9.0
