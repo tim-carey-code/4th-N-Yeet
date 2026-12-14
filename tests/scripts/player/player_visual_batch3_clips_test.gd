@@ -143,6 +143,36 @@ func test_leaving_a_standstill_for_a_run_plays_the_run_start() -> void:
 	assert_str(_state(body)).is_equal("locomotion")
 
 
+func test_a_quick_starter_plays_the_run_start_fitted_to_his_rise_to_speed() -> void:
+	var body := _player()
+	_frames(body, Vector3.ZERO, 3)
+	_frames(body, Vector3(0.0, 0.0, 1.0), 2)
+	assert_str(_clip(body)).is_equal(String(PlayerVisual.RUN_START))
+	var visual := _visual(body)
+	var scale := visual.animation_tree.get("parameters/run_start_scale/scale") as float
+	var length_s := visual.animation_player.get_animation(PlayerVisual.RUN_START).length
+	var t := body.movement.tuning
+	# From the first step's launch speed up to top speed, at the body's acceleration (#711).
+	var rise_s := t.top_speed_mps * (1.0 - t.launch_speed_share) / t.acceleration()
+	assert_float(scale).is_greater(1.0)
+	assert_float(length_s / scale).is_equal_approx(minf(maxf(rise_s, length_s / PlayerVisual.RUN_START_MAX_SCALE),
+			length_s), 0.02)
+
+
+func test_run_start_clip_scale_is_never_slower_than_authored_nor_past_its_cap() -> void:
+	var slow_tuning := (load("res://data/players/movement_tuning.tres") as MovementTuning).duplicate() as MovementTuning
+	slow_tuning.time_to_top_speed_s = 1.8
+	var slow := PlayerMovement.new(slow_tuning)
+	slow.target_speed_mps = slow_tuning.top_speed_mps
+	assert_float(PlayerVisual.run_start_clip_scale(0.333, 2.0, slow)).is_equal(1.0)
+	var quick_tuning := slow_tuning.duplicate() as MovementTuning
+	quick_tuning.time_to_top_speed_s = 0.05
+	var quick := PlayerMovement.new(quick_tuning)
+	quick.target_speed_mps = quick_tuning.top_speed_mps
+	assert_float(PlayerVisual.run_start_clip_scale(0.333, 2.0, quick)).is_equal(PlayerVisual.RUN_START_MAX_SCALE)
+	assert_float(PlayerVisual.run_start_clip_scale(0.333, 2.0, null)).is_equal(1.0)
+
+
 func test_a_half_tilted_stick_walks_off_without_the_sprint_start() -> void:
 	var body := _player()
 	_frames(body, Vector3.ZERO, 3)

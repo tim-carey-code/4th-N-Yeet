@@ -90,3 +90,39 @@ func test_base_player_has_locomotion_clips() -> void:
 		if player.has_animation(clip):
 			assert_int(player.get_animation(clip).loop_mode).override_failure_message(
 				"wrong loop mode on " + clip).is_equal(expected[clip])
+
+
+# Issue #719 item 1: every finger bone deforms skin, so grips, fists and tucks
+# show. tools/art/skin_fingers.py fits the chains to the mesh fingers and
+# weights them; a re-rig that loses the finger weights fails here.
+const MIN_FINGER_VERTICES := 10
+
+
+func test_base_player_fingers_are_skinned() -> void:
+	var root: Node = auto_free(load(CHARACTER_DIR + "/base_player.glb").instantiate())
+	var body: MeshInstance3D = root.find_child("BodyMesh", true, false)
+	assert_object(body).override_failure_message("BodyMesh not found").is_not_null()
+	if body == null:
+		return
+	var counts := {}
+	for surface in body.mesh.get_surface_count():
+		var arrays: Array = body.mesh.surface_get_arrays(surface)
+		var bones: PackedInt32Array = arrays[Mesh.ARRAY_BONES]
+		var weights: PackedFloat32Array = arrays[Mesh.ARRAY_WEIGHTS]
+		var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+		var per_vertex: int = bones.size() / vertices.size()
+		for i in bones.size():
+			if weights[i] < 0.1:
+				continue
+			var bind_name := body.skin.get_bind_name(bones[i])
+			counts[bind_name] = counts.get(bind_name, 0) + 1
+		assert_int(per_vertex).is_greater_equal(4)
+	for side in ["Left", "Right"]:
+		for finger in ["Thumb", "Index", "Middle", "Ring", "Little"]:
+			var joints := ["Metacarpal", "Proximal", "Distal"] if finger == "Thumb" \
+					else ["Proximal", "Intermediate", "Distal"]
+			for joint: String in joints:
+				var bone := StringName(side + finger + joint)
+				assert_int(counts.get(bone, 0)).override_failure_message(
+					"%s deforms %d vertices, want %d or more" % [bone, counts.get(bone, 0), MIN_FINGER_VERTICES]
+				).is_greater_equal(MIN_FINGER_VERTICES)
