@@ -89,6 +89,39 @@ const CLIPS := {
 		"source": &"TauntBallSpin",
 		"ball_hand": true,
 	},
+	# Batch-10 ball plays (#755), picked by BallPlayClips.
+	&"qb_handoff": {
+		"path": "res://assets/animations/qb_handoff.glb",
+		"source": &"QBHandoff",
+		"ball_hand": true,
+		"quick_fade": true,
+	},
+	&"rb_take_handoff": {
+		"path": "res://assets/animations/rb_take_handoff.glb",
+		"source": &"RBTakeHandoff",
+		"ball_hand": true,
+		"quick_fade": true,
+	},
+	&"qb_pump_fake": {
+		"path": "res://assets/animations/qb_pump_fake.glb",
+		"source": &"QBPumpFake",
+		"ball_hand": true,
+		"quick_fade": true,
+	},
+	&"catch_over_shoulder": {
+		"path": "res://assets/animations/catch_over_shoulder.glb",
+		"source": &"CatchOverShoulder",
+		"ball_hand": true,
+	},
+	&"catch_high": {
+		"path": "res://assets/animations/catch_high.glb",
+		"source": &"CatchHigh",
+		"ball_hand": true,
+	},
+	&"drop_react": {
+		"path": "res://assets/animations/drop_react.glb",
+		"source": &"DropReact",
+	},
 }
 
 static var _clip_cache: Dictionary = {}
