@@ -118,6 +118,8 @@ var _tab_buttons: Dictionary = {}  # tab -> Button
 var _tabs_box: HBoxContainer
 var _controls_area: VBoxContainer
 var _scroll: ScrollContainer
+var _advanced_video_btn: Button
+var _advanced_video_menu: AdvancedVideoMenu
 var _bind_box: HBoxContainer
 var _bind_columns: Array[VBoxContainer] = []
 var _keybind_rows: Dictionary = {}  # action -> KeybindRow
@@ -144,6 +146,8 @@ func _ready() -> void:
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_TRANSLATION_CHANGED and _panel != null:
 		refresh()
+	elif what == NOTIFICATION_VISIBILITY_CHANGED and not visible:
+		close_advanced_video()
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -213,6 +217,34 @@ func _warn_conflicts(conflicts: Array[StringName]) -> void:
 	_note_label.text = _t(&"HUD_CTRL_CONFLICT_FMT").format({"actions": ", ".join(names)})
 
 
+## Opens the Advanced Video testing screen (#692) over OptionsMenu.
+func open_advanced_video() -> AdvancedVideoMenu:
+	if _advanced_video_menu != null and is_instance_valid(_advanced_video_menu):
+		return _advanced_video_menu
+	var menu := AdvancedVideoMenu.new()
+	menu.name = &"AdvancedVideoMenu"
+	menu.settings = settings
+	menu.closed.connect(func() -> void:
+		_advanced_video_menu = null
+		if is_instance_valid(_advanced_video_btn):
+			_advanced_video_btn.grab_focus())
+	add_child(menu)
+	_advanced_video_menu = menu
+	return menu
+
+
+## Closes and frees the Advanced Video sub-screen if open.
+func close_advanced_video() -> void:
+	if _advanced_video_menu != null and is_instance_valid(_advanced_video_menu):
+		_advanced_video_menu.queue_free()
+	_advanced_video_menu = null
+
+
+## Returns the Advanced Video button on the Video tab.
+func get_advanced_video_button() -> Button:
+	return _advanced_video_btn
+
+
 ## Shows the screen with the first row focused.
 func open() -> void:
 	refresh()
@@ -223,6 +255,7 @@ func open() -> void:
 
 ## Hides the screen and tells the owner. A listening row stops waiting.
 func close() -> void:
+	close_advanced_video()
 	if not visible:
 		return
 	_listening_action = &""
@@ -315,6 +348,8 @@ func get_focusables() -> Array[Control]:
 			var row: OptionRow = _rows[row_def["key"]]
 			if row.visible and _tab_of(row_def) == _tab:
 				out.append(row)
+		if _tab == VIDEO_TAB and _advanced_video_btn != null and _advanced_video_btn.visible:
+			out.append(_advanced_video_btn)
 	elif _reset_btn != null:
 		for action: StringName in _actions():
 			out.append(_keybind_rows[action])
@@ -349,6 +384,8 @@ func refresh() -> void:
 		row.visible = _row_applies(row_def)
 		if settings != null and settings.has_setting(section, key):
 			row.set_texts(_t(row_def["title"]), _value_text(key, settings.get_value(section, key)))
+	if _advanced_video_btn != null:
+		_advanced_video_btn.text = _t(&"HUD_OPT_ADVANCED_VIDEO_FMT").format({"count": AdvancedVideoApplier.SETTING_DEFS.size()})
 	if _reset_btn != null:
 		_reset_btn.text = _t(&"HUD_CTRL_RESET")
 		for action: StringName in _actions():
@@ -412,6 +449,8 @@ func apply_sizes(screen_height: float) -> void:
 	for box: VBoxContainer in _bind_columns:
 		box.add_theme_constant_override(&"separation", roundi(bind_px * 0.5))
 	var buttons: Array[Button] = [_back_btn]
+	if _advanced_video_btn != null:
+		buttons.append(_advanced_video_btn)
 	for row: OptionRow in _rows.values():
 		buttons.append(row)
 	for btn: Button in buttons:
@@ -427,6 +466,8 @@ func apply_sizes(screen_height: float) -> void:
 		row.custom_minimum_size = bind_min
 		row.add_theme_font_size_override(&"font_size", bind_px)
 		_round_corners(row, corner)
+	if _advanced_video_btn != null:
+		_advanced_video_btn.text = _t(&"HUD_OPT_ADVANCED_VIDEO_FMT").format({"count": AdvancedVideoApplier.SETTING_DEFS.size()})
 	if _reset_btn != null:
 		_reset_btn.custom_minimum_size = reset_min
 		_reset_btn.add_theme_font_size_override(&"font_size", btn_px)
@@ -612,6 +653,14 @@ func _build() -> void:
 			row.stepped.connect(func(direction: int, wrap: bool) -> void: step(key, direction, wrap))
 			tab_box.add_child(row)
 			_rows[key] = row
+		if tab == VIDEO_TAB:
+			_advanced_video_btn = Button.new()
+			_advanced_video_btn.name = &"AdvancedVideo"
+			_advanced_video_btn.text = _t(&"HUD_OPT_ADVANCED_VIDEO_FMT").format({"count": AdvancedVideoApplier.SETTING_DEFS.size()})
+			_style_button(_advanced_video_btn)
+			UiSfx.bind_focus(_advanced_video_btn)
+			_advanced_video_btn.pressed.connect(open_advanced_video)
+			tab_box.add_child(_advanced_video_btn)
 	var audio_box := VBoxContainer.new()
 	audio_box.name = &"AudioRows"
 	_vbox.add_child(audio_box)
