@@ -59,6 +59,10 @@ func test_fence_whips_away_and_wall_folds_into_the_wall() -> void:
 func test_impact_triggers_reaction_and_it_recovers() -> void:
 	var visual := _visual()
 	var body := visual.controller
+	# Force the coded-pose fallback: the authored bounce clip is covered by the batch-11 tests.
+	for clip: StringName in [PlayerVisual.WALL_BOUNCE_REACT, PlayerVisual.WALL_BOUNCE_REACT_RIGHT,
+			PlayerVisual.FENCE_BOUNCE_REACT, PlayerVisual.FENCE_BOUNCE_REACT_RIGHT]:
+		visual._move_clips_ready[clip] = false
 	assert_bool(visual.is_in_wall_react()).is_false()
 	body.wall_impact.emit(8.0, Vector3.RIGHT, true)
 	visual._step_wall_react(0.0)
