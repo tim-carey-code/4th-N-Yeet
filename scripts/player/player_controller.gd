@@ -169,6 +169,8 @@ var _carry_left_s := 0.0
 var _carry_total_s := 1.0
 var _recover_left_s := 0.0
 var _yac_boost_left_s := 0.0
+## This frame's YAC burst on top of the stepped speed, kept out of movement's own state.
+var _yac_extra := Vector3.ZERO
 var _knockout_window_left_s := 0.0
 ## AI or script turbo button.
 var turbo_command := false
@@ -390,6 +392,7 @@ func _physics_process(delta: float) -> void:
 func physics_step(delta: float) -> void:
 	_since_wall_jump_s += delta
 	_yac_boost_left_s = maxf(_yac_boost_left_s - delta, 0.0)
+	_yac_extra = Vector3.ZERO
 	_knockout_window_left_s = maxf(_knockout_window_left_s - delta, 0.0)
 	if _tackle_sliding:
 		_step_tackle_slide(delta)
@@ -457,7 +460,11 @@ func _phase_plan(delta: float) -> bool:
 			else:
 				_pocket_pace_left_s = maxf(_pocket_pace_left_s - delta, 0.0)
 				dir = _throw_plant_dir(_pocket_shuffle_dir(dir, held), delta)
-				var flat := _carrier_step(movement.step(dir, held, delta) * yac_speed_scale(), delta, held, style_held)
+				var stepped := movement.step(dir, held, delta)
+				# The YAC burst rides on top: movement keeps its unboosted speed, so the
+				# 1.15x does not compound frame after frame.
+				_yac_extra = stepped * (yac_speed_scale() - 1.0)
+				var flat := _carrier_step(stepped + _yac_extra, delta, held, style_held)
 				var fall := velocity.y
 				if is_on_floor():
 					fall = 0.0
@@ -507,7 +514,7 @@ func _phase_land() -> void:
 		if leaper != null:
 			leaper.end_leap()
 	if wall_moves.state == WallMoves.State.NONE and lunge_phase != LungePhase.ACTIVE:
-		movement.sync_velocity(velocity - carrier_moves.last_extra)
+		movement.sync_velocity(velocity - carrier_moves.last_extra - _yac_extra)
 	if carrier_moves.consume_dive_landing():
 		dive_landed.emit()
 		if _live:
@@ -976,7 +983,8 @@ func stick_to_world(stick: Vector2) -> Vector3:
 
 
 func get_speed() -> float:
-	return movement.get_speed()
+	# The YAC burst is kept out of movement's own state, so add it back here.
+	return movement.get_speed() + _yac_extra.length()
 
 
 func is_wall_running() -> bool:
@@ -1270,6 +1278,7 @@ func _on_match_phase_changed(phase: int, _previous: int, _is_try: bool) -> void:
 		_carry_left_s = 0.0
 		_recover_left_s = 0.0
 		_yac_boost_left_s = 0.0
+		_yac_extra = Vector3.ZERO
 		_knockout_window_left_s = 0.0
 		_pocket_scrambling = false
 		movement.reset_burst()
