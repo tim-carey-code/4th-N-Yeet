@@ -879,6 +879,9 @@ func _build() -> void:
 			body.roster_index = i
 			body.events = events
 			body.tackle = tackle
+			# Every body knows the ball, CPU or human: carrier moves and the QB's
+			# pocket need it (#732).
+			body.ball = ball
 			body.human_controlled = false
 			if team == human_team:
 				body.gameplay_input = _gameplay_input

@@ -93,3 +93,19 @@ func test_sheds_roll_moves_in_a_cpu_match_and_nobody_stays_down() -> void:
 		for body: PlayerController in roster:
 			assert_bool(_match.blocking.is_downed(body)).is_false()
 	print("shed moves seen in a CPU match: ", moves)
+
+
+## Issue #732: CPU bodies get the ball too, or they never juke and their QB is
+## never pocket locked.
+func test_every_body_in_a_cpu_match_knows_the_ball() -> void:
+	_match = MATCH_SCENE.instantiate() as Match
+	_match.events = _bus
+	_match.auto_run = false
+	_match.auto_start = false
+	_match.with_hud = false
+	_match.human_team = -1
+	add_child(_match)
+	await await_idle_frame()
+	for roster: Array in _match.rosters:
+		for body: PlayerController in roster:
+			assert_object(body.ball).is_same(_match.ball)

@@ -258,6 +258,7 @@ func step(delta: float, blockers: Array[PlayerController], defenders: Array[Play
 	_tick_downed(delta)
 	_step_pushes(delta)
 	_step_run_drive(delta)
+	_step_close(delta)
 	for id: int in engagements.keys():
 		var e: Engagement = engagements[id]
 		if not is_instance_valid(e.blocker) or not is_instance_valid(e.defender) \
@@ -389,6 +390,8 @@ func _start_new(blockers: Array[PlayerController], defenders: Array[PlayerContro
 		e.hold_s = hold_seconds_for(b, d)
 		engagements[d.get_instance_id()] = e
 		busy_blockers[b.get_instance_id()] = true
+		b.lock_partner = d
+		d.lock_partner = b
 		block_engaged.emit(b, d, e.hold_s)
 		contact_made.emit(ContactEvent.block(b, d, e.hold_s))
 		if run_play:
@@ -433,6 +436,8 @@ func _end(id: int, shed: bool, announce := true) -> void:
 	if e == null:
 		return
 	for body in [e.blocker, e.defender]:
+		if is_instance_valid(body):
+			body.lock_partner = null
 		if is_instance_valid(body) and body.movement != null:
 			if tackle != null and is_instance_valid(tackle):
 				body.movement.hold_scale = tackle.hold_scale_for(body)
@@ -578,6 +583,23 @@ func _step_run_drive(delta: float) -> void:
 		var step_m := minf(tuning.run_drive_mps * rating_scale * delta, max_sep - dist)
 		if step_m > 0.0:
 			e.defender.move_and_collide(drive_dir * step_m)
+
+
+## Keeps a blocker on his man: while further apart than lockup_gap_m he slides
+## toward the defender, so a lockup never reads as two players standing apart.
+func _step_close(delta: float) -> void:
+	if tuning.lockup_close_mps <= 0.0:
+		return
+	for id: int in engagements:
+		var e: Engagement = engagements[id]
+		if not is_instance_valid(e.blocker) or not is_instance_valid(e.defender):
+			continue
+		var to := e.defender.global_position - e.blocker.global_position
+		to.y = 0.0
+		var gap := to.length()
+		if gap <= tuning.lockup_gap_m:
+			continue
+		e.blocker.move_and_collide(to / gap * minf(tuning.lockup_close_mps * delta, gap - tuning.lockup_gap_m))
 
 
 static func _pair_key(blocker: Node, defender: Node) -> String:
