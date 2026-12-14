@@ -130,7 +130,7 @@ def tackle_whiff_land():
     keys = [(0.0, start, "linear"), (2 / FPS, fall, "in"), (4 / FPS, impact, "in"),
             (5 / FPS, rebound, "out"), (7 / FPS, slide, "smooth"), (9 / FPS, plant, "smooth"), (11 / FPS, push, "out"),
             (13 / FPS, scramble, "linear"), (15 / FPS, end, "out")]
-    return dict(action="TackleWhiffLand", duration=0.5, loop=False, keys=keys, fix=dict(soften=30.0, plant=True),
+    return dict(action="TackleWhiffLand", duration=0.5, loop=False, keys=keys, fix=dict(soften=30.0, plant={"r": [(13, 15)]}),
                 marks={"chest hits": 4, "rebound": 5, "slide stops": 7, "hands planted": 9,
                        "arms straight": 11, "foot under": 13, "ready": 15})
 
