@@ -675,7 +675,9 @@ def qb_pocket_move():
 def upper_body_clip(action, n, period, release, k, look_yaw):
     """Upper-body clip over the scramble stride. In game UpperBodyLayer plays
     only Spine and below (data/players/upper_body_tuning.tres), so all the turn
-    is in the spine chain; the legs here are only for the previews."""
+    is in the spine chain. The legs only place the hips while solving the arms:
+    the clip keys the upper layer alone (#719 item 5); see it over a leg set
+    with build.py --combo."""
     keys = []
     for f in range(n + 1):
         t = f / FPS
@@ -689,7 +691,7 @@ def upper_body_clip(action, n, period, release, k, look_yaw):
         p["r_fingers"], p["l_fingers"] = c["r_fingers"], c["l_fingers"]
         keys.append((t, p, "linear"))
     return dict(action=action, duration=n / FPS, loop=False, keys=keys,
-                marks={"release": release})
+                marks={"release": release}, layer="upper")
 
 
 ON_RUN_N, ON_RUN_REL = 16, 8

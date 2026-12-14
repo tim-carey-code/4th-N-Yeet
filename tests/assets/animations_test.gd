@@ -1,4 +1,4 @@
-# Checks the keyframed move clips in assets/animations/ (issues #497, #517, #634, #630, #704): each .glb
+# Checks the keyframed move clips in assets/animations/ (issues #497, #517, #634, #630, #704, #719): each .glb
 # imports with its one named animation, the length and loop flag in the clip
 # notes, tracks only on bones the base_player skeleton has, and no root motion
 # (the hips stay over the origin; the game moves the capsule).
@@ -101,6 +101,43 @@ func test_each_clip_has_its_animation_length_and_loop() -> void:
 		var loops := anim.loop_mode != Animation.LOOP_NONE
 		assert_bool(loops).override_failure_message("%s loop should be %s" % [file, CLIPS[file][2]]) \
 				.is_equal(CLIPS[file][2])
+
+
+## The upper-body layer's clips are upper-body actions (#719 item 5): they move
+## only the layer root (UpperBodyTuning.root_bone) and the bones below it, so the
+## file holds what the game plays and nothing the layer filter throws away.
+func test_upper_body_layer_clips_move_only_the_upper_body() -> void:
+	var tuning: UpperBodyTuning = load("res://data/players/upper_body_tuning.tres")
+	var root: Node = (load(CHARACTER) as PackedScene).instantiate()
+	var skeleton: Skeleton3D = _find(root, "Skeleton3D")
+	var upper: Array[String] = []
+	for path in UpperBodyLayer.filter_paths(skeleton, "S", tuning.root_bone):
+		upper.append(path.get_slice(":", 1))
+	root.free()
+	assert_bool(upper.has("RightHand")).is_true()
+	for clip_name: StringName in UpperBodyLayer.CLIPS:
+		var anim := UpperBodyLayer.load_clip(clip_name, "S")
+		assert_object(anim).override_failure_message("%s did not load" % clip_name).is_not_null()
+		if anim == null:
+			continue
+		for t in anim.get_track_count():
+			var bone := String(anim.track_get_path(t).get_concatenated_subnames())
+			if upper.has(bone) or not _track_moves(anim, t):
+				continue  # a bone held still (at rest) is not upper-body motion
+			fail("%s moves %s, outside the upper-body layer" % [clip_name, bone])
+
+
+func _track_moves(anim: Animation, track: int) -> bool:
+	var first: Variant = anim.track_get_key_value(track, 0)
+	for k in range(1, anim.track_get_key_count(track)):
+		var v: Variant = anim.track_get_key_value(track, k)
+		if v is Quaternion:
+			if absf((v as Quaternion).dot(first as Quaternion)) < 0.99999:
+				return true
+		elif v is Vector3:
+			if not (v as Vector3).is_equal_approx(first as Vector3):
+				return true
+	return false
 
 
 func test_clips_only_animate_base_player_bones() -> void:

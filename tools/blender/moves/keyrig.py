@@ -32,6 +32,8 @@ Pose keys (all optional):
             and the palm faces p. Replaces hand_dir and the wrist rotation.
 """
 import math
+import os
+import re
 
 import bpy
 from mathutils import Euler, Matrix, Quaternion, Vector
@@ -284,8 +286,48 @@ def sample(keys, t):
     return dict(keys[-1][1])
 
 
-def bake(rig, action_name, keys, duration_s, loop):
-    """Keys every frame from 0 to duration (inclusive) into a new action."""
+UPPER_BODY_TUNING = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..",
+                                 "data", "players", "upper_body_tuning.tres")
+
+
+def layer_root(path=UPPER_BODY_TUNING):
+    """The bone the game's upper-body layer starts at (UpperBodyTuning.root_bone)."""
+    m = re.search(r'^root_bone\s*=\s*&"(\w+)"', open(path).read(), re.M)
+    return m.group(1) if m else "Spine"
+
+
+def layer_bones(rig, layer):
+    """Bones of one animation layer (issue #719 item 5), split the way the game
+    splits them: "upper" is the layer root and every bone below it (what
+    UpperBodyLayer plays), "lower" is the rest (hips, legs, root)."""
+    upper = set()
+    todo = [rig.bones[layer_root()]]
+    while todo:
+        b = todo.pop()
+        upper.add(b.name)
+        todo.extend(b.children)
+    if layer == "upper":
+        return upper
+    if layer == "lower":
+        return set(rig.order) - upper
+    raise ValueError("layer is 'upper' or 'lower', not %r" % (layer,))
+
+
+def bake(rig, action_name, keys, duration_s, loop, layer=None, legs=None):
+    """Keys every frame from 0 to duration (inclusive) into a new action.
+
+    layer="upper" or "lower" keys only that layer's bones (layer_bones), so an
+    upper-body clip is its own action with no leg motion, the way the game
+    plays it. The other bones stay at rest, and Godot drops their constant
+    tracks on import.
+
+    legs=(keys, duration_s, loop) puts another clip under this one: its lower
+    layer, this clip's upper layer, joined bone by bone in each bone's own
+    space the way the game's filtered blend joins them. A looping legs clip
+    repeats under a longer upper clip. For previews of leg set x upper-body
+    combinations; the game files stay one layer each."""
+    keyed = layer_bones(rig, layer) if layer else None
+    lower = layer_bones(rig, "lower") if legs else ()
     arm = rig.arm
     act = bpy.data.actions.new(action_name)
     arm.animation_data_create()
@@ -295,7 +337,15 @@ def bake(rig, action_name, keys, duration_s, loop):
     for f in range(frames + 1):
         t = f / FPS
         basis, _ = rig.solve(sample(keys, t))
+        if legs:
+            leg_keys, leg_s, leg_loop = legs
+            leg_t = t % leg_s if leg_loop and leg_s > 0 else min(t, leg_s)
+            leg_basis, _ = rig.solve(sample(leg_keys, leg_t))
+            for name in lower:
+                basis[name] = leg_basis[name]
         for name, m in basis.items():
+            if keyed is not None and name not in keyed:
+                continue
             pb = rig.pose[name]
             loc, rot, scale = m.decompose()
             if name in prev and prev[name].dot(rot) < 0:
