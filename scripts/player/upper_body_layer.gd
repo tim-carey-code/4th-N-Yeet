@@ -51,6 +51,11 @@ const CLIPS := {
 		"scene": preload("res://assets/animations/qb_pitch_lateral.glb"),
 		"source": &"QBPitchLateral",
 	},
+	# The QB catching the shotgun snap (#739), right-handed.
+	&"qb_catch_snap": {
+		"scene": preload("res://assets/animations/qb_catch_snap.glb"),
+		"source": &"QBCatchSnap",
+	},
 	# Batch-2 contact clips (#737), looked up by path so a file that is not there yet is
 	# just a missing clip. "ball_hand" clips are authored for the right hand and mirrored
 	# at load for a left-handed player (the strip arm is the dominant hand).

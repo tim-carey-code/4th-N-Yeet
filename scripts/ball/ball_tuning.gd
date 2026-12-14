@@ -42,6 +42,17 @@ extends Resource
 @export var min_contested_catch_chance: float = 0.0
 
 
+@export_group("Snap drawing")
+## Where the ball lies on the turf before the snap, in the center's axes (+Z
+## forward, +X left), meters. From the center_snap clips' ball (#739). Looks only.
+@export var snap_ball_local_m := Vector3.ZERO
+## How high the snap arcs over a straight line, meters. GUESS.
+@export var snap_arc_m: float = 0.0
+## Speed of the snap to the QB, m/s. The CPU toss timer waits for it. GUESS.
+@export var snap_speed_mps: float = 0.0
+@export_group("")
+
+
 ## Problems with these values, one line each. Empty means valid.
 func validate() -> PackedStringArray:
 	var errors := PackedStringArray()
@@ -57,6 +68,8 @@ func validate() -> PackedStringArray:
 			extra_defender_int_bonus, min_contested_catch_chance]:
 		if chance < 0.0 or chance > 1.0:
 			errors.append("chances must be between 0 and 1, got %s" % chance)
+	if not snap_ball_local_m.is_finite() or snap_arc_m < 0.0 or snap_speed_mps <= 0.0:
+		errors.append("the snap needs a finite ball spot, an arc of 0 or more and a speed above 0")
 	if spiral_spin_rad_per_s < 0.0:
 		errors.append("spiral spin rate cannot be negative")
 	if throw_windup_s < 0.0 or throw_windup_s > 1.0:

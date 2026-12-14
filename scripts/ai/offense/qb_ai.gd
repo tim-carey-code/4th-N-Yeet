@@ -17,6 +17,8 @@ var handoff_role: StringName = &""
 ## Designed toss/pitch run play (#384): pitches to handoff_role after toss_release_delay_s.
 var is_toss_play: bool = false
 var toss_timer_s: float = 0.0
+## Run play: seconds until he has caught the snap; he cannot hand off before (#739).
+var handoff_wait_s: float = 0.0
 ## Option run (#477): he runs drop_waypoints_yd to the edge and reads the edge
 ## defender, pitching to handoff_role or keeping. option_side is +1 or -1 (field x).
 var is_option_play: bool = false
@@ -181,7 +183,9 @@ func step_qb(delta: float, ctx: OffenseContext, tuning: OffenseAITuning) -> Deci
 				return last_decision
 			return Decision.NONE
 		var carrier_pos := ctx.offense_positions[handoff_role]
-		if position_yd.distance_to(carrier_pos) <= tuning.handoff_distance_yd:
+		handoff_wait_s -= delta
+		# The back waits at the mesh point while the snap is still on its way (#739).
+		if handoff_wait_s <= 0.0 and position_yd.distance_to(carrier_pos) <= tuning.handoff_distance_yd:
 			last_decision = Decision.HANDOFF
 			target_role = handoff_role
 			velocity_yd = Vector2.ZERO

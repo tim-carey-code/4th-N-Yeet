@@ -30,10 +30,10 @@ func test_every_7v7_formation_role_has_a_stance() -> void:
 
 func test_lines_take_the_three_point_qb_is_set_and_skill_players_crouch() -> void:
 	var t := _tuning()
-	assert_str(String(t.stance_for(&"C"))).is_equal("three_point")
+	assert_str(String(t.stance_for(&"C"))).is_equal("center")
 	assert_str(String(t.stance_for(&"G"))).is_equal("three_point")
 	assert_str(String(t.stance_for(&"DL1"))).is_equal("three_point")
-	assert_str(String(t.stance_for(&"QB"))).is_equal("qb_set")
+	assert_str(String(t.stance_for(&"QB"))).is_equal("qb_gun")
 	assert_str(String(t.stance_for(&"WR2"))).is_equal("two_point")
 	assert_str(String(t.stance_for(&"CB1"))).is_equal("two_point")
 

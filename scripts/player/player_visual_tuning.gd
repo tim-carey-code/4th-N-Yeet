@@ -11,6 +11,9 @@ extends Resource
 ## Ground speed in m/s at which the `Sprint` clip does not slide. Estimated
 ## from the clip's stride and cadence (about 5.8 m/s).
 @export var sprint_speed_mps: float = 0.0
+## A body touching down slower than this, in m/s, takes the standing landing; at
+## this speed and up, the running one (#739). GUESS.
+@export var land_stand_max_mps: float = 0.0
 ## Slowest and fastest clip playback rate used to match a speed. Above the
 ## sprint speed the clip speeds up (top speed 8 m/s, turbo 9.6 m/s).
 @export var min_time_scale: float = 0.0
@@ -171,6 +174,8 @@ extends Resource
 
 func validate() -> PackedStringArray:
 	var errors := PackedStringArray()
+	if land_stand_max_mps < 0.0:
+		errors.append("land_stand_max_mps must not be negative")
 	if jog_speed_mps <= 0.0:
 		errors.append("jog_speed_mps must be above 0")
 	if sprint_speed_mps <= jog_speed_mps:

@@ -14,6 +14,15 @@ func _visual() -> PlayerVisual:
 	return body.get_node("Visual") as PlayerVisual
 
 
+## A QB under center: the game's QB waits in the shotgun since #739.
+func _under_center() -> PlayerVisual:
+	var v := _visual()
+	v.stance_tuning = v.stance_tuning.duplicate() as StanceTuning
+	v.stance_tuning.role_stances = v.stance_tuning.role_stances.duplicate()
+	v.stance_tuning.role_stances["QB"] = StanceTuning.QB_SET
+	return v
+
+
 func _run(v: PlayerVisual, seconds: float) -> void:
 	for i in roundi(seconds / DT):
 		v._physics_process(DT)
@@ -32,7 +41,7 @@ func test_the_three_point_clip_is_in_the_library_pointing_at_this_skeleton() -> 
 
 func test_a_lineman_takes_the_three_point_clip_and_leaves_it_on_the_snap() -> void:
 	var v := _visual()
-	v.set_pre_snap(true, &"C")
+	v.set_pre_snap(true, &"G")
 	_run(v, 0.5)
 	assert_str(String(v.stance_kind())).is_equal("three_point")
 	assert_bool(v.is_stance_clip_on()).is_true()
@@ -45,7 +54,7 @@ func test_a_lineman_takes_the_three_point_clip_and_leaves_it_on_the_snap() -> vo
 
 
 func test_the_qb_is_set_and_dropped_and_a_receiver_crouches_less() -> void:
-	var qb := _visual()
+	var qb := _under_center()
 	qb.set_pre_snap(true, &"QB")
 	_run(qb, 0.6)
 	assert_str(String(qb.stance_kind())).is_equal("qb_set")
@@ -61,7 +70,7 @@ func test_the_qb_is_set_and_dropped_and_a_receiver_crouches_less() -> void:
 
 
 func test_without_the_clips_the_crouches_are_posed_in_code() -> void:
-	var qb := _visual()
+	var qb := _under_center()
 	qb._stance_clips_ready = {}
 	qb.set_pre_snap(true, &"QB")
 	_run(qb, 0.6)
@@ -110,11 +119,15 @@ func test_a_model_without_the_clip_stays_standing() -> void:
 	_run(v, 0.5)
 	assert_str(String(v.stance_kind())).is_empty()
 	assert_bool(v.is_stance_clip_on()).is_false()
+	v.set_pre_snap(false)
+	v.set_pre_snap(true, &"QB")
+	_run(v, 0.5)
+	assert_str(String(v.stance_kind())).is_empty()
 
 
 func test_a_role_change_between_plays_picks_the_new_stance() -> void:
 	var v := _visual()
-	v.set_pre_snap(true, &"C")
+	v.set_pre_snap(true, &"G")
 	_run(v, 0.5)
 	assert_str(String(v.stance_kind())).is_equal("three_point")
 	v.set_pre_snap(false)
@@ -137,7 +150,7 @@ func _snap_and_go(v: PlayerVisual, direction: Vector3) -> void:
 
 
 func test_running_out_of_a_stance_plays_its_start_clip() -> void:
-	for pair: Array in [[&"C", PlayerVisual.STANCE_START_THREE_POINT],
+	for pair: Array in [[&"G", PlayerVisual.STANCE_START_THREE_POINT],
 			[&"WR1", PlayerVisual.STANCE_START_TWO_POINT]]:
 		var v := _visual()
 		v.controller.set_physics_process(false)
@@ -168,7 +181,7 @@ func test_the_every_snap_clips_are_in_the_library() -> void:
 func test_a_late_start_is_still_down_in_the_stance() -> void:
 	var v := _visual()
 	v.controller.set_physics_process(false)
-	v.set_pre_snap(true, &"C")
+	v.set_pre_snap(true, &"G")
 	_run(v, 0.5)
 	v.set_pre_snap(false)
 	_run(v, 0.1)
@@ -181,7 +194,7 @@ func test_a_late_start_is_still_down_in_the_stance() -> void:
 func test_a_body_that_never_starts_rises_after_the_window() -> void:
 	var v := _visual()
 	v.controller.set_physics_process(false)
-	v.set_pre_snap(true, &"C")
+	v.set_pre_snap(true, &"G")
 	_run(v, 0.5)
 	v.set_pre_snap(false)
 	_run(v, PlayerVisual.STANCE_START_WINDOW_S + 0.1)

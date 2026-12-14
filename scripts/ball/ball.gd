@@ -248,6 +248,21 @@ var _spike_draw_from := Vector3.ZERO
 var _spike_draw_basis := Basis.IDENTITY
 var _spike_draw_roll_dir := Vector3.ZERO
 
+## The snap drawing (#739), looks only: the holder stays the QB while the model
+## lies on the turf before the snap and then flies to him from the center.
+enum Snap { NONE, SET, FLY }
+## The center's body while his snap is drawn, or null.
+var snapper: Node3D = null
+var _snap := Snap.NONE
+var _snap_age_s := 0.0
+## The arrival time, fixed as the snap leaves so the catch and the CPU toss meet it.
+var _snap_arrival_s := 0.0
+var _snap_skeleton: Skeleton3D
+## The ball against the center's right hand, taken as the snap starts.
+var _snap_in_hand := Transform3D.IDENTITY
+var _snap_from := Transform3D.IDENTITY
+var _snap_gripped := false
+
 
 func _enter_tree() -> void:
 	# The held ball is drawn again each rendered frame, after the bodies' animation.
@@ -278,6 +293,7 @@ func give_to(new_holder: Node3D) -> void:
 	_reset_spike_draw()
 	_set_loose(false)
 	_reset_visual_spin()
+	_end_snap()
 	holder = new_holder
 	_find_carry_hand()
 	var carrier := _catcher_of(new_holder)
@@ -286,6 +302,135 @@ func give_to(new_holder: Node3D) -> void:
 	if is_inside_tree():
 		global_basis = Basis.IDENTITY
 	_follow_holder()
+
+
+## Draws the ball on the turf in front of `center` until the snap, then flying
+## from his hand to the holder (#739). Call after give_to(); null draws the ball in
+## the holder's hand as usual. Possession and every rule are unchanged.
+func ready_snap(center: Node3D) -> void:
+	_end_snap()
+	if center == null or not is_instance_valid(center) or state != State.HELD:
+		return
+	snapper = center
+	_snap = Snap.SET
+	_snap_skeleton = null
+	for skeleton: Skeleton3D in center.find_children("*", "Skeleton3D", true, false):
+		if skeleton.find_bone("RightHand") >= 0:
+			_snap_skeleton = skeleton
+			break
+	if _mesh != null:
+		_mesh.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+	_follow_holder()
+
+
+## Seconds from the snap until the ball reaches the holder, from the two bodies'
+## positions and tuning alone; 0 with no center. Once the ball is snapped it does
+## not change, though the holder drops back: the ball homes on his hand in that time.
+func snap_arrival_s() -> float:
+	if _snap == Snap.FLY:
+		return _snap_arrival_s
+	if not is_instance_valid(snapper) or not is_instance_valid(_carry_body):
+		return 0.0
+	var a := snapper.global_position
+	var b := _carry_body.global_position
+	return SnapAirClips.snap_time_s(Vector2(a.x - b.x, a.z - b.z).length(), tuning)
+
+
+## True from the line-up to the catch, while the model is not in the holder's hand.
+func is_snap_drawn() -> bool:
+	return _snap != Snap.NONE
+
+
+func _end_snap() -> void:
+	_snap = Snap.NONE
+	snapper = null
+	_snap_skeleton = null
+
+
+## Ends the snap drawing once it has arrived, or as soon as the ball is doing
+## something else (a throw winding up, a pitch, a fumble, the play over).
+func _step_snap(delta: float) -> void:
+	if _snap == Snap.NONE:
+		return
+	if state != State.HELD or is_winding_up() or not is_instance_valid(snapper) \
+			or not is_instance_valid(_carry_body):
+		_end_snap()
+		return
+	if _snap != Snap.FLY:
+		return
+	_snap_age_s += delta
+	if _snap_age_s >= snap_arrival_s():
+		_end_snap()
+		# Caught in the palms: what grip follows eases from there.
+		_grip = GRIP_PALM
+		_grip_last = _palm_local()
+		_grip_blend_left_s = 0.0
+
+
+## The ball on the turf in front of the center.
+func _snap_turf(smooth: bool) -> Transform3D:
+	var body := snapper.get_global_transform_interpolated() if smooth and snapper.is_inside_tree() \
+			else snapper.global_transform
+	var facing := body.basis.orthonormalized()
+	return Transform3D(facing, body.origin + facing * tuning.snap_ball_local_m)
+
+
+func _snap_hand(smooth: bool) -> Transform3D:
+	var root := _snap_skeleton.get_global_transform_interpolated() if smooth \
+			else _snap_skeleton.global_transform
+	return (root * _snap_skeleton.get_bone_global_pose(_snap_skeleton.find_bone("RightHand"))).orthonormalized()
+
+
+## Where the ball sits against the holder's palm, in the hand bone's space.
+func _palm_local() -> Transform3D:
+	var palm := Vector3.RIGHT if _carry_left else Vector3.LEFT
+	var twist := deg_to_rad(tuning.carry_hold_twist_deg) * (-1.0 if _carry_left else 1.0)
+	var nose := Vector3.UP.rotated(palm, twist)
+	var basis := _laces_to_fingers(Basis(nose.cross(palm), -palm, nose).orthonormalized(),
+			Transform3D.IDENTITY, palm, tuning.grip_lace_roll_deg)
+	return Transform3D(basis, Vector3.UP * tuning.carry_palm_along_m + palm * tuning.carry_palm_out_m)
+
+
+## The snapped ball's model: on the turf, riding the center's hand to the release,
+## then a low arc to the holder's palm, spiralling about its long axis.
+func _draw_snap(smooth: bool) -> void:
+	var has_hand := is_instance_valid(_snap_skeleton)
+	var turf := _snap_turf(smooth)
+	if _snap == Snap.SET:
+		_snap_gripped = false
+		_snap_from = turf
+		_place_held_mesh(turf, smooth)
+		return
+	var age := _snap_age_s
+	if smooth:
+		age += Engine.get_physics_interpolation_fraction() * get_physics_process_delta_time()
+	var release := SnapAirClips.CENTER_SNAP_RELEASE_S
+	if age < release:
+		if has_hand:
+			if not _snap_gripped:
+				_snap_in_hand = _snap_hand(smooth).affine_inverse() * _snap_from
+				_snap_gripped = true
+			_snap_from = _snap_hand(smooth) * _snap_in_hand
+		_place_held_mesh(_snap_from, smooth)
+		return
+	var target := Transform3D(_ready_basis(smooth), global_position)
+	if is_instance_valid(_carry_skeleton):
+		var root := _carry_skeleton.get_global_transform_interpolated() if smooth \
+				else _carry_skeleton.global_transform
+		target = (root * _carry_skeleton.get_bone_global_pose(_carry_bone)).orthonormalized() * _palm_local()
+	var u := clampf((age - release) / maxf(snap_arrival_s() - release, 0.001), 0.0, 1.0)
+	var at := _snap_from.origin.lerp(target.origin, u) + Vector3.UP * (tuning.snap_arc_m * 4.0 * u * (1.0 - u))
+	# The long axis lines up with the flight, whichever end is nearer, so it never flips.
+	var basis := _snap_from.basis.orthonormalized()
+	var line := (target.origin - _snap_from.origin).normalized()
+	if line.is_normalized():
+		if basis.z.dot(line) < 0.0:
+			line = -line
+		var turn := Quaternion(basis.z.normalized(), line)
+		basis = Basis(Quaternion.IDENTITY.slerp(turn, smoothstep(0.0, 0.35, u))) * basis
+	basis = basis.rotated(basis.z.normalized(), (age - release) * tuning.spiral_spin_rad_per_s)
+	basis = basis.orthonormalized().slerp(target.basis.orthonormalized(), smoothstep(0.75, 1.0, u))
+	_place_held_mesh(Transform3D(basis, at), smooth)
 
 
 ## The team of whoever has the ball: `team` until a takeaway. While the ball is
@@ -912,6 +1057,7 @@ func advance(delta: float) -> void:
 	_pump_fake_left_s = maxf(_pump_fake_left_s - delta, 0.0)
 	if is_winding_up():
 		_step_windup(delta)
+	_step_snap(delta)
 	match state:
 		State.HELD:
 			_follow_holder()
@@ -965,7 +1111,7 @@ func _physics_process(delta: float) -> void:
 func _process(_delta: float) -> void:
 	# The hand's pose changes every rendered frame, not every physics tick: draw the
 	# held ball on it here too, or at a run it trails the hand (#704).
-	if state == State.HELD and _mesh != null and is_instance_valid(_carry_skeleton) \
+	if state == State.HELD and _mesh != null and (is_instance_valid(_carry_skeleton) or _snap != Snap.NONE) \
 			and _mesh.physics_interpolation_mode == Node.PHYSICS_INTERPOLATION_MODE_OFF:
 		_update_held_mesh(true)
 	if _press_slot < 0:
@@ -1281,6 +1427,12 @@ func _try_recover() -> void:
 
 func _on_phase_changed(phase: int, previous: int, _is_try: bool) -> void:
 	_live = phase == MatchStateMachine.Phase.LIVE
+	if _live and _snap == Snap.SET:
+		_snap_arrival_s = snap_arrival_s()
+		_snap = Snap.FLY
+		_snap_age_s = 0.0
+	elif not _live and phase != MatchStateMachine.Phase.PRE_SNAP:
+		_end_snap()
 	if previous == MatchStateMachine.Phase.LIVE:
 		preferred_lateral_target = null  # an option run's pitch back is for that play only (#477)
 	if not _live:
@@ -1368,6 +1520,9 @@ func _update_held_mesh(smooth := false) -> void:
 	if _mesh == null or not is_instance_valid(_carry_body):
 		return
 	smooth = smooth and _carry_body.is_inside_tree()
+	if _snap != Snap.NONE and is_instance_valid(snapper):
+		_draw_snap(smooth)
+		return
 	# The drawn spike bounce (#738) takes over from the hand entirely once it has
 	# started, and holds at its rest point until give_to() or the next play resets it.
 	_spike_draw_step(smooth)
@@ -1581,7 +1736,8 @@ func _body_push(root: Transform3D, ball: Transform3D) -> Vector3:
 ## together. The other hand, when a finger of the clip is in the ball (the QB's off
 ## hand at the snap, a two-hand hold), is turned off it the same way.
 func clear_arm_of_body(skeleton: Skeleton3D) -> void:
-	if state != State.HELD or skeleton != _carry_skeleton or _carry_upper_arm < 0 \
+	# While the snap is drawn the ball is not in his hand, so his arms stay as posed (#739).
+	if state != State.HELD or is_snap_drawn() or skeleton != _carry_skeleton or _carry_upper_arm < 0 \
 			or _carry_body_segments.is_empty() or not is_instance_valid(_carry_body):
 		return
 	for _i in 4:
@@ -1704,7 +1860,7 @@ func _laces_to_fingers(basis: Basis, hand: Transform3D, palm: Vector3, roll_deg:
 ## now, or null when this skeleton does not hold it. PlayerVisual wraps the fingers
 ## round it, before this frame's _process draws the ball in the same place.
 func grip_transform(skeleton: Skeleton3D) -> Variant:
-	if state != State.HELD or skeleton == null or skeleton != _carry_skeleton or _grip < 0 \
+	if state != State.HELD or skeleton == null or skeleton != _carry_skeleton or _grip < 0 or is_snap_drawn() \
 			or not is_instance_valid(_carry_body):
 		return null
 	var root := skeleton.get_global_transform_interpolated()
