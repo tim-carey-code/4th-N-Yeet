@@ -166,7 +166,11 @@ func step(delta: float) -> void:
 		return
 	for b in coordinator.brains:
 		var body: PlayerController = players.get(b.role)
-		if body == null or not is_instance_valid(body) or body.human_controlled:
+		if body == null or not is_instance_valid(body):
+			continue
+		# Slower starts for the CPU chasers only (#711); the human's own body keeps his.
+		set_chaser_accel(body, 1.0 if body.human_controlled else tuning.chaser_accel_scale)
+		if body.human_controlled:
 			continue
 		if body.is_in_tackle_lunge():
 			body.swat_command = false
@@ -326,6 +330,8 @@ func _run_scramble(delta: float) -> void:
 	for role: StringName in players:
 		var body: PlayerController = players[role]
 		if is_instance_valid(body):
+			# A loose ball is a race anyone can win: everyone gets his own acceleration back.
+			set_chaser_accel(body, 1.0)
 			if not body.human_controlled:
 				body.swat_command = false
 			mine.append(body)
@@ -464,9 +470,17 @@ func _on_phase_changed(phase: int, _previous: int, _is_try: bool) -> void:
 			_stop_bodies()
 
 
+## Sets a defender's acceleration share (#711). 1.0 hands the body back its own.
+static func set_chaser_accel(body: PlayerController, scale: float) -> void:
+	if body != null and body.movement != null:
+		body.movement.accel_scale = scale
+
+
 func _stop_bodies() -> void:
 	for role: StringName in players:
 		var body := players[role]
+		if is_instance_valid(body):
+			set_chaser_accel(body, 1.0)
 		if is_instance_valid(body) and not body.human_controlled:
 			body.move_command = Vector3.ZERO
 			body.swat_command = false

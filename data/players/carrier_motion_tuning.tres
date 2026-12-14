@@ -1,4 +1,4 @@
-[gd_resource type="Resource" script_class="CarrierMotionTuning" load_steps=13 format=3]
+[gd_resource type="Resource" script_class="CarrierMotionTuning" load_steps=14 format=3]
 
 [ext_resource type="Script" path="res://scripts/player/carrier_motion_tuning.gd" id="1_motion"]
 [ext_resource type="Script" path="res://scripts/player/carrier_pose.gd" id="2_pose"]
@@ -136,6 +136,20 @@ free_forearm = Vector3(0.909, 0.404, 0.101)
 ball_arm = Vector3(0.204, -0.967, -0.153)
 ball_forearm = Vector3(-0.447, 0.298, 0.844)
 
+[sub_resource type="Resource" id="Pose_wall_catch_finish"]
+script = ExtResource("2_pose")
+shift_m = Vector3(0, -0.04, 0)
+chest_deg = Vector3(-6, 0, 0)
+head_deg = Vector3(-4, 0, 0)
+free_arm = Vector3(0.985, -0.17, 0)
+free_forearm = Vector3(0.99, -0.05, 0.1)
+left_thigh = Vector3(0.3, -0.95, 0.05)
+left_shin = Vector3(0.1, -0.99, 0)
+right_thigh = Vector3(-0.3, -0.95, 0.05)
+right_shin = Vector3(-0.1, -0.99, 0)
+ball_arm = Vector3(0.985, -0.17, 0)
+ball_forearm = Vector3(0.99, -0.05, 0.1)
+
 [resource]
 script = ExtResource("1_motion")
 blend_in_s = 0.07
@@ -166,3 +180,5 @@ toss = SubResource("Pose_toss")
 style_stiff_arm_s = 0.5
 grab_share = 0.3
 toss_share = 0.55
+wall_catch_finish = SubResource("Pose_wall_catch_finish")
+wall_catch_finish_s = 0.6

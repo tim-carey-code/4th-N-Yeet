@@ -35,6 +35,8 @@ static func measure(drill_id: StringName, trace: DrillTrace, def: DrillDefinitio
 			return _wall_run(trace)
 		&"wall_jump":
 			return _wall_jump(trace)
+		&"wall_catch":
+			return _wall_catch(trace)
 		&"tackle_front", &"tackle_side", &"tackle_back":
 			return _tackle(trace)
 		&"pursuit_angle":
@@ -240,6 +242,24 @@ static func _wall_jump(t: DrillTrace) -> Dictionary:
 	return m
 
 
+## Wall catch (#669): `catch_window_frames` runs from the leap start through the
+## catch resolution, `airtime_frames` are the off-floor frames through the leap
+## and `landing_speed` is the speed of the first grounded sample after it.
+## Empty until the receiver leapt; a never-caught rep reads the window -1.
+static func _wall_catch(t: DrillTrace) -> Dictionary:
+	var m := {}
+	if t.leap_frame < 0:
+		return m
+	var air := window_from(flags_airborne(t.on_floor), t.leap_frame)
+	if air.x < 0:
+		return m
+	m[&"catch_window_frames"] = t.caught_frame - t.leap_frame + 1 \
+			if t.caught_frame >= t.leap_frame else -1
+	m[&"airtime_frames"] = DrillMetrics.window_frames(air)
+	m[&"landing_speed"] = _at(t.speeds, air.y + 1)
+	return m
+
+
 static func _tackle(t: DrillTrace) -> Dictionary:
 	var m := {}
 	if t.contact_frame < 0:
@@ -259,6 +279,9 @@ static func _pursuit(t: DrillTrace) -> Dictionary:
 	m[&"lead_angle"] = t.lead_angle_deg
 	m[&"missed"] = 1 if t.contact_frame < 0 else 0
 	m[&"frames_to_intercept"] = t.contact_frame
-	m[&"intercept_distance"] = DrillMetrics.path_length(t.positions, 0, t.contact_frame) \
-			if t.contact_frame >= 0 else DrillMetrics.path_length(t.positions)
+	# The pursuing defender's path (body 1) through contact, or through the
+	# timeout on a miss (#670 cleanup): this metric used to measure the
+	# carrier's path.
+	m[&"intercept_distance"] = DrillMetrics.path_length(t.other_positions, 0, t.contact_frame) \
+			if t.contact_frame >= 0 else DrillMetrics.path_length(t.other_positions)
 	return m

@@ -16,6 +16,17 @@ hip_open_deg = 28.0
 thigh_swing = 0.55
 shin_bend = 0.45
 crossover = 0.35
-backpedal_cos = -0.1
-backpedal_clip_base_mps = 1.8
-backpedal_max_scale = 2.5
+backpedal_cos = -0.25
+backpedal_clip_base_mps = 3.6
+backpedal_max_scale = 1.4
+backpedal_min_scale = 0.5
+shuffle_sin = 0.6
+shuffle_clip_base_mps = 3.0
+shuffle_min_scale = 0.5
+shuffle_max_scale = 2.2
+; GUESS (#704): the scramble clip is made for 9 m/s (he only scrambles on turbo) and
+; plays from 0.4x to 1.32x, which keeps its planted feet still from 3.6 to 11.9 m/s.
+scramble_clip_base_mps = 9.0
+scramble_min_scale = 0.4
+scramble_max_scale = 1.32
+throw_on_run_min_mps = 2.0

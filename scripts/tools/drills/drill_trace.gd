@@ -20,6 +20,11 @@ var dive_recover_s := PackedFloat64Array()
 var other_positions := PackedVector3Array()
 ## Frame (entry index) of the first tackle attempt or intercept, or -1.
 var contact_frame := -1
+## Frame (entry index) body 0 started a wall catch leap (wall_catch_started),
+## or -1. Overwritten by each leap, so it is the leap the catch came from.
+var leap_frame := -1
+## Frame (entry index) Ball.wall_caught fired for body 0, or -1.
+var caught_frame := -1
 ## Largest angle a leading chaser aimed off the carrier during the chase.
 var lead_angle_deg := 0.0
 ## What the runner saw at contact: closing_speed, angle_deg, tier, outcome,

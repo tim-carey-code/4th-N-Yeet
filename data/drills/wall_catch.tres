@@ -1,0 +1,49 @@
+[gd_resource type="Resource" script_class="DrillDefinition" format=3]
+
+[ext_resource type="Script" path="res://scripts/tools/drills/drill_body_spec.gd" id="1_body"]
+[ext_resource type="Script" path="res://scripts/tools/drills/drill_command.gd" id="2_cmd"]
+[ext_resource type="Script" path="res://scripts/tools/drills/drill_definition.gd" id="3_def"]
+[ext_resource type="Script" uid="uid://dmq5k2jsbia27" path="res://scripts/ball/ball_tuning.gd" id="4_ball"]
+[ext_resource type="Resource" path="res://data/drills/fixtures/wall_catch_ball_tuning.tres" id="5_fix"]
+
+[sub_resource type="Resource" id="Body_0"]
+script = ExtResource("1_body")
+role = 2
+start = Vector3(1, 0, -25)
+facing_deg = 0.0
+anchor_right_wall = true
+
+[sub_resource type="Resource" id="Body_1"]
+script = ExtResource("1_body")
+role = 3
+start = Vector3(1, 0, -15)
+facing_deg = 0.0
+anchor_right_wall = true
+
+[sub_resource type="Resource" id="Cmd_0"]
+script = ExtResource("2_cmd")
+frame = 0
+body = 0
+command = &"move"
+value = 0.0
+
+[sub_resource type="Resource" id="Cmd_1"]
+script = ExtResource("2_cmd")
+frame = 0
+body = 0
+command = &"turbo"
+value = 1.0
+
+[resource]
+script = ExtResource("3_def")
+id = &"wall_catch"
+display_name = "Wall catch"
+bodies = Array[ExtResource("1_body")]([SubResource("Body_0"), SubResource("Body_1")])
+commands = Array[ExtResource("2_cmd")]([SubResource("Cmd_0"), SubResource("Cmd_1")])
+max_frames = 400
+; Throw once the receiver is settled at top speed, so the lob is led with the
+; speed he actually keeps (the wall-catch demo's geometry, drill-relative).
+lob_frame = 120
+lob_height_m = 3.3
+ball_tuning = ExtResource("5_fix")
+end_when_wall_caught = true

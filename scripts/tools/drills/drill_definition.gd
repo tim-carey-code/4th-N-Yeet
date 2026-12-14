@@ -27,6 +27,18 @@ const MAX_BODIES := 3
 @export var tackle_attempt: int = 0
 ## After the tackle attempt, keep recording this many frames, then end.
 @export var frames_after_contact: int = 30
+## Wall catch (#669): on this frame the runner solves an overhead lob to body
+## 0's predicted spot and launches it IN_FLIGHT through
+## `Ball.launch_solved_pass`. Body 1 is the passer. Negative means no throw.
+@export var lob_frame: int = -1
+## Height in metres the lob reaches at the receiver: over the standing reach,
+## inside the wall catch leap's reach.
+@export var lob_height_m: float = 0.0
+## The ball tuning the drill's ball runs with. Wall catch uses a fixture-local
+## resource so every seed measures the same catch (#669).
+@export var ball_tuning: BallTuning = null
+## Ends the rep once Ball.wall_caught fired for body 0 and the receiver landed.
+@export var end_when_wall_caught: bool = false
 
 
 ## Problems with the drill, one line each. Empty means valid. `catalog` says
@@ -62,4 +74,15 @@ func validate(catalog: DrillMetricCatalog) -> PackedStringArray:
 			errors.append("%s command at frame %d is past max_frames" % [id, c.frame])
 		if not dynamic:
 			last_frame = maxi(last_frame, c.frame)
+	if lob_frame < 0 and (lob_height_m != 0.0 or ball_tuning != null or end_when_wall_caught):
+		errors.append("%s sets a wall catch option without a lob frame" % id)
+	if lob_frame >= 0:
+		if lob_height_m <= 0.0:
+			errors.append("%s needs a lob_height_m above 0" % id)
+		if bodies.size() < 2:
+			errors.append("%s needs a passer body (body 1) to throw the lob" % id)
+		if ball_tuning == null:
+			errors.append("%s needs fixture ball tuning for the catch" % id)
+		if lob_frame >= max_frames:
+			errors.append("%s throws the lob at frame %d, past max_frames" % [id, lob_frame])
 	return errors
