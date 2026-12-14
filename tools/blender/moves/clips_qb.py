@@ -19,6 +19,9 @@ import math
 from mathutils import Quaternion, Vector
 
 from clips import HIPS_REST, rot
+import tuning
+
+QB_DROP = "data/players/qb_drop_tuning.tres"  # clip base speeds the game plays these at (#719 item 7)
 
 FPS = 30
 # Ankle to ball of the foot (the Toes bone's head) on the base_player rig, and
@@ -333,7 +336,7 @@ def put_foot(p, side, s, knee):
 
 
 # ---------------------------------------------------------------- dropback
-DROP_SPEED = 3.6          # m/s of backwards travel the drop's steps are made for
+DROP_SPEED = tuning.value(QB_DROP, "backpedal_clip_base_mps")  # m/s of backwards travel the drop's steps are made for
 
 
 # Skip drop (#704 rework after Tim's playtest: the crossover read as a gallop).
@@ -420,7 +423,7 @@ def qb_pocket_set():
 
 # ---------------------------------------------------------------- pocket shuffle
 SHUF_T = 10 / FPS          # one cycle: the lead foot steps out, the trail foot closes
-SHUF_SPEED = 3.0           # m/s of sideways travel the steps are made for
+SHUF_SPEED = tuning.value(QB_DROP, "shuffle_clip_base_mps")  # m/s of sideways travel the steps are made for
 SHUF_CONTACT = 0.36 * SHUF_T  # short contacts with a low hop between: quick chop steps
 SHUF_X = 0.31              # each foot's ball works this far out from the middle
 SHUF_Y = -0.02
@@ -593,7 +596,7 @@ def run_hips(t, period):
 
 
 SCRAMBLE_T = 22 / FPS     # two long bounding strides a loop
-SCRAMBLE_SPEED = 9.0      # m/s the scramble is made for: he only scrambles on turbo
+SCRAMBLE_SPEED = tuning.value(QB_DROP, "scramble_clip_base_mps")  # m/s the scramble is made for: he only scrambles on turbo
 SCRAMBLE_CONTACT = 0.10   # s each foot is on the turf (0.9 m under the hips); the rest is flight
 # Ball tucked high and tight (upper chest's rest frame): the forearm lies along
 # the outside of the ball at the low ribs, elbow back, and the flat hand caps the
@@ -642,7 +645,7 @@ def qb_scramble_run():
 
 
 POCKET_MOVE_T = 20 / FPS   # two steps a loop: 3 a second, judged by eye from REF video (decision 0018)
-POCKET_MOVE_SPEED = 2.4     # m/s without turbo in the pocket (#704)
+POCKET_MOVE_SPEED = tuning.value(QB_DROP, "pocket_move_clip_base_mps")  # m/s without turbo in the pocket (#704)
 
 
 def qb_pocket_move():
@@ -735,8 +738,8 @@ def qb_throw_on_run():
 
 
 PLANT_SPEED = 3.0      # m/s the body is taken to drift at while a plant foot is down
-PLANT_WINDUP_S = 0.38  # the game's windup (throw_windup_s) the plant's timing is made for
-PLANT_WHIP_S = 0.1     # the last part of the windup the game plays at the clip's own speed
+PLANT_WINDUP_S = tuning.value("data/rules/ball_tuning.tres", "throw_windup_s")  # the game's windup the plant's timing is made for
+PLANT_WHIP_S = tuning.const_value("scripts/player/player_visual.gd", "THROW_CLIP_WHIP_S")  # the last part of the windup the game plays at the clip's own speed
 
 
 def plant_real_s(f):
