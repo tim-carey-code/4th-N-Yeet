@@ -27,8 +27,10 @@ import math
 
 import tuning
 
-from clips import (ANKLE, FREE_ELBOW, FREE_HAND_FWD, body, body_dir, carry,
-                   run_pose)
+from mathutils import Vector
+
+from clips import (ANKLE, FREE_ELBOW, FREE_HAND_FWD, HIPS_REST, body, body_dir,
+                   carry, rot, run_pose)
 from clips_batch3 import foot, put
 
 FPS = 30
@@ -63,6 +65,14 @@ def celebrate_spike():
     pitch = tuning.value(FLAIR, "spike_pitch_deg")
     drop = tuning.value(FLAIR, "spike_drop_m")
     release_s = tuning.value(FLAIR, "spike_release_s")
+    # every key after the windup hangs off release_s, so a designer can move
+    # the ball-leave time and the clip stays in order
+    assert 0.7 < release_s < 1.0, "spike_release_s must sit between the windup (0.7) and the follow-through (release_s + 0.1)"
+    windup_t = celebration_s * 0.35  # the coded pose's wind-up share
+    follow_t = release_s + 0.1
+    recoil_t = release_s + 0.4
+    past_t = release_s + 0.6
+    flex_t = release_s + 0.7
 
     stand = _stand()
 
@@ -177,8 +187,8 @@ def celebrate_spike():
             (4 / FPS, heel_up, "smooth"),
             (8 / FPS, swing, "out"),
             (12 / FPS, step, "out"),
-            (0.7, windup, "linear")]
-    slam_t0, slam_t1 = 0.7, release_s
+            (windup_t, windup, "linear")]
+    slam_t0, slam_t1 = windup_t, release_s
     n = len(slam_pts) - 1
     for k, pt in enumerate(slam_pts[1:-1], start=1):
         u = k / float(n)
@@ -195,10 +205,10 @@ def celebrate_spike():
     past["l_elbow"] = (1.0, 0.0, 0.0)
 
     keys += [(release_s, release, "linear"),
-             (1.0, follow, "linear"),
-             (1.3, recoil, "linear"),
-             (1.5, past, "linear"),
-             (1.6, flex, "out", {"hold": celebration_s - 1.6}),
+             (follow_t, follow, "linear"),
+             (recoil_t, recoil, "linear"),
+             (past_t, past, "linear"),
+             (flex_t, flex, "out", {"hold": celebration_s - flex_t}),
              (celebration_s, flex, "smooth")]
     return dict(action="CelebrateSpike", duration=celebration_s, loop=False,
                 keys=keys,
@@ -209,11 +219,18 @@ def celebrate_spike():
 # ---------------------------------------------------------------- backflip
 def _lerp_pose(a, b, u):
     """Linear blend of two pose dicts (numbers and tuples), for extra keys
-    that sit on a segment's straight line with one channel overridden."""
+    that sit on a segment's straight line with one channel overridden. A
+    channel one endpoint does not pose keeps the other endpoint's value: the
+    per-frame sample() then blends it against that channel's default, never
+    against None."""
     out = {}
     for k in set(a) | set(b):
         x, y = a.get(k), b.get(k)
-        if isinstance(x, (int, float)) and isinstance(y, (int, float)):
+        if x is None:
+            out[k] = y
+        elif y is None:
+            out[k] = x
+        elif isinstance(x, (int, float)) and isinstance(y, (int, float)):
             out[k] = x + (y - x) * u
         elif isinstance(x, tuple) and isinstance(y, tuple) and len(x) == len(y):
             out[k] = tuple(i + (j - i) * u for i, j in zip(x, y))
@@ -301,10 +318,13 @@ def celebrate_backflip():
             p["r_knee"] = body_dir(p, (-0.05, -1, 0.35))
             p["l_hand"] = body(p, (0.24, -0.30, 1.05))
             p["l_elbow"] = body_dir(p, (0.9, 0.3, -0.2))
-        else:  # open: reach forward-down in the body frame so the descent to
-            # the landing spot is vertical (no skid)
-            p["l_foot"] = body(p, (0.14, -0.50, 0.20))
-            p["r_foot"] = body(p, (-0.14, -0.50, 0.20))
+        else:  # open: the feet hang 0.55 m straight below the hips in world
+            # space (expressed in the body frame), so the legs pike down under
+            # the body instead of trailing behind it like a plank, and the
+            # descent to the landing spot stays vertical (no skid)
+            for sgn, side in ((1.0, "l"), (-1.0, "r")):
+                hang = HIPS_REST + rot((-pitch, 0, 0)) @ Vector((0.14 * sgn, 0.0, -0.55))
+                p[side + "_foot"] = body(p, (hang.x, hang.y, hang.z))
             p["l_knee"] = body_dir(p, (0.15, -1, -0.3))
             p["r_knee"] = body_dir(p, (-0.15, -1, -0.3))
             p["l_toes_free"] = p["r_toes_free"] = 1
@@ -323,6 +343,10 @@ def celebrate_backflip():
     pull_pose["l_hand"] = (0.29, 0.0, 1.85)
     pull_pose["l_elbow"] = (0.45, 0.23, 0.25)
     keys.append((takeoff_t + air / 16.0, pull_pose, "linear"))
+    # and a quarter key, so the toes do not jump half a metre in one frame
+    # right after the takeoff
+    quarter_pose = _lerp_pose(takeoff, pull_pose, 0.5)
+    keys.append((takeoff_t + air / 32.0, quarter_pose, "linear"))
     keys.sort(key=lambda k: k[0])
 
     # f30: the land, back on the takeoff spot, soaking
@@ -338,7 +362,7 @@ def celebrate_backflip():
     rise.update({"hips": (0, 0.05, 0.90), "hips_rot": (-360, 0, 0),
                  "chest": (0, 0, 0), "head": (-6, 0, 0),
                  "l_knee": (0.2, -1, 0), "r_knee": (-0.2, -1, 0),
-                 "r_hand": (-0.15, -0.06, 1.55), "r_elbow": (-0.35, 0.1, 0.5),
+                 "r_hand": (-0.25, -0.06, 1.55), "r_elbow": (-0.35, 0.1, 0.5),
                  "l_hand": (0.24, -0.05, 1.60), "l_elbow": (0.4, 0.1, 0.5)})
 
     # f47: arms up, ball held overhead in the right hand; holds to the end
@@ -446,28 +470,34 @@ def taunt_high_step():
     back_y = front + sweep  # the push-off spot, under the hips
     hips_low, hips_high = 0.88, 0.88 + bob
 
-    ball_hand = (-0.18, -0.10, 1.75)
-    ball_elbow = (-0.5, -0.3, 0.3)
+    # the ball hand is authored in the body frame so it rides the hip bob:
+    # a world-fixed hand would cover the face at the top of the bob
+    ball_hand, ball_elbow = (-0.30, -0.14, 1.85), (-1.0, 0.0, -0.2)
     fwd_hand, back_hand = (0.25, -0.35, 1.35), (0.28, 0.25, 0.95)
     mid_hand = (0.26, -0.05, 1.15)
     fwd_elbow, back_elbow = (0.6, -0.2, -0.3), (0.5, 0.9, -0.3)
     mid_elbow = (0.6, 0.3, -0.3)
 
     def pose(hips_z, l_hand, l_elbow):
-        return {"hips": (0, 0.03, hips_z), "hips_rot": (6, 0, 0),
-                "chest": (3, 0, 0), "head": (-8, 0, 0),
-                "r_hand": ball_hand, "r_elbow": ball_elbow, "r_fingers": 2.0,
-                "l_hand": l_hand, "l_elbow": l_elbow, "l_fingers": 2.0}
+        p = {"hips": (0, 0.03, hips_z), "hips_rot": (6, 0, 0),
+             "chest": (3, 0, 0), "head": (-8, 0, 0),
+             "l_hand": l_hand, "l_elbow": l_elbow, "l_fingers": 2.0}
+        p["r_hand"] = body(p, ball_hand)
+        p["r_elbow"] = body_dir(p, ball_elbow)
+        p["r_fingers"] = 2.0
+        return p
 
     def planted(side, y):
         return {side + "_foot": (0.14 if side == "l" else -0.14, y, ANKLE),
                 side + "_foot_rot": (0, 4 if side == "l" else -4)}
 
     def knee_up(side):
-        return {side + "_foot": (0.13 if side == "l" else -0.13, -0.05, 0.50),
-                side + "_foot_rot": (-35, 4 if side == "l" else -4),
+        # thigh up to horizontal, the shin hanging forward: the foot under the
+        # knee, toes pointed down -- the strut, not a butt kick
+        return {side + "_foot": (0.13 if side == "l" else -0.13, -0.20, 0.50),
+                side + "_foot_rot": (-25, 4 if side == "l" else -4),
                 side + "_toes_free": 1,
-                side + "_knee": (0.15 if side == "l" else -0.15, -1, 0.3)}
+                side + "_knee": (0.15 if side == "l" else -0.15, -1, 0.4)}
 
     def reach(side, y, z):
         x = (0.15 if z > 0.3 else 0.16) * (1 if side == "l" else -1)
@@ -482,19 +512,19 @@ def taunt_high_step():
     f0.update(knee_up("r"))
     f2 = pose(0.94, mid_hand, mid_elbow)
     f2.update(planted("l", back_y))
-    f2.update(reach("r", -0.30, 0.35))
+    f2.update(reach("r", -0.44, 0.30))
     f4 = pose(hips_high, back_hand, back_elbow)
     f4.update(knee_up("l"))
-    f4.update(reach("r", -0.42, 0.22))
+    f4.update(reach("r", -0.48, 0.18))
     f6 = pose(hips_low, back_hand, back_elbow)
     f6.update(planted("r", front))
     f6.update(knee_up("l"))
     f8 = pose(0.94, mid_hand, mid_elbow)
     f8.update(planted("r", back_y))
-    f8.update(reach("l", -0.30, 0.35))
+    f8.update(reach("l", -0.44, 0.30))
     f10 = pose(hips_high, fwd_hand, fwd_elbow)
     f10.update(knee_up("r"))
-    f10.update(reach("l", -0.42, 0.22))
+    f10.update(reach("l", -0.48, 0.18))
     f12 = dict(f0)  # the loop seam
 
     keys = [(0.0, f0, "smooth"),
@@ -526,8 +556,8 @@ def taunt_chest_thump():
         p["chest"] = (-lean / 2, 0, 0)
         p["upper"] = (-lean / 2, 0, 0)
         p["head"] = (-15, 0, 0)
-        p["l_hand"] = (0.24, -0.18, 1.30)
-        p["l_elbow"] = (0.8, 0.2, -0.4)
+        p["l_hand"] = (0.26, -0.34, 1.38)
+        p["l_elbow"] = (1.0, 0.0, 0.0)
         p["l_fingers"] = 2.0
         return p
 
@@ -536,20 +566,34 @@ def taunt_chest_thump():
         p["chest"] = (4, 0, 0)
         p["head"] = (5, 0, 0)
         p["l_hand"] = (0.10, -0.17, 1.36)  # left fist on the left pec
-        p["l_elbow"] = (1.0, 0.0, -0.3)    # elbow out
+        p["l_elbow"] = (1.0, 0.0, 0.0)     # elbow out
         p["l_fingers"] = 2.0
         return p
 
     run = run_carry()
-    # the fist pulls out over four frames and bangs in over one to two, so no
-    # single frame swings the forearm past the QA limit
+    run["l_elbow"] = (1.0, 0.0, 0.0)  # one pole for the whole clip
+    # the fist pulls out over three frames (with a halfway key so no single
+    # frame swings the forearm past the QA limit) and bangs in over two; the
+    # return bows back through the cock position (an arc, not a straight cut)
+    # so the forearm reverses the way it came
+    out_mid = _lerp_pose(run, lean_p(), 0.5)
+    out_mid["l_hand"] = (0.34, -0.20, 1.10)  # arced out from the shoulder
+    out_mid["l_elbow"] = (1.0, 0.0, 0.0)
+    out_quarter = _lerp_pose(out_mid, lean_p(), 0.5)
+    bang_mid = _lerp_pose(lean_p(), thump_p(), 0.5)
     keys = [(0.0, run, "linear"),
-            (3 / FPS, lean_p(), "linear"),
+            (1.5 / FPS, out_mid, "linear"),
+            (2.25 / FPS, out_quarter, "linear"),
+            # the cock pauses for half a frame before each bang, so the
+            # forearm never reverses inside one frame
+            (3 / FPS, lean_p(), "linear", {"hold": 0.5 / FPS}),
+            (4 / FPS, bang_mid, "linear"),
             (5 / FPS, thump_p(), "linear"),
-            (12 / FPS, lean_p(), "smooth"),
-            (14 / FPS, thump_p(), "linear"),
-            # the return bows back through the cock position (an arc, not a
-            # straight cut) so the forearm reverses the way it came
+            (8.5 / FPS, out_mid, "linear"),
+            (12 / FPS, lean_p(), "linear", {"hold": 0.5 / FPS}),
+            (13 / FPS, bang_mid, "linear"),
+            (14 / FPS, thump_p(), "linear",
+             {"arc": {"l_hand": (0.10, 0.02, 0.02)}}),
             (taunt_s, run_carry(), "smooth",
              {"arc": {"l_hand": (0.035, -0.10, 0.08)}})]
     return dict(action="TauntChestThump", duration=taunt_s, loop=False,
