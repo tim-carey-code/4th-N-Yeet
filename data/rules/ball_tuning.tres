@@ -54,3 +54,7 @@ carry_grip_blend_s = 0.1
 snap_ball_local_m = Vector3(-0.03, 0.09, 0.52)
 snap_arc_m = 0.15
 snap_speed_mps = 16.0
+carry_torso_radius_m = 0.15
+carry_thigh_radius_m = 0.085
+carry_tuck_nose_in_m = 0.0
+carry_tuck_in_m = 0.085

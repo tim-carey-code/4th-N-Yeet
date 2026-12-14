@@ -21,6 +21,9 @@ This is 4th N Yeet, a 3D arcade football game in Godot 4.7 (GDScript). Read `doc
 - Player-facing text goes through the translation tables, never hard-coded in scenes.
 - Keep every player-facing AI-generated asset's prompt and chosen output in `art/prompts/` with date and tool (needed for the Steam AI disclosure).
 
+## Before you plan new work
+Before you propose, plan or file anything new, check it is not already planned. Search open issues (especially label `later`: `gh issue list --label later`), [`docs/backlog.md`](docs/backlog.md), the issue list and the plan docs linked from them. If the idea is already planned or backlogged, say so and link the issue instead of re-planning it or filing a duplicate. When a CEO parks an idea, file one issue labelled `later` and add a line to `docs/backlog.md`.
+
 ## Claiming work
 Every agent works under the same GitHub account, so an issue's assignee does not say which agent has it. Claim it like this, before you write anything:
 1. Check the issue is free: no `in-progress` label, no linked or open PR that names it, and no remote branch containing its number (`git ls-remote --heads origin '*<issue#>*'`). If any of these exist, stop: someone has it.

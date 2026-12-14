@@ -122,6 +122,9 @@ extends Resource
 ## tackle when the hurdle beat him (#737): the clip's pose at that time matches
 ## tackle_dive_air. An upright tackler starts it from 0.
 @export var hurdled_fall_diver_entry_s: float = 0.0
+## Cross-fade out of the through-the-legs trick throw (#745), which ends facing away
+## from the aim: long enough that the turn back round reads as a turn, not a snap.
+@export var trick_turn_back_s: float = 0.0
 
 @export_group("Action poses (issue #288)")
 ## Dive layout (#288): forward pitch close to the turf, vertical drop and reach.
@@ -239,6 +242,8 @@ func validate() -> PackedStringArray:
 			errors.append("line play distances cannot be negative")
 	if hurdled_fall_diver_entry_s < 0.0:
 		errors.append("hurdled_fall_diver_entry_s cannot be negative")
+	if trick_turn_back_s <= 0.0:
+		errors.append("trick_turn_back_s must be above 0")
 	if yeet_trail_interval_s <= 0.0:
 		errors.append("yeet_trail_interval_s must be above 0")
 	if yeet_trail_lifetime_s <= 0.0:

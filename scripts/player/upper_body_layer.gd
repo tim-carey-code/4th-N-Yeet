@@ -70,6 +70,13 @@ const CLIPS := {
 		"source": &"HitReact",
 		"ball_hand": true,
 	},
+	# Batch-5 style stiff arm (#745): the stiff arm that tosses the defender, same length
+	# and key frames as stiff_arm; the off arm is the mirror side for a left-hander.
+	&"style_stiff_arm": {
+		"path": "res://assets/animations/style_stiff_arm.glb",
+		"source": &"StyleStiffArm",
+		"ball_hand": true,
+	},
 }
 
 static var _clip_cache: Dictionary = {}
