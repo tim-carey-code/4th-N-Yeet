@@ -29,3 +29,10 @@ func test_the_wrists_reach_a_target_inside_arm_length_and_stop_short_beyond_it()
 	var wrist := world * skeleton.get_bone_global_pose(hand).origin
 	assert_float(wrist.distance_to(shoulder)).is_less(0.8)
 	assert_float(wrist.z - shoulder.z).is_greater(0.4)
+
+
+func test_the_hands_only_reach_for_a_defender_in_front_and_in_range() -> void:
+	# Facing +Z (yaw 0).
+	assert_float(BlockHands.reach_weight(Vector3.ZERO, 0.0, Vector3(0.0, 0.0, 0.7), 0.7, 1.0)).is_equal(1.0)
+	assert_float(BlockHands.reach_weight(Vector3.ZERO, 0.0, Vector3(0.0, 0.0, -0.7), 0.7, 1.0)).is_equal(0.0)
+	assert_float(BlockHands.reach_weight(Vector3.ZERO, 0.0, Vector3(0.0, 0.0, 1.6), 0.7, 1.0)).is_equal(0.0)

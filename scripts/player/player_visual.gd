@@ -1017,6 +1017,10 @@ func _pose_block_hands(skeleton: Skeleton3D) -> void:
 	var defender := _watched_blocking.defender_of(controller)
 	if defender == null:
 		return
+	var weight := _lockup_blend * BlockHands.reach_weight(controller.global_position, controller.rotation.y,
+			defender.global_position, tuning.lockup_hand_front_dot, tuning.lockup_hand_max_gap_m)
+	if weight <= 0.0:
+		return
 	var chest := defender.global_position + Vector3.UP * tuning.lockup_hand_fallback_height_m
 	var other := defender.find_child("Skeleton3D", true, false) as Skeleton3D
 	var bone := other.find_bone("UpperChest") if other != null else -1
@@ -1024,7 +1028,7 @@ func _pose_block_hands(skeleton: Skeleton3D) -> void:
 		chest = other.get_global_transform_interpolated() * other.get_bone_global_pose(bone).origin
 	var world := skeleton.get_global_transform_interpolated()
 	BlockHands.pose_bones(skeleton, world, BlockHands.wrist_targets(chest, world.origin,
-			tuning.lockup_hand_depth_m, tuning.lockup_hand_spread_m), _lockup_blend, tuning.lockup_hand_stretch)
+			tuning.lockup_hand_depth_m, tuning.lockup_hand_spread_m), weight, tuning.lockup_hand_stretch)
 
 
 ## A blocker won his block outright (PR 717): he plays the finish; the defender's
