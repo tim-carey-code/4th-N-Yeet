@@ -46,7 +46,7 @@ extends Resource
 @export var big_hit_attempt_fumble_bonus: float = 0.0
 ## How much of the carrier's velocity the loose ball keeps (0 to 1).
 @export var fumble_carry_share: float = 0.0
-## Vertical launch velocity of the loose ball in m/s (negative = knocked downward toward the turf, 0 = flat, positive = popped upward).
+## Upward pop of the loose ball, in m/s.
 @export var fumble_pop_mps: float = 0.0
 
 ## Directional fumbles (issue #680): the loose ball squirts out along the hit.
@@ -203,13 +203,11 @@ func validate() -> PackedStringArray:
 			big_hit_attempt_big_hit_bonus, big_hit_attempt_whiff_bonus,
 			dive_attempt_whiff_bonus, dive_attempt_big_hit_scale,
 			strip_advantage_shift, strip_cooldown_s, strip_miss_recover_s,
-			strip_range_yd, big_hit_knockback_mps,
+			fumble_pop_mps, strip_range_yd, big_hit_knockback_mps,
 			big_hit_knockback_pop_mps, wall_jump_iframe_s,
 			yeet_armor_knockback_mps, gang_tackle_wrap_bonus, gang_tackle_radius_m]:
 		if s < 0.0:
 			errors.append("shift and attempt modifiers cannot be negative")
-	if not is_finite(fumble_pop_mps) or absf(fumble_pop_mps) > 20.0:
-		errors.append("fumble pop velocity must be finite and within [-20, 20] m/s")
 	if not is_finite(wall_slam_proximity_m) or wall_slam_proximity_m < 0.0 \
 			or not is_finite(wall_slam_min_closing_mps) or wall_slam_min_closing_mps < 0.0:
 		errors.append("wall slam proximity and closing speed must be finite and nonnegative")

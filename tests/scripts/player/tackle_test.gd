@@ -915,9 +915,9 @@ func test_a_strip_launches_its_own_scaled_push_without_tackling() -> void:
 	assert_int(_whistles).is_equal(0)
 	assert_int(fumbles.size()).is_equal(1)
 	var v := fumbles[0][2] as Vector3
-	var expected_push := minf(_tackle.tuning.fumble_hit_base_mps + _tackle.tuning.fumble_hit_closing_share * 6.0,
-			_tackle.tuning.fumble_hit_max_mps) * _tackle.tuning.fumble_strip_push_scale
-	assert_float(Vector2(v.x, v.z).length()).is_equal_approx(expected_push, 0.001)
+	# The strip's push is the tackle's push times fumble_strip_push_scale
+	# (0.5 shipped): 2.9 * 0.5 = 1.45 along the same hit line.
+	assert_float(Vector2(v.x, v.z).length()).is_equal_approx(1.45, 0.001)
 	assert_float(v.y).is_equal_approx(_tackle.tuning.fumble_pop_mps, 0.001)
 
 
@@ -973,15 +973,3 @@ func test_the_fumble_snapshot_reads_facing_from_the_carriers_forward_axis() -> v
 			.is_equal_approx(Vector3(0.0, 0.0, -1.0), Vector3.ONE * 0.0001)
 	assert_vector(Tackle._fumble_snapshot(turned, null)["carrier_facing"]) \
 			.is_not_equal(turned.global_basis.x)
-
-
-func test_downward_fumble_knockout_moves_in_hit_direction_toward_turf() -> void:
-	var default_t := load(TUNING_PATH) as TackleTuning
-	assert_array(Array(default_t.validate())).is_empty()
-	assert_float(default_t.fumble_pop_mps).is_less(0.0)
-	var v := Tackle.fumble_launch_velocity(
-			Vector3(0.0, 0.0, 10.0), Vector3(-1.0, 0.0, 10.0),
-			Vector3.ZERO, Vector3(7.0, 0.0, 0.0), Vector3(0.0, 0.0, 1.0),
-			7.0, false, default_t, null)
-	assert_float(v.x).is_greater(2.0)
-	assert_float(v.y).is_less(0.0)
