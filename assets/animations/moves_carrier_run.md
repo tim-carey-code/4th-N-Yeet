@@ -16,7 +16,7 @@ blender --background --python tools/blender/moves/build.py -- \
 | `carrier_jog.glb` | `CarrierJog` | 22 f | yes | full-body jog at `jog_speed_mps`, moderate forward lean, ball tucked in the right arm, left arm pumping |
 | `carrier_sprint.glb` | `CarrierSprint` | 20 f | yes | full-body sprint at `sprint_speed_mps`, deeper forward lean, driving stride, ball pinned high and tight |
 | `turn_in_place_left_90.glb` | `TurnInPlaceLeft90` | 12 f | no | in-place left pivot step while slower than `RUN_START_FROM_MPS` |
-| `turn_in_place_right_90.glb` | `TurnInPlaceRight90` | 12 f | no | build-time mirror (`#724`) of `turn_in_place_left_90` |
+| `turn_in_place_right_90.glb` | `TurnInPlaceRight90` | 12 f | no | in-place right pivot step keeping the right-arm ball tuck and `carrier_idle` stance |
 
 ## Wired in
 

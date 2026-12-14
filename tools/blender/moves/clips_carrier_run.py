@@ -274,12 +274,105 @@ def turn_in_place_left_90():
     )
 
 
+def turn_in_place_right_90():
+    """In-place right pivot step starting and ending on carrier_idle's staggered
+    stance while keeping the ball tucked in the right forearm (no arm mirror).
+    Whenever a foot is planted, its ball stays strictly fixed on the turf."""
+    frames = int(round(TURN_T * FPS))
+    keys = []
+    for f in range(frames + 1):
+        t = f / FPS
+        u = f / frames
+        # f0..f5: left foot stays fixed at IDLE_L_BALL while right steps in the air and lands back at IDLE_R_BALL.
+        # f5..f11: right foot stays fixed at IDLE_R_BALL while left gathers in the air and lands back at IDLE_L_BALL.
+        # f11..f12: both feet fixed at IDLE_L_BALL / IDLE_R_BALL.
+        if f <= 5:
+            s = f / 5.0
+            arc = math.sin(math.pi * s)
+            lx, ly = IDLE_L_BALL
+            l_raise = 0.0
+            l_yaw = IDLE_L_YAW + 8.0 * (0.5 * (1.0 - math.cos(math.pi * s)))
+            l_lift_z = 0.0
+
+            rx = IDLE_R_BALL[0] - 0.08 * arc
+            ry = IDLE_R_BALL[1] - 0.04 * arc
+            r_raise = 14.0 * arc
+            r_yaw = IDLE_R_YAW - 18.0 * (0.5 * (1.0 - math.cos(math.pi * s)))
+            r_lift_z = 0.07 * arc
+        elif f <= 11:
+            s = (f - 5) / 6.0
+            arc = math.sin(math.pi * s)
+            lx = IDLE_L_BALL[0] + 0.05 * arc
+            ly = IDLE_L_BALL[1] - 0.03 * arc
+            l_raise = 16.0 * arc
+            l_yaw = IDLE_L_YAW + 8.0 * (1.0 - 0.5 * (1.0 - math.cos(math.pi * s)))
+            l_lift_z = 0.07 * arc
+
+            rx, ry = IDLE_R_BALL
+            r_raise = 0.0
+            r_yaw = IDLE_R_YAW - 18.0 * (1.0 - 0.5 * (1.0 - math.cos(math.pi * s)))
+            r_lift_z = 0.0
+        else:
+            lx, ly = IDLE_L_BALL
+            l_raise = 0.0
+            l_yaw = IDLE_L_YAW
+            l_lift_z = 0.0
+            rx, ry = IDLE_R_BALL
+            r_raise = 0.0
+            r_yaw = IDLE_R_YAW
+            r_lift_z = 0.0
+
+        l_pos, l_rot = clips_qb.on_ball((lx, ly), l_yaw, l_raise)
+        r_pos, r_rot = clips_qb.on_ball((rx, ry), r_yaw, r_raise)
+        l_pos = (l_pos[0], l_pos[1], l_pos[2] + l_lift_z)
+        r_pos = (r_pos[0], r_pos[1], r_pos[2] + r_lift_z)
+
+        turn_pulse = math.sin(math.pi * u)
+        p = {
+            "hips": (-0.015 * turn_pulse, 0.03, 0.885 - 0.020 * turn_pulse),
+            "hips_rot": (7.0, 2.5 * turn_pulse, -8.0 - 18.0 * turn_pulse),
+            "spine": (3.0, -1.0 * turn_pulse, 3.0 - 5.0 * turn_pulse),
+            "chest": (2.0, -0.8 * turn_pulse, 3.0 - 5.0 * turn_pulse),
+            "upper": (1.0, 0.0, 2.0 - 3.0 * turn_pulse),
+            "l_foot": l_pos,
+            "l_foot_rot": l_rot,
+            "l_knee": (0.18, -1.0, 0.0),
+            "r_foot": r_pos,
+            "r_foot_rot": r_rot,
+            "r_knee": (-0.18 - 0.04 * turn_pulse, -1.0, 0.0),
+        }
+        clips_qb.eyes(p, -10.0 * turn_pulse, -2.0)
+        tuck = (clips_qb.TUCK_R[0], clips_qb.TUCK_R[1], clips_qb.TUCK_R[2] - 0.01 * turn_pulse)
+        guard_l = (
+            IDLE_GUARD_L[0],
+            IDLE_GUARD_L[1] - 0.02 * turn_pulse,
+            IDLE_GUARD_L[2] - 0.01 * turn_pulse,
+        )
+        clips_qb.hands(
+            p,
+            tuck,
+            CARRY_R_ELBOW,
+            clips_qb.TUCK_R_AIM,
+            guard_l,
+            IDLE_GUARD_L_ELBOW,
+        )
+        p["r_fingers"] = clips_qb.TUCK_FINGERS
+        p["l_fingers"] = 0.6
+        keys.append((t, p, "linear"))
+
+    return dict(
+        action="TurnInPlaceRight90",
+        duration=TURN_T,
+        loop=False,
+        keys=keys,
+        marks={"right step": 3, "right plant": 5, "left gather": 8},
+    )
+
+
 CLIPS = {
     "carrier_idle": carrier_idle,
     "carrier_jog": carrier_jog,
     "carrier_sprint": carrier_sprint,
     "turn_in_place_left_90": turn_in_place_left_90,
-    "turn_in_place_right_90": lambda: keyrig.mirror_clip(
-        turn_in_place_left_90(), "TurnInPlaceRight90"
-    ),
+    "turn_in_place_right_90": turn_in_place_right_90,
 }

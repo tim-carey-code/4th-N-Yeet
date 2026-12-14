@@ -224,6 +224,19 @@ const STYLE_RUN_CLIPS: Array[StringName] = [STYLE_RUN_THROUGH_LEGS, STYLE_RUN_BA
 ## The upper-layer stiff arm that tosses the defender (UpperBodyLayer.CLIPS).
 const STYLE_STIFF_ARM := &"style_stiff_arm"
 const FUMBLE_JARRED := &"fumble_jarred"
+## Batch-3 celebration and taunt clips (#738). The three touchdowns and the high
+## step drive the whole body; the chest thump and the ball spin play on the upper
+## layer. Like #737's, their files are looked up by path, so a clip that is not in
+## assets/animations/ yet is just missing and its coded FlairPose pose stays.
+const CELEBRATE_SPIKE := &"celebrate_spike"
+const CELEBRATE_BACKFLIP := &"celebrate_backflip"
+const CELEBRATE_ARCADE_POSE := &"celebrate_arcade_pose"
+const TAUNT_HIGH_STEP := &"taunt_high_step"
+## The two upper-layer taunts (#738), started by _on_taunted() for the taunt's
+## length and stopped when the taunt cancels or ends.
+const TAUNT_CHEST_THUMP_CLIP := &"taunt_chest_thump"
+const TAUNT_BALL_SPIN_CLIP := &"taunt_ball_spin"
+const TAUNT_UPPER_CLIPS: Array[StringName] = [TAUNT_CHEST_THUMP_CLIP, TAUNT_BALL_SPIN_CLIP]
 ## Where the airborne part of big_hit_react ends and the landing starts, as a share of the
 ## clip: a bounce (no airtime) starts there instead of at frame 0 (0.18 s of 0.38 s).
 ## Layer clips the carrier's hit_react may replace; any other (a throw, a pitch, a
@@ -326,10 +339,20 @@ const MOVE_CLIPS := {
 			"source": &"QBThrowThroughLegs", "loop": false, "ball_hand": true},
 	FUMBLE_JARRED: {"path": "res://assets/animations/fumble_jarred.glb", "source": &"FumbleJarred",
 			"loop": false, "ball_hand": true},
+	CELEBRATE_SPIKE: {"path": "res://assets/animations/celebrate_spike.glb", "source": &"CelebrateSpike",
+			"loop": false, "ball_hand": true},
+	CELEBRATE_BACKFLIP: {"path": "res://assets/animations/celebrate_backflip.glb",
+			"source": &"CelebrateBackflip", "loop": false, "ball_hand": true},
+	CELEBRATE_ARCADE_POSE: {"path": "res://assets/animations/celebrate_arcade_pose.glb",
+			"source": &"CelebrateArcadePose", "loop": false, "ball_hand": true},
+	TAUNT_HIGH_STEP: {"path": "res://assets/animations/taunt_high_step.glb", "source": &"TauntHighStep",
+			"loop": true, "ball_hand": true},
 	CarrierRunClips.TURN_IN_PLACE_LEFT_90: {"path": "res://assets/animations/turn_in_place_left_90.glb",
-			"source": &"TurnInPlaceLeft90", "loop": false},
+			"source": &"TurnInPlaceLeft90", "loop": false, "ball_hand": true,
+			"opposite": CarrierRunClips.TURN_IN_PLACE_RIGHT_90},
 	CarrierRunClips.TURN_IN_PLACE_RIGHT_90: {"path": "res://assets/animations/turn_in_place_right_90.glb",
-			"source": &"TurnInPlaceRight90", "loop": false},
+			"source": &"TurnInPlaceRight90", "loop": false, "ball_hand": true,
+			"opposite": CarrierRunClips.TURN_IN_PLACE_LEFT_90},
 }
 ## Carrier locomotion clips (#752, batch 7) for the carrier_locomotion blend space.
 const CARRIER_LOCO_CLIPS := {
@@ -490,6 +513,9 @@ var _style_run_blend := 0.0
 var _taunt_age_s := -1.0
 var _celebrate_age_s := -1.0
 var _celebrate_kind := 0
+## The FlairPose.Taunt kind the current taunt picked (set when taunted, #738):
+## it chooses the taunt's clip, so a roster-index pick cannot drift mid-taunt.
+var _taunt_kind := -1
 ## The throw being drawn (#263): the windup's length and age while winding up, and
 ## seconds since the release; INF when not.
 var _windup_s := 0.0
@@ -1222,15 +1248,28 @@ func _step_flair(delta: float) -> void:
 		# A taunt that another move, a tackle or the end of the play cancelled stops here.
 		if _taunt_age_s >= length or not controller.carrier_moves.is_taunting():
 			_taunt_age_s = -1.0
+			# Its upper-layer clip stops with it (#738). A hit react or a throw that
+			# took the layer over mid-taunt keeps playing.
+			if upper_body.active_clip() in TAUNT_UPPER_CLIPS:
+				stop_upper_body()
 		else:
-			pose = FlairPose.taunt_pose(_pick(flair.taunt_order), _taunt_age_s / length, flair, pivot) * pose
+			var kind := _taunt_kind if _taunt_kind >= 0 else _pick(flair.taunt_order)
+			# While the taunt's authored clip plays (#738) the coded taunt pose is
+			# off; without the clip (or when play_upper_body could not start it) the
+			# coded pose stays as the fallback.
+			if not _taunt_clip_is_on(kind):
+				pose = FlairPose.taunt_pose(kind, _taunt_age_s / length, flair, pivot) * pose
 	if _celebrate_age_s >= 0.0:
 		_celebrate_age_s += delta
 		if _celebrate_age_s >= flair.celebration_s:
 			_celebrate_age_s = -1.0
 		else:
-			pose = FlairPose.celebration_pose(_celebrate_kind, _celebrate_age_s / flair.celebration_s,
-					flair, pivot) * pose
+			# The celebration's clip drives the body while the model has it (#738);
+			# the coded celebration pose stays as the fallback without it.
+			var clip := _celebration_clip(_celebrate_kind)
+			if clip == &"" or not _has_move_clip(clip):
+				pose = FlairPose.celebration_pose(_celebrate_kind, _celebrate_age_s / flair.celebration_s,
+						flair, pivot) * pose
 	_flair_pose = pose
 
 
@@ -1265,12 +1304,67 @@ static func style_run_clip_scale(length_s: float, run_time_scale: float, stride_
 
 func _on_taunted() -> void:
 	_taunt_age_s = 0.0
+	_taunt_kind = _pick(flair.taunt_order)
+	# The chest thump and the ball spin play their upper-layer clips for the taunt's
+	# length (#738); false (no clip in the model) keeps the coded taunt pose.
+	match _taunt_kind:
+		FlairPose.Taunt.CHEST_THUMP:
+			play_upper_body(TAUNT_CHEST_THUMP_CLIP, controller.carrier_tuning.taunt_duration_s)
+		FlairPose.Taunt.BALL_SPIN:
+			play_upper_body(TAUNT_BALL_SPIN_CLIP, controller.carrier_tuning.taunt_duration_s)
 
 
 func _on_celebrated(kind: int) -> void:
 	_celebrate_kind = kind if kind >= 0 else _pick(flair.celebration_order)
+	# Decision 2 (#738): a body without the ball never spikes; he takes the next
+	# celebration in the order that is not the spike. The spike stays only when the
+	# order has nothing else, spiking an imagined ball as before.
+	if _celebrate_kind == FlairPose.Celebration.SPIKE and not _is_ball_holder():
+		var order := flair.celebration_order
+		var start := maxi(order.find(_pick(order)), 0)
+		for i in order.size():
+			var candidate: int = order[(start + 1 + i) % order.size()]
+			if candidate != FlairPose.Celebration.SPIKE:
+				_celebrate_kind = candidate
+				break
 	_celebrate_age_s = 0.0
 	_taunt_age_s = -1.0
+	# A celebration ends a taunt, so its upper-layer clip stops with it (#738).
+	if upper_body.active_clip() in TAUNT_UPPER_CLIPS:
+		stop_upper_body()
+
+
+## True while this body's controller holds the ball (the match's scorer), so
+## Decision 2 (#738) keeps the spike clip to him.
+func _is_ball_holder() -> bool:
+	return controller != null and controller.is_carrier()
+
+
+## Whether the taunt's authored clip is on screen now: the high step on the whole
+## body, the chest thump and the ball spin on the upper layer (#738). The coded
+## taunt pose plays only while this is false.
+func _taunt_clip_is_on(kind: int) -> bool:
+	match kind:
+		FlairPose.Taunt.HIGH_STEP:
+			return _move_clip == TAUNT_HIGH_STEP
+		FlairPose.Taunt.CHEST_THUMP:
+			return upper_body.active_clip() == TAUNT_CHEST_THUMP_CLIP
+		FlairPose.Taunt.BALL_SPIN:
+			return upper_body.active_clip() == TAUNT_BALL_SPIN_CLIP
+	return false
+
+
+## The celebration's full-body clip for a FlairPose.Celebration kind, or &"" for
+## a kind without a clip (#738).
+static func _celebration_clip(kind: int) -> StringName:
+	match kind:
+		FlairPose.Celebration.SPIKE:
+			return CELEBRATE_SPIKE
+		FlairPose.Celebration.BACKFLIP:
+			return CELEBRATE_BACKFLIP
+		FlairPose.Celebration.ARCADE_POSE:
+			return CELEBRATE_ARCADE_POSE
+	return &""
 
 
 ## Blocking is reached through the Tackle node, like the debug visualizer does.
@@ -2058,8 +2152,43 @@ func is_ball_in_palms() -> bool:
 		return snap_air.catch_age_s * snap_air.catch_speed >= SnapAirClips.QB_CATCH_S
 	if _throw_clip != &"" or upper_body.active_clip() in [QB_THROW_ON_RUN, QB_PITCH_LATERAL]:
 		return true
+	# The ball-spin taunt holds the ball out on the open palm (issue #738, Decision 3),
+	# so it is drawn there and spins about the palm normal while the clip plays.
+	if upper_body.active_clip() == TAUNT_BALL_SPIN_CLIP and _taunt_age_s >= 0.0:
+		return true
 	return _move_clip in [QB_DROPBACK, QB_DROP_SET, QB_POCKET_SHUFFLE_RIGHT, QB_POCKET_SHUFFLE_LEFT, QB_POCKET_SET,
 			QB_POCKET_MOVE]
+
+
+## The ball-spin taunt's progress 0 to 1 while its upper-layer clip plays (#738),
+## or -1.0 when it is not. Ball reads this to spin the drawn ball on the palm
+## (Decision 3: the ball spins, not the body).
+func ball_spin_progress() -> float:
+	if _taunt_age_s < 0.0 or controller == null \
+			or upper_body.active_clip() != TAUNT_BALL_SPIN_CLIP:
+		return -1.0
+	var length := maxf(controller.carrier_tuning.taunt_duration_s, 0.001)
+	return clampf(_taunt_age_s / length, 0.0, 1.0)
+
+
+## Full turns the ball-spin taunt spins the ball over the taunt (flair data, #738).
+func ball_spin_turns() -> float:
+	return flair.ball_spin_turns
+
+
+## Seconds into the spike celebration while it plays (#738), or -1.0 when it is not.
+## Ball draws the ball leaving the hand flair.spike_release_s seconds into this;
+## possession never changes (Decision 1: visual only).
+func spike_celebration_age_s() -> float:
+	if _celebrate_age_s < 0.0 or _celebrate_kind != FlairPose.Celebration.SPIKE:
+		return -1.0
+	return _celebrate_age_s
+
+
+## The spike's drawn release time, the same number the clip's release mark is
+## placed at (flair.spike_release_s, #738).
+func spike_release_s() -> float:
+	return flair.spike_release_s
 
 
 ## The pocket run his legs keep under a throw on the run (#704), or &"" when he is
@@ -2096,6 +2225,20 @@ static func pocket_move_clip_scale(speed_mps: float, d: QBDropTuning) -> float:
 ## Playback speed of the shuffle clips at a ground speed (#704).
 static func shuffle_clip_scale(speed_mps: float, d: QBDropTuning) -> float:
 	return clampf(speed_mps / d.shuffle_clip_base_mps, d.shuffle_min_scale, d.shuffle_max_scale)
+
+
+## Playback speed of the high-step taunt clip at a ground speed (#738): its steps
+## keep pace with the taunting carrier between the visual tuning's time-scale
+## bounds. The clip is authored at the taunt's run speed v_ref, which is
+## top_speed_mps * (1 - taunt_speed_cost), the speed CarrierMoves taunts at.
+static func high_step_clip_scale(speed_mps: float, movement_tuning: MovementTuning,
+		carrier_tuning: CarrierMoveTuning, t: PlayerVisualTuning) -> float:
+	if movement_tuning == null or carrier_tuning == null or t == null:
+		return 1.0
+	var v_ref := movement_tuning.top_speed_mps * (1.0 - carrier_tuning.taunt_speed_cost)
+	if v_ref <= 0.0:
+		return 1.0
+	return clampf(speed_mps / v_ref, t.min_time_scale, t.max_time_scale)
 
 
 ## The chest's yaw in the pocket stance (#439): toward the throwing-arm sideline, so
@@ -3114,6 +3257,12 @@ func _wanted_move_clip() -> StringName:
 	var landing := _landing_clip()
 	if landing != &"":
 		return landing
+	# A touchdown celebration drives the whole body while it plays (#738): the tackle,
+	# dive, shed and line clips above still outrank it, and without the clip the coded
+	# celebration pose stays on the body below.
+	var celebration_clip := _celebration_clip(_celebrate_kind)
+	if _celebrate_age_s >= 0.0 and celebration_clip != &"" and _has_move_clip(celebration_clip):
+		return celebration_clip
 	if controller.carrier_moves != null:
 		match controller.carrier_moves.state:
 			CarrierMoves.State.JUKE:
@@ -3121,6 +3270,12 @@ func _wanted_move_clip() -> StringName:
 				return juke_clip if _has_move_clip(juke_clip) else &""
 			CarrierMoves.State.SPIN:
 				return SPIN_MOVE if _has_move_clip(SPIN_MOVE) else &""
+			CarrierMoves.State.TAUNT:
+				# The high step's looped clip drives the whole body while the pick is
+				# the high step and the model has it (#738); without it the coded
+				# high-step bob stays. The other two taunts play on the upper layer.
+				if _taunt_kind == FlairPose.Taunt.HIGH_STEP and _has_move_clip(TAUNT_HIGH_STEP):
+					return TAUNT_HIGH_STEP
 	if THROW_MOVE_CLIPS.has(_throw_clip) and _throw_clip_running():
 		return _throw_clip
 	var run_legs := throw_on_run_legs_clip()
@@ -3402,6 +3557,17 @@ func _clip_scale(clip_name: StringName) -> float:
 			return style_run_clip_scale(length_s, time_scale, tuning.stride_hz)
 		KNOCKDOWN_FALL:
 			return KNOCKDOWN_FALL_CLIP_SCALE
+		TAUNT_HIGH_STEP:
+			# The high step keeps pace with the taunting carrier (#738). Guarded like
+			# the tree's other cases: the scale params are built in _ready, before
+			# the controller's movement node exists.
+			var speed := 0.0
+			var mt: MovementTuning = null
+			if controller != null and controller.movement != null:
+				speed = controller.get_speed()
+				mt = controller.movement.tuning
+			return high_step_clip_scale(speed, mt,
+					controller.carrier_tuning if controller != null else null, tuning)
 		GET_UP:
 			return clampf(length_s / maxf(tuning.knockdown_getup_s, 0.01), 0.5, 3.0) if length_s > 0.0 else 1.0
 		CarrierRunClips.TURN_IN_PLACE_LEFT_90, CarrierRunClips.TURN_IN_PLACE_RIGHT_90:

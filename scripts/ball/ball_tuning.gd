@@ -93,6 +93,9 @@ func validate() -> PackedStringArray:
 		errors.append("carry hold twist must be between -90 and 90 degrees")
 	if carry_ready_angle_deg < 0.0 or carry_ready_angle_deg > 90.0:
 		errors.append("carry ready angle must be between 0 and 90 degrees")
+	if spike_bounce_height_m < 0.0 or spike_roll_m < 0.0 or spike_roll_s <= 0.0 \
+			or spike_gravity_mps2 <= 0.0:
+		errors.append("spike draw values must be non-negative (roll time and gravity positive)")
 	return errors
 
 ## Seconds the QB's fake motion lasts after a pump fake (#113). He can throw or
@@ -175,3 +178,13 @@ func validate() -> PackedStringArray:
 @export var carry_hold_twist_deg := 30.0
 ## Seconds the ball takes to move between one grip and another (hand, palm, tuck).
 @export var carry_grip_blend_s := 0.1
+## The drawn spike celebration (#738, Decision 1, visual only): once the holder's
+## spike celebration passes flair.spike_release_s, the ball mesh leaves the hand,
+## drops to the turf, bounces once to this height, then rolls this far over this
+## many seconds to rest. Possession never changes; the drawing resets on
+## give_to() or the next play.
+@export var spike_bounce_height_m := 1.5
+@export var spike_roll_m := 0.6
+@export var spike_roll_s := 0.7
+## The gravity the drawn drop and bounce are drawn with (movement tuning's).
+@export var spike_gravity_mps2 := 20.0
