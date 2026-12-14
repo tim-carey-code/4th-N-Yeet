@@ -38,7 +38,9 @@ signal block_engaged(blocker: PlayerController, defender: PlayerController, hold
 ## The same moment as block_engaged, as the shared contact record (#554).
 signal contact_made(event: ContactEvent)
 ## A block ended. shed is true when the defender beat it on time, false when
-## the two came apart or the play moved on.
+## the two came apart, the play moved on or the blocker won it with a pancake.
+## A pancake is the one that is followed at once, in the same tick, by
+## defender_pancaked for the same pair.
 signal block_ended(blocker: PlayerController, defender: PlayerController, shed: bool)
 ## A run-play block shoved the defender back.
 signal block_pushback(blocker: PlayerController, defender: PlayerController)

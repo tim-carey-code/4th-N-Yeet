@@ -85,7 +85,8 @@ extends Resource
 ## 1 turns the plant off.
 @export_range(0.05, 1.0) var throw_plant_speed_share: float = 1.0
 ## Seconds he keeps the plant's pace after the ball leaves his hand (#704), so
-## he does not sprint off mid follow-through.
+## he does not sprint off while his front foot is still planted. Keep it at least
+## as long as qb_throw_plant holds that foot down after the release (0.2 s).
 @export_range(0.0, 1.0) var throw_plant_after_s: float = 0.0
 ## Pocket facing (#704): above 0, a QB in the pocket turns to face where he moves,
 ## any way but back, with or without turbo, and stays square to the line (the

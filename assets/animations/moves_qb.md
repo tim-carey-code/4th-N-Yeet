@@ -2,6 +2,8 @@
 
 Hand-keyed on `base_player.glb`'s skeleton with the move pipeline (see `moves_batch2.md`). Poses are numbers in `tools/blender/moves/clips_qb.py`. Built and exported in Tim's live Blender 5.3.1 through the Blender MCP (scene `QBThrows_704`). No library clip and no AI tool was used, so there is nothing to log in `art/prompts/`.
 
+"Reference" and "Tim's references" in this file mean gameplay video of REF (decision 0018) that Tim pointed to for how a move should feel. It was watched for pace and posture, and those are the only things taken from it: no motion or pose data from it is in the clips or in this repo, and nothing was traced or retargeted. Every clip is keyed by hand from the numbers in `clips_qb.py`. Later sections replace earlier ones where they disagree; "Where things stand" at the end is the current state.
+
 A headless rebuild gives the same keys:
 
 ```
@@ -37,7 +39,7 @@ After Tim's second and third references the pocket ball rides higher everywhere:
 
 ## Pocket shuffle (`qb_pocket_shuffle_right`, `qb_pocket_shuffle_left`)
 
-A side-on drift, as in Tim's references: the same skip steps as the drop (`skip_steps`), in the set stance's turn with the ball up by the ear, moving sideways. The foot on the side he moves to reaches first and the other skips up after it; they never cross. 10 frames (0.33 s) a loop, made for 3 m/s of sideways travel at 1x. A left-hander plays the other clip mirrored, so he still moves the right way with the ball in his left hand.
+A side-on drift, as in Tim's references: the same skip steps as the drop (`skip_steps`), in the set stance's turn with the ball up by the ear, moving sideways. The foot on the side he moves to reaches first and the other skips up after it; they never cross. 12 frames (0.4 s) a loop, the same as the drop, made for 3 m/s of sideways travel at 1x. A left-hander plays the other clip mirrored, so he still moves the right way with the ball in his left hand.
 
 ## How they move
 
@@ -64,7 +66,7 @@ A side-on drift, as in Tim's references: the same skip steps as the drop (`skip_
 - **Timing.** Each throw clip sits behind an `AnimationNodeTimeSeek` and is scrubbed every frame by `throw_clip_time()`: over the ball's windup (0.26 s set, 0.38 s otherwise) it reaches its release frame just as the ball leaves the hand, with the last 0.1 s before release at the clip's own speed and the lift before it slowed or sped up to fill the rest. After the release it plays on to its end. A cancelled throw drops the clip.
 - **What the code still adds.** While a clip draws the throw, `ThrowMotion` rests and `throw_pose()` keeps only the turn toward the target; the clip has its own coil, lean and arm.
 - **Pitch.** `qb_pitch_lateral` plays on the upper body when the ball's `lateraled` fires for this body (right-handers), starting two frames before its release frame because the ball is already gone.
-- **Pocket movement (#704, Tim's third pass).** In the pocket the QB faces wherever he moves, left, right or upfield, and runs with `qb_pocket_move` without turbo or `qb_scramble_run` with it (ball up by his ear in both hands; long 1.6 m strides, capped at 1.35x so his feet stay under 5 steps a second). Only a run within `pocket_back_window_deg` (30) of straight back, leaned `pocket_back_window_lean_deg` (10) toward his throwing hand and mirrored for a left-hander, keeps him square to the line for the skip drop (`qb_dropback`, at `speed / 3.6`, 0.5x to 2.5x). Turbo turns him to his run any way, back included. Once he faces his run he must come 5 degrees inside the window to square up again, and standing still for `pocket_scramble_hold_s` (0.25 s) squares him up into `qb_pocket_set`. The side-on shuffle clips stay in the files behind `pocket_shuffle_without_turbo`, which is now off. The 65-degree pocket stance turn stays out while the dropback plays, since the clip carries its own body turn.
+- **Pocket movement (#704, Tim's third pass).** In the pocket the QB faces wherever he moves, left, right or upfield, and runs with `qb_pocket_move` without turbo or `qb_scramble_run` with it (the ball tucked in his right arm; see "Where things stand" for the stride and its speed range). Only a run within `pocket_back_window_deg` (30) of straight back, leaned `pocket_back_window_lean_deg` (10) toward his throwing hand and mirrored for a left-hander, keeps him square to the line for the skip drop (`qb_dropback`, at `speed / 3.6`, 0.5x to 2.5x). Turbo turns him to his run any way, back included. Once he faces his run he must come 5 degrees inside the window to square up again, and standing still for `pocket_scramble_hold_s` (0.25 s) squares him up into `qb_pocket_set`. The side-on shuffle clips stay in the files behind `pocket_shuffle_without_turbo`, which is now off. The 65-degree pocket stance turn stays out while the dropback plays, since the clip carries its own body turn.
 - **Drop-to-throw plant (still open).** The dropback's feet are mid-stride at any moment and the throws start from a set, side-on stance, so the 0.2 s cross-fade into a standing throw can slide the feet a little. A short plant clip (`qb_drop_set`, about 0.2 s) would fix it if it shows in play.
 
 ## What still looks rough
@@ -107,3 +109,19 @@ A side-on drift, as in Tim's references: the same skip steps as the drop (`skip_
 - While `PlayerVisual.is_ball_tucked()` (the scramble run) the ball lies along the forearm, between the arm and the ribs (`carry_tuck_back_m`, `carry_tuck_in_m` in `ball_tuning.gd`).
 - `qb_scramble_run` tuck re-posed (`TUCK_R*`) in the live Blender session with a ball in view: forearm along the outside of the ball at the low ribs, elbow back, flat hand capping the nose.
 - Known: the model's fingers are not skinned to the finger bones, so the hand stays flat whatever the finger keys say. Wrapping the fingers needs a model fix, not a clip.
+
+## Where things stand (review fixes, PR 717)
+
+**Two-hand hold (Tim's playtest note, with photos of a real quarterback's two-hand hold).** The drop, the set, the pocket move, the shuffles and the start of every throw now hold the ball the same way: at the upper chest just below the throwing shoulder, close to the body, nose up and a little forward, a flat palm on each side of the ball with the fingers up along it and both elbows bent and down. Before this the ball sat by the ear on the right hand's fingertips with the left hand under it, which read as carrying a tray.
+- Clips: `CARRY_*` and `POCKET_*` in `clips_qb.py`. `wrist_for()` puts each wrist where its palm touches the ball.
+- Game: `Ball` draws the held ball against the throwing hand's palm (`carry_palm_along_m`, `carry_palm_out_m`, `carry_hold_twist_deg` in `ball_tuning.gd`) while `PlayerVisual.is_ball_in_palms()`, turning with the hand, so it stays between the palms whatever the body does. A change of grip (palms, tuck, the plain carry) blends over `carry_grip_blend_s`.
+- The model's fingers are still not skinned, so the hands are flat on the ball, not wrapped round it.
+
+**Throw plant.** `qb_throw_plant` is re-timed to the game's real windup: a gather hop with no foot down for frames 0 to 3, the right foot lands toes-out at 4 and holds to 9, the left lands at 7 and holds to 14, release at 8, and the right swings through and lands at 14. Its feet are keyed for 3 m/s, the plant pace of a turbo run.
+- `FootLock` (`scripts/player/foot_lock.gd`, `data/players/foot_lock_tuning.tres`) pins a planted foot to the turf while this clip plays: when a toe comes down under `contact_height_m` and he is slower than `max_lock_speed_mps`, the foot stays on that spot (a two-bone leg solve that keeps the clip's knee side) until the clip lifts it, then eases back to the clip. So the feet hold whatever speed he brakes from.
+- `throw_plant_after_s` is 0.2 (was 0.12), so he keeps the plant pace until the front foot lifts.
+- Measured in a captured match (human QB, throw from a full turbo run): before, the planted toes travelled 0.85 m (right) and 0.62 m (left) along the turf; now a locked foot moves 0 mm.
+
+**Turbo scramble.** `qb_scramble_run` is the same 22-frame bounding stride made for 9 m/s (was 6): each foot is down for 0.1 s and 0.9 m, with a longer flight. `scramble_clip_base_mps` is 9 and `scramble_max_scale` 1.32 in `data/players/qb_drop_tuning.tres`, with `scramble_min_scale` 0.4, so the feet match the ground from 3.6 to 11.9 m/s, which covers every turbo speed and most of the run-up to it. Cadence at a 10.6 m/s run is 3.2 steps a second.
+
+**Rebuilt.** Every QB clip was baked and exported again from `clips_qb.py` in the live session (scene `AnimPass_717`), so the files match the script: `qb_pitch_lateral` and the two shuffles had drifted (the shuffles are 12 frames, like the drop they share steps with).

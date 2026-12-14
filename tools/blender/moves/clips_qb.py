@@ -16,7 +16,7 @@ straight into any of them.
 """
 import math
 
-from mathutils import Vector
+from mathutils import Quaternion, Vector
 
 from clips import HIPS_REST, rot
 
@@ -31,28 +31,52 @@ TORSO_HEADS = (("spine", (0.0, 0.018, 1.02)), ("chest", (0.0, 0.008, 1.143)),
                ("upper", (0.0, 0.021, 1.284)))
 # Dropback hips: turned this far to the right, front (left) shoulder upfield.
 DROP_YAW = -60.0
-# Ball carriage, in the upper chest's rest frame: both hands on the ball high
-# at the right collarbone, nose forward and a little up. The right hand sits on
-# top of it, fingers across the laces to the left; the left hand cradles it
-# from underneath, palm up, fingers pointing right. Shared by the dropback and
-# the first frame of every throw and the pitch.
+# Ball carriage, in the upper chest's rest frame: both hands on the ball at the
+# upper chest, just inside the throwing shoulder and close to the body, nose up
+# and a little forward. The right hand lies flat on the top and back of it,
+# fingers up across it; the left hand cradles the front and lower side, fingers
+# across the front. Shared by the dropback, the pocket clips and the first
+# frame of every throw and the pitch. The game draws the ball rigid on the
+# right hand's palm, so these numbers and Ball's carry_palm_* have to agree.
 # An aim is (fingers direction, palm direction) as one 6-tuple.
-CARRY_BALL = (-0.12, -0.24, 1.46)
-CARRY_BALL_AXIS = (-0.1, -0.92, 0.38)       # the ball's long axis, nose first
-CARRY_R_AIM = (0.98, 0.0, 0.2, 0.2, -0.25, -0.95)
-CARRY_L_AIM = (-0.9, -0.4, 0.1, -0.05, 0.25, 0.97)
-CARRY_R_ELBOW = (-0.7, 0.3, -1.0)
-CARRY_L_ELBOW = (0.8, -0.2, -1.0)
-CARRY_FINGERS = 1.3
-# Palm centre to ball centre (right, left), and wrist to palm centre, in
-# metres: measured so the hand meshes rest on the ball's surface.
-PALM_TO_BALL = {"r": 0.11, "l": 0.125}
-WRIST_TO_PALM = 0.075
-
-
 def _unit(v):
     v = Vector(v)
     return v.normalized()
+
+
+CARRY_BALL = (-0.07, -0.27, 1.33)
+CARRY_BALL_AXIS = (0.0, -0.42, 0.91)        # the ball's long axis, nose first
+# The game turns the ball's nose this far from the throwing hand's fingers,
+# about the palm's normal (Ball.carry_hold_twist_deg).
+HOLD_TWIST_DEG = 30.0
+
+
+def grip_aim(side, roll_deg, twist_deg):
+    """Hand aim (fingers, palm) for a flat hand lying on the side of the ball.
+    At roll 0 the right palm is on the ball's right side and the left palm on
+    its left; a positive roll turns the hand round the ball's long axis toward
+    its top and back (the chest side), a negative one toward the underside and
+    front. twist turns the fingers off the ball's axis, about the palm's normal,
+    the same way for both hands (the game's carry_hold_twist_deg for the right)."""
+    axis = _unit(CARRY_BALL_AXIS)
+    back = Vector((0.0, axis.z, -axis.y)).normalized()      # square to the axis, toward the chest and up
+    sign = 1.0 if side == "r" else -1.0
+    roll = math.radians(roll_deg)
+    palm = (Vector((sign, 0.0, 0.0)) * math.cos(roll) - back * math.sin(roll)).normalized()
+    fingers = Quaternion(palm, math.radians(-twist_deg)) @ axis
+    return tuple(fingers) + tuple(palm)
+
+
+# Throwing hand on the top and back of the ball, off hand under its front.
+CARRY_R_AIM = grip_aim("r", 45.0, HOLD_TWIST_DEG)
+CARRY_L_AIM = grip_aim("l", -50.0, 40.0)
+CARRY_R_ELBOW = (-0.6, 0.5, -1.0)
+CARRY_L_ELBOW = (0.7, 0.4, -1.0)
+CARRY_FINGERS = 1.3
+# Palm centre to ball centre (right, left), and wrist to palm centre, in
+# metres: measured so the hand meshes rest on the ball's surface.
+PALM_TO_BALL = {"r": 0.10, "l": 0.11}
+WRIST_TO_PALM = 0.095
 
 
 def wrist_for(ball, aim, side="r"):
@@ -223,26 +247,22 @@ def hands(p, r=None, r_elbow=None, r_aim=None, l=None, l_elbow=None, l_aim=None)
     return p
 
 
-# In the pocket the ball rides higher, up by the right ear in both hands with
-# the right elbow out (Tim's second reference, #704): a third of the way from
-# the carriage to the throws' frame 1 lift, so a throw picks it up from there.
-# Ball ready, up by the right ear in both hands (Tim's reference, #704). The
-# game hangs the ball GAME_GRIP m along the throwing hand's length
-# (Ball.carry_grip_m), so the throwing hand sits under and behind the ball,
-# fingers up its back, and the off hand covers its front, palm back.
-GAME_GRIP = 0.055
-POCKET_BALL = tuple(a + b for a, b in zip(CARRY_BALL, (-0.12, 0.0, 0.10)))
-POCKET_R_AIM = (0.1, 0.25, 0.96, 0.2, -0.95, 0.2)
-POCKET_L_AIM = (-0.6, -0.3, 0.7, -0.4, 0.4, 0.8)
-POCKET_HIGH = (tuple(Vector(POCKET_BALL) - _unit(POCKET_R_AIM[:3]) * GAME_GRIP),
-               wrist_for(POCKET_BALL, POCKET_L_AIM, "l"))
-POCKET_R_ELBOW = (-1.0, 0.3, -0.6)
-POCKET_L_ELBOW = (0.6, -1.0, -0.6)
+# In the pocket the ball rides a little higher and further to the throwing side
+# than the carriage, just below the right shoulder (Tim's playtest note with
+# photos of a real two-hand hold, #704), in the same grip: a palm on each side of the ball. The game draws the
+# ball against the throwing hand's palm (Ball.carry_palm_along_m and
+# carry_palm_out_m, the same numbers as WRIST_TO_PALM and PALM_TO_BALL["r"]).
+POCKET_BALL = tuple(a + b for a, b in zip(CARRY_BALL, (-0.05, 0.0, 0.05)))
+POCKET_R_AIM = CARRY_R_AIM
+POCKET_L_AIM = CARRY_L_AIM
+POCKET_HIGH = (wrist_for(POCKET_BALL, POCKET_R_AIM), wrist_for(POCKET_BALL, POCKET_L_AIM, "l"))
+POCKET_R_ELBOW = (-0.8, 0.4, -0.9)
+POCKET_L_ELBOW = (0.6, 0.2, -1.0)
 
 
 def carriage(p, bob=(0.0, 0.0, 0.0), elbows=0.0, high=False):
-    """Both hands on the ball at the right collarbone (or up by the ear when
-    high), moved together by bob. elbows swings both elbows forward (+) or
+    """Both hands on the ball at the upper chest (or just below the right
+    shoulder when high), moved together by bob. elbows swings both elbows forward (+) or
     back (-) by that much."""
     def add(a, b):
         return tuple(x + y for x, y in zip(a, b))
@@ -326,7 +346,7 @@ SKIP_LEFT_AFTER = 0.32     # share of the loop the left lands after the right
 SKIP_HALF = 0.29           # each foot's ball sits this far from the middle along the hips' side axis
 SKIP_YAW = -65.0
 SKIP_LIFT = 0.07
-SKIP_HIPS_Z = 0.885      # tall (#704 reference): only a little knee bend
+SKIP_HIPS_Z = 0.885      # tall (#704, by eye from REF video): only a little knee bend
 SKIP_BOB = 0.016
 
 
@@ -572,9 +592,9 @@ def run_hips(t, period):
     return (0.018 * math.sin(w), 0.03, 0.88 - 0.028 * bob), (12, -2.5 * math.sin(w), 5 * math.sin(w))
 
 
-SCRAMBLE_T = 22 / FPS     # two long 2.2 m strides a loop at SCRAMBLE_SPEED
-SCRAMBLE_SPEED = 6.0      # m/s the scramble is made for
-SCRAMBLE_CONTACT = 0.13   # s each foot is on the turf; the rest of the step is flight
+SCRAMBLE_T = 22 / FPS     # two long bounding strides a loop
+SCRAMBLE_SPEED = 9.0      # m/s the scramble is made for: he only scrambles on turbo
+SCRAMBLE_CONTACT = 0.10   # s each foot is on the turf (0.9 m under the hips); the rest is flight
 # Ball tucked high and tight (upper chest's rest frame): the forearm lies along
 # the outside of the ball at the low ribs, elbow back, and the flat hand caps the
 # ball's nose, palm back at it. In game Ball lays the ball along the forearm
@@ -621,7 +641,7 @@ def qb_scramble_run():
                 marks={"left foot lands": 0, "right foot lands": frames // 2})
 
 
-POCKET_MOVE_T = 20 / FPS   # two steps a loop: 3 a second, like the reference
+POCKET_MOVE_T = 20 / FPS   # two steps a loop: 3 a second, judged by eye from REF video (decision 0018)
 POCKET_MOVE_SPEED = 2.4     # m/s without turbo in the pocket (#704)
 
 
@@ -712,36 +732,70 @@ def qb_throw_on_run():
     return upper_body_clip("QBThrowOnRun", ON_RUN_N, SCRAMBLE_T, ON_RUN_REL, throw_on_run_tracks(), 0.0)
 
 
-PLANT_SPEED = 2.0   # m/s he still drifts at through the plant; planted balls slide back at it
+PLANT_SPEED = 3.0      # m/s the body is taken to drift at while a plant foot is down
+PLANT_WINDUP_S = 0.38  # the game's windup (throw_windup_s) the plant's timing is made for
+PLANT_WHIP_S = 0.1     # the last part of the windup the game plays at the clip's own speed
+
+
+def plant_real_s(f):
+    """Seconds into a PLANT_WINDUP_S throw at which the game shows clip frame f.
+    The game stretches the clip's lift to fill the windup, plays the last
+    PLANT_WHIP_S before the release at the clip's own speed, and everything
+    after the release at the clip's own speed (PlayerVisual.throw_clip_time)."""
+    t, rel = f / FPS, ON_RUN_REL / FPS
+    lift_clip, lift_real = rel - PLANT_WHIP_S, PLANT_WINDUP_S - PLANT_WHIP_S
+    if t <= lift_clip:
+        return t * lift_real / lift_clip
+    if t <= rel:
+        return lift_real + (t - lift_clip)
+    return PLANT_WINDUP_S + (t - rel)
+
+
+def plant_sweep(x, y_land, f_land, f_lift):
+    """Per-frame ball-of-foot keys for a planted foot: it lands at (x, y_land) on
+    frame f_land and slides back under a body drifting at PLANT_SPEED, in the
+    game's own time, until frame f_lift."""
+    t0 = plant_real_s(f_land)
+    return {f: (x, y_land + PLANT_SPEED * (plant_real_s(f) - t0)) for f in range(f_land, f_lift + 1)}
 
 
 def qb_throw_plant():
     """Legs for the throw on the run with a plant (the upper body is the throw on
-    the run's, and in game UpperBodyLayer plays that over this). Out of his stride
-    the right foot lands and brakes as the hips sink and open, the left steps at
-    the target and lands at frame 6, he throws over it at frame 8, then the right
-    leg swings through and he is back in his run by the end."""
+    the run's, and in game UpperBodyLayer plays that over this). He is braking
+    hard through the first frames, so no foot is down: a gather hop off the left
+    foot. The right foot lands toes out at frame 4 once he is down to a drift, the
+    hips sink and open, the left steps at the target and lands at frame 7, he
+    throws over it at frame 8, and the right leg swings through to land at 14 as
+    the left pushes off, back in his run by the end.
+
+    Planted feet slide back at PLANT_SPEED in the game's time (plant_real_s). In
+    game FootLock pins them to the turf, so a body faster or slower than
+    PLANT_SPEED still leaves them where they landed."""
     n, rel = ON_RUN_N, ON_RUN_REL
     k = throw_on_run_tracks()
-    v = PLANT_SPEED / FPS
+    r_ball = {0: (-0.11, -0.10), 2: (-0.14, -0.30)}
+    r_ball.update(plant_sweep(-0.16, -0.34, 4, 9))
+    r_ball.update({11: (-0.13, 0.02), 13: (-0.11, -0.32)})
+    r_ball.update(plant_sweep(-0.10, -0.36, 14, 16))
+    l_ball = {0: (0.10, 0.30), 2: (0.11, 0.26), 4: (0.12, 0.04), 6: (0.12, -0.38)}
+    l_ball.update(plant_sweep(0.12, -0.46, 7, 14))
+    l_ball.update({15: (0.12, 0.30), 16: (0.11, 0.34)})
     legs = tracks(
-        hips={0: (0.0, 0.03, 0.88), 3: (-0.03, 0.06, 0.815), 6: (-0.01, 0.01, 0.825),
-              8: (0.03, -0.06, 0.845), 12: (0.02, -0.02, 0.875), 16: (0.0, 0.03, 0.88)},
-        hips_rot={0: (12, 0, 0), 3: (3, -4, -20), 6: (5, -1, -16), 8: (12, 4, -2), 11: (15, 3, 7),
+        hips={0: (0.0, 0.03, 0.88), 2: (-0.01, 0.05, 0.895), 4: (-0.03, 0.07, 0.83), 5: (-0.03, 0.06, 0.805),
+              7: (-0.01, 0.01, 0.82), 8: (0.03, -0.05, 0.845), 12: (0.02, -0.02, 0.875), 16: (0.0, 0.03, 0.88)},
+        hips_rot={0: (12, 0, 0), 4: (2, -4, -22), 7: (5, -1, -16), 8: (12, 4, -2), 11: (15, 3, 7),
                   16: (12, 0, 0)},
-        r_ball={0: (-0.11, -0.12), 2: (-0.15, -0.24), 8: (-0.15, -0.24 + 6 * v), 10: (-0.13, 0.26),
-                13: (-0.10, -0.04), 16: (-0.10, -0.30)},
-        r_yaw={0: -8.0, 2: -38.0, 8: -34.0, 11: -10.0, 16: -4.0},
-        r_raise={0: 4.0, 2: 0.0, 6: 0.0, 8: 24.0, 10: 40.0, 13: 12.0, 16: 2.0},
-        r_lift={0: 0.10, 2: 0.0, 8: 0.0, 10: 0.10, 13: 0.17, 16: 0.04},
-        l_ball={0: (0.10, 0.20), 2: (0.11, 0.18), 4: (0.12, -0.26), 6: (0.12, -0.44),
-                16: (0.12, -0.44 + 10 * v)},
-        l_yaw={0: 4.0, 4: -12.0, 6: -14.0, 12: -4.0, 16: 4.0},
-        l_raise={0: 30.0, 2: 36.0, 4: 6.0, 6: 0.0, 13: 4.0, 16: 30.0},
-        l_lift={0: 0.0, 1: 0.05, 2: 0.12, 4: 0.09, 6: 0.0, 16: 0.0},
-        r_knee={0: yaw_dir(-8, 0.4), 2: yaw_dir(-38, 0.1), 8: yaw_dir(-30, 0.0), 11: yaw_dir(-10, 0.4),
+        r_ball=r_ball,
+        r_yaw={0: -8.0, 3: -34.0, 4: -38.0, 8: -34.0, 9: -30.0, 11: -10.0, 16: -4.0},
+        r_raise={0: 10.0, 3: 0.0, 6: 0.0, 8: 24.0, 9: 40.0, 11: 30.0, 13: 6.0, 14: 0.0, 16: 10.0},
+        r_lift={0: 0.12, 2: 0.10, 3: 0.05, 4: 0.0, 9: 0.0, 10: 0.08, 11: 0.16, 13: 0.06, 14: 0.0, 16: 0.0},
+        l_ball=l_ball,
+        l_yaw={0: 4.0, 5: -10.0, 7: -12.0, 12: -4.0, 16: 4.0},
+        l_raise={0: 35.0, 2: 40.0, 5: 8.0, 7: 0.0, 11: 0.0, 13: 12.0, 14: 30.0, 16: 40.0},
+        l_lift={0: 0.10, 2: 0.16, 4: 0.14, 6: 0.07, 7: 0.0, 14: 0.0, 15: 0.06, 16: 0.12},
+        r_knee={0: yaw_dir(-8, 0.4), 4: yaw_dir(-38, 0.1), 8: yaw_dir(-30, 0.0), 11: yaw_dir(-10, 0.4),
                 16: yaw_dir(-4, 0.3)},
-        l_knee={0: yaw_dir(4, 0.0), 3: yaw_dir(-8, 0.5), 6: yaw_dir(-14, 0.1), 16: yaw_dir(4, 0.0)},
+        l_knee={0: yaw_dir(4, 0.0), 4: yaw_dir(-8, 0.5), 7: yaw_dir(-12, 0.1), 16: yaw_dir(4, 0.0)},
     )
     keys = []
     for f in range(n + 1):

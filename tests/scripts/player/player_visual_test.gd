@@ -1165,6 +1165,13 @@ func _pocket_qb(human: bool) -> Array:
 	return [body, ball, bus]
 
 
+## Redraws the held ball until a change of grip has finished easing in
+## (Ball.carry_grip_blend_s).
+func _settle_grip(ball: Ball) -> void:
+	for i in ceili(ball.tuning.carry_grip_blend_s * Engine.physics_ticks_per_second) + 2:
+		ball._update_held_mesh()
+
+
 ## Steps the body and its model together, as a live frame does.
 func _step_with_visual(body: PlayerController, frames: int) -> void:
 	var visual := _visual(body)
@@ -2014,6 +2021,9 @@ func test_a_throw_on_the_run_plants_and_slows_him_for_a_beat() -> void:
 	assert_str(String(visual.active_move_clip())).is_equal(String(PlayerVisual.QB_THROW_PLANT))
 	assert_str(String(visual.upper_body.active_clip())).is_equal(String(PlayerVisual.QB_THROW_ON_RUN))
 	assert_float(body.get_speed()).is_less(run_mps * 0.6)
+	# The plant asks for its feet to be held to the turf, and the ball is in his palms.
+	assert_bool(visual.wants_foot_lock()).is_true()
+	assert_bool(visual.is_ball_in_palms()).is_true()
 	# The windup over, he keeps the plant's pace a moment, then runs again.
 	ball._windup_req = {}
 	ball._windup_left_s = 0.0
@@ -2023,6 +2033,7 @@ func test_a_throw_on_the_run_plants_and_slows_him_for_a_beat() -> void:
 	Input.action_release(&"turbo")
 	assert_float(body.get_speed()).is_greater(run_mps * 0.9)
 	assert_str(String(visual.active_move_clip())).is_not_equal(String(PlayerVisual.QB_THROW_PLANT))
+	assert_bool(visual.wants_foot_lock()).is_false()
 
 
 func test_a_scrambling_qb_carries_the_ball_tucked_along_his_forearm() -> void:
@@ -2039,7 +2050,7 @@ func test_a_scrambling_qb_carries_the_ball_tucked_along_his_forearm() -> void:
 	var visual := _visual(body)
 	assert_str(String(visual.active_move_clip())).is_equal(String(PlayerVisual.QB_SCRAMBLE_RUN))
 	assert_bool(visual.is_ball_tucked()).is_true()
-	ball._update_held_mesh()
+	_settle_grip(ball)
 	var skeleton := visual.find_child("Skeleton3D", true, false) as Skeleton3D
 	var wrist := skeleton.global_transform * skeleton.get_bone_global_pose(skeleton.find_bone(&"RightHand")).origin
 	var elbow := skeleton.global_transform * skeleton.get_bone_global_pose(skeleton.find_bone(&"RightLowerArm")).origin
@@ -2049,6 +2060,54 @@ func test_a_scrambling_qb_carries_the_ball_tucked_along_his_forearm() -> void:
 	assert_float(absf(mesh.global_basis.z.normalized().dot(along))).is_greater(0.99)
 	assert_float((mesh.global_position - wrist).dot(along)).is_equal_approx(-ball.tuning.carry_tuck_back_m, 0.005)
 	assert_float(mesh.global_position.distance_to(wrist)).is_less(0.15)
+
+
+## #704, Tim's playtest note: in the pocket the ball is held in both hands at the
+## chest, not balanced on one. The game draws it against the throwing hand's palm
+## and the clip brings the off hand's palm onto the other side of it.
+func test_a_pocket_qb_holds_the_ball_between_both_palms() -> void:
+	var setup := _pocket_qb(true)
+	var body := setup[0] as PlayerController
+	var ball := setup[1] as Ball
+	body.drop_steps = 5
+	body.drop_progress = 1.0
+	_step_with_visual(body, 40)
+	var visual := _visual(body)
+	assert_str(String(visual.active_move_clip())).is_equal(String(PlayerVisual.QB_POCKET_SET))
+	assert_bool(visual.is_ball_tucked()).is_false()
+	assert_bool(visual.is_ball_in_palms()).is_true()
+	_settle_grip(ball)
+	var skeleton := visual.find_child("Skeleton3D", true, false) as Skeleton3D
+	var right := (skeleton.global_transform
+			* skeleton.get_bone_global_pose(skeleton.find_bone(&"RightHand"))).orthonormalized()
+	var left := (skeleton.global_transform
+			* skeleton.get_bone_global_pose(skeleton.find_bone(&"LeftHand"))).orthonormalized()
+	var mesh := ball.get_node("Mesh") as Node3D
+	var t := ball.tuning
+	# Against the right palm: out of the palm (the hand bone's -X), not through the hand.
+	var from_wrist := mesh.global_position - right.origin
+	assert_float(from_wrist.dot(-right.basis.x)).is_equal_approx(t.carry_palm_out_m, 0.003)
+	assert_float(from_wrist.dot(right.basis.y)).is_equal_approx(t.carry_palm_along_m, 0.003)
+	# Its nose lies along the fingers, turned carry_hold_twist_deg across the palm.
+	var nose := mesh.global_basis.z.normalized()
+	assert_float(absf(nose.dot(right.basis.x))).is_less(0.02)
+	assert_float(rad_to_deg(nose.angle_to(right.basis.y))).is_equal_approx(t.carry_hold_twist_deg, 1.0)
+	# The left palm (the hand bone's +X) is on the ball too, about a ball's radius from its middle.
+	var left_palm := left.origin + left.basis.y * t.carry_palm_along_m
+	assert_float(left_palm.distance_to(mesh.global_position)).is_between(0.07, 0.15)
+	assert_float((mesh.global_position - left_palm).normalized().dot(left.basis.x)).is_greater(0.8)
+	# At the chest, below the chin and above the belt: not up by the ear, not at the hip.
+	var chest := skeleton.global_transform * skeleton.get_bone_global_pose(skeleton.find_bone(&"UpperChest")).origin
+	var head := skeleton.global_transform * skeleton.get_bone_global_pose(skeleton.find_bone(&"Head")).origin
+	assert_float(mesh.global_position.y).is_between(chest.y - 0.1, head.y)
+	assert_float(Vector2(mesh.global_position.x - chest.x, mesh.global_position.z - chest.z).length()).is_less(0.4)
+
+
+## A runner who is not a QB in the pocket keeps the ball in his hand as before.
+func test_a_plain_carrier_does_not_use_the_palm_hold() -> void:
+	var body := _player()
+	_step_with_visual(body, 5)
+	assert_bool(_visual(body).is_ball_in_palms()).is_false()
 
 
 func test_no_throw_plant_at_a_full_share() -> void:

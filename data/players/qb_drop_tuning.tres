@@ -24,7 +24,9 @@ shuffle_sin = 0.6
 shuffle_clip_base_mps = 3.0
 shuffle_min_scale = 0.5
 shuffle_max_scale = 2.2
-scramble_clip_base_mps = 6.0
-scramble_min_scale = 0.6
-scramble_max_scale = 1.15
+; GUESS (#704): the scramble clip is made for 9 m/s (he only scrambles on turbo) and
+; plays from 0.4x to 1.32x, which keeps its planted feet still from 3.6 to 11.9 m/s.
+scramble_clip_base_mps = 9.0
+scramble_min_scale = 0.4
+scramble_max_scale = 1.32
 throw_on_run_min_mps = 2.0

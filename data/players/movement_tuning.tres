@@ -33,8 +33,11 @@ pocket_shuffle_without_turbo = false
 pocket_shuffle_speed_share = 1.0
 pocket_move_speed_share = 0.3
 pocket_move_after_throw_s = 0.45
+; GUESS (#704): first guesses from playtests, no AI sim yet. The plant slows CPU
+; throwers as well as the human. throw_plant_after_s lasts until the left foot of
+; qb_throw_plant lifts (6 frames after the release).
 throw_plant_speed_share = 0.3
-throw_plant_after_s = 0.12
+throw_plant_after_s = 0.2
 pocket_scramble_hold_s = 0.25
 pocket_back_window_deg = 30.0
 pocket_back_window_lean_deg = 10.0

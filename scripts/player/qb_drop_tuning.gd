@@ -56,13 +56,15 @@ extends Resource
 @export var shuffle_max_scale: float = 2.2
 
 @export_group("Scramble run")
-## Ground speed the scramble run's steps were made for (two 1.6 m steps a 0.53 s
-## loop), and the slowest and fastest it plays, as a share of its own speed (#704).
-## The cap is low (1.35x, under 5 steps a second) so a fast run lengthens its
-## stride a little instead of the feet going frantic.
-@export var scramble_clip_base_mps: float = 6.0
-@export_range(0.0, 1.0) var scramble_min_scale: float = 0.6
-@export var scramble_max_scale: float = 1.35
+## Ground speed the scramble run's steps were made for (two bounding steps a
+## 0.73 s loop, each foot down for 0.9 m), and the slowest and fastest it plays, as
+## a share of its own speed (#704). A planted foot stays still on the turf only
+## while his speed is inside base x min to base x max; past the cap it slides. The
+## clip's own cadence is slow (2.7 steps a second), so the cap can reach the
+## fastest turbo run without the feet going frantic.
+@export var scramble_clip_base_mps: float = 9.0
+@export_range(0.0, 1.0) var scramble_min_scale: float = 0.4
+@export var scramble_max_scale: float = 1.32
 
 @export_group("Pocket move")
 ## Ground speed the pocket move clip's short steps were made for (#704), and the

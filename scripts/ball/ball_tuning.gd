@@ -65,6 +65,10 @@ func validate() -> PackedStringArray:
 		errors.append("set-stance throw windup must be between 0 and 1 second")
 	if carry_grip_m < 0.0 or not carry_offset_m.is_finite() or carry_offset_m.x <= 0.0:
 		errors.append("carry grip and offset must put the ball on the holder's side")
+	if carry_palm_along_m < 0.0 or carry_palm_out_m < 0.0 or carry_grip_blend_s < 0.0:
+		errors.append("carry palm offsets and the grip blend must not be negative")
+	if carry_hold_twist_deg < -90.0 or carry_hold_twist_deg > 90.0:
+		errors.append("carry hold twist must be between -90 and 90 degrees")
 	if carry_ready_angle_deg < 0.0 or carry_ready_angle_deg > 90.0:
 		errors.append("carry ready angle must be between 0 and 90 degrees")
 	return errors
@@ -97,3 +101,13 @@ func validate() -> PackedStringArray:
 @export var carry_tuck_in_m := 0.085
 ## Tip of the football rises when the holder can pass.
 @export var carry_ready_angle_deg := 40.0
+## A QB's two-hand hold and his throw clips (#704) are posed with the ball against
+## the palm: its centre this far from the wrist toward the fingers, and this far
+## out of the palm.
+@export var carry_palm_along_m := 0.095
+@export var carry_palm_out_m := 0.10
+## In the two-hand hold the ball turns with the hand: its nose lies along the
+## fingers, turned this many degrees across the palm toward the little finger.
+@export var carry_hold_twist_deg := 30.0
+## Seconds the ball takes to move between one grip and another (hand, palm, tuck).
+@export var carry_grip_blend_s := 0.1

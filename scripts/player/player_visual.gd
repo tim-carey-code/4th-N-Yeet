@@ -91,6 +91,7 @@ const RUN_STOP_SCENE := preload("res://assets/animations/run_stop.glb")
 const DEFAULT_UPPER_BODY := preload("res://data/players/upper_body_tuning.tres")
 const DEFAULT_CATCH_REACH := preload("res://data/players/catch_reach_tuning.tres")
 const DEFAULT_TORSO_TWIST := preload("res://data/players/torso_twist_tuning.tres")
+const DEFAULT_FOOT_LOCK := preload("res://data/players/foot_lock_tuning.tres")
 const IDLE := &"Idle_A"
 const JOG := &"Jog"
 const SPRINT := &"Sprint"
@@ -415,6 +416,11 @@ var catch_reach: CatchReach
 ## `enabled = false` in data/players/torso_twist_tuning.tres.
 @export var torso_twist_tuning: TorsoTwistTuning = DEFAULT_TORSO_TWIST
 var torso_twist: TorsoTwist
+## The foot lock (#704): pins a planted foot to the turf while the body above it
+## brakes or drifts, so the throw plant's feet do not slide. Tune it, or switch it
+## off, in data/players/foot_lock_tuning.tres.
+@export var foot_lock_tuning: FootLockTuning = DEFAULT_FOOT_LOCK
+var foot_lock: FootLock
 var _pocket_twist_on := false
 ## Pre-snap stances (#525): the role the stance is picked from, whether the play is
 ## in its pre-snap phase, the crouch's pose code, and the stance clip's state.
@@ -501,6 +507,9 @@ func _ready() -> void:
 	for e in torso_twist_tuning.validate():
 		push_error("PlayerVisual: invalid torso twist tuning: %s" % e)
 	torso_twist = TorsoTwist.new(torso_twist_tuning)
+	for e in foot_lock_tuning.validate():
+		push_error("PlayerVisual: invalid foot lock tuning: %s" % e)
+	foot_lock = FootLock.new(foot_lock_tuning)
 	for e in stance_tuning.validate():
 		push_error("PlayerVisual: invalid stance tuning: %s" % e)
 	if controller != null:
@@ -512,6 +521,7 @@ func _ready() -> void:
 		var skeleton := find_child("Skeleton3D", true, false) as Skeleton3D
 		animation_tree.mixer_applied.connect(func() -> void:
 			if tackle_motion.active_clip() != &"":
+				foot_lock.reset()
 				return
 			# The twist goes first: the poses after it that aim a limb at a point
 			# (the catch reach) then aim from the twisted chest.
@@ -523,7 +533,10 @@ func _ready() -> void:
 			if _move_clip != QB_DROPBACK:
 				dropback_motion.pose_bones(skeleton)
 			stance_motion.pose_bones(skeleton, stance_tuning)
-			catch_reach.pose_bones(skeleton))
+			catch_reach.pose_bones(skeleton)
+			# Last, on the finished pose: the legs no other code pose touches after it.
+			foot_lock.pose_bones(skeleton, skeleton.get_global_transform_interpolated(),
+					wants_foot_lock(), controller.get_speed(), animation_tree.get_process_delta_time()))
 	apply(0.0, false, false)
 
 
@@ -1485,6 +1498,18 @@ func is_ball_tucked() -> bool:
 	return _move_clip == QB_SCRAMBLE_RUN and not is_winding_up() and upper_body.active_clip() == &""
 
 
+## True while a QB clip poses both his hands on the ball (#704): the drop, the
+## pocket set, shuffle and move, and through a throw clip. Ball then draws the ball
+## against his palm (the clips are made with it there) instead of on the hand bone.
+func is_ball_in_palms() -> bool:
+	if is_ball_tucked():
+		return false
+	if _throw_clip != &"" or upper_body.active_clip() in [QB_THROW_ON_RUN, QB_PITCH_LATERAL]:
+		return true
+	return _move_clip in [QB_DROPBACK, QB_POCKET_SHUFFLE_RIGHT, QB_POCKET_SHUFFLE_LEFT, QB_POCKET_SET,
+			QB_POCKET_MOVE]
+
+
 ## The pocket run his legs keep under a throw on the run (#704), or &"" when he is
 ## not throwing on the run, has slowed to a stop or the clip is missing.
 func throw_on_run_legs_clip() -> StringName:
@@ -1495,6 +1520,12 @@ func throw_on_run_legs_clip() -> StringName:
 	if _on_run_legs != QB_THROW_PLANT and controller.get_speed() < PlayerController.FACING_MIN_MPS:
 		return &""
 	return _on_run_legs if _has_move_clip(_on_run_legs) else &""
+
+
+## True while the clip on his legs plants its feet and wants them held to the turf
+## (#704): the throw plant, whose body brakes from whatever speed he was running at.
+func wants_foot_lock() -> bool:
+	return throw_on_run_legs_clip() == QB_THROW_PLANT
 
 
 ## Playback speed of the scramble run at a ground speed (#704).

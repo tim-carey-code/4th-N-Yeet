@@ -34,6 +34,8 @@ shed_swim_weight = 1.0
 shed_rip_weight = 1.0
 power_down_s = 1.2
 downed_speed_scale = 0.0
+; GUESS (#704): every pancake value is a first guess, no AI sim yet. A pancake
+; replaces a shed when a hold runs out, so pass protection gets stronger.
 pancake_base_chance = 0.15
 pancake_chance_per_point = 0.01
 pancake_max_chance = 0.5
