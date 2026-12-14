@@ -24,6 +24,10 @@
 # - Truck: turbo + stiff arm. Within reach, in any direction, the carrier runs
 #   through a tackle; the chance goes up with the carrier's mass over the
 #   defender's mass (flat weights until ratings exist).
+#
+# Every move that finishes, is cut short or beats a tackle emits one
+# CarrierMoveRecord, the style scorer's (kind, variant, result), on
+# move_resolved (#636). Nothing has to read this class' live state afterwards.
 class_name CarrierMoves
 extends RefCounted
 
@@ -35,6 +39,11 @@ enum JukeVariant { SIDE_STEP, SIDE_HOP, HEAD_FAKE }
 
 ## Why a move did not start.
 enum Check { OK, BUSY, COOLDOWN, TOO_SLOW }
+
+## A move resolved (#636): it ran its full duration, was interrupted, or beat a
+## tackle. Carries the (kind, variant, result) record the style scorer reads, so
+## nothing has to read this class's live state after the fact.
+signal move_resolved(record: CarrierMoveRecord)
 
 var tuning: CarrierMoveTuning
 var state := State.NONE
@@ -155,6 +164,7 @@ func check_taunt(speed_mps: float = 0.0) -> Check:
 ## Starts a juke to the side (-1 left, +1 right, as the carrier sees it).
 ## Returns the run velocity after the speed cost. Call after check_juke() is OK.
 func start_juke(side: int, run_velocity: Vector3, style := false) -> Vector3:
+	_resolve_interrupted()
 	_side = right_of(run_velocity) * float(signi(side))
 	state = State.JUKE
 	is_style_move = style
@@ -181,6 +191,7 @@ func pick_juke_variant(roll: float) -> JukeVariant:
 ## Starts a spin. Returns the run velocity after the speed cost. Call after
 ## check_spin() is OK.
 func start_spin(run_velocity: Vector3, style := false) -> Vector3:
+	_resolve_interrupted()
 	state = State.SPIN
 	is_style_move = style
 	_move_time = 0.0
@@ -193,6 +204,7 @@ func start_spin(run_velocity: Vector3, style := false) -> Vector3:
 
 ## Starts a dive along the current run. Call after check_dive() is OK.
 func start_dive(run_velocity: Vector3, style := false) -> void:
+	_resolve_interrupted()
 	var flat := Vector3(run_velocity.x, 0.0, run_velocity.z)
 	var dir := flat.normalized() if flat.length_squared() > 0.000001 else Vector3.ZERO
 	_dive_velocity = flat + dir * tuning.dive_extra_reach_m / tuning.dive_duration_s
@@ -206,6 +218,7 @@ func start_dive(run_velocity: Vector3, style := false) -> void:
 ## Starts a stiff arm. Returns the run velocity after the speed cost. Call
 ## after check_stiff_arm() is OK.
 func start_stiff_arm(run_velocity: Vector3, style := false) -> Vector3:
+	_resolve_interrupted()
 	state = State.STIFF_ARM
 	is_style_move = style
 	_move_time = 0.0
@@ -217,6 +230,7 @@ func start_stiff_arm(run_velocity: Vector3, style := false) -> Vector3:
 ## Starts a truck (no speed cost: the turbo carries it). Call after
 ## check_truck() is OK.
 func start_truck(style := false) -> void:
+	_resolve_interrupted()
 	state = State.TRUCK
 	is_style_move = style
 	_move_time = 0.0
@@ -227,6 +241,7 @@ func start_truck(style := false) -> void:
 ## Starts a hurdle window as the carrier leaves the turf. Call after
 ## check_hurdle() is OK.
 func start_hurdle(style := false) -> void:
+	_resolve_interrupted()
 	state = State.HURDLE
 	is_style_move = style
 	_move_time = 0.0
@@ -238,10 +253,39 @@ func _record_combo_move() -> void:
 	_combo_left_s = tuning.combo_window_s
 
 
+## The active move ran its full duration: record it as completed, then clear it.
+func _finish_move() -> void:
+	_emit_record(CarrierMoveRecord.Result.COMPLETED)
+	state = State.NONE
+	is_style_move = false
+
+
+## A new move is taking over while one is still active (a taunt cancelled into a
+## juke or spin): the old move ended early, so it is interrupted, not completed.
+func _resolve_interrupted() -> void:
+	if state != State.NONE:
+		_emit_record(CarrierMoveRecord.Result.INTERRUPTED)
+
+
+## Builds the record for the active move from state that is still live, and
+## emits it. Nothing about the record changes afterwards (#636).
+func _emit_record(result: int) -> void:
+	if state == State.NONE:
+		return
+	move_resolved.emit(CarrierMoveRecord.new(state, _variant_of(state), result,
+			is_style_move, maxi(combo_count, 1)))
+
+
+## The look a kind carries in a record: a juke's variant, else no variant.
+func _variant_of(kind: int) -> int:
+	return juke_variant if kind == State.JUKE else CarrierMoveRecord.NO_VARIANT
+
+
 ## Starts an open-field taunt (#270). Exposes the carrier to heavy fumble and
-## strip risk until it finishes or is cancelled into another move; completing
-## the full duration awards Yeet points via consume_taunt_completed().
+## strip risk until it finishes or is cancelled into another move; finishing the
+## full duration emits a completed record that pays Yeet points (#636).
 func start_taunt() -> void:
+	_resolve_interrupted()
 	state = State.TAUNT
 	is_style_move = true
 	_move_time = 0.0
@@ -277,32 +321,27 @@ func step(run_velocity: Vector3, delta: float) -> Vector3:
 			out = run_velocity + _side * tuning.juke_distance_m / tuning.juke_duration_s
 			_move_time += delta
 			if _move_time >= tuning.juke_duration_s:
-				state = State.NONE
-				is_style_move = false
+				_finish_move()
 		State.SPIN:
 			_move_time += delta
 			if _move_time >= tuning.spin_duration_s:
-				state = State.NONE
-				is_style_move = false
+				_finish_move()
 		State.STIFF_ARM, State.HURDLE, State.TRUCK:
 			_move_time += delta
 			if _move_time >= _contact_duration():
-				state = State.NONE
-				is_style_move = false
+				_finish_move()
 		State.DIVE:
 			out = _dive_velocity
 			_move_time += delta
 			if _move_time >= tuning.dive_duration_s:
-				state = State.NONE
-				is_style_move = false
+				_finish_move()
 				_dive_landed = true
 				_dive_recover_left_s = tuning.dive_recover_s
 		State.TAUNT:
 			out = run_velocity * (1.0 - tuning.taunt_speed_cost)
 			_move_time += delta
 			if _move_time >= tuning.taunt_duration_s:
-				state = State.NONE
-				is_style_move = false
+				_finish_move()
 				_taunt_completed = true
 	if state == State.NONE and _dive_recover_left_s > 0.0:
 		out = out * tuning.dive_recover_speed_scale
@@ -385,6 +424,17 @@ func evading_move() -> State:
 ## True if a whiff right now is credited to a style move (#391).
 func is_style_evade() -> bool:
 	return _freeze_is_style if _is_late_juke() else is_in_style_move()
+
+
+## Records that a tackler's attempt whiffed because of the move evading_move()
+## credits (#636). A late juke keeps the juke's kind, look and style credit after
+## its side-step ended, because the record is built here, not read later.
+func record_beat_tackle() -> void:
+	var kind := evading_move()
+	if kind == State.NONE:
+		return
+	move_resolved.emit(CarrierMoveRecord.new(kind, _variant_of(kind),
+			CarrierMoveRecord.Result.BEAT_TACKLE, is_style_evade(), maxi(combo_count, 1)))
 
 
 func _is_late_juke() -> bool:
@@ -503,8 +553,10 @@ func evades(attempt: int, defender_distance_m: float, random: RandomNumberGenera
 	return chance > 0.0 and random.randf() < chance
 
 
-## Clears everything: a new play starts or the play ended.
+## Clears everything: a new play starts or the play ended. A move still running
+## here was cut short by the whistle, so it resolves as interrupted (#636).
 func reset() -> void:
+	_resolve_interrupted()
 	state = State.NONE
 	is_style_move = false
 	last_extra = Vector3.ZERO

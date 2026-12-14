@@ -1,26 +1,34 @@
 # Tackle animation state & procedural fallback (issue #421):
 # - Wrap tackles & carrier wrap/wall-pin takedowns play the #508 Blender clips
 #   (tackle_wrap_defender / tackle_wrap_carrier) via PlayerVisual's AnimationTree.
-# - Dive (tackler) and Big Hit (tackler + carrier) keep procedural bone-level
-#   fallback poses on Skeleton3D during AnimationTree.mixer_applied until they
-#   have dedicated Blender clips.
+# - Big Hit plays the #634 clips as a pair (tackle_big_hit_defender on the tackler,
+#   tackle_big_hit_carrier on the carrier, started on the same resolve). The carrier
+#   then lies for carrier_getup_delay_s and gets up (PlayerVisual's get_up clip).
+#   While `big_hit_clips` is off (a model without them) Big Hit keeps the procedural
+#   bone-level fallback poses on Skeleton3D during AnimationTree.mixer_applied.
+# - Dive keeps its procedural fallback poses; PlayerVisual plays the dive clips from
+#   the controller's lunge.
 class_name TackleMotion
 extends RefCounted
 
 enum Role { NONE, TACKLER, CARRIER }
 enum Style { WRAP, DIVE, BIG_HIT }
-enum Phase { NONE, ENGAGE, TAKEDOWN, DOWNED, RECOVER }
+enum Phase { NONE, ENGAGE, TAKEDOWN, DOWNED, RECOVER, GETUP }
 
 const Channel := CarrierPose.Channel
 const DEFAULT_TUNING := preload("res://data/players/tackle_motion_tuning.tres")
 const EventsBus := preload("res://scripts/autoload/events.gd")
 const CLIP_WRAP_DEFENDER := &"tackle_wrap_defender"
 const CLIP_WRAP_CARRIER := &"tackle_wrap_carrier"
+const CLIP_BIG_HIT_DEFENDER := &"tackle_big_hit_defender"
+const CLIP_BIG_HIT_CARRIER := &"tackle_big_hit_carrier"
 
 var tuning: TackleMotionTuning = DEFAULT_TUNING
 var role := Role.NONE
 var style := Style.WRAP
 var phase := Phase.NONE
+## The big-hit clips are in the model (PlayerVisual sets this each frame, #634).
+var big_hit_clips := false
 ## The procedural fallback pose on screen, by CarrierPose.Channel.
 var current := CarrierPose.neutral()
 
@@ -62,6 +70,12 @@ func disconnect_signals() -> void:
 ## Name of the #508 Blender wrap clip to play on AnimationTree, or &"" for
 ## locomotion / procedural fallback.
 func active_clip() -> StringName:
+	if _big_hit_clip_mode():
+		if role == Role.TACKLER and phase == Phase.TAKEDOWN:
+			return CLIP_BIG_HIT_DEFENDER
+		if role == Role.CARRIER and phase in [Phase.TAKEDOWN, Phase.DOWNED]:
+			return CLIP_BIG_HIT_CARRIER
+		return &""
 	if style != Style.WRAP or not (phase in [Phase.TAKEDOWN, Phase.DOWNED]):
 		return &""
 	if role == Role.TACKLER:
@@ -69,6 +83,11 @@ func active_clip() -> StringName:
 	if role == Role.CARRIER:
 		return CLIP_WRAP_CARRIER
 	return &""
+
+
+## A big hit that plays the paired clips instead of the procedural poses (#634).
+func _big_hit_clip_mode() -> bool:
+	return big_hit_clips and style == Style.BIG_HIT
 
 
 ## True while any tackle, takedown, downed hold, or procedural ease-out is active.
@@ -150,6 +169,11 @@ func resolve_tackler(outcome: int, attempt := -1) -> void:
 
 	if Tackle.is_down_outcome(outcome as Tackle.Outcome):
 		_hold_down = true
+		if _big_hit_clip_mode():
+			# The tackler stays on his feet: the clip plays once, then he recovers.
+			_hold_down = false
+			_enter_phase(Phase.TAKEDOWN, tuning.big_hit_clip_s)
+			return
 		match style:
 			Style.WRAP:
 				_enter_phase(Phase.TAKEDOWN, tuning.wrap_clip_s)
@@ -172,7 +196,8 @@ func start_carrier_down(outcome: int, _attempt := -1) -> void:
 	_hold_down = true
 	if outcome == Tackle.Outcome.BIG_HIT:
 		style = Style.BIG_HIT
-		_enter_phase(Phase.TAKEDOWN, tuning.carrier_big_hit_fall_s)
+		_enter_phase(Phase.TAKEDOWN, tuning.big_hit_clip_s if big_hit_clips \
+				else tuning.carrier_big_hit_fall_s)
 	else:
 		style = Style.WRAP
 		_enter_phase(Phase.TAKEDOWN, tuning.wrap_clip_s)
@@ -188,6 +213,9 @@ func step(delta: float) -> void:
 			_advance_phase()
 	elif phase == Phase.DOWNED:
 		_age_s += delta
+		# After a big hit the carrier lies for a moment, then gets up (#634).
+		if role == Role.CARRIER and _big_hit_clip_mode() and _age_s >= tuning.carrier_getup_delay_s:
+			_enter_phase(Phase.GETUP, tuning.carrier_getup_s)
 
 	if active_clip() != &"":
 		_key = null
@@ -262,6 +290,11 @@ func _advance_phase() -> void:
 			phase = Phase.NONE
 			_key = null
 			_fade(tuning.blend_out_s)
+		Phase.GETUP:
+			role = Role.NONE
+			phase = Phase.NONE
+			_hold_down = false
+			_key = null
 
 
 func _blend_duration_for(key: CarrierPose) -> float:
@@ -279,6 +312,9 @@ func _fade(seconds: float) -> void:
 
 
 func _key_pose() -> CarrierPose:
+	# The clips carry the body; only the lunge before contact (ENGAGE) is coded.
+	if _big_hit_clip_mode() and phase != Phase.ENGAGE:
+		return null
 	if role == Role.TACKLER:
 		match style:
 			Style.DIVE:

@@ -29,6 +29,9 @@ human_overlap_yd = 0.85
 pump_fake_bite_chance = 0.4
 pump_fake_bite_s = 0.5
 pump_fake_bite_radius_yd = 6.0
+; GUESS (#711, Tim chose 2026-12-13): CPU defenders accelerate at 0.45x, about the
+; pre-#711 time to top speed, while the human and ball carriers keep the quick starts.
+chaser_accel_scale = 0.45
 default_speed_yd_s = 8.5
 default_tackling = 60.0
 default_hit_power = 60.0

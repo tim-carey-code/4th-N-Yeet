@@ -41,7 +41,7 @@ func after_test() -> void:
 
 
 func _make(quarter_s := 20.0, seed_value := 1, human_team := -1, with_hud := false,
-		team_rosters: Array[TeamRoster] = []) -> Match:
+		team_rosters: Array[TeamRoster] = [], team_config: TeamConfig = null) -> Match:
 	_match = MATCH_SCENE.instantiate() as Match
 	_match.events = _bus
 	_match.auto_run = false
@@ -52,10 +52,13 @@ func _make(quarter_s := 20.0, seed_value := 1, human_team := -1, with_hud := fal
 	_match.seed_value = seed_value
 	_match.team_rosters = team_rosters
 	# These tests count on the next play call coming straight after a play; the
-	# touchdown celebration (#394) and tackle ground-hold (#421) have their own tests.
+	# touchdown celebration (#394) and the post-play WHISTLE hold (#679) have
+	# their own tests.
 	_match.setup = _match.setup.duplicate() as MatchSetup
 	_match.setup.touchdown_celebration_s = 0.0
-	_match.setup.tackle_down_hold_s = 0.0
+	_match.setup.post_play_hold_s = 0.0
+	if team_config != null:
+		_match.setup.team_config = team_config
 	add_child(_match)
 	await await_idle_frame()
 	await get_tree().physics_frame
@@ -1486,3 +1489,60 @@ func test_everyone_takes_their_role_stance_in_pre_snap_and_breaks_on_the_snap() 
 	for bodies: Dictionary in [_match._off_bodies, _match._def_bodies]:
 		for role: StringName in bodies:
 			assert_bool(_visual_of(bodies[role] as PlayerController)._pre_snap).is_false()
+
+
+
+# --- Directional fumble wiring (issue #680) ---
+
+## One forced fumble through the wired match tackle node, with the same two
+## bodies at the same spots in every match. Returns the launch velocity the
+## match gave the loose ball. NOTE: a real 11v11 match cannot be built yet --
+## the shipped formations, plays and rosters are 7-player (MatchSetup rejects
+## them for an 11-player team), so the team-size half of this guard runs as a
+## second 7v7 match until 11v11 data exists. The launch's signature has no
+## team-size input (see fumble_launch_test), so this guards the wiring itself:
+## the seeds, the snapshot and the forced_fumble -> ball.fumble connection.
+func _forced_fumble_velocity() -> Vector3:
+	await _make(20.0, 640)
+	_match.start()
+	assert_bool(_run(5, _phase_is(Phase.PRE_SNAP))).is_true()
+	assert_bool(_run(roundi(_match.setup.pre_snap_s / STEP) + 5, _phase_is(Phase.LIVE))).is_true()
+	var tackle := _match.tackle
+	assert_int(tackle.fumble_scatter_rng.seed).is_equal(640 * 13 + 11)
+	tackle.blocking = null  # no blockers near the test bodies
+	tackle.tuning = (tackle.tuning as TackleTuning).duplicate() as TackleTuning
+	tackle.tuning.wrap_fumble_chance = 1.0
+	tackle.tuning.broken_tackle_base = 0.0
+	tackle.tuning.stumble_base = 0.0
+	tackle.tuning.wrap_base = 1.0
+	tackle.tuning.big_hit_base = 0.0
+	tackle.tuning.broken_tackle_shift = 0.0
+	tackle.tuning.stumble_shift = 0.0
+	tackle.tuning.wrap_shift = 0.0
+	tackle.tuning.big_hit_shift = 0.0
+	tackle.fumble_scatter_rng.seed = 99
+	var carrier: PlayerController = _match.rosters[_match.offense_team][0]
+	var tackler: PlayerController = _match.rosters[1 - _match.offense_team][0]
+	carrier.global_position = Vector3(0.0, 0.0, 10.0)
+	tackler.global_position = Vector3(0.0, 0.0, 8.0)
+	carrier.velocity = Vector3.ZERO
+	tackler.velocity = Vector3(6.0, 0.0, 0.0)
+	var captured: Array = []
+	tackle.forced_fumble.connect(func(_c: Node3D, _t: Node3D, v: Vector3) -> void:
+		captured.append(v))
+	var outcome: int = tackle.attempt_tackle(carrier,
+			TackleParticipant.create(95.0, 7.0, 50.0, 50.0, 50.0, 50.0), tackler,
+			TackleParticipant.create(95.0, 8.0, 50.0, 50.0, 70.0, 70.0))
+	assert_int(outcome).is_equal(Tackle.Outcome.FUMBLE)
+	assert_int(captured.size()).is_equal(1)
+	# The wired match really handed the loose ball that velocity.
+	assert_vector((_match.ball.get_node("Loose") as RigidBody3D).linear_velocity) \
+			.is_equal_approx(captured[0], Vector3.ONE * 0.0001)
+	return captured[0]
+
+
+func test_a_forced_fumble_launches_the_same_ball_velocity_for_the_same_seed() -> void:
+	var first := await _forced_fumble_velocity()
+	var second := await _forced_fumble_velocity()
+	assert_vector(second).is_equal(first)
+	assert_float(second.y).is_equal_approx(_match.tackle.tuning.fumble_pop_mps, 0.001)

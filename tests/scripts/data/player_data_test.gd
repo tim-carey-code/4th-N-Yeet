@@ -184,7 +184,7 @@ func test_movement_tuning_copy_leaves_shared_resource_alone() -> void:
 	p.weight_lb = 220
 	var t := m.movement_tuning_for(base, p)
 	assert_float(t.top_speed_mps).is_equal_approx(9.0, 0.001)
-	assert_float(t.time_to_top_speed_s).is_equal_approx(0.8, 0.001)
+	assert_float(t.time_to_top_speed_s).is_equal_approx(0.25, 0.001)
 	assert_float(base.top_speed_mps).is_equal_approx(8.0, 0.001)
 	assert_float(t.turbo_multiplier).is_equal(base.turbo_multiplier)
 
