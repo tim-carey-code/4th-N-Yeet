@@ -104,7 +104,7 @@ def _start(action, stance):
     push["l_fingers"] = push["r_fingers"] = 1.0
     # 6: right lands under the pads.
     step1 = feet(torso(-0.07, 0.76, 40, 5),
-                 ((0.16, 0.24, 0.26), (-50, 0)), foot(-0.12, -0.20))
+                 ((0.16, -0.08, 0.22), (-55, 0)), foot(-0.12, -0.20))
     arms(step1, (0.22, -0.30, 1.18), (0.8, 0.6, -0.6), (-0.26, 0.14, 1.04), (-0.3, 1, -0.3))
     # 8: left knee drives through.
     drive2 = feet(torso(-0.07, 0.79, 35, -5),
@@ -165,6 +165,9 @@ def qb_drop_set():
     for f in range(1, SET_FRAMES + 1):
         u = f / SET_FRAMES
         p = mix(drop, set_pose, u * u * (3 - 2 * u))
+        # The hips sink over the plant, then settle into the set height.
+        hx, hy, hz = p["hips"]
+        p["hips"] = (hx, hy, hz - {3: 0.015, 4: 0.025, 5: 0.02}.get(f, 0.0))
         # The back (right) foot is planted by frame 2, the front one by frame 4.
         for side, down in (("r", 2), ("l", 4)):
             t = min(1.0, f / down)

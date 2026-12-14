@@ -51,4 +51,4 @@ static func pose_bones(skeleton: Skeleton3D, world: Transform3D, targets: Array[
 			return
 		var wrist := skeleton.get_bone_global_pose(hand).origin
 		var goal := wrist.lerp(to_local * targets[i], clampf(weight, 0.0, 1.0))
-		FootLock.solve_leg(skeleton, upper, lower, hand, goal, max_stretch)
+		FootLock.solve_leg(skeleton, upper, lower, hand, goal, max_stretch, true)

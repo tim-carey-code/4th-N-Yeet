@@ -163,3 +163,26 @@ func test_the_every_snap_clips_are_in_the_library() -> void:
 			PlayerVisual.STANCE_UNDER_CENTER, PlayerVisual.STANCE_START_THREE_POINT,
 			PlayerVisual.STANCE_START_TWO_POINT, PlayerVisual.QB_DROP_SET]:
 		assert_bool(v.animation_player.has_animation(clip)).override_failure_message(String(clip)).is_true()
+
+
+func test_a_late_start_is_still_down_in_the_stance() -> void:
+	var v := _visual()
+	v.controller.set_physics_process(false)
+	v.set_pre_snap(true, &"C")
+	_run(v, 0.5)
+	v.set_pre_snap(false)
+	_run(v, 0.1)
+	assert_bool(v.is_stance_clip_on()).is_true()
+	_snap_and_go(v, Vector3(0.0, 0.0, 1.0))
+	assert_str(String(v.active_move_clip())).is_equal(String(PlayerVisual.STANCE_START_THREE_POINT))
+	assert_bool(v.wants_foot_lock()).is_true()
+
+
+func test_a_body_that_never_starts_rises_after_the_window() -> void:
+	var v := _visual()
+	v.controller.set_physics_process(false)
+	v.set_pre_snap(true, &"C")
+	_run(v, 0.5)
+	v.set_pre_snap(false)
+	_run(v, PlayerVisual.STANCE_START_WINDOW_S + 0.1)
+	assert_bool(v.is_stance_clip_on()).is_false()

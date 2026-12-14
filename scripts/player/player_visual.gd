@@ -469,6 +469,8 @@ var _stance_clip_on := false
 ## The stance kind whose clip was last on, and seconds since it went off (#730).
 var _stance_left_kind: StringName = &""
 var _stance_left_age_s := INF
+## Seconds since the snap while the stance clip is still held for a late start.
+var _stance_linger_s := 0.0
 ## Seconds since the QB's drop ended in the pocket (#730), and whether it was running.
 var _drop_set_age_s := INF
 var _was_dropping := false
@@ -482,6 +484,10 @@ var _throw_start_yaw := 0.0
 var _line_pose := Transform3D.IDENTITY
 ## Eased 0 to 1 while a block holds this body, and which side of it he is on.
 var _lockup_blend := 0.0
+## The blocker's hand pin eases on its own, so a block ending does not snap the arms.
+var _hands_weight := 0.0
+var _hands_defender: PlayerController = null
+var _hands_skeleton: Skeleton3D = null
 var _lockup_is_blocker := false
 ## The shed move this defender is playing (Blocking.ShedMove) or -1, its age and side.
 var _shed_move := -1
@@ -630,6 +636,7 @@ func _physics_process(delta: float) -> void:
 	_watch_tackle()
 	_watch_blocking()
 	_step_line(delta)
+	_step_hands(delta)
 	_step_throw(delta)
 	_step_dropback(delta)
 	_step_pre_snap(delta)
@@ -1010,25 +1017,33 @@ func _watch_blocking() -> void:
 		_watched_blocking.defender_pancaked.connect(_on_defender_pancaked)
 
 
+## Eases the hand pin toward the defender he holds. Kept apart from the posing so the
+## arms keep easing off the last man after the block ends.
+func _step_hands(delta: float) -> void:
+	var held: PlayerController = null
+	if _move_clip == BLOCK_ENGAGE_BLOCKER and _watched_blocking != null:
+		held = _watched_blocking.defender_of(controller)
+	var want := 0.0
+	if held != null:
+		if held != _hands_defender:
+			_hands_defender = held
+			_hands_skeleton = held.find_child("Skeleton3D", true, false) as Skeleton3D
+		want = _lockup_blend * BlockHands.reach_weight(controller.global_position, controller.rotation.y,
+				held.global_position, tuning.lockup_hand_front_dot, tuning.lockup_hand_max_gap_m)
+	_hands_weight = move_toward(_hands_weight, want, delta / maxf(tuning.lockup_hand_ease_s, 0.001))
+
+
 ## The blocker's hands on the chest of the defender he holds (#730), over the lockup clip.
 func _pose_block_hands(skeleton: Skeleton3D) -> void:
-	if _move_clip != BLOCK_ENGAGE_BLOCKER or _watched_blocking == null:
+	if _hands_weight <= 0.0 or not is_instance_valid(_hands_defender):
 		return
-	var defender := _watched_blocking.defender_of(controller)
-	if defender == null:
-		return
-	var weight := _lockup_blend * BlockHands.reach_weight(controller.global_position, controller.rotation.y,
-			defender.global_position, tuning.lockup_hand_front_dot, tuning.lockup_hand_max_gap_m)
-	if weight <= 0.0:
-		return
-	var chest := defender.global_position + Vector3.UP * tuning.lockup_hand_fallback_height_m
-	var other := defender.find_child("Skeleton3D", true, false) as Skeleton3D
-	var bone := other.find_bone("UpperChest") if other != null else -1
+	var chest := _hands_defender.global_position + Vector3.UP * tuning.lockup_hand_fallback_height_m
+	var bone := _hands_skeleton.find_bone("UpperChest") if is_instance_valid(_hands_skeleton) else -1
 	if bone >= 0:
-		chest = other.get_global_transform_interpolated() * other.get_bone_global_pose(bone).origin
+		chest = _hands_skeleton.get_global_transform_interpolated() * _hands_skeleton.get_bone_global_pose(bone).origin
 	var world := skeleton.get_global_transform_interpolated()
 	BlockHands.pose_bones(skeleton, world, BlockHands.wrist_targets(chest, world.origin,
-			tuning.lockup_hand_depth_m, tuning.lockup_hand_spread_m), weight, tuning.lockup_hand_stretch)
+			tuning.lockup_hand_depth_m, tuning.lockup_hand_spread_m), _hands_weight, tuning.lockup_hand_stretch)
 
 
 ## A blocker won his block outright (PR 717): he plays the finish; the defender's
@@ -1333,6 +1348,16 @@ func _step_pre_snap(delta: float) -> void:
 			and controller.get_speed() <= stance_tuning.break_speed_mps
 	stance_motion.step(delta, kind, holding, stance_tuning)
 	var clip_kind: StringName = kind if holding and _has_stance_clip(kind) else &""
+	if _pre_snap:
+		_stance_linger_s = 0.0
+		_hands_weight = 0.0
+	elif _stance_clip_on and (_stance_left_kind == StanceTuning.THREE_POINT
+			or _stance_left_kind == StanceTuning.TWO_POINT) \
+			and _stance_linger_s < STANCE_START_WINDOW_S and not controller.is_airborne() \
+			and controller.get_speed() <= stance_tuning.break_speed_mps:
+		# He has not moved yet: stay down, so a late start does not rise and drop back.
+		_stance_linger_s += delta
+		clip_kind = _stance_left_kind
 	var clip_on := clip_kind != &""
 	_stance_left_age_s = 0.0 if clip_on else _stance_left_age_s + delta
 	if clip_on:
@@ -1602,7 +1627,10 @@ func pocket_clip() -> StringName:
 ## True while the plant out of the drop should show (#730): just dropped, still in
 ## the pocket, not scrambling or throwing.
 func is_drop_setting() -> bool:
-	return controller != null and _has_move_clip(QB_DROP_SET) \
+	# A push on the stick out of the drop is a run, not a plant.
+	var settled := controller != null and (controller.get_speed() < PlayerController.FACING_MIN_MPS
+			or controller.movement == null or controller.movement.input_released)
+	return settled and _has_move_clip(QB_DROP_SET) \
 			and _drop_set_age_s < _clip_play_s(QB_DROP_SET) and controller.is_pocket_locked() \
 			and not controller.is_pocket_scrambling() and not is_winding_up() and not is_following_through()
 
@@ -1638,9 +1666,11 @@ func throw_on_run_legs_clip() -> StringName:
 
 
 ## True while the clip on his legs plants its feet and wants them held to the turf
-## (#704): the throw plant, whose body brakes from whatever speed he was running at.
+## (#704): the throw plant, whose body brakes from whatever speed he was running at,
+## and the stance starts (#730), whose front foot stays down while the body speeds up.
 func wants_foot_lock() -> bool:
-	return throw_on_run_legs_clip() == QB_THROW_PLANT
+	return throw_on_run_legs_clip() == QB_THROW_PLANT \
+			or _move_clip == STANCE_START_THREE_POINT or _move_clip == STANCE_START_TWO_POINT
 
 
 ## Playback speed of the scramble run at a ground speed (#704).

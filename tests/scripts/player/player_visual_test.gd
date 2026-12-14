@@ -870,10 +870,16 @@ func test_a_held_block_locks_both_bodies_up_and_a_play_ending_releases_them() ->
 		# The defender sits lower than the blocker in the code lockup.
 		var hips := Vector3(0.0, _tuning.pivot_height_m, 0.0)
 		assert_float((dv._line_pose * hips).y).is_less((bv._line_pose * hips).y)
+	assert_float(bv._hands_weight).is_greater(0.5)
 	blocking.release_all()
+	var held := bv._hands_weight
+	bv._physics_process(FRAME)
+	# The arms ease off the chest instead of snapping (#730).
+	assert_float(bv._hands_weight).is_between(held * 0.5, held - 0.001)
 	for i in 20:
 		bv._physics_process(FRAME)
 		dv._physics_process(FRAME)
+	assert_float(bv._hands_weight).is_equal(0.0)
 	assert_bool(bv.is_in_line_play()).is_false()
 	assert_bool(dv.is_in_line_play()).is_false()
 

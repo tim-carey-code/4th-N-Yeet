@@ -92,7 +92,7 @@ func pose_bones(skeleton: Skeleton3D, world: Transform3D, active: bool, speed_mp
 ## The leg never stretches past `max_stretch` of its length. Returns where the
 ## ankle ended up.
 static func solve_leg(skeleton: Skeleton3D, upper: int, lower: int, foot: int, target: Vector3,
-		max_stretch: float) -> Vector3:
+		max_stretch: float, end_follows := false) -> Vector3:
 	var ug := skeleton.get_bone_global_pose(upper)
 	var lg := skeleton.get_bone_global_pose(lower)
 	var fg := skeleton.get_bone_global_pose(foot)
@@ -124,6 +124,9 @@ static func solve_leg(skeleton: Skeleton3D, upper: int, lower: int, foot: int, t
 	var new_lower := Basis(turn_shin * turn_thigh) * lg.basis.orthonormalized()
 	skeleton.set_bone_pose_rotation(upper, (parent_basis.inverse() * new_upper).get_rotation_quaternion())
 	skeleton.set_bone_pose_rotation(lower, (new_upper.inverse() * new_lower).get_rotation_quaternion())
+	# A foot keeps the clip's rotation; a hand (end_follows) turns with its forearm.
+	if end_follows:
+		return ankle
 	skeleton.set_bone_pose_rotation(foot, (new_lower.inverse() * fg.basis.orthonormalized()).get_rotation_quaternion())
 	return ankle
 

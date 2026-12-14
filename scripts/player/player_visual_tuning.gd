@@ -92,6 +92,8 @@ extends Resource
 ## blocker's facing) and no further than this from him (flat, metres).
 @export var lockup_hand_front_dot: float = 0.0
 @export var lockup_hand_max_gap_m: float = 0.0
+## Seconds the hand pin takes to ease fully on or off.
+@export var lockup_hand_ease_s: float = 0.0
 ## Swim: seconds, degrees of twist and roll over the blocker's shoulder, and metres shifted.
 @export var swim_s: float = 0.0
 @export var swim_yaw_deg: float = 0.0
@@ -222,7 +224,7 @@ func validate() -> PackedStringArray:
 	for dur: float in [lockup_ease_s, swim_s, rip_s, power_s, knockdown_fall_s, knockdown_getup_s]:
 		if dur <= 0.0:
 			errors.append("line play durations must be above 0")
-	for dist: float in [lockup_punch_m, lockup_defender_drop_m, lockup_hand_depth_m, lockup_hand_spread_m, lockup_hand_fallback_height_m, lockup_hand_max_gap_m, swim_shift_m, rip_drop_m, rip_shift_m,
+	for dist: float in [lockup_punch_m, lockup_defender_drop_m, lockup_hand_depth_m, lockup_hand_spread_m, lockup_hand_fallback_height_m, lockup_hand_max_gap_m, lockup_hand_ease_s, swim_shift_m, rip_drop_m, rip_shift_m,
 			power_lunge_m, knockdown_drop_m, knockdown_back_m]:
 		if dist < 0.0:
 			errors.append("line play distances cannot be negative")
