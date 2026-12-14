@@ -269,7 +269,7 @@ def get_up():
 
     post = {"hips": (0.06, 0.02, 0.38), "hips_rot": (46, 16, 12), "spine": (8, 0, 0),
             "chest": (8, 0, -6), "head": (-22, 0, -6),
-            "l_foot": (0.26, 0.28, 0.21), "l_foot_rot": (-50, 10), "l_knee": (0.5, -1, -0.4),
+            "l_foot": (0.26, 0.14, 0.21), "l_foot_rot": (-50, 10), "l_knee": (0.6, -0.8, 0.8),
             "r_foot": (-0.19, 0.12, ANKLE), "r_foot_rot": (0, -10), "r_knee": (-0.3, -1, 0.2),
             "l_hand": (0.36, -0.30, 0.15), "l_elbow": (0.8, 0.5, 0.1), "l_fingers": 0.0,
             "l_wrist": (50, 0, 0)}
@@ -287,7 +287,10 @@ def get_up():
             (10 / 30, drive, "linear"), (15 / 30, end, "out", {"arc": {"l_foot": (0, 0, 0.14)}})]
     # Authored over 0.5 s, played over the game's carrier_getup_s (TackleMotion's
     # GETUP phase), so the athletic stance lands when the phase ends (#719 item 7).
-    spec = dict(action="GetUp", duration=0.5, loop=False, keys=keys, fix=dict(soften=30.0, plant=True),
+    # Planted windows are spelled out: the left foot swings under him on 4 and 5,
+    # and a window found by height would pin it to the turf on the way.
+    feet = {"l": [(0, 3), (6, 7)], "r": [(0, 3), (6, 12)]}
+    spec = dict(action="GetUp", duration=0.5, loop=False, keys=keys, fix=dict(soften=30.0, plant=feet),
                 marks={"off hand down": 4, "foot planted": 7, "drive": 10, "athletic stance": 15})
     return keyrig.retime(spec, tuning.value("data/players/tackle_motion_tuning.tres", "carrier_getup_s"))
 
