@@ -427,6 +427,8 @@ func test_dive_pose_lays_the_player_forward_and_recovers_to_locomotion() -> void
 
 	var body := _player()
 	var visual := _visual(body)
+	# The coded dive and slide, the fallback without the carrier_dive clip (#737).
+	visual._move_clips_ready[PlayerVisual.CARRIER_DIVE] = false
 	body.carrier_moves.start_dive(Vector3(0.0, 0.0, 8.0))
 	for i in 12:
 		visual._physics_process(FRAME)
@@ -516,6 +518,8 @@ func test_the_dive_holds_the_layout_and_skids_before_getting_up() -> void:
 func test_a_dive_lands_into_a_slide_then_stands_up() -> void:
 	var body := _player()
 	var visual := _visual(body)
+	# The coded dive and slide, the fallback without the carrier_dive clip (#737).
+	visual._move_clips_ready[PlayerVisual.CARRIER_DIVE] = false
 	body.carrier_moves.start_dive(Vector3(0.0, 0.0, 8.0))
 	for i in 12:
 		visual._physics_process(FRAME)

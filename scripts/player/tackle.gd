@@ -34,6 +34,12 @@ signal contact_made(event: ContactEvent)
 signal move_beat_tackle(carrier: Node3D, tackler: Node3D, move: int)
 ## A style stiff arm beat the tackler and tossed them aside (#391).
 signal tackler_tossed(carrier: Node3D, tackler: Node3D)
+## A broken tackle made contact (#737): the carrier ran through it and the defender was
+## knocked back (`armor_bounce` false), or a Yeet armor charge bounced the defender off
+## (`armor_bounce` true). Not for evaded moves, wall i-frames or strip misses, which
+## report BROKEN_TACKLE without contact. For the carrier's hit_react and the defender's
+## big_hit_react animations; nothing in the rules listens.
+signal broken_tackle_contact(carrier: Node3D, tackler: Node3D, armor_bounce: bool)
 ## A BIG_HIT landed right after a forward pass catch and jarred it loose as an
 ## incomplete pass instead of a live fumble (#462).
 signal knockout_drop(carrier: Node3D, tackler: Node3D)
@@ -276,6 +282,7 @@ func attempt_tackle(carrier_node: Node3D, carrier: TackleParticipant,
 				if not gang_bypass and _has_yeet_armor(carrier_node, carrier_team):
 					_armor_charges_left -= 1
 					_knock_back_defender(carrier_node, tackler_node, tuning.yeet_armor_knockback_mps)
+					broken_tackle_contact.emit(carrier_node, tackler_node, true)
 					armor_bounced = true
 					outcome = Outcome.BROKEN_TACKLE
 			elif yeet != null and yeet.consume_unstoppable(carrier_team):
@@ -348,6 +355,7 @@ func attempt_tackle(carrier_node: Node3D, carrier: TackleParticipant,
 	else:
 		if outcome == Outcome.BROKEN_TACKLE and not evaded and not armor_bounced:
 			_knock_back_defender(carrier_node, tackler_node, tuning.broken_tackle_knockback_mps)
+			broken_tackle_contact.emit(carrier_node, tackler_node, false)
 		elif outcome == Outcome.STUMBLE:
 			_start_stumble(carrier_node)
 		if attempt == Attempt.DIVE and outcome != Outcome.NONE and outcome != Outcome.FUMBLE:

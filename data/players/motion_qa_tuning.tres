@@ -33,25 +33,4 @@ two_hand_holds = {
 "qb_throw_plant": Vector2(0, 0.1)
 }
 max_hand_gap_m = 0.3
-known_issues = {
-"broken_tackle_stumble": PackedStringArray("pops"),
-"get_up": PackedStringArray("foot_slide", "pops"),
-"hurdle": PackedStringArray("foot_slide", "pops"),
-"juke_left": PackedStringArray("foot_slide"),
-"juke_right": PackedStringArray("foot_slide"),
-"knockdown_fall": PackedStringArray("foot_slide", "pops"),
-"qb_pitch_lateral": PackedStringArray("pops"),
-"qb_throw_bullet": PackedStringArray("foot_slide", "pops"),
-"qb_throw_lob": PackedStringArray("pops"),
-"qb_throw_on_run": PackedStringArray("pops"),
-"qb_throw_plant": PackedStringArray("foot_slide", "pops"),
-"run_start": PackedStringArray("foot_slide"),
-"run_stop": PackedStringArray("foot_slide", "pops"),
-"spin_move": PackedStringArray("foot_slide", "pops"),
-"tackle_big_hit_carrier": PackedStringArray("foot_slide", "pops"),
-"tackle_big_hit_defender": PackedStringArray("foot_slide", "pops"),
-"tackle_whiff_land": PackedStringArray("foot_slide", "pops"),
-"tackle_wrap_carrier": PackedStringArray("foot_slide"),
-"tackle_wrap_defender": PackedStringArray("foot_slide"),
-"wall_run": PackedStringArray("pops")
-}
+known_issues = {}

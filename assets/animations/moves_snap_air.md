@@ -27,7 +27,7 @@ blender --background --python tools/blender/moves/build.py -- \
 - The center (`C`) takes `center_stance` and the QB `qb_shotgun_stance` (`stance_tuning.tres`). The under-center stance stays in the game for later.
 - At the snap the center cuts to `center_snap`. The QB plays `qb_catch_snap` over his legs, at the speed that closes his hands as the ball arrives (`ball_tuning.tres` snap values).
 - The ball is drawn on the turf, in the center's hand to frame 3, then in a low spiral to the QB's palm. This is looks only: the QB holds the ball in the rules from the line-up, as before. A handoff, throw or pitch ends the drawing at once.
-- The CPU toss timer starts at the catch.
+- The CPU toss timer starts at the catch, and a run play's handoff waits for it.
 - `jump_air` and `swat_leap` are scrubbed so they end on touchdown (0.5x to 2x). Off a wall, `jump_air` starts at its apex after the kick-off clip.
 - Landing: `land_run` at `land_stand_max_mps` (1.5 m/s) and faster, else `land_stand`. The stick drops either after 60% of it. A hurdle, dive or tackle lands its own way.
 - Left-handed: the QB catch clip is right-handed, so a left-handed QB gets the ball flight without it.
@@ -40,5 +40,5 @@ blender --background --python tools/blender/moves/build.py -- \
 
 ## What to look at when playing
 
-- A handoff can happen before the snap reaches the QB (shotgun and pistol runs), and then the ball jumps from the turf to the back.
+- Run plays now start about 0.3 to 0.4 s later, while the back waits for the handoff.
 - The QB's chest during the catch over the drop-back legs.

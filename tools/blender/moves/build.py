@@ -16,7 +16,7 @@ one, so a broken clip is caught before it is exported to the game.
 import json, os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import bpy
-import keyrig, picks, sheet, clips, clips_batch1, clips_batch3, clips_blocking, clips_celebrate, clips_qb, clips_snap, clips_tackles, motion_qa, preview
+import keyrig, picks, sheet, clips, clips_batch1, clips_batch3, clips_blocking, clips_celebrate, clips_contact, clips_qb, clips_snap, clips_tackles, motion_qa, preview
 import clips_snap_air  # batch 4
 
 clips.CLIPS.update(clips_batch1.CLIPS)
@@ -26,6 +26,7 @@ clips.CLIPS.update(clips_qb.CLIPS)  # replaces the batch 2 qb_dropback
 clips.CLIPS.update(clips_blocking.CLIPS)
 clips.CLIPS.update(clips_snap.CLIPS)
 clips.CLIPS.update(clips_celebrate.CLIPS)
+clips.CLIPS.update(clips_contact.CLIPS)
 clips.CLIPS.update(clips_snap_air.CLIPS)
 
 argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else sys.argv[1:]
@@ -60,7 +61,7 @@ for name in names:
         legs = (under["keys"], under["duration"], under["loop"])
     act, frames = keyrig.bake(rig, spec["action"], spec["keys"], spec["duration"], spec["loop"],
                               layer=None if legs else spec.get("layer"), legs=legs,
-                              mirror=spec.get("mirror", False))
+                              mirror=spec.get("mirror", False), fix=spec.get("fix"))
     keyrig.strip_other_actions(act)
     # lowest point of the feet over the clip (sinking check)
     low = 9.0

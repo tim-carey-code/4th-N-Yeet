@@ -56,6 +56,20 @@ const CLIPS := {
 		"scene": preload("res://assets/animations/qb_catch_snap.glb"),
 		"source": &"QBCatchSnap",
 	},
+	# Batch-2 contact clips (#737), looked up by path so a file that is not there yet is
+	# just a missing clip. "ball_hand" clips are authored for the right hand and mirrored
+	# at load for a left-handed player (the strip arm is the dominant hand).
+	&"strip_swipe": {
+		"path": "res://assets/animations/strip_swipe.glb",
+		"source": &"StripSwipe",
+		"ball_hand": true,
+		"quick_fade": true,
+	},
+	&"hit_react": {
+		"path": "res://assets/animations/hit_react.glb",
+		"source": &"HitReact",
+		"ball_hand": true,
+	},
 }
 
 static var _clip_cache: Dictionary = {}
@@ -104,12 +118,18 @@ static func filter_paths(skeleton: Skeleton3D, skeleton_path: String, root_bone:
 
 ## The clip `clip_name` with its tracks pointed at `skeleton_path` (the clip file
 ## names them `Skeleton3D:<Bone>`). Null for an unknown clip or a file without it.
-static func load_clip(clip_name: StringName, skeleton_path: String) -> Animation:
+## With `mirror_table` set, a "ball_hand" clip comes back mirrored (ClipMirror, #632).
+static func load_clip(clip_name: StringName, skeleton_path: String,
+		mirror_table: BoneMirrorTable = null) -> Animation:
 	if not CLIPS.has(clip_name):
 		return null
 	if not _clip_cache.has(clip_name):
 		var entry: Dictionary = CLIPS[clip_name]
-		var scene := entry["scene"] as PackedScene
+		var scene: PackedScene = null
+		if entry.has("scene"):
+			scene = entry["scene"] as PackedScene
+		elif ResourceLoader.exists(String(entry.get("path", ""))):
+			scene = load(String(entry["path"])) as PackedScene
 		var source := entry["source"] as StringName
 		var anim: Animation = null
 		if scene != null:
@@ -127,6 +147,8 @@ static func load_clip(clip_name: StringName, skeleton_path: String) -> Animation
 		var path := String(out.track_get_path(i))
 		if path.begins_with("Skeleton3D:"):
 			out.track_set_path(i, NodePath(skeleton_path + ":" + path.get_slice(":", 1)))
+	if mirror_table != null and CLIPS[clip_name].get("ball_hand", false):
+		out = ClipMirror.mirror_animation(out, mirror_table)
 	return out
 
 

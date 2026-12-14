@@ -202,6 +202,8 @@ func _plan_handoff_mesh() -> void:
 		if toss_carrier != null:
 			toss_carrier.has_mesh = false
 		return
+	# The handoff waits until the QB has caught the snap (#739).
+	qb.handoff_wait_s = _snap_time_s()
 	mesh_point_yd = qb.position_yd.lerp(brains[carry_role].position_yd, tuning.handoff_mesh_share)
 	qb.mesh_point_yd = mesh_point_yd
 	qb.has_mesh = true
