@@ -104,6 +104,18 @@ func test_a_recovery_keeps_the_ball_on_the_turf_until_the_grab() -> void:
 	assert_bool(v.is_ball_in_palms()).is_true()
 
 
+func test_losing_the_ball_ends_the_recovery() -> void:
+	var body := _body()
+	var v := _visual(body)
+	var ball := _ball()
+	ball.give_to(body)
+	v.set_held_ball(ball)
+	assert_bool(v.play_recovery()).is_true()
+	ball.state = Ball.State.LOOSE
+	v._physics_process(DT)
+	assert_str(String(v.ball_play.active_clip())).is_empty()
+
+
 func test_a_drop_reaction_needs_a_catch_attempt_and_a_ball_at_the_hands() -> void:
 	var v := _visual(_body())
 	v.play_drop_react(Vector3.ZERO, BALL_TUNING.catch_radius_m)

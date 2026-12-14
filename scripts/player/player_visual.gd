@@ -909,7 +909,8 @@ func _physics_process(delta: float) -> void:
 			RUN_START_FROM_MPS, _clip_length(CarrierRunClips.TURN_IN_PLACE_LEFT_90),
 			_clip_length(CarrierRunClips.TURN_IN_PLACE_RIGHT_90))
 	carrier_move_clips.step(delta)
-	ball_play.step(delta, controller.get_speed(), tackle_active or diving, ball_play_tuning)
+	var lost_ball := held_ball() != null and held_ball().state != Ball.State.HELD
+	ball_play.step(delta, controller.get_speed(), tackle_active or diving or lost_ball, ball_play_tuning)
 	_sync_move_clip()
 	apply(0.0 if backpedaling else controller.get_speed(), airborne, down)
 	if planting and not airborne and not down and animation_tree != null:
