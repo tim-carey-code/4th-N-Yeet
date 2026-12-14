@@ -63,13 +63,35 @@ const JUKE_LEFT_SCENE := preload("res://assets/animations/juke_left.glb")
 const JUKE_RIGHT_SCENE := preload("res://assets/animations/juke_right.glb")
 const SPIN_MOVE_SCENE := preload("res://assets/animations/spin_move.glb")
 const QB_DROPBACK_SCENE := preload("res://assets/animations/qb_dropback.glb")
+const QB_THROW_BULLET_SCENE := preload("res://assets/animations/qb_throw_bullet.glb")
+const QB_THROW_PLANT_SCENE := preload("res://assets/animations/qb_throw_plant.glb")
+const QB_THROW_LOB_SCENE := preload("res://assets/animations/qb_throw_lob.glb")
+const QB_POCKET_SHUFFLE_RIGHT_SCENE := preload("res://assets/animations/qb_pocket_shuffle_right.glb")
+const QB_POCKET_SHUFFLE_LEFT_SCENE := preload("res://assets/animations/qb_pocket_shuffle_left.glb")
+const QB_POCKET_SET_SCENE := preload("res://assets/animations/qb_pocket_set.glb")
+const QB_SCRAMBLE_RUN_SCENE := preload("res://assets/animations/qb_scramble_run.glb")
+const BLOCK_ENGAGE_BLOCKER_SCENE := preload("res://assets/animations/block_engage_blocker.glb")
+const BLOCK_PANCAKE_FINISH_SCENE := preload("res://assets/animations/block_pancake_finish.glb")
+const BLOCK_ENGAGE_DEFENDER_SCENE := preload("res://assets/animations/block_engage_defender.glb")
+const QB_POCKET_MOVE_SCENE := preload("res://assets/animations/qb_pocket_move.glb")
 const HURDLE_SCENE := preload("res://assets/animations/hurdle.glb")
 const WALL_RUN_SCENE := preload("res://assets/animations/wall_run.glb")
 const WALL_KICK_OFF_SCENE := preload("res://assets/animations/wall_kick_off.glb")
 const KNOCKDOWN_FALL_SCENE := preload("res://assets/animations/knockdown_fall.glb")
 const GET_UP_SCENE := preload("res://assets/animations/get_up.glb")
+const TACKLE_BIG_HIT_DEFENDER_SCENE := preload("res://assets/animations/tackle_big_hit_defender.glb")
+const TACKLE_BIG_HIT_CARRIER_SCENE := preload("res://assets/animations/tackle_big_hit_carrier.glb")
+const TACKLE_DIVE_AIR_SCENE := preload("res://assets/animations/tackle_dive_air.glb")
+const TACKLE_WHIFF_LAND_SCENE := preload("res://assets/animations/tackle_whiff_land.glb")
+const BROKEN_TACKLE_STUMBLE_SCENE := preload("res://assets/animations/broken_tackle_stumble.glb")
+const PLANT_CUT_LEFT_SCENE := preload("res://assets/animations/plant_cut_left.glb")
+const PLANT_CUT_RIGHT_SCENE := preload("res://assets/animations/plant_cut_right.glb")
+const RUN_START_SCENE := preload("res://assets/animations/run_start.glb")
+const RUN_STOP_SCENE := preload("res://assets/animations/run_stop.glb")
 const DEFAULT_UPPER_BODY := preload("res://data/players/upper_body_tuning.tres")
 const DEFAULT_CATCH_REACH := preload("res://data/players/catch_reach_tuning.tres")
+const DEFAULT_TORSO_TWIST := preload("res://data/players/torso_twist_tuning.tres")
+const DEFAULT_FOOT_LOCK := preload("res://data/players/foot_lock_tuning.tres")
 const IDLE := &"Idle_A"
 const JOG := &"Jog"
 const SPRINT := &"Sprint"
@@ -83,6 +105,38 @@ const JUKE_LEFT := &"juke_left"
 const JUKE_RIGHT := &"juke_right"
 const SPIN_MOVE := &"spin_move"
 const QB_DROPBACK := &"qb_dropback"
+## The QB's throw clips (#704): the bullet and lob are full-body move clips from a
+## set stance; the throw on the run and the option pitch are upper-body layer clips.
+const QB_THROW_BULLET := &"qb_throw_bullet"
+const QB_THROW_LOB := &"qb_throw_lob"
+const QB_THROW_ON_RUN := &"qb_throw_on_run"
+## Legs of a throw on the run with a plant (#704); the upper-body clip plays over it.
+const QB_THROW_PLANT := &"qb_throw_plant"
+const QB_PITCH_LATERAL := &"qb_pitch_lateral"
+## The pocket shuffle (#704): sideways in the pocket, square to the line, ball high.
+const QB_POCKET_SHUFFLE_RIGHT := &"qb_pocket_shuffle_right"
+const QB_POCKET_SHUFFLE_LEFT := &"qb_pocket_shuffle_left"
+## Set in the pocket (#704): the throws' side-on stance, bouncing on the toes.
+const QB_POCKET_SET := &"qb_pocket_set"
+## A scramble behind the line (#704): the run with the ball kept high, ready.
+const QB_SCRAMBLE_RUN := &"qb_scramble_run"
+## #704: moving in the pocket without turbo: tall, short steps, ball by the ear.
+const QB_POCKET_MOVE := &"qb_pocket_move"
+## When the ball leaves the hand in each throw clip, seconds (frames 5, 7, 8 and 4
+## at 30 fps; assets/animations/moves_qb.md).
+const THROW_CLIP_RELEASE_S := {
+	QB_THROW_BULLET: 5.0 / 30.0,
+	QB_THROW_LOB: 7.0 / 30.0,
+	QB_THROW_ON_RUN: 8.0 / 30.0,
+	QB_THROW_PLANT: 8.0 / 30.0,
+	QB_PITCH_LATERAL: 4.0 / 30.0,
+}
+## The last stretch of a throw clip before its release, seconds, always plays at its
+## own speed so the arm whips through; a longer windup slows only the lift before it.
+const THROW_CLIP_WHIP_S := 0.1
+## Where the pitch clip starts when the ball is already gone (laterals have no
+## windup): two frames before its release, so the arm still swings through.
+const PITCH_CLIP_START_S := 2.0 / 30.0
 ## Batch-1 hurdle, wall and ground clips (#517). The wall clips have the wall on the
 ## character's left; the `_right` copies are mirrored at load for a wall on the right
 ## (the ball then rides in the left arm, whichever hand the carrier favours).
@@ -93,15 +147,52 @@ const WALL_KICK_OFF := &"wall_kick_off"
 const WALL_KICK_OFF_RIGHT := &"wall_kick_off_right"
 const KNOCKDOWN_FALL := &"knockdown_fall"
 const GET_UP := &"get_up"
+## Batch-2 tackle clips (#634). The big-hit pair is played by TackleMotion through the
+## tree's `tackle` transition; the dive, whiff landing and stumble through `move`.
+const TACKLE_BIG_HIT_DEFENDER := &"tackle_big_hit_defender"
+const TACKLE_BIG_HIT_CARRIER := &"tackle_big_hit_carrier"
+const TACKLE_DIVE_AIR := &"tackle_dive_air"
+const TACKLE_WHIFF_LAND := &"tackle_whiff_land"
+const BROKEN_TACKLE_STUMBLE := &"broken_tackle_stumble"
+## Batch-3 locomotion clips (#630): sharp cuts, the start from standing and the stop.
+const PLANT_CUT_LEFT := &"plant_cut_left"
+const PLANT_CUT_RIGHT := &"plant_cut_right"
+const RUN_START := &"run_start"
+const RUN_STOP := &"run_stop"
+## The lockup (#231): the blocker punching on a wide base, and the defender he holds
+## up driving into him. They loop while Blocking holds the pair.
+const BLOCK_ENGAGE_BLOCKER := &"block_engage_blocker"
+## The blocker driving a pancaked defender into the ground (PR 717).
+const BLOCK_PANCAKE_FINISH := &"block_pancake_finish"
+const BLOCK_ENGAGE_DEFENDER := &"block_engage_defender"
 ## Each entry is one input of the tree's `move` transition, in this order after
 ## `locomotion`. "ball_hand" clips carry the ball in the right hand and are mirrored for a
-## left-handed carrier. "wall_side" clips are mirrored at load for a wall on the right
+## left-handed carrier (one with an "opposite" plays that clip's source, mirrored, so a
+## left cut stays a left cut). "wall_side" clips are mirrored at load for a wall on the right
 ## (never by handedness).
 const MOVE_CLIPS := {
-	JUKE_LEFT: {"scene": JUKE_LEFT_SCENE, "source": &"JukeLeft", "loop": false, "ball_hand": true},
-	JUKE_RIGHT: {"scene": JUKE_RIGHT_SCENE, "source": &"JukeRight", "loop": false, "ball_hand": true},
+	JUKE_LEFT: {"scene": JUKE_LEFT_SCENE, "source": &"JukeLeft", "loop": false, "ball_hand": true,
+			"opposite": JUKE_RIGHT},
+	JUKE_RIGHT: {"scene": JUKE_RIGHT_SCENE, "source": &"JukeRight", "loop": false, "ball_hand": true,
+			"opposite": JUKE_LEFT},
 	SPIN_MOVE: {"scene": SPIN_MOVE_SCENE, "source": &"SpinMove", "loop": false, "ball_hand": true},
 	QB_DROPBACK: {"scene": QB_DROPBACK_SCENE, "source": &"QBDropback", "loop": true},
+	QB_THROW_BULLET: {"scene": QB_THROW_BULLET_SCENE, "source": &"QBThrowBullet", "loop": false,
+			"ball_hand": true},
+	QB_THROW_LOB: {"scene": QB_THROW_LOB_SCENE, "source": &"QBThrowLob", "loop": false,
+			"ball_hand": true},
+	QB_THROW_PLANT: {"scene": QB_THROW_PLANT_SCENE, "source": &"QBThrowPlant", "loop": false,
+			"ball_hand": true},
+	QB_POCKET_SHUFFLE_RIGHT: {"scene": QB_POCKET_SHUFFLE_RIGHT_SCENE, "source": &"QBPocketShuffleRight",
+			"loop": true, "ball_hand": true, "opposite": QB_POCKET_SHUFFLE_LEFT},
+	QB_POCKET_SHUFFLE_LEFT: {"scene": QB_POCKET_SHUFFLE_LEFT_SCENE, "source": &"QBPocketShuffleLeft",
+			"loop": true, "ball_hand": true, "opposite": QB_POCKET_SHUFFLE_RIGHT},
+	QB_POCKET_SET: {"scene": QB_POCKET_SET_SCENE, "source": &"QBPocketSet", "loop": true,
+			"ball_hand": true},
+	QB_SCRAMBLE_RUN: {"scene": QB_SCRAMBLE_RUN_SCENE, "source": &"QBScrambleRun", "loop": true,
+			"ball_hand": true},
+	QB_POCKET_MOVE: {"scene": QB_POCKET_MOVE_SCENE, "source": &"QBPocketMove", "loop": true,
+			"ball_hand": true},
 	HURDLE: {"scene": HURDLE_SCENE, "source": &"Hurdle", "loop": false, "ball_hand": true},
 	WALL_RUN: {"scene": WALL_RUN_SCENE, "source": &"WallRun", "loop": true},
 	WALL_RUN_RIGHT: {"scene": WALL_RUN_SCENE, "source": &"WallRun", "loop": true, "wall_side": true},
@@ -110,11 +201,51 @@ const MOVE_CLIPS := {
 	KNOCKDOWN_FALL: {"scene": KNOCKDOWN_FALL_SCENE, "source": &"KnockdownFall", "loop": false,
 			"ball_hand": true},
 	GET_UP: {"scene": GET_UP_SCENE, "source": &"GetUp", "loop": false, "ball_hand": true},
+	TACKLE_DIVE_AIR: {"scene": TACKLE_DIVE_AIR_SCENE, "source": &"TackleDiveAir", "loop": true},
+	TACKLE_WHIFF_LAND: {"scene": TACKLE_WHIFF_LAND_SCENE, "source": &"TackleWhiffLand", "loop": false},
+	BROKEN_TACKLE_STUMBLE: {"scene": BROKEN_TACKLE_STUMBLE_SCENE, "source": &"BrokenTackleStumble",
+			"loop": false, "ball_hand": true},
+	PLANT_CUT_LEFT: {"scene": PLANT_CUT_LEFT_SCENE, "source": &"PlantCutLeft", "loop": false,
+			"ball_hand": true, "opposite": PLANT_CUT_RIGHT},
+	PLANT_CUT_RIGHT: {"scene": PLANT_CUT_RIGHT_SCENE, "source": &"PlantCutRight", "loop": false,
+			"ball_hand": true, "opposite": PLANT_CUT_LEFT},
+	RUN_START: {"scene": RUN_START_SCENE, "source": &"RunStart", "loop": false, "ball_hand": true},
+	RUN_STOP: {"scene": RUN_STOP_SCENE, "source": &"RunStop", "loop": false, "ball_hand": true},
+	BLOCK_ENGAGE_BLOCKER: {"scene": BLOCK_ENGAGE_BLOCKER_SCENE, "source": &"BlockEngageBlocker", "loop": true},
+	BLOCK_PANCAKE_FINISH: {"scene": BLOCK_PANCAKE_FINISH_SCENE, "source": &"BlockPancakeFinish", "loop": false},
+	BLOCK_ENGAGE_DEFENDER: {"scene": BLOCK_ENGAGE_DEFENDER_SCENE, "source": &"BlockEngageDefender",
+			"loop": true},
+}
+## Clips that are inputs of the tree's `tackle` transition after the two wrap clips,
+## in this order (#634). Same entry keys as MOVE_CLIPS.
+const TACKLE_CLIPS := {
+	TACKLE_BIG_HIT_DEFENDER: {"scene": TACKLE_BIG_HIT_DEFENDER_SCENE, "source": &"TackleBigHitDefender",
+			"loop": false},
+	TACKLE_BIG_HIT_CARRIER: {"scene": TACKLE_BIG_HIT_CARRIER_SCENE, "source": &"TackleBigHitCarrier",
+			"loop": false, "ball_hand": true},
 }
 ## Playback speed of the authored clips that are not fitted to a gameplay time (#517):
 ## the fall plays a little fast so a knocked-down blocker is down by the time the
 ## controller has him there.
 const KNOCKDOWN_FALL_CLIP_SCALE := 1.5
+## The run start plays when a body leaves a standstill (speed above this, in m/s) for a run.
+const RUN_START_FROM_MPS := 0.3
+## The run start plays at most this much faster than its authored 0.333 s, and never slower
+## than 1x: it is fitted to the time the body takes to reach its run speed (#711), so a quick
+## player's first step is not late.
+const RUN_START_MAX_SCALE := 2.0
+## The run stop plays at most this much faster than the stop it fits, and no slower than 0.8x.
+const RUN_STOP_MAX_SCALE := 2.0
+## Share of its play time a cut, run start or run stop clip keeps playing before the stick
+## (a new plant, a release, a re-press) can drop or restart it, so mashing does not cut
+## every clip to its first frames. Hits, wall moves, hurdles, dives and carrier moves still
+## take over at once.
+const MIN_CLIP_SHARE := 0.6
+## Clips a new stick input may not cut short: the juke plays out in full after the move
+## (its clip is longer than the move), the others for MIN_CLIP_SHARE.
+const HELD_CLIPS := [JUKE_LEFT, JUKE_RIGHT, SPIN_MOVE, PLANT_CUT_LEFT, PLANT_CUT_RIGHT, RUN_START, RUN_STOP]
+## What may cut a held clip short only after its hold: locomotion and the stick clips.
+const SOFT_WANTS := [&"", PLANT_CUT_LEFT, PLANT_CUT_RIGHT, RUN_START, RUN_STOP]
 ## When the hurdle clip's feet come down (frame 11 of 30 fps), in seconds.
 const HURDLE_TOUCHDOWN_S := 11.0 / 30.0
 const BLEND_PARAM := "parameters/locomotion/blend_position"
@@ -173,6 +304,19 @@ var _sprint_clip: StringName = SPRINT
 var _tackle_clip: StringName = &""
 var _move_clip: StringName = &""
 var _move_clip_age_s := 0.0
+## Seconds since this carrier stumbled through a tackle (#634); INF when not.
+var _stumble_age_s := INF
+## Seconds since this blocker pancaked his man (PR 717); INF when not.
+var _pancake_age_s := INF
+## The cut, run start or run stop clip being played (#630), its age, its speed and whether
+## it just started again (a second plant restarts the clip).
+var _timed_clip: StringName = &""
+var _timed_clip_age_s := INF
+var _timed_clip_scale := 1.0
+var _timed_restart := false
+var _was_planting := false
+var _was_released := true
+var _loco_prev_speed := 0.0
 var _move_clips_ready: Dictionary = {}
 var _move_clips_mirrored := false
 var _owns_anim_library := false
@@ -199,6 +343,10 @@ var _windup_s := 0.0
 ## Where the throw being drawn is going (#388): the flat yaw to the target in the
 ## body's own axes, and the trick throw if the Style modifier was held.
 var _aim_yaw := 0.0
+## The throw's flat world direction (#704): the chest twists toward it on the run.
+var _aim_dir := Vector3.ZERO
+## The legs clip a throw on the run keeps playing under the upper body (#704).
+var _on_run_legs := &""
 var _trick := Trick.NONE
 var _windup_age_s := INF
 var _release_age_s := INF
@@ -243,6 +391,13 @@ var dropback_motion: DropbackMotion
 var _stance_blend := 0.0
 var _stance_yaw := 0.0
 var _stance_pose := Transform3D.IDENTITY
+## The authored clip drawing the throw under way (#704): QB_THROW_BULLET or
+## QB_THROW_LOB through the `move` transition, QB_THROW_ON_RUN on the upper body,
+## or &"" when the throw is drawn in code (a trick throw, a left-hander on the run,
+## a model without the clips).
+var _throw_clip: StringName = &""
+## Seconds into the option pitch clip, INF when none is playing.
+var _pitch_age_s := INF
 ## Upper-body layer (#549): an authored clip on the spine and arms only, over the run
 ## clips. Catch hands play when a pass is about to arrive; play_upper_body() plays any
 ## clip in UpperBodyLayer.CLIPS (docs/upper-body-layer.md).
@@ -255,6 +410,18 @@ var _catch_hands_played := false
 ## `enabled = false` in data/players/catch_reach_tuning.tres or set_catch_reach_enabled().
 @export var catch_reach_tuning: CatchReachTuning = DEFAULT_CATCH_REACH
 var catch_reach: CatchReach
+## Torso twist (#714): turns the upper body toward a target while the legs run their
+## own way. Callers drive it (torso_twist.look_toward / set_target_yaw, set_weight,
+## release); it does nothing until one sets a weight. Switch it off with
+## `enabled = false` in data/players/torso_twist_tuning.tres.
+@export var torso_twist_tuning: TorsoTwistTuning = DEFAULT_TORSO_TWIST
+var torso_twist: TorsoTwist
+## The foot lock (#704): pins a planted foot to the turf while the body above it
+## brakes or drifts, so the throw plant's feet do not slide. Tune it, or switch it
+## off, in data/players/foot_lock_tuning.tres.
+@export var foot_lock_tuning: FootLockTuning = DEFAULT_FOOT_LOCK
+var foot_lock: FootLock
+var _pocket_twist_on := false
 ## Pre-snap stances (#525): the role the stance is picked from, whether the play is
 ## in its pre-snap phase, the crouch's pose code, and the stance clip's state.
 var stance_role: StringName = &""
@@ -337,6 +504,12 @@ func _ready() -> void:
 	for e in catch_reach_tuning.validate():
 		push_error("PlayerVisual: invalid catch reach tuning: %s" % e)
 	catch_reach = CatchReach.new(catch_reach_tuning)
+	for e in torso_twist_tuning.validate():
+		push_error("PlayerVisual: invalid torso twist tuning: %s" % e)
+	torso_twist = TorsoTwist.new(torso_twist_tuning)
+	for e in foot_lock_tuning.validate():
+		push_error("PlayerVisual: invalid foot lock tuning: %s" % e)
+	foot_lock = FootLock.new(foot_lock_tuning)
 	for e in stance_tuning.validate():
 		push_error("PlayerVisual: invalid stance tuning: %s" % e)
 	if controller != null:
@@ -348,7 +521,11 @@ func _ready() -> void:
 		var skeleton := find_child("Skeleton3D", true, false) as Skeleton3D
 		animation_tree.mixer_applied.connect(func() -> void:
 			if tackle_motion.active_clip() != &"":
+				foot_lock.reset()
 				return
+			# The twist goes first: the poses after it that aim a limb at a point
+			# (the catch reach) then aim from the twisted chest.
+			torso_twist.pose_bones(skeleton)
 			if not _is_carrier_procedural_suppressed():
 				carrier_motion.pose_bones(skeleton)
 			throw_motion.pose_bones(skeleton)
@@ -356,7 +533,10 @@ func _ready() -> void:
 			if _move_clip != QB_DROPBACK:
 				dropback_motion.pose_bones(skeleton)
 			stance_motion.pose_bones(skeleton, stance_tuning)
-			catch_reach.pose_bones(skeleton))
+			catch_reach.pose_bones(skeleton)
+			# Last, on the finished pose: the legs no other code pose touches after it.
+			foot_lock.pose_bones(skeleton, skeleton.get_global_transform_interpolated(),
+					wants_foot_lock(), controller.get_speed(), animation_tree.get_process_delta_time()))
 	apply(0.0, false, false)
 
 
@@ -377,6 +557,7 @@ func _exit_tree() -> void:
 		_watched_ball.throw_aimed.disconnect(_on_throw_aimed)
 		_watched_ball.throw_released.disconnect(_on_throw_released)
 		_watched_ball.throw_cancelled.disconnect(_on_throw_cancelled)
+		_watched_ball.lateraled.disconnect(_on_lateraled)
 	_watched_ball = null
 	if is_instance_valid(_watched_tackle):
 		_watched_tackle.tackle_attempted.disconnect(_on_tackle_attempted)
@@ -386,6 +567,7 @@ func _exit_tree() -> void:
 	_watched_tackle = null
 	if is_instance_valid(_watched_blocking):
 		_watched_blocking.shed_move.disconnect(_on_shed_move)
+		_watched_blocking.defender_pancaked.disconnect(_on_defender_pancaked)
 	_watched_blocking = null
 	if tackle_motion != null:
 		tackle_motion.disconnect_signals()
@@ -406,6 +588,7 @@ func _physics_process(delta: float) -> void:
 	_step_pre_snap(delta)
 	_step_upper_body(delta)
 	_step_catch_reach(delta)
+	_step_torso_twist(delta)
 	_apply_wall_pose()
 	var diving := controller.carrier_moves.state == CarrierMoves.State.DIVE
 	_step_action(delta, diving)
@@ -417,6 +600,12 @@ func _physics_process(delta: float) -> void:
 		tackle_motion.step(delta)
 	_sync_tackle_clip()
 	_move_clip_age_s += delta
+	_stumble_age_s += delta
+	_pancake_age_s += delta
+	_step_locomotion_clips(delta)
+	if tackle_motion != null:
+		tackle_motion.big_hit_clips = _has_move_clip(TACKLE_BIG_HIT_DEFENDER) \
+				and _has_move_clip(TACKLE_BIG_HIT_CARRIER)
 	_sync_move_clip()
 	var tackle_active := tackle_motion != null and tackle_motion.is_active()
 	var tackle_down := tackle_motion != null and tackle_motion.is_grounded_or_falling()
@@ -497,12 +686,14 @@ func _watch_ball() -> void:
 		_watched_ball.throw_aimed.disconnect(_on_throw_aimed)
 		_watched_ball.throw_released.disconnect(_on_throw_released)
 		_watched_ball.throw_cancelled.disconnect(_on_throw_cancelled)
+		_watched_ball.lateraled.disconnect(_on_lateraled)
 	_watched_ball = ball if is_instance_valid(ball) else null
 	if _watched_ball != null:
 		_watched_ball.throw_started.connect(_on_throw_started)
 		_watched_ball.throw_aimed.connect(_on_throw_aimed)
 		_watched_ball.throw_released.connect(_on_throw_released)
 		_watched_ball.throw_cancelled.connect(_on_throw_cancelled)
+		_watched_ball.lateraled.connect(_on_lateraled)
 
 
 ## Follows the controller's tackle node for tackle, strip and hit-react cues (#288).
@@ -545,6 +736,9 @@ func _on_tackle_resolved(carrier: Node3D, _tackler: Node3D, outcome: int) -> voi
 		return
 	if outcome == Tackle.Outcome.BIG_HIT:
 		play_action(Action.BIG_HIT_REACT)
+	elif outcome == Tackle.Outcome.STUMBLE and _has_move_clip(BROKEN_TACKLE_STUMBLE):
+		# The clip is the stumble; the coded recoil would double it (#634).
+		_stumble_age_s = 0.0
 	elif outcome in [Tackle.Outcome.STUMBLE, Tackle.Outcome.WRAP, Tackle.Outcome.FUMBLE]:
 		play_action(Action.HIT_REACT)
 
@@ -601,7 +795,9 @@ func _step_action(delta: float, diving: bool) -> void:
 			Action.BIG_HIT:
 				_action_pose = tackle_pose(_action_age_s, Tackle.Attempt.BIG_HIT, tuning)
 			Action.DIVE_TACKLE:
-				_action_pose = tackle_pose(_action_age_s, Tackle.Attempt.DIVE, tuning)
+				# The dive clips carry their own lean and height (#634).
+				_action_pose = Transform3D.IDENTITY if _dive_tackle_clip() != &"" \
+						else tackle_pose(_action_age_s, Tackle.Attempt.DIVE, tuning)
 			Action.STRIP:
 				_action_pose = strip_pose(_action_age_s, left, tuning)
 			Action.HIT_REACT:
@@ -760,9 +956,18 @@ func _watch_blocking() -> void:
 		return
 	if is_instance_valid(_watched_blocking):
 		_watched_blocking.shed_move.disconnect(_on_shed_move)
+		_watched_blocking.defender_pancaked.disconnect(_on_defender_pancaked)
 	_watched_blocking = blocking if is_instance_valid(blocking) else null
 	if _watched_blocking != null:
 		_watched_blocking.shed_move.connect(_on_shed_move)
+		_watched_blocking.defender_pancaked.connect(_on_defender_pancaked)
+
+
+## A blocker won his block outright (PR 717): he plays the finish; the defender's
+## fall comes from Blocking.is_downed in _step_line.
+func _on_defender_pancaked(blocker: PlayerController, _defender: PlayerController) -> void:
+	if _is_me(blocker):
+		_pancake_age_s = 0.0
 
 
 ## A defender beat his block (#393): he plays the move; a Power move also drops the blocker.
@@ -810,7 +1015,9 @@ func _step_line(delta: float) -> void:
 		_getup_age_s += delta
 		if _getup_age_s >= tuning.knockdown_getup_s:
 			_getup_age_s = -1.0
-	var pose := lockup_pose(_lockup_blend, _lockup_is_blocker, tuning)
+	# The authored lockup clips carry the lean and the punch themselves.
+	var pose := Transform3D.IDENTITY if _lockup_clip() != &"" \
+			else lockup_pose(_lockup_blend, _lockup_is_blocker, tuning)
 	if _shed_move >= 0:
 		_shed_age_s += delta
 		if _shed_age_s >= shed_duration(_shed_move, tuning):
@@ -909,6 +1116,7 @@ func _on_throw_started(thrower: Node3D, windup_s: float) -> void:
 		_release_age_s = INF
 		_aim_yaw = 0.0
 		_trick = Trick.NONE
+		_end_throw_clip()
 
 
 ## The throw's target and Style modifier (#388): turn toward it and pick the trick.
@@ -919,8 +1127,109 @@ func _on_throw_aimed(thrower: Node3D, aim: Vector3, style: bool) -> void:
 	local.y = 0.0
 	if local.length_squared() > 0.0001:
 		_aim_yaw = atan2(local.x, local.z)
+	_aim_dir = Vector3(aim.x, 0.0, aim.z)
 	var left := controller.player_data != null and controller.player_data.dominant_hand == PlayerData.Hand.LEFT
 	_trick = trick_for(local, left) if style else Trick.NONE
+	_start_throw_clip()
+
+
+## Picks and starts the authored clip for the throw just aimed (#704): on the run
+## the upper-body clip over the legs, from a stop the bullet or the lob. A trick
+## throw, a left-hander on the run (the layer clip is right-handed) or a model
+## without the clips keeps the throw drawn in code.
+func _start_throw_clip() -> void:
+	var lob := _watched_ball != null and _watched_ball.windup_is_lob()
+	var clip := throw_clip_for(_trick, controller.get_speed(), controller.pocket_set, lob,
+			is_left_handed_carrier(), drop)
+	_on_run_legs = &""
+	if clip == QB_THROW_ON_RUN:
+		if not play_upper_body(QB_THROW_ON_RUN, _throw_clip_play_s(QB_THROW_ON_RUN)):
+			return
+		# With the throw plant on (#704) his legs plant and step into the throw.
+		if controller.is_throw_planting() and _has_move_clip(QB_THROW_PLANT):
+			_on_run_legs = QB_THROW_PLANT
+		# Otherwise his legs keep the pocket run they were in; only the chest turns.
+		elif controller.is_pocket_locked() and controller.is_pocket_scrambling():
+			_on_run_legs = QB_SCRAMBLE_RUN if controller.is_turbo_active() else QB_POCKET_MOVE
+	elif clip != &"" and not _has_move_clip(clip):
+		return
+	_throw_clip = clip
+
+
+## The clip a throw plays (#704), or &"" to draw it in code: a trick throw stays in
+## code; at throw_on_run_min_mps and up, not set in the pocket, it is the throw on the
+## run (right-handers only, the layer clip is not mirrored); otherwise the lob or the
+## bullet (mirrored for a left-hander like the other ball-hand clips).
+static func throw_clip_for(trick: Trick, speed_mps: float, pocket_set: bool, lob: bool,
+		left_handed: bool, d: QBDropTuning) -> StringName:
+	if trick != Trick.NONE or d == null:
+		return &""
+	if speed_mps >= d.throw_on_run_min_mps and not pocket_set:
+		return &"" if left_handed else QB_THROW_ON_RUN
+	return QB_THROW_LOB if lob else QB_THROW_BULLET
+
+
+## Where a throw clip should be (seconds into it) for the throw's progress (#704):
+## through the windup it reaches its release frame just as the ball leaves the hand,
+## the last THROW_CLIP_WHIP_S at its own speed and the lift before it slowed to fill a
+## longer windup (or all of it sped up for a shorter one); after the release it plays
+## on at its own speed.
+static func throw_clip_time(windup_age_s: float, windup_s: float, since_release_s: float,
+		release_s: float) -> float:
+	if since_release_s < INF:
+		return release_s + since_release_s
+	if windup_s <= 0.0:
+		return release_s
+	var age := clampf(windup_age_s, 0.0, windup_s)
+	var whip := minf(THROW_CLIP_WHIP_S, release_s)
+	if windup_s <= release_s or windup_s <= whip:
+		return age * release_s / windup_s
+	var lift_s := windup_s - whip
+	if age <= lift_s:
+		return age * (release_s - whip) / lift_s
+	return release_s - whip + (age - lift_s)
+
+
+## Seconds a throw clip is on screen for this throw: the windup, then the clip from
+## its release frame to its end.
+func _throw_clip_play_s(clip: StringName) -> float:
+	if animation_player == null or not animation_player.has_animation(clip):
+		return 0.0
+	var length := animation_player.get_animation(clip).length
+	return maxf(_windup_s, 0.0) + maxf(length - float(THROW_CLIP_RELEASE_S.get(clip, 0.0)), 0.0)
+
+
+## True while the throw clip still has frames to show.
+func _throw_clip_running() -> bool:
+	if _throw_clip == &"" or animation_player == null or not animation_player.has_animation(_throw_clip):
+		return false
+	if is_winding_up():
+		return true
+	var after_s := animation_player.get_animation(_throw_clip).length \
+			- float(THROW_CLIP_RELEASE_S.get(_throw_clip, 0.0))
+	return _release_age_s < after_s
+
+
+func _end_throw_clip() -> void:
+	if _throw_clip == QB_THROW_ON_RUN and upper_body.active_clip() == QB_THROW_ON_RUN:
+		stop_upper_body()
+	_throw_clip = &""
+
+
+## The throw clip (#704) or the lateral pitch clip being drawn on the body, or &"".
+func active_throw_clip() -> StringName:
+	return _throw_clip
+
+
+## Plays the option pitch on the upper body when this body laterals (#704). The
+## ball is already gone, so the clip starts just before its release frame.
+func _on_lateraled(from: Node3D, _to: Node3D) -> void:
+	if not _is_me(from) or is_left_handed_carrier() or animation_player == null \
+			or not animation_player.has_animation(QB_PITCH_LATERAL):
+		return
+	var length := animation_player.get_animation(QB_PITCH_LATERAL).length
+	if play_upper_body(QB_PITCH_LATERAL, length - PITCH_CLIP_START_S):
+		_pitch_age_s = 0.0
 
 
 ## Puts the body in (or out of) its pre-snap stance (#525): `role` picks the stance
@@ -980,6 +1289,7 @@ func _on_throw_cancelled(thrower: Node3D) -> void:
 	if _is_me(thrower):
 		_windup_age_s = INF
 		_release_age_s = INF
+		_end_throw_clip()
 
 
 ## True while this body winds up a throw (the throw animation's first half).
@@ -1001,9 +1311,35 @@ func _step_throw(delta: float) -> void:
 		_throw_start_yaw = 0.0
 	var share := clampf(_windup_age_s / _windup_s, 0.0, 1.0) if is_winding_up() and _windup_s > 0.0 else 0.0
 	var left := controller.player_data != null and controller.player_data.dominant_hand == PlayerData.Hand.LEFT
-	_throw_pose = throw_pose(share, _release_age_s, left, tuning, _aim_yaw, _trick, _throw_start_yaw)
+	if _throw_clip != &"" and not _throw_clip_running():
+		_end_throw_clip()
+	var clipped := _throw_clip != &""
+	# An authored throw clip (#704) draws the arm and the body's coil itself: the code
+	# keeps only the turn toward the target, and the bone-level throw motion rests.
+	# On the run only a little of the turn is in the hips; the chest twist does the rest (#704).
+	var max_turn := deg_to_rad(drop.throw_on_run_body_turn_deg) \
+			if _throw_clip == QB_THROW_ON_RUN and drop != null else PI
+	_throw_pose = throw_pose(share, _release_age_s, left, tuning, _aim_yaw, _trick, _throw_start_yaw,
+			clipped, max_turn)
 	if throw_motion != null:
-		throw_motion.step(is_winding_up(), share, _release_age_s, left, tuning, _trick)
+		if clipped:
+			throw_motion.step(false, 0.0, INF, left, tuning, _trick)
+		else:
+			throw_motion.step(is_winding_up(), share, _release_age_s, left, tuning, _trick)
+	if clipped and animation_tree != null:
+		var t := throw_clip_time(_windup_age_s, _windup_s, _release_age_s,
+				float(THROW_CLIP_RELEASE_S.get(_throw_clip, 0.0)))
+		var param := UpperBodyLayer.SEEK_PARAM if _throw_clip == QB_THROW_ON_RUN \
+				else "parameters/%s_seek/seek_request" % _throw_clip
+		animation_tree.set(param, t)
+		if _throw_clip == QB_THROW_ON_RUN and _on_run_legs == QB_THROW_PLANT:
+			animation_tree.set("parameters/%s_seek/seek_request" % QB_THROW_PLANT, t)
+	if _pitch_age_s < INF:
+		_pitch_age_s += delta
+		if upper_body.active_clip() != QB_PITCH_LATERAL:
+			_pitch_age_s = INF
+		elif animation_tree != null:
+			animation_tree.set(UpperBodyLayer.SEEK_PARAM, PITCH_CLIP_START_S + _pitch_age_s)
 
 
 ## The throw pose about the hips (#263, #388): windup_share 0 to 1 through the
@@ -1016,7 +1352,11 @@ func _step_throw(delta: float) -> void:
 ## chest and rolls hard, through-the-legs folds forward. Identity when idle. A
 ## left-handed thrower is the mirror image.
 static func throw_pose(windup_share: float, since_release_s: float, left_handed: bool,
-		t: PlayerVisualTuning, aim_yaw := 0.0, trick := Trick.NONE, start_yaw := 0.0) -> Transform3D:
+		t: PlayerVisualTuning, aim_yaw := 0.0, trick := Trick.NONE, start_yaw := 0.0,
+		clipped := false, clip_max_turn := PI) -> Transform3D:
+	if clipped:
+		return _clip_throw_turn(windup_share, since_release_s, t,
+				clampf(aim_yaw, -clip_max_turn, clip_max_turn))
 	# Turn the non-dominant (front) shoulder toward the target, offset by throw_shoulder_offset_deg
 	# so whole-body yaw combines naturally with ThrowMotion's spine/head bone twist
 	# without over-twisting. Release squares the chest through toward aim_yaw (#418).
@@ -1097,7 +1437,12 @@ func _step_dropback(delta: float) -> void:
 		# A backpedal with no drop on the play steps like a square 3-step drop.
 		var steps := controller.drop_steps if controller.drop_steps > 0 or not backpedal else 3
 		dropback_motion.step(delta, dropping or backpedal, steps, left, drop)
-	var set_now := controller.pocket_set and not is_winding_up() and not is_following_through()
+	# The crossover clip (#704) carries its own turn to the throwing side, so the
+	# stance yaw stays out while it plays (or the two would add up past 120 degrees);
+	# the pocket shuffle is square to the line, so it stays out then too.
+	var set_now := controller.pocket_set and not is_winding_up() and not is_following_through() \
+			and not (_move_clip in [QB_DROPBACK, QB_POCKET_SHUFFLE_RIGHT, QB_POCKET_SHUFFLE_LEFT,
+				QB_POCKET_SET, QB_SCRAMBLE_RUN, QB_POCKET_MOVE])
 	if set_now:
 		_stance_blend = minf(_stance_blend + delta / maxf(drop.stance_in_s, 0.001), 1.0)
 	elif is_winding_up() or is_following_through():
@@ -1108,12 +1453,118 @@ func _step_dropback(delta: float) -> void:
 	_stance_pose = Transform3D(Basis(Vector3.UP, _stance_yaw), Vector3.ZERO)
 
 
+## The pocket shuffle clip for this QB's run (#704), or &"": in the pocket, facing
+## upfield, not scrambling or throwing, moving with at least shuffle_sin of his run
+## sideways and not backpedaling. Right means toward his right hand side.
+func pocket_shuffle_clip() -> StringName:
+	if controller == null or not controller.is_pocket_locked() or controller.is_pocket_scrambling() \
+			or is_winding_up() or is_following_through() or is_pocket_backpedaling():
+		return &""
+	return shuffle_clip_for(controller.velocity, controller.rotation.y, drop)
+
+
+## The shuffle clip for a ground velocity and facing yaw (#704), or &"" when the run
+## is too slow or not sideways enough. The body faces +Z, so its right is -X.
+static func shuffle_clip_for(velocity: Vector3, yaw: float, d: QBDropTuning) -> StringName:
+	var flat := Vector3(velocity.x, 0.0, velocity.z)
+	var speed := flat.length()
+	if d == null or speed < PlayerController.FACING_MIN_MPS:
+		return &""
+	var local := Basis(Vector3.UP, yaw).inverse() * flat
+	if absf(local.x) / speed < d.shuffle_sin:
+		return &""
+	return QB_POCKET_SHUFFLE_RIGHT if local.x < 0.0 else QB_POCKET_SHUFFLE_LEFT
+
+
+## The pocket clip for this QB (#704), or &"": set (standing in the pocket, not
+## throwing) or scrambling behind the line with the ball still up.
+func pocket_clip() -> StringName:
+	# Before the snap he is in his pre-snap stance, not the pocket set (#704).
+	if controller == null or _pre_snap or not controller.is_pocket_locked() or is_winding_up() \
+			or is_following_through() or is_dropping_back():
+		return &""
+	var speed := controller.get_speed()
+	if controller.is_pocket_scrambling():
+		if speed < PlayerController.FACING_MIN_MPS:
+			return &""
+		# Turbo is a real run; without it he moves tall with short steps (#704).
+		return QB_SCRAMBLE_RUN if controller.is_turbo_active() else QB_POCKET_MOVE
+	return QB_POCKET_SET if speed < PlayerController.FACING_MIN_MPS else &""
+
+
+## True while the clip on screen carries the ball tucked along the forearm (#704);
+## the Ball draws itself there instead of out on the hand.
+func is_ball_tucked() -> bool:
+	return _move_clip == QB_SCRAMBLE_RUN and not is_winding_up() and upper_body.active_clip() == &""
+
+
+## True while a QB clip poses both his hands on the ball (#704): the drop, the
+## pocket set, shuffle and move, and through a throw clip. Ball then draws the ball
+## against his palm (the clips are made with it there) instead of on the hand bone.
+func is_ball_in_palms() -> bool:
+	if is_ball_tucked():
+		return false
+	if _throw_clip != &"" or upper_body.active_clip() in [QB_THROW_ON_RUN, QB_PITCH_LATERAL]:
+		return true
+	return _move_clip in [QB_DROPBACK, QB_POCKET_SHUFFLE_RIGHT, QB_POCKET_SHUFFLE_LEFT, QB_POCKET_SET,
+			QB_POCKET_MOVE]
+
+
+## The pocket run his legs keep under a throw on the run (#704), or &"" when he is
+## not throwing on the run, has slowed to a stop or the clip is missing.
+func throw_on_run_legs_clip() -> StringName:
+	if _throw_clip != QB_THROW_ON_RUN or _on_run_legs == &"" or not _throw_clip_running() \
+			or controller == null:
+		return &""
+	# The plant slows him almost to a stop, so its legs do not wait on his speed.
+	if _on_run_legs != QB_THROW_PLANT and controller.get_speed() < PlayerController.FACING_MIN_MPS:
+		return &""
+	return _on_run_legs if _has_move_clip(_on_run_legs) else &""
+
+
+## True while the clip on his legs plants its feet and wants them held to the turf
+## (#704): the throw plant, whose body brakes from whatever speed he was running at.
+func wants_foot_lock() -> bool:
+	return throw_on_run_legs_clip() == QB_THROW_PLANT
+
+
+## Playback speed of the scramble run at a ground speed (#704).
+static func scramble_clip_scale(speed_mps: float, d: QBDropTuning) -> float:
+	return clampf(speed_mps / d.scramble_clip_base_mps, d.scramble_min_scale, d.scramble_max_scale)
+
+
+## Playback speed of the pocket move clip at a ground speed (#704).
+static func pocket_move_clip_scale(speed_mps: float, d: QBDropTuning) -> float:
+	return clampf(speed_mps / d.pocket_move_clip_base_mps, d.pocket_move_min_scale, d.pocket_move_max_scale)
+
+
+## Playback speed of the shuffle clips at a ground speed (#704).
+static func shuffle_clip_scale(speed_mps: float, d: QBDropTuning) -> float:
+	return clampf(speed_mps / d.shuffle_clip_base_mps, d.shuffle_min_scale, d.shuffle_max_scale)
+
+
 ## The chest's yaw in the pocket stance (#439): toward the throwing-arm sideline, so
 ## a right-hander's chest faces the right sideline with his left shoulder upfield.
 ## Facing +Z a positive turn swings toward the body's left, so a right-hander is
 ## negative and a left-hander is the mirror.
 static func stance_yaw(blend: float, left_handed: bool, d: QBDropTuning) -> float:
 	return deg_to_rad(d.stance_yaw_deg) * (1.0 if left_handed else -1.0) * blend
+
+
+## The body's turn while an authored throw clip draws the throw (#704): toward the
+## target over the windup's plant share, held through the release, and back to the
+## controller's facing over the follow-through. The clip carries the coil, the lean
+## and the stance turn itself.
+static func _clip_throw_turn(windup_share: float, since_release_s: float, t: PlayerVisualTuning,
+		aim_yaw: float) -> Transform3D:
+	var turn := 0.0
+	if since_release_s < t.throw_follow_s:
+		turn = aim_yaw * (1.0 - _smooth((since_release_s / t.throw_follow_s - 0.35) / 0.65))
+	elif windup_share > 0.0:
+		turn = aim_yaw * _smooth(windup_share / maxf(t.throw_plant_share, 0.001))
+	if is_zero_approx(turn):
+		return Transform3D.IDENTITY
+	return Transform3D(Basis(Vector3.UP, turn), Vector3.ZERO)
 
 
 static func _smooth(x: float) -> float:
@@ -1362,7 +1813,10 @@ func _write_transform() -> void:
 	var spin_undo := Transform3D(Basis(Vector3.UP, -controller.carrier_moves.spin_angle()), Vector3.ZERO) \
 			if _move_clip == SPIN_MOVE and controller != null and controller.carrier_moves != null \
 			else Transform3D.IDENTITY
-	transform = spin_undo * _wall_pose * _react_pose * _stance_pose * _stance_drop_pose * _throw_pose * action_pose * _line_pose * _flair_pose * _plant_pose * carrier_pose * tackle_pose * motion * _rest
+	# The authored cut carries its own crouch and lean (#630).
+	var plant_pose_now := Transform3D.IDENTITY if _move_clip == PLANT_CUT_LEFT or _move_clip == PLANT_CUT_RIGHT \
+			else _plant_pose
+	transform = spin_undo * _wall_pose * _react_pose * _stance_pose * _stance_drop_pose * _throw_pose * action_pose * _line_pose * _flair_pose * plant_pose_now * carrier_pose * tackle_pose * motion * _rest
 
 
 func _init_tree_params() -> void:
@@ -1395,19 +1849,27 @@ func _build_tree() -> AnimationNodeBlendTree:
 	var tackle_node := AnimationNodeTransition.new()
 	tackle_node.xfade_time = 0.06
 	tackle_node.allow_transition_to_self = true
-	tackle_node.input_count = 3
+	tackle_node.input_count = 3 + TACKLE_CLIPS.size()
 	tackle_node.set_input_name(0, &"locomotion")
 	tackle_node.set_input_name(1, TACKLE_WRAP_DEFENDER)
 	tackle_node.set_input_name(2, TACKLE_WRAP_CARRIER)
+	var tackle_index := 3
+	for clip_name: StringName in TACKLE_CLIPS:
+		tackle_node.set_input_name(tackle_index, clip_name)
+		tackle_index += 1
 	var root := AnimationNodeBlendTree.new()
 	root.add_node(&"locomotion", space)
 	root.add_node(&"time_scale", scale_node)
 	for clip_name: StringName in MOVE_CLIPS:
 		root.add_node(StringName("%s_clip" % clip_name), _clip(clip_name))
 		root.add_node(StringName("%s_scale" % clip_name), AnimationNodeTimeScale.new())
+		if THROW_CLIP_RELEASE_S.has(clip_name):
+			root.add_node(StringName("%s_seek" % clip_name), AnimationNodeTimeSeek.new())
 	root.add_node(&"move", move_node)
 	root.add_node(&"tackle_wrap_defender_clip", _clip(TACKLE_WRAP_DEFENDER))
 	root.add_node(&"tackle_wrap_carrier_clip", _clip(TACKLE_WRAP_CARRIER))
+	for clip_name: StringName in TACKLE_CLIPS:
+		root.add_node(StringName("%s_clip" % clip_name), _clip(clip_name))
 	root.add_node(&"tackle", tackle_node)
 	var stance_node := AnimationNodeTransition.new()
 	stance_node.xfade_time = stance_tuning.clip_xfade_s
@@ -1420,13 +1882,22 @@ func _build_tree() -> AnimationNodeBlendTree:
 	root.connect_node(&"time_scale", 0, &"locomotion")
 	move_index = 1
 	for clip_name: StringName in MOVE_CLIPS:
-		root.connect_node(StringName("%s_scale" % clip_name), 0, StringName("%s_clip" % clip_name))
+		if THROW_CLIP_RELEASE_S.has(clip_name):
+			# A throw clip is scrubbed to its windup through a seek node (#704).
+			root.connect_node(StringName("%s_seek" % clip_name), 0, StringName("%s_clip" % clip_name))
+			root.connect_node(StringName("%s_scale" % clip_name), 0, StringName("%s_seek" % clip_name))
+		else:
+			root.connect_node(StringName("%s_scale" % clip_name), 0, StringName("%s_clip" % clip_name))
 		root.connect_node(&"move", move_index, StringName("%s_scale" % clip_name))
 		move_index += 1
 	root.connect_node(&"move", 0, &"time_scale")
 	root.connect_node(&"tackle", 0, &"move")
 	root.connect_node(&"tackle", 1, &"tackle_wrap_defender_clip")
 	root.connect_node(&"tackle", 2, &"tackle_wrap_carrier_clip")
+	tackle_index = 3
+	for clip_name: StringName in TACKLE_CLIPS:
+		root.connect_node(&"tackle", tackle_index, StringName("%s_clip" % clip_name))
+		tackle_index += 1
 	root.connect_node(&"stance", 0, &"tackle")
 	root.connect_node(&"stance", 1, &"stance_clip")
 	_add_upper_body_nodes(root)
@@ -1458,7 +1929,9 @@ func _add_upper_body_nodes(root: AnimationNodeBlendTree) -> void:
 			_skeleton_path(), upper_body_tuning.root_bone):
 		shot.set_filter_path(NodePath(path), true)
 	root.add_node(UpperBodyLayer.NODE, shot)
-	root.connect_node(UpperBodyLayer.NODE, 1, UpperBodyLayer.CLIP_SELECT_NODE)
+	root.add_node(UpperBodyLayer.SEEK_NODE, AnimationNodeTimeSeek.new())
+	root.connect_node(UpperBodyLayer.SEEK_NODE, 0, UpperBodyLayer.CLIP_SELECT_NODE)
+	root.connect_node(UpperBodyLayer.NODE, 1, UpperBodyLayer.SEEK_NODE)
 
 
 ## The skeleton's path from the animation player's root node, e.g. "Armature/Skeleton3D".
@@ -1501,11 +1974,12 @@ func _ensure_upper_body_clips() -> void:
 ## Plays a layer clip (one of UpperBodyLayer.CLIPS) on the upper body while the legs
 ## keep running. Restarts it if it is already playing. False when the layer is not
 ## set up or the clip is unknown. Public so later throw and stiff-arm hooks and tests
-## can drive it.
-func play_upper_body(clip_name: StringName) -> bool:
+## can drive it. `play_s` overrides how long the layer holds the clip, for a clip
+## scrubbed to a gameplay time (a throw fitted to its windup, #704).
+func play_upper_body(clip_name: StringName, play_s := -1.0) -> bool:
 	if animation_tree == null or not _upper_body_ready or not animation_player.has_animation(clip_name):
 		return false
-	var length := animation_player.get_animation(clip_name).length
+	var length := animation_player.get_animation(clip_name).length if play_s < 0.0 else play_s
 	if not upper_body.play(clip_name, length):
 		return false
 	animation_tree.set(UpperBodyLayer.CLIP_PARAM, String(clip_name))
@@ -1566,6 +2040,42 @@ func _step_catch_reach(delta: float) -> void:
 	var want := _catch_reach_wanted()
 	var ball_pos := controller.incoming_ball.global_position if want else Vector3.ZERO
 	catch_reach.step(delta, want, ball_pos, global_basis)
+
+
+## Eases the torso twist (#714). A dive or a tackle owns the whole body, so the
+## twist blends out under them and comes back after.
+func _step_torso_twist(delta: float) -> void:
+	if torso_twist == null:
+		return
+	var suppressed := controller.carrier_moves.state == CarrierMoves.State.DIVE \
+			or (tackle_motion != null and tackle_motion.is_active())
+	_aim_pocket_twist()
+	torso_twist.step(delta, global_basis, suppressed)
+
+
+## #704: a pocket QB who has turned to his run keeps his chest and eyes upfield,
+## ready to throw, while his legs run. A throw or crossing the line lets it go.
+func _aim_pocket_twist() -> void:
+	# Throwing on the run his chest turns to the target over his running legs (#704).
+	if throw_on_run_legs_clip() != &"" and _aim_dir.length_squared() > 0.0001:
+		torso_twist.look_toward(_aim_dir)
+		torso_twist.set_weight(1.0)
+		_pocket_twist_on = true
+		return
+	var want := controller.is_pocket_scrambling() and controller.is_pocket_locked() \
+			and not _pre_snap and (throw_motion == null or not throw_motion.is_active()) \
+			and controller.ball != null and is_instance_valid(controller.ball)
+	if want:
+		torso_twist.look_toward(Vector3(0.0, 0.0, float(controller.ball.attack_dir)))
+		torso_twist.set_weight(1.0)
+	elif _pocket_twist_on:
+		torso_twist.release()
+	_pocket_twist_on = want
+
+
+## Is the pocket QB's chest twisted upfield (#704)? Public for tests.
+func is_pocket_twist_on() -> bool:
+	return _pocket_twist_on
 
 
 ## Plays the catch hands once per pass when it is about to arrive close to this body
@@ -1708,17 +2218,14 @@ func _ensure_move_clips(force_refresh := false) -> void:
 		_owns_anim_library = true
 	var mirror := is_left_handed_carrier() and bone_mirror_table != null
 	_move_clips_mirrored = mirror
-	for clip_name: StringName in MOVE_CLIPS:
+	for clip_name: StringName in _authored_clip_names():
 		if not force_refresh and lib.has_animation(clip_name):
 			_move_clips_ready[clip_name] = true
 			continue
+		var entry: Dictionary = _clip_entry(clip_name)
 		var source_name := clip_name
-		if mirror:
-			if clip_name == JUKE_LEFT:
-				source_name = JUKE_RIGHT
-			elif clip_name == JUKE_RIGHT:
-				source_name = JUKE_LEFT
-		var entry: Dictionary = MOVE_CLIPS[clip_name]
+		if mirror and entry.has("opposite"):
+			source_name = entry["opposite"]
 		# A wall-side copy needs the bone table; without it the clip stays unready.
 		if entry.get("wall_side", false) and bone_mirror_table == null:
 			continue
@@ -1733,11 +2240,20 @@ func _ensure_move_clips(force_refresh := false) -> void:
 			_move_clips_ready[clip_name] = true
 
 
+## Every authored clip's name: the `move` transition's, then the `tackle` transition's.
+static func _authored_clip_names() -> Array:
+	return MOVE_CLIPS.keys() + TACKLE_CLIPS.keys()
+
+
+static func _clip_entry(clip_name: StringName) -> Dictionary:
+	return MOVE_CLIPS[clip_name] if MOVE_CLIPS.has(clip_name) else TACKLE_CLIPS.get(clip_name, {})
+
+
 static func _load_move_clip(clip_name: StringName, skeleton_path: String) -> Animation:
-	if not MOVE_CLIPS.has(clip_name):
+	if not MOVE_CLIPS.has(clip_name) and not TACKLE_CLIPS.has(clip_name):
 		return null
 	if not _move_clip_cache.has(clip_name):
-		var entry: Dictionary = MOVE_CLIPS[clip_name]
+		var entry: Dictionary = _clip_entry(clip_name)
 		var scene := entry["scene"] as PackedScene
 		var source := entry["source"] as StringName
 		var loop := entry["loop"] as bool
@@ -1810,6 +2326,20 @@ func _wall_clip() -> StringName:
 	return clip if _has_move_clip(clip) else &""
 
 
+## The dive tackle's flight (looped) and its whiff landing, from the controller's lunge
+## (#634), or &"" for any other tackle, or when the model lacks the clip.
+func _dive_tackle_clip() -> StringName:
+	if controller == null or controller.lunge_attempt() != Tackle.Attempt.DIVE:
+		return &""
+	var clip := &""
+	match controller.lunge_phase:
+		PlayerController.LungePhase.ACTIVE:
+			clip = TACKLE_DIVE_AIR
+		PlayerController.LungePhase.RECOVER:
+			clip = TACKLE_WHIFF_LAND
+	return clip if clip != &"" and _has_move_clip(clip) else &""
+
+
 ## The knockdown fall or get-up clip while a blocker is down and the model has it.
 ## A hurdled diver falls forward, which the clip does not, so he stays procedural.
 func _line_clip() -> StringName:
@@ -1820,7 +2350,20 @@ func _line_clip() -> StringName:
 		clip = KNOCKDOWN_FALL
 	elif _getup_age_s >= 0.0:
 		clip = GET_UP
+	elif _pancake_age_s < _clip_play_s(BLOCK_PANCAKE_FINISH) and _has_move_clip(BLOCK_PANCAKE_FINISH):
+		return BLOCK_PANCAKE_FINISH
+	else:
+		return _lockup_clip()
 	return clip if clip != &"" and _has_move_clip(clip) else &""
+
+
+## The lockup clip for a body in a block (#231), blocker or held defender, while no
+## shed move or knockdown is showing and the model has it; else the code lean.
+func _lockup_clip() -> StringName:
+	if _lockup_blend <= 0.0 or _shed_move >= 0 or _down_age_s >= 0.0 or _getup_age_s >= 0.0:
+		return &""
+	var clip := BLOCK_ENGAGE_BLOCKER if _lockup_is_blocker else BLOCK_ENGAGE_DEFENDER
+	return clip if _has_move_clip(clip) else &""
 
 
 func _wanted_move_clip() -> StringName:
@@ -1828,6 +2371,15 @@ func _wanted_move_clip() -> StringName:
 		return &""
 	if tackle_motion != null and tackle_motion.active_clip() != &"":
 		return &""
+	# The carrier of a big hit gets up from the ground (#634).
+	if tackle_motion != null and tackle_motion.phase == TackleMotion.Phase.GETUP and _has_move_clip(GET_UP):
+		return GET_UP
+	var dive_clip := _dive_tackle_clip()
+	if dive_clip != &"":
+		return dive_clip
+	# A stumble the carrier keeps his feet through (#634).
+	if _stumble_age_s < _clip_play_s(BROKEN_TACKLE_STUMBLE) and _has_move_clip(BROKEN_TACKLE_STUMBLE):
+		return BROKEN_TACKLE_STUMBLE
 	var line_clip := _line_clip()
 	if line_clip != &"":
 		return line_clip
@@ -1846,9 +2398,100 @@ func _wanted_move_clip() -> StringName:
 				return juke_clip if _has_move_clip(juke_clip) else &""
 			CarrierMoves.State.SPIN:
 				return SPIN_MOVE if _has_move_clip(SPIN_MOVE) else &""
+	if (_throw_clip == QB_THROW_BULLET or _throw_clip == QB_THROW_LOB) and _throw_clip_running():
+		return _throw_clip
+	var run_legs := throw_on_run_legs_clip()
+	if run_legs != &"":
+		return run_legs
 	if is_dropping_back() or is_pocket_backpedaling():
 		return QB_DROPBACK if _has_move_clip(QB_DROPBACK) else &""
+	var shuffle := pocket_shuffle_clip()
+	if shuffle != &"" and _has_move_clip(shuffle):
+		return shuffle
+	var pocket := pocket_clip()
+	if pocket != &"" and _has_move_clip(pocket):
+		return pocket
+	if _timed_clip != &"" and _timed_clip_valid():
+		return _timed_clip
 	return &""
+
+
+## Keeps a juke, spin, cut, run start or run stop clip on screen against new stick input
+## (button mashing) until it has played its hold; anything else takes over at once.
+func _held_move_clip(wanted: StringName) -> StringName:
+	if _move_clip == &"" or not HELD_CLIPS.has(_move_clip) or not SOFT_WANTS.has(wanted):
+		return wanted
+	if wanted == _move_clip and not _timed_restart:
+		return wanted
+	var play_s := _clip_play_s(_move_clip)
+	var hold_s := play_s if _move_clip == JUKE_LEFT or _move_clip == JUKE_RIGHT else play_s * MIN_CLIP_SHARE
+	if _move_clip_age_s < hold_s:
+		_timed_restart = false
+		return _move_clip
+	return wanted
+
+
+## Starts the sharp cut, run start or run stop clip over the legs (#630): from the
+## controller's plant, from a standstill into a run, and from a run into a stop.
+## Every procedural pose they replace stays in code as the fallback.
+func _step_locomotion_clips(delta: float) -> void:
+	_timed_clip_age_s += delta
+	if controller == null or controller.movement == null:
+		return
+	var movement := controller.movement
+	var speed := controller.get_speed()
+	var grounded := not controller.is_airborne()
+	var planting := movement.is_planting() and grounded
+	var released := movement.input_released
+	if planting and not _was_planting:
+		var cut := PLANT_CUT_LEFT if movement.plant_turn_sign() > 0.0 else PLANT_CUT_RIGHT
+		if _has_move_clip(cut):
+			_start_timed_clip(cut, 1.0)
+	elif not planting and grounded and not released and _loco_prev_speed <= RUN_START_FROM_MPS \
+			and speed > RUN_START_FROM_MPS and movement.target_speed_mps >= tuning.jog_speed_mps \
+			and _has_move_clip(RUN_START):
+		_start_timed_clip(RUN_START, run_start_clip_scale(
+				animation_player.get_animation(RUN_START).length, speed, movement))
+	elif not planting and grounded and released and not _was_released \
+			and speed >= tuning.jog_speed_mps and _has_move_clip(RUN_STOP):
+		# Fit the clip to the time the controller takes to stop from this speed.
+		var stop_s := speed / maxf(movement.tuning.deceleration(), 0.01) if movement.tuning != null else 0.0
+		var length_s := animation_player.get_animation(RUN_STOP).length
+		_start_timed_clip(RUN_STOP, clampf(length_s / stop_s, 0.8, RUN_STOP_MAX_SCALE) if stop_s > 0.0 else 1.0)
+	_was_planting = planting
+	_was_released = released
+	_loco_prev_speed = speed
+
+
+## Playback speed of the run start (#711): its length over the time this body takes to get
+## from `speed` up to the speed it is steering toward, from 1x up to RUN_START_MAX_SCALE.
+static func run_start_clip_scale(length_s: float, speed: float, movement: PlayerMovement) -> float:
+	if movement == null or movement.tuning == null or length_s <= 0.0:
+		return 1.0
+	var rise_s := maxf(movement.target_speed_mps - speed, 0.0) / maxf(movement.tuning.acceleration(), 0.01)
+	if rise_s <= 0.0:
+		return RUN_START_MAX_SCALE
+	return clampf(length_s / rise_s, 1.0, RUN_START_MAX_SCALE)
+
+
+func _start_timed_clip(clip: StringName, scale: float) -> void:
+	_timed_clip = clip
+	_timed_clip_age_s = 0.0
+	_timed_clip_scale = scale
+	_timed_restart = true
+
+
+## Whether the cut, run start or run stop clip still fits what the body is doing.
+func _timed_clip_valid() -> bool:
+	if controller == null or controller.movement == null or controller.is_airborne() \
+			or _timed_clip_age_s >= _clip_play_s(_timed_clip):
+		return false
+	match _timed_clip:
+		RUN_START:
+			return not controller.movement.input_released and controller.get_speed() > RUN_START_FROM_MPS
+		RUN_STOP:
+			return controller.movement.input_released
+	return true
 
 
 func _sync_move_clip() -> void:
@@ -1856,18 +2499,26 @@ func _sync_move_clip() -> void:
 		return
 	if (is_left_handed_carrier() and bone_mirror_table != null) != _move_clips_mirrored:
 		_ensure_move_clips(true)
-	var wanted := _wanted_move_clip()
+	var wanted := _held_move_clip(_wanted_move_clip())
 	if wanted == QB_DROPBACK and controller != null:
-		var drop_scale := clampf(controller.get_speed() / drop.backpedal_clip_base_mps,
-				1.0, drop.backpedal_max_scale)
+		var drop_scale := dropback_clip_scale(controller.get_speed(), drop)
 		animation_tree.set(DROPBACK_SCALE_PARAM, drop_scale)
-	if wanted != &"" and wanted != QB_DROPBACK:
+	elif (wanted == QB_POCKET_SHUFFLE_RIGHT or wanted == QB_POCKET_SHUFFLE_LEFT) and controller != null:
+		animation_tree.set(_scale_param(wanted), shuffle_clip_scale(controller.get_speed(), drop))
+	elif wanted == QB_SCRAMBLE_RUN and controller != null:
+		animation_tree.set(_scale_param(wanted), scramble_clip_scale(controller.get_speed(), drop))
+	elif wanted == QB_POCKET_MOVE and controller != null:
+		animation_tree.set(_scale_param(wanted), pocket_move_clip_scale(controller.get_speed(), drop))
+	elif wanted == QB_POCKET_SET:
+		animation_tree.set(_scale_param(wanted), 1.0)
+	elif wanted != &"":
 		animation_tree.set(_scale_param(wanted), _clip_scale(wanted))
-	if wanted != _move_clip:
+	if wanted != _move_clip or (_timed_restart and wanted == _timed_clip and wanted != &""):
 		_move_clip = wanted
 		_move_clip_age_s = 0.0
 		var target := String(wanted) if wanted != &"" else "locomotion"
 		animation_tree.set(MOVE_TRANSITION_PARAM, target)
+	_timed_restart = false
 	if _is_carrier_move_clip_active():
 		_suppress_carrier_procedural = true
 	elif _suppress_carrier_procedural:
@@ -1882,6 +2533,12 @@ func _sync_move_clip() -> void:
 				CarrierMotion.Motion.STIFF_ARM,
 				CarrierMotion.Motion.STYLE_STIFF_ARM]:
 			_suppress_carrier_procedural = false
+
+
+## Playback speed of the dropback clip at a ground speed (#578, #654, #704): the
+## steps keep pace with the body between backpedal_min_scale and backpedal_max_scale.
+static func dropback_clip_scale(speed_mps: float, d: QBDropTuning) -> float:
+	return clampf(speed_mps / d.backpedal_clip_base_mps, d.backpedal_min_scale, d.backpedal_max_scale)
 
 
 ## The tree parameter that sets a move clip's playback speed.
@@ -1908,11 +2565,27 @@ func _clip_scale(clip_name: StringName) -> float:
 			return clampf(HURDLE_TOUCHDOWN_S / air_s, 0.5, 3.0) if air_s > 0.0 else 1.0
 		WALL_KICK_OFF, WALL_KICK_OFF_RIGHT:
 			return clampf(length_s / maxf(tuning.spring_s, 0.01), 0.5, 3.0) if length_s > 0.0 else 1.0
+		PLANT_CUT_LEFT, PLANT_CUT_RIGHT, RUN_START, RUN_STOP:
+			return _timed_clip_scale if clip_name == _timed_clip else 1.0
+		TACKLE_WHIFF_LAND:
+			# Lands as the lunge's whiff recovery ends.
+			var recover_s := _tackle_tuning_value(&"lunge_whiff_recover_s")
+			return clampf(length_s / recover_s, 0.5, 3.0) if length_s > 0.0 and recover_s > 0.0 else 1.0
+		BROKEN_TACKLE_STUMBLE:
+			var stumble_s := _tackle_tuning_value(&"stumble_recover_s")
+			return clampf(length_s / stumble_s, 0.5, 3.0) if length_s > 0.0 and stumble_s > 0.0 else 1.0
 		KNOCKDOWN_FALL:
 			return KNOCKDOWN_FALL_CLIP_SCALE
 		GET_UP:
 			return clampf(length_s / maxf(tuning.knockdown_getup_s, 0.01), 0.5, 3.0) if length_s > 0.0 else 1.0
 	return 1.0
+
+
+## One number from the match's tackle tuning, or 0 when there is no Tackle node yet.
+func _tackle_tuning_value(key: StringName) -> float:
+	if controller == null or controller.tackle == null or controller.tackle.tuning == null:
+		return 0.0
+	return float(controller.tackle.tuning.get(key))
 
 
 ## Seconds a one-shot clip takes on screen at its playback speed.

@@ -68,6 +68,17 @@ func is_dropping() -> bool:
 			and drop_waypoint_index < drop_waypoints_yd.size()
 
 
+## Yards left along the stepped drop's remaining waypoints, 0 when it is not running
+## (#711). The driver brakes the body into the drop's depth with it.
+func drop_distance_left_yd() -> float:
+	if not is_dropping():
+		return 0.0
+	var left := position_yd.distance_to(drop_waypoints_yd[drop_waypoint_index])
+	for i in range(drop_waypoint_index + 1, drop_waypoints_yd.size()):
+		left += drop_waypoints_yd[i - 1].distance_to(drop_waypoints_yd[i])
+	return left
+
+
 ## A human QB took the stick or started a throw: the drop is over.
 func cancel_drop() -> void:
 	_drop_cancelled = true

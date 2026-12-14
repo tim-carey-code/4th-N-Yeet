@@ -238,6 +238,9 @@ func step(delta: float) -> void:
 				continue
 			var brain := coordinator.brains[role]
 			var amount := brain.velocity_yd.length() / brain.speed_yd_s if brain.speed_yd_s > 0.0 else 0.0
+			if brain == coordinator.qb and coordinator.qb.is_dropping():
+				amount = minf(amount, drop_brake_share(body.movement.tuning if body.movement != null else null,
+						coordinator.qb.drop_distance_left_yd()))
 			var dir := brain.velocity_yd.normalized() * minf(amount, 1.0)
 			body.move_command = LiveBallPort.yd_dir_to_world(dir)
 		_sync_qb_drop()
@@ -262,6 +265,15 @@ func _sync_qb_drop() -> void:
 	body.drop_progress = qb.drop_progress()
 	body.pocket_set = holding and qb.is_set() and body.get_speed() < POCKET_SET_MAX_MPS
 	body.auto_move = qb.human and qb.is_dropping() and not body.auto_move_cancelled
+
+
+## Stick share that lets a dropping QB stop on his depth (#711): the speed he can still
+## brake from in `left_yd`, at the body's own stop deceleration, over his top speed. Quick
+## acceleration gets him to full speed in a short drop, so without it he slid past.
+static func drop_brake_share(t: MovementTuning, left_yd: float) -> float:
+	if t == null or t.top_speed_mps <= 0.0:
+		return 1.0
+	return sqrt(2.0 * t.deceleration() * maxf(left_yd, 0.0) * ArenaData.YARDS_TO_METERS) / t.top_speed_mps
 
 
 ## The play is over: the QB's body forgets the drop.

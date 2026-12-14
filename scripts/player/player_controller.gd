@@ -125,6 +125,9 @@ const EventsBus := preload("res://scripts/autoload/events.gd")
 ## pure sideways run is not read as backwards) is dropping back. Geometry tolerance,
 ## not tuning.
 const POCKET_BACKWARD_DOT := -0.01
+## Degrees a QB facing his run must come inside the pocket back window's edge
+## before he squares up again (#704), so the edge does not flicker.
+const POCKET_WINDOW_SLACK_DEG := 5.0
 const DEFAULT_TUNING := preload("res://data/players/movement_tuning.tres")
 const DEFAULT_RATING_MAPPING := preload("res://data/players/rating_mapping.tres")
 const DEFAULT_WALL_TUNING := preload("res://data/players/wall_move_tuning.tres")
@@ -208,6 +211,12 @@ var pocket_set := false
 ## The pocket QB has turned to face his scramble (#654); kept until his run points
 ## clearly back again, he slows to a stop or leaves the pocket.
 var _pocket_scrambling := false
+## Seconds a pocket QB who just threw keeps his pocket pace (#704).
+var _pocket_pace_left_s := 0.0
+## Seconds of the throw plant's pace left after the release (#704).
+var _throw_plant_left_s := 0.0
+## Seconds a scrambling pocket QB has been standing still (#704).
+var _pocket_still_s := 0.0
 ## While true a human body follows move_command (the QB's auto drop) until the stick
 ## is pushed past AUTO_MOVE_STICK_DEADZONE, which latches auto_move_cancelled.
 var auto_move := false
@@ -442,6 +451,8 @@ func _phase_plan(delta: float) -> bool:
 			if lunge_phase != LungePhase.NONE:
 				velocity = _step_tackle_lunge(dir, held, delta)
 			else:
+				_pocket_pace_left_s = maxf(_pocket_pace_left_s - delta, 0.0)
+				dir = _throw_plant_dir(_pocket_shuffle_dir(dir, held), delta)
 				var flat := _carrier_step(movement.step(dir, held, delta), delta, held, style_held)
 				var fall := velocity.y
 				if is_on_floor():
@@ -516,27 +527,49 @@ func _phase_face(delta: float, held: bool) -> void:
 	var target_yaw := _base_facing_yaw
 	if not pocket_locked:
 		_pocket_scrambling = false
+		_pocket_still_s = 0.0
 	if pocket_locked:
 		var upfield := LiveBallPort.yd_dir_to_world(Vector2(0.0, float(ball.attack_dir)))
 		var moving := flat_now.length() >= FACING_MIN_MPS
 		var flat_dir := flat_now.normalized() if moving else Vector3.ZERO
 		var upfield_dot := flat_dir.dot(upfield)
 		if not moving:
-			_pocket_scrambling = false
+			# A scramble survives a brief slow-down (a cut, a stutter, a stick wiggle
+			# through the middle) so the facing does not snap upfield and back (#704);
+			# only standing still for pocket_scramble_hold_s ends it.
+			_pocket_still_s += delta
+			if _pocket_still_s >= tuning.pocket_scramble_hold_s:
+				_pocket_scrambling = false
+		elif tuning.pocket_back_window_deg > 0.0:
+			# #704: in the pocket he faces where he moves, left, right or up, with
+			# or without turbo, ball still up by his ear. Only a pull back inside
+			# the back window keeps him square to the line for the skip drop. The
+			# window leans toward his throwing hand; once he faces his run he must
+			# come a little further inside it to square up again, so its edge
+			# does not flicker.
+			var edge := tuning.pocket_back_window_deg - (POCKET_WINDOW_SLACK_DEG if _pocket_scrambling else 0.0)
+			# Turbo turns him to his run any way, back included.
+			_pocket_scrambling = held or not _in_pocket_back_window(flat_dir, upfield, edge)
 		elif _pocket_scrambling:
+			_pocket_still_s = 0.0
 			# Once turned to his run he keeps facing it through a slight drift behind
 			# square, so the facing does not flip at the edge (#654); a clear pull back
 			# turns him upfield again.
 			_pocket_scrambling = upfield_dot >= tuning.pocket_relock_dot
 		else:
 			# Running backwards (the dropback) never releases the lock, turbo or not;
-			# only a run sideways or forward past the tuned angles does. Human and CPU
-			# alike, so a CPU rollout faces his run instead of crab-walking (#654).
+			# only a run sideways or forward past the tuned angles does. A CPU rollout
+			# faces his run instead of crab-walking (#654). A human QB sliding sideways
+			# without turbo stays square and shuffles in the pocket, ball ready (#704);
+			# turbo turns him to run.
+			var sideways := absf(flat_dir.cross(upfield).y) > tuning.pocket_scramble_side_sin \
+					and not (human_controlled and tuning.pocket_shuffle_without_turbo and not held)
 			_pocket_scrambling = upfield_dot > POCKET_BACKWARD_DOT \
-					and (absf(flat_dir.cross(upfield).y) > tuning.pocket_scramble_side_sin \
-					or (held and upfield_dot < tuning.pocket_scramble_turbo_cos))
+					and (sideways or (held and upfield_dot < tuning.pocket_scramble_turbo_cos))
+		if moving:
+			_pocket_still_s = 0.0
 		if _pocket_scrambling:
-			target_yaw = atan2(flat_now.x, flat_now.z)
+			target_yaw = atan2(flat_now.x, flat_now.z) if moving else _base_facing_yaw
 		else:
 			# Keep the QB facing upfield while in the pocket / dropping back (#418).
 			target_yaw = atan2(upfield.x, upfield.z)
@@ -551,6 +584,66 @@ func _phase_face(delta: float, held: bool) -> void:
 		else:
 			_base_facing_yaw = target_yaw
 	rotation.y = _base_facing_yaw + spin_angle
+
+
+## True when a run direction lies within edge_deg of straight back, leaned
+## pocket_back_window_lean_deg toward the QB's throwing hand (#704).
+func _in_pocket_back_window(flat_dir: Vector3, upfield: Vector3, edge_deg: float) -> bool:
+	var throwing_side := upfield.cross(Vector3.UP)
+	if player_data != null and player_data.dominant_hand == PlayerData.Hand.LEFT:
+		throwing_side = -throwing_side
+	var lean := deg_to_rad(tuning.pocket_back_window_lean_deg)
+	var centre := (-upfield * cos(lean) + throwing_side * sin(lean)).normalized()
+	return flat_dir.dot(centre) >= cos(deg_to_rad(edge_deg))
+
+
+## True while this body winds up a throw that plants him (#704).
+func is_throw_planting() -> bool:
+	if tuning == null or tuning.throw_plant_speed_share >= 1.0 or ball == null \
+			or not is_instance_valid(ball) or not ball.is_winding_up() \
+			or ball.holder == null or not is_instance_valid(ball.holder):
+		return false
+	return ball.holder == self or ball.holder.get_parent() == self
+
+
+## A thrower plants for his throw (#704): through the windup, and for
+## throw_plant_after_s after the release, his stick is scaled by
+## throw_plant_speed_share, so a throw on the run costs him his speed for a beat.
+func _throw_plant_dir(dir: Vector3, delta: float) -> Vector3:
+	if is_throw_planting():
+		_throw_plant_left_s = tuning.throw_plant_after_s
+	elif _throw_plant_left_s > 0.0:
+		_throw_plant_left_s = maxf(_throw_plant_left_s - delta, 0.0)
+	else:
+		return dir
+	return dir * tuning.throw_plant_speed_share
+
+
+## A human QB sliding sideways in the pocket without turbo shuffles (#704): his
+## stick is scaled by pocket_shuffle_speed_share so the slide stays a quick chop
+## at shuffle pace, not a sprint sideways. Turbo, a scramble or any other run
+## keeps the stick as it is.
+func _pocket_shuffle_dir(dir: Vector3, held: bool) -> Vector3:
+	if not human_controlled or held or tuning == null or dir.length_squared() < 0.0001:
+		return dir
+	if not is_pocket_locked():
+		# Just after a pass he keeps his pocket pace through the follow-through (#704).
+		if _pocket_pace_left_s > 0.0 and ball != null and is_instance_valid(ball) \
+				and ball.state == Ball.State.IN_FLIGHT:
+			return dir * tuning.pocket_move_speed_share
+		_pocket_pace_left_s = 0.0
+		return dir
+	if _pocket_scrambling or not tuning.pocket_shuffle_without_turbo:
+		# The drop itself keeps its own pace; after it he works the pocket.
+		if drop_progress < 1.0:
+			return dir
+		_pocket_pace_left_s = tuning.pocket_move_after_throw_s
+		return dir * tuning.pocket_move_speed_share
+	var upfield := LiveBallPort.yd_dir_to_world(Vector2(0.0, float(ball.attack_dir)))
+	var flat := Vector3(dir.x, 0.0, dir.z).normalized()
+	if absf(flat.cross(upfield).y) <= tuning.pocket_scramble_side_sin:
+		return dir
+	return dir * tuning.pocket_shuffle_speed_share
 
 
 ## True while he is the QB holding the ball behind the line with a forward pass
@@ -674,6 +767,11 @@ func is_lunging() -> bool:
 
 func is_lunge_recovering() -> bool:
 	return lunge_phase == LungePhase.RECOVER
+
+
+## The Tackle.Attempt of the lunge in progress (-1 when none).
+func lunge_attempt() -> int:
+	return _lunge_attempt if lunge_phase != LungePhase.NONE else -1
 
 
 func is_in_tackle_lunge() -> bool:
