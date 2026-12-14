@@ -7,6 +7,7 @@ description: Turn a CEO milestone goal, or Friday playtest feel notes, into GitH
 
 This is step 2 of "How work flows" in `docs/gdd/02-studio-setup-two-ceos-and-an-ai-dev-team.md`.
 
+0. Check it is not already planned: search open issues (`gh issue list --label later`, plus keywords) and `docs/backlog.md`. If it is, say so with the issue link; do not re-plan or file a duplicate.
 1. Read the goal (or feel notes), `docs/gdd/17-roadmap-and-milestones.md` for the current phase and its must-have list, and the GDD pages the goal touches.
 2. Split it into issues small enough for one branch and one PR each. For every issue pick the matching template in `.github/ISSUE_TEMPLATE/` and fill every section:
    - **Feature** (`feature`): goal and source GDD page, acceptance criteria as checkboxes a test or demo can prove, owner agent, size S/M/L, milestone, 7v7 and 11v11 note.
