@@ -5,11 +5,12 @@
 # The demo throws a deliberately overthrown pass each play (the game has no
 # throw errors yet): about 3.3 m high where it reaches the receiver, over the
 # 2.6 m standing reach but inside the 3.8 m wall catch reach.
-#   Play 1: fade up the concrete wall. The AI receiver auto-plants and leaps.
+#   Play 1: fade up the concrete wall. The AI receiver wall runs, springs off and catches.
 #   Play 2: fade up the chain-link fence. No wall catch: the ball sails over.
 #   Play 3: corner route to the end zone's back wall: wall catch there too.
 # Without "-- --autopilot" you steer the receiver (WASD / left stick, turbo
-# Shift / RT) and press Jump (Space / A) near the wall to leap; with it, the
+# Shift / RT) and press Jump (Space / A) while running along the wall for the wall
+# catch (a wall run, then the spring toward the pass); with it, the
 # receiver runs the routes and decides by itself. The text on screen is a
 # developer readout, not player-facing UI.
 extends Node3D
@@ -55,7 +56,7 @@ func _ready() -> void:
 	_autopilot = OS.get_cmdline_user_args().has("--autopilot")
 	_player.human_controlled = not _autopilot
 	_player.incoming_ball = _ball
-	_player.wall_catch_started.connect(func(_n: Vector3) -> void: _last_event = "PLANT AND LEAP")
+	_player.wall_catch_started.connect(func(_n: Vector3) -> void: _last_event = "WALL RUN, SPRING")
 	_ball.wall_caught.connect(func(_c: BallCatcher) -> void: _last_event = "WALL CATCH!")
 	_ball.caught.connect(func(_c: BallCatcher) -> void:
 		if _last_event != "WALL CATCH!":

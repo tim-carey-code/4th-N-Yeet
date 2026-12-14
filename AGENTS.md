@@ -41,6 +41,13 @@ Tim's bot (PRs authored as `tim-carey-code`) and Nick's bot (`NNoWaK1103`) revie
 - Each agent that runs at the same time as another gets its own checkout: its own git worktree (`git worktree add ../<branch> -b <branch>`) or its own cloud session. Never let two agents edit the same working tree or the same branch.
 - Start from an up-to-date `main`. Before marking a PR ready, merge or rebase the latest `main` into your own branch and re-run the checks.
 
+## Stacked PRs
+A stacked PR is one whose base is another open feature branch, not `main`. Prefer not to stack: if the next change can wait, open it after the lower PR merges.
+- Merge stacks bottom-up. Merge the lowest PR first, then the next one. Never merge a higher PR first.
+- Before merging a stacked PR, check that its base is `main`. If it still shows another feature branch, retarget it: `gh api -X PATCH repos/{owner}/{repo}/pulls/{n} -f base=main`. Check the diff shows only its own commits.
+- The repo setting "Automatically delete head branches" must stay on. When the lower PR merges and its branch is deleted, GitHub retargets the dependent PR to `main`. Still check the base, because a stack has landed on a feature branch before.
+- After the last PR in a stack merges, confirm its code is on `main`.
+
 ## Shared files
 Some files are touched by every system. Two agents editing them at once means merge conflicts in files Godot rewrites on save.
 - `project.godot` (autoloads, input map, plugins, layers), the `Events` signal bus and other autoloads: change them only in a small PR of their own, owned by the Lead Engineer. Only one open PR may touch `project.godot` at a time. Changing autoloads still needs a CEO (see `studio/agents/lead-engineer.md`).

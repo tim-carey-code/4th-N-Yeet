@@ -524,3 +524,138 @@ func test_a_freed_scorer_ends_the_close_up_without_errors() -> void:
 	scorer.free()
 	_run_celebration(cam, 0.2)
 	assert_float(cam.celebration_amount()).is_equal(0.0)
+
+
+# --- Post-play whistle shot (#679) ---
+
+func _whistle_camera(strength := 1.0) -> MatchCamera:
+	var cam := _make_camera(ARENA_7V7)
+	cam.tuning = (load(TUNING_PATH) as CameraTuning).duplicate() as CameraTuning
+	cam.tuning.whistle_strength = strength
+	cam.distance = MatchCamera.Distance.STANDARD
+	var focus := _add(Node3D.new()) as Node3D
+	cam.setup(null, cam.arena, 1, focus)
+	return cam
+
+
+func _run_whistle(cam: MatchCamera, seconds: float) -> void:
+	for i in roundi(seconds / DT):
+		cam.step_camera(DT)
+
+
+func test_whistle_tuning_validates_and_rejects_bad_values() -> void:
+	var t := (load(TUNING_PATH) as CameraTuning).duplicate() as CameraTuning
+	assert_array(Array(t.validate())).is_empty()
+	assert_float(t.whistle_strength).is_greater(0.0)
+	t.whistle_strength = 1.5
+	assert_int(t.validate().size()).is_equal(1)
+	t.whistle_strength = 1.0
+	t.whistle_back_scale = -1.0
+	assert_int(t.validate().size()).is_equal(2)
+	t.whistle_back_scale = 0.0
+	assert_int(t.validate().size()).is_equal(1)
+	t.whistle_back_scale = 0.8
+	t.whistle_height_scale = -0.5
+	assert_int(t.validate().size()).is_equal(2)
+	t.whistle_height_scale = 0.75
+	t.whistle_in_s = -1.0
+	assert_int(t.validate().size()).is_equal(2)
+	t.whistle_in_s = 0.6
+	t.whistle_strength = 0.0
+	t.whistle_back_scale = 0.0
+	t.whistle_height_scale = 0.0
+	t.whistle_in_s = 0.0
+	assert_array(Array(t.validate())).is_empty()
+
+
+func test_the_whistle_shot_eases_in_and_follows_a_moving_target() -> void:
+	var cam := _whistle_camera()
+	var target := _scorer_at(Vector3(2.0, 0.0, 20.0))
+	var point := Vector3(2.0, 0.0, 20.0)
+	cam.set_whistle_shot(target, point)
+	assert_float(cam.whistle_amount()).is_equal(0.0)
+	_run_whistle(cam, cam.tuning.whistle_in_s * 0.5)
+	assert_float(cam.whistle_amount()).is_equal_approx(0.5, 0.06)
+	# The target slides away from the whistle-frame point: the shot follows him.
+	target.global_position = Vector3(4.0, 0.0, 24.0)
+	_run_whistle(cam, cam.tuning.whistle_in_s + 0.1)
+	assert_float(cam.whistle_amount()).is_equal(1.0)
+	var pos := cam.desired_position()
+	var look := cam.desired_look_target()
+	# A closer, lower shot than the follow framing, behind the sliding target.
+	assert_float(pos.y).is_equal_approx(maxf(cam.tuning.follow_height_m * cam.tuning.whistle_height_scale,
+			cam.tuning.min_height_m), 0.01)
+	assert_float(absf(pos.z - target.global_position.z)).is_less(12.0)
+	assert_float(look.x).is_equal_approx(target.global_position.x, 0.01)
+	assert_float(look.z).is_equal_approx(target.global_position.z, 0.01)
+
+
+func test_the_whistle_shot_without_a_target_holds_the_point() -> void:
+	var cam := _whistle_camera()
+	var point := Vector3(-4.0, 0.0, 8.0)
+	cam.set_whistle_shot(null, point)
+	_run_whistle(cam, cam.tuning.whistle_in_s + 0.1)
+	assert_float(cam.whistle_amount()).is_equal(1.0)
+	var pos := cam.desired_position()
+	var look := cam.desired_look_target()
+	assert_float(pos.x).is_equal_approx(point.x, 0.01)
+	assert_float(look.x).is_equal_approx(point.x, 0.01)
+	assert_float(look.z).is_equal_approx(point.z, 0.01)
+
+
+func test_whistle_strength_zero_leaves_the_normal_shot() -> void:
+	var cam := _whistle_camera(0.0)
+	var before := cam.desired_position()
+	var before_look := cam.desired_look_target()
+	cam.set_whistle_shot(_scorer_at(Vector3(2.0, 0.0, 20.0)), Vector3(2.0, 0.0, 20.0))
+	_run_whistle(cam, 1.0)
+	assert_float(cam.whistle_amount()).is_equal(0.0)
+	assert_vector(cam.desired_position()).is_equal_approx(before, Vector3(0.01, 0.01, 0.01))
+	assert_vector(cam.desired_look_target()).is_equal_approx(before_look, Vector3(0.01, 0.01, 0.01))
+
+
+func test_the_play_call_cut_clears_the_whistle_shot() -> void:
+	var cam := _whistle_camera()
+	cam.set_whistle_shot(_scorer_at(Vector3(2.0, 0.0, 20.0)), Vector3(2.0, 0.0, 20.0))
+	_run_whistle(cam, 1.0)
+	assert_float(cam.whistle_amount()).is_equal(1.0)
+	cam.snap_to_target()
+	assert_float(cam.whistle_amount()).is_equal(0.0)
+	# Same for a point-only shot (no one to follow).
+	cam.set_whistle_shot(null, Vector3(-4.0, 0.0, 8.0))
+	_run_whistle(cam, 1.0)
+	assert_float(cam.whistle_amount()).is_equal(1.0)
+	cam.snap_to_target()
+	assert_float(cam.whistle_amount()).is_equal(0.0)
+
+
+# --- Pocket shot (#704) ---
+
+func test_the_pocket_shot_eases_in_lower_and_closer_and_back_out() -> void:
+	var cam := _make_camera(ARENA_7V7)
+	cam.tuning = (load(TUNING_PATH) as CameraTuning).duplicate() as CameraTuning
+	cam.distance = MatchCamera.Distance.STANDARD
+	var focus := _add(Node3D.new()) as Node3D
+	focus.global_position = Vector3(0.0, 0.0, -5.0)
+	cam.setup(null, cam.arena, 1, focus)
+	var normal := cam.desired_position()
+	for i in roundi(1.0 / DT):
+		cam.step_pocket(DT, true)
+	assert_float(cam.pocket_amount()).is_equal(1.0)
+	var pocket := cam.desired_position()
+	assert_float(pocket.y).is_less(normal.y)
+	assert_float(focus.global_position.z - pocket.z).is_less(focus.global_position.z - normal.z)
+	for i in roundi(1.0 / DT):
+		cam.step_pocket(DT, false)
+	assert_float(cam.pocket_amount()).is_equal(0.0)
+	assert_vector(cam.desired_position()).is_equal_approx(normal, Vector3.ONE * 0.001)
+
+
+func test_pocket_tuning_rejects_bad_values() -> void:
+	var t := (load(TUNING_PATH) as CameraTuning).duplicate() as CameraTuning
+	assert_array(Array(t.validate())).is_empty()
+	t.pocket_strength = 1.5
+	assert_array(Array(t.validate())).is_not_empty()
+	t.pocket_strength = 1.0
+	t.pocket_back_scale = 0.0
+	assert_array(Array(t.validate())).is_not_empty()

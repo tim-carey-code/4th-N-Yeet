@@ -133,11 +133,39 @@ func test_nothing_is_recorded_outside_live_and_capturing_changes_nothing() -> vo
 	assert_bool(recorder.has_clip()).is_true()
 	for i in before.size():
 		assert_bool((before[i] as Transform3D).is_equal_approx(after[i])).is_true()
-	recorder.on_phase(Phase.WHISTLE)
-	var kept := recorder.current.size()
-	for i in 30:
+
+
+## The post-play WHISTLE hold (#679) keeps the clip growing so the replay ends
+## on the slide coming to rest, not on the contact frame; PLAY_CALL stops it
+## and only the next snap (LIVE) starts a new clip.
+func test_recording_runs_through_the_whistle_and_stops_at_play_call() -> void:
+	await _make()
+	var recorder := ReplayRecorder.new()
+	recorder.bind(_match.ball, _match.rosters)
+	recorder.on_phase(Phase.LIVE)
+	for i in 60:
 		recorder.capture(STEP)
-	assert_int(recorder.current.size()).is_equal(kept)
+	var clip := recorder.current
+	var live_frames := clip.size()
+	recorder.on_phase(Phase.WHISTLE)
+	for i in 60:
+		recorder.capture(STEP)
+	assert_bool(recorder.is_recording()).is_true()
+	assert_object(recorder.current).is_same(clip)
+	assert_int(clip.size()).is_greater(live_frames)
+	recorder.on_phase(Phase.PLAY_CALL)
+	var held_frames := clip.size()
+	recorder.on_phase(Phase.PRE_SNAP)
+	for i in 60:
+		recorder.capture(STEP)
+	assert_bool(recorder.is_recording()).is_false()
+	assert_object(recorder.current).is_same(clip)
+	assert_int(clip.size()).is_equal(held_frames)
+	# Only going live again starts a new clip; the old one becomes previous.
+	recorder.on_phase(Phase.LIVE)
+	assert_object(recorder.previous).is_same(clip)
+	assert_object(recorder.current).is_not_same(clip)
+	assert_int(clip.size()).is_equal(held_frames)
 
 
 func test_a_match_records_live_play_and_keeps_the_last_play_through_the_whistle() -> void:

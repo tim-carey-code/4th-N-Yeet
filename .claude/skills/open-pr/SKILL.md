@@ -18,6 +18,7 @@ Rules come from `AGENTS.md` and `.github/pull_request_template.md`. Follow them 
    - Any AI-generated asset has its prompt logged (`log-asset-prompt` skill).
    - Only paths your role owns changed, and no shared file (`project.godot`, autoloads, another role's `.tscn`, a binary another open PR changes) unless the issue is for that (`AGENTS.md`, "Shared files").
    - Your branch has the latest `main` merged or rebased in, and checks pass after it.
+   - Prefer branching from `main`. If you must stack on another open PR, say so in the body and read "Stacked PRs" in `AGENTS.md` (merge bottom-up, check the base is `main` before merging).
    - Nothing from the "Never" list in `AGENTS.md` (Mixamo FBX or raw downloads, real NFL/EA names or likenesses, paid gameplay advantages, online multiplayer).
 3. **Fill the PR template** (`.github/pull_request_template.md`) with no section left blank:
    - What changed, and `Closes #<issue>`.
