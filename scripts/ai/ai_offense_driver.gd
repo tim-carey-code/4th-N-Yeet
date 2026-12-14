@@ -173,6 +173,9 @@ func prepare() -> bool:
 				players[role].auto_move_cancelled = false
 		var qb_body := catchers[coord.qb.role].get_parent() as Node3D
 		ball.give_to(qb_body if qb_body != null else catchers[coord.qb.role])
+		# The center's snap is drawn from his hand (#739); no center, no snap.
+		if catchers.has(&"C"):
+			ball.ready_snap(catchers[&"C"].get_parent() as Node3D)
 	else:
 		for role: StringName in players:
 			if is_instance_valid(players[role]):

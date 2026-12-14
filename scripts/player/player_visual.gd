@@ -115,6 +115,10 @@ const STANCE_CLIPS := {
 			"source": &"StanceTwoPoint"},
 	StanceTuning.QB_SET: {"clip": STANCE_UNDER_CENTER, "scene": STANCE_UNDER_CENTER_SCENE,
 			"source": &"StanceUnderCenter"},
+	StanceTuning.CENTER: {"clip": SnapAirClips.CENTER_STANCE, "scene": CENTER_STANCE_SCENE,
+			"source": &"CenterStance"},
+	StanceTuning.QB_GUN: {"clip": SnapAirClips.QB_SHOTGUN_STANCE, "scene": QB_SHOTGUN_STANCE_SCENE,
+			"source": &"QBShotgunStance"},
 }
 ## The first two steps out of a three-point or two-point stance (#730). Frame 0 is the
 ## stance's own pose, so they replace the run start without a blend.
@@ -289,6 +293,12 @@ const MOVE_CLIPS := {
 	BLOCK_PANCAKE_FINISH: {"scene": BLOCK_PANCAKE_FINISH_SCENE, "source": &"BlockPancakeFinish", "loop": false},
 	BLOCK_ENGAGE_DEFENDER: {"scene": BLOCK_ENGAGE_DEFENDER_SCENE, "source": &"BlockEngageDefender",
 			"loop": true},
+	SnapAirClips.CENTER_SNAP: {"scene": CENTER_SNAP_SCENE, "source": &"CenterSnap", "loop": false},
+	SnapAirClips.JUMP_AIR: {"scene": JUMP_AIR_SCENE, "source": &"JumpAir", "loop": false, "ball_hand": true},
+	SnapAirClips.SWAT_LEAP: {"scene": SWAT_LEAP_SCENE, "source": &"SwatLeap", "loop": false},
+	SnapAirClips.LAND_RUN: {"scene": LAND_RUN_SCENE, "source": &"LandRun", "loop": false, "ball_hand": true},
+	SnapAirClips.LAND_STAND: {"scene": LAND_STAND_SCENE, "source": &"LandStand", "loop": false,
+			"ball_hand": true},
 	CARRIER_DIVE: {"path": "res://assets/animations/carrier_dive.glb", "source": &"CarrierDive",
 			"loop": false, "ball_hand": true},
 	BIG_HIT_REACT_CLIP: {"path": "res://assets/animations/big_hit_react.glb", "source": &"BigHitReact",
@@ -325,6 +335,22 @@ const TACKLE_CLIPS := {
 	TACKLE_BIG_HIT_CARRIER: {"scene": TACKLE_BIG_HIT_CARRIER_SCENE, "source": &"TackleBigHitCarrier",
 			"loop": false, "ball_hand": true},
 }
+## Batch-4 snap and air clips (#739). SnapAirClips decides which one shows.
+const CENTER_STANCE := SnapAirClips.CENTER_STANCE
+const CENTER_SNAP := SnapAirClips.CENTER_SNAP
+const QB_SHOTGUN_STANCE := SnapAirClips.QB_SHOTGUN_STANCE
+const QB_CATCH_SNAP := SnapAirClips.QB_CATCH_SNAP
+const JUMP_AIR := SnapAirClips.JUMP_AIR
+const SWAT_LEAP := SnapAirClips.SWAT_LEAP
+const LAND_RUN := SnapAirClips.LAND_RUN
+const LAND_STAND := SnapAirClips.LAND_STAND
+const CENTER_STANCE_SCENE := preload("res://assets/animations/center_stance.glb")
+const CENTER_SNAP_SCENE := preload("res://assets/animations/center_snap.glb")
+const QB_SHOTGUN_STANCE_SCENE := preload("res://assets/animations/qb_shotgun_stance.glb")
+const JUMP_AIR_SCENE := preload("res://assets/animations/jump_air.glb")
+const SWAT_LEAP_SCENE := preload("res://assets/animations/swat_leap.glb")
+const LAND_RUN_SCENE := preload("res://assets/animations/land_run.glb")
+const LAND_STAND_SCENE := preload("res://assets/animations/land_stand.glb")
 ## Playback speed of the authored clips that are not fitted to a gameplay time (#517):
 ## the fall plays a little fast so a knocked-down blocker is down by the time the
 ## controller has him there.
@@ -346,6 +372,9 @@ const MIN_CLIP_SHARE := 0.6
 ## (its clip is longer than the move), the others for MIN_CLIP_SHARE.
 const HELD_CLIPS := [JUKE_LEFT, JUKE_RIGHT, SPIN_MOVE, PLANT_CUT_LEFT, PLANT_CUT_RIGHT, RUN_START, RUN_STOP,
 		STANCE_START_THREE_POINT, STANCE_START_TWO_POINT]
+## What the center's snap holds against until the ball has left his hand (#739).
+const SNAP_HOLDS_OFF := [&"", PLANT_CUT_LEFT, PLANT_CUT_RIGHT, RUN_START, RUN_STOP,
+		BLOCK_ENGAGE_BLOCKER, BLOCK_ENGAGE_DEFENDER]
 ## What may cut a held clip short only after its hold: locomotion and the stick clips.
 const SOFT_WANTS := [&"", PLANT_CUT_LEFT, PLANT_CUT_RIGHT, RUN_START, RUN_STOP,
 		STANCE_START_THREE_POINT, STANCE_START_TWO_POINT]
@@ -426,6 +455,9 @@ var _move_clips_ready: Dictionary = {}
 var _move_clips_mirrored := false
 var _owns_anim_library := false
 var _suppress_carrier_procedural := false
+## The snap, jump, swat and landing clips (#739), and whether the ball has just been snapped.
+var snap_air := SnapAirClips.new()
+var _snap_pending := false
 var _stride_phase := 0.0
 var _amplitude := 0.0
 var _last_speed := 0.0
@@ -611,6 +643,11 @@ func _ready() -> void:
 		controller.celebrated.connect(_on_celebrated)
 		controller.wall_run_started.connect(_on_wall_touch)
 		controller.wall_catch_started.connect(_on_wall_touch)
+		controller.jumped.connect(snap_air.jumped)
+		controller.hurdled.connect(snap_air.hurdled)
+		controller.swatted.connect(snap_air.swatted)
+		controller.wall_jumped.connect(snap_air.off_wall)
+		controller.wall_run_ended.connect(snap_air.off_wall)
 		controller.dive_landed.connect(_on_dive_landed)
 	for e in anim_events.validate():
 		push_error("PlayerVisual: invalid anim event table: %s" % e)
@@ -698,6 +735,12 @@ func _exit_tree() -> void:
 			controller.wall_run_started.disconnect(_on_wall_touch)
 		if controller.wall_catch_started.is_connected(_on_wall_touch):
 			controller.wall_catch_started.disconnect(_on_wall_touch)
+		if controller.jumped.is_connected(snap_air.jumped):
+			controller.jumped.disconnect(snap_air.jumped)
+			controller.hurdled.disconnect(snap_air.hurdled)
+			controller.swatted.disconnect(snap_air.swatted)
+			controller.wall_jumped.disconnect(snap_air.off_wall)
+			controller.wall_run_ended.disconnect(snap_air.off_wall)
 		if controller.dive_landed.is_connected(_on_dive_landed):
 			controller.dive_landed.disconnect(_on_dive_landed)
 	if is_instance_valid(_watched_ball):
@@ -759,6 +802,7 @@ func _physics_process(delta: float) -> void:
 		if _dive_down_age_s >= _dive_down_total_s():
 			_dive_down_age_s = -1.0
 	_step_locomotion_clips(delta)
+	_step_snap_air(delta)
 	if tackle_motion != null:
 		tackle_motion.big_hit_clips = _has_move_clip(TACKLE_BIG_HIT_DEFENDER) \
 				and _has_move_clip(TACKLE_BIG_HIT_CARRIER)
@@ -1545,12 +1589,17 @@ func _on_lateraled(from: Node3D, _to: Node3D) -> void:
 func set_pre_snap(on: bool, role: StringName = &"") -> void:
 	if role != &"":
 		stance_role = role
+	if on:
+		snap_air.reset()
+		_snap_pending = false
+	elif _pre_snap:
+		_snap_pending = true
 	_pre_snap = on
 	if on:
 		_dive_down_age_s = -1.0
 
 
-## The stance kind in effect right now: StanceTuning.THREE_POINT, TWO_POINT, QB_SET or &"".
+## The stance kind in effect right now, one of StanceTuning.KINDS or &"".
 func stance_kind() -> StringName:
 	return stance_motion.kind() if stance_motion != null else &""
 
@@ -1567,7 +1616,16 @@ func is_stance_clip_on() -> bool:
 func _step_pre_snap(delta: float) -> void:
 	if stance_motion == null or stance_tuning == null:
 		return
+	if _snap_pending:
+		_snap_pending = false
+		_on_snap()
 	var kind := stance_tuning.stance_for(stance_role) if _pre_snap else &""
+	# A center without his own clip takes the three-point stance (#739).
+	if kind == StanceTuning.CENTER and not _has_stance_clip(kind):
+		kind = StanceTuning.THREE_POINT
+	# The shotgun stance has no coded pose either: without its clip the QB stands.
+	if kind == StanceTuning.QB_GUN and not _has_stance_clip(kind):
+		kind = &""
 	# The three-point stance has no coded pose: without its clip the body stands.
 	var usable := kind != &"" and (kind != StanceTuning.THREE_POINT or _has_stance_clip(kind))
 	var holding := _pre_snap and usable and not controller.is_airborne() \
@@ -1600,6 +1658,96 @@ func _step_pre_snap(delta: float) -> void:
 			animation_tree.set(STANCE_TRANSITION_PARAM, "none")
 	var drop_m := 0.0 if _has_stance_clip(stance_motion.kind()) else stance_motion.drop_m(stance_tuning)
 	_stance_drop_pose = Transform3D(Basis.IDENTITY, Vector3(0.0, -drop_m, 0.0))
+
+
+## The snap (#739): a center in his stance snaps the ball, a QB in the shotgun
+## catches it on his upper body while his legs start the drop.
+func _on_snap() -> void:
+	if not _stance_clip_on:
+		return
+	if _stance_left_kind == StanceTuning.CENTER and _has_move_clip(CENTER_SNAP):
+		# Its first frame is the stance's pose: cut to it, a blend would drag the feet.
+		snap_air.start_snap()
+		_stance_clip_on = false
+		_stance_left_age_s = INF
+		if animation_tree != null and _stance_node != null:
+			_stance_node.xfade_time = 0.0
+			animation_tree.set(STANCE_TRANSITION_PARAM, "none")
+	elif _stance_left_kind == StanceTuning.QB_GUN:
+		_start_snap_catch()
+
+
+func _start_snap_catch() -> void:
+	var ball := held_ball()
+	if ball == null or is_left_handed_carrier() or animation_player == null \
+			or not animation_player.has_animation(QB_CATCH_SNAP):
+		return
+	var arrival_s := ball.snap_arrival_s()
+	if arrival_s <= 0.0:
+		return
+	var speed := SnapAirClips.catch_scale(arrival_s)
+	if play_upper_body(QB_CATCH_SNAP, animation_player.get_animation(QB_CATCH_SNAP).length / speed):
+		snap_air.catch_speed = speed
+		snap_air.catch_age_s = 0.0
+
+
+## Feeds SnapAirClips this frame and scrubs the clips it fits to gameplay times.
+func _step_snap_air(delta: float) -> void:
+	if controller == null:
+		return
+	var blocked := controller.carrier_moves.state == CarrierMoves.State.DIVE \
+			or (tackle_motion != null and tackle_motion.is_active()) \
+			or controller.is_wall_running() or controller.is_wall_catching()
+	var kick_off := _wall_clip() != &""
+	var gravity := controller.wall_moves.gravity_mps2 if controller.wall_moves != null else 0.0
+	snap_air.step(delta, controller.is_airborne(), blocked, kick_off, controller.velocity.y, gravity,
+			controller.global_position.y if controller.is_inside_tree() else 0.0, controller.get_speed(),
+			_clip_length(JUMP_AIR), _clip_length(SWAT_LEAP), tuning.land_stand_max_mps,
+			tuning.sprint_speed_mps)
+	if animation_tree == null:
+		return
+	if snap_air.air != &"":
+		animation_tree.set("parameters/%s_seek/seek_request" % snap_air.air,
+				snap_air.air_time_s(_clip_length(snap_air.air)))
+	if upper_body.active_clip() == QB_CATCH_SNAP:
+		snap_air.catch_age_s += delta
+		var ball := held_ball()
+		# A throw, a pitch or a handoff takes the ball and the arms.
+		if ball == null or ball.state != Ball.State.HELD or not _is_me(ball.holder) or is_winding_up():
+			stop_upper_body()
+		else:
+			animation_tree.set(UpperBodyLayer.SEEK_PARAM, snap_air.catch_age_s * snap_air.catch_speed)
+
+
+func _clip_length(clip_name: StringName) -> float:
+	if animation_player == null or not animation_player.has_animation(clip_name):
+		return 0.0
+	return animation_player.get_animation(clip_name).length
+
+
+## True while the center's snap clip shows (#739). Past the release a move off
+## the spot ends it.
+func _center_snapping() -> bool:
+	return _has_move_clip(CENTER_SNAP) and snap_air.snap_age_s < _clip_play_s(CENTER_SNAP) \
+			and (snap_air.snap_age_s < SnapAirClips.CENTER_SNAP_RELEASE_S
+			or controller.get_speed() <= stance_tuning.break_speed_mps)
+
+
+## The landing clip still showing (#739), or &"". After its hold the stick may drop it.
+func _landing_clip() -> StringName:
+	var clip := snap_air.land
+	if clip == &"" or not _has_move_clip(clip):
+		return &""
+	var stick := false
+	if clip == LAND_STAND:
+		stick = controller.get_speed() > stance_tuning.break_speed_mps
+	else:
+		var movement := controller.movement
+		stick = movement != null and (movement.input_released or movement.is_planting())
+	if controller.carrier_moves != null and controller.carrier_moves.state in [
+			CarrierMoves.State.JUKE, CarrierMoves.State.SPIN]:
+		stick = true
+	return clip if snap_air.landing_on(_clip_length(clip), stick, MIN_CLIP_SHARE) else &""
 
 
 func _has_stance_clip(kind: StringName) -> bool:
@@ -1873,6 +2021,9 @@ func is_ball_tucked() -> bool:
 func is_ball_in_palms() -> bool:
 	if is_ball_tucked():
 		return false
+	# The snap's catch (#739): the ball is in his palms from the catch frame.
+	if upper_body.active_clip() == QB_CATCH_SNAP:
+		return snap_air.catch_age_s * snap_air.catch_speed >= SnapAirClips.QB_CATCH_S
 	if _throw_clip != &"" or upper_body.active_clip() in [QB_THROW_ON_RUN, QB_PITCH_LATERAL]:
 		return true
 	return _move_clip in [QB_DROPBACK, QB_DROP_SET, QB_POCKET_SHUFFLE_RIGHT, QB_POCKET_SHUFFLE_LEFT, QB_POCKET_SET,
@@ -1896,7 +2047,8 @@ func throw_on_run_legs_clip() -> StringName:
 ## and the stance starts (#730), whose front foot stays down while the body speeds up.
 func wants_foot_lock() -> bool:
 	return throw_on_run_legs_clip() == QB_THROW_PLANT \
-			or _move_clip == STANCE_START_THREE_POINT or _move_clip == STANCE_START_TWO_POINT
+			or _move_clip == STANCE_START_THREE_POINT or _move_clip == STANCE_START_TWO_POINT \
+			or _move_clip == LAND_STAND
 
 
 ## Playback speed of the scramble run at a ground speed (#704).
@@ -2891,6 +3043,8 @@ func _wanted_move_clip() -> StringName:
 	var line_clip := _line_clip()
 	if line_clip != &"":
 		return line_clip
+	if _center_snapping():
+		return CENTER_SNAP
 	var wall_clip := _wall_clip()
 	if wall_clip != &"":
 		return wall_clip
@@ -2901,6 +3055,11 @@ func _wanted_move_clip() -> StringName:
 	if _move_clip == HURDLE and _has_move_clip(_move_clip) \
 			and _move_clip_age_s < _clip_play_s(_move_clip):
 		return _move_clip
+	if snap_air.air != &"" and _has_move_clip(snap_air.air):
+		return snap_air.air
+	var landing := _landing_clip()
+	if landing != &"":
+		return landing
 	if controller.carrier_moves != null:
 		match controller.carrier_moves.state:
 			CarrierMoves.State.JUKE:
@@ -2931,6 +3090,9 @@ func _wanted_move_clip() -> StringName:
 ## Keeps a juke, spin, cut, run start or run stop clip on screen against new stick input
 ## (button mashing) until it has played its hold; anything else takes over at once.
 func _held_move_clip(wanted: StringName) -> StringName:
+	if _move_clip == CENTER_SNAP and snap_air.snap_age_s < SnapAirClips.CENTER_SNAP_RELEASE_S \
+			and SNAP_HOLDS_OFF.has(wanted):
+		return CENTER_SNAP
 	if _move_clip == &"" or not HELD_CLIPS.has(_move_clip) or not SOFT_WANTS.has(wanted):
 		return wanted
 	if wanted == _move_clip and not _timed_restart:
@@ -3065,7 +3227,8 @@ func _sync_move_clip() -> void:
 		_move_clip_age_s = 0.0
 		var target := String(wanted) if wanted != &"" else "locomotion"
 		if _move_node != null:
-			var cut := wanted == STANCE_START_THREE_POINT or wanted == STANCE_START_TWO_POINT
+			var cut := wanted == STANCE_START_THREE_POINT or wanted == STANCE_START_TWO_POINT \
+					or wanted == CENTER_SNAP
 			# A style run blends in and out over the coded pose's blend time (#745).
 			var xfade := flair.style_run_blend_s if STYLE_RUN_CLIPS.has(wanted) \
 					or STYLE_RUN_CLIPS.has(leaving) else MOVE_XFADE_S
@@ -3098,10 +3261,11 @@ static func dropback_clip_scale(speed_mps: float, d: QBDropTuning) -> float:
 
 
 ## Clips with a seek node in front of them: the throws are scrubbed to the windup (#704),
-## the big-hit reaction and the hurdled fall start part-way in (#737).
+## the big-hit reaction and the hurdled fall start part-way in (#737), and the air clips
+## are fitted to the time left in the air (#739).
 static func _has_seek(clip_name: StringName) -> bool:
 	return THROW_CLIP_RELEASE_S.has(clip_name) or clip_name == BIG_HIT_REACT_CLIP \
-			or clip_name == HURDLED_FALL
+			or clip_name == HURDLED_FALL or clip_name == JUMP_AIR or clip_name == SWAT_LEAP
 
 
 ## Where a clip that starts part-way in begins, in clip seconds (#737): a bounce starts
@@ -3137,6 +3301,8 @@ func _clip_scale(clip_name: StringName) -> float:
 			var air_s := controller.wall_moves.hurdle_airtime() \
 					if controller != null and controller.wall_moves != null else 0.0
 			return clampf(HURDLE_TOUCHDOWN_S / air_s, 0.5, 3.0) if air_s > 0.0 else 1.0
+		LAND_RUN:
+			return snap_air.land_speed
 		WALL_KICK_OFF, WALL_KICK_OFF_RIGHT:
 			return clampf(length_s / maxf(tuning.spring_s, 0.01), 0.5, 3.0) if length_s > 0.0 else 1.0
 		PLANT_CUT_LEFT, PLANT_CUT_RIGHT, RUN_START, RUN_STOP, STANCE_START_THREE_POINT, STANCE_START_TWO_POINT:

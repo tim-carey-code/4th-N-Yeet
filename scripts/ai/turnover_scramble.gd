@@ -147,7 +147,10 @@ func _pursue(carrier: PlayerController, mine: Array[PlayerController],
 	for body in mine:
 		if body == carrier or body.human_controlled:
 			continue
-		var speed := body.tuning.top_speed_mps if body.tuning != null else 1.0
+		# Read by name: naming body.tuning here makes a cyclic parse error when some
+		# test suites load first.
+		var body_tuning := body.get(&"tuning") as MovementTuning
+		var speed: float = body_tuning.top_speed_mps if body_tuning != null else 1.0
 		if body.movement != null:
 			speed *= body.movement.role_speed_cap
 		var aim := Pursuit.intercept_point(_flat(body.global_position), maxf(speed, 0.1),
