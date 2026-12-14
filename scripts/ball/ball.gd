@@ -243,6 +243,8 @@ enum Snap { NONE, SET, FLY }
 var snapper: Node3D = null
 var _snap := Snap.NONE
 var _snap_age_s := 0.0
+## The arrival time, fixed as the snap leaves so the catch and the CPU toss meet it.
+var _snap_arrival_s := 0.0
 var _snap_skeleton: Skeleton3D
 ## The ball against the center's right hand, taken as the snap starts.
 var _snap_in_hand := Transform3D.IDENTITY
@@ -309,8 +311,11 @@ func ready_snap(center: Node3D) -> void:
 
 
 ## Seconds from the snap until the ball reaches the holder, from the two bodies'
-## positions and tuning alone; 0 with no center.
+## positions and tuning alone; 0 with no center. Once the ball is snapped it does
+## not change, though the holder drops back: the ball homes on his hand in that time.
 func snap_arrival_s() -> float:
+	if _snap == Snap.FLY:
+		return _snap_arrival_s
 	if not is_instance_valid(snapper) or not is_instance_valid(_carry_body):
 		return 0.0
 	var a := snapper.global_position
@@ -1410,6 +1415,7 @@ func _try_recover() -> void:
 func _on_phase_changed(phase: int, previous: int, _is_try: bool) -> void:
 	_live = phase == MatchStateMachine.Phase.LIVE
 	if _live and _snap == Snap.SET:
+		_snap_arrival_s = snap_arrival_s()
 		_snap = Snap.FLY
 		_snap_age_s = 0.0
 	elif not _live and phase != MatchStateMachine.Phase.PRE_SNAP:

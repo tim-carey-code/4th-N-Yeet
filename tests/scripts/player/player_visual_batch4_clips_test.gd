@@ -171,6 +171,11 @@ func test_the_snap_is_drawn_from_the_turf_to_the_qb_and_changes_nothing_else() -
 			center.global_transform * ball.tuning.snap_ball_local_m)).is_less(0.01)
 	assert_float(ball.snap_arrival_s()).is_equal_approx(SnapAirClips.snap_time_s(4.0, ball.tuning), 0.001)
 	events.match_phase_changed.emit(MatchStateMachine.Phase.LIVE, MatchStateMachine.Phase.PRE_SNAP, false)
+	# The drop-back does not move the arrival: the catch and the toss timer keep to it.
+	var arrival := ball.snap_arrival_s()
+	qb.global_position = Vector3(0.0, 0.0, -7.0)
+	assert_float(ball.snap_arrival_s()).is_equal_approx(arrival, 0.001)
+	qb.global_position = Vector3(0.0, 0.0, -4.0)
 	for i in 12:
 		ball.advance(FRAME)
 	# Mid-flight: off the turf, between the two.

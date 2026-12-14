@@ -127,6 +127,7 @@ func step(delta: float, airborne: bool, blocked: bool, kick_off: bool, vy_mps: f
 		air = &""
 		land = &""
 		_take_off = &""
+		_hurdled = false
 		_off_wall = false
 		_was_airborne = false
 		return
