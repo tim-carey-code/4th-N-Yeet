@@ -103,16 +103,10 @@ def _juke_hop(side):
         r_lift = 0.22 * hop
         l_ball = (0.14 + 0.04 * side * hop, -0.06 - 0.04 * hop)
         r_ball = (-0.14 + 0.04 * side * hop, 0.06 - 0.04 * hop)
-        if l_lift < 0.01:
-            l_pos, l_rot = clips_qb.on_ball(l_ball, 8.0 * side * hop, 0.0)
-        else:
-            l_pos = (l_ball[0], l_ball[1], clips_qb.BALL_Z + 0.08 + l_lift)
-            l_rot = (-12.0 * hop, 10.0 * side * hop)
-        if r_lift < 0.01:
-            r_pos, r_rot = clips_qb.on_ball(r_ball, 8.0 * side * hop, 0.0)
-        else:
-            r_pos = (r_ball[0], r_ball[1], clips_qb.BALL_Z + 0.08 + r_lift)
-            r_rot = (-12.0 * hop, 10.0 * side * hop)
+        l_pos, l_rot = clips_qb.on_ball(l_ball, (8.0 + 2.0 * hop) * side * hop if hop > 0 else 0.0, 12.0 * hop)
+        r_pos, r_rot = clips_qb.on_ball(r_ball, (8.0 + 2.0 * hop) * side * hop if hop > 0 else 0.0, 12.0 * hop)
+        l_pos = (l_pos[0], l_pos[1], l_pos[2] + l_lift)
+        r_pos = (r_pos[0], r_pos[1], r_pos[2] + r_lift)
 
         p = {
             "hips": (0.04 * side * hop, 0.03, 0.86 - crouch),
@@ -169,16 +163,14 @@ def _head_fake(side):
         r_ball = (-0.16 - 0.08 * (1 if side > 0 else 0) * (jab_lift / 0.07), 0.04)
         l_z = jab_lift if side < 0 else 0.0
         r_z = jab_lift if side > 0 else 0.0
-        if l_z < 0.001:
-            l_pos, l_rot = clips_qb.on_ball(l_ball, 10.0 * cut_drive, 0.0)
-        else:
-            l_pos = (l_ball[0], l_ball[1], clips_qb.BALL_Z + 0.08 + l_z)
-            l_rot = (-8.0, 10.0 * lean_x)
-        if r_z < 0.001:
-            r_pos, r_rot = clips_qb.on_ball(r_ball, 10.0 * cut_drive, 0.0)
-        else:
-            r_pos = (r_ball[0], r_ball[1], clips_qb.BALL_Z + 0.08 + r_z)
-            r_rot = (-8.0, 10.0 * lean_x)
+        l_pos, l_rot = clips_qb.on_ball(
+            l_ball, 10.0 * cut_drive if l_z < 0.001 else 10.0 * lean_x, 8.0 * (l_z / 0.07)
+        )
+        r_pos, r_rot = clips_qb.on_ball(
+            r_ball, 10.0 * cut_drive if r_z < 0.001 else 10.0 * lean_x, 8.0 * (r_z / 0.07)
+        )
+        l_pos = (l_pos[0], l_pos[1], l_pos[2] + l_z)
+        r_pos = (r_pos[0], r_pos[1], r_pos[2] + r_z)
 
         p = {
             "hips": (0.05 * lean_x, 0.03, 0.86 - 0.05 * abs(lean_x)),

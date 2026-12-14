@@ -299,6 +299,7 @@ func test_the_juke_clip_plays_out_after_the_shorter_juke_move() -> void:
 	body.carrier_moves_need_ball = false
 	var visual := _visual(body)
 	body.carrier_moves.start_juke(-1, Vector3(0.0, 0.0, 6.0))
+	body.carrier_moves.juke_variant = CarrierMoves.JukeVariant.SIDE_STEP
 	body.juked.emit(-1)
 	for i in 4:
 		visual._physics_process(FRAME)

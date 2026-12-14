@@ -368,7 +368,7 @@ const MOVE_CLIPS := {
 			"source": &"HeadFakeRight", "loop": false, "ball_hand": true,
 			"opposite": CarrierMoveClips.HEAD_FAKE_LEFT},
 	CarrierMoveClips.TRUCKED_FALL: {"path": "res://assets/animations/trucked_fall.glb",
-			"source": &"TruckedFall", "loop": false},
+			"source": &"TruckedFall", "loop": false, "ball_hand": true},
 }
 ## Carrier locomotion clips (#752, batch 7) for the carrier_locomotion blend space.
 const CARRIER_LOCO_CLIPS := {
