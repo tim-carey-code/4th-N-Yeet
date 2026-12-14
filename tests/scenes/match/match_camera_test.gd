@@ -627,3 +627,35 @@ func test_the_play_call_cut_clears_the_whistle_shot() -> void:
 	assert_float(cam.whistle_amount()).is_equal(1.0)
 	cam.snap_to_target()
 	assert_float(cam.whistle_amount()).is_equal(0.0)
+
+
+# --- Pocket shot (#704) ---
+
+func test_the_pocket_shot_eases_in_lower_and_closer_and_back_out() -> void:
+	var cam := _make_camera(ARENA_7V7)
+	cam.tuning = (load(TUNING_PATH) as CameraTuning).duplicate() as CameraTuning
+	cam.distance = MatchCamera.Distance.STANDARD
+	var focus := _add(Node3D.new()) as Node3D
+	focus.global_position = Vector3(0.0, 0.0, -5.0)
+	cam.setup(null, cam.arena, 1, focus)
+	var normal := cam.desired_position()
+	for i in roundi(1.0 / DT):
+		cam.step_pocket(DT, true)
+	assert_float(cam.pocket_amount()).is_equal(1.0)
+	var pocket := cam.desired_position()
+	assert_float(pocket.y).is_less(normal.y)
+	assert_float(focus.global_position.z - pocket.z).is_less(focus.global_position.z - normal.z)
+	for i in roundi(1.0 / DT):
+		cam.step_pocket(DT, false)
+	assert_float(cam.pocket_amount()).is_equal(0.0)
+	assert_vector(cam.desired_position()).is_equal_approx(normal, Vector3.ONE * 0.001)
+
+
+func test_pocket_tuning_rejects_bad_values() -> void:
+	var t := (load(TUNING_PATH) as CameraTuning).duplicate() as CameraTuning
+	assert_array(Array(t.validate())).is_empty()
+	t.pocket_strength = 1.5
+	assert_array(Array(t.validate())).is_not_empty()
+	t.pocket_strength = 1.0
+	t.pocket_back_scale = 0.0
+	assert_array(Array(t.validate())).is_not_empty()

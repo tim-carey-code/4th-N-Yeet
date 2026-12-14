@@ -147,3 +147,25 @@ func test_a_bad_step_count_is_a_validation_error() -> void:
 	assert_bool(play.validate().size() > 0).is_true()
 	play.drop_steps = 5
 	assert_array(Array(play.validate())).is_empty()
+
+
+func test_distance_left_follows_the_drop_and_is_zero_once_it_lands() -> void:
+	var qb := _qb(5)
+	var depth := QBDropTuning.new().depth_yd(5)
+	assert_float(qb.drop_distance_left_yd()).is_equal_approx(depth, 0.001)
+	_run(qb, 0.1)
+	assert_float(qb.drop_distance_left_yd()).is_less(depth)
+	_run(qb, 2.0)
+	assert_float(qb.drop_distance_left_yd()).is_equal(0.0)
+
+
+func test_the_drop_brake_slows_the_body_only_close_to_the_depth() -> void:
+	var t := load("res://data/players/movement_tuning.tres") as MovementTuning
+	# Far from the spot he runs at full stick; on it he stops.
+	assert_float(AIOffenseDriver.drop_brake_share(t, 3.0)).is_greater_equal(1.0)
+	assert_float(AIOffenseDriver.drop_brake_share(t, 0.0)).is_equal(0.0)
+	# The share is the speed the body can still stop from in that distance (#711).
+	var left_yd := 0.2
+	var v := t.top_speed_mps * AIOffenseDriver.drop_brake_share(t, left_yd)
+	assert_float(v * v / (2.0 * t.deceleration())).is_equal_approx(left_yd * ArenaData.YARDS_TO_METERS, 0.001)
+	assert_float(AIOffenseDriver.drop_brake_share(null, 0.0)).is_equal(1.0)
