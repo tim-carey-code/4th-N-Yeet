@@ -140,6 +140,11 @@ func test_upper_body_layer_clips_move_only_the_upper_body() -> void:
 	assert_bool(upper.has("RightHand")).is_true()
 	for clip_name: StringName in UpperBodyLayer.CLIPS:
 		var anim := UpperBodyLayer.load_clip(clip_name, "S")
+		# A batch-2 clip (#737) is looked up by path and is just absent until its file lands.
+		var optional: bool = UpperBodyLayer.CLIPS[clip_name].has("path") \
+				and not ResourceLoader.exists(String(UpperBodyLayer.CLIPS[clip_name]["path"]))
+		if anim == null and optional:
+			continue
 		assert_object(anim).override_failure_message("%s did not load" % clip_name).is_not_null()
 		if anim == null:
 			continue
