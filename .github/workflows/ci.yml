@@ -136,11 +136,15 @@ jobs:
 
       - name: Import project
         run: |
-          godot --headless --path . --import 2>&1 | tee import.log
-          if grep -E "SCRIPT ERROR|Parse Error|ERROR:" import.log; then
-            echo "::error::Godot reported errors during import"
-            exit 1
-          fi
+          # The import sometimes logs a one-off thread error ("caller thread can't call propagate_notification")
+          # that a second run does not repeat. With 4 shards a flake is 4x as likely, so retry once.
+          for attempt in 1 2; do
+            godot --headless --path . --import 2>&1 | tee import.log
+            if ! grep -E "SCRIPT ERROR|Parse Error|ERROR:" import.log; then exit 0; fi
+            echo "::warning::Godot reported errors during import (attempt $attempt)"
+          done
+          echo "::error::Godot reported errors during import"
+          exit 1
 
       - name: Run gdUnit4 tests (${{ matrix.shard }})
         run: |
