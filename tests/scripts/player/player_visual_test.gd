@@ -690,9 +690,22 @@ func _flair_hip_shift(v: PlayerVisual) -> float:
 	return (v._flair_pose * Vector3(0.3, 1.7, 0.2)).distance_to(Vector3(0.3, 1.7, 0.2))
 
 
+## Takes authored clips out of the library, as if their files were missing, so a
+## test drives the coded FlairPose fallback (#738's clips play instead when present;
+## player_visual_celebrate_clips_test.gd covers that side).
+func _take_out_clips(v: PlayerVisual, clips: Array[StringName]) -> void:
+	var lib := v.animation_player.get_animation_library(&"")
+	for clip in clips:
+		if lib.has_animation(clip):
+			lib.remove_animation(clip)
+		v._move_clips_ready.erase(clip)
+
+
 func test_a_celebration_plays_then_ends_and_eases_the_run_out() -> void:
 	var body := _player()
 	var v := _visual(body)
+	_take_out_clips(v, [PlayerVisual.CELEBRATE_SPIKE, PlayerVisual.CELEBRATE_BACKFLIP,
+			PlayerVisual.CELEBRATE_ARCADE_POSE])
 	assert_bool(v.is_in_flair()).is_false()
 	body.celebrate()
 	v._step_flair(0.5)
@@ -706,6 +719,7 @@ func test_a_celebration_plays_then_ends_and_eases_the_run_out() -> void:
 func test_a_taunt_plays_on_the_taunt_signal_and_ends_with_its_duration() -> void:
 	var body := _player()
 	var v := _visual(body)
+	_take_out_clips(v, [PlayerVisual.TAUNT_HIGH_STEP])
 	body.carrier_moves.start_taunt()
 	body.taunted.emit()
 	v._step_flair(0.1)
