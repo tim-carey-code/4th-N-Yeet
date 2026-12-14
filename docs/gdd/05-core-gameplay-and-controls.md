@@ -29,7 +29,7 @@ The human controls one player at a time: the ball carrier on offense, a chosen d
 
 - **Wall run:** sprint at a wall at under 45 degrees, press Jump. The player takes 2 to 3 steps along the wall.
 - **Wall jump:** press Jump again during a wall run to kick off at an angle. Beats pursuit and gains height.
-- **Wall catch:** a receiver running toward a wall auto-plants and leaps for an overthrown ball; the human can trigger it with Catch/Jump. +1.2 m reach.
+- **Wall catch:** a receiver at a wall with a pass coming climbs it with the wall run, springs off toward where the pass will arrive and catches it in the air, then lands in an arms-out finish pose; the human triggers it with Catch/Jump while the pass is in the air, and the CPU starts the climb when the pass is close. +1.2 m reach.
 - **Wall throw:** QB wall-jumps, then presses a receiver button in the air. Throw accuracy drops a little; style points go up a lot.
 - **Wall tackle (defense):** a defender pins a carrier to the wall. Carrier is down after 1 second unless they break free with spin.
 

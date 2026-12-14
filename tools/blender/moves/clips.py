@@ -103,52 +103,7 @@ def stance_three_point():
                 marks={"breath in peak": 22})
 
 
-# ---------------------------------------------------------------- dropback
-def qb_dropback():
-    """Choppy backpedal, ball held at the chest in both hands. Four steps per loop
-    (two per foot), so each foot is planted 0.2 s and sweeps 0.36 m: matches about
-    1.8 m/s of backwards travel at 1x playback."""
-    T = 0.8
-    step = T / 4
-    sweep = 0.36
-    lift = 0.07
-    frames = int(round(T * FPS))
-    keys = []
-
-    def foot(phase, x):
-        # phase 0..1 over one foot cycle (0.4 s): contact half then swing half
-        if phase < 0.5:
-            u = phase / 0.5
-            y = 0.18 - sweep * u
-            return (x, y, ANKLE + 0.01), (-12, 0)
-        u = (phase - 0.5) / 0.5
-        s = u * u * (3 - 2 * u)
-        y = -0.18 + sweep * s
-        return (x, y, ANKLE + 0.01 + lift * math.sin(math.pi * u)), (-12 - 10 * math.sin(math.pi * u), 0)
-
-    for f in range(frames + 1):
-        t = f / FPS
-        cyc = (t % (2 * step)) / (2 * step)
-        lf, lrot = foot(cyc, 0.13)
-        rf, rrot = foot((cyc + 0.5) % 1.0, -0.13)
-        bob = math.cos(2 * math.pi * t / step)  # one dip per step, lowest at plant
-        twist = 4 * math.sin(2 * math.pi * t / (2 * step))
-        p = {"hips": (0, 0.06, 0.845 + 0.012 * bob), "hips_rot": (12, 0, twist),
-             "chest": (4, 0, -twist * 1.4), "upper": (2, 0, -twist * 0.4),
-             "neck": (-6, 0, 0), "head": (-6, 0, 0),
-             "l_foot": lf, "l_foot_rot": lrot, "r_foot": rf, "r_foot_rot": rrot,
-             "l_knee": (0.15, -1, 0), "r_knee": (-0.15, -1, 0)}
-        # ball at the chest: right hand behind the ball, left hand on its front
-        p["r_hand"] = body(p, (-0.05, -0.25, 1.21))
-        p["r_elbow"] = body_dir(p, (-1, 0.5, -0.9))
-        p["l_hand"] = body(p, (0.05, -0.27, 1.14))
-        p["l_elbow"] = body_dir(p, (1, 0.5, -0.9))
-        p["r_fingers"] = 1.25
-        p["l_fingers"] = 1.25
-        keys.append((t, p, "linear"))
-    return dict(action="QBDropback", duration=T, loop=True, keys=keys,
-                marks={"left plant": 0, "right plant": 3, "left plant 2": 6, "right plant 2": 9,
-                       "(steps every 6 frames from frame 0)": 0})
+# The QB dropback moved to clips_qb.py (issue #704).
 
 
 # ---------------------------------------------------------------- juke
@@ -259,7 +214,7 @@ def catch_hands():
     keys = [(0.0, ready, "smooth"), (0.133, reach, "out"), (0.20, contact, "linear"),
             (0.30, give, "smooth"), (0.45, tuck, "smooth")]
     return dict(action="CatchHands", duration=0.45, loop=False, keys=keys,
-                marks={"hands out": 4, "ball contact": 6, "give / secure": 9, "tucked": 13})
+                marks={"hands out": 4, "ball contact": 6, "give / secure": 9, "tucked": 13}, layer="upper")
 
 
 # ---------------------------------------------------------------- stiff arm (#577)
@@ -293,7 +248,7 @@ def stiff_arm():
     keys = [(0.0, cock, "smooth"), (0.10, extend, "out"),
             (0.233, hold, "linear"), (0.367, return_tuck, "smooth")]
     return dict(action="StiffArm", duration=0.367, loop=False, keys=keys,
-                marks={"cock": 0, "extend": 3, "hold": 7, "return": 11})
+                marks={"cock": 0, "extend": 3, "hold": 7, "return": 11}, layer="upper")
 
 
 # ---------------------------------------------------------------- ball switch hands (#577)
@@ -323,12 +278,11 @@ def ball_switch_hands():
                           "r_fingers": 1.0, "chest": (6, 0, -6)})
     keys = [(0.0, start_r, "smooth"), (0.133, cross, "linear"), (0.30, tuck_l, "smooth")]
     return dict(action="BallSwitchHands", duration=0.30, loop=False, keys=keys,
-                marks={"start": 0, "cross": 4, "tucked": 9})
+                marks={"start": 0, "cross": 4, "tucked": 9}, layer="upper")
 
 
 CLIPS = {
     "stance_three_point": stance_three_point,
-    "qb_dropback": qb_dropback,
     "juke_left": lambda: juke(+1),
     "juke_right": lambda: juke(-1),
     "spin_move": spin_move,

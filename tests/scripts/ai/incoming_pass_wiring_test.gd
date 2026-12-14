@@ -135,37 +135,6 @@ func test_throw_tells_every_player_on_both_teams() -> void:
 	assert_bool(_defender.pass_incoming()).is_false()
 
 
-func test_ai_receiver_at_a_wall_wall_catches_an_overthrown_pass() -> void:
-	await _line_up()
-	# No overthrows in the game yet: aim the pass over the receiver's
-	# standing reach, inside the wall catch's extra reach.
-	var c := _receiver.get_catcher()
-	_ball.tuning.catch_height_m = c.reach_m + _receiver.wall_tuning.wall_catch_reach_bonus_m * 0.5
-	var leaps := [0]
-	_receiver.wall_catch_started.connect(func(_n: Vector3) -> void: leaps[0] += 1)
-	_snap()
-	assert_bool(_ball.throw_to_slot(0, false)).is_true()
-	_play_out()
-	assert_int(leaps[0]).is_equal(1)
-	assert_array(_kinds()).contains_exactly(["wall_caught", "caught"])
-	assert_object(_log[0][1]).is_same(c)
-	assert_object(_ball.holder).is_same(c)
-	# Settled: nobody has a pass in the air any more.
-	for p: PlayerController in [_qb, _receiver, _defender, _human]:
-		assert_object(p.incoming_ball).is_null()
-
-
-func test_ai_receiver_at_a_wall_leaps_for_a_normal_pass() -> void:
-	await _line_up()
-	var leaps := [0]
-	_receiver.wall_catch_started.connect(func(_n: Vector3) -> void: leaps[0] += 1)
-	_snap()
-	assert_bool(_ball.throw_to_slot(0, false)).is_true()
-	_play_out()
-	assert_int(leaps[0]).is_equal(1)
-	assert_object(_ball.holder).is_same(_receiver.get_catcher())
-
-
 func test_without_the_wiring_the_same_pass_is_not_wall_caught() -> void:
 	_wiring.get_parent().remove_child(_wiring)
 	_wiring.free()

@@ -151,6 +151,10 @@ func test_dive_tackle_extends_head_first_with_outstretched_arms_and_lands_flat()
 
 
 func test_big_hit_skips_struggle_and_knocks_carrier_straight_back_flat() -> void:
+	# The procedural big hit is the fallback for a model without the #634 clips.
+	for vis: PlayerVisual in [_carrier_vis, _tackler_vis]:
+		vis._move_clips_ready[PlayerVisual.TACKLE_BIG_HIT_DEFENDER] = false
+	_step_both(FRAME)
 	_tackle.tackle_attempted.emit(_carrier, _tackler, Tackle.Attempt.BIG_HIT)
 	_tackle.tackle_resolved.emit(_carrier, _tackler, Tackle.Outcome.BIG_HIT)
 

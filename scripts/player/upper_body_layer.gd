@@ -21,6 +21,11 @@ const NONE := &"none"
 const ONE_SHOT_PARAM := "parameters/upper_body/request"
 const ONE_SHOT_ACTIVE_PARAM := "parameters/upper_body/active"
 const CLIP_PARAM := "parameters/upper_clip/transition_request"
+## A seek node between the one-shot and the clips (#704): a throw clip is scrubbed
+## to fit the ball's windup, so its release frame is when the ball leaves the hand.
+## Left alone (no request), the clip just plays.
+const SEEK_NODE := &"upper_seek"
+const SEEK_PARAM := "parameters/upper_seek/seek_request"
 
 ## Layer clips: name in the player's animation library -> the file and the clip's
 ## own name inside it.
@@ -36,6 +41,15 @@ const CLIPS := {
 	&"ball_switch_hands": {
 		"scene": preload("res://assets/animations/ball_switch_hands.glb"),
 		"source": &"BallSwitchHands",
+	},
+	# The QB's throw on the run and option pitch (#704), right-handed.
+	&"qb_throw_on_run": {
+		"scene": preload("res://assets/animations/qb_throw_on_run.glb"),
+		"source": &"QBThrowOnRun",
+	},
+	&"qb_pitch_lateral": {
+		"scene": preload("res://assets/animations/qb_pitch_lateral.glb"),
+		"source": &"QBPitchLateral",
 	},
 }
 
