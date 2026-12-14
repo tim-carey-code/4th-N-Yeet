@@ -587,6 +587,7 @@ func _ready() -> void:
 				stance_motion.pose_bones(skeleton, stance_tuning)
 			catch_reach.pose_bones(skeleton)
 			_pose_block_hands(skeleton)
+			_pose_ball_grip(skeleton)
 			# Last, on the finished pose: the legs no other code pose touches after it.
 			foot_lock.pose_bones(skeleton, skeleton.get_global_transform_interpolated(),
 					wants_foot_lock(), controller.get_speed(), animation_tree.get_process_delta_time()))
@@ -2597,6 +2598,15 @@ func _held_move_clip(wanted: StringName) -> StringName:
 		_timed_restart = false
 		return _move_clip
 	return wanted
+
+
+## Fingers round the ball (#734), after every pose that moves the arms.
+func _pose_ball_grip(skeleton: Skeleton3D) -> void:
+	if not is_instance_valid(_watched_ball):
+		return
+	var held: Variant = _watched_ball.grip_transform(skeleton)
+	if held != null:
+		BallGrip.pose_bones(skeleton, held, _watched_ball.tuning)
 
 
 ## Starts the sharp cut, run start or run stop clip over the legs (#630): from the

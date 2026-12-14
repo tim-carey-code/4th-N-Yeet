@@ -1360,7 +1360,7 @@ func _update_held_mesh(smooth := false) -> void:
 			else _carry_skeleton.global_transform
 	var hand := (root * _carry_skeleton.get_bone_global_pose(_carry_bone)).orthonormalized()
 	var grip := GRIP_HAND
-	var world := Transform3D(ready, hand * (Vector3.UP * tuning.carry_grip_m))
+	var world := _seated_in_hand(hand, ready)
 	var visual_ok := is_instance_valid(_carry_visual)
 	if _carry_forearm >= 0 and _carry_chest >= 0 and visual_ok \
 			and _carry_visual.has_method(&"is_ball_tucked") and _carry_visual.is_ball_tucked():
@@ -1405,6 +1405,34 @@ func _update_held_mesh(smooth := false) -> void:
 				1.0 - _grip_blend_left_s / tuning.carry_grip_blend_s))
 	_grip_last = local
 	_place_held_mesh(hand * local, smooth)
+
+
+## The ball seated in an open carry hand (#734): its surface on the palm, not the
+## hand through it, rolled about its nose so the laces sit under the fingers.
+func _seated_in_hand(hand: Transform3D, ready: Basis) -> Transform3D:
+	var palm := hand.basis.x if _carry_left else -hand.basis.x
+	var nose := ready.z.normalized()
+	var laces := -palm - nose * (-palm).dot(nose)
+	var basis := ready.orthonormalized()
+	if laces.length_squared() > 0.01:
+		laces = laces.normalized()
+		basis = Basis(laces.cross(nose), laces, nose).orthonormalized()
+	var n := basis.inverse() * palm
+	var r := tuning.ball_radius_m
+	var h := tuning.ball_half_length_m
+	var support := Vector3(n.x * r, n.y * r, n.z * h).length()
+	return Transform3D(basis, hand.origin + hand.basis.y * tuning.carry_grip_m
+			+ palm * (support + tuning.carry_palm_skin_m))
+
+
+## The held ball in `skeleton`'s own space, or null when this skeleton does not hold
+## it. PlayerVisual wraps the fingers round it.
+func grip_transform(skeleton: Skeleton3D) -> Variant:
+	if state != State.HELD or skeleton == null or skeleton != _carry_skeleton or _grip < 0:
+		return null
+	var root := skeleton.get_global_transform_interpolated()
+	var hand := (root * skeleton.get_bone_global_pose(_carry_bone)).orthonormalized()
+	return root.affine_inverse() * (hand * _grip_last)
 
 
 ## Puts the held ball's model at a world transform. On the per-frame redraw the

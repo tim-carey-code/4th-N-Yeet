@@ -65,6 +65,10 @@ func validate() -> PackedStringArray:
 		errors.append("set-stance throw windup must be between 0 and 1 second")
 	if carry_grip_m < 0.0 or not carry_offset_m.is_finite() or carry_offset_m.x <= 0.0:
 		errors.append("carry grip and offset must put the ball on the holder's side")
+	if ball_radius_m <= 0.0 or ball_half_length_m < ball_radius_m or carry_palm_skin_m < 0.0 \
+			or grip_finger_radius_m < 0.0 or grip_max_curl_deg < 0.0 or grip_thumb_curl_deg < 0.0 \
+			or grip_reach_m < 0.0:
+		errors.append("ball size and grip values must be positive, long axis at least the radius")
 	if carry_palm_along_m < 0.0 or carry_palm_out_m < 0.0 or carry_grip_blend_s < 0.0:
 		errors.append("carry palm offsets and the grip blend must not be negative")
 	if carry_hold_twist_deg < -90.0 or carry_hold_twist_deg > 90.0:
@@ -92,6 +96,17 @@ func validate() -> PackedStringArray:
 @export_group("Held ball visual")
 ## Offset from the hand bone toward the fingers, in meters.
 @export var carry_grip_m := 0.055
+## The model's size: it is seated on the palm and gripped by these (#734).
+@export var ball_radius_m := 0.0856
+@export var ball_half_length_m := 0.14
+## Flesh between the hand bone and the ball's surface in an open carry.
+@export var carry_palm_skin_m := 0.015
+## Fingers stop this far (their own half-thickness) short of the ball's surface,
+## curl no further than these, and only a hand this close to the ball takes hold.
+@export var grip_finger_radius_m := 0.01
+@export var grip_max_curl_deg := 65.0
+@export var grip_thumb_curl_deg := 35.0
+@export var grip_reach_m := 0.05
 ## Without a hand bone, offset from the neutral held-ball position. Positive X
 ## is the side distance and is mirrored for the right hand.
 @export var carry_offset_m := Vector3(0.36, -0.22, 0.22)
