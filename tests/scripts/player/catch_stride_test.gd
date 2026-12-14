@@ -25,6 +25,8 @@ func after_test() -> void:
 
 func _body() -> PlayerController:
 	var b := PlayerController.new()
+	# These tests measure the base movement, not the role speed cap.
+	b.mode_tuning = null
 	b.human_controlled = false
 	b.add_child(BallCatcher.new())
 	add_child(b)

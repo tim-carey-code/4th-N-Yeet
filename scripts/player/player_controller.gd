@@ -134,6 +134,9 @@ const DEFAULT_WALL_TUNING := preload("res://data/players/wall_move_tuning.tres")
 const DEFAULT_DEFENSE_TUNING := preload("res://data/players/defense_move_tuning.tres")
 const DEFAULT_CARRIER_TUNING := preload("res://data/players/carrier_move_tuning.tres")
 const DEFAULT_CATCH_STRIDE_TUNING := preload("res://data/players/catch_stride_tuning.tres")
+const DEFAULT_MODE_TUNING := preload("res://data/players/movement_mode_tuning.tres")
+const DEFAULT_CUT_TABLE := preload("res://data/players/cut_table_tuning.tres")
+const DEFAULT_MOMENTUM_TUNING := preload("res://data/players/momentum_carry_tuning.tres")
 ## carrier_move_refused reason: this body does not hold the ball.
 const NOT_CARRYING := -1
 ## A wall seen during a wall run counts as the same wall when its normal is at
@@ -154,6 +157,12 @@ const FACING_MIN_MPS := 0.5
 @export var carrier_tuning: CarrierMoveTuning = DEFAULT_CARRIER_TUNING
 @export var catch_stride_tuning: CatchStrideTuning = DEFAULT_CATCH_STRIDE_TUNING
 @export var defense_tuning: DefenseMoveTuning = DEFAULT_DEFENSE_TUNING
+## Role speed caps, direction cones and the capped turn rate (#607). Null turns it off.
+@export var mode_tuning: MovementModeTuning = DEFAULT_MODE_TUNING
+## Angle-banded cuts (#608). Null keeps the single Plant/Cut.
+@export var cut_table: CutTableTuning = DEFAULT_CUT_TABLE
+## Momentum that carries through a cut and fades out (#608). Null turns it off.
+@export var momentum_tuning: MomentumCarryTuning = DEFAULT_MOMENTUM_TUNING
 ## True: read the input actions. False: follow move_command/turbo_command (AI).
 @export var human_controlled := true
 ## Put in front of every action name (couch co-op, see the header).
@@ -179,6 +188,8 @@ var jump_command := false
 ## AI or script: plant and leap for a wall catch now (held; a press acts once).
 ## AI players also leap by themselves, see the header.
 var wall_catch_command := false
+## Optional override for drills/tests: marks this body as pursuing a carrier.
+var is_pursuing := false
 ## The ball, while a pass may be coming: wall catches only happen while it is
 ## in flight for this player's team. Set by the match; null means none.
 var incoming_ball: Ball = null
@@ -354,6 +365,7 @@ func _ready() -> void:
 	for e in errors:
 		push_error("PlayerController: invalid movement tuning: %s" % e)
 	movement = PlayerMovement.new(tuning)
+	_wire_movement_modes()
 	if wall_tuning == null:
 		push_error("PlayerController: no wall move tuning")
 	else:
@@ -370,6 +382,53 @@ func _ready() -> void:
 	_read_body_size()
 	_base_facing_yaw = rotation.y
 	_bus().match_phase_changed.connect(_on_match_phase_changed)
+
+
+## Hands the opt-in movement tunings (#607, #608) to PlayerMovement, after
+## checking them like the other tunings. A null tuning leaves that part off.
+func _wire_movement_modes() -> void:
+	if mode_tuning != null:
+		for e in mode_tuning.validate():
+			push_error("PlayerController: invalid movement mode tuning: %s" % e)
+		movement.mode_tuning = mode_tuning
+		movement.mode = MovementModeTuning.Mode.LIMITED_TURN
+	if cut_table != null:
+		for e in cut_table.validate():
+			push_error("PlayerController: invalid cut table: %s" % e)
+		movement.cut_table = cut_table
+	if momentum_tuning != null:
+		for e in momentum_tuning.validate():
+			push_error("PlayerController: invalid momentum carry tuning: %s" % e)
+		movement.momentum_carry = MomentumCarry.new(momentum_tuning)
+
+
+## Each step, tells PlayerMovement which way the body faces (the model looks
+## along +Z), whether he carries the ball and how agile he is.
+func _update_movement_modes() -> void:
+	if movement == null or mode_tuning == null:
+		return
+	var face := Vector3(global_basis.z.x, 0.0, global_basis.z.z)
+	movement.facing_dir = face.normalized() if face.length_squared() > 0.0001 else Vector3.ZERO
+	movement.role_speed_cap = mode_tuning.speed_cap_for_role(is_carrier(), is_defending_carrier())
+	movement.agility_share = RatingMapping.rating_share(player_data.agility) if player_data != null else 0.5
+
+
+## True while this body is chasing a live ball carrier in the open (or marked pursuing):
+## the ball is held by the other team and no forward pass can still be thrown.
+func is_defending_carrier() -> bool:
+	if is_pursuing:
+		return true
+	if ball == null or not is_instance_valid(ball) or ball.state != Ball.State.HELD:
+		return false
+	var holding := ball.holding_team()
+	if holding < 0:
+		return false
+	# While the passer can still throw (or is winding up) the defense is rushing
+	# and covering, not chasing a runner: coverage keeps the normal role cap.
+	if ball.can_throw() or ball.is_winding_up():
+		return false
+	var catcher := get_catcher()
+	return catcher != null and catcher.team != holding
 
 
 func _exit_tree() -> void:
@@ -391,6 +450,7 @@ func _physics_process(delta: float) -> void:
 ## A tackle slide skips 1, 3 and 4 and does its own single move.
 func physics_step(delta: float) -> void:
 	_since_wall_jump_s += delta
+	_update_movement_modes()
 	_yac_boost_left_s = maxf(_yac_boost_left_s - delta, 0.0)
 	_yac_extra = Vector3.ZERO
 	_knockout_window_left_s = maxf(_knockout_window_left_s - delta, 0.0)

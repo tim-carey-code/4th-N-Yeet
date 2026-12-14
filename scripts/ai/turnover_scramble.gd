@@ -148,6 +148,8 @@ func _pursue(carrier: PlayerController, mine: Array[PlayerController],
 		if body == carrier or body.human_controlled:
 			continue
 		var speed := body.tuning.top_speed_mps if body.tuning != null else 1.0
+		if body.movement != null:
+			speed *= body.movement.role_speed_cap
 		var aim := Pursuit.intercept_point(_flat(body.global_position), maxf(speed, 0.1),
 				c_pos, c_vel, 1.0, MAX_LEAD_S)
 		_steer(body, aim)

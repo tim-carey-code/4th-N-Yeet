@@ -15,6 +15,8 @@ func before_test() -> void:
 	_bus = EventsScript.new()
 	_player = SCENE.instantiate() as PlayerController
 	_player.events = _bus
+	# These tests measure the base movement, not the role speed cap.
+	_player.mode_tuning = null
 	add_child(_player)
 
 

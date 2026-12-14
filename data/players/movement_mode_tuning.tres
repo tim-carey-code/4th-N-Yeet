@@ -8,6 +8,8 @@ script = ExtResource("1_mode")
 default_role_speed_cap = 0.78
 ; GUESS (game-designer to tune): carrier top-speed share.
 carrier_speed_cap = 0.92
+; GUESS (game-designer to tune): pursuing defenders can close on a carrier in the open.
+pursuit_speed_cap = 0.95
 ; GUESS (game-designer to tune): LIMITED_TURN standing turn caps at min/max agility.
 limited_turn_deg_s_min = 360.0
 limited_turn_deg_s_max = 600.0
