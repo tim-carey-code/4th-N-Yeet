@@ -187,3 +187,26 @@ func test_a_hand_takes_hold_only_near_the_ball() -> void:
 			.is_equal(1.0)
 	assert_float(BallGrip.hold_weight(near * 3.0, TUNING.ball_radius_m, TUNING.ball_half_length_m, 0.05, 0.05)) \
 			.is_equal(0.0)
+
+
+## #740: the tucked ball lies along the forearm with its nose in the palm. The hand
+## takes hold of it, the fingers curl over the nose, and none ends up inside.
+func test_a_tucked_ball_with_its_nose_in_the_palm_is_wrapped_by_either_hand() -> void:
+	for side: String in ["Right", "Left"]:
+		var skeleton := _skeleton()
+		var hand := skeleton.get_bone_global_pose(skeleton.find_bone(side + "Hand"))
+		var basis := hand.basis.orthonormalized()
+		var palm := basis.x if side == "Left" else -basis.x
+		var nose_at := hand.origin + basis.y * TUNING.grip_palm_centre_m
+		# Nose toward the fingers, lying back along the hand, tail toward the wrist.
+		var z := basis.y
+		var ball := Transform3D(Basis(z.cross(-palm).normalized(), -palm, z).orthonormalized(),
+				nose_at - z * TUNING.ball_half_length_m + palm * TUNING.ball_radius_m * 0.6)
+		var weight := BallGrip.hold_weight(ball.affine_inverse() * (hand.origin + basis.y * TUNING.grip_palm_centre_m
+				+ palm * TUNING.grip_palm_probe_m), TUNING.ball_radius_m, TUNING.ball_half_length_m,
+				TUNING.grip_reach_m, TUNING.grip_fade_m)
+		assert_float(weight).override_failure_message(side).is_greater(0.0)
+		var grip := BallGrip.new()
+		_hold(grip, skeleton, ball, TUNING)
+		for bone in _joints(skeleton, side):
+			assert_float(_depth(skeleton, ball, bone)).override_failure_message(side).is_greater_equal(0.95)

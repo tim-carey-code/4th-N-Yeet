@@ -119,6 +119,7 @@ knockdown_pitch_deg = 80.0
 knockdown_drop_m = 0.45
 knockdown_back_m = 0.3
 hurdled_fall_diver_entry_s = 0.167
+trick_turn_back_s = 0.3
 yeet_trail_interval_s = 0.06
 yeet_trail_lifetime_s = 0.32
 yeet_trail_min_speed_mps = 3.0

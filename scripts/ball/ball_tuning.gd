@@ -142,9 +142,13 @@ func validate() -> PackedStringArray:
 ## Without a hand bone, offset from the neutral held-ball position. Positive X
 ## is the side distance and is mirrored for the right hand.
 @export var carry_offset_m := Vector3(0.36, -0.22, 0.22)
-## A tucked ball (#704) sits this far back from the wrist along the forearm and
-## this far off the forearm toward the ribs.
-@export var carry_tuck_back_m := 0.115
+## The body a seated ball must stay out of (#741): torso and thigh radii round the
+## bone lines; the carry arm swings out until the ball seated on the palm clears them.
+@export var carry_torso_radius_m := 0.15
+@export var carry_thigh_radius_m := 0.085
+## A tucked ball (#704) has its nose this far past the palm's middle along the
+## forearm (#740) and its middle this far off the forearm toward the ribs.
+@export var carry_tuck_nose_in_m := 0.0
 @export var carry_tuck_in_m := 0.085
 ## Tip of the football rises when the holder can pass.
 @export var carry_ready_angle_deg := 40.0
