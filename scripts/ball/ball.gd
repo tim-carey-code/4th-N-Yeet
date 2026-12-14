@@ -234,6 +234,9 @@ var _grip_from := Transform3D.IDENTITY
 var _grip_last := Transform3D.IDENTITY
 var _grip_blend_left_s := 0.0
 var _carry_chest := -1
+var _carry_upper_arm := -1
+## The holder's torso and thigh segments [from bone, to bone, is thigh], by bone index (#741).
+var _carry_body_segments: Array = []
 var _carry_visual: Node
 
 
@@ -1312,6 +1315,8 @@ func _find_carry_hand() -> void:
 	_carry_bone = -1
 	_carry_forearm = -1
 	_carry_chest = -1
+	_carry_upper_arm = -1
+	_carry_body_segments = []
 	if is_instance_valid(_carry_visual) and _carry_visual.has_method(&"set_held_ball"):
 		_carry_visual.set_held_ball(null)
 	_carry_visual = null
@@ -1335,6 +1340,8 @@ func _find_carry_hand() -> void:
 			_carry_bone = bone
 			_carry_forearm = skeleton.find_bone("LeftLowerArm" if _carry_left else "RightLowerArm")
 			_carry_chest = skeleton.find_bone("Chest")
+			_carry_upper_arm = skeleton.find_bone("LeftUpperArm" if _carry_left else "RightUpperArm")
+			_carry_body_segments = _body_segments(skeleton)
 			_carry_visual = visual
 			# Every holder's visual hears it holds the ball, CPU or human (#734).
 			if visual.has_method(&"set_held_ball"):
@@ -1399,8 +1406,9 @@ func _held_in_hand(root: Transform3D, hand: Transform3D, ready: Basis) -> Array:
 	var visual_ok := is_instance_valid(_carry_visual)
 	if _carry_forearm >= 0 and _carry_chest >= 0 and visual_ok \
 			and _carry_visual.has_method(&"is_ball_tucked") and _carry_visual.is_ball_tucked():
-		# Tucked (#704): the ball lies along the forearm, between it and the ribs,
-		# its nose in the hand.
+		# Tucked (#704, #740): the ball lies along the forearm, between it and the
+		# ribs, its nose in the palm (the clip's hand caps it palm back) for the
+		# fingers to curl over and its tail back against the ribs.
 		var elbow := root * _carry_skeleton.get_bone_global_pose(_carry_forearm).origin
 		var along := (hand.origin - elbow).normalized()
 		var chest := root * _carry_skeleton.get_bone_global_pose(_carry_chest).origin
@@ -1408,8 +1416,14 @@ func _held_in_hand(root: Transform3D, hand: Transform3D, ready: Basis) -> Array:
 		inward = (inward - along * inward.dot(along)).normalized()
 		if along.is_normalized() and inward.is_normalized():
 			grip = GRIP_TUCK
-			world = Transform3D(Basis(inward.cross(-along), inward, -along).orthonormalized(),
-					hand.origin - along * tuning.carry_tuck_back_m + inward * tuning.carry_tuck_in_m)
+			# The nose is the palm's middle, taken off the palm's face, then pushed
+			# carry_tuck_nose_in_m further in; across the arm the ball keeps to the ribs.
+			var palm := hand.basis.x if _carry_left else -hand.basis.x
+			var at_palm := hand.basis.y * tuning.grip_palm_centre_m + palm * tuning.carry_palm_skin_m
+			var across := at_palm - along * at_palm.dot(along) - inward * at_palm.dot(inward)
+			world = Transform3D(Basis(inward.cross(along), inward, along).orthonormalized(),
+					hand.origin + across + inward * tuning.carry_tuck_in_m
+					+ along * (at_palm.dot(along) - tuning.ball_half_length_m + tuning.carry_tuck_nose_in_m))
 	elif visual_ok and _carry_visual.has_method(&"is_ball_in_palms") and _carry_visual.is_ball_in_palms():
 		# In his palms (#704): a QB's hold and throw clips are posed with the ball
 		# against the palm, so it is drawn there and not through the hand. The palm
@@ -1426,6 +1440,119 @@ func _held_in_hand(root: Transform3D, hand: Transform3D, ready: Basis) -> Array:
 		world = Transform3D(basis, hand.origin + hand.basis.y * tuning.carry_palm_along_m
 				+ palm * tuning.carry_palm_out_m)
 	return [grip, world]
+
+
+## The holder's torso and thigh as [from bone, to bone, thigh] segments.
+static func _body_segments(skeleton: Skeleton3D) -> Array:
+	var out := []
+	for pair: Array in [["Hips", "Spine", false], ["Spine", "Chest", false], ["Chest", "UpperChest", false],
+			["LeftUpperLeg", "LeftLowerLeg", true], ["RightUpperLeg", "RightLowerLeg", true]]:
+		var a := skeleton.find_bone(pair[0])
+		var b := skeleton.find_bone(pair[1])
+		if a >= 0 and b >= 0:
+			out.append([a, b, pair[2]])
+	return out
+
+
+## How far the ball at `ball` is into the holder's torso or thighs, as the push
+## that takes it out along the way from the nearest bone line (zero when clear).
+## `root` takes the skeleton to the space `ball` is in. Each capsule is judged by
+## the ball's own extent along that way.
+func _body_push(root: Transform3D, ball: Transform3D) -> Vector3:
+	var worst := Vector3.ZERO
+	var to_ball := ball.basis.inverse()
+	for seg: Array in _carry_body_segments:
+		var a := root * _carry_skeleton.get_bone_global_pose(seg[0]).origin
+		var b := root * _carry_skeleton.get_bone_global_pose(seg[1]).origin
+		var ab := b - a
+		var t := clampf((ball.origin - a).dot(ab) / maxf(ab.length_squared(), 0.000001), 0.0, 1.0)
+		var away := ball.origin - (a + ab * t)
+		var dist := away.length()
+		if dist < 0.000001:
+			continue
+		var dir := away / dist
+		var n := to_ball * dir
+		var reach := Vector3(n.x * tuning.ball_radius_m, n.y * tuning.ball_radius_m,
+				n.z * tuning.ball_half_length_m).length()
+		var radius := tuning.carry_thigh_radius_m if seg[2] else tuning.carry_torso_radius_m
+		var depth := radius + reach - dist
+		if depth > worst.length():
+			worst = dir * depth
+	return worst
+
+
+## Swings the arms clear (#741), on the posed skeleton before the fingers wrap, so
+## the ball is then drawn from the arms as they stand. Where a pose has the carry
+## palm against the belly or thigh, the ball seated on it would be in the body: the
+## arm turns about the shoulder just far enough to carry hand and ball out
+## together. The other hand, when a finger of the clip is in the ball (the QB's off
+## hand at the snap, a two-hand hold), is turned off it the same way.
+func clear_arm_of_body(skeleton: Skeleton3D) -> void:
+	if state != State.HELD or skeleton != _carry_skeleton or _carry_upper_arm < 0 \
+			or _carry_body_segments.is_empty() or not is_instance_valid(_carry_body):
+		return
+	for _i in 4:
+		var hand := skeleton.get_bone_global_pose(_carry_bone).orthonormalized()
+		var held := _held_in_hand(Transform3D.IDENTITY, hand, Basis())
+		if held[0] != GRIP_HAND:
+			break
+		var push := _body_push(Transform3D.IDENTITY, held[1])
+		if push.length() < 0.002:
+			break
+		_swing_arm(skeleton, _carry_upper_arm, _carry_bone, push)
+	var hand := skeleton.get_bone_global_pose(_carry_bone).orthonormalized()
+	var ball: Transform3D = (_held_in_hand(Transform3D.IDENTITY, hand, Basis()) as Array)[1]
+	var side := "Right" if _carry_left else "Left"
+	var off_hand := skeleton.find_bone(side + "Hand")
+	var off_upper := skeleton.find_bone(side + "UpperArm")
+	if off_hand < 0 or off_upper < 0:
+		return
+	for _i in 3:
+		var push := _finger_push(skeleton, side, ball)
+		if push.length() < 0.002:
+			return
+		_swing_arm(skeleton, off_upper, off_hand, push)
+
+
+## Turns an arm about its shoulder so its hand moves by about `push` (skeleton space).
+func _swing_arm(skeleton: Skeleton3D, upper_bone: int, hand_bone: int, push: Vector3) -> void:
+	var parent := skeleton.get_bone_parent(upper_bone)
+	var upper := skeleton.get_bone_global_pose(upper_bone)
+	var reach := skeleton.get_bone_global_pose(hand_bone).origin - upper.origin
+	if reach.length_squared() < 0.000001:
+		return
+	var turned := Basis(Quaternion(reach.normalized(), (reach + push).normalized())) * upper.basis.orthonormalized()
+	var parent_basis := skeleton.get_bone_global_pose(parent).basis.orthonormalized() if parent >= 0 else Basis()
+	skeleton.set_bone_pose_rotation(upper_bone, (parent_basis.inverse() * turned).get_rotation_quaternion())
+
+
+## How far, and which way, a hand's fingers (as the clip poses them) must move to
+## be out of the ball at `ball` (skeleton space): the deepest joint's way out.
+func _finger_push(skeleton: Skeleton3D, side: String, ball: Transform3D) -> Vector3:
+	var to_ball := ball.affine_inverse()
+	var r := tuning.ball_radius_m
+	var h := tuning.ball_half_length_m
+	var worst := Vector3.ZERO
+	for finger: String in ["Index", "Middle", "Ring", "Little", "Thumb"]:
+		var joints := ["Metacarpal", "Proximal", "Distal"] if finger == "Thumb" else ["Proximal", "Intermediate", "Distal"]
+		var prev := Vector3.INF
+		for joint: String in joints:
+			var bone := skeleton.find_bone(side + finger + joint)
+			if bone < 0:
+				continue
+			var at := skeleton.get_bone_global_pose(bone).origin
+			for point: Vector3 in ([at] if prev == Vector3.INF else [at, (at + prev) * 0.5]):
+				var local := to_ball * point
+				var depth := BallGrip.depth_at(local, r, h, 0.0)
+				if depth >= 1.0 or depth < 0.0001:
+					continue
+				# Out along the surface's normal there, by how far in it is (about).
+				var normal := ball.basis * Vector3(local.x / (r * r), local.y / (r * r), local.z / (h * h))
+				var out := (1.0 - depth) * r + tuning.grip_finger_radius_m
+				if out > worst.length():
+					worst = normal.normalized() * out
+			prev = at
+	return worst
 
 
 ## The ball seated in an open carry hand (#734): its surface on the palm, not the

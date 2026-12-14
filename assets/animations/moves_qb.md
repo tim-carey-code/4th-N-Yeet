@@ -106,7 +106,7 @@ A side-on drift, as in Tim's references: the same skip steps as the drop (`skip_
   - The held ball was drawn on the hand once a physics tick while the pose changes every rendered frame.
   - The ball's model is a child of the `Ball` node, which is drawn between physics ticks, so a model placed against the tick's own transform is drawn up to a tick behind the hand (0.18 m at a full scramble).
 - `Ball` now redraws the held ball every rendered frame from the interpolated body and places the model against its own interpolated transform (`_place_held_mesh`). This fixes every carrier, not only the QB.
-- While `PlayerVisual.is_ball_tucked()` (the scramble run) the ball lies along the forearm, between the arm and the ribs (`carry_tuck_back_m`, `carry_tuck_in_m` in `ball_tuning.gd`).
+- While `PlayerVisual.is_ball_tucked()` (the scramble run) the ball lies along the forearm, between the arm and the ribs (`carry_tuck_nose_in_m`, `carry_tuck_in_m` in `ball_tuning.gd`).
 - `qb_scramble_run` tuck re-posed (`TUCK_R*`) in the live Blender session with a ball in view: forearm along the outside of the ball at the low ribs, elbow back, flat hand capping the nose.
 - Known: the model's fingers are not skinned to the finger bones, so the hand stays flat whatever the finger keys say. Wrapping the fingers needs a model fix, not a clip.
 
