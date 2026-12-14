@@ -202,6 +202,9 @@ func test_a_forward_fall_and_a_model_without_the_clip_use_the_procedural_knockdo
 	var visual := _visual(_player())
 	visual._down_age_s = 0.5
 	visual._knockdown_forward = true
+	# A forward fall (a hurdled tackler) plays hurdled_fall (#737) or, without it, the coded pose.
+	assert_str(String(visual._line_clip())).is_equal(String(PlayerVisual.HURDLED_FALL))
+	visual._move_clips_ready[PlayerVisual.HURDLED_FALL] = false
 	assert_str(String(visual._line_clip())).is_empty()
 	visual._knockdown_forward = false
 	assert_str(String(visual._line_clip())).is_equal(String(PlayerVisual.KNOCKDOWN_FALL))

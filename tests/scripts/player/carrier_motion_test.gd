@@ -230,6 +230,8 @@ func test_a_tossed_defender_reels() -> void:
 	var tackle := auto_free(Tackle.new()) as Tackle
 	add_child(tackle)
 	_body.tackle = tackle
+	# The coded reel, the fallback without the big_hit_react clip (#737).
+	_visual._move_clips_ready[PlayerVisual.BIG_HIT_REACT_CLIP] = false
 	_visual._physics_process(FRAME)
 	tackle.tackler_tossed.emit(null, _body)
 	assert_int(_visual.current_action()).is_equal(PlayerVisual.Action.BIG_HIT_REACT)
