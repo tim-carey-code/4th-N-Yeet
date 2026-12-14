@@ -20,6 +20,7 @@ joint_limit_exempt = PackedStringArray("get_up", "knockdown_fall", "tackle_big_h
 two_hand_holds = {
 "catch_hands": Vector2(0.2, 0.4667),
 "qb_drop_set": Vector2(0, 0.2),
+"qb_catch_snap": Vector2(0.3, 0.5),
 "qb_dropback": Vector2(0, 0.4),
 "qb_pitch_lateral": Vector2(0, 0.0667),
 "qb_pocket_move": Vector2(0, 0.6667),
