@@ -37,6 +37,9 @@ extends Resource
 ## Spike: lunge pitch in degrees and drop in meters.
 @export var spike_pitch_deg: float = 0.0
 @export var spike_drop_m: float = 0.0
+## Spike: seconds from the celebration start when the ball leaves the hand
+## (the clip's release mark and ball.gd's drawn bounce share this number).
+@export var spike_release_s: float = 0.9
 ## Backflip: hop height in meters. Arcade pose: lean back in degrees and roll in degrees.
 @export var backflip_hop_m: float = 0.0
 @export var arcade_pose_lean_deg: float = 0.0
@@ -55,7 +58,8 @@ func validate() -> PackedStringArray:
 			["dance_sway_deg", dance_sway_deg], ["dance_bob_m", dance_bob_m],
 			["high_step_bob_m", high_step_bob_m], ["chest_thump_pitch_deg", chest_thump_pitch_deg],
 			["ball_spin_turns", ball_spin_turns], ["spike_pitch_deg", spike_pitch_deg],
-			["spike_drop_m", spike_drop_m], ["backflip_hop_m", backflip_hop_m],
+			["spike_drop_m", spike_drop_m], ["spike_release_s", spike_release_s],
+			["backflip_hop_m", backflip_hop_m],
 			["arcade_pose_lean_deg", arcade_pose_lean_deg], ["arcade_pose_roll_deg", arcade_pose_roll_deg]]:
 		if float(pair[1]) < 0.0:
 			errors.append("%s cannot be negative" % pair[0])
