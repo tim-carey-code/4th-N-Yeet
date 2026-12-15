@@ -3,7 +3,8 @@
     blender --background --python tools/blender/make_gear.py -- \
         base_player.glb out_dir
 
-Writes base_player_gear.glb (Gear_Jersey, Gear_Cleats, Gear_Helmet) and one
+Writes base_player_gear.glb (Gear_Jersey, Gear_Cleats, Gear_Helmet; with --body=titan, the
+bulky body of #793, only a fitted sleeveless Gear_Jersey) and one
 1024 px colour mask per piece (R primary, G secondary, B trim) for
 jersey_mask.gdshader. The jersey and cleats are shells of the body surface, so
 they keep its skin weights; the helmet follows the Head bone only. Heights are
@@ -20,10 +21,17 @@ from mathutils import Vector
 SIZE = 1024
 JERSEY_TRIS, CLEAT_TRIS = 2200, 900
 JERSEY_OFFSET, CLEAT_OFFSET = 0.017, 0.008
+TITAN_JERSEY_OFFSET = 0.022
 WAIST, COLLAR, SLEEVE_END = 0.99, 1.545, 0.40  # z, z, |x| of the T-pose arm
 ANKLE = 0.125
 
-source, out = sys.argv[sys.argv.index("--") + 1:]
+args = sys.argv[sys.argv.index("--") + 1:]
+TITAN = "--body=titan" in args
+source, out = [a for a in args if not a.startswith("--")]
+# The big, bulky body (#793): sleeveless tank with armholes cut round the T-pose arm.
+if TITAN:
+    WAIST, COLLAR = 0.925, 1.60
+    ARM_Z, ARM_R, SIDE = 1.45, 0.135, 0.31  # arm axis height, armhole radius, half width
 bpy.ops.wm.read_factory_settings(use_empty=True)
 bpy.ops.import_scene.gltf(filepath=source)
 rig = next(o for o in bpy.data.objects if o.type == "ARMATURE")
@@ -42,7 +50,7 @@ def select(obj):
     bpy.context.view_layer.objects.active = obj
 
 
-def shell(name, keep, offset, tris, cuts):
+def shell(name, keep, offset, tris, cuts, refine=None):
     """Copy the body faces that pass keep(), thin them out and push them outward."""
     obj = body.copy()
     obj.data = body.data.copy()
@@ -56,6 +64,11 @@ def shell(name, keep, offset, tris, cuts):
         bmesh.ops.bisect_plane(bm, geom=bm.verts[:] + bm.edges[:] + bm.faces[:],
                                plane_co=point, plane_no=normal, dist=1e-5)
     bmesh.ops.triangulate(bm, faces=bm.faces[:])
+    if refine:  # cut the openings from a finer mesh so their edges run clean
+        bmesh.ops.delete(bm, geom=[f for f in bm.faces if not refine(f.calc_center_median())],
+                         context="FACES")
+        bmesh.ops.subdivide_edges(bm, edges=bm.edges[:], cuts=1, use_grid_fill=False)
+        bmesh.ops.triangulate(bm, faces=bm.faces[:])
     bmesh.ops.delete(bm, geom=[f for f in bm.faces if not keep(f.calc_center_median())],
                      context="FACES")
     bm.to_mesh(obj.data)
@@ -129,7 +142,37 @@ def paint(obj, region, filename):
     target.save()
 
 
+def neck_z(x, front):
+    """Neckline height at |x| (the V is cut by the front and back lines)."""
+    # a little above the body tank's own collar (front 1.42, back 1.46 at the middle), so
+    # the cloth under it never peeks out
+    return np.where(front, 1.445, 1.49) + 1.0 * x
+
+
+def titan_keep(c):
+    x, z = abs(c.x), c.z
+    if not (WAIST < z < COLLAR) or x > SIDE:
+        return False
+    if x > 0.19 and abs(z - ARM_Z) < ARM_R:
+        return False  # armhole
+    if x > 0.25 and z > ARM_Z:
+        return False
+    return z < neck_z(x, c.y < 0)
+
+
+def titan_region(p):
+    x, y, z = np.abs(p[:, 0]), p[:, 1], p[:, 2]
+    ids = np.zeros(len(p), int)
+    ids[(z > 1.52) & (x > 0.10)] = 1  # shoulder yokes
+    ids[(x > 0.17) & (np.abs(z - ARM_Z) < ARM_R + 0.03)] = 2  # armhole binding
+    ids[z > neck_z(x, y < 0) - 0.035] = 2  # collar
+    ids[z < WAIST + 0.03] = 2  # hem
+    return ids
+
+
 def jersey_region(p):
+    if TITAN:
+        return titan_region(p)
     x, y, z = np.abs(p[:, 0]), p[:, 1], p[:, 2]
     ids = np.zeros(len(p), int)  # primary: body
     ids[(z > 1.43 + 0.10 * np.clip(x - 0.05, 0, 0.2)) & (x < 0.29)] = 1  # shoulder yokes
@@ -181,13 +224,39 @@ def tube(bm, path, radius, sides=6):
 
 
 # Jersey: torso and upper arms of the body, short sleeves.
-jersey = shell("Gear_Jersey",
-               lambda c: WAIST < c.z < COLLAR and abs(c.x) < SLEEVE_END,
-               JERSEY_OFFSET, JERSEY_TRIS,
-               [((0, 0, WAIST), (0, 0, 1)), ((0, 0, COLLAR), (0, 0, 1)),
-                ((SLEEVE_END, 0, 0), (1, 0, 0)), ((-SLEEVE_END, 0, 0), (1, 0, 0))])
+if TITAN:
+    JERSEY_TRIS = 4500
+    jersey = shell("Gear_Jersey", titan_keep, TITAN_JERSEY_OFFSET, JERSEY_TRIS,
+                   [((0, 0, WAIST), (0, 0, 1)), ((0, 0, COLLAR), (0, 0, 1))],
+                   refine=lambda c: 0.9 < c.z < 1.65 and abs(c.x) < 0.34)
+else:
+    jersey = shell("Gear_Jersey",
+                   lambda c: WAIST < c.z < COLLAR and abs(c.x) < SLEEVE_END,
+                   JERSEY_OFFSET, JERSEY_TRIS,
+                   [((0, 0, WAIST), (0, 0, 1)), ((0, 0, COLLAR), (0, 0, 1)),
+                    ((SLEEVE_END, 0, 0), (1, 0, 0)), ((-SLEEVE_END, 0, 0), (1, 0, 0))])
 unwrap(jersey)
 paint(jersey, jersey_region, "gear_jersey_mask.png")
+
+def finish():
+    for obj in list(bpy.data.objects):
+        if obj != rig and not obj.name.startswith("Gear_"):
+            bpy.data.objects.remove(obj)
+    total = 0
+    for obj in bpy.data.objects:
+        if obj.type == "MESH":
+            count = sum(len(p.vertices) - 2 for p in obj.data.polygons)
+            total += count
+            print(f"{obj.name}: {count} tris")
+    print(f"total {total} tris")
+    bpy.ops.export_scene.gltf(filepath=f"{out}/base_player_gear.glb", export_format="GLB",
+                              export_animations=False, export_materials="NONE")
+
+
+if TITAN:
+    # The bulky body wears its shoes in the texture and nobody wears a helmet: jersey only.
+    finish()
+    raise SystemExit(0)
 
 # Cleats: a shell of the shoes plus studs under each.
 cleats = shell("Gear_Cleats", lambda c: c.z < ANKLE, CLEAT_OFFSET, CLEAT_TRIS,
@@ -306,15 +375,4 @@ for part in parts:
     part.select_set(True)
 bpy.ops.object.join()
 
-for obj in list(bpy.data.objects):
-    if obj != rig and not obj.name.startswith("Gear_"):
-        bpy.data.objects.remove(obj)
-total = 0
-for obj in bpy.data.objects:
-    if obj.type == "MESH":
-        count = sum(len(p.vertices) - 2 for p in obj.data.polygons)
-        total += count
-        print(f"{obj.name}: {count} tris")
-print(f"total {total} tris")
-bpy.ops.export_scene.gltf(filepath=f"{out}/base_player_gear.glb", export_format="GLB",
-                          export_animations=False, export_materials="NONE")
+finish()

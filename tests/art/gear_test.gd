@@ -10,8 +10,7 @@ const MAX_GEAR_TRIANGLES := 5000
 func test_equip_puts_every_piece_on_the_character_skeleton() -> void:
 	var player: Node = auto_free(PLAYER.instantiate())
 	var added := Gear.equip(player, COLORS)
-	assert_array(added.keys()).contains_exactly_in_any_order(
-		["Gear_Jersey", "Gear_Helmet", "Gear_Cleats"])
+	assert_array(added.keys()).contains_exactly(["Gear_Jersey"])
 	var skeleton: Skeleton3D = player.find_children("*", "Skeleton3D", true, false)[0]
 	var triangles := 0
 	for mesh: MeshInstance3D in added.values():
@@ -23,13 +22,11 @@ func test_equip_puts_every_piece_on_the_character_skeleton() -> void:
 	assert_int(triangles).is_less_equal(MAX_GEAR_TRIANGLES)
 
 
-func test_helmet_hides_hair_and_can_be_left_off() -> void:
-	var bare: Node = auto_free(PLAYER.instantiate())
-	Gear.equip(bare, COLORS, ["Gear_Jersey"])
-	assert_bool(bare.find_child("HairMesh", true, false).visible).is_true()
-	var helmeted: Node = auto_free(PLAYER.instantiate())
-	Gear.equip(helmeted, COLORS, ["Gear_Helmet"])
-	assert_bool(helmeted.find_child("HairMesh", true, false).visible).is_false()
+func test_nobody_wears_a_helmet_so_the_hair_stays_on_show() -> void:
+	var player: Node = auto_free(PLAYER.instantiate())
+	Gear.equip(player, COLORS)
+	assert_bool(player.find_child("HairMesh", true, false).visible).is_true()
+	assert_object(player.find_child("Gear_Helmet", true, false)).is_null()
 
 
 # --- Issue #196: dressing a match player ---
@@ -48,16 +45,22 @@ func _gear_meshes(body: Node) -> Array:
 	return body.find_children("Gear_*", "MeshInstance3D", true, false)
 
 
-func test_dress_colours_the_body_and_lays_no_gear_over_it() -> void:
+func test_dress_colours_the_body_and_puts_the_fitted_jersey_on_it() -> void:
 	var body := _capsule()
-	var added := Gear.dress(body, COLORS)
-	assert_dict(added).is_empty()
-	assert_array(_gear_meshes(body)).is_empty()
+	var added := Gear.dress(body, COLORS, 23)
+	# The bulky body (#793): a fitted tank, no helmet, no cleats.
+	assert_array(added.keys()).contains_exactly(["Gear_Jersey"])
+	assert_array(_gear_meshes(body)).has_size(1)
+	var jersey_mesh := added["Gear_Jersey"] as MeshInstance3D
+	var cloth := jersey_mesh.material_override as ShaderMaterial
+	assert_object(cloth.get_shader_parameter("primary_color")).is_equal(COLORS.primary)
+	assert_int(cloth.get_shader_parameter("jersey_number")).is_equal(23)
+	assert_float(cloth.get_shader_parameter("print_top")).is_equal(Gear.PRINT_TOP)
 	var jersey := (body.find_child("BodyMesh", true, false) as MeshInstance3D).material_override as ShaderMaterial
 	assert_object(jersey.get_shader_parameter("primary_color")).is_equal(COLORS.primary)
 	assert_object(jersey.get_shader_parameter("secondary_color")).is_equal(COLORS.secondary)
 	assert_object(jersey.get_shader_parameter("trim_color")).is_equal(COLORS.trim)
-	# no helmets (#793): the hair stays on show
+	# no helmets: the hair stays on show
 	assert_bool(body.find_child("HairMesh", true, false).visible).is_true()
 
 
@@ -71,11 +74,11 @@ func test_dress_adds_no_physics_nodes() -> void:
 	assert_int(after).is_equal(before)
 
 
-func test_dressing_twice_recolours_the_body_and_adds_no_gear() -> void:
+func test_dressing_twice_recolours_and_never_doubles_the_jersey() -> void:
 	var body := _capsule()
 	Gear.dress(body, COLORS)
 	Gear.dress(body, BANDITS)
-	assert_array(_gear_meshes(body)).is_empty()
+	assert_array(_gear_meshes(body)).has_size(1)
 	var jersey := (body.find_child("BodyMesh", true, false) as MeshInstance3D).material_override as ShaderMaterial
 	assert_object(jersey.get_shader_parameter("primary_color")).is_equal(BANDITS.primary)
 

@@ -1119,8 +1119,11 @@ func test_every_player_wears_their_teams_colours_on_the_bulky_body() -> void:
 	var kits := _match.setup.uniforms()
 	for team in 2:
 		for body: PlayerController in _match.rosters[team]:
-			# The bulky body (#793) wears its kit in its texture: no gear pieces over it.
-			assert_array(body.find_children("Gear_*", "MeshInstance3D", true, false)).is_empty()
+			# The bulky body (#793): a fitted jersey in the team colours, no helmet or cleats.
+			var meshes := body.find_children("Gear_*", "MeshInstance3D", true, false)
+			assert_int(meshes.size()).is_equal(1)
+			var cloth := (meshes[0] as MeshInstance3D).material_override as ShaderMaterial
+			assert_object(cloth.get_shader_parameter("primary_color")).is_equal(kits[team].primary)
 			var material := (body.find_child("BodyMesh", true, false) as MeshInstance3D).material_override as ShaderMaterial
 			assert_object(material.get_shader_parameter("primary_color")).is_equal(kits[team].primary)
 			# No helmets: the hair stays on show.
@@ -1134,18 +1137,25 @@ func test_jersey_numbers_use_the_roster_or_slot_and_follow_player_changes() -> v
 		var numbers := {}
 		for slot: int in _match.rosters[team].size():
 			var player: PlayerController = _match.rosters[team][slot]
+			var jersey := player.find_child("Gear_Jersey", true, false) as MeshInstance3D
+			var material := jersey.material_override as ShaderMaterial
 			var expected := roster.players[slot].jersey if team == 0 else slot + 1
+			var number: int = material.get_shader_parameter("jersey_number")
+			assert_int(number).is_equal(expected)
 			assert_int(player.jersey_number()).is_equal(expected)
-			numbers[player.jersey_number()] = true
+			numbers[number] = true
 		assert_int(numbers.size()).is_equal(_match.rosters[team].size())
 	var first: PlayerController = _match.rosters[0][0]
 	var replacement := first.player_data.duplicate() as PlayerData
+	var jersey := first.find_child("Gear_Jersey", true, false) as MeshInstance3D
+	var material := jersey.material_override as ShaderMaterial
 	for number: int in [0, 9, 42, 99]:
 		replacement.jersey = number
 		first.set_player_data(replacement)
-		assert_int(first.jersey_number()).is_equal(number)
+		assert_int(material.get_shader_parameter("jersey_number")).is_equal(number)
 	first.set_player_data(null)
-	assert_int(first.jersey_number()).is_equal(first.jersey_slot_number)
+	assert_int(material.get_shader_parameter("jersey_number")).is_equal(1)
+	assert_object(first.find_child("Gear_Jersey", true, false)).is_same(jersey)
 
 
 # --- Issue #209: the control ring ---
