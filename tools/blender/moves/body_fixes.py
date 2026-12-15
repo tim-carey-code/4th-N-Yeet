@@ -11,7 +11,12 @@ and a new body can start from an empty table.
 SOFTEN = 30  # degrees, under the pop limit in data/players/motion_qa_tuning.tres
 
 BODY_FIXES = {
-    "style_hurdle": dict(soften=SOFTEN),
+    "style_hurdle": dict(soften=SOFTEN, plant=True),
+    # keep the planted foot pinned on the bulky legs (and the import optimizer is off for these, see their .import)
+    "celebrate_shimmy": dict(plant=True),
+    "head_fake_left": dict(plant=True),
+    "head_fake_right": dict(plant=True),
+    "recover_scoop": dict(plant=True),
     "plant_cut_right": dict(soften=SOFTEN),
     # the two-hand hold ends a frame sooner: with the wide shoulders its last frame pops
     "qb_throw_on_run": dict(soften=33.0, keep=(0, 2)),
