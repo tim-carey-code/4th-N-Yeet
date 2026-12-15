@@ -223,6 +223,8 @@ var _carry_skeleton: Skeleton3D
 const GRIP_HAND := 0
 const GRIP_TUCK := 1
 const GRIP_PALM := 2
+## Drawn outside the holder's hand (a handoff, a ball still on the turf, #755).
+const GRIP_AWAY := 3
 
 var _carry_bone := -1
 var _carry_left := false
@@ -247,6 +249,16 @@ var _spike_draw_age_s := -1.0
 var _spike_draw_from := Vector3.ZERO
 var _spike_draw_basis := Basis.IDENTITY
 var _spike_draw_roll_dir := Vector3.ZERO
+## A handoff drawn in the giver's hand (#755, visual only): his hand bone, the ball
+## against it at the handoff and against his palm, and its age; -1 when none.
+var _away_skeleton: Skeleton3D
+var _away_bone := -1
+var _away_from := Transform3D.IDENTITY
+var _away_to := Transform3D.IDENTITY
+var _away_age_s := -1.0
+## A recovered ball drawn where it lay until the recovering hand reaches it.
+var _on_turf := false
+var _turf_spot := Transform3D.IDENTITY
 
 ## The snap drawing (#739), looks only: the holder stays the QB while the model
 ## lies on the turf before the snap and then flies to him from the center.
@@ -291,6 +303,7 @@ func give_to(new_holder: Node3D) -> void:
 	_bank_bounced = false
 	_has_loose_origin = false
 	_reset_spike_draw()
+	_reset_away_draw()
 	_set_loose(false)
 	_reset_visual_spin()
 	_end_snap()
@@ -302,6 +315,70 @@ func give_to(new_holder: Node3D) -> void:
 	if is_inside_tree():
 		global_basis = Basis.IDENTITY
 	_follow_holder()
+
+
+## A handoff: give_to(), and the two bodies show it (#755). The ball stays drawn
+## in the giver's hand until the clip's release, then eases into the back's.
+func hand_off(new_holder: Node3D) -> void:
+	var giver := _carry_visual
+	var giver_skeleton := _carry_skeleton
+	if state != State.HELD or new_holder == holder or not is_instance_valid(giver) \
+			or not is_instance_valid(giver_skeleton) or not giver.has_method(&"play_handoff_give"):
+		give_to(new_holder)
+		return
+	var bone := _carry_bone
+	var held := _grip_last
+	var in_palm := _palm_local()
+	giver.play_handoff_give(new_holder)
+	give_to(new_holder)
+	if is_instance_valid(_carry_visual) and _carry_visual.has_method(&"play_handoff_take"):
+		_carry_visual.play_handoff_take()
+	_away_skeleton = giver_skeleton
+	_away_bone = bone
+	_away_from = held
+	_away_to = in_palm
+	_away_age_s = 0.0
+	_update_held_mesh()
+
+
+## Draws the ball in the hand it is leaving, or on the turf until the recovering
+## hand reaches it (#755). True while it does; the holder's grip then eases it in.
+func _away_draw(hand: Transform3D, smooth: bool) -> bool:
+	var world: Transform3D
+	if _away_age_s >= 0.0:
+		if not smooth:
+			_away_age_s += get_physics_process_delta_time()
+		if _away_age_s >= BallPlayClips.HANDOFF_RELEASE_S or not is_instance_valid(_away_skeleton):
+			_away_age_s = -1.0
+			return false
+		var root := _away_skeleton.get_global_transform_interpolated() if smooth \
+				else _away_skeleton.global_transform
+		var giver_hand := (root * _away_skeleton.get_bone_global_pose(_away_bone)).orthonormalized()
+		world = giver_hand * _away_from.interpolate_with(_away_to,
+				clampf(_away_age_s / (BallPlayClips.HANDOFF_RELEASE_S * 0.5), 0.0, 1.0))
+	elif _on_turf and is_instance_valid(_carry_visual) and _carry_visual.is_ball_on_turf():
+		world = _turf_spot
+	else:
+		_on_turf = false
+		return false
+	_grip = GRIP_AWAY
+	_grip_blend_left_s = 0.0
+	_grip_last = hand.affine_inverse() * world
+	_place_held_mesh(world, smooth)
+	return true
+
+
+func _reset_away_draw() -> void:
+	_away_age_s = -1.0
+	_away_skeleton = null
+	_on_turf = false
+
+
+## The Visual of the body this catcher belongs to, or null.
+func _visual_of(catcher: BallCatcher) -> Node:
+	if not is_instance_valid(catcher) or catcher.get_parent() == null:
+		return null
+	return catcher.get_parent().get_node_or_null(^"Visual")
 
 
 ## Draws the ball on the turf in front of `center` until the snap, then flying
@@ -986,6 +1063,8 @@ func pump_fake(slot: int) -> bool:
 			or receiver.team != team:
 		return false
 	_pump_fake_left_s = tuning.pump_fake_s
+	if is_instance_valid(_carry_visual) and _carry_visual.has_method(&"play_pump_fake"):
+		_carry_visual.play_pump_fake(tuning.pump_fake_s)
 	pump_faked.emit(receiver)
 	return true
 
@@ -1342,6 +1421,10 @@ func _settle(outcome: Dictionary) -> void:
 				return
 			state = State.DEAD
 			_reset_visual_spin()
+			# The man it was for reacts if it came down at his hands (#755).
+			var target_visual := _visual_of(_flight_target)
+			if target_visual != null and target_visual.has_method(&"play_drop_react"):
+				target_visual.play_drop_react(global_position, tuning.catch_radius_m)
 			incomplete.emit()
 			_bus().match_play_ended.emit()
 
@@ -1421,7 +1504,14 @@ func _try_recover() -> void:
 			best = c
 			best_d = d
 	if best != null:
+		var spot := _mesh.global_transform if _mesh != null and _mesh.is_inside_tree() else Transform3D.IDENTITY
 		give_to(best)
+		# The recovery clip (#755): the ball waits on the turf for his hand.
+		if _mesh != null and is_instance_valid(_carry_visual) and _carry_visual.has_method(&"play_recovery") \
+				and _carry_visual.play_recovery():
+			_turf_spot = spot
+			_on_turf = true
+			_update_held_mesh()
 		recovered.emit(best, best.team != team)
 
 
@@ -1541,6 +1631,8 @@ func _update_held_mesh(smooth := false) -> void:
 	var root := _carry_skeleton.get_global_transform_interpolated() if smooth \
 			else _carry_skeleton.global_transform
 	var hand := (root * _carry_skeleton.get_bone_global_pose(_carry_bone)).orthonormalized()
+	if _away_draw(hand, smooth):
+		return
 	var held := _held_in_hand(root, hand, ready)
 	var grip: int = held[0]
 	var world: Transform3D = held[1]

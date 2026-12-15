@@ -13,4 +13,4 @@ blend_in_s = 0.12
 blend_out_s = 0.2
 max_influence = 0.85
 elbow_pole = Vector3(0.6, -0.5, -0.4)
-compatible_clips = Array[StringName]([&"catch_hands"])
+compatible_clips = Array[StringName]([&"catch_hands", &"catch_over_shoulder", &"catch_high"])

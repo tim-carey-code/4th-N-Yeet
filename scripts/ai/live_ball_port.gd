@@ -94,7 +94,7 @@ func hand_to(role: StringName) -> void:
 	if _role_of.get(_holder_catcher(), &"") != role:
 		var catcher := catchers[role]
 		var body := catcher.get_parent() as Node3D
-		ball.give_to(body if body != null else catcher)
+		ball.hand_off(body if body != null else catcher)
 	refresh()
 
 
