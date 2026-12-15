@@ -45,3 +45,10 @@ the ball arm, a left-handed carrier starts from the opposite authored side:
 `wall_react.duration_s`, and the coded `WallReactPose` stays as the fallback when
 a clip is missing (and for impacts below `min_impact_mps`). Wall run, wall
 kick-off and wall catch code are unchanged.
+
+The clip plays only while the body is nearly stopped: the body's real planar
+speed (`Vector2(velocity.x, velocity.z).length()`, not `get_speed()`, which stays
+high while pushing into a wall) must be at or below
+`wall_react_tuning.clip_max_speed_mps` (1.5 m/s), checked at the impact and every
+frame. Above it the body is still moving and the planted feet would skate, so the
+coded pose draws the reaction instead.

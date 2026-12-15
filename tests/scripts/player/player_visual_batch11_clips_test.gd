@@ -118,6 +118,46 @@ func test_soft_impacts_use_no_clip_and_a_missing_clip_keeps_the_coded_pose() -> 
 	assert_bool(visual._react_pose.is_equal_approx(Transform3D.IDENTITY)).is_true()
 
 
+func test_a_moving_impact_uses_the_coded_pose_not_the_clip() -> void:
+	var body := _body()
+	var visual := _visual(body)
+	# The fence bounce pushes the body back, so it is usually still moving: the
+	# clip's planted feet would skate, so the coded pose draws the reaction.
+	body.velocity = Vector3(3.0, 0.0, 0.0)
+	body.wall_impact.emit(8.0, Vector3.LEFT, false)
+	_run(visual, 4)
+	assert_str(String(visual.active_move_clip())).is_empty()
+	assert_bool(visual.is_in_wall_react()).is_true()
+	assert_bool(visual._react_pose.is_equal_approx(Transform3D.IDENTITY)).is_false()
+	_run(visual, int(visual.wall_react.duration_s / FRAME) + 2)
+	assert_bool(visual.is_in_wall_react()).is_false()
+	assert_bool(visual._react_pose.is_equal_approx(Transform3D.IDENTITY)).is_true()
+
+
+func test_a_stopped_impact_plays_the_clip() -> void:
+	var body := _body()
+	var visual := _visual(body)
+	assert_float(visual._flat_speed()).is_equal(0.0)
+	body.wall_impact.emit(8.0, Vector3.LEFT, false)
+	_run(visual, 2)
+	assert_str(String(visual.active_move_clip())).is_equal("wall_bounce_react")
+	assert_bool(visual._react_pose.is_equal_approx(Transform3D.IDENTITY)).is_true()
+
+
+func test_a_clip_in_play_drops_to_the_coded_pose_when_the_body_moves_off() -> void:
+	var body := _body()
+	var visual := _visual(body)
+	body.wall_impact.emit(8.0, Vector3.LEFT, false)
+	_run(visual, 2)
+	assert_str(String(visual.active_move_clip())).is_equal("wall_bounce_react")
+	# A shove mid-reaction: the feet would skate, so the coded pose takes over.
+	body.velocity = Vector3(0.0, 0.0, 2.5)
+	_run(visual, 2)
+	assert_str(String(visual.active_move_clip())).is_empty()
+	assert_bool(visual.is_in_wall_react()).is_true()
+	assert_bool(visual._react_pose.is_equal_approx(Transform3D.IDENTITY)).is_false()
+
+
 func test_a_second_impact_after_the_cooldown_restarts_the_clip() -> void:
 	var body := _body()
 	var visual := _visual(body)

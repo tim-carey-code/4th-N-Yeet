@@ -26,7 +26,8 @@ func test_shipped_tuning_is_valid_and_catches_mistakes() -> void:
 	bad.duration_s = 0.0
 	bad.wall_squash = 1.0
 	bad.fence_whip_deg = -1.0
-	assert_int(bad.validate().size()).is_equal(4)
+	bad.clip_max_speed_mps = -1.0
+	assert_int(bad.validate().size()).is_equal(5)
 
 
 func test_strength_scales_with_impact_speed() -> void:

@@ -2366,7 +2366,9 @@ func _on_wall_impact(impact_mps: float, wall_normal: Vector3, is_fence: bool) ->
 	_react_normal = wall_normal
 	var away := controller.global_basis.inverse() * wall_normal
 	var clip := WallBounceClip.clip_for(is_fence, away, is_left_handed_carrier())
-	_react_clip = clip if _has_move_clip(clip) else &""
+	if _flat_speed() > wall_react.clip_max_speed_mps:
+		clip = &""  # still moving: the clip's planted feet would skate (#756 review)
+	_react_clip = clip if clip != &"" and _has_move_clip(clip) else &""
 	_react_restart = _react_clip != &""
 
 
@@ -2377,11 +2379,13 @@ func _step_wall_react(delta: float) -> void:
 		_react_clip = &""
 		return
 	_react_age_s += delta
-	if _react_clip != &"" and _has_move_clip(_react_clip) and _wall_clip() == &"":
-		# The authored bounce clip carries the whole reaction; skip the coded pose.
-		if _react_age_s >= wall_react.duration_s:
-			_react_clip = &""
-		return
+	if _react_clip != &"":
+		if _has_move_clip(_react_clip) and _wall_clip() == &"" \
+				and _flat_speed() <= wall_react.clip_max_speed_mps:
+			# The authored bounce clip carries the whole reaction; skip the coded pose.
+			return
+		# Still moving, or the clip is gone: drop it and let the coded pose finish.
+		_react_clip = &""
 	var away := controller.global_basis.inverse() * _react_normal
 	_react_pose = WallReactPose.pose(_react_kind, _react_age_s / wall_react.duration_s,
 			_react_scale, away, wall_react, tuning.pivot_height_m)
@@ -2390,6 +2394,15 @@ func _step_wall_react(delta: float) -> void:
 ## True while a wall or fence reaction is playing.
 func is_in_wall_react() -> bool:
 	return _react_age_s < wall_react.duration_s
+
+
+## The body's real planar speed. get_speed() stays high while pushing into a wall,
+## so the clip speed gate reads the actual velocity instead (#756 review).
+func _flat_speed() -> float:
+	if controller == null:
+		return 0.0
+	var v := controller.velocity
+	return Vector2(v.x, v.z).length()
 
 
 func _on_wall_jumped() -> void:
