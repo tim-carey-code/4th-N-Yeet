@@ -262,6 +262,26 @@ def fit_chain(skel, side, finger, verts):
     return delta
 
 
+PALM_DROOP_MAX = 0.02  # m a chain may sit toward the palm side of the hand's own plane
+
+
+def hold_off_palm(skel, side, finger, delta):
+    """A splayed mesh pinky can hang well below the palm plane, and a chain fitted
+    to it then sits where a held ball goes. Keep the non-thumb chains within
+    PALM_DROOP_MAX of the hand's plane, measured from where the chain already is."""
+    if finger == "Thumb":
+        return delta
+    word = "Left" if side == "l" else "Right"
+    hand = skel.bind[word + "Hand"][:3, :3]
+    axis = hand[:, 0] / np.linalg.norm(hand[:, 0])
+    palm = 1.0 if side == "l" else -1.0
+    root = skel.head(skel.chain(side, finger)[0]) - skel.head(word + "Hand")
+    toward = palm * (root + delta) @ axis
+    if toward <= PALM_DROOP_MAX:
+        return delta
+    return delta - palm * axis * (toward - PALM_DROOP_MAX)
+
+
 # --- weights -----------------------------------------------------------------
 
 def segments(skel, side):
@@ -348,6 +368,7 @@ def main():
         fingers = find_fingers(skel, side, nodes, adj, point)
         for f in FINGERS:
             delta = fit_chain(skel, side, f, [point[n] for n in fingers[f]])
+            delta = hold_off_palm(skel, side, f, delta)
             print(f"{word} {f}: {len(fingers[f])} tip vertices, chain moved "
                   f"{np.linalg.norm(delta) * 1000:.1f} mm {np.round(delta * 1000, 1).tolist()}")
             node, local = skel.slide(side, f, delta)

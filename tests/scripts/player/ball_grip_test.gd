@@ -25,7 +25,7 @@ func _ball_in_hand(skeleton: Skeleton3D, side := "Right", shift := Vector3.ZERO)
 	var palm := basis.x if side == "Left" else -basis.x
 	var nose := basis.z
 	return Transform3D(Basis(palm.cross(nose).normalized(), -palm, nose),
-			hand.origin + basis * shift + basis.y * 0.08 + palm * (TUNING.ball_radius_m + TUNING.carry_palm_skin_m))
+			hand.origin + basis * shift + basis.y * 0.05 + palm * (TUNING.ball_radius_m + TUNING.carry_palm_skin_m))
 
 
 ## Every finger and thumb joint of one hand, and the fingertip origins.
