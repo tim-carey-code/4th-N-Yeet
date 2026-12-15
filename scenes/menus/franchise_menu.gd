@@ -710,7 +710,7 @@ const RATING_GROUPS: Array[Dictionary] = [
 func _build_roster() -> void:
 	var s := session.state
 	_button(_content, "OpenDepthChart", _t(&"FR_DEPTH_TITLE"), show_tab.bind(Tab.DEPTH))
-	selected_player = clampi(selected_player, 0, s.roster.size() - 1)
+	selected_player = clampi(selected_player, 0, maxi(s.roster.size() - 1, 0))
 	if not s.last_retired.is_empty():
 		_text_line(_t(&"FR_RETIRED").format({"names": ", ".join(s.last_retired)}))
 	if s.recruit_player != null:

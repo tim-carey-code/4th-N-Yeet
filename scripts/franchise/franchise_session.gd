@@ -396,6 +396,13 @@ func _roster_of(team_id: String) -> TeamRoster:
 		roster.offense_depth = state.offense_depth.duplicate()
 		roster.defense_depth = state.defense_depth.duplicate()
 		return roster
+	if state.street_draft != null and state.street_draft.is_done():
+		var drafted := state.street_draft.team_picks(team_id)
+		if not drafted.is_empty():
+			var cpu_roster: Array[FranchisePlayer] = []
+			for prospect in drafted:
+				cpu_roster.append(FranchisePlayer.from_prospect(prospect))
+			return league.roster_from_franchise(cpu_roster, team_name(team_id))
 	return league.roster_for(team_id, state.seed_value, tuning)
 
 

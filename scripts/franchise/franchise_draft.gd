@@ -92,6 +92,18 @@ class Session:
 		return out
 
 
+	## Prospects drafted by `team_id` in pick order.
+	func team_picks(team_id: String) -> Array[FranchiseProspects.Prospect]:
+		var out: Array[FranchiseProspects.Prospect] = []
+		for pick in picks:
+			if str(pick["team"]) != team_id:
+				continue
+			var p := find_prospect(int(pick["prospect_id"]))
+			if p != null:
+				out.append(p)
+		return out
+
+
 	## True when this prospect has already been picked.
 	func is_picked(prospect_id: int) -> bool:
 		for pick in picks:
@@ -131,15 +143,20 @@ class Session:
 		var rng := RandomNumberGenerator.new()
 		rng.seed = hash([seed_value, season, kind, "ai_pick", picks.size()])
 		var noise := maxi(tuning.draft_ai_noise, 0)
+		var team := current_team()
+		var arch_counts: Dictionary = {}
+		for picked in team_picks(team):
+			arch_counts[picked.archetype] = int(arch_counts.get(picked.archetype, 0)) + 1
 		var best: FranchiseProspects.Prospect = null
 		var best_score := -1
 		for p in board:
-			var score: int = p.draft_score() + rng.randi_range(-noise, noise)
+			var dup_penalty := int(arch_counts.get(p.archetype, 0)) * 6
+			var score: int = p.draft_score() - dup_penalty + rng.randi_range(-noise, noise)
 			if best == null or score > best_score:
 				best = p
 				best_score = score
 		picks.append({"round": picks.size() / maxi(teams.size(), 1),
-			"team": current_team(), "prospect_id": best.id})
+			"team": team, "prospect_id": best.id})
 		return true
 
 

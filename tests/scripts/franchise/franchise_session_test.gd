@@ -130,6 +130,8 @@ func test_depth_swaps_are_independent_and_autosave_bench_promotions() -> void:
 
 func test_depth_chart_defaults_to_roster_slots_in_saves_without_assignments() -> void:
 	var s := _session()
+	while s.state.active_draft() != null:
+		s.draft_pick(s.state.active_draft().unpicked()[0].id)
 	var old_save := s.state.to_dict()
 	old_save.erase("offense_depth")
 	old_save.erase("defense_depth")
@@ -138,6 +140,23 @@ func test_depth_chart_defaults_to_roster_slots_in_saves_without_assignments() ->
 	var order := s.depth_roster().depth_order(formation)
 	for i in formation.slot_count():
 		assert_int(order[i]).is_equal(i)
+
+
+func test_cpu_team_roster_uses_its_ten_drafted_players() -> void:
+	var s := _session()
+	while s.state.active_draft() != null:
+		s.draft_pick(s.state.active_draft().unpicked()[0].id)
+	var cpu_id := ""
+	for t in s.state.team_ids:
+		if t != s.state.user_team:
+			cpu_id = t
+			break
+	var cpu_roster := s._roster_of(cpu_id)
+	var picks := s.state.street_draft.team_picks(cpu_id)
+	assert_int(picks.size()).is_equal(s.tuning.roster_cap)
+	assert_int(cpu_roster.players.size()).is_equal(s.tuning.roster_cap)
+	for i in picks.size():
+		assert_str(cpu_roster.players[i].display_name()).is_equal("%s %s" % [picks[i].first_name, picks[i].last_name])
 
 
 func test_new_run_saves_and_the_slot_summary_shows_it() -> void:

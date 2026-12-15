@@ -198,8 +198,8 @@ func validate() -> PackedStringArray:
 		errors.append("decline_age_min must be above young_age_max")
 	if bench_spots < 1 or roster_cap <= bench_spots:
 		errors.append("roster needs 1+ bench_spots and a roster_cap above them")
-	if league_size * bench_spots > street_pool_size:
-		errors.append("street_pool_size must cover a pick for every team and bench spot")
+	if league_size * roster_cap > street_pool_size:
+		errors.append("street_pool_size must cover a pick for every team and roster spot")
 	if league_size * rookie_rounds > rookie_pool_size:
 		errors.append("rookie_pool_size must cover a pick for every team and round")
 	if rookie_rounds < 0:

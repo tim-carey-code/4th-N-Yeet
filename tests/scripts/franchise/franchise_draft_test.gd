@@ -63,34 +63,36 @@ func test_the_street_draft_snakes_through_every_team() -> void:
 	var s := _new()
 	var d := s.street_draft
 	assert_int(d.teams.size()).is_equal(8)
-	assert_int(d.rounds).is_equal(s.tuning.bench_spots)
-	assert_int(d.total_picks()).is_equal(8 * s.tuning.bench_spots)
+	assert_int(d.rounds).is_equal(s.tuning.roster_cap)
+	assert_int(d.total_picks()).is_equal(8 * s.tuning.roster_cap)
 	assert_array(d.teams).contains(s.user_team)
 	assert_str(d.kind).is_equal(FranchiseDraft.STREET)
 	assert_int(d.pool.size()).is_equal(s.tuning.street_pool_size)
 	_run_draft(s)
 	d = s.street_draft
 	assert_bool(d.is_done()).is_true()
-	assert_int(d.picks.size()).is_equal(8 * s.tuning.bench_spots)
+	assert_int(d.picks.size()).is_equal(8 * s.tuning.roster_cap)
 	# Every slot was picked by its snake-order team; the user picked once a round.
 	var user_picks := 0
 	for i in d.picks.size():
 		assert_str(d.picks[i]["team"]).is_equal(_snake_team(d, i))
 		if d.picks[i]["team"] == s.user_team:
 			user_picks += 1
-	assert_int(user_picks).is_equal(s.tuning.bench_spots)
-	# The bench spots are filled; the rest of the pool went undrafted.
+	assert_int(user_picks).is_equal(s.tuning.roster_cap)
+	# All 10 roster spots are filled; the rest of the 96-player pool went undrafted.
 	assert_int(s.roster.size()).is_equal(s.tuning.roster_cap)
-	assert_int(d.unpicked().size()).is_equal(s.tuning.street_pool_size - 8 * s.tuning.bench_spots)
+	assert_int(d.unpicked().size()).is_equal(s.tuning.street_pool_size - 8 * s.tuning.roster_cap)
 	assert_object(s.active_draft()).is_null()
-	# Jerseys stay unique across starters and drafted players.
+	# Every CPU team also drafted 10 unique players.
+	for t in d.teams:
+		assert_int(d.team_picks(t).size()).is_equal(s.tuning.roster_cap)
+	# Jerseys stay unique across all drafted players.
 	var jerseys := {}
 	for p in s.roster:
 		assert_bool(jerseys.has(p.jersey)).override_failure_message("duplicate jersey %d" % p.jersey).is_false()
 		jerseys[p.jersey] = true
 	# Every drafted player is a real roster player with a full rating set.
-	for i in range(s.starters_count(), s.roster.size()):
-		var p := s.roster[i]
+	for p in s.roster:
 		assert_str(p.display_name()).contains(" ")
 		for r in PlayerData.RATING_NAMES:
 			assert_int(p.get_rating(r)).is_between(s.tuning.prospect_rating_min,
@@ -104,9 +106,9 @@ func test_the_user_can_only_pick_on_his_turn_from_the_board() -> void:
 		assert_bool(d.ai_pick(s.tuning)).is_true()
 	# An unknown prospect never picks, not even on his turn.
 	assert_bool(s.user_draft_pick(9999)).is_false()
-	assert_int(s.roster.size()).is_equal(s.starters_count())
+	assert_int(s.roster.size()).is_equal(0)
 	assert_bool(s.user_draft_pick(d.unpicked()[0].id)).is_true()
-	assert_int(s.roster.size()).is_equal(s.starters_count() + 1)
+	assert_int(s.roster.size()).is_equal(1)
 	# The AI picks ran after his pick: the draft is done or back on his turn.
 	assert_int(d.picks.size()).is_greater(1)
 	assert_bool(d.is_done() or d.is_user_turn()).is_true()

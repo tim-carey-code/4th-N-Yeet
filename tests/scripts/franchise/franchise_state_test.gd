@@ -42,19 +42,14 @@ func test_a_bad_start_is_refused() -> void:
 	assert_object(FranchiseState.create(load(TUNING), short_league, "wreckers", load(ROSTER), "pro", 1)).is_null()
 	assert_object(FranchiseState.create(load(TUNING), TEAMS, "nobody", load(ROSTER), "pro", 1)).is_null()
 	assert_object(FranchiseState.create(load(TUNING), TEAMS, "wreckers", load(ROSTER), "impossible", 1)).is_null()
-	# A roster without enough starters (the Street Draft only fills the bench).
-	var thin := TeamRoster.new()
-	thin.players.append((load(ROSTER) as TeamRoster).players[0])
-	assert_object(FranchiseState.create(load(TUNING), TEAMS, "wreckers", thin, "pro", 1)).is_null()
 
 
 func test_a_new_franchise_starts_in_the_preseason_with_a_full_schedule() -> void:
 	var s := _new()
 	assert_int(s.phase).is_equal(FranchiseState.Phase.PRESEASON)
 	assert_int(s.season).is_equal(1)
-	# The starters only: the Street Draft fills the bench (GDD 09).
-	var starters := (load(ROSTER) as TeamRoster).players.size() - s.tuning.bench_spots
-	assert_int(s.roster.size()).is_equal(starters)
+	# Every team starts empty and fills all 10 roster spots in the 10-round Street Draft.
+	assert_int(s.roster.size()).is_equal(0)
 	assert_int(s.starters_count()).is_equal(s.tuning.roster_cap - s.tuning.bench_spots)
 	var pre := s.pending_games()
 	assert_int(pre.size()).is_equal(1)
@@ -65,13 +60,10 @@ func test_a_new_franchise_starts_in_the_preseason_with_a_full_schedule() -> void
 	var user_games := regular.filter(func(g: Dictionary) -> bool:
 		return g["home"] == "wreckers" or g["away"] == "wreckers")
 	assert_int(user_games.size()).is_equal(7)
-	for p in s.roster:
-		assert_int(p.retirement_age).is_between(31, 38)
-		assert_int(p.potential).is_less_equal(99)
-	# The Street Draft is open: 30 prospects on the board, 24 picks to come.
+	# The Street Draft is open: 96 prospects on the board, 80 picks (10 rounds x 8 teams).
 	assert_object(s.active_draft()).is_not_null()
 	assert_int(s.street_draft.pool.size()).is_equal(s.tuning.street_pool_size)
-	assert_int(s.street_draft.total_picks()).is_equal(8 * s.tuning.bench_spots)
+	assert_int(s.street_draft.total_picks()).is_equal(8 * s.tuning.roster_cap)
 
 
 func test_a_full_season_runs_through_the_playoffs_into_season_two() -> void:

@@ -67,11 +67,10 @@ func starters_count() -> int:
 
 
 ## A new franchise. Returns null (and pushes errors) if the inputs don't fit the
-## tuning: team count, user team, roster or difficulty. The franchise takes the
-## roster's starters (GDD 09: the Street Draft fills the 3 bench spots, so the
-## picked team's bench players from PlayerData don't come along).
+## tuning: team count, user team or difficulty. Every team starts with an empty
+## roster and fills all `roster_cap` spots in the Season 1 Street Draft.
 static func create(p_tuning: FranchiseTuning, p_team_ids: Array[String], p_user_team: String,
-		user_roster: TeamRoster, p_difficulty_id: String, p_seed: int) -> FranchiseState:
+		_user_roster: TeamRoster, p_difficulty_id: String, p_seed: int) -> FranchiseState:
 	var problems := p_tuning.validate() if p_tuning != null else PackedStringArray(["no tuning"])
 	if p_tuning != null:
 		if p_team_ids.size() != p_tuning.league_size:
@@ -80,11 +79,6 @@ static func create(p_tuning: FranchiseTuning, p_team_ids: Array[String], p_user_
 			problems.append("user team %s is not in the league" % p_user_team)
 		if not p_tuning.season_one_d_start.has(p_difficulty_id):
 			problems.append("no season-one Heat for difficulty %s" % p_difficulty_id)
-		if user_roster == null or user_roster.players.is_empty():
-			problems.append("the user team has no roster")
-		elif user_roster.players.size() < p_tuning.roster_cap - p_tuning.bench_spots:
-			problems.append("the user roster needs %d starters, has %d"
-				% [p_tuning.roster_cap - p_tuning.bench_spots, user_roster.players.size()])
 	var unique := {}
 	for t in p_team_ids:
 		unique[t] = true
@@ -100,9 +94,6 @@ static func create(p_tuning: FranchiseTuning, p_team_ids: Array[String], p_user_
 	s.user_team = p_user_team
 	s.difficulty_id = p_difficulty_id
 	s.seed_value = p_seed
-	var rng := s._rng("roster")
-	for i in s.starters_count():
-		s.roster.append(FranchisePlayer.from_player_data(user_roster.players[i], rng, p_tuning))
 	s.progress.scout_points = p_tuning.scout_points_start
 	s._top_up_free_agents(p_tuning.free_agent_start_size)
 	s.d_start = float(p_tuning.season_one_d_start[p_difficulty_id])
@@ -440,10 +431,10 @@ func _start_season() -> void:
 		g["id"] = games.size()
 		g["week"] = int(g["week"]) + 1
 		games.append(g)
-	# Season 1 opens with the Street Draft (GDD 09: it fills the bench before
-	# the preseason game). Seasons 2+ keep last year's sessions as history.
+	# Season 1 opens with a full-roster Street Draft (10 rounds per team).
+	# Seasons 2+ keep last year's sessions as history.
 	if season == 1 and street_draft == null:
-		street_draft = _new_draft(FranchiseDraft.STREET, tuning.bench_spots,
+		street_draft = _new_draft(FranchiseDraft.STREET, tuning.roster_cap,
 			tuning.street_pool_size, "street_pool", "street_order")
 
 

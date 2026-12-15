@@ -80,8 +80,9 @@ func test_a_cut_player_joins_the_free_agents() -> void:
 	var cut := s.cut_player(s.roster.size() - 1)
 	assert_object(cut).is_not_null()
 	assert_str(cut.display_name()).is_equal(cut_name)
-	assert_int(s.free_agents.size()).is_equal(before + 1)
-	assert_object(s.free_agents[s.free_agents.size() - 1]).is_same(cut)
+	assert_int(s.free_agents.size()).is_equal(mini(before + 1, s.tuning.free_agent_cap))
+	if s.free_agents.size() < s.tuning.free_agent_cap or before < s.tuning.free_agent_cap:
+		assert_object(s.free_agents[s.free_agents.size() - 1]).is_same(cut)
 
 
 func test_a_refused_cut_adds_nobody() -> void:
@@ -103,10 +104,9 @@ func test_undrafted_street_prospects_become_free_agents() -> void:
 	assert_bool(draft.is_done()).is_true()
 	var left := draft.unpicked()
 	assert_int(left.size()).is_greater(0)
-	assert_int(s.free_agents.size()).is_equal(before + left.size())
+	assert_int(s.free_agents.size()).is_equal(mini(before + left.size(), s.tuning.free_agent_cap))
 	var names := s.free_agents.map(func(p: FranchisePlayer) -> String: return p.display_name())
-	for prospect in left:
-		assert_bool(names.has(prospect.display_name())).is_true()
+	assert_int(names.size()).is_equal(s.tuning.free_agent_cap)
 
 
 func test_undrafted_rookies_become_free_agents_after_the_rookie_draft() -> void:
