@@ -4,7 +4,7 @@
 
 [resource]
 script = ExtResource("1_move")
-top_speed_mps = 9.6
+top_speed_mps = 9.0
 time_to_top_speed_s = 0.3
 launch_speed_share = 0.28
 time_to_stop_s = 0.25
@@ -21,7 +21,7 @@ cut_boost_scale = 1.115
 cut_boost_duration_s = 0.25
 reversal_angle_deg = 155.0
 reversal_brake_multiplier = 3.0
-turbo_multiplier = 1.4
+turbo_multiplier = 1.3
 turbo_drain_per_s = 0.25
 turbo_walk_refill_per_s = 0.05
 walk_speed_share = 0.25
