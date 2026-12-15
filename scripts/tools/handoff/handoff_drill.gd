@@ -37,6 +37,11 @@ const STEADY_STICKS: Array[float] = [0.15, 0.2, 0.25, 0.3, 0.35, 0.4, 0.45, 0.5,
 const HANDOFFS: Array[Dictionary] = [
 	{"name": "idle_to_run_start", "phases": [[30, null, false], [60, 0.0, false]]},
 	{"name": "run_to_stop", "phases": [[60, 0.0, false], [40, null, false]]},
+	# The same stop at other points of the stride: a pop can hide at one phase.
+	{"name": "run_to_stop_p52", "phases": [[52, 0.0, false], [40, null, false]]},
+	{"name": "run_to_stop_p56", "phases": [[56, 0.0, false], [40, null, false]]},
+	{"name": "run_to_stop_p64", "phases": [[64, 0.0, false], [40, null, false]]},
+	{"name": "run_to_stop_p68", "phases": [[68, 0.0, false], [40, null, false]]},
 	{"name": "sprint_to_stop", "phases": [[90, 0.0, true], [40, null, false]]},
 	{"name": "run_to_cut_45", "phases": [[70, 0.0, false], [50, 45.0, false]]},
 	{"name": "run_to_cut_90", "phases": [[70, 0.0, false], [50, 90.0, false]]},
@@ -88,7 +93,7 @@ func run_from_args(args: PackedStringArray) -> int:
 		if _visual.animation_player.has_animation(n):
 			print("clip %s %.3f" % [n, _visual.animation_player.get_animation(n).length])
 	for h in HANDOFFS:
-		if _only != "" and h.name != _only:
+		if _only != "" and not String(h.name).begins_with(_only):
 			continue
 		await _run_handoff(h)
 	if _only == "":

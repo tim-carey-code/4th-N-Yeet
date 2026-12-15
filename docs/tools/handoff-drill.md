@@ -26,6 +26,8 @@ Cloud setup: Godot 4.7.2, `git lfs pull`, then `godot --headless --path . --impo
 | Reversal: speed falls 1.6 m/s a frame, so the legs jumped from sprint to jog in one frame | 86 deg, 2.1x | 57 deg, 1.2x |
 | 90 degree cut from a jog | 51 deg | 25 deg |
 
+While a stop or cut clip is fading in (0.08 s) the locomotion blend is held, then goes straight to the speed: otherwise a hard stop swapped the sprint legs for jog legs in one frame under the stop clip and doubled the stop pop (review of PR 776). Stop pop over five stride phases: 21 to 27 deg, as on `main`.
+
 Fixes: `sprint_speed_mps` 5.8 to 6.6, `gait_blend_width_mps` 0.3 (new), `blend_slew_mps2` 45 (new), all in `data/players/player_visual_tuning.tres`, all guesses until a playtest.
 
-**Not fixed** (no clip to fix it with): below about 2 m/s the idle and jog legs blend and the foot skates ahead about 1 m/s. A walk clip would fix it. The stop clip start (`run_to_stop`) turns a bone 52 degrees in one frame; its ratio is 1.4, so it is not flagged.
+**Not fixed** (no clip to fix it with): below about 2 m/s the idle and jog legs blend and the foot skates ahead about 1 m/s. A walk clip would fix it. The `slide_mps` of cut and stop rows reads the clip's own body motion, not foot skate: ignore it.

@@ -46,3 +46,22 @@ func test_the_drill_runs_one_handoff_and_writes_its_summary() -> void:
 	var text := f.get_as_text()
 	assert_str(text).contains("handoff,frame,speed,pop_deg")
 	assert_str(text).contains("run_to_reverse")
+
+
+## The reviewer's finding on PR 776: swapping the jog and sprint legs inside a hard
+## stop doubled the stop pop (27 deg to 47-94). Held, it stays near the old 21-39.
+func test_a_hard_stop_from_a_run_does_not_pop_at_any_stride_phase() -> void:
+	var drill: Node = auto_free(DrillScript.new())
+	add_child(drill)
+	var out := ProjectSettings.globalize_path("user://handoff_stop_test")
+	await drill.run_from_args(PackedStringArray(["--only", "run_to_stop", "--out", out]))
+	var f := FileAccess.open(out + "/handoff_summary.csv", FileAccess.READ)
+	f.get_line()
+	var rows := 0
+	while not f.eof_reached():
+		var cols := f.get_csv_line()
+		if cols.size() < 6 or cols[0] == "":
+			continue
+		rows += 1
+		assert_float(float(cols[3])).is_less(45.0)
+	assert_int(rows).is_greater_equal(5)

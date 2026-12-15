@@ -2595,12 +2595,22 @@ static func spring_pose(age_s: float, t: PlayerVisualTuning, away_local := Vecto
 
 
 ## Sends one frame of state to the animation tree. Public so tests can drive it.
+func _stop_or_cut_clip_on() -> bool:
+	return _move_clip == RUN_STOP or _move_clip == PLANT_CUT_LEFT or _move_clip == PLANT_CUT_RIGHT
+
+
 ## A positive `delta` (seconds) lets the blend follow a fast speed change no quicker
 ## than `blend_slew_mps2`: a reversal drops the body from a sprint to a standstill
 ## in two frames, and the legs would otherwise jump poses on the second one (#759).
 func apply(speed_mps: float, airborne: bool, down: bool, delta: float = 0.0) -> void:
 	var speed := 0.0 if down else maxf(speed_mps, 0.0)
-	if delta > 0.0 and tuning.blend_slew_mps2 > 0.0 and not down:
+	if delta > 0.0 and _stop_or_cut_clip_on():
+		# The stop or cut clip covers the legs. For the crossfade the run legs stay as
+		# they are, so a hard stop does not swap the sprint legs for jog legs under it;
+		# once the clip has faded in the blend goes straight to the speed unseen (#759).
+		if _move_clip_age_s > MOVE_XFADE_S:
+			blend_position = speed
+	elif delta > 0.0 and tuning.blend_slew_mps2 > 0.0 and not down:
 		blend_position = move_toward(blend_position, speed, tuning.blend_slew_mps2 * delta)
 	else:
 		blend_position = speed
