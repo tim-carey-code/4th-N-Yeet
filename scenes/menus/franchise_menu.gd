@@ -75,6 +75,8 @@ var _sim_choice_game_id := -1
 var _message := ""
 
 var _theme: Theme
+var _plate: PanelContainer
+var _slammed_view: int = -1
 var _title: Label
 var _header: Label
 var _progress: Label
@@ -301,7 +303,8 @@ func _build() -> void:
 	_theme = Theme.new()
 	theme = _theme
 	var bg := ColorRect.new()
-	bg.color = tuning.panel_color
+	bg.name = "Backdrop"
+	bg.color = MoltenSteel.TOKENS.soot
 	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(bg)
 	var margin := MarginContainer.new()
@@ -310,9 +313,12 @@ func _build() -> void:
 	add_child(margin)
 	var box := VBoxContainer.new()
 	box.name = "Box"
-	margin.add_child(box)
+	_plate = PanelContainer.new()
+	_plate.name = "Plate"
+	margin.add_child(_plate)
+	_plate.add_child(box)
 	_title = _label(&"Title")
-	_title.add_theme_color_override(&"font_color", tuning.accent_color)
+	_title.theme_type_variation = MoltenSteel.HEADLINE
 	box.add_child(_title)
 	_header = _label(&"Header")
 	box.add_child(_header)
@@ -337,7 +343,7 @@ func _build() -> void:
 	_scroll.add_child(_content)
 	_build_draft_preview(main)
 	_status = _label(&"Status")
-	_status.add_theme_color_override(&"font_color", tuning.accent_color)
+	_status.theme_type_variation = MoltenSteel.MOLTEN
 	_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	box.add_child(_status)
 	_actions = HBoxContainer.new()
@@ -372,7 +378,7 @@ func _build_draft_preview(parent: Container) -> void:
 	_combine_badge = _label(&"CombineBadge")
 	_combine_badge.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_combine_badge.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_combine_badge.add_theme_color_override(&"font_color", tuning.accent_color)
+	_combine_badge.theme_type_variation = MoltenSteel.MOLTEN
 	_combine_badge.hide()
 	details.add_child(_combine_badge)
 
@@ -406,8 +412,12 @@ func refresh() -> void:
 	_progress.visible = _progress.text != ""
 	_tabs.visible = _tabs.get_child_count() > 0
 	_apply_sizes()
+	_wrap_focus()
 	if is_inside_tree():
 		_restore_focus(focus_name)
+		if _slammed_view != view:
+			_slammed_view = view
+			UiFx.slam_in(_plate)
 
 
 func _build_slots() -> void:
@@ -461,8 +471,7 @@ func _build_hub() -> void:
 			[Tab.PLAYOFFS, &"FR_TAB_PLAYOFFS"], [Tab.DRAFT, &"FR_TAB_DRAFT"], [Tab.ROSTER, &"FR_TAB_ROSTER"],
 			[Tab.DEPTH, &"FR_DEPTH_TITLE"], [Tab.FREE_AGENTS, &"FR_TAB_FREE_AGENTS"], [Tab.TROPHY, &"FR_TAB_TROPHY"]]:
 		var btn := _button(_tabs, "Tab%d" % t[0], _t(t[1]), show_tab.bind(t[0]))
-		if t[0] == tab:
-			btn.add_theme_color_override(&"font_color", tuning.accent_color)
+		_mark_current(btn, t[0] == tab)
 	match tab:
 		Tab.SCHEDULE:
 			_build_schedule()
@@ -564,7 +573,7 @@ func _build_standings() -> void:
 			l.text = text
 			l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			if r["team"] == session.state.user_team:
-				l.add_theme_color_override(&"font_color", tuning.accent_color)
+				l.add_theme_color_override(&"font_color", MoltenSteel.TOKENS.molten_amber)
 			row.add_child(l)
 
 
@@ -586,7 +595,7 @@ func _bracket_view() -> FranchiseBracket:
 	var view := FranchiseBracket.new()
 	view.name = "Bracket"
 	view.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	view.accent_color = tuning.accent_color
+	view.accent_color = MoltenSteel.TOKENS.molten_amber
 	_content.add_child(view)
 	return view
 
@@ -794,7 +803,10 @@ func _build_depth_chart() -> Button:
 	offense.focus_neighbor_right = offense.get_path_to(defense)
 	defense.focus_neighbor_left = defense.get_path_to(offense)
 	var active := offense if _depth_side == Formation.Side.OFFENSE else defense
-	active.add_theme_color_override(&"font_color", tuning.accent_color)
+	_mark_current(offense, active == offense)
+	_mark_current(defense, active == defense)
+	offense.focus_neighbor_left = offense.get_path_to(defense)
+	defense.focus_neighbor_right = defense.get_path_to(offense)
 	_text_line(_t(&"FR_DEPTH_PICK_FIRST" if _depth_selection < 0 else &"FR_DEPTH_PICK_SECOND"))
 
 	var formation := session.depth_formation(_depth_side)
@@ -1115,7 +1127,7 @@ func _stat_row(parent: Node, button_name: String, player: PlayerData, side: int,
 
 func _stat_cells(parent: HBoxContainer, player: PlayerData, depth: bool, side: int, lead: String,
 		tail: String, header: bool, selected: bool, dim: bool) -> void:
-	var color := tuning.accent_color if header or selected else tuning.text_color
+	var color := MoltenSteel.TOKENS.molten_amber if header or selected else MoltenSteel.TOKENS.rivet_silver
 	if dim:
 		color.a = 0.65
 	for column in PlayerStatTable.columns(depth, side):
@@ -1128,8 +1140,8 @@ func _stat_cells(parent: HBoxContainer, player: PlayerData, depth: bool, side: i
 			icon.custom_minimum_size = Vector2(0.0, _table_font_px())
 			icon.tooltip_text = _t(StringName("FR_ARCH_%d" % player.archetype))
 			icon.tip_font_px = maxi(tuning.min_font_px, roundi(tuning.stats_font_size * _screen_scale()))
-			icon.tip_background = tuning.button_focus_color
-			icon.tip_text_color = tuning.text_color
+			icon.tip_background = MoltenSteel.TOKENS.steel_mid
+			icon.tip_text_color = MoltenSteel.TOKENS.chrome_white
 			cell = icon
 		else:
 			var label := Label.new()
@@ -1261,41 +1273,68 @@ func _apply_sizes() -> void:
 		return
 	var k := maxf(get_viewport_rect().size.y, 1.0) / EndOfGameTuning.REFERENCE_HEIGHT_PX
 	var body := maxi(tuning.min_font_px, roundi(tuning.stats_font_size * k))
+	# Sizes only: colours, plates and focus bars come from the project's
+	# Molten Steel theme. Type-level sizes beat the project theme's own.
 	_theme.default_font_size = body
-	_theme.set_color(&"font_color", &"Label", tuning.text_color)
-	_theme.set_color(&"font_color", &"Button", tuning.text_color)
-	_theme.set_color(&"font_focus_color", &"Button", tuning.text_color)
-	_theme.set_color(&"font_hover_color", &"Button", tuning.text_color)
-	var normal := StyleBoxFlat.new()
-	normal.bg_color = tuning.button_color
-	normal.content_margin_left = 10.0 * k
-	normal.content_margin_right = 10.0 * k
-	normal.content_margin_top = 4.0 * k
-	normal.content_margin_bottom = 4.0 * k
-	var focused := normal.duplicate() as StyleBoxFlat
-	focused.bg_color = tuning.button_focus_color
-	var disabled := normal.duplicate() as StyleBoxFlat
-	disabled.bg_color = tuning.button_color.darkened(0.5)
-	for state_name: StringName in [&"normal", &"pressed"]:
-		_theme.set_stylebox(state_name, &"Button", normal)
-	for state_name: StringName in [&"hover", &"focus", &"hover_pressed"]:
-		_theme.set_stylebox(state_name, &"Button", focused)
-	_theme.set_stylebox(&"disabled", &"Button", disabled)
+	for type_name: StringName in [&"Label", &"Button"]:
+		_theme.set_font_size(&"font_size", type_name, body)
 	_theme.set_constant(&"separation", &"HBoxContainer", roundi(tuning.button_gap_px * 0.5 * k))
 	_theme.set_constant(&"separation", &"VBoxContainer", roundi(tuning.content_gap_px * 0.3 * k))
 	_title.add_theme_font_size_override(&"font_size", maxi(tuning.min_font_px, roundi(tuning.headline_font_size * k)))
 	var margin := get_node(^"Margin") as MarginContainer
 	for side in ["left", "right", "top", "bottom"]:
-		margin.add_theme_constant_override(&"margin_%s" % side, roundi(tuning.panel_padding_px.x * k))
+		margin.add_theme_constant_override(&"margin_%s" % side, roundi(tuning.panel_padding_px.x * k * 0.5))
 	var preview_width := minf(224.0 * k, get_viewport_rect().size.x * 0.24)
 	_portrait.custom_minimum_size = Vector2(preview_width, preview_width * PlayerPortrait.CANVAS.y / PlayerPortrait.CANVAS.x)
 	_portrait_name.add_theme_font_size_override(&"font_size", roundi(body * 1.15))
-	var portrait_panel := StyleBoxFlat.new()
-	portrait_panel.bg_color = tuning.button_color
-	portrait_panel.border_color = tuning.button_focus_color
-	portrait_panel.set_border_width_all(1)
-	portrait_panel.set_content_margin_all(8.0 * k)
-	_draft_preview.add_theme_stylebox_override(&"panel", portrait_panel)
+
+
+## The current tab or side reads as chrome (pressed), never molten: only the
+## focused control glows. Pressing it still just reopens that tab.
+func _mark_current(btn: Button, current: bool) -> void:
+	btn.toggle_mode = true
+	btn.set_pressed_no_signal(current)
+
+
+## Wrap-around focus (#779): hub tabs, the action row and the depth sides loop
+## left and right; up on the top of the screen goes to the bottom and back.
+func _wrap_focus() -> void:
+	FocusWrap.wrap_horizontal(_tabs.get_children())
+	FocusWrap.wrap_horizontal(_actions.get_children())
+	var top: Array = _tabs.get_children() if _tabs.visible else _first_content_row()
+	var bottom: Array = _actions.get_children()
+	if bottom.is_empty():
+		bottom = _last_content_row()
+	FocusWrap.wrap_between(top, bottom)
+
+
+func _focusable_children(node: Node) -> Array:
+	var out: Array = []
+	for child in node.get_children():
+		if child is Control and (child as Control).visible and (child as Control).focus_mode != Control.FOCUS_NONE \
+				and not (child is Button and (child as Button).flat):
+			out.append(child)
+	return out
+
+
+## The controls of the first content row that has any (a slot's buttons, the
+## Team option row).
+func _first_content_row() -> Array:
+	for row in _content.get_children():
+		var found := _focusable_children(row) if not (row is Button or row is OptionRow) else [row]
+		if not found.is_empty():
+			return found
+	return []
+
+
+func _last_content_row() -> Array:
+	var rows := _content.get_children()
+	rows.reverse()
+	for row in rows:
+		var found := _focusable_children(row) if not (row is Button or row is OptionRow) else [row]
+		if not found.is_empty():
+			return found
+	return []
 
 
 static func _t(key: StringName) -> String:

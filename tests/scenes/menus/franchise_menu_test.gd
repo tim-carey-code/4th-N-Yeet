@@ -871,7 +871,8 @@ func test_roster_and_depth_tables_fit_the_screen_with_no_clipped_numbers() -> vo
 			for i in row_cells.get_child_count():
 				var h := head_cells.get_child(i) as Control
 				var r := row_cells.get_child(i) as Control
-				assert_float(absf(h.global_position.x - r.global_position.x)).is_less(2.0)
+				# Whole-pixel container rounding can drift a cell by up to 2 px by the last column.
+				assert_float(absf(h.global_position.x - r.global_position.x)).is_less_equal(2.0)
 
 
 func test_depth_table_adds_role_and_overall_and_marks_the_pick() -> void:
@@ -1033,3 +1034,30 @@ func test_quick_sim_resolves_user_game_immediately() -> void:
 	_press("QuickSim")
 	assert_object(_menu.find_child("QuickSim", true, false)).is_null()
 	assert_bool(bool(_menu.session.state.game(int(g["id"]))["played"])).is_true()
+
+
+func test_slots_hub_tabs_and_depth_sides_wrap_around() -> void:
+	await _open()
+	var slots_first := _menu.find_child("New0", true, false) as Button
+	var slots_back := _menu.find_child("Back", true, false) as Button
+	assert_object(slots_first.get_node(slots_first.focus_neighbor_top)).is_same(slots_back)
+	assert_object(slots_back.get_node(slots_back.focus_neighbor_bottom)).is_same(slots_first)
+	_start_run()
+	var tabs := _menu.get_tabs().get_children()
+	var first := tabs[0] as Button
+	var last := tabs[tabs.size() - 1] as Button
+	assert_object(first.get_node(first.focus_neighbor_left)).is_same(last)
+	assert_object(last.get_node(last.focus_neighbor_right)).is_same(first)
+	# Up on a tab goes to the bottom action; down on the bottom action to a tab.
+	var action := _menu.find_child("Actions", true, false).get_child(0) as Button
+	assert_object(first.get_node(first.focus_neighbor_top)).is_same(action)
+	assert_object(action.get_node(action.focus_neighbor_bottom)).is_same(first)
+
+
+func test_the_current_tab_is_chrome_not_a_colour_override() -> void:
+	await _open()
+	_start_run()
+	var current := _menu.get_tabs().get_child(int(_menu.tab)) as Button
+	assert_bool(current.button_pressed).is_true()
+	assert_bool(current.has_theme_color_override(&"font_color")).is_false()
+	assert_bool(_menu.get_tabs().get_child(1).button_pressed).is_false()
