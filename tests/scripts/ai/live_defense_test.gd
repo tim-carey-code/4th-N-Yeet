@@ -723,3 +723,28 @@ func test_the_live_view_carries_the_carriers_turbo_and_the_driver_can_strip_him(
 			or outcome == Tackle.Outcome.FUMBLE).is_true()
 	_defense_driver.tackle = null
 	assert_int(_defense_driver._resolve_strip(role, carrier, tackler)).is_equal(Tackle.Outcome.NONE)
+
+
+func test_human_qb_crossing_los_triggers_run_defense_with_active_offense_driver() -> void:
+	_ball.human_team = OFFENSE
+	_line_up(SLANT_FLAT, COVER_3)
+	var qb: PlayerController = _offense[&"QB"]
+	qb.human_controlled = true
+	assert_bool(_offense_driver.active).is_true()
+	_snap()
+	_run(2)
+	assert_bool(_defense_driver.view.qb_scrambling).is_false()
+	for b in _defense_driver.coordinator.brains:
+		if b is ZoneAI:
+			assert_int(b.state).is_equal(DefenderAI.State.ASSIGNMENT)
+
+	# Human QB scrambles past LOS (away from blitzers so he isn't tackled before reaction_delay_s).
+	qb.global_position = LiveBallPort.yd_to_world(Vector2(-12.0, LOS + 2.0), _arena)
+	_run(25)
+	assert_int(_msm.get_phase()).is_equal(MatchStateMachine.Phase.LIVE)
+	assert_bool(_defense_driver.view.qb_scrambling).is_true()
+	var pursuing := 0
+	for b in _defense_driver.coordinator.brains:
+		if b is ZoneAI and b.state == DefenderAI.State.PURSUE:
+			pursuing += 1
+	assert_int(pursuing).is_greater(0)
