@@ -23,7 +23,7 @@ extends Resource
 ## swaps the legs from the sprint to the jog in one frame. GUESS, from the handoff drill (#759).
 @export var blend_slew_mps2: float = 0.0
 ## Slowest and fastest clip playback rate used to match a speed. Above the
-## sprint speed the clip speeds up (top speed 8 m/s, turbo 9.6 m/s).
+## sprint speed the clip speeds up (top speed 9.6 m/s, turbo 13.4 m/s; rating mapping tops out at 10.4 and 14.6, Haymaker #786).
 @export var min_time_scale: float = 0.0
 @export var max_time_scale: float = 0.0
 ## Share of the expected stride the planted foot may slide by, as a number. Used
