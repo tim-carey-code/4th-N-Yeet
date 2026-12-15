@@ -16,13 +16,13 @@ const REFERENCE_SIZE_PX := Vector2(1280.0, 800.0)
 @export var primary_button_size_px: Vector2 = Vector2(560.0, 78.0)
 @export var primary_font_px: int = 44
 ## Every other main menu button.
-@export var button_size_px: Vector2 = Vector2(500.0, 52.0)
+@export var button_size_px: Vector2 = Vector2(500.0, 48.0)
 @export var button_font_px: int = 30
 ## The smaller QUIT and BACK buttons at the end of a list.
-@export var small_button_size_px: Vector2 = Vector2(320.0, 44.0)
+@export var small_button_size_px: Vector2 = Vector2(320.0, 42.0)
 @export var small_font_px: int = 22
 ## Gap between buttons in a list.
-@export var list_gap_px: int = 10
+@export var list_gap_px: int = 8
 ## The team plates either side of the list.
 @export var plate_size_px: Vector2 = Vector2(250.0, 290.0)
 @export var plate_logo_px: int = 150

@@ -4,11 +4,14 @@
 # A live 3D backdrop (MenuBackdrop: the field at dusk, the two teams squared up
 # at midfield) sits behind a big chrome title, the two team plates and one
 # short list of big choices:
-#   PLAY NOW            kicks off the matchup on the plates in one press
+#   PLAY NOW            kicks off the matchup on the plates in one press: the
+#                       last Exhibition picks (saved in GameSettings), or the
+#                       data default the first time
 #   CONTINUE FRANCHISE  only when a run is saved (#295)
 #   EXHIBITION          the full setup screen
+#   STREET MINI-GAMES   the mini-game picker
 #   FRANCHISE           the slot picker
-#   TRAINING            Practice, Street Mini-Games, Tutorial and Dev Lab
+#   TRAINING            Practice, Tutorial and Dev Lab
 #   SETTINGS, QUIT
 # Y swaps which team you play on PLAY NOW. Up and down wrap round the list;
 # B leaves the Training page. Sizes, motion and backdrop numbers come from
@@ -122,6 +125,7 @@ func _ready() -> void:
 	add_child(options)
 
 	quick_setup = exhibition.new_setup()
+	quick_setup.load_picks()
 	var bus := get_node_or_null(^"/root/Events")
 	if bus != null and bus.has_signal(&"input_device_changed"):
 		bus.input_device_changed.connect(func(_t: StringName, _id: int) -> void: _refresh_prompts())
@@ -258,6 +262,7 @@ func play_now() -> Match:
 func swap_sides() -> void:
 	quick_setup.side = (ExhibitionSetup.Role.VISITOR if quick_setup.side == ExhibitionSetup.Role.HOME
 			else ExhibitionSetup.Role.HOME) as ExhibitionSetup.Role
+	quick_setup.save_picks()
 	UiSfx.play(&"ui_focus")
 	_refresh_matchup()
 
@@ -355,6 +360,8 @@ func _open_exhibition() -> void:
 
 func _close_exhibition() -> void:
 	exhibition.visible = false
+	quick_setup.load_picks()
+	_refresh_matchup()
 	_set_menu_visible(true)
 	_refocus(_exhibition_btn)
 
@@ -517,6 +524,8 @@ func _build_layout() -> void:
 	_continue_btn.visible = not _continue_summary.is_empty()
 	_exhibition_btn = _add_button(_main_list, _open_exhibition)
 	_exhibition_btn.name = &"Exhibition"
+	_mini_games_btn = _add_button(_main_list, _open_mini_games)
+	_mini_games_btn.name = &"MiniGames"
 	_franchise_btn = _add_button(_main_list, open_franchise)
 	_franchise_btn.name = &"Franchise"
 	_training_btn = _add_button(_main_list, open_training)
@@ -528,8 +537,6 @@ func _build_layout() -> void:
 
 	_practice_btn = _add_button(_training_list, start_practice)
 	_practice_btn.name = &"Practice"
-	_mini_games_btn = _add_button(_training_list, _open_mini_games)
-	_mini_games_btn.name = &"MiniGames"
 	_tutorial_btn = _add_button(_training_list, start_tutorial)
 	_tutorial_btn.name = &"Tutorial"
 	_dev_lab_btn = _add_button(_training_list, open_dev_lab)

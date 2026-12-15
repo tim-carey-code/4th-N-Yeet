@@ -63,9 +63,11 @@ func test_main_page_has_fewer_bigger_choices() -> void:
 	var menu := _menu([])
 	await get_tree().process_frame
 	var buttons := menu.get_page_buttons()
-	# PLAY NOW, EXHIBITION, FRANCHISE, TRAINING, SETTINGS, QUIT (+ CONTINUE with a save).
-	assert_int(buttons.size()).is_less_equal(7)
+	# PLAY NOW, EXHIBITION, STREET MINI-GAMES, FRANCHISE, TRAINING, SETTINGS, QUIT
+	# (+ CONTINUE with a save).
+	assert_int(buttons.size()).is_less_equal(8)
 	assert_object(buttons[0]).is_same(menu.get_play_now_button())
+	assert_bool(menu.get_mini_games_button().is_visible_in_tree()).is_true()
 	assert_bool(menu.get_practice_button().is_visible_in_tree()).is_false()
 	assert_bool(menu.get_tutorial_button().is_visible_in_tree()).is_false()
 	# PLAY NOW is the biggest button on the screen.
@@ -82,6 +84,8 @@ func test_y_swaps_the_side_you_play_on_play_now() -> void:
 	assert_bool(plates[0].is_you()).is_true()
 	assert_bool(plates[1].is_you()).is_false()
 	menu._unhandled_input(_pad(JOY_BUTTON_Y))
+	# The swap is remembered for next time.
+	assert_int(_settings.get_value(&"exhibition", &"side")).is_equal(int(ExhibitionSetup.Role.VISITOR))
 	assert_bool(plates[0].is_you()).is_false()
 	assert_bool(plates[1].is_you()).is_true()
 	assert_bool(menu.get_play_now_button().has_focus()).is_true()

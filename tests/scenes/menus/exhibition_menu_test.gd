@@ -257,7 +257,7 @@ func test_main_menu_has_a_tutorial_button_that_starts_the_drills() -> void:
 	main.free()
 
 
-func test_main_menu_quick_play_starts_the_default_match_in_one_press() -> void:
+func test_main_menu_play_now_kicks_off_the_last_picks_in_one_press() -> void:
 	var main := auto_free((load("res://scenes/menus/main_menu.tscn") as PackedScene).instantiate()) as MainMenu
 	main.settings = _settings
 	var games: Array[Match] = []
@@ -267,20 +267,45 @@ func test_main_menu_quick_play_starts_the_default_match_in_one_press() -> void:
 		add_child(auto_free(game))
 	add_child(main)
 	main.get_exhibition_button().pressed.emit()
-	main.exhibition.step(&"side", 1, false)
-	main.exhibition.step(&"home", 1, false)
+	main.exhibition.step(&"side", 1, false)      # play the visitor
+	main.exhibition.step(&"home", 1, false)      # Bandits at home
+	main.exhibition.step(&"home_kit", 1, false)  # in their home set
 	main.exhibition.get_back_button().pressed.emit()
 	assert_str(main.get_quick_play_button().text).is_equal("PLAY NOW")
+	# The plates already show the remembered matchup.
+	assert_str(main.get_team_plates()[0].get_name_label().text).is_equal("BANDITS")
+	assert_bool(main.get_team_plates()[1].is_you()).is_true()
 	main.get_quick_play_button().pressed.emit()
 	await get_tree().process_frame
 	assert_int(games.size()).is_equal(1)
 	var game := games[0]
 	assert_bool(main.exhibition.visible).is_false()
-	assert_int(game.human_team).is_equal(0)
+	assert_int(game.human_team).is_equal(1)
 	assert_int(game.get_phase()).is_equal(MatchStateMachine.Phase.PLAY_CALL)
-	assert_object(game.setup.home_team).is_same(main.exhibition.match_setup.home_team)
+	assert_str(game.setup.home_team.team_name).is_equal("Bandits")
+	assert_object(game.setup.home_kit).is_same(game.setup.home_team.home)
 	assert_object(game.setup.visitor_team).is_same(main.exhibition.match_setup.visitor_team)
 	assert_int(game.team_rosters.size()).is_equal(2)
+
+
+func test_last_picks_are_saved_and_survive_a_new_menu() -> void:
+	_menu.step(&"home", 1, false)       # Bandits
+	_menu.step(&"visitor_kit", 1, false)
+	_menu.step(&"side", 1, false)       # visitor
+	assert_str(_settings.get_value(&"exhibition", &"home_team")).is_equal("Bandits")
+	_settings.save_settings()
+	# A fresh screen on the same settings starts from those picks.
+	var again := (load("res://scenes/menus/exhibition_menu.tscn") as PackedScene).instantiate() as ExhibitionMenu
+	again.settings = _settings
+	add_child(auto_free(again))
+	again.open()
+	assert_str(again.model.home_team().team_name).is_equal("Bandits")
+	assert_int(again.model.visitor_kit_choice).is_equal(ExhibitionSetup.Kit.HOME)
+	assert_int(again.model.human_team()).is_equal(1)
+	# A team that no longer exists falls back to the data default.
+	_settings.set_value(&"exhibition", &"home_team", "Nobody")
+	again.open()
+	assert_str(again.model.home_team().team_name).is_equal("Wreckers")
 
 
 func test_kit_rows_step_auto_home_away_and_pass_into_the_match_setup() -> void:

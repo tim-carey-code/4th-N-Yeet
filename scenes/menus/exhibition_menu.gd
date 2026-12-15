@@ -93,6 +93,7 @@ func _ready() -> void:
 	if settings == null:
 		settings = get_node_or_null(^"/root/GameSettings")
 	model = new_setup()
+	model.load_picks()
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	_build()
@@ -123,10 +124,12 @@ func _unhandled_input(event: InputEvent) -> void:
 	get_viewport().set_input_as_handled()
 
 
-## Shows the screen with KICK OFF focused and the extra rows folded away.
+## Shows the screen with KICK OFF focused and the extra rows folded away,
+## starting from the last picks (#795).
 func open() -> void:
 	visible = true
 	expanded = false
+	model.load_picks()
 	refresh()
 	_on_viewport_resized()
 	_focus_first()
@@ -187,6 +190,7 @@ func get_prompt_text() -> String:
 ## focus stays where it is; rows and the preview refresh.
 func randomize_matchup() -> void:
 	model.randomize_matchup(rng)
+	model.save_picks()
 	refresh()
 
 
@@ -231,6 +235,7 @@ func step(key: StringName, direction: int, wrap: bool) -> void:
 			model.step_side(direction)
 		_:
 			model.step_setting(key, direction, wrap)
+	model.save_picks()
 	refresh()
 
 
@@ -239,9 +244,11 @@ func confirm() -> void:
 	confirmed.emit(model.launch_config())
 
 
-## Quick Play uses the default matchup and the player's gameplay settings.
+## PLAY NOW: the last picks (or the default matchup) and the player's gameplay settings.
 func quick_play_config() -> Dictionary:
-	return new_setup().launch_config()
+	var setup := new_setup()
+	setup.load_picks()
+	return setup.launch_config()
 
 
 ## A fresh default matchup with this screen's rosters and settings (the main
