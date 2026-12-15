@@ -24,6 +24,12 @@ extends Resource
 ## Minimum energy advantage a bench player needs over the tired starter to sub in.
 @export_range(0.0, 1.0) var auto_sub_min_gain: float = 0.15
 
+## WHISTLE tired clip (#758): energy at or below this plays whistle_tired instead
+## of Idle_A during the post-play hold. GUESS (issue #758): tune after playtests,
+## and a tune below penalty_threshold keeps the tired look to players the fatigue
+## system already penalises.
+@export_range(0.0, 1.0) var whistle_tired_energy_max: float = 0.45
+
 
 func validate() -> PackedStringArray:
 	var errors := PackedStringArray()
@@ -40,4 +46,6 @@ func validate() -> PackedStringArray:
 		errors.append("auto_sub_threshold must be between 0 and 1")
 	if auto_sub_min_gain < 0.0 or auto_sub_min_gain > 1.0:
 		errors.append("auto_sub_min_gain must be between 0 and 1")
+	if whistle_tired_energy_max < 0.0 or whistle_tired_energy_max > 1.0:
+		errors.append("whistle_tired_energy_max must be between 0 and 1")
 	return errors

@@ -52,6 +52,7 @@ enum Action { NONE, DIVE, TACKLE, BIG_HIT, DIVE_TACKLE, STRIP, HIT_REACT, BIG_HI
 const DEFAULT_TUNING := preload("res://data/players/player_visual_tuning.tres")
 const DEFAULT_ANIM_EVENTS := preload("res://data/players/anim_event_table.tres")
 const DEFAULT_FLAIR := preload("res://data/players/flair_tuning.tres")
+const DEFAULT_FATIGUE := preload("res://data/players/fatigue_tuning.tres")
 const DEFAULT_WALL_REACT := preload("res://data/players/wall_react_tuning.tres")
 const DEFAULT_DROP := preload("res://data/players/qb_drop_tuning.tres")
 const TACKLE_WRAP_DEFENDER_SCENE := preload("res://assets/animations/tackle_wrap_defender.glb")
@@ -252,6 +253,15 @@ const TAUNT_HIGH_STEP := &"taunt_high_step"
 const TAUNT_CHEST_THUMP_CLIP := &"taunt_chest_thump"
 const TAUNT_BALL_SPIN_CLIP := &"taunt_ball_spin"
 const TAUNT_UPPER_CLIPS: Array[StringName] = [TAUNT_CHEST_THUMP_CLIP, TAUNT_BALL_SPIN_CLIP]
+## Dead-ball and match-end clips (issue #758, batch 13). Full-body loops played
+## from the match phase: whistle_tired at a tired WHISTLE hold, game_win_cheer
+## and game_loss_dejected at GAME_END. The decisions live in DeadBallClips;
+## Idle_A stays the fallback when a clip file is missing. ball_hand: true keeps
+## the ball arm right for a left-handed carrier through the runtime mirror.
+const WHISTLE_TIRED := DeadBallClips.WHISTLE_TIRED
+const GAME_WIN_CHEER := DeadBallClips.GAME_WIN_CHEER
+const GAME_LOSS_DEJECTED := DeadBallClips.GAME_LOSS_DEJECTED
+const DEAD_BALL_CLIPS: Array[StringName] = DeadBallClips.CLIPS
 ## Where the airborne part of big_hit_react ends and the landing starts, as a share of the
 ## clip: a bounce (no airtime) starts there instead of at frame 0 (0.18 s of 0.38 s).
 ## Layer clips the carrier's hit_react may replace; any other (a throw, a pitch, a
@@ -372,6 +382,12 @@ const MOVE_CLIPS := {
 			"source": &"CelebrateArcadePose", "loop": false, "ball_hand": true},
 	TAUNT_HIGH_STEP: {"path": "res://assets/animations/taunt_high_step.glb", "source": &"TauntHighStep",
 			"loop": true, "ball_hand": true},
+	WHISTLE_TIRED: {"path": "res://assets/animations/whistle_tired.glb", "source": &"WhistleTired",
+			"loop": true, "ball_hand": true},
+	GAME_WIN_CHEER: {"path": "res://assets/animations/game_win_cheer.glb", "source": &"GameWinCheer",
+			"loop": true, "ball_hand": true},
+	GAME_LOSS_DEJECTED: {"path": "res://assets/animations/game_loss_dejected.glb",
+			"source": &"GameLossDejected", "loop": true, "ball_hand": true},
 	CarrierRunClips.TURN_IN_PLACE_LEFT_90: {"path": "res://assets/animations/turn_in_place_left_90.glb",
 			"source": &"TurnInPlaceLeft90", "loop": false, "ball_hand": true,
 			"opposite": CarrierRunClips.TURN_IN_PLACE_RIGHT_90},
@@ -525,6 +541,8 @@ static var _move_clip_cache: Dictionary = {}
 @export var anim_events: AnimEventTable = DEFAULT_ANIM_EVENTS
 ## Style runs, taunts and celebrations (issue #394).
 @export var flair: FlairTuning = DEFAULT_FLAIR
+## Fatigue (issue #354): the whistle_tired threshold the dead-ball clip reads (#758).
+@export var fatigue: FatigueTuning = DEFAULT_FATIGUE
 ## Wall and fence reaction pose numbers (#551).
 @export var wall_react: WallReactTuning = DEFAULT_WALL_REACT
 ## Pre-snap stances by role (#525).
@@ -610,6 +628,15 @@ var _celebrate_kind := 0
 ## The FlairPose.Taunt kind the current taunt picked (set when taunted, #738):
 ## it chooses the taunt's clip, so a roster-index pick cannot drift mid-taunt.
 var _taunt_kind := -1
+## Dead-ball and match-end clips (issue #758): the match phase this body saw
+## last, the final scores per team (indexed by team), and this body's fatigue
+## energy (0..1, set by whoever runs FatigueTracker; 1.0 = fresh until then).
+## _dead_ball_entry_s is the per-player offset this body enters a dead-ball
+## loop at, so a team never moves in sync (DeadBallClips.start_offset_s).
+var _match_phase := MatchStateMachine.Phase.NONE
+var _team_scores: Array[int] = [0, 0]
+var _fatigue_energy := 1.0
+var _dead_ball_entry_s := 0.0
 ## The throw being drawn (#263): the windup's length and age while winding up, and
 ## seconds since the release; INF when not.
 var _windup_s := 0.0
@@ -789,6 +816,11 @@ func _ready() -> void:
 		controller.wall_jumped.connect(snap_air.off_wall)
 		controller.wall_run_ended.connect(snap_air.off_wall)
 		controller.dive_landed.connect(_on_dive_landed)
+	# Dead-ball clips (issue #758): the phase decides the whistle and match-end
+	# loops, match_scored keeps the final scores for the win/loss pick.
+	if controller != null and controller.events != null:
+		controller.events.match_phase_changed.connect(_on_dead_ball_phase_changed)
+		controller.events.match_scored.connect(_on_dead_ball_scored)
 	for e in anim_events.validate():
 		push_error("PlayerVisual: invalid anim event table: %s" % e)
 	event_clock.set_table(anim_events)
@@ -885,6 +917,10 @@ func _exit_tree() -> void:
 			controller.wall_run_ended.disconnect(snap_air.off_wall)
 		if controller.dive_landed.is_connected(_on_dive_landed):
 			controller.dive_landed.disconnect(_on_dive_landed)
+	if controller != null and controller.events != null \
+			and controller.events.match_phase_changed.is_connected(_on_dead_ball_phase_changed):
+		controller.events.match_phase_changed.disconnect(_on_dead_ball_phase_changed)
+		controller.events.match_scored.disconnect(_on_dead_ball_scored)
 	if is_instance_valid(_watched_ball):
 		_watched_ball.throw_started.disconnect(_on_throw_started)
 		_watched_ball.throw_aimed.disconnect(_on_throw_aimed)
@@ -1459,6 +1495,53 @@ func _on_celebrated(kind: int) -> void:
 	# A celebration ends a taunt, so its upper-layer clip stops with it (#738).
 	if upper_body.active_clip() in TAUNT_UPPER_CLIPS:
 		stop_upper_body()
+
+
+## The match phase for the dead-ball clips (#758). Entering a WHISTLE hold or
+## GAME_END also picks this body's loop start offset, so a team at the whistle
+## never moves in sync (DeadBallClips.start_offset_s: deterministic, never a
+## random pick, so tests and replays can rely on it).
+func _on_dead_ball_phase_changed(phase: int, _previous: int, _is_try: bool) -> void:
+	_match_phase = phase
+	if phase == MatchStateMachine.Phase.WHISTLE or phase == MatchStateMachine.Phase.GAME_END:
+		var clip := DeadBallClips.dead_ball_clip(phase, DeadBallClips.is_tired(_fatigue_energy, fatigue),
+				_my_score(), _other_score())
+		var length_s := animation_player.get_animation(clip).length \
+				if clip != &"" and animation_player != null and animation_player.has_animation(clip) else 0.0
+		_dead_ball_entry_s = DeadBallClips.start_offset_s(_roster_entry_index(), length_s)
+
+
+## Keeps the final scores per team for the GAME_END win/loss pick (#758).
+func _on_dead_ball_scored(_team: int, _kind: int, _points: int, score_0: int, score_1: int) -> void:
+	_team_scores = [score_0, score_1]
+
+
+## This body's fatigue energy (0..1), set by whoever runs the FatigueTracker
+## (issue #354). Fresh (1.0) until someone sets it, so the tired whistle clip
+## stays off until the tracker is wired to the match.
+func set_fatigue_energy(energy: float) -> void:
+	_fatigue_energy = clampf(energy, 0.0, 1.0)
+
+
+func _my_score() -> int:
+	var team := _team_index()
+	return _team_scores[team] if team >= 0 and team < _team_scores.size() else 0
+
+
+func _other_score() -> int:
+	var team := _team_index()
+	return _team_scores[1 - team] if team == 0 or team == 1 else 0
+
+
+## This body's team (its BallCatcher's team, like MatchYeetMeter.team_of), or
+## -1 when it has none yet.
+func _team_index() -> int:
+	var catcher := controller.get_catcher() if controller != null else null
+	return catcher.team if catcher != null and catcher.team >= 0 else -1
+
+
+func _roster_entry_index() -> int:
+	return controller.roster_index if controller != null and controller.roster_index >= 0 else 0
 
 
 ## True while this body's controller holds the ball (the match's scorer), so
@@ -3511,6 +3594,13 @@ func _wanted_move_clip() -> StringName:
 	var celebration_clip := _celebration_clip(_celebrate_kind)
 	if _celebrate_age_s >= 0.0 and celebration_clip != &"" and _has_move_clip(celebration_clip):
 		return celebration_clip
+	# A dead-ball phase drives the whole body at the whistle and the final
+	# whistle (#758): the celebration and get-up blocks above still outrank it,
+	# and Idle_A stays when no clip applies or the clip file is missing.
+	var dead_ball := DeadBallClips.dead_ball_clip(_match_phase,
+			DeadBallClips.is_tired(_fatigue_energy, fatigue), _my_score(), _other_score())
+	if dead_ball != &"" and _has_move_clip(dead_ball):
+		return dead_ball
 	if controller.carrier_moves != null:
 		match controller.carrier_moves.state:
 			CarrierMoves.State.JUKE:
@@ -3708,7 +3798,7 @@ func _sync_move_clip() -> void:
 	_react_restart = false
 	if wanted != _move_clip or react_restart or bounce_restart \
 			or (_timed_restart and wanted == _timed_clip and wanted != &""):
-		if wanted == BIG_HIT_REACT_CLIP or wanted == HURDLED_FALL:
+		if wanted == BIG_HIT_REACT_CLIP or wanted == HURDLED_FALL or DEAD_BALL_CLIPS.has(wanted):
 			animation_tree.set("parameters/%s_seek/seek_request" % wanted, _entry_s(wanted))
 		var leaving := _move_clip
 		_move_clip = wanted
@@ -3753,7 +3843,8 @@ static func dropback_clip_scale(speed_mps: float, d: QBDropTuning) -> float:
 ## are fitted to the time left in the air (#739).
 static func _has_seek(clip_name: StringName) -> bool:
 	return THROW_CLIP_RELEASE_S.has(clip_name) or clip_name == BIG_HIT_REACT_CLIP \
-			or clip_name == HURDLED_FALL or clip_name == JUMP_AIR or clip_name == SWAT_LEAP
+			or clip_name == HURDLED_FALL or clip_name == JUMP_AIR or clip_name == SWAT_LEAP \
+			or DEAD_BALL_CLIPS.has(clip_name)
 
 
 ## Where a clip that starts part-way in begins, in clip seconds (#737): a bounce starts
@@ -3763,6 +3854,10 @@ func _entry_s(clip_name: StringName) -> float:
 		return _bhr_from_s
 	if clip_name == HURDLED_FALL and _hurdled_diver:
 		return tuning.hurdled_fall_diver_entry_s
+	# A dead-ball loop starts at this body's own offset, so a team at the
+	# whistle never moves in sync (#758).
+	if DEAD_BALL_CLIPS.has(clip_name):
+		return _dead_ball_entry_s
 	return 0.0
 
 
