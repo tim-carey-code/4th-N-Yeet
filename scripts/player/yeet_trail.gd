@@ -1,5 +1,7 @@
-# Shadow / afterimage trail behind a running user-controlled player while Yeet
-# Mode is active (issue #450, #505). Bakes the player's posed character meshes
+# Shadow / afterimage trail behind a running user-controlled player (and the
+# ball carrier, #789) while Yeet Mode is active (issue #450, #505), and the rim
+# glow over every player of a team in Yeet mode (#789, yeet_glow.gdshader as a
+# material_overlay on the body's meshes). Bakes the player's posed character meshes
 # into lightweight unshaded translucent silhouettes placed in world space
 # (top_level = true) so they linger behind the runner and fade out linearly over
 # yeet_trail_lifetime_s. Falls back to a capsule mesh for bare controllers.
@@ -13,11 +15,15 @@ const GHOST_RADIUS_M := 0.28
 const GHOST_HEIGHT_M := 1.75
 const GHOST_CENTER_Y_M := 0.9
 const GHOST_TINT := Color(0.08, 0.06, 0.14, 1.0)
+const GLOW_SHADER := preload("res://assets/characters/yeet_glow.gdshader")
 
 var _shared_mesh: CapsuleMesh = null
 var _ghosts: Array[Dictionary] = []
 var _spawn_timer := 0.0
 var _connected_bus: EventsBus = null
+var _glow_material: ShaderMaterial = null
+## Meshes wearing the glow overlay right now.
+var _glowing: Array[MeshInstance3D] = []
 
 
 func _ready() -> void:
@@ -26,6 +32,7 @@ func _ready() -> void:
 
 func _exit_tree() -> void:
 	clear()
+	_set_glow(null, null, false)
 	_disconnect_bus()
 
 
@@ -46,7 +53,9 @@ func step(delta: float, controller: PlayerController, tuning: PlayerVisualTuning
 		return
 	if controller == null or not controller.yeet_active:
 		clear()
+		_set_glow(controller, tuning, false)
 		return
+	_set_glow(controller, tuning, tuning.yeet_glow_strength > 0.0)
 
 	var i := 0
 	while i < _ghosts.size():
@@ -65,13 +74,41 @@ func step(delta: float, controller: PlayerController, tuning: PlayerVisualTuning
 			mat.albedo_color = color
 			i += 1
 
-	if controller.human_controlled and controller.get_speed() >= tuning.yeet_trail_min_speed_mps:
+	var trails := controller.human_controlled or (tuning.yeet_trail_carrier and controller.is_carrier())
+	if trails and controller.get_speed() >= tuning.yeet_trail_min_speed_mps:
 		_spawn_timer += delta
 		if tuning.yeet_trail_interval_s > 0.0 and _spawn_timer >= tuning.yeet_trail_interval_s:
 			_spawn_timer = fmod(_spawn_timer, tuning.yeet_trail_interval_s)
 			_spawn_ghost(controller, tuning)
 	else:
 		_spawn_timer = 0.0
+
+
+## True while the Yeet glow is on this body's meshes (tests).
+func is_glowing() -> bool:
+	return not _glowing.is_empty()
+
+
+## Puts the glow overlay on the body's meshes, or takes it off. Only touches an
+## overlay it set itself, so other overlays stay.
+func _set_glow(controller: PlayerController, tuning: PlayerVisualTuning, on: bool) -> void:
+	if not on:
+		for mi in _glowing:
+			if is_instance_valid(mi) and mi.material_overlay == _glow_material:
+				mi.material_overlay = null
+		_glowing.clear()
+		return
+	if not _glowing.is_empty():
+		return
+	if _glow_material == null:
+		_glow_material = ShaderMaterial.new()
+		_glow_material.shader = GLOW_SHADER
+	_glow_material.set_shader_parameter(&"glow_color", tuning.yeet_glow_color)
+	_glow_material.set_shader_parameter(&"strength", tuning.yeet_glow_strength)
+	for mi in _collect_source_meshes(controller):
+		if mi.material_overlay == null:
+			mi.material_overlay = _glow_material
+			_glowing.append(mi)
 
 
 ## Active ghost count (for deterministic unit tests).
@@ -98,7 +135,8 @@ func _spawn_ghost(controller: PlayerController, tuning: PlayerVisualTuning) -> v
 	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	mat.cull_mode = BaseMaterial3D.CULL_BACK
-	mat.albedo_color = Color(GHOST_TINT.r, GHOST_TINT.g, GHOST_TINT.b, tuning.yeet_trail_alpha)
+	var tint := tuning.yeet_trail_color
+	mat.albedo_color = Color(tint.r, tint.g, tint.b, tuning.yeet_trail_alpha)
 
 	var ghost_meshes: Array[MeshInstance3D] = []
 	var source_meshes := _collect_source_meshes(controller)

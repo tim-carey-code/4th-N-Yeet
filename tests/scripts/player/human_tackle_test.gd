@@ -352,6 +352,8 @@ func test_lunge_broken_tackle_with_knockback_moves_tackler_away_from_carrier() -
 	_tackle.tuning.lunge_reach_m = 1.6
 	_tackle.tuning.yeet_auto_break_first = true
 	_tackle.tuning.yeet_armor_knockback_mps = 6.0
+	# The older one-charge armor: the #789 break-every-tackle rule is off here.
+	_tackle.tuning.yeet_break_every_one_on_one = false
 
 	var meter := YeetMeter.new()
 	meter.tuning = YeetMeterTuning.new()

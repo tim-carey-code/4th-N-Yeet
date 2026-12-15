@@ -304,3 +304,23 @@ func _eleven_man_pass() -> Play:
 	var reads: Array[StringName] = [&"WR1", &"WR2", &"TE", &"HB"]
 	play.read_order = reads
 	return play
+
+
+func test_the_sim_runs_the_yeet_meter_and_reports_it() -> void:
+	var c := _config(6, 3, 120.0)
+	assert_object(c.yeet_tuning).is_not_null()
+	var result := _run(c)
+	var s := result.summary()
+	assert_bool(s["yeet"]).is_true()
+	assert_float(s["yeet_cash_ins_per_game"]).is_greater(0.0)
+	assert_str(result.to_markdown()).contains("## Yeet mode")
+	# A play never has both teams in Yeet mode: a second cash-in cancels both.
+	for p: Dictionary in result.plays:
+		assert_bool(p["yeet_offense"] and p["yeet_defense"]).is_false()
+
+
+func test_without_yeet_tuning_the_sim_has_no_meter() -> void:
+	var c := _config(1, 3)
+	c.yeet_tuning = null
+	var s := _run(c).summary()
+	assert_bool(s["yeet"]).is_false()

@@ -278,7 +278,17 @@ func attempt_tackle(carrier_node: Node3D, carrier: TackleParticipant,
 		outcome = resolve_contest(contest_carrier, tackler, tuning, rng, attempt, nearby_defenders)
 		if is_down_outcome(outcome):
 			var gang_bypass := nearby_defenders > 0 and tuning.gang_tackle_bypass_armor
-			if _is_human_controlled(carrier_node) and tuning.yeet_auto_break_first:
+			if tuning.yeet_break_every_one_on_one:
+				# Yeet mode (#789): every one-on-one tackle bounces off, and the
+				# tackler is thrown back as with the armor. It replaces the older
+				# one-charge armor and the one unstoppable tackle below.
+				if yeet != null and yeet_breaks_tackle(yeet.is_active(carrier_team),
+						yeet.is_active(_team_of(tackler_node)), nearby_defenders, tuning):
+					_knock_back_defender(carrier_node, tackler_node, tuning.yeet_armor_knockback_mps)
+					broken_tackle_contact.emit(carrier_node, tackler_node, true)
+					armor_bounced = true
+					outcome = Outcome.BROKEN_TACKLE
+			elif _is_human_controlled(carrier_node) and tuning.yeet_auto_break_first:
 				if not gang_bypass and _has_yeet_armor(carrier_node, carrier_team):
 					_armor_charges_left -= 1
 					_knock_back_defender(carrier_node, tackler_node, tuning.yeet_armor_knockback_mps)
@@ -328,7 +338,8 @@ func attempt_tackle(carrier_node: Node3D, carrier: TackleParticipant,
 			tackler.speed_mps if tackler != null else 0.0)
 	var effective_fumble_scale := fumble_scale * slam_scale \
 			* _catch_up_scale(catch_up_offense_fumble_scales, carrier_team) \
-			* _catch_up_scale(catch_up_defense_fumble_scales, tackler_team)
+			* _catch_up_scale(catch_up_defense_fumble_scales, tackler_team) \
+			* _yeet_fumble_scale(carrier_team, tackler_team)
 	if is_down_outcome(outcome) and outcome != Outcome.WALL_PIN \
 			and fumble_rng.randf() < minf(fumble_chance(outcome, attempt, tuning, _turbo_of(carrier_node),
 					_is_in_style_move(carrier_node), _is_taunting(carrier_node)) * effective_fumble_scale, 1.0):
@@ -501,7 +512,8 @@ func attempt_strip(carrier_node: Node3D, carrier: TackleParticipant,
 	var guaranteed := yeet != null and yeet.consume_guaranteed_strip(_team_of(tackler_node))
 	var effective_fumble_scale := fumble_scale \
 			* _catch_up_scale(catch_up_offense_fumble_scales, _team_of(carrier_node)) \
-			* _catch_up_scale(catch_up_defense_fumble_scales, _team_of(tackler_node))
+			* _catch_up_scale(catch_up_defense_fumble_scales, _team_of(tackler_node)) \
+			* _yeet_fumble_scale(_team_of(carrier_node), _team_of(tackler_node))
 	if guaranteed or fumble_rng.randf() < minf(
 			strip_chance(carrier, tackler, tuning, _is_taunting(carrier_node)) * effective_fumble_scale, 1.0):
 		outcome = Outcome.FUMBLE
@@ -854,6 +866,31 @@ func _toss(carrier_node: Node3D, tackler_node: Node3D, t: CarrierMoveTuning) -> 
 	v.y = t.style_stiff_arm_toss_pop_mps
 	tackler_node.call(&"apply_knockback", v)
 	tackler_tossed.emit(carrier_node, tackler_node)
+
+
+## Yeet mode on offense (#789, decision 0021): true when a down outcome should
+## bounce off. The carrier's team is active, the tackler's is not (both active
+## cancel out), and the tackle is one-on-one: no other defender within
+## gang_tackle_radius_m, unless gang tackles do not beat Yeet mode.
+static func yeet_breaks_tackle(carrier_active: bool, tackler_active: bool, nearby_defenders: int,
+		t: TackleTuning) -> bool:
+	if t == null or not t.yeet_break_every_one_on_one or not carrier_active or tackler_active:
+		return false
+	return nearby_defenders <= 0 or not t.gang_tackle_bypass_armor
+
+
+## Yeet mode on defense (#789): the fumble and strip chance multiplier, above 1
+## only when the tackler's team is active and the carrier's is not.
+static func yeet_defense_fumble_scale(carrier_active: bool, tackler_active: bool, t: TackleTuning) -> float:
+	if t == null or not tackler_active or carrier_active:
+		return 1.0
+	return maxf(t.yeet_defense_fumble_scale, 1.0)
+
+
+func _yeet_fumble_scale(carrier_team: int, tackler_team: int) -> float:
+	if yeet == null:
+		return 1.0
+	return yeet_defense_fumble_scale(yeet.is_active(carrier_team), yeet.is_active(tackler_team), tuning)
 
 
 func _has_yeet_armor(carrier_node: Node3D, carrier_team: int) -> bool:

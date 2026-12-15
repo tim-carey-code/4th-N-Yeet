@@ -111,6 +111,26 @@ func summary() -> Dictionary:
 	out["plays_per_game"] = _mean(plays_per_game)
 	out["offense_plays"] = _by_play(normal, "offense_play")
 	out["defense_plays"] = _by_play(normal, "defense_play")
+	# Yeet mode (#789): only when the sim ran with the meter.
+	out["yeet"] = normal.any(func(p: Dictionary) -> bool: return p.has("yeet_offense"))
+	if out["yeet"]:
+		var hot := normal.filter(func(p: Dictionary) -> bool: return p.get("yeet_offense", false))
+		var cold := normal.filter(func(p: Dictionary) -> bool:
+			return not p.get("yeet_offense", false) and not p.get("yeet_defense", false))
+		var hot_def := normal.filter(func(p: Dictionary) -> bool: return p.get("yeet_defense", false))
+		var cash_ins: Array[float] = []
+		var clashes := 0
+		for g in games:
+			cash_ins.append(float(g.get("yeet_cash_ins", 0)))
+			clashes += int(g.get("yeet_clashes", 0))
+		out["yeet_cash_ins_per_game"] = _mean(cash_ins)
+		out["yeet_clashes"] = clashes
+		out["yeet_offense_play_share"] = _ratio(hot.size(), n)
+		out["yeet_defense_play_share"] = _ratio(hot_def.size(), n)
+		out["yeet_offense_td_rate"] = _ratio(hot.filter(func(p: Dictionary) -> bool: return p["result"] == "TOUCHDOWN").size(), hot.size())
+		out["yeet_offense_yards_per_play"] = _mean_of(hot, "yards")
+		out["no_yeet_td_rate"] = _ratio(cold.filter(func(p: Dictionary) -> bool: return p["result"] == "TOUCHDOWN").size(), cold.size())
+		out["no_yeet_yards_per_play"] = _mean_of(cold, "yards")
 	out["never_called"] = (offense_playbook + defense_playbook).filter(func(n: String) -> bool:
 		return not out["offense_plays"].has(n) and not out["defense_plays"].has(n))
 	return out
@@ -155,6 +175,23 @@ func to_markdown() -> String:
 			["Tries that were passes", _pct(s["try_pass_share"])],
 		]:
 		lines.append("| %s | %s |" % row)
+	if s["yeet"]:
+		lines.append("")
+		lines.append("## Yeet mode")
+		lines.append("")
+		lines.append("| Metric | Value |")
+		lines.append("| --- | --- |")
+		for row in [
+				["Cash-ins per game (both teams)", _f(s["yeet_cash_ins_per_game"])],
+				["Cash-ins cancelled by a clash", "%d" % s["yeet_clashes"]],
+				["Plays with the offense in Yeet mode", _pct(s["yeet_offense_play_share"])],
+				["Plays with the defense in Yeet mode", _pct(s["yeet_defense_play_share"])],
+				["Touchdown / play, offense in Yeet mode", _pct(s["yeet_offense_td_rate"])],
+				["Yards / play, offense in Yeet mode", _f(s["yeet_offense_yards_per_play"])],
+				["Touchdown / play, nobody in Yeet mode", _pct(s["no_yeet_td_rate"])],
+				["Yards / play, nobody in Yeet mode", _f(s["no_yeet_yards_per_play"])],
+			]:
+			lines.append("| %s | %s |" % row)
 	for side in [["offense_plays", "Offense plays (most successful first)", "Success"],
 			["defense_plays", "Defense plays (best stop rate first)", "Stop rate"]]:
 		lines.append("")

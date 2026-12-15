@@ -17,6 +17,8 @@ var speed_scale := 1.0
 ## Blocking sets it below 1 for a held defender and his blocker. Unlike
 ## speed_scale it bites at once, so a defender stops on contact.
 var hold_scale := 1.0
+## True while the player's team is in Yeet mode with unlimited turbo (#789): the bar never drains.
+var turbo_unlimited := false
 ## Multiplies acceleration only (never top speed or braking): 1.0 normally. The live
 ## defense driver lowers it for the CPU defenders it steers, so a juke or cut still buys
 ## the carrier space after the quick starts of #711.
@@ -266,7 +268,9 @@ func sync_velocity(actual: Vector3) -> void:
 
 
 func _update_turbo(delta: float) -> void:
-	if _turbo_active:
+	if turbo_unlimited:
+		turbo = 1.0
+	elif _turbo_active:
 		turbo = maxf(turbo - tuning.turbo_drain_per_s * delta, 0.0)
 	elif get_speed() <= tuning.top_speed_mps * tuning.walk_speed_share:
 		turbo = minf(turbo + tuning.turbo_walk_refill_per_s * delta, 1.0)

@@ -24,3 +24,17 @@ banner_color = Color(1, 0.85, 0.2, 1)
 banner_outline_color = Color(0, 0, 0, 1)
 flash_sec = 0.15
 flash_wall_slam_alpha = 0.5
+; GUESSES (#789): the Yeet mode cash-in moment and the tint while it runs. Over-tuned for the playtest.
+yeet_freeze_sec = 0.45
+yeet_freeze_time_scale = 0.03
+yeet_push_fov_deg = 14.0
+yeet_push_in_sec = 0.12
+yeet_push_ease_sec = 0.6
+yeet_shake_m = 0.5
+yeet_flash_alpha = 0.7
+yeet_flash_color = Color(1, 0.45, 0.05, 1)
+yeet_flash_sec = 0.45
+yeet_tint_color = Color(1, 0.35, 0, 1)
+yeet_tint_alpha = 0.1
+yeet_tint_pulse_share = 0.4
+yeet_tint_pulse_hz = 0.8

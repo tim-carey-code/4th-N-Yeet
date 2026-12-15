@@ -52,7 +52,13 @@ taunt_fumble_multiplier = 3.0
 taunt_strip_multiplier = 2.0
 yeet_auto_break_first = true
 yeet_armor_charges = 1
-yeet_armor_knockback_mps = 6.5
+; GUESS (#789): Yeet mode bounces tacklers harder (was 6.5) so a break reads from the chase cam.
+yeet_armor_knockback_mps = 9.0
+; GUESS (#789, decision 0021): Yeet mode carriers break every one-on-one tackle; a gang tackle
+; (gang_tackle_bypass_armor), out of bounds or a defense also in Yeet mode still stops them.
+yeet_break_every_one_on_one = true
+; GUESS (#789): a defense in Yeet mode forces tackle fumbles and strips this many times as often.
+yeet_defense_fumble_scale = 3.0
 gang_tackle_wrap_bonus = 0.25
 gang_tackle_radius_m = 1.6
 gang_tackle_bypass_armor = true
