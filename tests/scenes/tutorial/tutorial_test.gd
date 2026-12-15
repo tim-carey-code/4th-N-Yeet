@@ -203,6 +203,22 @@ func test_drill_2_runs_the_five_carrier_moves() -> void:
 	assert_str(String(_tutorial.prompt.task_key())).is_equal("TUT_D3_RUN")
 
 
+## A hand-stepped body moves velocity * the step it was given, not the last
+## idle frame's wall-clock delta that move_and_slide() falls back on outside a
+## physics frame. That fallback made drill 2 run a different distance on every
+## run and flake on CI.
+func test_a_hand_step_moves_the_carrier_by_its_own_delta() -> void:
+	_tutorial.start()
+	_skip_to(1)
+	var carrier: PlayerController = _tutorial.current_drill._carrier
+	_press(&"move_up")
+	assert_bool(_wait_until(func() -> bool: return carrier.get_speed() > 2.5, 3.0)).is_true()
+	for i in 5:
+		var z0 := carrier.global_position.z
+		_tutorial.step(STEP)
+		assert_float(carrier.global_position.z - z0).is_equal_approx(carrier.velocity.z * STEP, 0.0005)
+
+
 func test_drill_3_wall_run_then_wall_jump() -> void:
 	_tutorial.start()
 	_skip_to(2)
