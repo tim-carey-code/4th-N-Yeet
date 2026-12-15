@@ -14,3 +14,4 @@ fence_shift_m = 0.12
 wall_brace_deg = 18.0
 wall_squash = 0.08
 wall_drop_m = 0.08
+clip_max_speed_mps = 1.5

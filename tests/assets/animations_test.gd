@@ -20,6 +20,10 @@ const CLIPS := {
 	"style_hurdle": [&"StyleHurdle", 1.1333, false],
 	"wall_run": [&"WallRun", 0.4, true],
 	"wall_kick_off": [&"WallKickOff", 0.3333, false],
+	"wall_bounce_react": [&"WallBounceReact", 0.4667, false],
+	"wall_bounce_react_right": [&"WallBounceReactRight", 0.4667, false],
+	"fence_bounce_react": [&"FenceBounceReact", 0.4667, false],
+	"fence_bounce_react_right": [&"FenceBounceReactRight", 0.4667, false],
 	"knockdown_fall": [&"KnockdownFall", 0.5333, false],
 	"get_up": [&"GetUp", 0.4, false],
 	"tackle_dive_air": [&"TackleDiveAir", 0.3, true],
@@ -63,6 +67,12 @@ const CLIPS := {
 	"head_fake_left": [&"HeadFakeLeft", 0.4333, false],
 	"head_fake_right": [&"HeadFakeRight", 0.4333, false],
 	"trucked_fall": [&"TruckedFall", 0.6, false],
+	"tackle_lunge_wrap": [&"TackleLungeWrap", 0.3333, false],
+	"tackle_lunge_big_hit": [&"TackleLungeBigHit", 0.3333, false],
+	"tackle_whiff_stumble": [&"TackleWhiffStumble", 0.4667, false],
+	"tackle_wrap_behind_defender": [&"TackleWrapBehindDefender", 1.0667, false],
+	"tackle_wrap_behind_carrier": [&"TackleWrapBehindCarrier", 1.0667, false],
+	"pump_fake_bite": [&"PumpFakeBite", 0.5, false],
 }
 ## How far the hips may drift sideways or back and forth from the origin.
 const MAX_HIPS_DRIFT_M := 0.25
@@ -71,7 +81,8 @@ const MIN_HIPS_HEIGHT_M := 0.4
 const MAX_HIPS_HEIGHT_M := 1.1
 ## The clips that end or start flat on the turf go lower.
 const FLOOR_CLIPS: Array[String] = ["knockdown_fall", "get_up", "tackle_whiff_land",
-		"tackle_big_hit_carrier", "trucked_fall"]
+		"tackle_big_hit_carrier", "trucked_fall",
+		"tackle_wrap_behind_defender", "tackle_wrap_behind_carrier"]
 const FLOOR_HIPS_HEIGHT_M := 0.12
 
 
@@ -144,6 +155,21 @@ func test_data_timed_clips_last_as_long_as_the_game_plays_them() -> void:
 		var want: float = tuning.get(DATA_TIMED[file][1])
 		assert_float(anim.length).override_failure_message("%s lasts %.3f s but %s is %.3f s: rebuild it" % [
 				file, anim.length, DATA_TIMED[file][1], want]).is_equal_approx(want, 1.0 / 60.0)
+
+
+## The bounce reactions are timed by wall_react_tuning.duration_s (#756). Its 0.45 s
+## is not a whole 30 fps frame, so the clip lands on the nearest frame (14 f, 0.467 s)
+## and PlayerVisual fits playback to the tuning duration.
+func test_wall_bounce_clips_are_timed_by_wall_react_duration() -> void:
+	var tuning: Resource = load("res://data/players/wall_react_tuning.tres")
+	var want: float = tuning.get(&"duration_s")
+	for file: String in ["wall_bounce_react", "wall_bounce_react_right",
+			"fence_bounce_react", "fence_bounce_react_right"]:
+		var anim: Animation = _clip(file)[0]
+		if anim == null:
+			continue
+		assert_float(anim.length).override_failure_message("%s lasts %.3f s but duration_s is %.3f s: rebuild it" % [
+				file, anim.length, want]).is_equal_approx(want, 1.0 / 30.0)
 
 
 ## The upper-body layer's clips are upper-body actions (#719 item 5): they move
@@ -265,4 +291,34 @@ func test_whiff_landing_starts_on_the_dive_pose() -> void:
 func test_big_hit_pair_is_the_same_length() -> void:
 	var defender: Animation = _clip("tackle_big_hit_defender")[0]
 	var carrier: Animation = _clip("tackle_big_hit_carrier")[0]
+	assert_float(defender.length).is_equal_approx(carrier.length, 0.001)
+
+
+## The bounce reactions never lift a foot: both soles stay flat on the turf, so
+## there is no swing foot to fold toward the shin and no planted-foot slide (#756).
+func test_wall_and_fence_bounce_clips_keep_both_feet_planted() -> void:
+	var qa_tuning: MotionQATuning = load("res://data/players/motion_qa_tuning.tres") as MotionQATuning
+	for file: String in ["wall_bounce_react", "wall_bounce_react_right",
+			"fence_bounce_react", "fence_bounce_react_right"]:
+		var scene: PackedScene = load("res://assets/animations/%s.glb" % file) as PackedScene
+		var clip := MotionQA.sample(scene, CLIPS[file][0], self)
+		var first: Dictionary = clip["global"][0]
+		for foot: StringName in [&"LeftToes", &"RightToes", &"LeftFoot", &"RightFoot"]:
+			var start: Transform3D = first[foot]
+			for f in clip["frames"] + 1:
+				var now: Transform3D = clip["global"][f][foot]
+				assert_float(now.origin.distance_to(start.origin)).override_failure_message(
+						"%s: %s moves at frame %d" % [file, foot, f]).is_less(0.001)
+				assert_float(now.basis.z.dot(start.basis.z)).override_failure_message(
+						"%s: %s turns at frame %d" % [file, foot, f]).is_greater(0.9999)
+		for f in clip["frames"] + 1:
+			for toe: StringName in [&"LeftToes", &"RightToes"]:
+				assert_float((clip["global"][f][toe] as Transform3D).origin.y).override_failure_message(
+						"%s: %s leaves the turf at frame %d" % [file, toe, f]) \
+						.is_less_equal(qa_tuning.plant_height_m)
+
+
+func test_wrap_behind_pair_is_the_same_length() -> void:
+	var defender: Animation = _clip("tackle_wrap_behind_defender")[0]
+	var carrier: Animation = _clip("tackle_wrap_behind_carrier")[0]
 	assert_float(defender.length).is_equal_approx(carrier.length, 0.001)

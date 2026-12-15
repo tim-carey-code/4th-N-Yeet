@@ -29,6 +29,9 @@ var style := Style.WRAP
 var phase := Phase.NONE
 ## The big-hit clips are in the model (PlayerVisual sets this each frame, #634).
 var big_hit_clips := false
+## The wrap-from-behind clips are in the model (PlayerVisual sets this each frame, #754).
+var wrap_behind_clips := false
+var _wrap_from_behind := false
 ## The procedural fallback pose on screen, by CarrierPose.Channel.
 var current := CarrierPose.neutral()
 
@@ -78,10 +81,11 @@ func active_clip() -> StringName:
 		return &""
 	if style != Style.WRAP or not (phase in [Phase.TAKEDOWN, Phase.DOWNED]):
 		return &""
+	var from_behind := _wrap_from_behind and wrap_behind_clips
 	if role == Role.TACKLER:
-		return CLIP_WRAP_DEFENDER
+		return TacklingClips.TACKLE_WRAP_BEHIND_DEFENDER if from_behind else CLIP_WRAP_DEFENDER
 	if role == Role.CARRIER:
-		return CLIP_WRAP_CARRIER
+		return TacklingClips.TACKLE_WRAP_BEHIND_CARRIER if from_behind else CLIP_WRAP_CARRIER
 	return &""
 
 
@@ -108,6 +112,7 @@ func reset() -> void:
 	_age_s = 0.0
 	_phase_duration_s = 0.0
 	_hold_down = false
+	_wrap_from_behind = false
 	_last_attempt = Tackle.Attempt.WRAP
 	_key = null
 	_from = CarrierPose.neutral()
@@ -405,6 +410,12 @@ func _on_tackle_resolved(carrier: Node3D, tackler: Node3D, outcome: int) -> void
 			and carrier is PlayerController and tackler is PlayerController \
 			and not (carrier as PlayerController).is_tackle_sliding():
 		start_paired_slide(carrier, tackler, outcome, tuning)
+	if outcome == Tackle.Outcome.WRAP and carrier != null and tackler != null and tuning != null:
+		_wrap_from_behind = TacklingClips.is_wrap_from_behind(
+				carrier.global_basis.z, carrier.global_position, tackler.global_position,
+				tuning.wrap_behind_dot)
+	else:
+		_wrap_from_behind = false
 	if _is_me(tackler):
 		resolve_tackler(outcome)
 	if _is_me(carrier) and Tackle.is_down_outcome(outcome as Tackle.Outcome):
@@ -412,6 +423,7 @@ func _on_tackle_resolved(carrier: Node3D, tackler: Node3D, outcome: int) -> void
 
 
 func _on_wall_pinned(carrier: Node3D, defender: Node3D) -> void:
+	_wrap_from_behind = false
 	if carrier is PlayerController and defender is PlayerController \
 			and not (carrier as PlayerController).is_tackle_sliding():
 		start_paired_slide(carrier, defender, Tackle.Outcome.WALL_PIN, tuning)

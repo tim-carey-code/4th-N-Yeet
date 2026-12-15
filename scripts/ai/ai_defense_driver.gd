@@ -17,6 +17,9 @@
 class_name AIDefenseDriver
 extends Node
 
+## Visual-only notification when a defender bites on a QB pump fake (#754).
+signal defender_bit_pump_fake(defender: PlayerController, duration_s: float)
+
 const EventsBus := preload("res://scripts/autoload/events.gd")
 const CONTACT_GATE_TUNING := "res://data/match/contact_gate_tuning.tres"
 
@@ -452,7 +455,19 @@ func _on_pump_faked(receiver: BallCatcher) -> void:
 	var role := _offense_role_of(receiver)
 	if role == &"" or not view.positions.has(role):
 		return
+	var prev_bite := {}
+	for b in coordinator.brains:
+		prev_bite[b.role] = b.bite_s
 	coordinator.pump_fake(view.positions[role])
+	for b in coordinator.brains:
+		if b.bite_s > 0.0 and b.bite_s > float(prev_bite.get(b.role, 0.0)):
+			var body := players.get(b.role) as PlayerController
+			if body == null:
+				continue
+			defender_bit_pump_fake.emit(body, b.bite_s)
+			var visual := body.get_node_or_null("Visual") as PlayerVisual
+			if visual != null:
+				visual.play_pump_fake_bite(b.bite_s)
 
 
 func _on_phase_changed(phase: int, _previous: int, _is_try: bool) -> void:
