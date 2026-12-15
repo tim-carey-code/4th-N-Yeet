@@ -45,10 +45,18 @@ func open(available_modes: Array[MatchMode]) -> void:
 	refresh()
 	_apply_sizes()
 	visible = true
+	_wire_focus()
 	if not _mode_buttons.is_empty():
 		_mode_buttons[0].grab_focus()
 	else:
 		_back_btn.grab_focus()
+
+
+## Up on the first mode goes to Back, down on Back goes to the first mode.
+func _wire_focus() -> void:
+	var list: Array = _mode_buttons.duplicate()
+	list.append(_back_btn)
+	FocusWrap.wrap_vertical(list)
 
 
 func get_mode_buttons() -> Array[Button]:

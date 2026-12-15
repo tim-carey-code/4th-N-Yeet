@@ -292,7 +292,14 @@ func _quit() -> void:
 
 
 func _focus_first() -> void:
+	_wire_focus()
 	_exhibition_btn.grab_focus()
+
+
+## Up on the first button goes to the last, down on the last to the first.
+func _wire_focus() -> void:
+	FocusWrap.wrap_vertical([_exhibition_btn, _quick_play_btn, _practice_btn, _mini_games_btn,
+			_franchise_btn, _continue_btn, _tutorial_btn, _settings_btn, _dev_lab_btn, _quit_btn])
 
 
 func _add_button(on_pressed: Callable) -> Button:
