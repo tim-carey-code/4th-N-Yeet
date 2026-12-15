@@ -810,7 +810,7 @@ func _ready() -> void:
 		controller = get_parent() as PlayerController
 	_refresh_style()
 	_rest_unbuilt = transform
-	_rest = _rest_unbuilt * Transform3D(Basis.from_scale(Vector3(build_width, 1.0, build_width)), Vector3.ZERO)
+	_rest = _rest_unbuilt * Transform3D(Basis.from_scale(Vector3(build_width, 1.0, 1.0)), Vector3.ZERO)
 	if controller != null:
 		controller.wall_jumped.connect(_on_wall_jumped)
 		controller.wall_impact.connect(_on_wall_impact)
@@ -2604,13 +2604,13 @@ static func spring_pose(age_s: float, t: PlayerVisualTuning, away_local := Vecto
 	return Transform3D(basis, shift)
 
 
-## Sets how wide this body stands (1.0 = the model as built). Width only: height and
-## limb length stay, so the clips and the ball seat keep their numbers.
+## Sets how wide this body stands side to side (1.0 = the model as built). Height, depth and
+## limb length stay, so the stride and the ball seat keep their numbers (a deeper body skates).
 func set_build(width: float) -> void:
 	build_width = width
 	if not is_node_ready():
 		return  # _ready() applies it
-	_rest = _rest_unbuilt * Transform3D(Basis.from_scale(Vector3(width, 1.0, width)), Vector3.ZERO)
+	_rest = _rest_unbuilt * Transform3D(Basis.from_scale(Vector3(width, 1.0, 1.0)), Vector3.ZERO)
 
 
 ## Sends one frame of state to the animation tree. Public so tests can drive it.
