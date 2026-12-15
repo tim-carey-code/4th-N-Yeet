@@ -28,13 +28,14 @@ Frames are 30 fps frame numbers from 0.
 | --- | --- | --- | --- | --- |
 | `stance_three_point.glb` | `StanceThreePoint` | 1.5 s (45 f) | yes | One breath: in to frame 22, out to 45. Right hand down, right foot back with heel up, left forearm on the left thigh, eyes up. |
 | `qb_dropback.glb` | `QBDropback` | 0.8 s (24 f) | yes | Four steps per loop, a plant every 6 frames: left 0 and 12, right 6 and 18. Each planted foot sweeps 0.36 m in 0.2 s, so 1x playback matches about 1.8 m/s backwards. Ball held at the chest in both hands. |
-| `juke_left.glb` | `JukeLeft` | 0.4 s (12 f) | no | Right foot plants wide right at 3, deepest load 5, push-off 8, left foot lands wide left and back to a run at 12. |
+| `juke_left.glb` | `JukeLeft` | 0.4 s (12 f) | no | Right foot plants at 2 and is pushed off by 4 as the body leaves it, left foot lands wide left at 5 and rides the side-step, back to a run at 10. Planted feet sweep under the game's side-step (#762, see below). |
 | `juke_right.glb` | `JukeRight` | 0.4 s (12 f) | no | Mirror of the left juke (left foot plants), ball still in the right arm. Same frames. |
 | `spin_move.glb` | `SpinMove` | 0.5 s (15 f) | no | Spins left (counter-clockwise from above, the same way as `CarrierMoves.spin_angle()`), pivoting on the left foot. Plant 2, back to the defender 7, right foot lands 10, facing upfield again 15. |
 | `catch_hands.glb` | `CatchHands` | 0.467 s (14 f) | no | Hands out, palms forward 4, ball contact 6, give and secure 9, tucked in the right arm 13. Feet stay set (no running legs). |
 
 ## Fitting the game's timing
 
+- Juke feet (#762, Tim's playtest 2026-12-15): the game slides the body 1.6 m sideways in 0.25 s on top of the run while the clip plays at `JUKE_CLIP_SCALE` 1.3, so a foot that stood still in the clip skated up to 0.8 m. The feet now come from `tools/blender/moves/foot_track.py`: each planted foot sweeps away under the body at the side-step speed plus `(1 - juke_speed_cost) * sprint_speed_mps`, so it holds still on the turf (under 3 mm at that run speed, about 10 cm a plant at a jog).
 - Juke: the move itself lasts `juke_duration_s` 0.25 s and CarrierMotion's posed juke 0.28 to 0.32 s (`data/players/carrier_move_tuning.tres`, `carrier_motion_tuning.tres`). The clip is 0.4 s as asked; play it at about 1.4x, or lengthen the move.
 - Spin: `spin_duration_s` is 0.38 s; the clip is 0.5 s (play at about 1.3x). The clip carries the full 360 on the Hips. The controller already turns the body by `spin_angle()` (`player_controller.gd`), so when this clip is wired in, either stop that body turn for the visual or strip the Hips yaw, or the player will spin twice. The existing turn clips strip their yaw for the same reason.
 - Dropback: QB AI walks dropback waypoints at normal run speed. Scale playback by backwards speed / 1.8 m/s to keep the feet planted. Issue #439 (3/5/7-step cadence, pocket stance) is separate work.

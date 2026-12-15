@@ -11,6 +11,7 @@ import math
 import clips_batch1
 import clips_carrier_run
 import clips_qb
+import foot_track
 import tuning
 
 MOVE_TUNING = "data/players/carrier_move_tuning.tres"
@@ -37,6 +38,13 @@ def _tuck_carrier_arms(p, free_pos, free_elbow, tuck_offset=(0.0, 0.0, 0.0)):
     )
     p["r_fingers"] = clips_qb.TUCK_FINGERS
     p["l_fingers"] = 0.8
+
+
+def _raise_key(plan):
+    """Plans spell the heel raise raise_ (raise is a keyword); foot_track reads "raise"."""
+    for contacts in plan.values():
+        for c in contacts:
+            c["raise"] = c.pop("raise_")
 
 
 def truck_shoulder():
@@ -91,22 +99,27 @@ def _juke_hop(side):
     juke_hop_lift_m at runtime, so hips stay at athletic crouch height."""
     frames = max(1, int(round(JUKE_HOP_S * FPS)))
     keys = []
+    # Feet (#762): the game slides the body sideways for juke_duration_s as this
+    # plays, so both feet push off at once, stay up through the side-step and
+    # land after it, sweeping back under the run. Hop height is the tuck here
+    # plus the game's lift.
+    body = foot_track.BodyPath(frames / FPS / JUKE_HOP_S, side)
+    plan = {
+        "l": [dict(land=-3, at=0, lift=1, ball=(0.14, -0.06), yaw=0.0, raise_=(0, 25)),
+              dict(land=8, lift=14, ball=(0.14 + 0.03 * side, -0.14), yaw=4.0 * side, raise_=(0, 6),
+                   swing_h=0.22)],
+        "r": [dict(land=-3, at=0, lift=1, ball=(-0.14, 0.06), yaw=0.0, raise_=(0, 25)),
+              dict(land=8, lift=14, ball=(-0.14 + 0.03 * side, -0.02), yaw=4.0 * side, raise_=(0, 6),
+                   swing_h=0.22)],
+    }
+    _raise_key(plan)
     for f in range(frames + 1):
         u = f / frames
-        t = u * JUKE_HOP_S
+        t = f / FPS
         # Quick load (0..0.25), tucked hop (0.25..0.72), landing absorb (0.72..1.0).
         hop = math.sin(math.pi * max(0.0, min(1.0, (u - 0.15) / 0.65)))
         load = math.sin(math.pi * min(1.0, u / 0.35)) * (1.0 - hop)
         crouch = 0.05 * load + 0.03 * hop
-
-        l_lift = 0.22 * hop
-        r_lift = 0.22 * hop
-        l_ball = (0.14 + 0.04 * side * hop, -0.06 - 0.04 * hop)
-        r_ball = (-0.14 + 0.04 * side * hop, 0.06 - 0.04 * hop)
-        l_pos, l_rot = clips_qb.on_ball(l_ball, (8.0 + 2.0 * hop) * side * hop if hop > 0 else 0.0, 12.0 * hop)
-        r_pos, r_rot = clips_qb.on_ball(r_ball, (8.0 + 2.0 * hop) * side * hop if hop > 0 else 0.0, 12.0 * hop)
-        l_pos = (l_pos[0], l_pos[1], l_pos[2] + l_lift)
-        r_pos = (r_pos[0], r_pos[1], r_pos[2] + r_lift)
 
         p = {
             "hips": (0.04 * side * hop, 0.03, 0.86 - crouch),
@@ -114,13 +127,10 @@ def _juke_hop(side):
             "spine": (3.0, -3.0 * side * hop, 4.0 * side * hop),
             "chest": (3.0, -3.0 * side * hop, 5.0 * side * hop),
             "upper": (1.0, 0.0, 3.0 * side * hop),
-            "l_foot": l_pos,
-            "l_foot_rot": l_rot,
             "l_knee": (0.22 + 0.06 * side * hop, -1.0, 0.2 * hop),
-            "r_foot": r_pos,
-            "r_foot_rot": r_rot,
             "r_knee": (-0.22 + 0.06 * side * hop, -1.0, 0.2 * hop),
         }
+        foot_track.track(p, t, plan, body)
         clips_qb.eyes(p, 8.0 * side * hop, -2.0)
         free_pos = (0.28 + 0.08 * side * hop, -0.22 - 0.06 * hop, 1.12 + 0.10 * hop)
         free_elbow = (0.55, 0.8, -0.45)
@@ -133,7 +143,7 @@ def _juke_hop(side):
         duration=JUKE_HOP_S,
         loop=False,
         keys=keys,
-        marks={"load": 2, "tuck": frames // 2, "land": frames - 1},
+        marks={"push-off": 1, "tuck": frames // 2, "land": 8},
     )
 
 
@@ -144,9 +154,29 @@ def _head_fake(side):
     keys = []
     # Jab step foot is on the fake side (-side), plant foot is on the cut side (+side).
     jab_frames = max(2, int(round(HEAD_FAKE_SHARE * frames)))
+    # Feet (#762): the game slides the body toward the cut side from the start,
+    # so the jab foot lands out on the fake side and is pushed off as the body
+    # leaves it; the cut foot bounds out to the cut side, then both run on.
+    # x below is toward the cut side.
+    body = foot_track.BodyPath(frames / FPS / HEAD_FAKE_S, side)
+    jab, cut = ("r", "l") if side > 0 else ("l", "r")
+
+    def cx(x, y):
+        return (x * side, y)
+
+    plan = {
+        cut: [dict(land=-3, at=0, lift=1, ball=cx(0.12, -0.05), yaw=0.0, raise_=(0, 25)),
+              dict(land=5, lift=7, ball=cx(0.36, -0.12), yaw=12.0 * side, raise_=(0, 28), swing_h=0.16),
+              dict(land=12, lift=16, ball=cx(0.10, -0.24), yaw=0.0, raise_=(0, 10))],
+        jab: [dict(land=-4, lift=-2, ball=cx(-0.10, 0.02), yaw=0.0, raise_=(0, 30)),
+              dict(land=1, lift=3, ball=cx(-0.08, -0.20), yaw=-10.0 * side, raise_=(0, 28), swing_h=0.08),
+              dict(land=9, lift=12, ball=cx(-0.12, -0.22), yaw=0.0, raise_=(0, 25)),
+              dict(land=17, lift=20, ball=cx(-0.12, -0.22), yaw=0.0, raise_=(0, 0))],
+    }
+    _raise_key(plan)
     for f in range(frames + 1):
         u = f / frames
-        t = u * HEAD_FAKE_S
+        t = f / FPS
         if f <= jab_frames:
             s = math.sin(math.pi * (f / jab_frames))
             sell = -side * s
@@ -159,32 +189,16 @@ def _head_fake(side):
             cut_drive = side * s
 
         lean_x = sell + cut_drive
-        l_ball = (0.16 + 0.08 * (1 if side < 0 else 0) * (jab_lift / 0.07), -0.06)
-        r_ball = (-0.16 - 0.08 * (1 if side > 0 else 0) * (jab_lift / 0.07), 0.04)
-        l_z = jab_lift if side < 0 else 0.0
-        r_z = jab_lift if side > 0 else 0.0
-        l_pos, l_rot = clips_qb.on_ball(
-            l_ball, 10.0 * cut_drive if l_z < 0.001 else 10.0 * lean_x, 8.0 * (l_z / 0.07)
-        )
-        r_pos, r_rot = clips_qb.on_ball(
-            r_ball, 10.0 * cut_drive if r_z < 0.001 else 10.0 * lean_x, 8.0 * (r_z / 0.07)
-        )
-        l_pos = (l_pos[0], l_pos[1], l_pos[2] + l_z)
-        r_pos = (r_pos[0], r_pos[1], r_pos[2] + r_z)
-
         p = {
             "hips": (0.05 * lean_x, 0.03, 0.86 - 0.05 * abs(lean_x)),
             "hips_rot": (12.0, -5.0 * lean_x, 10.0 * lean_x),
             "spine": (4.0, -3.0 * lean_x, 7.0 * lean_x),
             "chest": (3.0, -3.0 * lean_x, 9.0 * lean_x),
             "upper": (2.0, -2.0 * lean_x, 6.0 * lean_x),
-            "l_foot": l_pos,
-            "l_foot_rot": l_rot,
             "l_knee": (0.20, -1.0, 0.0),
-            "r_foot": r_pos,
-            "r_foot_rot": r_rot,
             "r_knee": (-0.20, -1.0, 0.0),
         }
+        foot_track.track(p, t, plan, body)
         clips_qb.eyes(p, 18.0 * lean_x, -2.0)
         free_pos = (0.26 + 0.08 * lean_x, -0.24, 1.14)
         _tuck_carrier_arms(p, free_pos, (0.5, 0.85, -0.55))
