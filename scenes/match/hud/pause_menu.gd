@@ -58,6 +58,8 @@ var _quit_btn: Button
 var _timeout_available := false
 # Live box score (#298): its own panel on the left, apart from the button menu.
 var _stats_model := EndOfGameModel.new()
+## The Molten Steel button prompt bar along the bottom (#796).
+var _prompts: PromptBar
 var _stats_panel: PanelContainer
 var _stats_box: VBoxContainer
 var _stats_title: Label
@@ -112,6 +114,12 @@ func open(timeout_available: bool, replay_available := false) -> void:
 	apply_sizes(get_viewport_rect().size.y)
 	visible = true
 	_resume_btn.grab_focus()
+	# The menu plates slam in (Molten Steel motion, #796).
+	var fx := get_node_or_null(^"/root/UiFx")
+	if fx != null:
+		fx.slam_in(_panel)
+		if _stats_panel.visible:
+			fx.slam_in(_stats_panel)
 
 
 ## Sets the live box score shown beside the menu (#298). Pass null stats (for
@@ -307,14 +315,24 @@ func apply_sizes(screen_height: float, screen_width: float = -1.0) -> void:
 		box.content_margin_top = pad_y
 		box.content_margin_bottom = pad_y
 	_apply_stats_sizes(k)
+	_prompts.apply_size(k)
 	var title_h := _title_label.get_combined_minimum_size().y
-	var avail_h := maxf(screen_height * 0.94 - title_h - gap - pad_y * 2.0, btn_min.y)
+	var prompts_h := _prompts.get_combined_minimum_size().y
+	var avail_h := maxf(screen_height * 0.94 - prompts_h - title_h - gap - pad_y * 2.0, btn_min.y)
 	var content_size := _content_box.get_combined_minimum_size()
 	_scroll.custom_minimum_size = Vector2(maxf(btn_w, content_size.x), minf(content_size.y, avail_h))
 	_panel.custom_minimum_size = Vector2.ZERO
 	_panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER, Control.PRESET_MODE_MINSIZE)
 	_panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	_panel.grow_vertical = Control.GROW_DIRECTION_BOTH
+	# Centred in the space above the prompt bar.
+	_panel.offset_top -= prompts_h * 0.5
+	_panel.offset_bottom -= prompts_h * 0.5
+
+
+## The button prompt bar along the bottom of the menu.
+func get_prompt_bar() -> PromptBar:
+	return _prompts
 
 
 func _apply_stats_sizes(k: float) -> void:
@@ -441,6 +459,10 @@ func _build() -> void:
 	_controls_back_btn = _add_button(&"ControlsBack", controls_view_changed, show_controls.bind(false), &"ui_cancel")
 	_controls_back_btn.visible = false
 	_timeout_btn.visible = false
+	_prompts = PromptBar.new()
+	add_child(_prompts)
+	_prompts.set_prompts([PromptBar.button(&"a", &"HUD_PROMPT_SELECT"),
+		PromptBar.button(&"b", &"HUD_PROMPT_RESUME")])
 	_wire_focus()
 	_refresh_texts()
 

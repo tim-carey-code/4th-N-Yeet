@@ -2,15 +2,18 @@
 # dots and each assignment as a line, drawn from Play data in the team's own view
 # (the line of scrimmage on top, downfield up, own goal at the bottom).
 # Routes, carries, QB drops and blitzes are arrowed lines; zone drops are a ring.
+# Molten Steel look (#796): chalk lines on a dark steel plate, players as rings,
+# the ball carrier's path molten.
 class_name PlayDiagram
 extends Control
 
-const BACKGROUND := Color(0.08, 0.17, 0.1, 1.0)
-const LOS_COLOR := Color(0.95, 0.85, 0.1, 0.9)
-const DOT_COLOR := Color(0.9, 0.93, 1.0, 1.0)
-const RECEIVER_COLOR := Color(0.35, 0.85, 1.0, 1.0)
-const ROUTE_COLOR := Color(1.0, 1.0, 1.0, 0.95)
-const CARRY_COLOR := Color(1.0, 0.6, 0.15, 1.0)
+const BACKGROUND := Color(0.118, 0.129, 0.141, 1.0)
+const BACKGROUND_TOP := Color(0.169, 0.184, 0.2, 1.0)
+const LOS_COLOR := Color(0.655, 0.678, 0.698, 0.6)
+const DOT_COLOR := Color(0.957, 0.965, 0.973, 1.0)
+const RECEIVER_COLOR := Color(1.0, 0.604, 0.235, 1.0)
+const ROUTE_COLOR := Color(0.957, 0.965, 0.973, 0.92)
+const CARRY_COLOR := Color(1.0, 0.416, 0.075, 1.0)
 const BLITZ_COLOR := Color(1.0, 0.4, 0.4, 1.0)
 const ZONE_COLOR := Color(1.0, 1.0, 1.0, 0.55)
 ## The drawn area always covers at least this much (yards), so a short play is
@@ -90,12 +93,14 @@ static func to_screen(point_yd: Vector2, bounds: Rect2, control_size: Vector2) -
 
 func _draw() -> void:
 	draw_rect(Rect2(Vector2.ZERO, size), BACKGROUND)
+	draw_rect(Rect2(Vector2.ZERO, Vector2(size.x, size.y * 0.45)), BACKGROUND_TOP.lerp(BACKGROUND, 0.4))
+	draw_rect(Rect2(Vector2.ZERO, Vector2(size.x, 2.0)), Color(1, 1, 1, 0.12))
 	if play == null or play.formation == null:
 		return
 	var bounds := bounds_for(play)
 	var los_left := to_screen(Vector2(bounds.position.x, 0.0), bounds, size)
 	var los_right := to_screen(Vector2(bounds.end.x, 0.0), bounds, size)
-	draw_line(los_left, los_right, LOS_COLOR, LINE_WIDTH_PX)
+	draw_dashed_line(los_left, los_right, LOS_COLOR, LINE_WIDTH_PX * 0.6, 8.0)
 	for zone: Dictionary in zones_for(play):
 		draw_arc(to_screen(zone[&"point"], bounds, size), DOT_RADIUS_PX * 2.5, 0.0, TAU, 20, ZONE_COLOR, LINE_WIDTH_PX)
 	for line: Dictionary in lines_for(play):
@@ -113,7 +118,9 @@ func _draw() -> void:
 		if slot == null:
 			continue
 		var c := RECEIVER_COLOR if slot.eligible_receiver else DOT_COLOR
-		draw_circle(to_screen(slot.offset_yd, bounds, size), DOT_RADIUS_PX, c)
+		var at := to_screen(slot.offset_yd, bounds, size)
+		draw_circle(at, DOT_RADIUS_PX, BACKGROUND)
+		draw_arc(at, DOT_RADIUS_PX - 1.0, 0.0, TAU, 16, c, 2.0, true)
 
 
 func _draw_arrow_head(pts: PackedVector2Array, color: Color) -> void:

@@ -79,14 +79,35 @@ func test_timeout_used_updates_the_board() -> void:
 
 func test_play_clock_warning_color() -> void:
 	var t: HudTuning = _board.tuning
+	var pc := _board.get_label(&"play_clock")
 	_phase(Phase.PRE_SNAP)
 	_board.model.set_clocks(1, 120.0, t.play_clock_warning_sec + 3.0)
-	assert_object(_board.get_label(&"play_clock").get_theme_color(&"font_color")).is_equal(t.text_color)
+	assert_object(pc.get_theme_color(&"font_color")).is_equal(t.play_clock_color)
+	assert_float(pc.get_theme_color(&"font_shadow_color").a).is_equal(0.0)
 	_board.model.set_clocks(1, 120.0, t.play_clock_warning_sec)
-	assert_object(_board.get_label(&"play_clock").get_theme_color(&"font_color")).is_equal(t.warning_color)
+	assert_object(pc.get_theme_color(&"font_color")).is_equal(t.warning_color)
+	# Hotter under the warning time: a molten glow round the digits.
+	assert_float(pc.get_theme_color(&"font_shadow_color").a).is_greater(0.0)
 	# Not running (after the whistle): no warning even at a low value.
 	_phase(Phase.WHISTLE)
-	assert_object(_board.get_label(&"play_clock").get_theme_color(&"font_color")).is_equal(t.text_color)
+	assert_object(pc.get_theme_color(&"font_color")).is_equal(t.play_clock_color)
+
+
+## Molten Steel score bug (#796): each team's plate carries its team colour as a
+## stripe, the board uses the theme's scoreboard face, and the panels are steel plates.
+func test_score_bug_is_molten_steel() -> void:
+	var teams: Array[TeamUniforms] = [WRECKERS, BANDITS]
+	_board.set_teams(teams)
+	assert_object(_board.team_stripe_color(0)).is_equal(WRECKERS.home.secondary)
+	assert_object(_board.team_stripe_color(1)).is_equal(BANDITS.home.secondary)
+	for label_name: StringName in [&"home_score", &"away_score", &"game_clock", &"down_distance", &"play_clock"]:
+		assert_str(String(_board.get_label(label_name).theme_type_variation)).is_equal(String(MoltenSteel.SCORE))
+	assert_object(_board.get_team_plate(0).get_theme_stylebox(&"panel")).is_instanceof(SteelPlateStyle)
+	assert_object((_board.get_node(^"Stack/Details") as PanelContainer).get_theme_stylebox(&"panel")).is_instanceof(SteelPlateStyle)
+	# No teams: the fallback stripes still tell the two plates apart.
+	var none: Array[TeamUniforms] = []
+	_board.set_teams(none)
+	assert_object(_board.team_stripe_color(0)).is_not_equal(_board.team_stripe_color(1))
 
 
 func test_scores_and_downs() -> void:
