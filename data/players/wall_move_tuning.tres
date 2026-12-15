@@ -11,10 +11,13 @@ wall_reach_m = 1.15
 wall_run_duration_s = 0.5
 wall_run_peak_height_m = 0.9
 standing_jump_height_m = 0.9
-wall_jump_extra_height_m = 0.5
+; GUESS (Tim playtest 2026-12-15: turbo wall jumps too high and far): was 0.5.
+wall_jump_extra_height_m = 0.3
 hurdle_extra_height_m = 0.9
 wall_jump_angle_deg = 45.0
 wall_jump_speed_scale = 0.9
+; GUESS: caps the flat kick-off speed so a turbo run cannot launch far. Was no cap.
+wall_jump_max_flat_mps = 9.0
 wall_jump_turbo_refund = 0.1
 fence_bounce = 0.5
 fence_min_bounce_speed_mps = 1.0
