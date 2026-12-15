@@ -29,3 +29,5 @@ blender --background --python tools/blender/moves/build.py -- \
 ## Free arm (#762)
 
 Tim's playtest (2026-12-15): the off-ball arm looked silly. The old swing (`clips_qb.PUMP_*`) reached the hand 0.44 m from the shoulder, almost straight out in front at chest height, and hung it by the side at the back, so the arm punched forward each stride. The jog and sprint now swing it from the shoulder with the elbow held near 90 degrees: the hand comes up in front of the chest close to the body and goes back past the hip with the elbow up behind. Numbers in `clips_carrier_run.py` (`JOG_FREE_ARM`, `SPRINT_FREE_ARM`). Left-handed carriers get it on the right arm through the runtime mirror.
+
+The rebuild for #762 also picks up `sprint_speed_mps` 6.6 (changed from 5.8 by #759 / PR 776), so `carrier_sprint`'s planted feet now sweep at 6.6 m/s, the speed of its blend point in the carrier run blend space.

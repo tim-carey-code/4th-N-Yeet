@@ -166,11 +166,11 @@ def _head_fake(side):
 
     plan = {
         cut: [dict(land=-3, at=0, lift=1, ball=cx(0.12, -0.05), yaw=0.0, raise_=(0, 25)),
-              dict(land=5, lift=7, ball=cx(0.36, -0.12), yaw=12.0 * side, raise_=(0, 28), swing_h=0.16),
-              dict(land=12, lift=16, ball=cx(0.10, -0.24), yaw=0.0, raise_=(0, 10))],
+              dict(land=5, lift=7, ball=cx(0.36, -0.12), yaw=12.0 * side, raise_=(0, 18), swing_h=0.16),
+              dict(land=11, lift=16, ball=cx(0.10, -0.26), yaw=0.0, raise_=(0, 10))],
         jab: [dict(land=-4, lift=-2, ball=cx(-0.10, 0.02), yaw=0.0, raise_=(0, 30)),
               dict(land=1, lift=3, ball=cx(-0.08, -0.20), yaw=-10.0 * side, raise_=(0, 28), swing_h=0.08),
-              dict(land=9, lift=12, ball=cx(-0.12, -0.22), yaw=0.0, raise_=(0, 25)),
+              dict(land=10, lift=12, ball=cx(-0.12, -0.24), yaw=0.0, raise_=(0, 25)),
               dict(land=17, lift=20, ball=cx(-0.12, -0.22), yaw=0.0, raise_=(0, 0))],
     }
     _raise_key(plan)

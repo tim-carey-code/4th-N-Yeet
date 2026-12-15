@@ -79,7 +79,10 @@ def foot_at(t, contacts, body, fps):
             span = max(c["lift"] - c["land"], 1e-6)
             u = (f - c["land"]) / span
             r0, r1 = c["raise"]
-            ank, rot = clips_qb.on_ball(ball, c["yaw"], r0 + (r1 - r0) * u * u)
+            # Linear in time: Godot's import drops keys that lie on a straight
+            # line between their neighbours, and on a curve that dropped key
+            # would tip the toes into the turf (#762, head fake f11).
+            ank, rot = clips_qb.on_ball(ball, c["yaw"], r0 + (r1 - r0) * u)
             return ank, rot, True
     # in the air: between the plant before and the plant after
     before = [c for c in contacts if c["lift"] < f]
