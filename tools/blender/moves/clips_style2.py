@@ -372,16 +372,17 @@ def celebrate_knee_slide():
         p["hips"] = (0.0, 0.04 * drop, 0.90 - 0.56 * drop)
         p["hips_rot"] = (-6.0 * drop, 0.0, 0.0)
         p["chest"] = (-8.0 * drop, 0.0, 0.0)
-        if drop > 0.01:
-            # Keep ankles above the turf with insteps resting back and toes pointing rearward.
-            p["l_foot"] = (0.15, 0.42 * drop, ANKLE + 0.125 * drop + swing_lift)
-            p["r_foot"] = (-0.15, 0.42 * drop, ANKLE + 0.125 * drop + swing_lift)
-            p["l_foot_rot"] = (-75.0 * drop, 4.0)
-            p["r_foot_rot"] = (-75.0 * drop, -4.0)
-            p["l_toes_free"] = 1
-            p["r_toes_free"] = 1
-        else:
-            _plant_stand(p, (0.15, 0.0), (-0.15, 0.0), 0.0, 0.0, 4.0, -4.0)
+        # Feet travel from the stand (on the ball) to the kneel, insteps on the
+        # turf behind the knees and toes pointing rearward.
+        for side, x, yaw in (("l", 0.15, 4.0), ("r", -0.15, -4.0)):
+            stand, _ = clips_qb.on_ball((x, 0.0), yaw)
+            kneel = (x, 0.42, ANKLE + 0.125)
+            foot = [a + (b - a) * drop for a, b in zip(stand, kneel)]
+            foot[2] += swing_lift
+            p[side + "_foot"] = tuple(foot)
+            p[side + "_foot_rot"] = (-75.0 * drop, yaw)
+            if drop > 0.15:  # off the turf: the toes follow the foot
+                p[side + "_toes_free"] = 1
         clips_qb.eyes(p, -14.0 * drop, 0.0)
         clips_qb.hands(
             p,
