@@ -484,8 +484,8 @@ func _to_pre_snap_with(offense: int) -> bool:
 		if _match.get_phase() == Phase.PLAY_CALL and _match.picker.visible:
 			_match.picker.select_coach_pick()
 		if _match.get_phase() == Phase.PRE_SNAP and _match.offense_team == offense:
-			# The camera swings round to the new offense; give it a moment to settle (the CPU snaps after pre_snap_s).
-			for j in 40:
+			# The camera swings round to the new offense; give it a moment to settle (within pre_snap_s).
+			for j in 20:
 				_match.step(STEP)
 				if _match.get_phase() != Phase.PRE_SNAP:
 					break
@@ -912,13 +912,40 @@ func test_play_call_shows_both_formations_in_the_wide_shot_and_the_pick_cuts_bac
 			if absf(yd - los_z) <= 16.0:
 				near += 1
 	assert_int(near).is_equal(_match.rosters[0].size() + _match.rosters[1].size())
-	# Highlighting another play re-forms the human's side.
+	# Expanding to the full playbook lets the human browse and highlight another play.
+	_match.picker.set_view(PlayPicker.View.FULL)
 	var before: Array = _match.rosters[0].map(func(b: PlayerController) -> Vector3: return b.global_position)
 	_match.picker._focus_play(3)
 	var after: Array = _match.rosters[0].map(func(b: PlayerController) -> Vector3: return b.global_position)
 	assert_bool(before != after or _match.picker.get_shown_plays()[3].formation == _match.picker.get_shown_plays()[0].formation).is_true()
 	_match.picker.select_index(3)
 	assert_bool(_match.camera.play_call_shot).is_false()
+
+
+func test_picker_manual_replay_enters_from_play_call_and_returns_on_exit() -> void:
+	await _make(60.0, 1, 0, true)
+	_match.start()
+	# Play 1: pick a play, snap, run briefly, whistle, resolve hold.
+	assert_bool(_run(5, func() -> bool: return _match.picker.visible)).is_true()
+	assert_bool(_match.picker.replay_available).is_false()
+	_match.picker.select_index(0)
+	assert_bool(_run(120, _phase_is(Phase.PRE_SNAP))).is_true()
+	_run(roundi(_match.setup.pre_snap_s / STEP) + 2, func() -> bool: return false)
+	_match.state_machine.snap_ball()
+	assert_int(_match.get_phase()).is_equal(Phase.LIVE)
+	for i in 10:
+		_match.step(STEP)
+	_match._bus().match_play_ended.emit()
+	assert_bool(_run(180, func() -> bool: return _match.get_phase() == Phase.PLAY_CALL and _match.picker.visible)).is_true()
+	# Play 2 PLAY_CALL: manual replay is now offered and enters InstantReplay cleanly.
+	assert_bool(_match.picker.replay_available).is_true()
+	assert_bool(_match.picker.request_replay()).is_true()
+	assert_bool(_match.instant_replay.is_active()).is_true()
+	assert_bool(_match.pause_menu.visible).is_false()
+	_match.instant_replay.exit()
+	assert_bool(_match.instant_replay.is_active()).is_false()
+	assert_bool(_match.pause_menu.visible).is_false()
+	assert_bool(_match.picker.visible).is_true()
 
 
 func test_a_snap_button_held_through_the_pause_menu_does_not_snap_on_resume() -> void:
