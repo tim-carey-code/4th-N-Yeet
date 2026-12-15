@@ -130,9 +130,9 @@ yeet_trail_interval_s = 0.05
 yeet_trail_lifetime_s = 0.4
 yeet_trail_min_speed_mps = 3.0
 yeet_trail_max_ghosts = 8
-yeet_trail_alpha = 0.7
+yeet_trail_alpha = 0.9
 ; GUESSES (#789, #813): ghosts cool to this deep molten red; the rest of the look is in yeet_fx_tuning.tres.
 yeet_trail_color = Color(0.9, 0.18, 0, 1)
 yeet_trail_carrier = true
 yeet_glow_color = Color(1, 0.42, 0.04, 1)
-yeet_glow_strength = 2.0
+yeet_glow_strength = 2.4

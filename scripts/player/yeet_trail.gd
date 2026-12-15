@@ -133,6 +133,7 @@ func _set_glow(controller: PlayerController, tuning: PlayerVisualTuning, on: boo
 	if fx != null:
 		_glow_material.set_shader_parameter(&"hot_color", fx.glow_hot_color)
 		_glow_material.set_shader_parameter(&"rim_power", fx.glow_rim_power)
+		_glow_material.set_shader_parameter(&"fill", fx.glow_fill)
 		_glow_material.set_shader_parameter(&"pulse_hz", fx.glow_pulse_hz)
 		_glow_material.set_shader_parameter(&"pulse_share", fx.glow_pulse_share)
 		_glow_material.set_shader_parameter(&"band_share", fx.glow_band_share)

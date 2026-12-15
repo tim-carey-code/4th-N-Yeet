@@ -192,7 +192,7 @@ func _make_dust(fx: YeetFxTuning, i: int) -> CPUParticles3D:
 	mat.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
 	mat.vertex_color_use_as_albedo = true
 	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	mat.albedo_texture = _soft_dot()
+	mat.albedo_texture = soft_dot()
 	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
 	quad.material = mat
 	p.mesh = quad
@@ -270,7 +270,7 @@ func _additive_material(billboard: bool) -> StandardMaterial3D:
 	mat.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
 	mat.vertex_color_use_as_albedo = true
 	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-	mat.albedo_texture = _soft_dot()
+	mat.albedo_texture = soft_dot()
 	if billboard:
 		mat.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
 	return mat
@@ -296,8 +296,8 @@ func _streak_mesh(size: Vector2, mat: Material) -> ArrayMesh:
 static var _dot_cache: GradientTexture2D = null
 
 
-## Soft round dot texture made in code (no asset file).
-static func _soft_dot() -> GradientTexture2D:
+## Soft round dot texture made in code (no asset file); TurfDust uses it too.
+static func soft_dot() -> GradientTexture2D:
 	if _dot_cache != null:
 		return _dot_cache
 	var g := Gradient.new()

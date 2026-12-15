@@ -95,6 +95,8 @@ extends Resource
 @export var glow_hot_color: Color = Color.WHITE
 ## Rim falloff (higher = thinner rim), pulse rate and pulse share.
 @export var glow_rim_power: float = 2.0
+## Share of the glow that washes the whole body, not just the rim (0..1).
+@export var glow_fill: float = 0.0
 @export var glow_pulse_hz: float = 0.0
 @export var glow_pulse_share: float = 0.0
 ## Heat bands that climb the body: share of brightness, spacing in meters and speed.
@@ -134,6 +136,8 @@ func validate() -> PackedStringArray:
 		errors.append("ground_glow_radius_m cannot be negative")
 	if ground_glow_fade_height_m <= 0.0:
 		errors.append("ground_glow_fade_height_m must be above 0")
+	if glow_fill < 0.0 or glow_fill > 1.0:
+		errors.append("glow_fill must be 0..1")
 	if glow_band_spacing_m <= 0.0:
 		errors.append("glow_band_spacing_m must be above 0")
 	return errors
