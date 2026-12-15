@@ -40,7 +40,7 @@ JOINT_SETS = {
         "hand": (0.545, 0.870),
         "thigh": (0.150, 0.950),
         "calf": (0.190, 0.500),
-        "foot": (0.210, 0.110),
+        "foot": (0.210, 0.106),
     },
 }
 JOINTS = JOINT_SETS["slim"]

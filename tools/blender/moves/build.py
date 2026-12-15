@@ -25,6 +25,7 @@ import clips_ball_plays  # batch 10
 import clips_wall_react  # batch 11
 import clips_style2  # batch 12
 import clips_dead_ball  # batch 13
+import body_fixes  # the bulky body (#793)
 
 clips.CLIPS.update(clips_batch1.CLIPS)
 clips.CLIPS.update(clips_tackles.CLIPS)
@@ -68,6 +69,7 @@ os.makedirs(out, exist_ok=True)
 summary = {}
 for name in names:
     spec = picks.apply_pick(name, clips.CLIPS[name](), feel)  # Tim and Nick's feel pick, if any (#719 item 8)
+    spec = body_fixes.apply(name, spec)
     arm = keyrig.load_base(base)
     rig = keyrig.Rig(arm)
     legs = None

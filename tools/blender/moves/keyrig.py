@@ -52,6 +52,9 @@ UP = Vector((0, 0, 1))
 
 TORSO = [("Spine", "spine"), ("Chest", "chest"), ("UpperChest", "upper"),
          ("Neck", "neck"), ("Head", "head")]
+# The most an arm solved to a hand target folds at the elbow, in degrees (the motion QA
+# limit is 165, data/players/motion_qa_tuning.tres).
+ARM_MAX_BEND = 160.0
 FINGER_WORDS = ("Thumb", "Index", "Middle", "Ring", "Little")
 
 
@@ -241,10 +244,19 @@ class Rig:
             r = frame(direction, pole_world) @ frame(d0, p0).inverted()
             return rotated(m, r)
 
-        def chain_target(side, upper, lower, end, target, pole, rest_pole):
+        def chain_target(side, upper, lower, end, target, pole, rest_pole, max_bend=None):
             mu = m0(upper)
             root = mu.translation.copy()
             l1, l2 = self.length[upper], self.length[lower]
+            if max_bend is not None:
+                # A target nearer the root than a bend of max_bend degrees allows is
+                # moved out along the same line: the longer arms of the bulky body (#793)
+                # would otherwise fold the elbow right up for hands near the shoulder.
+                inner = math.radians(180.0 - max_bend)
+                near = math.sqrt(l1 * l1 + l2 * l2 - 2 * l1 * l2 * math.cos(inner))
+                to = Vector(target) - root
+                if 1e-6 < to.length < near:
+                    target = root + to.normalized() * near
             joint = ik(root, Vector(target), l1, l2, Vector(pole))
             # Both bones turn about one hinge axis, the normal of the plane the
             # pole puts the joint in. Aiming each bone at the raw pole instead
@@ -304,7 +316,7 @@ class Rig:
                 side = "Left" if s == "l" else "Right"
                 pole = p.get(s + "_elbow", (0, 1, -0.3))
                 chain_target(s, side + "UpperArm", side + "LowerArm", side + "Hand",
-                             p[s + "_hand"], pole, Vector((0, 1, 0)))
+                             p[s + "_hand"], pole, Vector((0, 1, 0)), max_bend=ARM_MAX_BEND)
             elif name in ("LeftHand", "RightHand"):
                 s = "l" if name.startswith("Left") else "r"
                 m = m0(name) @ self.idle[name]
