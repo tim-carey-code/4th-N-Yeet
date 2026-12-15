@@ -8,8 +8,12 @@ extends RefCounted
 enum StyleRun { THROUGH_LEGS, BACKWARDS, DANCE }
 ## Taunt motions, played over a CarrierMoves taunt.
 enum Taunt { HIGH_STEP, CHEST_THUMP, BALL_SPIN }
-## Touchdown celebrations.
-enum Celebration { SPIKE, BACKFLIP, ARCADE_POSE }
+## Touchdown and defensive celebrations.
+enum Celebration {
+	SPIKE, BACKFLIP, ARCADE_POSE,
+	SHIMMY, BOW, DOUBLE_FLEX, KNEE_SLIDE, POINT_SKY,
+	SACK, PICK, BIG_HIT, FORCED_FUMBLE,
+}
 
 
 ## A style-run pose. phase is the stride phase in radians (0 to 4 PI), blend 0 to 1.
@@ -69,6 +73,22 @@ static func celebration_pose(kind: int, progress: float, t: FlairTuning, pivot_m
 			var hold := minf(1.0, minf(progress / 0.2, (1.0 - progress) / 0.2))
 			return _about(pivot_m, -deg_to_rad(t.arcade_pose_lean_deg) * hold, 0.0,
 					deg_to_rad(t.arcade_pose_roll_deg) * hold, Vector3.ZERO)
+		Celebration.SHIMMY:
+			var env := sin(PI * progress)
+			var sway := sin(progress * TAU * 4.0) * env
+			return _about(pivot_m, 0.0, deg_to_rad(12.0) * sway, deg_to_rad(8.0) * sway, Vector3.ZERO)
+		Celebration.BOW:
+			var bow := sin(PI * clampf((progress - 0.1) / 0.75, 0.0, 1.0))
+			return _about(pivot_m, deg_to_rad(38.0) * bow, 0.0, 0.0, Vector3.ZERO)
+		Celebration.DOUBLE_FLEX, Celebration.POINT_SKY, Celebration.SACK, Celebration.PICK:
+			var lift := sin(PI * clampf((progress - 0.08) / 0.84, 0.0, 1.0))
+			return _about(pivot_m, -deg_to_rad(10.0) * lift, 0.0, 0.0, Vector3(0.0, 0.05 * lift, 0.0))
+		Celebration.KNEE_SLIDE:
+			var drop := sin(PI * clampf((progress - 0.06) / 0.88, 0.0, 1.0))
+			return _about(pivot_m, -deg_to_rad(6.0) * drop, 0.0, 0.0, Vector3(0.0, -0.45 * drop, 0.0))
+		Celebration.BIG_HIT, Celebration.FORCED_FUMBLE:
+			var slam := sin(PI * clampf((progress - 0.1) / 0.75, 0.0, 1.0))
+			return _about(pivot_m, deg_to_rad(20.0) * slam, 0.0, 0.0, Vector3(0.0, -0.14 * slam, 0.0))
 	return Transform3D.IDENTITY
 
 

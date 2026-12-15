@@ -380,6 +380,30 @@ const MOVE_CLIPS := {
 			"source": &"RecoverScoop", "loop": false, "ball_hand": true},
 	BallPlayClips.RECOVER_FALL_ON: {"path": "res://assets/animations/recover_fall_on.glb",
 			"source": &"RecoverFallOn", "loop": false, "ball_hand": true},
+	Style2Clips.STYLE_SPIN: {"path": "res://assets/animations/style_spin.glb",
+			"source": &"StyleSpin", "loop": false, "ball_hand": true},
+	Style2Clips.STYLE_DIVE: {"path": "res://assets/animations/style_dive.glb",
+			"source": &"StyleDive", "loop": false, "ball_hand": true},
+	Style2Clips.STYLE_TRUCK: {"path": "res://assets/animations/style_truck.glb",
+			"source": &"StyleTruck", "loop": false, "ball_hand": true},
+	Style2Clips.CELEBRATE_SHIMMY: {"path": "res://assets/animations/celebrate_shimmy.glb",
+			"source": &"CelebrateShimmy", "loop": false},
+	Style2Clips.CELEBRATE_BOW: {"path": "res://assets/animations/celebrate_bow.glb",
+			"source": &"CelebrateBow", "loop": false},
+	Style2Clips.CELEBRATE_DOUBLE_FLEX: {"path": "res://assets/animations/celebrate_double_flex.glb",
+			"source": &"CelebrateDoubleFlex", "loop": false},
+	Style2Clips.CELEBRATE_KNEE_SLIDE: {"path": "res://assets/animations/celebrate_knee_slide.glb",
+			"source": &"CelebrateKneeSlide", "loop": false},
+	Style2Clips.CELEBRATE_POINT_SKY: {"path": "res://assets/animations/celebrate_point_sky.glb",
+			"source": &"CelebratePointSky", "loop": false},
+	Style2Clips.CELEBRATE_SACK: {"path": "res://assets/animations/celebrate_sack.glb",
+			"source": &"CelebrateSack", "loop": false},
+	Style2Clips.CELEBRATE_PICK: {"path": "res://assets/animations/celebrate_pick.glb",
+			"source": &"CelebratePick", "loop": false},
+	Style2Clips.CELEBRATE_BIG_HIT: {"path": "res://assets/animations/celebrate_big_hit.glb",
+			"source": &"CelebrateBigHit", "loop": false},
+	Style2Clips.CELEBRATE_FORCED_FUMBLE: {"path": "res://assets/animations/celebrate_forced_fumble.glb",
+			"source": &"CelebrateForcedFumble", "loop": false},
 }
 ## Carrier locomotion clips (#752, batch 7) for the carrier_locomotion blend space.
 const CARRIER_LOCO_CLIPS := {
@@ -433,9 +457,11 @@ const RUN_STOP_MAX_SCALE := 2.0
 const MIN_CLIP_SHARE := 0.6
 ## Clips a new stick input may not cut short: the juke plays out in full after the move
 ## (its clip is longer than the move), the others for MIN_CLIP_SHARE.
-const HELD_CLIPS := [JUKE_LEFT, JUKE_RIGHT, SPIN_MOVE, PLANT_CUT_LEFT, PLANT_CUT_RIGHT, RUN_START, RUN_STOP,
+const HELD_CLIPS := [JUKE_LEFT, JUKE_RIGHT, SPIN_MOVE, Style2Clips.STYLE_SPIN,
+		PLANT_CUT_LEFT, PLANT_CUT_RIGHT, RUN_START, RUN_STOP,
 		STANCE_START_THREE_POINT, STANCE_START_TWO_POINT,
-		CarrierMoveClips.TRUCK_SHOULDER, CarrierMoveClips.JUKE_HOP_LEFT, CarrierMoveClips.JUKE_HOP_RIGHT,
+		CarrierMoveClips.TRUCK_SHOULDER, Style2Clips.STYLE_TRUCK,
+		CarrierMoveClips.JUKE_HOP_LEFT, CarrierMoveClips.JUKE_HOP_RIGHT,
 		CarrierMoveClips.HEAD_FAKE_LEFT, CarrierMoveClips.HEAD_FAKE_RIGHT]
 ## What the center's snap holds against until the ball has left his hand (#739).
 const SNAP_HOLDS_OFF := [&"", PLANT_CUT_LEFT, PLANT_CUT_RIGHT, RUN_START, RUN_STOP,
@@ -699,6 +725,7 @@ var _bhr_restart := false
 ## Seconds since the carrier's dive landed (-1 when he has not dived): he lies prone,
 ## then gets up with get_up_prone (#737).
 var _dive_down_age_s := -1.0
+var _dive_was_style := false
 var _watched_blocking: Blocking = null
 ## Shadow/afterimage trail behind running user-controlled players in Yeet Mode (#450).
 var yeet_trail: YeetTrail = null
@@ -884,6 +911,7 @@ func _physics_process(delta: float) -> void:
 		_dive_down_age_s += delta
 		if _dive_down_age_s >= _dive_down_total_s():
 			_dive_down_age_s = -1.0
+			_dive_was_style = false
 	_step_locomotion_clips(delta)
 	_step_snap_air(delta)
 	if tackle_motion != null:
@@ -1160,9 +1188,12 @@ func _step_action(delta: float, diving: bool) -> void:
 			and controller.player_data.dominant_hand == PlayerData.Hand.LEFT
 	var layout := maxf(_dive_blend, slide_blend(_slide_age_s, tuning))
 	if layout > 0.0:
-		# The carrier_dive clip carries the lunge and the slide itself (#737).
-		_action_pose = Transform3D.IDENTITY if _has_move_clip(CARRIER_DIVE) \
-				else dive_pose(layout, tuning)
+		# The carrier_dive / style_dive clip carries the lunge and the slide itself (#737, #757).
+		var style_dive_on := controller != null and controller.carrier_moves != null \
+				and (controller.carrier_moves.is_style_move or _dive_was_style)
+		var has_dive_clip := Style2Clips.dive_clip_for(style_dive_on,
+				_has_move_clip(Style2Clips.STYLE_DIVE), _has_move_clip(CARRIER_DIVE)) != &""
+		_action_pose = Transform3D.IDENTITY if has_dive_clip else dive_pose(layout, tuning)
 	else:
 		match _action:
 			Action.TACKLE:
@@ -1414,16 +1445,9 @@ func _taunt_clip_is_on(kind: int) -> bool:
 
 
 ## The celebration's full-body clip for a FlairPose.Celebration kind, or &"" for
-## a kind without a clip (#738).
+## a kind without a clip (#738, #757).
 static func _celebration_clip(kind: int) -> StringName:
-	match kind:
-		FlairPose.Celebration.SPIKE:
-			return CELEBRATE_SPIKE
-		FlairPose.Celebration.BACKFLIP:
-			return CELEBRATE_BACKFLIP
-		FlairPose.Celebration.ARCADE_POSE:
-			return CELEBRATE_ARCADE_POSE
-	return &""
+	return Style2Clips.celebration_clip_for(kind)
 
 
 ## Blocking is reached through the Tackle node, like the debug visualizer does.
@@ -1781,6 +1805,7 @@ func set_pre_snap(on: bool, role: StringName = &"") -> void:
 	_pre_snap = on
 	if on:
 		_dive_down_age_s = -1.0
+		_dive_was_style = false
 
 
 ## The stance kind in effect right now, one of StanceTuning.KINDS or &"".
@@ -2199,7 +2224,8 @@ func is_ball_tucked() -> bool:
 	var carrier_loco_or_turn := (_move_clip == &"" or _move_clip == CarrierRunClips.TURN_IN_PLACE_LEFT_90 \
 			or _move_clip == CarrierRunClips.TURN_IN_PLACE_RIGHT_90) and carrier_run.is_carrier_active()
 	var tucked_loco := _move_clip == QB_SCRAMBLE_RUN or carrier_loco_or_turn \
-			or CarrierMoveClips.is_carrier_move_clip(_move_clip)
+			or CarrierMoveClips.is_carrier_move_clip(_move_clip) \
+			or Style2Clips.is_style_ball_tucked(_move_clip)
 	return tucked_loco and not is_winding_up() and upper_body.active_clip() == &""
 
 
@@ -2580,7 +2606,8 @@ func _write_transform() -> void:
 	# The SpinMove clip carries the full 360 on Hips; cancel the controller's spin_angle()
 	# so the visual does not spin twice (#578).
 	var spin_undo := Transform3D(Basis(Vector3.UP, -controller.carrier_moves.spin_angle()), Vector3.ZERO) \
-			if _move_clip == SPIN_MOVE and controller != null and controller.carrier_moves != null \
+			if (_move_clip == SPIN_MOVE or _move_clip == Style2Clips.STYLE_SPIN) \
+			and controller != null and controller.carrier_moves != null \
 			else Transform3D.IDENTITY
 	# The authored cut carries its own crouch and lean (#630).
 	var plant_pose_now := Transform3D.IDENTITY if _move_clip == PLANT_CUT_LEFT or _move_clip == PLANT_CUT_RIGHT \
@@ -3293,15 +3320,18 @@ func _lockup_clip() -> StringName:
 ## lies prone until get_up_prone plays after the whistle. &"" without the clip, or once he
 ## is up, so the coded dive_pose and slide stay as the fallback.
 func _carrier_dive_clip() -> StringName:
-	if controller == null or controller.carrier_moves == null or not _has_move_clip(CARRIER_DIVE):
+	if controller == null or controller.carrier_moves == null:
 		return &""
+	var has_style := _has_move_clip(Style2Clips.STYLE_DIVE)
+	var has_plain := _has_move_clip(CARRIER_DIVE)
 	if controller.carrier_moves.state == CarrierMoves.State.DIVE:
-		return CARRIER_DIVE
+		_dive_was_style = controller.carrier_moves.is_style_move
+		return Style2Clips.dive_clip_for(_dive_was_style, has_style, has_plain)
 	if _dive_down_age_s < 0.0:
 		return &""
 	var lying_s := _dive_lying_s()
 	if _dive_down_age_s < lying_s:
-		return CARRIER_DIVE
+		return Style2Clips.dive_clip_for(_dive_was_style, has_style, has_plain)
 	if _has_move_clip(GET_UP_PRONE):
 		return GET_UP_PRONE
 	return &""
@@ -3416,9 +3446,12 @@ func _wanted_move_clip() -> StringName:
 				var fallback_juke := JUKE_LEFT if controller.carrier_moves.juke_side < 0 else JUKE_RIGHT
 				return fallback_juke if _has_move_clip(fallback_juke) else &""
 			CarrierMoves.State.TRUCK:
-				return CarrierMoveClips.TRUCK_SHOULDER if _has_move_clip(CarrierMoveClips.TRUCK_SHOULDER) else &""
+				return Style2Clips.truck_clip_for(controller.carrier_moves.is_style_move,
+						_has_move_clip(Style2Clips.STYLE_TRUCK),
+						_has_move_clip(CarrierMoveClips.TRUCK_SHOULDER))
 			CarrierMoves.State.SPIN:
-				return SPIN_MOVE if _has_move_clip(SPIN_MOVE) else &""
+				return Style2Clips.spin_clip_for(controller.carrier_moves.is_style_move,
+						_has_move_clip(Style2Clips.STYLE_SPIN), _has_move_clip(SPIN_MOVE))
 			CarrierMoves.State.TAUNT:
 				# The high step's looped clip drives the whole body while the pick is
 				# the high step and the model has it (#738); without it the coded
@@ -3682,13 +3715,18 @@ func _clip_scale(clip_name: StringName) -> float:
 		BROKEN_TACKLE_STUMBLE:
 			var stumble_s := _tackle_tuning_value(&"stumble_recover_s")
 			return clampf(length_s / stumble_s, 0.5, 3.0) if length_s > 0.0 and stumble_s > 0.0 else 1.0
-		CARRIER_DIVE:
+		CARRIER_DIVE, Style2Clips.STYLE_DIVE:
 			# Key times are authored for the dive and the slide together (#737).
 			var dive_s := controller.carrier_moves.tuning.dive_duration_s \
 					if controller != null and controller.carrier_moves != null \
 					and controller.carrier_moves.tuning != null else 0.0
 			var total_s := dive_s + tuning.dive_slide_s
 			return clampf(length_s / total_s, 0.5, 3.0) if length_s > 0.0 and total_s > 0.0 else 1.0
+		Style2Clips.STYLE_SPIN:
+			var spin_s := controller.carrier_moves.tuning.spin_duration_s \
+					if controller != null and controller.carrier_moves != null \
+					and controller.carrier_moves.tuning != null else 0.0
+			return _fit_scale(length_s, spin_s)
 		SHED_SWIM, SHED_SWIM_LEFT:
 			return _fit_scale(length_s, tuning.swim_s)
 		SHED_RIP, SHED_RIP_LEFT:
@@ -3723,11 +3761,16 @@ func _clip_scale(clip_name: StringName) -> float:
 			return clampf(length_s / maxf(tuning.knockdown_getup_s, 0.01), 0.5, 3.0) if length_s > 0.0 else 1.0
 		CarrierRunClips.TURN_IN_PLACE_LEFT_90, CarrierRunClips.TURN_IN_PLACE_RIGHT_90:
 			return carrier_run.turn_scale
-		CarrierMoveClips.TRUCK_SHOULDER:
+		CarrierMoveClips.TRUCK_SHOULDER, Style2Clips.STYLE_TRUCK:
 			var truck_s := controller.carrier_moves.tuning.truck_duration_s \
 					if controller != null and controller.carrier_moves != null \
 					and controller.carrier_moves.tuning != null else 0.0
 			return _fit_scale(length_s, truck_s)
+		Style2Clips.CELEBRATE_SHIMMY, Style2Clips.CELEBRATE_BOW, Style2Clips.CELEBRATE_DOUBLE_FLEX, \
+		Style2Clips.CELEBRATE_KNEE_SLIDE, Style2Clips.CELEBRATE_POINT_SKY, \
+		Style2Clips.CELEBRATE_SACK, Style2Clips.CELEBRATE_PICK, \
+		Style2Clips.CELEBRATE_BIG_HIT, Style2Clips.CELEBRATE_FORCED_FUMBLE:
+			return _fit_scale(length_s, flair.celebration_s if flair != null else 0.0)
 		CarrierMoveClips.JUKE_HOP_LEFT, CarrierMoveClips.JUKE_HOP_RIGHT:
 			var hop_s := carrier_motion.tuning.juke_hop_s \
 					if carrier_motion != null and carrier_motion.tuning != null else 0.0

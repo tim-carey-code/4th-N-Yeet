@@ -80,6 +80,7 @@ var _banner_priority := 0
 ## plays started since the last slow-mo.
 var _punch_start := -1.0
 var _plays_since_hit_cam := 1000000
+var _def_celebration := Style2Clips.new()
 
 
 func _ready() -> void:
@@ -125,6 +126,8 @@ func _exit_tree() -> void:
 			_tackle.wall_slam_tackle.disconnect(_on_wall_slam_tackle)
 		if _tackle.contact_made.is_connected(_on_contact_made):
 			_tackle.contact_made.disconnect(_on_contact_made)
+		if _tackle.hit_landed.is_connected(_on_hit_landed):
+			_tackle.hit_landed.disconnect(_on_hit_landed)
 	if _sacks != null and is_instance_valid(_sacks) and _sacks.sacked.is_connected(_on_sacked):
 		_sacks.sacked.disconnect(_on_sacked)
 	_unbind_rosters()
@@ -150,6 +153,7 @@ func bind_tackle(tackle: Tackle) -> void:
 	tackle.carrier_down.connect(_on_carrier_down)
 	tackle.wall_slam_tackle.connect(_on_wall_slam_tackle)
 	tackle.contact_made.connect(_on_contact_made)
+	tackle.hit_landed.connect(_on_hit_landed)
 
 
 func bind_sacks(sacks: SackDetector) -> void:
@@ -260,15 +264,19 @@ func _on_phase_changed(phase: int, _previous: int, _is_try: bool) -> void:
 			_time_effects.erase(&"wall_slow_mo")
 			_lean_target = 0.0
 			_apply_time_scale()
+			_def_celebration.trigger_on_whistle()
 		MatchStateMachine.Phase.LIVE:
+			_def_celebration.reset()
 			_plays_since_hit_cam = mini(_plays_since_hit_cam + 1, 1000000)
 		_:
 			# A new play call, a break or the end of the game: no motion effect
 			# carries over. The banner finishes its own few seconds.
+			_def_celebration.reset()
 			cancel_effects(true)
 
 
-func _on_intercepted(_catcher: BallCatcher) -> void:
+func _on_intercepted(catcher: BallCatcher) -> void:
+	_def_celebration.record_pick(catcher)
 	_show_banner(&"HUD_BANNER_INTERCEPTION")
 
 
@@ -281,9 +289,14 @@ func _on_wall_caught(_catcher: BallCatcher) -> void:
 			_lean_end = _now() + tuning.wall_slow_mo_sec
 
 
-func _on_forced_fumble(_carrier: Node3D, _tackler: Node3D, _velocity: Vector3) -> void:
+func _on_forced_fumble(_carrier: Node3D, tackler: Node3D, _velocity: Vector3) -> void:
+	_def_celebration.record_forced_fumble(tackler)
 	_add_time_effect(&"hit_stop_fumble", tuning.hit_stop_time_scale, tuning.hit_stop_fumble_sec)
 	_add_shake(tuning.shake_fumble_m)
+
+
+func _on_hit_landed(_carrier: Node3D, tackler: Node3D, _outcome: int, tier: int, _closing: float) -> void:
+	_def_celebration.record_big_hit(tackler, tier)
 
 
 func _on_carrier_down(_carrier: Node3D, outcome: int) -> void:
@@ -308,9 +321,10 @@ func _on_contact_made(event: ContactEvent) -> void:
 	_hit_cam(event.tier)
 
 
-func _on_sacked(_passer: Node3D, _tackler: Node3D, _loss_yd: float) -> void:
+func _on_sacked(_passer: Node3D, tackler: Node3D, _loss_yd: float) -> void:
 	# Same effect id as a hit's: a sack that is also a hit stops time once, at the
 	# longer of the two.
+	_def_celebration.record_sack(tackler)
 	_hit_juice(hit_tiers.sack_tier)
 	_show_banner(&"HUD_BANNER_SACK")
 
