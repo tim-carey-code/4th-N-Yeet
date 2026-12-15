@@ -9,7 +9,7 @@ class_name MotionQA
 extends RefCounted
 
 const FPS := 30.0
-const CHECKS := ["foot_slide", "pops", "joint_limits", "hand_contact"]
+const CHECKS := ["foot_slide", "pops", "joint_limits", "hand_contact", "ball_clearance"]
 const FEET := [[&"LeftToes", &"LeftFoot"], [&"RightToes", &"RightFoot"]]
 ## [upper, lower, end] of each hinge joint.
 const KNEES := [[&"LeftUpperLeg", &"LeftLowerLeg", &"LeftFoot"],
@@ -164,7 +164,54 @@ static func hand_contact(clip: Dictionary, file: String, t: MotionQATuning) -> P
 	return out
 
 
-## One check by name ("foot_slide", "pops", "joint_limits", "hand_contact").
+## [from bone, to bone, is a thigh] of the capsules the held ball must stay out of;
+## the same ones Ball judges its seat against.
+const BODY := [[&"Hips", &"Spine", false], [&"Spine", &"Chest", false],
+		[&"Chest", &"UpperChest", false], [&"LeftUpperLeg", &"LeftLowerLeg", true],
+		[&"RightUpperLeg", &"RightLowerLeg", true]]
+
+
+## The ball's middle on the carry hand's palm, in clip space.
+static func ball_centre(clip: Dictionary, f: int, t: MotionQATuning) -> Vector3:
+	var hand: Transform3D = clip["global"][f][&"RightHand"]
+	return hand.origin + hand.basis.y.normalized() * t.ball_along_m \
+			- hand.basis.x.normalized() * t.ball_out_m
+
+
+## How far the ball seated on the carry palm sinks into the torso or a thigh (m,
+## negative = clear), the worst of the body capsules.
+static func ball_overlap(clip: Dictionary, f: int, t: MotionQATuning) -> float:
+	var c := ball_centre(clip, f, t)
+	var worst := -INF
+	for seg: Array in BODY:
+		var a := _pos(clip, f, seg[0])
+		var ab := _pos(clip, f, seg[1]) - a
+		var k := clampf((c - a).dot(ab) / maxf(ab.length_squared(), 1e-6), 0.0, 1.0)
+		var radius := t.body_thigh_radius_m if seg[2] else t.body_torso_radius_m
+		worst = maxf(worst, radius + t.ball_radius_m - (c - (a + ab * k)).length())
+	return worst
+
+
+## The ball in the carry hand stays out of the body: over each window in
+## t.ball_holds for this clip, the ball seated on the right palm sinks into the
+## torso or a thigh by at most max_ball_overlap_m (#760). Motion QA reads bones, so
+## this stands in for looking at the dressed mesh.
+static func ball_clearance(clip: Dictionary, file: String, t: MotionQATuning) -> PackedStringArray:
+	var out := PackedStringArray()
+	if not t.ball_holds.has(file):
+		return out
+	var window: Vector2 = t.ball_holds[file]
+	for f in clip["frames"] + 1:
+		var s: float = f / FPS
+		if s < window.x - 0.001 or s > window.y + 0.001:
+			continue
+		var depth := ball_overlap(clip, f, t)
+		if depth > t.max_ball_overlap_m:
+			out.append("ball %.0f mm inside the body at frame %d" % [depth * 1000.0, f])
+	return out
+
+
+## One check by name ("foot_slide", "pops", "joint_limits", "hand_contact", "ball_clearance").
 static func run(check_name: String, clip: Dictionary, file: String, t: MotionQATuning) -> PackedStringArray:
 	match check_name:
 		"foot_slide":
@@ -175,6 +222,8 @@ static func run(check_name: String, clip: Dictionary, file: String, t: MotionQAT
 			return PackedStringArray() if file in t.joint_limit_exempt else joint_limits(clip, t)
 		"hand_contact":
 			return hand_contact(clip, file, t)
+		"ball_clearance":
+			return ball_clearance(clip, file, t)
 	push_error("unknown motion QA check " + check_name)
 	return PackedStringArray()
 

@@ -9,7 +9,9 @@ data/players/motion_qa_tuning.tres so the build and CI agree:
 - pops: a bone whose rotation on a frame is far from halfway between the
   frames either side, and loop seams;
 - joint limits: knees bent backwards, elbows folded too far;
-- hand contact: both hands on the ball over the clip's two_hand_holds window.
+- hand contact: both hands on the ball over the clip's two_hand_holds window;
+- ball clearance: the ball seated on the right palm over the clip's ball_holds
+  window stays out of the torso and thighs (#760).
 
 Blender axes: forward -Y, up +Z.
 """
@@ -168,7 +170,41 @@ def hand_contact(s, t, name, fps):
     return out
 
 
-CHECKS = ("foot_slide", "pops", "joint_limits", "hand_contact")
+BODY = (("Hips", "Spine", False), ("Spine", "Chest", False), ("Chest", "UpperChest", False),
+        ("LeftUpperLeg", "LeftLowerLeg", True), ("RightUpperLeg", "RightLowerLeg", True))
+
+
+def ball_overlap(frame, t):
+    """How far (m) the ball seated on the right palm sinks into the torso or a
+    thigh, the worst capsule; negative is clear. Mirrors MotionQA.ball_overlap
+    in scripts/tools/motion_qa.gd: the hand bone's Y runs to the fingers and
+    its X points out of the back of the right hand."""
+    head, m, _q = frame["RightHand"]
+    c = head + m.col[1] * t["ball_along_m"] - m.col[0] * t["ball_out_m"]
+    worst = -9.0
+    for a_name, b_name, thigh in BODY:
+        a, b = frame[a_name][0], frame[b_name][0]
+        ab = b - a
+        k = min(max((c - a).dot(ab) / max(ab.length_squared, 1e-6), 0.0), 1.0)
+        radius = t["body_thigh_radius_m"] if thigh else t["body_torso_radius_m"]
+        worst = max(worst, radius + t["ball_radius_m"] - (c - (a + ab * k)).length)
+    return worst
+
+
+def ball_clearance(s, t, name, fps):
+    window = t.get("ball_holds", {}).get(name)
+    if window is None:
+        return []
+    out = []
+    for f, frame in enumerate(s):
+        if window[0] - 0.001 <= f / fps <= window[1] + 0.001:
+            depth = ball_overlap(frame, t)
+            if depth > t["max_ball_overlap_m"]:
+                out.append("ball %.0f mm inside the body at frame %d" % (depth * 1000, f))
+    return out
+
+
+CHECKS = ("foot_slide", "pops", "joint_limits", "hand_contact", "ball_clearance")
 
 
 def check(arm, name, frames, loop, fps, tuning=None):
@@ -185,4 +221,6 @@ def check(arm, name, frames, loop, fps, tuning=None):
         out += joint_limits(s, t)
     if "hand_contact" not in known:
         out += hand_contact(s, t, name, fps)
+    if "ball_clearance" not in known:
+        out += ball_clearance(s, t, name, fps)
     return out

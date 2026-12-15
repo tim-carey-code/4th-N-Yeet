@@ -19,6 +19,8 @@ keyrig.bake runs them on the action it has just keyed:
           (first, last, height) is a step instead: the foot keeps its path and
           its ball is raised to at least that height.
 """
+import math
+
 import bpy
 from mathutils import Matrix, Vector
 
@@ -159,6 +161,83 @@ def plant(arm, frames, windows=True, height=None, floor=None):
                     pb.keyframe_insert("rotation_quaternion", frame=f)
         if runs:
             print("PLANT %s windows %s moved up to %.0f mm" % (side, runs, furthest * 1000))
+
+
+def _ball_frame(arm, t):
+    """(overlap, push vector) of the ball on the right palm this frame: how far
+    it sinks into the torso or a thigh, and the unit vector out of the body."""
+    frame = {pb.name: ((arm.matrix_world @ pb.head).copy(),
+                       (arm.matrix_world @ pb.matrix).to_3x3().normalized(), None)
+             for pb in arm.pose.bones}
+    head, m, _q = frame["RightHand"]
+    c = head + m.col[1] * t["ball_along_m"] - m.col[0] * t["ball_out_m"]
+    worst, push = -9.0, Vector((0, 0, 0))
+    for a_name, b_name, thigh in motion_qa.BODY:
+        a, b = frame[a_name][0], frame[b_name][0]
+        ab = b - a
+        k = min(max((c - a).dot(ab) / max(ab.length_squared, 1e-6), 0.0), 1.0)
+        off = c - (a + ab * k)
+        radius = t["body_thigh_radius_m"] if thigh else t["body_torso_radius_m"]
+        depth = radius + t["ball_radius_m"] - off.length
+        if off.length > 1e-6:
+            worst = max(worst, depth)
+            if depth > 0:  # squeezed between two capsules: the way out is the sum
+                push += off.normalized() * depth
+    return worst, push, c
+
+
+def _swing_arm(arm, f, t, goal):
+    """Turns the right arm about the shoulder, as Ball.clear_arm_of_body does in
+    the game, until the ball on its palm sinks no further than goal into the body."""
+    scene = bpy.context.scene
+    scene.frame_set(f)
+    moved = False
+    for _ in range(24):
+        depth, push, c = _ball_frame(arm, t)
+        if depth <= goal + 0.001 or push.length < 1e-6:
+            break
+        shoulder = _head(arm, "RightUpperArm")
+        reach = c - shoulder
+        turn = reach.rotation_difference(reach + push.normalized() * (depth - goal + 0.002))
+        _turn(arm, "RightUpperArm", turn, shoulder)
+        moved = True
+    if moved:
+        arm.pose.bones["RightUpperArm"].keyframe_insert("rotation_quaternion", frame=f)
+    return moved
+
+
+def ball_clear(arm, frames, window, goal=None):
+    """Keeps the ball in the carry hand out of the body (#760). Over the clip's
+    ball_holds window the right arm is swung out about the shoulder, frame by
+    frame, until the ball seated on the palm sinks no more than the tuning's
+    ball_fix_overlap_m into the torso or a thigh; the swing is smoothed over its
+    neighbours and topped up again, so it neither pops nor leaves a frame in the
+    body. Frames that already clear are untouched. window is (from_s, to_s)."""
+    t = motion_qa.load_tuning()
+    goal = t["ball_fix_overlap_m"] if goal is None else goal
+    first = max(0, math.ceil(window[0] * keyrig.FPS - 0.001))
+    last = min(frames, math.floor(window[1] * keyrig.FPS + 0.01))
+    scene = bpy.context.scene
+    moved = [f for f in range(first, last + 1) if _swing_arm(arm, f, t, goal)]
+    if not moved:
+        return
+    lo, hi = max(first, min(moved) - 2), min(last, max(moved) + 2)
+    for _ in range(2):  # smooth the swing, then top up any frame the blur let sink
+        q = {}
+        for f in range(lo, hi + 1):
+            scene.frame_set(f)
+            q[f] = arm.pose.bones["RightUpperArm"].rotation_quaternion.copy()
+        for f in range(lo + 1, hi):
+            mid = q[f - 1].slerp(q[f + 1], 0.5)
+            if mid.dot(q[f]) < 0:
+                mid.negate()
+            scene.frame_set(f)
+            pb = arm.pose.bones["RightUpperArm"]
+            pb.rotation_quaternion = q[f].slerp(mid, 0.5)
+            pb.keyframe_insert("rotation_quaternion", frame=f)
+        for f in range(lo, hi + 1):
+            _swing_arm(arm, f, t, goal)
+    print("BALL_CLEAR frames %s swung the carry arm out" % (sorted(moved),))
 
 
 def run(arm, frames, loop, fix):
