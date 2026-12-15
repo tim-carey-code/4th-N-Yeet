@@ -68,6 +68,10 @@ var _whistle_point: Vector3 = Vector3.ZERO
 var _whistle: float = 0.0
 ## How far the pocket shot is in (#704), 0 to 1.
 var _pocket: float = 0.0
+## How far the low chase shot is in (#784), 0 to 1.
+var _run: float = 0.0
+## How far the turbo field-of-view kick is in (#784), 0 to 1.
+var _turbo_kick: float = 0.0
 
 
 func _ready() -> void:
@@ -167,6 +171,8 @@ func snap_to_target() -> void:
 	_whistle_shot = false
 	_whistle_node = null
 	_whistle = 0.0
+	_run = 0.0
+	_turbo_kick = 0.0
 	_look_target = desired_look_target()
 	global_position = desired_position()
 	_aim_at(_look_target)
@@ -186,6 +192,7 @@ func step_camera(delta: float) -> void:
 	_update_celebration(delta)
 	_update_whistle(delta)
 	_update_pocket(delta)
+	_update_run(delta)
 	var target_pos := desired_position()
 	var target_look := desired_look_target()
 	var pos_alpha := 1.0 - exp(-tuning.position_smooth_hz * delta)
@@ -272,6 +279,41 @@ func step_pocket(delta: float, in_pocket: bool) -> void:
 func _update_pocket(delta: float) -> void:
 	var body := _carrier_body()
 	step_pocket(delta, body != null and body.is_pocket_locked() and not play_call_shot)
+
+
+## How far the low chase shot is in right now, 0 to 1 (#784).
+func run_amount() -> float:
+	return _run
+
+
+## How far the turbo field-of-view kick is in right now, 0 to 1 (#784).
+func turbo_kick_amount() -> float:
+	return _turbo_kick
+
+
+## Eases the low chase shot in while a carrier runs with the ball (not a pocket
+## QB) and out when he does not, and the turbo kick while he holds turbo. The
+## shot holds through the post-play whistle so it does not pull back on the
+## pile. Public for tests; step_camera feeds it from the ball carrier.
+func step_run(delta: float, running: bool, turbo: bool) -> void:
+	if tuning == null or delta <= 0.0:
+		return
+	if tuning.run_strength <= 0.0:
+		_run = 0.0
+	elif not _whistle_shot:
+		var seconds := tuning.run_in_s if running else tuning.run_out_s
+		_run = move_toward(_run, 1.0 if running else 0.0, delta / maxf(seconds, 0.001))
+	if tuning.turbo_fov_kick_deg <= 0.0:
+		_turbo_kick = 0.0
+	else:
+		var kick_s := tuning.turbo_fov_in_s if turbo else tuning.turbo_fov_out_s
+		_turbo_kick = move_toward(_turbo_kick, 1.0 if turbo else 0.0, delta / maxf(kick_s, 0.001))
+
+
+func _update_run(delta: float) -> void:
+	var body := _carrier_body()
+	var running := body != null and not body.is_pocket_locked() and not play_call_shot
+	step_run(delta, running, running and body.is_turbo_active())
 
 
 ## True while the whistle shot is on and pushing in.
@@ -363,6 +405,12 @@ func desired_fov() -> float:
 	if tuning == null:
 		return fov
 	var base_fov := tuning.play_call_fov_deg if play_call_shot else (fov_override_deg if fov_override_deg > 0.0 else tuning.fov_deg)
+	if not play_call_shot:
+		# Low chase shot (#784): a wider lens, plus a kick while turbo is held.
+		var run := smoothstep(0.0, 1.0, _run) * tuning.run_strength
+		if run > 0.0:
+			base_fov = lerpf(base_fov, maxf(tuning.run_fov_deg, base_fov), run)
+		base_fov += _turbo_kick * tuning.turbo_fov_kick_deg
 	return base_fov - fov_punch_deg
 
 
@@ -389,6 +437,11 @@ func desired_position() -> Vector3:
 				extra_back = tuning.wide_action_pullback_m
 				extra_lift = tuning.wide_action_lift_m
 	var k := distance_scale()
+	if _run > 0.0 and not flying:
+		# Low chase shot (#784): in close and low behind the carrier.
+		var r := smoothstep(0.0, 1.0, _run) * tuning.run_strength
+		back = lerpf(back, tuning.run_back_m, r)
+		height = lerpf(height, tuning.run_height_m, r)
 	if _pocket > 0.0 and not flying:
 		# Low and close behind the QB in the pocket (#704).
 		var p := smoothstep(0.0, 1.0, _pocket) * tuning.pocket_strength
@@ -405,8 +458,8 @@ func desired_position() -> Vector3:
 	if _whistling():
 		# Push in from the follow framing toward a closer, lower shot on the
 		# pile (#679); whistle_strength 0 keeps today's framing.
-		var w_back := (tuning.flight_back_m if flying else tuning.follow_back_m) * tuning.whistle_back_scale
-		var w_height := (tuning.flight_height_m if flying else tuning.follow_height_m) * tuning.whistle_height_scale
+		var w_back := (back if not flying else tuning.flight_back_m) * tuning.whistle_back_scale
+		var w_height := (height if not flying else tuning.flight_height_m) * tuning.whistle_height_scale
 		var whistle := Vector3(focus.x, maxf((w_height + extra_lift) * k, tuning.min_height_m),
 				focus.z - dir * (w_back + extra_back) * k)
 		raw = raw.lerp(whistle, smoothstep(0.0, 1.0, _whistle) * tuning.whistle_strength)

@@ -310,6 +310,8 @@ var _wall_catch_plant_y := 0.0
 var _wall_pull_mps := 0.0
 ## Seconds since the last wall jump (issue #277's i-frames); INF before the first.
 var _since_wall_jump_s := INF
+## The delta of the physics_step() now running, for _slide().
+var _step_delta := 0.0
 var _body_radius := 0.0
 var _catcher: BallCatcher = null
 var _lunge_tuning: TackleTuning = null
@@ -464,6 +466,7 @@ func _physics_process(delta: float) -> void:
 ##   4. face: facing and spin, then the turbo signal
 ## A tackle slide skips 1, 3 and 4 and does its own single move.
 func physics_step(delta: float) -> void:
+	_step_delta = delta
 	_since_wall_jump_s += delta
 	_update_movement_modes()
 	_yac_boost_left_s = maxf(_yac_boost_left_s - delta, 0.0)
@@ -568,8 +571,28 @@ func _phase_plan(delta: float) -> bool:
 ## Phase 2 of physics_step: the one body move of the tick.
 func _phase_move() -> void:
 	var pushed := velocity
-	move_and_slide()
+	_slide()
 	_bounce_off_fences(pushed)
+
+
+## move_and_slide() for a step of _step_delta seconds. Inside a physics frame
+## that is the engine's own step. Outside one (tests and the manual match or
+## tutorial step call physics_step() by hand), Godot moves the body by the last
+## idle frame's delta instead, which follows the wall clock, so the same test
+## moved a different distance on every run. There the velocity is scaled to
+## the step we were asked for and scaled back after the slide.
+func _slide() -> void:
+	if Engine.is_in_physics_frame():
+		move_and_slide()
+		return
+	var engine_delta := get_process_delta_time()
+	if engine_delta <= 0.0 or _step_delta <= 0.0:
+		move_and_slide()
+		return
+	var scale := _step_delta / engine_delta
+	velocity *= scale
+	move_and_slide()
+	velocity /= scale
 
 
 ## Phase 3 of physics_step: reads the body's result of the move (landing) and
@@ -1321,7 +1344,7 @@ func _step_tackle_slide(delta: float) -> void:
 	elif tuning != null:
 		fall -= tuning.gravity_mps2 * delta
 	velocity = Vector3(flat.x, fall, flat.z)
-	move_and_slide()
+	_slide()
 	if movement != null:
 		movement.sync_velocity(velocity)
 	if _tackle_anchor_carrier != null and is_instance_valid(_tackle_anchor_carrier):

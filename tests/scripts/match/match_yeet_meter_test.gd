@@ -217,7 +217,7 @@ func _completed_taunt(carrier: PlayerController) -> void:
 	carrier.move_recorded.emit(_record(CarrierMoves.State.TAUNT, CarrierMoveRecord.Result.COMPLETED, true))
 
 
-func test_an_active_carrier_shrugs_off_exactly_one_tackle() -> void:
+func test_an_active_carrier_shrugs_off_every_one_on_one_tackle() -> void:
 	_fill(0)
 	_node.meter.activate(0)
 	_live()
@@ -233,9 +233,55 @@ func test_an_active_carrier_shrugs_off_exactly_one_tackle() -> void:
 	var first := _tackle.attempt_tackle(carrier, TackleParticipant.create(95.0, 8.0),
 			tackler, TackleParticipant.create(95.0, 8.0, 50.0, 50.0, 90.0, 90.0))
 	assert_int(first).is_equal(Tackle.Outcome.BROKEN_TACKLE)
-	var second := _tackle.attempt_tackle(carrier, TackleParticipant.create(95.0, 8.0),
-			tackler, TackleParticipant.create(95.0, 8.0, 50.0, 50.0, 90.0, 90.0))
-	assert_int(second).is_equal(Tackle.Outcome.WRAP)
+	# Yeet mode (#789): the second, third and later ones bounce off too.
+	for i in 3:
+		assert_int(_tackle.attempt_tackle(carrier, TackleParticipant.create(95.0, 8.0),
+				tackler, TackleParticipant.create(95.0, 8.0, 50.0, 50.0, 90.0, 90.0))) \
+				.is_equal(Tackle.Outcome.BROKEN_TACKLE)
+	# A gang tackle still brings him down.
+	assert_int(_tackle.attempt_tackle(carrier, TackleParticipant.create(95.0, 8.0),
+			tackler, TackleParticipant.create(95.0, 8.0, 50.0, 50.0, 90.0, 90.0), Tackle.Attempt.WRAP, 1)) \
+			.is_equal(Tackle.Outcome.WRAP)
+
+
+func test_the_active_team_has_unlimited_turbo_until_the_cash_in_ends() -> void:
+	var body: PlayerController = _rosters[0][0]
+	_fill(0)
+	_node.meter.activate(0)
+	assert_bool(body.movement.turbo_unlimited).is_true()
+	for i in 600:
+		body.movement.step(Vector3.FORWARD, true, 1.0 / 60.0)
+	assert_float(body.movement.turbo).is_equal(1.0)
+	assert_bool((_rosters[1][0] as PlayerController).movement.turbo_unlimited).is_false()
+	_bus.match_downs_changed.emit(0, 1, 20.0, 30.0)
+	_bus.match_downs_changed.emit(1, 1, 20.0, 30.0)
+	assert_bool(body.movement.turbo_unlimited).is_false()
+	for i in 60:
+		body.movement.step(Vector3.FORWARD, true, 1.0 / 60.0)
+	assert_float(body.movement.turbo).is_less(1.0)
+
+
+func test_a_cash_in_against_a_hot_team_cancels_both_and_is_announced() -> void:
+	var clashes: Array[int] = []
+	_bus.yeet_meter_clashed.connect(func(t: int) -> void: clashes.append(t))
+	_fill(0)
+	_node.meter.activate(0)
+	_fill(1)
+	assert_bool(_node.meter.activate(1)).is_true()
+	assert_bool(_node.meter.is_active(0)).is_false()
+	assert_bool(_node.meter.is_active(1)).is_false()
+	assert_float(_node.meter.get_value(1)).is_equal(0.0)
+	assert_array(clashes).is_equal([1] as Array[int])
+	assert_float((_rosters[0][0] as PlayerController).movement.speed_scale).is_equal(1.0)
+
+
+func test_a_hot_team_does_not_fill_its_meter_during_its_own_yeet_mode() -> void:
+	_fill(0)
+	_node.meter.activate(0)
+	_bus.match_scored.emit(0, MatchScore.Kind.TOUCHDOWN, 6, 6, 0)
+	assert_float(_node.meter.get_value(0)).is_equal(0.0)
+	_bus.match_scored.emit(1, MatchScore.Kind.TOUCHDOWN, 6, 6, 6)
+	assert_float(_node.meter.get_value(1)).is_greater(0.0)
 
 
 func test_the_active_teams_carrier_breaks_tackles_ten_percent_better() -> void:
@@ -264,6 +310,8 @@ func test_the_boost_is_ten_percent_in_the_contest_not_compounding() -> void:
 	_tackle.tuning = _tackle.tuning.duplicate()
 	_tackle.tuning.wrap_fumble_chance = 0.0
 	_tackle.tuning.big_hit_fumble_chance = 0.0
+	# The rating boost alone: the #789 break-every-tackle rule would hide it.
+	_tackle.tuning.yeet_break_every_one_on_one = false
 	var plain := TackleParticipant.create(95.0, 8.0, 50.0)
 	var rated_55 := TackleParticipant.create(95.0, 8.0, 55.0)
 	var tackler := TackleParticipant.create(95.0, 8.0)

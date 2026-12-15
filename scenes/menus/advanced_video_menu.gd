@@ -121,9 +121,7 @@ func _build_ui() -> void:
 	add_child(margin)
 
 	var panel := PanelContainer.new()
-	var box := StyleBoxFlat.new()
-	box.bg_color = Color(0.08, 0.1, 0.15, 1.0)
-	box.set_corner_radius_all(12)
+	var box := MoltenSteel.panel_style()
 	box.set_content_margin_all(PANEL_PADDING)
 	panel.add_theme_stylebox_override(&"panel", box)
 	margin.add_child(panel)

@@ -28,6 +28,12 @@ activation_share = 1.0
 rating_bonus = 0.08
 human_speed_bonus = 0.115
 max_active_plays = 8
+; GUESS (#789): no meter fill while your own Yeet mode is on, so the spike stays one window.
+active_fill_share = 0.0
+; GUESS (#789): the active team's turbo never drains.
+unlimited_turbo = true
+; Decision 0021: a cash-in while the other team is active cancels both.
+cancel_when_both_active = true
 tier2_enabled = true
 tier2_max_multiplier = 2.0
 tier2_rating_bonus = 0.175

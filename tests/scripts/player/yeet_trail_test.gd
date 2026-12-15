@@ -57,7 +57,7 @@ func test_real_player_spawns_baked_posed_meshes_not_capsule() -> void:
 	assert_int(visual.yeet_trail_ghost_count()).is_greater(0)
 	var entry: Dictionary = visual.yeet_trail._ghosts[0]
 	var meshes: Array = entry["meshes"]
-	var shared_mat := entry["material"] as StandardMaterial3D
+	var shared_mat := entry["material"] as ShaderMaterial
 	assert_object(shared_mat).is_not_null()
 	assert_int(meshes.size()).is_greater_equal(2)
 
@@ -125,38 +125,38 @@ func test_fades_out_caps_at_max_ghosts_and_clears_on_phases_and_exit_tree() -> v
 		assert_int(visual.yeet_trail_ghost_count()).is_less_equal(_tuning.yeet_trail_max_ghosts)
 	assert_int(visual.yeet_trail_ghost_count()).is_equal(_tuning.yeet_trail_max_ghosts)
 
-	# Fade partway through lifetime: shared material alpha decreases.
+	# Fade partway through lifetime: the ghost cools (its age climbs) (#813).
 	body.movement.velocity = Vector3.ZERO
 	visual._physics_process(_tuning.yeet_trail_lifetime_s * 0.5)
 	if visual.yeet_trail_ghost_count() > 0:
-		var mat := visual.yeet_trail._ghosts[0]["material"] as StandardMaterial3D
-		assert_float(mat.albedo_color.a).is_less(_tuning.yeet_trail_alpha)
+		var mat := visual.yeet_trail._ghosts[0]["material"] as ShaderMaterial
+		assert_float(float(mat.get_shader_parameter(&"age"))).is_greater(0.0)
 
 	# Fade past lifetime: all ghosts freed.
 	visual._physics_process(_tuning.yeet_trail_lifetime_s + 0.05)
 	assert_int(visual.yeet_trail_ghost_count()).is_equal(0)
-	assert_int(visual.yeet_trail.get_child_count()).is_equal(0)
+	assert_int(visual.yeet_trail.ghost_node_count()).is_equal(0)
 
 	# WHISTLE clears ghosts.
 	_step_until_spawn(visual, body)
 	assert_int(visual.yeet_trail_ghost_count()).is_greater(0)
 	bus.match_phase_changed.emit(MatchStateMachine.Phase.WHISTLE, MatchStateMachine.Phase.LIVE, false)
 	assert_int(visual.yeet_trail_ghost_count()).is_equal(0)
-	assert_int(visual.yeet_trail.get_child_count()).is_equal(0)
+	assert_int(visual.yeet_trail.ghost_node_count()).is_equal(0)
 
 	# PRE_SNAP clears ghosts.
 	_step_until_spawn(visual, body)
 	assert_int(visual.yeet_trail_ghost_count()).is_greater(0)
 	bus.match_phase_changed.emit(MatchStateMachine.Phase.PRE_SNAP, MatchStateMachine.Phase.WHISTLE, false)
 	assert_int(visual.yeet_trail_ghost_count()).is_equal(0)
-	assert_int(visual.yeet_trail.get_child_count()).is_equal(0)
+	assert_int(visual.yeet_trail.ghost_node_count()).is_equal(0)
 
 	# Exiting tree clears ghosts cleanly.
 	_step_until_spawn(visual, body)
 	assert_int(visual.yeet_trail_ghost_count()).is_greater(0)
 	remove_child(body)
 	assert_int(visual.yeet_trail_ghost_count()).is_equal(0)
-	assert_int(visual.yeet_trail.get_child_count()).is_equal(0)
+	assert_int(visual.yeet_trail.ghost_node_count()).is_equal(0)
 
 	visual.yeet_trail._disconnect_bus()
 	bus.free()
@@ -186,4 +186,47 @@ func test_bare_controller_without_character_meshes_falls_back_to_capsule() -> vo
 	assert_float(ghost.global_position.y).is_equal_approx(YeetTrail.GHOST_CENTER_Y_M, 0.001)
 
 	trail.clear()
+	assert_int(trail.ghost_count()).is_equal(0)
+
+
+# --- Yeet mode glow and carrier trail (#789) ---
+
+func test_a_yeet_mode_player_glows_and_the_glow_comes_off_when_it_ends() -> void:
+	assert_float(_tuning.yeet_glow_strength).is_greater(0.0)
+	var body := _player()
+	body.human_controlled = false
+	var visual := _visual(body)
+	visual._physics_process(FRAME)
+	assert_bool(visual.yeet_trail.is_glowing()).is_true()
+	var glowing := 0
+	for mi: MeshInstance3D in visual.yeet_trail._glowing:
+		if mi.material_overlay != null:
+			glowing += 1
+	assert_int(glowing).is_greater(0)
+	body.yeet_active = false
+	visual._physics_process(FRAME)
+	assert_bool(visual.yeet_trail.is_glowing()).is_false()
+
+
+func test_a_cpu_ball_carrier_leaves_a_trail_but_a_cpu_without_the_ball_does_not() -> void:
+	assert_bool(_tuning.yeet_trail_carrier).is_true()
+	var controller := auto_free(PlayerController.new()) as PlayerController
+	controller.human_controlled = false
+	controller.yeet_active = true
+	add_child(controller)
+	controller.movement.velocity = Vector3(0.0, 0.0, 7.0)
+	var trail := auto_free(YeetTrail.new()) as YeetTrail
+	add_child(trail)
+	var steps := ceili((_tuning.yeet_trail_interval_s + FRAME) / FRAME)
+	# A bare controller counts as the carrier when its moves do not need a ball.
+	controller.carrier_moves_need_ball = false
+	for i in steps:
+		trail.step(FRAME, controller, _tuning)
+	assert_int(trail.ghost_count()).is_equal(1)
+	var cool: Color = (trail._ghosts[0]["material"] as ShaderMaterial).get_shader_parameter(&"cool_color")
+	assert_float(cool.r).is_equal_approx(_tuning.yeet_trail_color.r, 0.001)
+	trail.clear()
+	controller.carrier_moves_need_ball = true
+	for i in steps:
+		trail.step(FRAME, controller, _tuning)
 	assert_int(trail.ghost_count()).is_equal(0)

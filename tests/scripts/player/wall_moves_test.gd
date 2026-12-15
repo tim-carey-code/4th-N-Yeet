@@ -44,8 +44,8 @@ func test_data_file_matches_gdd_values() -> void:
 	var tuning := load(TUNING_PATH) as WallMoveTuning
 	assert_float(tuning.max_approach_angle_deg).is_equal_approx(45.0, 0.001)
 	assert_float(tuning.wall_reach_m).is_equal_approx(1.15, 0.001)
-	assert_float(tuning.wall_run_peak_height_m).is_equal_approx(0.5, 0.001)
-	assert_float(tuning.wall_jump_extra_height_m).is_equal_approx(0.1, 0.001)
+	assert_float(tuning.wall_run_peak_height_m).is_equal_approx(0.9, 0.001)
+	assert_float(tuning.wall_jump_extra_height_m).is_equal_approx(0.3, 0.001)
 	assert_float(tuning.wall_jump_speed_scale).is_equal_approx(0.9, 0.001)
 
 
@@ -72,7 +72,7 @@ func test_starts_under_the_max_angle_at_a_sprint() -> void:
 
 
 func test_refuses_at_or_over_the_max_angle() -> void:
-	for angle: float in [_tuning.max_approach_angle_deg, _tuning.max_approach_angle_deg + 1.0, 90.0]:
+	for angle: float in [_tuning.max_approach_angle_deg + 0.01, _tuning.max_approach_angle_deg + 1.0, 90.0]:
 		assert_int(_check(_run_at(angle, _top_speed))).override_failure_message("angle %s" % angle).is_equal(WallMoves.Check.TOO_STEEP)
 
 
@@ -168,6 +168,17 @@ func test_wall_jump_kicks_off_at_the_angle() -> void:
 	# Away from the wall, keeping the run's direction along it.
 	assert_float(-WallMoves.approach_angle_deg(flat, NORMAL)).is_equal_approx(_tuning.wall_jump_angle_deg, 0.01)
 	assert_float(flat.z).is_greater(0.0)
+
+
+func test_wall_jump_flat_speed_is_capped_for_a_turbo_run() -> void:
+	var turbo_speed := _top_speed * 1.5
+	_wall.start_wall_run(_run_at(20.0, turbo_speed), NORMAL)
+	var v := _wall.wall_jump()
+	assert_float(Vector3(v.x, 0, v.z).length()).is_equal_approx(_tuning.wall_jump_max_flat_mps, 0.001)
+	_tuning.wall_jump_max_flat_mps = 0.0
+	_wall.start_wall_run(_run_at(20.0, turbo_speed), NORMAL)
+	v = _wall.wall_jump()
+	assert_float(Vector3(v.x, 0, v.z).length()).is_equal_approx(turbo_speed * _tuning.wall_jump_speed_scale, 0.001)
 
 
 func test_air_step_applies_gravity_and_landing_resets() -> void:

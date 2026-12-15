@@ -61,10 +61,14 @@ Our rules follow the spirit of arcade street football: 7v7, no penalties, no kic
 - At the end of any play in which a team gained `0` Yeet points, its meter decays by `4.0` points (floored at `0`).
 - Decay is skipped if the team gained any points that play, if the meter is already full (`100`), or while a cash-in is active.
 
-*Cash-in effects (requires full meter, `100%`). These are today's numbers; decision `0021` makes the cash-in close to unstoppable for the whole drive, and issue #789 replaces this list when it lands:*
-- **Duration:** One possession (ends on possession change, or after `8` plays if possession never flips). Meter empties to `0` on activation.
-- **Offense:** `+8%` to speed, break-tackle, and catching ratings (`+11.5%` human carrier speed), plus **one unstoppable tackle shrug-off** (first down-by-contact tackle becomes a broken tackle).
-- **Defense:** `+8%` to speed and catching ratings (`+11.5%` human defender speed), plus **one guaranteed strip attempt** (first strip swipe forces a fumble).
+*Cash-in: Yeet mode (requires a full meter, `100%`; decision `0021`, issue #789). Every number is a guess to tune from the playtest; they live in `data/rules/yeet_meter_tuning.tres`, `data/rules/tackle_tuning.tres`, `data/rules/blocking_tuning.tres`, `data/match/presentation_juice.tres` and `data/players/player_visual_tuning.tres`:*
+- **Activation is a moment:** play freezes for `0.45 s` (time scale `0.03`), the camera pushes in `14°` of field of view and eases back out, the screen flashes the Yeet orange and shakes, the **YEET MODE** banner shows and the cash-in sting plays (`yeet_cash_in`, the hook for the real sound in #250). The flash follows the screen shake comfort option; the freeze and push-in do not.
+- **While active:** the screen keeps a slow pulsing orange tint, every player on the hot team wears a rim glow, and the human player and the ball carrier leave a bright orange afterimage trail.
+- **Duration:** the drive. It ends on a score, a turnover or any change of possession, or after `8` plays (`12` for a Tier 2 Super Yeet) as a safety cap. The meter empties to `0` on activation and **does not fill while the team's own Yeet mode is on** (`active_fill_share = 0`), so the spike stays one window and cannot bank the next cash-in.
+- **Offense:** `+8%` speed, break-tackle and catching (`+11.5%` human speed), **unlimited turbo**, and the carrier, human or CPU, **breaks every one-on-one tackle** and throws the tackler back at `9 m/s`. A gang tackle (another defender within `1.6 m` of the carrier) or going out of bounds still stops him.
+- **Defense:** `+8%` speed and catching, tackle fumbles and strips are **`3x` as likely**, the first strip swipe is guaranteed, and blocks hold a hot defender only `35%` as long (Power shed chance `+60%`).
+- **Both teams:** the CPU cashes in by itself when it lines up with a full meter. A cash-in while the other team is in Yeet mode **cancels both** (the **YEET CLASH** banner); the cash-in is spent.
+- **Tier 2 Super Yeet** (meter held to `200%`): the same mode with `+17.5%` ratings, `+22%` human speed and the longer play cap.
 
 *Risk / reward fumble & strip multipliers (`TackleTuning`):*
 

@@ -485,3 +485,39 @@ func test_hotspot_fill_and_combo_bonus_cannot_be_negative() -> void:
 		var bad := _tuning.duplicate() as YeetMeterTuning
 		bad.set(key, -1.0)
 		assert_array(Array(bad.validate())).is_not_empty()
+
+
+# --- Yeet mode payoff (#789) ---
+
+func test_the_shipped_tuning_turns_on_the_payoff() -> void:
+	assert_float(_tuning.active_fill_share).is_equal(0.0)
+	assert_bool(_tuning.unlimited_turbo).is_true()
+	assert_bool(_tuning.cancel_when_both_active).is_true()
+
+
+func test_active_fill_share_scales_fills_while_active_only() -> void:
+	_tuning.active_fill_share = 0.5
+	_meter.add_points(0, 100.0)
+	_meter.activate(0)
+	assert_float(_meter.add_points(0, 20.0)).is_equal_approx(10.0, 0.001)
+	assert_float(_meter.add_points(1, 20.0)).is_equal_approx(20.0, 0.001)
+	_tuning.active_fill_share = 0.0
+	assert_float(_meter.add_points(0, 20.0)).is_equal(0.0)
+
+
+func test_both_teams_active_cancel_out() -> void:
+	var clashed: Array[int] = []
+	_meter.clashed.connect(func(t: int) -> void: clashed.append(t))
+	_meter.add_points(0, 100.0)
+	_meter.add_points(1, 100.0)
+	_meter.activate(0)
+	assert_bool(_meter.activate(1)).is_true()
+	assert_bool(_meter.is_active(0)).is_false()
+	assert_bool(_meter.is_active(1)).is_false()
+	assert_array(clashed).is_equal([1] as Array[int])
+	_tuning.cancel_when_both_active = false
+	_meter.add_points(0, 100.0)
+	_meter.add_points(1, 100.0)
+	_meter.activate(0)
+	_meter.activate(1)
+	assert_bool(_meter.is_active(0) and _meter.is_active(1)).is_true()

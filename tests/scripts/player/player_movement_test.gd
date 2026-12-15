@@ -120,8 +120,8 @@ func test_turbo_does_not_refill_while_running() -> void:
 func test_turbo_refills_slowly_while_walking() -> void:
 	_run(DOWNFIELD, true, 2.0)
 	var low := _move.turbo
-	_run(DOWNFIELD * _tuning.walk_speed_share, false, 1.0)
-	_run(DOWNFIELD * _tuning.walk_speed_share, false, 1.0)
+	_run(DOWNFIELD * _tuning.walk_speed_share * 0.9, false, 1.0)
+	_run(DOWNFIELD * _tuning.walk_speed_share * 0.9, false, 1.0)
 	assert_float(_move.turbo).is_greater(low)
 	assert_float(_move.turbo).is_less_equal(low + 2.0 * _tuning.turbo_walk_refill_per_s + 0.01)
 

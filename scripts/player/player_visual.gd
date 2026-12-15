@@ -104,6 +104,7 @@ const DEFAULT_CATCH_REACH := preload("res://data/players/catch_reach_tuning.tres
 const DEFAULT_BALL_PLAY := preload("res://data/players/ball_play_tuning.tres")
 const DEFAULT_TORSO_TWIST := preload("res://data/players/torso_twist_tuning.tres")
 const DEFAULT_FOOT_LOCK := preload("res://data/players/foot_lock_tuning.tres")
+const DEFAULT_YEET_FX := preload("res://data/players/yeet_fx_tuning.tres")
 const IDLE := &"Idle_A"
 const JOG := &"Jog"
 const SPRINT := &"Sprint"
@@ -794,6 +795,8 @@ var _dive_was_style := false
 var _watched_blocking: Blocking = null
 ## Shadow/afterimage trail behind running user-controlled players in Yeet Mode (#450).
 var yeet_trail: YeetTrail = null
+## Yeet mode look (#813): ribbons, ghost heat, sparks, embers, glow pool, rim heat.
+@export var yeet_fx: YeetFxTuning = DEFAULT_YEET_FX
 ## Foot-plant crouch & lean pose during PlayerMovement.is_planting().
 var _plant_blend := 0.0
 var _plant_sign := 0.0
@@ -838,6 +841,9 @@ func _ready() -> void:
 	yeet_trail.bind_events(controller.events if controller != null else null)
 	for e in flair.validate():
 		push_error("PlayerVisual: invalid flair tuning: %s" % e)
+	if yeet_fx != null:
+		for e in yeet_fx.validate():
+			push_error("PlayerVisual: invalid Yeet fx tuning: %s" % e)
 	for e in wall_react.validate():
 		push_error("PlayerVisual: invalid wall react tuning: %s" % e)
 	animation_player = find_child("AnimationPlayer", true, false) as AnimationPlayer
@@ -1030,7 +1036,7 @@ func _physics_process(delta: float) -> void:
 			or backpedaling)
 	if yeet_trail != null and is_instance_valid(yeet_trail):
 		yeet_trail.bind_events(controller.events)
-		yeet_trail.step(delta, controller, tuning)
+		yeet_trail.step(delta, controller, tuning, yeet_fx)
 
 
 ## Fires the data events (#550): the gait rows the step phase crossed this frame, and

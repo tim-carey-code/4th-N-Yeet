@@ -37,6 +37,11 @@ var tackle_log: Array = []
 ## attempt: Tackle.Attempt) -> Tackle.Outcome. Return Outcome.NONE when no
 ## attempt was made (the defender is human-controlled, the play isn't live).
 var tackle_resolver: Callable = Callable()
+## Yeet mode for the built-in contest (#789, the headless sim): the offense's
+## and this defense's teams are in Yeet mode. The live match goes through
+## tackle_resolver and Tackle instead.
+var yeet_offense_active := false
+var yeet_defense_active := false
 ## Per-pair cooldown for tackle attempts (#555); null means off. A defender who has
 ## just tried the same carrier waits out the pair's cooldown, on top of his own
 ## recover and grace timers. The speed and cone checks are not used here: the
@@ -310,6 +315,9 @@ func _try_tackles(offense: OffenseView, ctx: DefenseContext) -> void:
 					if other != b and other.position_yd.distance_to(carrier_pos) <= radius_yd:
 						nearby += 1
 			outcome = Tackle.resolve_contest(carrier, tackler, tackle_tuning, rng, attempt, nearby)
+			if Tackle.is_down_outcome(outcome) and Tackle.yeet_breaks_tackle(yeet_offense_active,
+					yeet_defense_active, nearby, tackle_tuning):
+				outcome = Tackle.Outcome.BROKEN_TACKLE
 		tackle_log.append([b.role, attempt, outcome])
 		if contact_gate != null:
 			contact_gate.mark(b.role, carrier_role, elapsed_s)

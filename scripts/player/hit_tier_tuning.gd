@@ -20,6 +20,9 @@ extends Resource
 @export var hit_stop_sec: PackedFloat32Array = PackedFloat32Array([0.0, 0.0, 0.0, 0.0])
 ## Peak camera shake in meters per tier.
 @export var shake_m: PackedFloat32Array = PackedFloat32Array([0.0, 0.0, 0.0, 0.0])
+## Peak opacity (0 to 1) of the white screen flash per tier (#785). 0 is no flash.
+## It fades out over PresentationJuiceTuning.flash_sec and is off with screen shake.
+@export var flash_alpha: PackedFloat32Array = PackedFloat32Array([0.0, 0.0, 0.0, 0.0])
 
 @export_group("Hit cam (slow-mo and camera punch-in, #472)")
 ## Hits at this tier or above get the slow-mo and punch-in (HitTier.Tier value).
@@ -53,7 +56,7 @@ func validate() -> PackedStringArray:
 		for i in 2:
 			if tier_min_closing_mps[i + 1] <= tier_min_closing_mps[i]:
 				errors.append("tier_min_closing_mps must rise")
-	for key: String in ["hit_stop_sec", "shake_m"]:
+	for key: String in ["hit_stop_sec", "shake_m", "flash_alpha"]:
 		var values: PackedFloat32Array = get(key)
 		if values.size() != HitTier.COUNT:
 			errors.append("%s needs %d values" % [key, HitTier.COUNT])
@@ -69,6 +72,10 @@ func validate() -> PackedStringArray:
 			if values[i + 1] < values[i]:
 				errors.append("%s must not fall as the tier rises" % key)
 				break
+	for i in mini(flash_alpha.size(), HitTier.COUNT):
+		if flash_alpha[i] > 1.0:
+			errors.append("flash_alpha cannot be above 1")
+			break
 	for key: String in ["wrap_max_tier", "big_hit_min_tier", "sack_tier"]:
 		if int(get(key)) < 0 or int(get(key)) >= HitTier.COUNT:
 			errors.append("%s is not a tier" % key)

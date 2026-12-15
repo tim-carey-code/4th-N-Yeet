@@ -26,6 +26,10 @@ var _rng := RandomNumberGenerator.new()
 var _offense_plays: Array[Play] = []
 var _defense_plays: Array[Play] = []
 var _last_outcome: int = -1
+## The Yeet Meter for this game (#789), or null when config.yeet_tuning is.
+var _yeet: YeetMeter = null
+var _yeet_cash_ins := 0
+var _yeet_clashes := 0
 
 
 ## Plays config.games games. Returns null (and pushes errors) on bad config.
@@ -59,6 +63,13 @@ func play_game(game_index: int, game_seed: int) -> void:
 	_build_match(game_index % 2)
 	_rng.seed = game_seed
 	_coaches = [CoachAI.new(config.coach_tuning), CoachAI.new(config.coach_tuning)]
+	_yeet = null
+	_yeet_cash_ins = 0
+	_yeet_clashes = 0
+	if config.yeet_tuning != null:
+		_yeet = YeetMeter.new(config.yeet_tuning)
+		_yeet.activated.connect(func(_t: int) -> void: _yeet_cash_ins += 1)
+		_yeet.clashed.connect(func(_t: int) -> void: _yeet_clashes += 1)
 	_msm.start_match()
 	var plays := 0
 	var stuck := false
@@ -80,7 +91,8 @@ func play_game(game_index: int, game_seed: int) -> void:
 			game_index, game_seed, plays, Phase.keys()[_msm.get_phase()]])
 	result.add_game({"game": game_index, "seed": game_seed, "score_0": _rules.get_score(0),
 		"score_1": _rules.get_score(1), "plays": plays, "stuck": stuck,
-		"overtime": _rules.is_overtime()})
+		"overtime": _rules.is_overtime(), "yeet_cash_ins": _yeet_cash_ins,
+		"yeet_clashes": _yeet_clashes})
 	_free_match()
 
 
@@ -132,6 +144,7 @@ func _play_one(game_index: int) -> void:
 	sit.time_remaining_s = _clock.get_game_clock_sec()
 	sit.quarter = _clock.get_quarter()
 	sit.is_try = is_try
+	sit.yeet_mode_active = _yeet != null and _yeet.is_active(offense)
 	var wants_pass := false
 	if is_try:
 		# The rules own the try: choose_try() puts the ball on the run or pass
@@ -166,6 +179,13 @@ func _play_one(game_index: int) -> void:
 	_coaches[defense].record_opponent_call(off_play)
 
 	_msm.lock_play_calls()
+	# As in MatchYeetMeter: CPU teams cash in as they line up with a full meter.
+	if _yeet != null:
+		_yeet.set_offense(offense)
+		for team in 2:
+			_yeet.activate(team)
+	var yeet_off := _yeet != null and _yeet.is_active(offense)
+	var yeet_def := _yeet != null and _yeet.is_active(defense)
 	_msm.snap_ball()
 	var dir := 1 if offense == 0 else -1
 	var play_seed := _rng.randi()
@@ -174,6 +194,8 @@ func _play_one(game_index: int) -> void:
 	var ok := h.setup(off_play, def_play, arena, config.offense_tuning, config.defense_tuning,
 		spot if dir == 1 else length - spot, dir, play_seed)
 	if ok:
+		h.defense.yeet_offense_active = yeet_off
+		h.defense.yeet_defense_active = yeet_def
 		h.run(config.step_s, config.max_play_s)
 		_clock.advance(h.elapsed_s)
 	else:
@@ -189,6 +211,8 @@ func _play_one(game_index: int) -> void:
 		_coaches[defense].record_own_result(def_play, -h.yards_gained, is_turnover)
 	_last_outcome = -1
 	_bus.match_ball_spotted.emit(spotted[0], spotted[1])
+	if _yeet != null and ok:
+		_feed_yeet(h, offense, defense, bool(spotted[1]))
 	if ok and h.result == AIPlayHarness.Result.TIMEOUT:
 		result.add_issue("game %d: TIMEOUT, %s vs %s at the %.0f (seed %d)" % [
 			game_index, off_play.display_name, def_play.display_name, spot, play_seed])
@@ -196,6 +220,35 @@ func _play_one(game_index: int) -> void:
 	_record_play(h if ok else null, off_play, def_play, is_try, down, spot, line_to_gain, spotted, game_index,
 		play_seed, try_kind, _rules.get_score(offense) - points_before[0],
 		_rules.get_score(defense) - points_before[1])
+	if _yeet != null:
+		result.plays[-1]["yeet_offense"] = yeet_off
+		result.plays[-1]["yeet_defense"] = yeet_def
+		# The next snap's offense ends a cash-in whose possession is over, then
+		# the play counts toward the play cap (MatchYeetMeter does both).
+		_yeet.set_offense(_rules.get_offense())
+		_yeet.end_play()
+
+
+## Fills the meter from what the harness can see (#789). The sim has no style
+## moves, wall plays or fumbles, so it fills less than a real match.
+func _feed_yeet(h: AIPlayHarness, offense: int, defense: int, takeaway: bool) -> void:
+	if h.result == AIPlayHarness.Result.TOUCHDOWN:
+		_yeet.add_event(offense, YeetMeter.Event.TOUCHDOWN)
+	if h.result == AIPlayHarness.Result.INTERCEPTED or takeaway:
+		_yeet.on_turnover(offense)
+	if h.result == AIPlayHarness.Result.INTERCEPTED:
+		_yeet.add_event(defense, YeetMeter.Event.INTERCEPTION)
+	for entry: Array in h.defense.tackle_log:
+		var outcome: int = entry[2]
+		if outcome == Tackle.Outcome.BIG_HIT:
+			_yeet.add_event(defense, YeetMeter.Event.BIG_HIT)
+		elif outcome == Tackle.Outcome.BROKEN_TACKLE:
+			_yeet.add_event(offense, YeetMeter.Event.MOVE_BEAT_TACKLE)
+	var o := h.offense
+	var qb_role: StringName = o.qb.role if o.qb != null else &""
+	if qb_role != &"" and o.ball_carrier_role == qb_role and o.ball_target_role == &"" \
+			and h.result == AIPlayHarness.Result.TACKLED and h.yards_gained < 0.0:
+		_yeet.add_event(defense, YeetMeter.Event.SACK)
 
 
 func _record_play(h: AIPlayHarness, off_play: Play, def_play: Play, is_try: bool, down: int,

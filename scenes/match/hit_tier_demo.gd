@@ -71,6 +71,11 @@ func _ready() -> void:
 	add_child(_tackle)
 	_carrier = _make_player()
 	_tackler = _make_player()
+	var flash := ColorRect.new()
+	flash.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	flash.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	flash.visible = false
+	$Hud.add_child(flash)
 	var banner := BigPlayBanner.new()
 	$Hud.add_child(banner)
 	_juice = MatchJuice.new()
@@ -79,6 +84,7 @@ func _ready() -> void:
 	_juice.hit_tiers = (load("res://data/match/hit_tier_tuning.tres") as HitTierTuning).duplicate()
 	_juice.hit_tiers.hit_cam_cooldown_plays = 0
 	_juice.banner = banner
+	_juice.flash = flash
 	_juice.now_sec = func() -> float: return _real_now
 	add_child(_juice)
 	_juice.bind_tackle(_tackle)

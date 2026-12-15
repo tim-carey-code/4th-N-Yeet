@@ -27,6 +27,15 @@ extends Resource
 ## How fast the shake wobbles, in Hz.
 @export var shake_frequency_hz: float = 28.0
 
+@export_group("Screen flash (#785)")
+## Real seconds a hit's screen flash takes to fade out. Its peak opacity per hit
+## tier is HitTierTuning.flash_alpha.
+@export var flash_sec: float = 0.15
+## Peak opacity of the flash on a wall-slam tackle.
+@export_range(0.0, 1.0) var flash_wall_slam_alpha: float = 0.0
+## Colour of the flash (its alpha is ignored).
+@export var flash_color: Color = Color(1, 1, 1)
+
 @export_group("Wall catch slow-mo")
 ## Turns the slow-mo and side lean on a wall catch on or off.
 @export var wall_slow_mo_enabled: bool = true
@@ -50,6 +59,30 @@ extends Resource
 @export var banner_color: Color = Color(1.0, 0.85, 0.2)
 @export var banner_outline_color: Color = Color(0, 0, 0)
 
+@export_group("Yeet mode moment (#789, guesses)")
+## Cashing in freezes play for this many real seconds...
+@export var yeet_freeze_sec: float = 0.45
+## ...at this time scale.
+@export_range(0.01, 1.0) var yeet_freeze_time_scale: float = 0.03
+## The camera pushes in by narrowing the field of view this many degrees...
+@export var yeet_push_fov_deg: float = 14.0
+## ...over this many seconds, holds it while the freeze runs, then eases back out.
+@export var yeet_push_in_sec: float = 0.12
+@export var yeet_push_ease_sec: float = 0.6
+## Shake on the cash-in, in meters.
+@export var yeet_shake_m: float = 0.5
+## A colored flash on the cash-in (off with screen shake, like the hit flash).
+@export_range(0.0, 1.0) var yeet_flash_alpha: float = 0.7
+@export var yeet_flash_color: Color = Color(1.0, 0.45, 0.05)
+## How long the cash-in flash fades. 0 uses flash_sec.
+@export var yeet_flash_sec: float = 0.45
+## The screen tint while any team is in Yeet mode: color, base opacity, and a slow
+## pulse (pulse_share of the opacity, pulse_hz times a second).
+@export var yeet_tint_color: Color = Color(1.0, 0.35, 0.0)
+@export_range(0.0, 1.0) var yeet_tint_alpha: float = 0.0
+@export_range(0.0, 1.0) var yeet_tint_pulse_share: float = 0.0
+@export var yeet_tint_pulse_hz: float = 0.0
+
 ## Never let any effect push time_scale outside this, whatever the data says.
 const MIN_TIME_SCALE := 0.01
 
@@ -58,16 +91,27 @@ const MIN_TIME_SCALE := 0.01
 func validate() -> PackedStringArray:
 	var errors := PackedStringArray()
 	for key: String in ["hit_stop_fumble_sec", "hit_stop_wall_slam_sec", "wall_slow_mo_sec",
-			"banner_sec", "shake_decay_per_sec", "shake_frequency_hz"]:
+			"banner_sec", "shake_decay_per_sec", "shake_frequency_hz", "flash_sec"]:
 		if float(get(key)) <= 0.0:
 			errors.append("%s must be positive" % key)
 	for key: String in ["shake_fumble_m", "shake_wall_slam_m", "shake_touchdown_m", "wall_lean_m"]:
 		if float(get(key)) < 0.0:
 			errors.append("%s cannot be negative" % key)
+	if flash_wall_slam_alpha < 0.0 or flash_wall_slam_alpha > 1.0:
+		errors.append("flash_wall_slam_alpha must be between 0 and 1")
 	if hit_stop_time_scale < MIN_TIME_SCALE or hit_stop_time_scale > 1.0:
 		errors.append("hit_stop_time_scale must be between 0.01 and 1")
 	if wall_slow_mo_scale < MIN_TIME_SCALE or wall_slow_mo_scale > 1.0:
 		errors.append("wall_slow_mo_scale must be between 0.01 and 1")
+	for key: String in ["yeet_freeze_sec", "yeet_push_fov_deg", "yeet_push_in_sec", "yeet_push_ease_sec",
+			"yeet_shake_m", "yeet_flash_sec", "yeet_tint_pulse_hz"]:
+		var v := float(get(key))
+		if not is_finite(v) or v < 0.0:
+			errors.append("%s cannot be negative" % key)
+	if yeet_freeze_time_scale < MIN_TIME_SCALE or yeet_freeze_time_scale > 1.0:
+		errors.append("yeet_freeze_time_scale must be between 0.01 and 1")
+	if yeet_push_fov_deg > 0.0 and yeet_push_in_sec <= 0.0:
+		errors.append("yeet_push_in_sec must be positive when yeet_push_fov_deg is on")
 	if banner_font_size < 9:
 		errors.append("banner_font_size must be at least 9")
 	return errors

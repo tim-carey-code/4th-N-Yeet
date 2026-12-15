@@ -76,7 +76,7 @@ func _ready() -> void:
 	_title = Label.new()
 	_title.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
 	_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_title.add_theme_color_override(&"font_color", tuning.accent_color)
+	_title.theme_type_variation = MoltenSteel.HEADLINE
 	_buttons.add_child(_title)
 	_scroll = ScrollContainer.new()
 	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -306,15 +306,7 @@ func _add_button(on_pressed: Callable) -> Button:
 	var btn := Button.new()
 	btn.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
 	btn.focus_mode = Control.FOCUS_ALL
-	var normal := StyleBoxFlat.new()
-	normal.bg_color = tuning.button_color
-	var focused := StyleBoxFlat.new()
-	focused.bg_color = tuning.button_focus_color
-	btn.add_theme_stylebox_override(&"normal", normal)
-	btn.add_theme_stylebox_override(&"hover", focused)
-	btn.add_theme_stylebox_override(&"focus", focused)
-	btn.add_theme_stylebox_override(&"pressed", focused)
-	btn.add_theme_color_override(&"font_color", tuning.text_color)
+	MoltenSteel.style_button(btn)
 	UiSfx.bind(btn)
 	btn.pressed.connect(on_pressed)
 	_button_list.add_child(btn)

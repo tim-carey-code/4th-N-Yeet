@@ -14,6 +14,7 @@ var _ball: Ball
 var _tackle: Tackle
 var _camera: MatchCamera
 var _banner: BigPlayBanner
+var _flash: ColorRect
 var _t := 100.0
 
 
@@ -33,11 +34,14 @@ func before_test() -> void:
 	_camera = auto_free(MatchCamera.new())
 	_banner = BigPlayBanner.new()
 	add_child(_banner)
+	_flash = ColorRect.new()
+	add_child(_flash)
 	_juice = MatchJuice.new()
 	_juice.events = _bus
 	_juice.settings = _settings
 	_juice.camera = _camera
 	_juice.banner = _banner
+	_juice.flash = _flash
 	_juice.now_sec = func() -> float: return _t
 	add_child(_juice)
 	_juice.bind_ball(_ball)
@@ -51,6 +55,8 @@ func after_test() -> void:
 	Engine.time_scale = 1.0
 	remove_child(_banner)
 	_banner.free()
+	remove_child(_flash)
+	_flash.free()
 	_settings.free()
 	_bus.free()
 	DirAccess.remove_absolute(SETTINGS_FILE)
@@ -410,3 +416,128 @@ func test_the_hit_cam_tuning_rejects_bad_values() -> void:
 	t.punch_in_fov_deg = 90.0
 	t.hit_cam_min_tier = 9
 	assert_int(t.validate().size()).is_equal(4)
+
+
+# --- Haymaker contact pass (#785) ---
+
+func test_heavy_and_monster_hits_flash_the_screen_and_it_fades() -> void:
+	var tiers := _juice.hit_tiers
+	assert_float(tiers.flash_alpha[HitTier.Tier.HEAVY]).is_greater(0.0)
+	assert_float(tiers.flash_alpha[HitTier.Tier.MONSTER]).is_greater_equal(tiers.flash_alpha[HitTier.Tier.HEAVY])
+	_hit(Tackle.Outcome.BIG_HIT, HitTier.Tier.HEAVY)
+	assert_float(_juice.current_flash_alpha()).is_equal_approx(tiers.flash_alpha[HitTier.Tier.HEAVY], 0.001)
+	assert_bool(_flash.visible).is_true()
+	assert_float(_flash.color.a).is_equal_approx(tiers.flash_alpha[HitTier.Tier.HEAVY], 0.001)
+	_advance(_juice.tuning.flash_sec * 0.5)
+	assert_float(_juice.current_flash_alpha()).is_less(tiers.flash_alpha[HitTier.Tier.HEAVY])
+	_advance(_juice.tuning.flash_sec)
+	assert_float(_juice.current_flash_alpha()).is_equal(0.0)
+	assert_bool(_flash.visible).is_false()
+
+
+func test_light_and_solid_hits_do_not_flash() -> void:
+	_hit(Tackle.Outcome.WRAP, HitTier.Tier.SOLID)
+	assert_float(_juice.current_flash_alpha()).is_equal(0.0)
+	assert_bool(_flash.visible).is_false()
+
+
+func test_the_flash_is_off_with_screen_shake() -> void:
+	_settings.set_value(&"gameplay", &"screen_shake", false)
+	_monster()
+	assert_float(_juice.current_flash_alpha()).is_equal(0.0)
+	assert_bool(_flash.visible).is_false()
+
+
+func test_a_wall_slam_flashes() -> void:
+	_tackle.wall_slam_tackle.emit(null, null, ArenaData.Wall.LEFT_SIDE)
+	assert_float(_juice.current_flash_alpha()).is_equal_approx(_juice.tuning.flash_wall_slam_alpha, 0.001)
+
+
+func test_cancel_effects_clears_the_flash() -> void:
+	_monster()
+	_juice.cancel_effects()
+	assert_float(_juice.current_flash_alpha()).is_equal(0.0)
+	assert_bool(_flash.visible).is_false()
+
+
+func test_shipped_contact_juice_is_arcade_hard() -> void:
+	var tiers := load("res://data/match/hit_tier_tuning.tres") as HitTierTuning
+	# Every SOLID or harder hit stops time long enough to feel (#785).
+	for i in range(HitTier.Tier.SOLID, HitTier.COUNT):
+		assert_float(tiers.hit_stop_sec[i]).is_greater_equal(0.075)
+	# The hit cam may fire on any MONSTER hit: at most one play of cooldown.
+	assert_int(tiers.hit_cam_cooldown_plays).is_less_equal(1)
+	assert_array(Array(tiers.validate())).is_empty()
+
+
+func test_bad_flash_tuning_is_reported() -> void:
+	var tiers := (load("res://data/match/hit_tier_tuning.tres") as HitTierTuning).duplicate()
+	tiers.flash_alpha = PackedFloat32Array([0.0, 0.0, 1.5, 2.0])
+	assert_array(Array(tiers.validate())).is_not_empty()
+	var t := (load("res://data/match/presentation_juice.tres") as PresentationJuiceTuning).duplicate()
+	t.flash_sec = 0.0
+	t.flash_wall_slam_alpha = 2.0
+	assert_int(t.validate().size()).is_equal(2)
+
+
+# --- Yeet mode moment (#789) ---
+
+func test_a_cash_in_freezes_pushes_in_flashes_and_shows_the_banner_on_the_next_tick() -> void:
+	var t := _juice.tuning
+	assert_float(t.yeet_freeze_sec).is_greater(0.0)
+	assert_float(t.yeet_push_fov_deg).is_greater(0.0)
+	_bus.yeet_meter_activated.emit(0)
+	# A phase change in the same frame (CPU teams cash in as they line up) must not cancel it.
+	_bus.match_phase_changed.emit(MatchStateMachine.Phase.PRE_SNAP, MatchStateMachine.Phase.PLAY_CALL, false)
+	_advance(0.0)
+	assert_float(_juice.wanted_time_scale()).is_equal_approx(t.yeet_freeze_time_scale, 0.001)
+	assert_bool(_juice.yeet_push_active()).is_true()
+	assert_bool(_banner.visible).is_true()
+	assert_str(_banner.current_text()).is_equal("YEET MODE")
+	assert_float(_juice.current_flash_alpha()).is_equal_approx(t.yeet_flash_alpha, 0.001)
+	assert_float(_flash.color.r).is_equal_approx(t.yeet_flash_color.r, 0.001)
+	assert_float(_flash.color.g).is_equal_approx(t.yeet_flash_color.g, 0.001)
+	_advance(t.yeet_push_in_sec)
+	assert_float(_camera.fov_punch_deg).is_equal_approx(t.yeet_push_fov_deg, 0.01)
+	# The freeze ends on the real clock, then the push eases back out.
+	_advance(t.yeet_freeze_sec)
+	assert_float(_juice.wanted_time_scale()).is_equal(1.0)
+	_advance(t.yeet_push_ease_sec + 0.01)
+	assert_bool(_juice.yeet_push_active()).is_false()
+	assert_float(_camera.fov_punch_deg).is_equal(0.0)
+
+
+func test_the_tint_stays_while_a_team_is_in_yeet_mode_and_clears_when_it_ends() -> void:
+	var tint := ColorRect.new()
+	add_child(tint)
+	_juice.tint = tint
+	assert_float(_juice.current_tint_alpha()).is_equal(0.0)
+	_bus.yeet_meter_activated.emit(1)
+	_advance(5.0)
+	assert_float(_juice.current_tint_alpha()).is_greater(0.0)
+	assert_bool(tint.visible).is_true()
+	# A new play call cancels motion effects, not the tint.
+	_bus.match_phase_changed.emit(MatchStateMachine.Phase.PLAY_CALL, MatchStateMachine.Phase.WHISTLE, false)
+	_advance(0.1)
+	assert_bool(tint.visible).is_true()
+	_bus.yeet_meter_ended.emit(1)
+	_advance(0.1)
+	assert_float(_juice.current_tint_alpha()).is_equal(0.0)
+	assert_bool(tint.visible).is_false()
+	remove_child(tint)
+	tint.free()
+
+
+func test_a_clash_shows_its_banner_without_a_freeze() -> void:
+	_bus.yeet_meter_clashed.emit(0)
+	_advance(0.0)
+	assert_str(_banner.current_text()).is_equal("YEET CLASH")
+	assert_float(_juice.wanted_time_scale()).is_equal(1.0)
+
+
+func test_the_yeet_flash_is_off_with_screen_shake_but_the_freeze_stays() -> void:
+	_settings.set_value(&"gameplay", &"screen_shake", false)
+	_bus.yeet_meter_activated.emit(0)
+	_advance(0.0)
+	assert_float(_juice.current_flash_alpha()).is_equal(0.0)
+	assert_float(_juice.wanted_time_scale()).is_less(1.0)
