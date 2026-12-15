@@ -67,6 +67,18 @@ const CLIPS := {
 	"head_fake_left": [&"HeadFakeLeft", 0.4333, false],
 	"head_fake_right": [&"HeadFakeRight", 0.4333, false],
 	"trucked_fall": [&"TruckedFall", 0.6, false],
+	"style_spin": [&"StyleSpin", 0.3667, false],
+	"style_dive": [&"StyleDive", 0.8, false],
+	"style_truck": [&"StyleTruck", 0.4667, false],
+	"celebrate_shimmy": [&"CelebrateShimmy", 2.0, false],
+	"celebrate_bow": [&"CelebrateBow", 2.0, false],
+	"celebrate_double_flex": [&"CelebrateDoubleFlex", 2.0, false],
+	"celebrate_knee_slide": [&"CelebrateKneeSlide", 2.0, false],
+	"celebrate_point_sky": [&"CelebratePointSky", 2.0, false],
+	"celebrate_sack": [&"CelebrateSack", 2.0, false],
+	"celebrate_pick": [&"CelebratePick", 2.0, false],
+	"celebrate_big_hit": [&"CelebrateBigHit", 2.0, false],
+	"celebrate_forced_fumble": [&"CelebrateForcedFumble", 2.0, false],
 	"tackle_lunge_wrap": [&"TackleLungeWrap", 0.3333, false],
 	"tackle_lunge_big_hit": [&"TackleLungeBigHit", 0.3333, false],
 	"tackle_whiff_stumble": [&"TackleWhiffStumble", 0.4667, false],
@@ -81,7 +93,7 @@ const MIN_HIPS_HEIGHT_M := 0.4
 const MAX_HIPS_HEIGHT_M := 1.1
 ## The clips that end or start flat on the turf go lower.
 const FLOOR_CLIPS: Array[String] = ["knockdown_fall", "get_up", "tackle_whiff_land",
-		"tackle_big_hit_carrier", "trucked_fall",
+		"tackle_big_hit_carrier", "trucked_fall", "style_dive", "celebrate_knee_slide",
 		"tackle_wrap_behind_defender", "tackle_wrap_behind_carrier"]
 const FLOOR_HIPS_HEIGHT_M := 0.12
 
