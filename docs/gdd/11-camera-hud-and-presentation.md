@@ -9,7 +9,7 @@ The camera sits high behind the offense and always frames the ball plus the near
 | Play select | Wide, high shot of both formations behind the menu |
 | Pre-snap | Elevated behind the offense, about 12 m up and 14 m back, framing all 14 players |
 | Dropback / pass | Leans toward the field side the QB faces; after the throw, eases toward the ball's landing point |
-| Run / after catch | Follows the carrier with look-ahead along their velocity; pulls back when defenders close in |
+| Run / after catch | Low chase shot (#784): about 6 m behind and 4 m above the carrier with a wider lens (64 degrees vs 60), eased in over 0.5 s, so the carrier is about twice as tall on screen. Holding turbo adds a short field-of-view kick (+8 degrees, ramps in 0.25 s, eases out 0.5 s). Passes in the air keep the wide flight frame until the catch; the pocket, wall swing, whistle and celebration shots still apply. All numbers in `camera_tuning.tres` |
 | Wall play | Brief side-angle swing and optional 0.3 s slow-mo, then back to standard |
 | Big hit / touchdown | Hit-stop, shake, then a short celebration cam |
 | Between plays | The camera holds on the play through a short post-play WHISTLE hold, then cuts to the play-call shot (Instant Replay of big plays: planned in #679) |
