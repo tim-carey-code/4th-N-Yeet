@@ -1,0 +1,63 @@
+[gd_resource type="Resource" script_class="YeetFxTuning" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/player/yeet_fx_tuning.gd" id="1_fx"]
+
+; Yeet mode look (#813, Haymaker). ALL GUESSES, over-tuned on purpose (loud, fat,
+; bright) for Tim's playtest; dial back from there. Molten Steel palette, art bible 6.
+; Steam Deck budget per trailing player (human + carrier, so at most 2 at once):
+; 5 ribbons x 24 points (240 verts), 8 ghosts (PlayerVisualTuning), 104 particles
+; (2 x 28 sparks + 2 x 10 dust + 28 embers), 1 glow pool quad.
+[resource]
+script = ExtResource("1_fx")
+ribbon_bones = PackedStringArray("LeftFoot", "RightFoot", "LeftHand", "RightHand")
+ribbon_ball = true
+ribbon_width_m = 0.11
+ribbon_ball_width_scale = 1.6
+ribbon_lifetime_s = 0.45
+ribbon_segment_m = 0.18
+ribbon_max_points = 24
+ribbon_head_color = Color(1, 0.95, 0.75, 1)
+ribbon_mid_color = Color(1, 0.55, 0.08, 0.95)
+ribbon_tail_color = Color(0.61, 0.18, 0, 0.6)
+ribbon_intensity = 2.4
+ribbon_core_white = 0.7
+ribbon_min_speed_mps = 2.5
+ghost_hot_color = Color(1, 0.85, 0.45, 1)
+ghost_intensity = 1.8
+ghost_rim_power = 1.6
+ghost_fill = 0.35
+ghost_swell = 0.18
+cut_turn_deg_per_s = 420.0
+cut_min_speed_mps = 4.0
+stop_decel_mps2 = 18.0
+stop_min_speed_mps = 5.0
+burst_cooldown_s = 0.12
+spark_count = 28
+spark_lifetime_s = 0.45
+spark_speed_mps = 7.0
+spark_gravity_mps2 = 22.0
+spark_size_m = Vector2(0.035, 0.32)
+spark_spread_deg = 50.0
+spark_hot_color = Color(1, 0.95, 0.7, 1)
+spark_cold_color = Color(1, 0.35, 0, 0)
+dust_count = 10
+dust_lifetime_s = 0.7
+dust_speed_mps = 2.2
+dust_size_m = 0.9
+dust_color = Color(0.55, 0.42, 0.32, 0.55)
+ember_count = 28
+ember_lifetime_s = 0.6
+ember_rise_mps = 2.4
+ember_size_m = 0.09
+ember_color = Color(1, 0.6, 0.15, 1)
+ground_glow_radius_m = 1.6
+ground_glow_color = Color(1, 0.42, 0.04, 1)
+ground_glow_strength = 1.1
+ground_glow_fade_height_m = 1.5
+glow_hot_color = Color(1, 0.88, 0.5, 1)
+glow_rim_power = 1.6
+glow_pulse_hz = 2.2
+glow_pulse_share = 0.35
+glow_band_share = 0.45
+glow_band_spacing_m = 0.7
+glow_band_speed_mps = 2.2

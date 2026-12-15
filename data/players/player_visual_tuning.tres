@@ -124,13 +124,15 @@ knockdown_drop_m = 0.45
 knockdown_back_m = 0.3
 hurdled_fall_diver_entry_s = 0.167
 trick_turn_back_s = 0.3
-yeet_trail_interval_s = 0.06
-yeet_trail_lifetime_s = 0.32
+; GUESSES (#813, over-tuned for the Haymaker playtest): more, longer-lived ghosts.
+; Steam Deck cap: 8 ghosts per trailing player (human + carrier).
+yeet_trail_interval_s = 0.05
+yeet_trail_lifetime_s = 0.4
 yeet_trail_min_speed_mps = 3.0
-yeet_trail_max_ghosts = 6
-yeet_trail_alpha = 0.55
-; GUESSES (#789): a hot trail on the human and the carrier, and a rim glow on the whole Yeet mode team.
-yeet_trail_color = Color(1, 0.4, 0.05, 1)
+yeet_trail_max_ghosts = 8
+yeet_trail_alpha = 0.7
+; GUESSES (#789, #813): ghosts cool to this deep molten red; the rest of the look is in yeet_fx_tuning.tres.
+yeet_trail_color = Color(0.9, 0.18, 0, 1)
 yeet_trail_carrier = true
-yeet_glow_color = Color(1, 0.45, 0.05, 1)
-yeet_glow_strength = 1.4
+yeet_glow_color = Color(1, 0.42, 0.04, 1)
+yeet_glow_strength = 2.0
