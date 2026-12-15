@@ -80,6 +80,7 @@ const BLOCK_PANCAKE_FINISH_SCENE := preload("res://assets/animations/block_panca
 const BLOCK_ENGAGE_DEFENDER_SCENE := preload("res://assets/animations/block_engage_defender.glb")
 const QB_POCKET_MOVE_SCENE := preload("res://assets/animations/qb_pocket_move.glb")
 const HURDLE_SCENE := preload("res://assets/animations/hurdle.glb")
+const STYLE_HURDLE_SCENE := preload("res://assets/animations/style_hurdle.glb")
 const WALL_RUN_SCENE := preload("res://assets/animations/wall_run.glb")
 const WALL_KICK_OFF_SCENE := preload("res://assets/animations/wall_kick_off.glb")
 const KNOCKDOWN_FALL_SCENE := preload("res://assets/animations/knockdown_fall.glb")
@@ -95,6 +96,7 @@ const RUN_START_SCENE := preload("res://assets/animations/run_start.glb")
 const RUN_STOP_SCENE := preload("res://assets/animations/run_stop.glb")
 const DEFAULT_UPPER_BODY := preload("res://data/players/upper_body_tuning.tres")
 const DEFAULT_CATCH_REACH := preload("res://data/players/catch_reach_tuning.tres")
+const DEFAULT_BALL_PLAY := preload("res://data/players/ball_play_tuning.tres")
 const DEFAULT_TORSO_TWIST := preload("res://data/players/torso_twist_tuning.tres")
 const DEFAULT_FOOT_LOCK := preload("res://data/players/foot_lock_tuning.tres")
 const IDLE := &"Idle_A"
@@ -181,6 +183,9 @@ const PITCH_CLIP_START_S := 2.0 / 30.0
 ## character's left; the `_right` copies are mirrored at load for a wall on the right
 ## (the ball then rides in the left arm, whichever hand the carrier favours).
 const HURDLE := &"hurdle"
+## The Style (Ctrl + jump) reverse hurdle: turns the back to the tackler and keeps spinning at a steady rate
+## through the landing (a pivot over the left foot) to face upfield. The turn is in the clip, not in CarrierMotion.
+const STYLE_HURDLE := &"style_hurdle"
 const WALL_RUN := &"wall_run"
 const WALL_RUN_RIGHT := &"wall_run_right"
 const WALL_KICK_OFF := &"wall_kick_off"
@@ -280,6 +285,8 @@ const MOVE_CLIPS := {
 	QB_POCKET_MOVE: {"scene": QB_POCKET_MOVE_SCENE, "source": &"QBPocketMove", "loop": true,
 			"ball_hand": true},
 	HURDLE: {"scene": HURDLE_SCENE, "source": &"Hurdle", "loop": false, "ball_hand": true},
+	STYLE_HURDLE: {"scene": STYLE_HURDLE_SCENE, "source": &"StyleHurdle", "loop": false,
+			"ball_hand": true},
 	WALL_RUN: {"scene": WALL_RUN_SCENE, "source": &"WallRun", "loop": true},
 	WALL_RUN_RIGHT: {"scene": WALL_RUN_SCENE, "source": &"WallRun", "loop": true, "side_mirror": true},
 	WALL_KICK_OFF: {"scene": WALL_KICK_OFF_SCENE, "source": &"WallKickOff", "loop": false},
@@ -377,6 +384,10 @@ const MOVE_CLIPS := {
 			"source": &"TackleWhiffStumble", "loop": false},
 	TacklingClips.PUMP_FAKE_BITE: {"path": "res://assets/animations/pump_fake_bite.glb",
 			"source": &"PumpFakeBite", "loop": false},
+	BallPlayClips.RECOVER_SCOOP: {"path": "res://assets/animations/recover_scoop.glb",
+			"source": &"RecoverScoop", "loop": false, "ball_hand": true},
+	BallPlayClips.RECOVER_FALL_ON: {"path": "res://assets/animations/recover_fall_on.glb",
+			"source": &"RecoverFallOn", "loop": false, "ball_hand": true},
 }
 ## Carrier locomotion clips (#752, batch 7) for the carrier_locomotion blend space.
 const CARRIER_LOCO_CLIPS := {
@@ -446,6 +457,8 @@ const SOFT_WANTS := [&"", PLANT_CUT_LEFT, PLANT_CUT_RIGHT, RUN_START, RUN_STOP,
 		STANCE_START_THREE_POINT, STANCE_START_TWO_POINT]
 ## When the hurdle clip's feet come down (frame 11 of 30 fps), in seconds.
 const HURDLE_TOUCHDOWN_S := 11.0 / 30.0
+## The style hurdle clip's feet come down on frame 26 of 34; the last 8 frames are on the ground.
+const STYLE_HURDLE_TOUCHDOWN_S := 26.0 / 30.0
 const BLEND_PARAM := "parameters/locomotion/blend_position"
 const CARRIER_SPACE_PARAM := "parameters/carrier_locomotion/blend_position"
 const CARRIER_BLEND_PARAM := "parameters/locomotion_blend/blend_amount"
@@ -528,6 +541,11 @@ var snap_air := SnapAirClips.new()
 var carrier_run := CarrierRunClips.new()
 var carrier_move_clips := CarrierMoveClips.new()
 var tackling_clips := TacklingClips.new()
+## Batch 10 ball plays (#755): handoff, pump fake, catches, drop and fumble recovery.
+@export var ball_play_tuning: BallPlayTuning = DEFAULT_BALL_PLAY
+var ball_play := BallPlayClips.new()
+## World direction from the handing-off QB to the back, for his chest to turn to.
+var _handoff_dir := Vector3.ZERO
 var _snap_pending := false
 var _stride_phase := 0.0
 var _amplitude := 0.0
@@ -757,6 +775,8 @@ func _ready() -> void:
 	for e in catch_reach_tuning.validate():
 		push_error("PlayerVisual: invalid catch reach tuning: %s" % e)
 	catch_reach = CatchReach.new(catch_reach_tuning)
+	for e in ball_play_tuning.validate():
+		push_error("PlayerVisual: invalid ball play tuning: %s" % e)
 	for e in torso_twist_tuning.validate():
 		push_error("PlayerVisual: invalid torso twist tuning: %s" % e)
 	torso_twist = TorsoTwist.new(torso_twist_tuning)
@@ -905,6 +925,8 @@ func _physics_process(delta: float) -> void:
 			_clip_length(CarrierRunClips.TURN_IN_PLACE_RIGHT_90))
 	carrier_move_clips.step(delta)
 	tackling_clips.step(delta)
+	var lost_ball := held_ball() != null and held_ball().state != Ball.State.HELD
+	ball_play.step(delta, controller.get_speed(), tackle_active or diving or lost_ball, ball_play_tuning)
 	_sync_move_clip()
 	apply(0.0 if backpedaling else controller.get_speed(), airborne, down)
 	if planting and not airborne and not down and animation_tree != null:
@@ -1769,6 +1791,7 @@ func set_pre_snap(on: bool, role: StringName = &"") -> void:
 		carrier_run.reset()
 		carrier_move_clips.reset()
 		tackling_clips.reset()
+		ball_play.reset()
 		_snap_pending = false
 	elif _pre_snap:
 		_snap_pending = true
@@ -2213,6 +2236,10 @@ func is_ball_in_palms() -> bool:
 	if upper_body.active_clip() == QB_CATCH_SNAP:
 		return snap_air.catch_age_s * snap_air.catch_speed >= SnapAirClips.QB_CATCH_S
 	if _throw_clip != &"" or upper_body.active_clip() in [QB_THROW_ON_RUN, QB_PITCH_LATERAL]:
+		return true
+	# The pump fake, the back taking the handoff and a recovery are posed with the ball in the palm (#755).
+	if upper_body.active_clip() in [BallPlayClips.QB_PUMP_FAKE, BallPlayClips.RB_TAKE_HANDOFF] \
+			or BallPlayClips.is_recover_clip(_move_clip):
 		return true
 	# The ball-spin taunt holds the ball out on the open palm (issue #738, Decision 3),
 	# so it is drawn there and spins about the palm normal while the clip plays.
@@ -2805,6 +2832,10 @@ func _step_upper_body(delta: float) -> void:
 		_ensure_upper_body_clips(true)
 	if controller == null or not _upper_body_ready:
 		return
+	# A throw takes the arms from a pump fake (#755).
+	if upper_body.active_clip() == BallPlayClips.QB_PUMP_FAKE \
+			and (held_ball() == null or held_ball().is_winding_up()):
+		stop_upper_body()
 	if controller.carrier_moves != null:
 		var move_state := controller.carrier_moves.state
 		if move_state == CarrierMoves.State.STIFF_ARM and _last_carrier_move_state != CarrierMoves.State.STIFF_ARM:
@@ -2876,6 +2907,12 @@ func _step_torso_twist(delta: float) -> void:
 ## #704: a pocket QB who has turned to his run keeps his chest and eyes upfield,
 ## ready to throw, while his legs run. A throw or crossing the line lets it go.
 func _aim_pocket_twist() -> void:
+	# Handing off, his chest turns to the back (#755).
+	if upper_body.active_clip() == BallPlayClips.QB_HANDOFF and _handoff_dir.length_squared() > 0.0001:
+		torso_twist.look_toward(_handoff_dir)
+		torso_twist.set_weight(1.0)
+		_pocket_twist_on = true
+		return
 	# Throwing on the run his chest turns to the target over his running legs (#704).
 	if throw_on_run_legs_clip() != &"" and _aim_dir.length_squared() > 0.0001:
 		torso_twist.look_toward(_aim_dir)
@@ -2903,8 +2940,58 @@ func is_pocket_twist_on() -> bool:
 func try_start_catch_hands(time_left_s: float, landing_dist_m: float) -> bool:
 	if _catch_hands_played or not UpperBodyLayer.catch_should_start(time_left_s, landing_dist_m, upper_body_tuning):
 		return false
-	_catch_hands_played = play_upper_body(upper_body_tuning.catch_clip)
+	var clip := _catch_clip(time_left_s)
+	_catch_hands_played = play_upper_body(clip) or play_upper_body(upper_body_tuning.catch_clip)
 	return _catch_hands_played
+
+
+## The catch clip for the pass about to arrive (#755); the plain hands catch without one.
+func _catch_clip(time_left_s: float) -> StringName:
+	var ball: Ball = controller.incoming_ball if controller != null else null
+	if ball == null or not is_instance_valid(ball) or not ball.is_inside_tree():
+		return upper_body_tuning.catch_clip
+	var arriving := ball.position_in(time_left_s) - ball.position_in(maxf(time_left_s - 0.05, 0.0))
+	return BallPlayClips.catch_clip_for(upper_body_tuning.catch_clip,
+			ball.global_position.y - controller.global_position.y, controller.velocity, arriving,
+			controller.catch_stride_tuning, ball_play_tuning)
+
+
+## Ball calls these (#755), as it does set_held_ball, so CPU bodies get them too.
+func play_handoff_give(to: Node3D) -> void:
+	if controller != null and to != null:
+		_handoff_dir = (to.global_position - controller.global_position) * Vector3(1.0, 0.0, 1.0)
+	play_upper_body(BallPlayClips.QB_HANDOFF)
+
+
+func play_handoff_take() -> void:
+	play_upper_body(BallPlayClips.RB_TAKE_HANDOFF)
+
+
+func play_pump_fake(fake_s: float) -> void:
+	play_upper_body(BallPlayClips.QB_PUMP_FAKE, fake_s)
+
+
+## An incomplete pass to this man: he reacts if it came down at his hands.
+func play_drop_react(ball_pos: Vector3, catch_radius_m: float) -> void:
+	if controller != null and _catch_hands_played \
+			and BallPlayClips.drop_reached(ball_pos, controller.global_position, catch_radius_m):
+		play_upper_body(BallPlayClips.DROP_REACT)
+
+
+## He has a loose ball: true when a recovery clip starts, so it is drawn on the turf till his hand is there.
+func play_recovery() -> bool:
+	if controller == null:
+		return false
+	var clip := BallPlayClips.recover_clip_for(controller.get_speed(), ball_play_tuning)
+	if not _has_move_clip(clip):
+		return false
+	_fumble_age_s = INF
+	ball_play.start_recovery(clip, _clip_length(clip), _clip_length(BallPlayClips.GET_UP_PRONE))
+	return true
+
+
+func is_ball_on_turf() -> bool:
+	return ball_play.is_ball_on_turf()
 
 
 func _ensure_tackle_wrap_clips() -> void:
@@ -3130,7 +3217,9 @@ func _has_move_clip(clip_name: StringName) -> bool:
 
 func _is_carrier_move_clip_active() -> bool:
 	return _move_clip == JUKE_LEFT or _move_clip == JUKE_RIGHT or _move_clip == SPIN_MOVE \
-			or _move_clip == HURDLE or CarrierMoveClips.is_carrier_move_clip(_move_clip)
+			or _move_clip == HURDLE or _move_clip == STYLE_HURDLE \
+			or CarrierMoveClips.is_carrier_move_clip(_move_clip) \
+			or BallPlayClips.is_recover_clip(_move_clip)
 
 
 func _is_carrier_procedural_suppressed() -> bool:
@@ -3139,8 +3228,9 @@ func _is_carrier_procedural_suppressed() -> bool:
 
 
 ## The hurdle clip CarrierMotion's hurdle is on and the model has (#517): hurdle.glb for the
-## plain hurdle. The style hurdle turns backwards over the defender in code and has no clip
-## here. &"" with no hurdle on, or without the clip: the coded pose stays.
+## plain hurdle, style_hurdle.glb for the style hurdle (it turns backwards over the defender and
+## round again). &"" with no hurdle on, or without the clip: the coded pose stays (the style
+## hurdle stays procedural without its clip).
 func _hurdle_clip_wanted() -> StringName:
 	if carrier_motion == null:
 		return &""
@@ -3148,6 +3238,8 @@ func _hurdle_clip_wanted() -> StringName:
 	match carrier_motion.motion:
 		CarrierMotion.Motion.HURDLE:
 			clip = HURDLE
+		CarrierMotion.Motion.STYLE_HURDLE:
+			clip = STYLE_HURDLE
 	return clip if clip != &"" and _has_move_clip(clip) else &""
 
 
@@ -3302,6 +3394,10 @@ func _wanted_move_clip() -> StringName:
 	var shed_clip := _shed_clip()
 	if shed_clip != &"":
 		return shed_clip
+	# A fumble picked up or fallen on (#755).
+	var recover_clip := ball_play.active_clip()
+	if recover_clip != &"" and _has_move_clip(recover_clip):
+		return recover_clip
 	# The ball knocked loose by a hit or a strip (#745).
 	if _fumble_age_s < _clip_play_s(FUMBLE_JARRED) and _has_move_clip(FUMBLE_JARRED):
 		return FUMBLE_JARRED
@@ -3324,7 +3420,7 @@ func _wanted_move_clip() -> StringName:
 	if hurdle_clip != &"":
 		return hurdle_clip
 	# The hurdle clip's landing plays out even after the jump window closes.
-	if _move_clip == HURDLE and _has_move_clip(_move_clip) \
+	if (_move_clip == HURDLE or _move_clip == STYLE_HURDLE) and _has_move_clip(_move_clip) \
 			and _move_clip_age_s < _clip_play_s(_move_clip):
 		return _move_clip
 	if snap_air.air != &"" and _has_move_clip(snap_air.air):
@@ -3604,12 +3700,14 @@ func _clip_scale(clip_name: StringName) -> float:
 			return JUKE_CLIP_SCALE
 		SPIN_MOVE:
 			return SPIN_CLIP_SCALE
-		HURDLE:
-			# The clip's feet touch down on frame 11 (see moves_batch1.md): put that on
-			# the controller's touchdown, so the jump's height stays the game's.
+		HURDLE, STYLE_HURDLE:
+			# The clip's feet touch down on frame 11 (26 for the style hurdle, see
+			# moves_batch1.md): put that on the controller's touchdown, so the jump's
+			# height stays the game's.
 			var air_s := controller.wall_moves.hurdle_airtime() \
 					if controller != null and controller.wall_moves != null else 0.0
-			return clampf(HURDLE_TOUCHDOWN_S / air_s, 0.5, 3.0) if air_s > 0.0 else 1.0
+			var down_s := STYLE_HURDLE_TOUCHDOWN_S if clip_name == STYLE_HURDLE else HURDLE_TOUCHDOWN_S
+			return clampf(down_s / air_s, 0.5, 3.0) if air_s > 0.0 else 1.0
 		LAND_RUN:
 			return snap_air.land_speed
 		WALL_KICK_OFF, WALL_KICK_OFF_RIGHT:

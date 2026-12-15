@@ -29,7 +29,7 @@ Every agent works under the same GitHub account, so an issue's assignee does not
 1. Check the issue is free: no `in-progress` label, no linked or open PR that names it, and no remote branch containing its number (`git ls-remote --heads origin '*<issue#>*'`). If any of these exist, stop: someone has it.
 2. Add the `in-progress` label and post a claim comment: `Claimed by <role> on branch <branch>`.
 3. Push your first commit early and open a **draft** PR with `Closes #<issue#>`. The draft PR is the lock.
-4. Once implementation is finished, local tests pass, and CI is green on the final head, mark the PR ready for review (`gh pr ready`). Only a CEO merges to `main`.
+4. Once implementation is finished, local tests pass, CI is green on the final head and any review fixes are pushed, mark the PR ready for review (`gh pr ready`) right away, then tell Tim or Nick in the thread or a PR comment. The author flips it, not a CEO: a draft cannot be approved or merged, so a PR left in draft after the work is done is stale and blocks the merge. Only a CEO merges to `main`.
 5. If you stop without finishing, remove the label and say so in a comment, so the issue is free again.
 
 ## Cross-review (bot to bot)

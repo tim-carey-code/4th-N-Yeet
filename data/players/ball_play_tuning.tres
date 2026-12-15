@@ -1,0 +1,10 @@
+[gd_resource type="Resource" script_class="BallPlayTuning" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/player/ball_play_tuning.gd" id="1_ball_play"]
+
+[resource]
+script = ExtResource("1_ball_play")
+; All GUESS (#755).
+high_catch_height_m = 2.4
+scoop_min_speed_mps = 2.0
+recover_cancel_speed_mps = 3.0

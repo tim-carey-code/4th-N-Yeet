@@ -33,7 +33,8 @@ func test_batch_1_clips_load_and_retarget_to_the_skeleton() -> void:
 	var visual := _visual(_player())
 	var prefix := String(visual.animation_player.get_animation(PlayerVisual.IDLE).track_get_path(0)) \
 			.get_slice(":", 0) + ":"
-	for clip: StringName in [PlayerVisual.HURDLE, PlayerVisual.WALL_RUN, PlayerVisual.WALL_RUN_RIGHT,
+	for clip: StringName in [PlayerVisual.HURDLE, PlayerVisual.STYLE_HURDLE, PlayerVisual.WALL_RUN,
+			PlayerVisual.WALL_RUN_RIGHT,
 			PlayerVisual.WALL_KICK_OFF, PlayerVisual.WALL_KICK_OFF_RIGHT,
 			PlayerVisual.KNOCKDOWN_FALL, PlayerVisual.GET_UP]:
 		assert_bool(visual.animation_player.has_animation(clip)).override_failure_message(String(clip)).is_true()
@@ -137,10 +138,35 @@ func test_the_hurdle_clip_replaces_the_procedural_hurdle_and_lands_with_the_jump
 	assert_str(_state(visual)).is_equal("locomotion")
 
 
-func test_the_style_hurdle_stays_procedural() -> void:
+func test_the_style_hurdle_clip_carries_the_turn_and_lands_with_the_jump() -> void:
 	var body := _player()
 	body.carrier_moves_need_ball = false
 	var visual := _visual(body)
+	body.carrier_moves.start_hurdle(true)
+	body.hurdled.emit()
+	_run(visual, 6)
+	assert_str(String(visual.active_move_clip())).is_equal(String(PlayerVisual.STYLE_HURDLE))
+	# The clip turns the body itself, so CarrierMotion's own 180 degree turn and lift are off:
+	# otherwise the carrier would go round twice.
+	assert_bool(visual._is_carrier_procedural_suppressed()).is_true()
+	assert_bool(visual.carrier_motion.body_transform(0.9).is_equal_approx(Transform3D.IDENTITY)).is_false()
+	assert_bool(visual.transform.origin.y < 0.05).is_true()
+	# Frame 26 (feet down) falls on the controller's touchdown.
+	var scale := visual.animation_tree.get("parameters/style_hurdle_scale/scale") as float
+	assert_float(PlayerVisual.STYLE_HURDLE_TOUCHDOWN_S / scale) \
+			.is_equal_approx(body.wall_moves.hurdle_airtime(), 0.01)
+	_run(visual, int(body.wall_moves.hurdle_airtime() / FRAME) + 2)
+	assert_str(String(visual.active_move_clip())).is_equal(String(PlayerVisual.STYLE_HURDLE))
+	_run(visual, 80)
+	assert_str(String(visual.active_move_clip())).is_empty()
+	assert_str(_state(visual)).is_equal("locomotion")
+
+
+func test_a_missing_style_hurdle_clip_keeps_the_procedural_spin() -> void:
+	var body := _player()
+	body.carrier_moves_need_ball = false
+	var visual := _visual(body)
+	visual._move_clips_ready[PlayerVisual.STYLE_HURDLE] = false
 	body.carrier_moves.start_hurdle(true)
 	body.hurdled.emit()
 	_run(visual, 6)
@@ -227,7 +253,8 @@ func test_a_left_handed_body_gets_the_hurdle_fall_and_get_up_mirrored() -> void:
 	data.dominant_hand = PlayerData.Hand.LEFT
 	lefty.player_data = data
 	add_child(lefty)
-	for clip: StringName in [PlayerVisual.HURDLE, PlayerVisual.KNOCKDOWN_FALL, PlayerVisual.GET_UP]:
+	for clip: StringName in [PlayerVisual.HURDLE, PlayerVisual.STYLE_HURDLE, PlayerVisual.KNOCKDOWN_FALL,
+			PlayerVisual.GET_UP]:
 		var r := _visual(righty).animation_player.get_animation(clip)
 		var l := _visual(lefty).animation_player.get_animation(clip)
 		# The ball arm is the right one in the clip as authored; mirrored it is the left.
