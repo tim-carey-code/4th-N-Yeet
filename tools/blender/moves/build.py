@@ -22,6 +22,7 @@ import clips_carrier_run  # batch 7
 import clips_carrier_moves  # batch 8
 import clips_tackling  # batch 9
 import clips_ball_plays  # batch 10
+import clips_wall_react  # batch 11
 
 clips.CLIPS.update(clips_batch1.CLIPS)
 clips.CLIPS.update(clips_tackles.CLIPS)
@@ -37,6 +38,7 @@ clips.CLIPS.update(clips_carrier_run.CLIPS)
 clips.CLIPS.update(clips_carrier_moves.CLIPS)
 clips.CLIPS.update(clips_tackling.CLIPS)
 clips.CLIPS.update(clips_ball_plays.CLIPS)
+clips.CLIPS.update(clips_wall_react.CLIPS)
 
 argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else sys.argv[1:]
 base, out = argv[0], argv[1]

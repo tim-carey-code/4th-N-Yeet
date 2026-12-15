@@ -83,6 +83,10 @@ const HURDLE_SCENE := preload("res://assets/animations/hurdle.glb")
 const STYLE_HURDLE_SCENE := preload("res://assets/animations/style_hurdle.glb")
 const WALL_RUN_SCENE := preload("res://assets/animations/wall_run.glb")
 const WALL_KICK_OFF_SCENE := preload("res://assets/animations/wall_kick_off.glb")
+const WALL_BOUNCE_REACT_SCENE := preload("res://assets/animations/wall_bounce_react.glb")
+const WALL_BOUNCE_REACT_RIGHT_SCENE := preload("res://assets/animations/wall_bounce_react_right.glb")
+const FENCE_BOUNCE_REACT_SCENE := preload("res://assets/animations/fence_bounce_react.glb")
+const FENCE_BOUNCE_REACT_RIGHT_SCENE := preload("res://assets/animations/fence_bounce_react_right.glb")
 const KNOCKDOWN_FALL_SCENE := preload("res://assets/animations/knockdown_fall.glb")
 const GET_UP_SCENE := preload("res://assets/animations/get_up.glb")
 const TACKLE_BIG_HIT_DEFENDER_SCENE := preload("res://assets/animations/tackle_big_hit_defender.glb")
@@ -190,6 +194,12 @@ const WALL_RUN := &"wall_run"
 const WALL_RUN_RIGHT := &"wall_run_right"
 const WALL_KICK_OFF := &"wall_kick_off"
 const WALL_KICK_OFF_RIGHT := &"wall_kick_off_right"
+## Batch-11 wall and fence bounce reactions (#756). Authored for a wall on the
+## left; WallBounceClip picks the side and handedness.
+const WALL_BOUNCE_REACT := WallBounceClip.WALL
+const WALL_BOUNCE_REACT_RIGHT := WallBounceClip.WALL_RIGHT
+const FENCE_BOUNCE_REACT := WallBounceClip.FENCE
+const FENCE_BOUNCE_REACT_RIGHT := WallBounceClip.FENCE_RIGHT
 const KNOCKDOWN_FALL := &"knockdown_fall"
 const GET_UP := &"get_up"
 ## Batch-2 tackle clips (#634). The big-hit pair is played by TackleMotion through the
@@ -291,6 +301,14 @@ const MOVE_CLIPS := {
 	WALL_RUN_RIGHT: {"scene": WALL_RUN_SCENE, "source": &"WallRun", "loop": true, "side_mirror": true},
 	WALL_KICK_OFF: {"scene": WALL_KICK_OFF_SCENE, "source": &"WallKickOff", "loop": false},
 	WALL_KICK_OFF_RIGHT: {"scene": WALL_KICK_OFF_SCENE, "source": &"WallKickOff", "loop": false, "side_mirror": true},
+	WALL_BOUNCE_REACT: {"scene": WALL_BOUNCE_REACT_SCENE, "source": &"WallBounceReact", "loop": false,
+			"ball_hand": true},
+	WALL_BOUNCE_REACT_RIGHT: {"scene": WALL_BOUNCE_REACT_RIGHT_SCENE, "source": &"WallBounceReactRight",
+			"loop": false, "ball_hand": true},
+	FENCE_BOUNCE_REACT: {"scene": FENCE_BOUNCE_REACT_SCENE, "source": &"FenceBounceReact",
+			"loop": false, "ball_hand": true},
+	FENCE_BOUNCE_REACT_RIGHT: {"scene": FENCE_BOUNCE_REACT_RIGHT_SCENE, "source": &"FenceBounceReactRight",
+			"loop": false, "ball_hand": true},
 	KNOCKDOWN_FALL: {"scene": KNOCKDOWN_FALL_SCENE, "source": &"KnockdownFall", "loop": false,
 			"ball_hand": true},
 	GET_UP: {"scene": GET_UP_SCENE, "source": &"GetUp", "loop": false, "ball_hand": true},
@@ -596,6 +614,9 @@ var _react_scale := 0.0
 var _react_normal := Vector3.ZERO
 var _since_react_s := INF
 var _react_pose := Transform3D.IDENTITY
+## The authored bounce clip drawing the reaction, or &"" when the coded pose is the fallback.
+var _react_clip: StringName = &""
+var _react_restart := false
 ## Current one-shot action (#288) and seconds elapsed since it started.
 var _action: Action = Action.NONE
 var _action_age_s := INF
@@ -2385,14 +2406,28 @@ func _on_wall_impact(impact_mps: float, wall_normal: Vector3, is_fence: bool) ->
 	_react_scale = scale
 	_react_kind = WallReactPose.Kind.FENCE if is_fence else WallReactPose.Kind.WALL
 	_react_normal = wall_normal
+	var away := controller.global_basis.inverse() * wall_normal
+	var clip := WallBounceClip.clip_for(is_fence, away, is_left_handed_carrier())
+	if _flat_speed() > wall_react.clip_max_speed_mps:
+		clip = &""  # still moving: the clip's planted feet would skate (#756 review)
+	_react_clip = clip if clip != &"" and _has_move_clip(clip) else &""
+	_react_restart = _react_clip != &""
 
 
 func _step_wall_react(delta: float) -> void:
 	_since_react_s += delta
 	_react_pose = Transform3D.IDENTITY
 	if _react_age_s >= wall_react.duration_s:
+		_react_clip = &""
 		return
 	_react_age_s += delta
+	if _react_clip != &"":
+		if _has_move_clip(_react_clip) and _wall_clip() == &"" \
+				and _flat_speed() <= wall_react.clip_max_speed_mps:
+			# The authored bounce clip carries the whole reaction; skip the coded pose.
+			return
+		# Still moving, or the clip is gone: drop it and let the coded pose finish.
+		_react_clip = &""
 	var away := controller.global_basis.inverse() * _react_normal
 	_react_pose = WallReactPose.pose(_react_kind, _react_age_s / wall_react.duration_s,
 			_react_scale, away, wall_react, tuning.pivot_height_m)
@@ -2401,6 +2436,15 @@ func _step_wall_react(delta: float) -> void:
 ## True while a wall or fence reaction is playing.
 func is_in_wall_react() -> bool:
 	return _react_age_s < wall_react.duration_s
+
+
+## The body's real planar speed. get_speed() stays high while pushing into a wall,
+## so the clip speed gate reads the actual velocity instead (#756 review).
+func _flat_speed() -> float:
+	if controller == null:
+		return 0.0
+	var v := controller.velocity
+	return Vector2(v.x, v.z).length()
 
 
 func _on_wall_jumped() -> void:
@@ -3416,6 +3460,9 @@ func _wanted_move_clip() -> StringName:
 	var wall_clip := _wall_clip()
 	if wall_clip != &"":
 		return wall_clip
+	if _react_clip != &"" and _react_age_s < wall_react.duration_s \
+			and _has_move_clip(_react_clip):
+		return _react_clip
 	var hurdle_clip := _hurdle_clip_wanted()
 	if hurdle_clip != &"":
 		return hurdle_clip
@@ -3624,7 +3671,10 @@ func _sync_move_clip() -> void:
 		animation_tree.set(_scale_param(wanted), _clip_scale(wanted))
 	var react_restart := _bhr_restart and wanted == _bhr_clip and wanted != &""
 	_bhr_restart = false
-	if wanted != _move_clip or react_restart or (_timed_restart and wanted == _timed_clip and wanted != &""):
+	var bounce_restart := _react_restart and wanted == _react_clip and wanted != &""
+	_react_restart = false
+	if wanted != _move_clip or react_restart or bounce_restart \
+			or (_timed_restart and wanted == _timed_clip and wanted != &""):
 		if wanted == BIG_HIT_REACT_CLIP or wanted == HURDLED_FALL:
 			animation_tree.set("parameters/%s_seek/seek_request" % wanted, _entry_s(wanted))
 		var leaving := _move_clip
@@ -3712,6 +3762,8 @@ func _clip_scale(clip_name: StringName) -> float:
 			return snap_air.land_speed
 		WALL_KICK_OFF, WALL_KICK_OFF_RIGHT:
 			return clampf(length_s / maxf(tuning.spring_s, 0.01), 0.5, 3.0) if length_s > 0.0 else 1.0
+		WALL_BOUNCE_REACT, WALL_BOUNCE_REACT_RIGHT, FENCE_BOUNCE_REACT, FENCE_BOUNCE_REACT_RIGHT:
+			return _fit_scale(length_s, wall_react.duration_s)
 		PLANT_CUT_LEFT, PLANT_CUT_RIGHT, RUN_START, RUN_STOP, STANCE_START_THREE_POINT, STANCE_START_TWO_POINT:
 			return _timed_clip_scale if clip_name == _timed_clip else 1.0
 		TACKLE_WHIFF_LAND:

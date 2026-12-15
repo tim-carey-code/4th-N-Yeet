@@ -22,6 +22,11 @@ extends Resource
 @export var wall_brace_deg: float = 0.0
 @export var wall_squash: float = 0.0
 @export var wall_drop_m: float = 0.0
+## Highest flat speed (m/s of the planar velocity, not get_speed(), which stays
+## high while pushing into a wall) at which the authored bounce clips play: above
+## it the body is still moving and its planted feet would skate, so the coded
+## pose is used instead. Checked at the impact and every frame of the reaction.
+@export var clip_max_speed_mps: float = 1.5
 
 
 func validate() -> PackedStringArray:
@@ -33,7 +38,8 @@ func validate() -> PackedStringArray:
 	if cooldown_s < 0.0:
 		errors.append("cooldown_s cannot be negative")
 	for pair: Array in [["fence_whip_deg", fence_whip_deg], ["fence_shift_m", fence_shift_m],
-			["wall_brace_deg", wall_brace_deg], ["wall_squash", wall_squash], ["wall_drop_m", wall_drop_m]]:
+			["wall_brace_deg", wall_brace_deg], ["wall_squash", wall_squash], ["wall_drop_m", wall_drop_m],
+			["clip_max_speed_mps", clip_max_speed_mps]]:
 		if float(pair[1]) < 0.0:
 			errors.append("%s cannot be negative" % pair[0])
 	if wall_squash >= 1.0:
