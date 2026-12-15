@@ -45,7 +45,7 @@ The biggest gaps in the original brief are a tutorial, couch multiplayer, the 6 
 **Open decisions for the CEOs**
 
 - [x] Game title - 4th N Yeet
-- [x] Helmets on or off - randomized
+- [x] Helmets on or off - no helmets (decision `0020`, supersedes the earlier "randomized")
 - [x] Mixed-gender rosters (needs a second base body) - No
 - [x] Name for the hype meter - yeet meter or the sauce pan
 - [x] Who owns Creative vs Technical - Nobody owns, just both

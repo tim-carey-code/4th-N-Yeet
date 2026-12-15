@@ -18,10 +18,10 @@ Every player is a data record (bio + body + look + 18 ratings) rendered on one s
 **Look**
 
 - Head presets (12 to 20 generated heads to start), skin tone slider, hair style and color, facial hair, eye black.
-- Gear: helmet and face mask style, headband, sleeves, gloves, wristbands, visor, socks, shoe color, chains (street style).
-- Body shape comes from height and weight: bone scaling for height, two blend shapes (lean and heavy) for weight.
+- Gear: headwear (headband, durag, beanie), sleeves, gloves, wristbands, visor, socks, shoe color, chains (street style).
+- Body shape comes from height and weight: bone scaling for height, two blend shapes (lean and heavy) for weight. The base body itself is big, bulky and exaggerated (`art/bible.md` section 3).
 - Celebration and taunt pick (from the animation set).
-- Helmets: **randomized per player** (each generated player rolls helmet on or off; create-a-player has a toggle). Every head and hair style needs a helmet-on version, and helmets carry the team logo as a decal.
+- Helmets: **none** (decision `0020`, which supersedes `0005`). Every player is bare headed.
 
 **Ratings** (40 to 99):
 

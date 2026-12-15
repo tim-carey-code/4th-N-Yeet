@@ -9,9 +9,9 @@ Sources: `docs/gdd/10-teams-logos-uniforms-and-asset-prompts.md` (teams, colors,
 
 ## 1. Style pillars
 
-1. **Readable at a glance.** Two teams (7v7 now, 11v11 later), and a camera pulled back above the field. A player has to read who is who and where the ball is in under a second, including on a Steam Deck's 7" screen at 1280x800. Bold silhouettes and strong team color beat detail.
+1. **Readable at a glance.** Two teams (7v7 now, 11v11 later), seen from a low chase camera on runs and a wider one on passes (Haymaker, issue #784). A player has to read who is who and where the ball is in under a second, including on a Steam Deck's 7" screen at 1280x800. Bold silhouettes and strong team color beat detail.
 2. **Street, not stadium.** Games happen in walled lots, yards and rooftops, not NFL stadiums. Worn concrete, murals, chain-link, string lights, floodlights, and crowds on fire escapes and shipping containers.
-3. **Stylized, a little heroic.** Characters are stylized semi-realistic: real anatomy, pushed proportions (broad shoulders, big hands, chunky shoes), painted-looking materials, not photoreal skin or cloth. Logos and UI are flat vector with thick dark outlines.
+3. **Big, bulky and exaggerated.** Characters are stylized, not semi-realistic: every player looks like he could run through a wall. Proportions are pushed hard (section 3), with painted-looking materials, not photoreal skin or cloth. (Tim, 2026-12-15; this replaces "a little heroic".) Logos and UI are flat vector with thick dark outlines.
 4. **Arcade energy.** Saturated team colors against dark, desaturated environments. Effects (sparks, turf spray, speed lines, the Yeet Meter) may glow; the world does not.
 5. **Two teams, two moods.** The Wreckers are heavy, hot and industrial; the Bandits are quick, cool and neon. Every Wreckers asset should feel heavier than its Bandits match.
 
@@ -35,9 +35,15 @@ Sources: `docs/gdd/10-teams-logos-uniforms-and-asset-prompts.md` (teams, colors,
 ## 3. Characters
 
 - **One base body, one skeleton.** Every player is built on the shared base body and rig from GDD 13. Rosters are all male for 1.0 (decision 0006, to be revisited before 1.0). Reference height is **1.83 m**; lean and heavy builds are blend shapes on the same mesh, not new models.
-- **Proportions:** athletic and slightly heroic, as in the turnaround reference: broad shoulders, thick forearms, large hands, normal head size (no big-head chibi). Faces are stylized but human; no caricature.
+- **Proportions:** big, bulky and exaggerated (Tim, 2026-12-15, Haymaker issue #782). Targets, to be confirmed by the body spike (#787):
+  - Shoulders and chest much wider and deeper than a real athlete's; the torso is a wedge from shoulders to waist.
+  - Thick neck and traps, oversized upper arms and forearms, large hands.
+  - Heavy thighs and calves and chunky shoes, so the player looks planted.
+  - Normal head size, which reads small on the wide frame (no big-head chibi). Faces are stylized but human; no caricature.
+  - Builds read apart by silhouette: linemen are the widest and heaviest, skill players are still muscular but narrower at the waist.
+  - Joint positions stay where the shared skeleton has them, so every clip still fits: bulk comes from the mesh, not from longer bones.
 - **Pose for modeling:** A-pose, arms about 45 degrees down, feet shoulder width, as in the turnaround reference. Meshy works from the front view.
-- **Helmets:** each generated player rolls helmet on or off, and create-a-player has a toggle (decision 0005, GDD 08). So **every head and hair style needs a helmet-on version**, and **helmets carry the team logo as a decal**. Face masks come from 3 to 4 styles (GDD 10).
+- **No helmets** (decision 0020, which supersedes 0005). Every player is bare headed, so heads, hair and headwear (headbands, durags, beanies) carry the personality. No helmet-on versions and no face masks are needed. The team logo sits on the jersey.
 - **Silhouette test:** a player must still be recognizable as a football player, and his team must be readable, as a flat black silhouette plus a single team-color fill at 64 px tall.
 - **Budget:** 20k to 30k triangles per player after cleanup, with LODs (GDD 13 and 14). Body, head, hair and gear are separate meshes on the one skeleton.
 
@@ -97,7 +103,7 @@ What is already in the repo, with the Art Director's verdict. **Keep** = use as 
 
 | File | Verdict | Notes |
 | --- | --- | --- |
-| `art/concept/Athletic Character Turnaround Reference.png` | Keep (proportions); redo before Meshy | The proportions, A-pose and level of realism to aim for. The baggy striped joggers hide the leg shape; for the Meshy base body, regenerate with fitted shorts or tights. |
+| `art/concept/Athletic Character Turnaround Reference.png` | Pose only; redo before Meshy | Use for the A-pose only. The proportions are too slim and realistic for the section 3 target. The baggy striped joggers hide the leg shape; for the Meshy base body, regenerate with fitted shorts or tights. |
 | `art/concept/Steel Alley Wreckers Uniform Sheet-1.png` | Mood only | Gets the team's feel (riveted plates, molten-orange panels); drifts from the GDD 10 spec (section 4). |
 | `art/concept/Boardwalk Bandits Uniform Collection-2.png` | Mood only | Good contrast with the Wreckers; drifts from the GDD 10 spec (section 4). |
 | `art/concept/Neon Raccoon Boardwalk Arena.png` | Mood only | Murals, lights and crowd above the walls are right; teal turf, midfield logo, sunset and mural walls drift from GDD 10 (section 5). Not to scale. |
@@ -121,7 +127,7 @@ For every visual asset or PR, check:
 - [ ] Uniforms map onto the shared jersey's mask regions (or a planned decal).
 - [ ] Characters: built on the shared base body and skeleton, 1.83 m reference, 20k to 30k triangles with LODs.
 - [ ] Arenas: field and walls match the arena data; wall types read correctly from the camera; the turf is neutral.
-- [ ] Helmets: helmet-on versions of heads and hair exist; the team logo decal is on the helmet.
+- [ ] Characters read big, bulky and exaggerated (section 3) and nobody wears a helmet (decision 0020).
 - [ ] No AI-made text; wordmarks and numbers use the team fonts.
 - [ ] Nothing from the "Never" list (section 7).
 - [ ] Prompt, tool, date and chosen output logged in `art/prompts/` (`log-asset-prompt` skill).
