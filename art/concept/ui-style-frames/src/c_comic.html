@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>Look C: Comic Knockout</title>
+<link rel="stylesheet" href="fonts.css"><link rel="stylesheet" href="base.css">
+<style>
+:root{--y:#FFE14D;--r:#FF2D3D;--c:#22D3EE;--k:#101010;--w:#FFFFFF;--wrk:#E8590C;--ban:#0FA3B1}
+body{font-family:'Barlow Condensed';color:var(--k)}
+.rays{position:absolute;inset:-300px;background:repeating-conic-gradient(from 0deg at 50% 50%,#FFD21F 0 6deg,#FFB800 6deg 12deg)}
+.dots{position:absolute;inset:0;background-image:radial-gradient(rgba(0,0,0,.22) 28%,transparent 30%);background-size:14px 14px}
+.ink{border:5px solid var(--k);box-shadow:8px 8px 0 var(--k)}
+.bang{font-family:'Bangers';letter-spacing:2px}
+.bungee{font-family:'Bungee'}
+.glyph{width:36px;height:36px;font:20px 'Bungee';background:var(--w);border:4px solid var(--k);margin-right:8px;box-shadow:3px 3px 0 var(--k)}
+.g-a{background:#69db7c}.g-b{background:#ff6b6b}.g-x{background:#74c0fc}.g-y{background:#ffe066}
+.g-lb,.g-rb{border-radius:8px;width:52px;font-size:15px}
+.burst{position:absolute;display:flex;align-items:center;justify-content:center;text-align:center}
+.burstwrap{position:absolute;filter:drop-shadow(6px 6px 0 #101010)}
+.speed{position:absolute;height:6px;background:var(--k);border-radius:3px}
+/* menu */
+.logo{left:60px;top:22px;transform:rotate(-6deg)}
+.logo .t{font:118px/0.85 'Bangers';color:var(--w);-webkit-text-stroke:6px var(--k);paint-order:stroke fill;text-shadow:10px 10px 0 var(--r),14px 14px 0 var(--k);letter-spacing:4px}
+.menu{left:70px;top:318px;width:520px}
+.item{display:block;width:420px;margin-bottom:14px;padding:6px 26px;background:var(--w);font:30px 'Bungee';transform:skewX(-10deg);border:5px solid var(--k);box-shadow:6px 6px 0 var(--k)}
+.item.sel{width:500px;background:var(--r);color:var(--y);font-size:40px;-webkit-text-stroke:2px var(--k);paint-order:stroke fill;box-shadow:10px 10px 0 var(--k);transform:skewX(-10deg) rotate(-2deg) translateX(-8px)}
+.clash{left:640px;top:150px;width:600px;height:480px}
+.clash .pan{position:absolute;width:300px;height:400px;border:6px solid var(--k);overflow:hidden;box-shadow:10px 10px 0 var(--k)}
+.clash .pan img{width:250px;position:absolute;left:25px;top:90px;filter:drop-shadow(5px 5px 0 #000)}
+.clash .pan .nm{position:absolute;bottom:14px;left:0;right:0;text-align:center;font:44px 'Bangers';color:var(--w);-webkit-text-stroke:3px var(--k);paint-order:stroke fill;letter-spacing:2px}
+.prompts{left:0;right:0;bottom:0;height:62px;display:flex;align-items:center;gap:36px;padding:0 44px;font:800 24px 'Barlow Condensed';letter-spacing:1px;background:var(--w);border-top:5px solid var(--k)}
+/* play call */
+.sb{left:18px;right:18px;top:14px;height:170px;display:flex;gap:16px}
+.tm{width:330px;display:flex;align-items:center;gap:10px;padding:0 18px;position:relative;border:5px solid var(--k);box-shadow:7px 7px 0 var(--k)}
+.tm.w{background:var(--wrk);transform:skewX(-8deg)}.tm.b{background:var(--ban);transform:skewX(8deg)}
+.tm img{width:92px;filter:drop-shadow(3px 3px 0 #000)}
+.tm .ab{font:46px 'Bangers';color:var(--w);-webkit-text-stroke:2px var(--k);paint-order:stroke fill;letter-spacing:2px}
+.tm .sc{font:100px/1 'Bangers';color:var(--w);-webkit-text-stroke:4px var(--k);paint-order:stroke fill;margin-left:auto;text-shadow:5px 5px 0 var(--k)}
+.tm .to{display:flex;gap:5px}.tm .to i{width:16px;height:16px;border-radius:50%;background:var(--y);border:3px solid var(--k)}.tm .to i.u{background:#555}
+.ym{position:absolute;left:14px;right:14px;bottom:10px;height:16px;border:3px solid var(--k);background:var(--w)}
+.ym i{display:block;height:100%;background:repeating-linear-gradient(-45deg,var(--y) 0 8px,var(--r) 8px 16px)}
+.cen{flex:1;background:var(--w);border:5px solid var(--k);box-shadow:7px 7px 0 var(--k);display:flex;align-items:center;justify-content:space-around;position:relative;background-image:radial-gradient(rgba(0,0,0,.12) 28%,transparent 30%);background-size:10px 10px}
+.qc{font:800 26px 'Barlow Condensed';text-align:center}.qc b{display:block;font:44px 'Bungee'}
+.dd{font:58px/1 'Bangers';letter-spacing:2px;background:var(--y);border:5px solid var(--k);padding:6px 18px 2px;transform:rotate(-4deg);box-shadow:5px 5px 0 var(--k)}
+.tabs{left:44px;top:204px;display:flex;align-items:center;gap:12px}
+.tab{font:26px 'Bungee';padding:4px 20px;background:var(--w);border:4px solid var(--k);transform:skewX(-10deg)}
+.tab.sel{background:var(--r);color:var(--y);font-size:30px;box-shadow:6px 6px 0 var(--k);-webkit-text-stroke:1.5px var(--k);paint-order:stroke fill}
+.picking{right:50px;top:204px;background:var(--w);border:4px solid var(--k);border-radius:24px;padding:4px 20px;font:800 24px 'Barlow Condensed'}
+.picking::after{content:"";position:absolute;left:40px;bottom:-16px;border:8px solid transparent;border-top:12px solid var(--k)}
+.plays{left:44px;top:266px;width:1192px;height:450px;gap:18px;grid-template-rows:repeat(3,minmax(0,1fr))}
+.card{min-height:0;display:flex;flex-direction:column;padding:6px 12px 4px;background:var(--w);border:5px solid var(--k);box-shadow:6px 6px 0 var(--k);background-image:radial-gradient(rgba(0,0,0,.1) 28%,transparent 30%);background-size:9px 9px}
+.card .art{flex:1;min-height:0}
+.card .name{font:30px/1 'Bangers';letter-spacing:2px;text-align:center}
+.card.sel{background-color:var(--y);transform:rotate(-3deg) scale(1.1);box-shadow:10px 10px 0 var(--r),14px 14px 0 var(--k);z-index:2}
+.bar{left:0;right:0;bottom:0;height:62px;display:flex;align-items:center;gap:34px;padding:0 40px;font:800 24px 'Barlow Condensed';background:var(--w);border-top:5px solid var(--k)}
+/* hud */
+.bug{left:18px;top:16px;display:flex;transform:skewX(-10deg);border:4px solid var(--k);box-shadow:5px 5px 0 var(--k)}
+.bug>div{display:flex;align-items:center;gap:6px;padding:2px 12px;font:32px 'Bangers';color:var(--w);-webkit-text-stroke:2px var(--k);paint-order:stroke fill;letter-spacing:1px}
+.bug img{width:32px}
+.bug .w{background:var(--wrk)}.bug .b{background:var(--ban);border-left:4px solid var(--k)}
+.bug .info{background:var(--w);color:var(--k);-webkit-text-stroke:0;font:800 22px 'Barlow Condensed';border-left:4px solid var(--k)}
+.bugyeet{left:22px;top:70px;width:300px;height:12px;transform:skewX(-10deg);border:3px solid var(--k);background:var(--w)}
+.bugyeet i{display:block;height:100%;width:70%;background:repeating-linear-gradient(-45deg,var(--y) 0 6px,var(--r) 6px 12px)}
+.rx{position:absolute;width:54px;height:46px;background:var(--w);border:4px solid var(--k);border-radius:50%;display:flex;align-items:center;justify-content:center;font:26px 'Bungee';box-shadow:3px 3px 0 var(--k)}
+.rx::after{content:"";position:absolute;left:18px;bottom:-14px;border:7px solid transparent;border-top:11px solid var(--k)}
+</style></head>
+<body>
+
+<!-- MAIN MENU -->
+<div class="frame" id="menu">
+  <div class="rays"></div><div class="dots"></div>
+  <div class="abs logo"><div class="t">4TH N</div><div class="t" style="font-size:176px;margin-left:40px">YEET!</div></div>
+  <div class="abs menu">
+    <div class="item sel">PLAY NOW!</div><div class="item">FRANCHISE</div><div class="item">PRACTICE</div><div class="item">CREATE A PLAYER</div><div class="item">SETTINGS</div>
+  </div>
+  <div class="speed" style="left:20px;top:346px;width:40px"></div><div class="speed" style="left:0;top:366px;width:50px"></div><div class="speed" style="left:28px;top:386px;width:30px"></div>
+  <div class="abs clash">
+    <div class="pan" style="left:0;top:20px;transform:rotate(-5deg);background:var(--wrk);background-image:radial-gradient(rgba(0,0,0,.25) 28%,transparent 30%);background-size:12px 12px"><img src="wreckers.png"><div class="nm">WRECKERS</div></div>
+    <div class="pan" style="left:300px;top:60px;transform:rotate(5deg);background:var(--ban);background-image:radial-gradient(rgba(0,0,0,.25) 28%,transparent 30%);background-size:12px 12px"><img src="bandits.png"><div class="nm">BANDITS</div></div>
+  </div>
+  <div class="burstwrap" style="left:840px;top:250px;width:200px;height:200px"><div class="burst" data-n="12" data-inner=".62" style="inset:0;background:var(--k)"></div><div class="burst" data-n="12" data-inner=".62" style="inset:10px;background:var(--r);font:68px 'Bangers';color:var(--y);-webkit-text-stroke:3px var(--k);paint-order:stroke fill">VS</div></div>
+  <div class="abs prompts"><span data-glyph="A">GO!</span><span data-glyph="B">BACK</span><span data-glyph="Y">SWAP TEAMS</span><span style="margin-left:auto;font:28px Bangers;letter-spacing:2px;color:var(--r)">TONIGHT: STEEL ALLEY YARD</span></div>
+</div>
+
+<!-- PLAY CALL -->
+<div class="frame" id="call">
+  <img class="abs" src="field_wide.png" style="left:0;top:0;width:1280px;height:800px;object-fit:cover;filter:saturate(1.3) brightness(.6)">
+  <div class="dots" style="background-image:radial-gradient(rgba(0,0,0,.35) 30%,transparent 32%);background-size:10px 10px"></div>
+  <div class="abs sb">
+    <div class="tm w"><img src="wreckers.png"><div><div class="ab">WRK</div><div class="to"><i></i><i></i><i></i></div></div><div class="sc">14</div><div class="ym"><i style="width:70%"></i></div></div>
+    <div class="cen"><div class="qc"><b>Q2</b>2:41</div><div style="text-align:center"><div class="dd">3RD &amp; 7!</div><div style="font:800 22px 'Barlow Condensed';margin-top:10px;letter-spacing:1px">BALL ON BAN 34</div></div>
+      <div class="burstwrap" style="position:relative;width:120px;height:120px;filter:drop-shadow(4px 4px 0 #101010)"><div class="burst" data-n="14" data-inner=".72" style="inset:0;background:var(--k)"></div><div class="burst" data-n="14" data-inner=".72" style="inset:7px;background:var(--r);font:50px 'Bungee';color:var(--w)">31</div></div></div>
+    <div class="tm b"><div class="sc" style="margin-left:0">10</div><div style="margin-left:auto;text-align:right"><div class="ab">BAN</div><div class="to" style="justify-content:flex-end"><i></i><i></i><i class="u"></i></div></div><img src="bandits.png"><div class="ym"><i style="width:27%"></i></div></div>
+  </div>
+  <div class="abs tabs"><span class="glyph g-lb">LB</span><span class="tab sel">RUN</span><span class="tab">SHORT</span><span class="tab">DEEP</span><span class="tab">TRICK</span><span class="glyph g-rb">RB</span></div>
+  <div class="abs picking">Bandits are cooking something…</div>
+  <div class="abs plays"></div>
+  <div class="abs bar"><span data-glyph="A">CALL IT!</span><span data-glyph="X">LAST PLAY</span><span data-glyph="Y">COACH PICK</span><span data-glyph="B">TIMEOUT</span><span style="margin-left:auto;font:28px Bangers;letter-spacing:2px;color:var(--r)">HURRY UP!</span></div>
+</div>
+
+<!-- LIVE HUD -->
+<div class="frame" id="hud">
+  <img class="abs" src="field_live.png" style="left:0;top:0;width:1280px">
+  <div class="abs bug"><div class="w"><img src="wreckers.png">14</div><div class="b">10<img src="bandits.png"></div><div class="info">3RD &amp; 7 · Q2 2:41</div></div>
+  <div class="abs bugyeet"><i></i></div>
+  <div class="rx" style="left:374px;top:286px;background:#69db7c">A</div>
+  <div class="rx" style="left:724px;top:346px;background:#74c0fc">X</div>
+  <div class="rx" style="left:450px;top:106px;background:#ffe066">Y</div>
+  <svg class="abs" style="left:0;top:0" width="1280" height="800"><path d="M650 774 A92 46 0 0 1 832 752" stroke="#101010" stroke-width="18" fill="none" stroke-linecap="round"/><path d="M650 774 A92 46 0 0 1 832 752" stroke="#fff" stroke-width="10" fill="none" stroke-linecap="round"/><path d="M650 774 A92 46 0 0 1 778 716" stroke="#FF2D3D" stroke-width="10" fill="none" stroke-linecap="round"/></svg>
+  <div class="burstwrap" style="left:800px;top:190px;width:400px;height:280px;transform:rotate(-8deg)"><div class="burst" data-n="16" data-inner=".7" style="inset:0;background:var(--k)"></div><div class="burst" data-n="16" data-inner=".7" style="inset:10px;background:var(--y)"></div>
+    <div class="abs" style="left:0;right:0;top:78px;text-align:center;font:96px/0.9 'Bangers';color:var(--r);-webkit-text-stroke:4px var(--k);paint-order:stroke fill;letter-spacing:3px">JUKED!</div>
+    <div class="abs" style="left:0;right:0;top:172px;text-align:center"><span style="background:var(--k);color:var(--y);font:30px Bungee;padding:2px 14px">+500</span></div></div>
+  <div class="speed" style="left:760px;top:300px;width:60px;transform:rotate(-8deg)"></div><div class="speed" style="left:740px;top:330px;width:80px;transform:rotate(-8deg)"></div><div class="speed" style="left:770px;top:360px;width:50px;transform:rotate(-8deg)"></div>
+</div>
+
+<script src="common.js"></script>
+<script>
+fillPlays(4,{dot:"#fff",ring:"#101010",route:"#101010",hot:"#FF2D3D",line:"rgba(0,0,0,.35)",sw:2.8,hsw:4.8,sel:{dot:"#fff",ring:"#101010",route:"#101010",hot:"#FF2D3D",line:"rgba(0,0,0,.4)",sw:2.8,hsw:5}});
+burstAll();
+</script>
+</body></html>
