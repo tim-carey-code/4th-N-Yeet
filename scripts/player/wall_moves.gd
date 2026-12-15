@@ -158,7 +158,10 @@ func wall_jump() -> Vector3:
 	var speed := _run_velocity.length()
 	var along := _run_velocity.normalized() if speed > 0.0 else Vector3.ZERO
 	var a := deg_to_rad(tuning.wall_jump_angle_deg)
-	var flat := (along * cos(a) + wall_normal * sin(a)) * (speed * tuning.wall_jump_speed_scale)
+	var flat_speed := speed * tuning.wall_jump_speed_scale
+	if tuning.wall_jump_max_flat_mps > 0.0:
+		flat_speed = minf(flat_speed, tuning.wall_jump_max_flat_mps)
+	var flat := (along * cos(a) + wall_normal * sin(a)) * flat_speed
 	state = State.AIRBORNE
 	return flat + Vector3.UP * jump_up_speed(tuning.wall_jump_extra_height_m)
 
