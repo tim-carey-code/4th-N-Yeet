@@ -51,8 +51,10 @@ Name at least one wall-run surface (concrete, brick or padded billboard) and one
 
 ### Base player character (for Meshy)
 
+Big, bulky and exaggerated, per `art/bible.md` section 3 (Haymaker, #782). The slimmer prompt used for the first base body is kept in `characters/base-player-body.md`.
+
 ```text
-Full-body character reference sheet of an athletic male street football player for a fictional game, front view and side view, A-pose with arms at 45 degrees, neutral expression, short hair, plain gray fitted tank top, fitted athletic shorts, plain unbranded sneakers, no helmet, no logos, no accessories, no text, no real brands. Stylized-realistic proportions like a modern arcade sports game. Even studio lighting, no shadows, plain white background, entire body visible from head to feet.
+Full-body character reference sheet of a huge, heavily muscled male street football player for a fictional arcade game, front view and side view, A-pose with arms held 45 degrees away from the body, feet shoulder width apart, neutral expression, short hair, bare head, plain gray fitted compression tank top, fitted athletic shorts above the knee, plain unbranded chunky high-top sneakers. Exaggerated stylized proportions: extremely broad shoulders and a deep barrel chest, thick neck and traps, oversized upper arms, forearms and hands, narrow waist, powerful thighs and calves, a normal-sized head that looks small on the wide frame, about seven heads tall. Chunky, clean, stylized 3D game character with simple painted-looking shapes, not photoreal. No helmet, no shoulder pads, no logos, no accessories, no text, no real brands. Even studio lighting, no shadows, plain white background, entire body visible from head to feet, arms and hands clearly separated from the torso, fingers slightly spread.
 ```
 
 ### Head bust (for Meshy, joined to the base body in Blender)
@@ -61,7 +63,7 @@ Full-body character reference sheet of an athletic male street football player f
 Head and neck bust of an athletic male street football player for a fictional game, front view, [HAIR], [FACIAL HAIR], [SKIN TONE], neutral expression, same lighting as a full-body character reference sheet: even studio lighting, no shadows, plain white background. Stylized-realistic proportions like a modern arcade sports game. No helmet, no accessories, no text, no real brands.
 ```
 
-Every head also needs a **helmet-on version** (decision 0005): run the same prompt with "wearing a plain football helmet with [FACE MASK STYLE], no logos" and keep the face and lighting the same.
+No helmet-on versions are needed: nobody wears a helmet (decision 0020).
 
 ### Meshy image-to-3D settings
 
