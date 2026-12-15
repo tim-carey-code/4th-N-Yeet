@@ -1,0 +1,53 @@
+[gd_resource type="Resource" script_class="FrontEndTuning" format=3]
+
+[ext_resource type="Script" path="res://scripts/ui/front_end_tuning.gd" id="1_fe"]
+
+[resource]
+script = ExtResource("1_fe")
+title_font_px = 104
+tag_font_px = 20
+primary_button_size_px = Vector2(560.0, 78.0)
+primary_font_px = 44
+button_size_px = Vector2(500.0, 48.0)
+button_font_px = 30
+small_button_size_px = Vector2(320.0, 42.0)
+small_font_px = 22
+list_gap_px = 8
+plate_size_px = Vector2(250.0, 290.0)
+plate_logo_px = 150
+plate_name_font_px = 30
+plate_info_font_px = 18
+prompt_font_px = 20
+edge_margin_px = 28
+min_font_px = 12
+exh_title_font_px = 56
+exh_row_size_px = Vector2(620.0, 54.0)
+exh_row_font_px = 26
+exh_kickoff_size_px = Vector2(620.0, 74.0)
+exh_kickoff_font_px = 40
+exh_plate_size_px = Vector2(300.0, 210.0)
+exh_plate_logo_px = 110
+exh_stat_font_px = 18
+exh_stat_bar_px = Vector2(96.0, 14.0)
+shade_edge_alpha = 0.78
+shade_mid_alpha = 0.38
+overlay_shade_alpha = 0.55
+camera_radius_m = 12.0
+camera_height_m = 2.2
+camera_look_height_m = 4.0
+camera_fov_deg = 42.0
+camera_base_angle_deg = 0.0
+camera_swing_deg = 24.0
+camera_swing_period_s = 26.0
+camera_breathe_m = 0.8
+camera_breathe_period_s = 9.0
+players_spread_m = 2.4
+players_turn_deg = 28.0
+idle_clip = &"Idle_A"
+ember_amount = 70
+ember_lifetime_s = 5.5
+ember_speed_px = Vector2(30.0, 90.0)
+ember_size_px = Vector2(2.0, 5.0)
+ember_color = Color(1.0, 0.55, 0.12, 0.9)
+key_x = 82
+key_y = 4194306

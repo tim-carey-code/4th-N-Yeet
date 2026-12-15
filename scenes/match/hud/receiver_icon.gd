@@ -1,8 +1,14 @@
-# One receiver button icon (issue #27, docs/gdd/05): a colored shape with the
-# button label on it. Shape and color together, so colorblind players can tell
-# slots apart.
+# One receiver button icon (issue #27, docs/gdd/05): a shape with the button label
+# on it. Shape and color together, so colorblind players can tell slots apart.
+# Molten Steel look (#796, art bible section 6): a steel plate in the slot's shape
+# with a thick rim and the button letter in the slot's colour.
 class_name ReceiverIcon
 extends Control
+
+## Steel plate colours (art bible section 6: #4A5057 to #2B2F33 to #1E2124).
+const STEEL_LIGHT := Color(0.29, 0.314, 0.341)
+const STEEL_MID := Color(0.169, 0.184, 0.2)
+const STEEL_DARK := Color(0.118, 0.129, 0.141)
 
 var shape: int = HudTuning.Shape.CIRCLE
 var color := Color.WHITE
@@ -51,22 +57,32 @@ func configure(p_shape: int, p_color: Color, p_text: String, size_px: float, p_f
 func _draw() -> void:
 	var c := size / 2.0
 	var r := minf(size.x, size.y) / 2.0 - outline_px
-	var fill := color
+	var rim := color
 	if window & PassWindow.OUT_OF_RANGE:
 		# Out of range: grey, and thinner outline cues below stay faint.
-		var grey := fill.get_luminance()
-		fill = Color(grey, grey, grey, fill.a)
+		var grey := rim.get_luminance()
+		rim = Color(grey, grey, grey, rim.a)
 	if cues != null and window & PassWindow.COVERED:
-		fill = fill.lerp(cues.covered_color, 0.55)
+		rim = rim.lerp(cues.covered_color, 0.55)
 	if cues != null and window & PassWindow.OPEN:
 		# A bright halo outside the icon: open is a bigger, glowing icon.
 		draw_arc(c, r + outline_px * 1.8, 0.0, TAU, 40, cues.open_color, outline_px * 1.6, true)
+	var rim_px := outline_px * 1.4
 	if shape == HudTuning.Shape.CIRCLE:
-		draw_circle(c, r, fill)
-		draw_arc(c, r, 0.0, TAU, 32, outline_color, outline_px, true)
+		draw_circle(c, r, outline_color)
+		draw_circle(c, r - outline_px * 0.5, STEEL_DARK)
+		draw_circle(c - Vector2(0, r * 0.12), r * 0.78, STEEL_LIGHT)
+		draw_circle(c, r * 0.78, STEEL_MID)
+		draw_arc(c, r - rim_px * 0.5 - outline_px * 0.5, 0.0, TAU, 32, rim, rim_px, true)
 	else:
 		var pts := points(shape, c, r)
-		draw_colored_polygon(pts, fill)
+		draw_colored_polygon(pts, STEEL_DARK)
+		# A lighter top bevel: the same shape, smaller and nudged up, then the plate.
+		draw_colored_polygon(_scaled(pts, c - Vector2(0, r * 0.1), 0.72), STEEL_LIGHT)
+		draw_colored_polygon(_scaled(pts, c, 0.72), STEEL_MID)
+		var inner := _scaled(pts, c, 1.0 - (rim_px * 0.5 + outline_px * 0.5) / r)
+		inner.append(inner[0])
+		draw_polyline(inner, rim, rim_px, true)
 		var ring := pts.duplicate()
 		ring.append(pts[0])
 		draw_polyline(ring, outline_color, outline_px, true)
@@ -76,7 +92,14 @@ func _draw() -> void:
 	var w := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
 	var at := c + Vector2(-w / 2.0, font_size * 0.35)
 	draw_string_outline(font, at, text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, outline_px * 2, outline_color)
-	draw_string(font, at, text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, text_color)
+	draw_string(font, at, text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, rim.lightened(0.25))
+
+
+static func _scaled(pts: PackedVector2Array, center: Vector2, k: float) -> PackedVector2Array:
+	var out := PackedVector2Array()
+	for p in pts:
+		out.append(center + (p - center) * k)
+	return out
 
 
 ## The shape cues: each one says its state without color, so none is color-only.

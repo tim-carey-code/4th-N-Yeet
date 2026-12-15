@@ -3,7 +3,9 @@
 # play picker (bottom right). Each row says what the meter is doing in words as
 # well as color: charging shows the percentage, a full meter shows the button
 # to press, a cash-in shows "YEET!". Listens to Events.yeet_meter_changed;
-# every word goes through the hud translation table.
+# every word goes through the hud translation table. Molten Steel look (#796): a
+# plain steel plate, a thin slanted molten bar in the theme's dark well, Oswald
+# prompt text; the status turns amber when the meter is ready.
 class_name YeetMeterGauge
 extends Control
 
@@ -180,7 +182,11 @@ func refresh() -> void:
 		elif fill >= 1.0:
 			status = tr(&"HUD_YEET_READY_FMT").format({"button": _button_label()})
 			color = tuning.yeet_ready_color
-		(row["status"] as Label).text = status
+		var status_label := row["status"] as Label
+		status_label.text = status
+		# Ready or active: the words take the bar's colour so the prompt reads at a glance.
+		var loud := _active[team] or fill >= 1.0
+		status_label.add_theme_color_override(&"font_color", color if loud else tuning.text_color)
 		(bar.get_theme_stylebox(&"fill") as StyleBoxFlat).bg_color = color
 
 
@@ -197,9 +203,7 @@ func _build() -> void:
 	_panel = PanelContainer.new()
 	_panel.name = &"Panel"
 	_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var box_style := StyleBoxFlat.new()
-	box_style.bg_color = tuning.panel_color
-	_panel.add_theme_stylebox_override(&"panel", box_style)
+	_panel.add_theme_stylebox_override(&"panel", MoltenSteel.panel_style(false))
 	add_child(_panel)
 	_box = VBoxContainer.new()
 	_box.name = &"Rows"
@@ -216,10 +220,11 @@ func _build() -> void:
 		bar.max_value = 100.0
 		bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		var back := StyleBoxFlat.new()
-		back.bg_color = Color(0, 0, 0, 0.6)
-		bar.add_theme_stylebox_override(&"background", back)
-		bar.add_theme_stylebox_override(&"fill", StyleBoxFlat.new())
+		# The background is the theme's dark well; the fill is a slanted molten bar.
+		var fill_style := StyleBoxFlat.new()
+		fill_style.border_color = Color(1, 1, 1, 0.45)
+		fill_style.border_width_top = 1
+		bar.add_theme_stylebox_override(&"fill", fill_style)
 		var status := _label(&"Status")
 		row.add_child(name_label)
 		row.add_child(bar)
@@ -231,6 +236,7 @@ func _label(label_name: StringName) -> Label:
 	var l := Label.new()
 	l.name = String(label_name)
 	l.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED  # translated in refresh()
+	l.theme_type_variation = MoltenSteel.PROMPT
 	l.add_theme_color_override(&"font_color", tuning.text_color)
 	l.add_theme_color_override(&"font_outline_color", tuning.outline_color)
 	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
@@ -245,7 +251,7 @@ func _on_viewport_resized() -> void:
 func apply_sizes(screen_height: float) -> void:
 	var k := screen_height / HudTuning.REFERENCE_HEIGHT_PX
 	var margin := screen_height * tuning.margin_frac
-	var box_style := _panel.get_theme_stylebox(&"panel") as StyleBoxFlat
+	var box_style := _panel.get_theme_stylebox(&"panel") as SteelPlateStyle
 	box_style.set_corner_radius_all(roundi(tuning.panel_corner_px * k))
 	box_style.content_margin_left = tuning.panel_padding_px.x * k * 0.5
 	box_style.content_margin_right = tuning.panel_padding_px.x * k * 0.5
@@ -256,10 +262,12 @@ func apply_sizes(screen_height: float) -> void:
 		for key: String in ["name", "status"]:
 			var l := row[key] as Label
 			l.add_theme_font_size_override(&"font_size", maxi(1, roundi(tuning.yeet_font_size * k)))
-			l.add_theme_constant_override(&"outline_size", roundi(tuning.text_outline_px * k))
+			l.add_theme_constant_override(&"outline_size", roundi(tuning.text_outline_px * k * 0.5))
 		(row["name"] as Label).custom_minimum_size.x = 120.0 * k
 		(row["status"] as Label).custom_minimum_size.x = 110.0 * k
-		(row["bar"] as ProgressBar).custom_minimum_size = Vector2(tuning.yeet_bar_size_px) * k
+		var bar := row["bar"] as ProgressBar
+		bar.custom_minimum_size = Vector2(tuning.yeet_bar_size_px) * k
+		(bar.get_theme_stylebox(&"fill") as StyleBoxFlat).skew = Vector2(-tuning.bar_slant * 0.25, 0.0)
 	_panel.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT, Control.PRESET_MODE_MINSIZE)
 	_panel.offset_left = margin
 	_panel.offset_bottom = -screen_height * tuning.yeet_bottom_margin_frac

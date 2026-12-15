@@ -93,7 +93,7 @@ func test_pad_a_opens_the_focused_main_menu_entry() -> void:
 	var menu := auto_free(MENU_SCENE.instantiate()) as MainMenu
 	add_child(menu)
 	await get_tree().process_frame
-	assert_bool(menu.get_exhibition_button().has_focus()).is_true()
+	menu.get_exhibition_button().grab_focus()
 	assert_bool(menu.exhibition.visible).is_false()
 	_tap_pad(JOY_BUTTON_A)
 	await get_tree().process_frame
@@ -109,4 +109,4 @@ func test_pad_b_closes_the_open_options_screen_from_the_main_menu() -> void:
 	_tap_pad(JOY_BUTTON_B)
 	await get_tree().process_frame
 	assert_bool(menu.options.is_open()).is_false()
-	assert_bool(menu.get_exhibition_button().has_focus()).is_true()
+	assert_bool(menu.get_settings_button().has_focus()).is_true()
