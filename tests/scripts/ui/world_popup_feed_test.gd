@@ -109,3 +109,29 @@ func test_leaving_tree_disconnects_and_clears_popups() -> void:
 	assert_int(_ball.wall_caught.get_connections().size()).is_equal(0)
 	assert_int(_sacks.sacked.get_connections().size()).is_equal(0)
 	add_child(_feed)
+
+
+func test_with_the_hud_callouts_moments_go_on_screen_instead_of_3d() -> void:
+	# #790: big moments and style moves become on-screen callouts.
+	var bus: Node = preload("res://scripts/autoload/events.gd").new()
+	var callouts := StyleCallouts.new()
+	callouts.events = bus
+	callouts.play_sounds = false
+	add_child(callouts)
+	callouts.set_process(false)
+	_feed.screen_callouts = callouts
+	var p := _marker(Vector3(3.0, 0.0, -5.0))
+	_tackle.move_beat_tackle.emit(p, p, CarrierMoves.State.JUKE)
+	var c := _catcher(Vector3(1.0, 0.0, 2.0))
+	c.team = 1
+	_ball.intercepted.emit(c)
+	_sacks.sacked.emit(p, p, 4.0)
+	assert_int(_feed.active_count()).is_equal(0)
+	assert_int(callouts.active_count()).is_equal(3)
+	assert_int(callouts.callout_tier(0)).is_equal(StyleCallouts.Tier.STYLE)
+	assert_int(callouts.callout_tier(1)).is_equal(StyleCallouts.Tier.BIG)
+	assert_str(callouts.callout_text(1)).is_equal(tr(&"HUD_POPUP_PICKED"))
+	assert_int(callouts.callout_tier(2)).is_equal(StyleCallouts.Tier.BIG)
+	remove_child(callouts)
+	callouts.free()
+	bus.free()

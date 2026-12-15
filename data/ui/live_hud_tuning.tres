@@ -1,0 +1,17 @@
+[gd_resource type="Resource" script_class="LiveHudTuning" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/ui/live_hud_tuning.gd" id="1_live"]
+
+[resource]
+script = ExtResource("1_live")
+compact_phases = PackedInt32Array(3, 4)
+transition_s = 0.18
+bug_scale = 0.66
+thin_bar_size_px = Vector2(0, 7)
+thin_bar_gap_px = 3.0
+thin_tag_font_px = 13
+fill_pulse_s = 0.35
+fill_pulse_gain = 1.9
+fill_pulse_grow = 1.8
+ready_flash_hz = 3.0
+ready_flash_gain = 2.2

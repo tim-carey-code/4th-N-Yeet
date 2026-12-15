@@ -1,0 +1,47 @@
+[gd_resource type="Resource" script_class="StyleCalloutTuning" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/ui/style_callout_tuning.gd" id="1_call"]
+
+[resource]
+script = ExtResource("1_call")
+style_font_px = 60
+big_font_px = 88
+points_font_px = 22
+chain_font_px = 24
+outline_px = 9
+glow_px = 18
+punch_s = 0.14
+punch_from_scale = 2.6
+tilt_deg = -6.0
+style_hold_s = 0.85
+big_hold_s = 1.25
+out_s = 0.3
+rise_px = 36.0
+big_shake_s = 0.22
+big_shake_px = 7.0
+slash_s = 0.12
+slash_fade_s = 0.35
+slash_length = 1.35
+slash_thickness = 0.42
+lift_px = 70.0
+anchor_height_m = 2.2
+edge_margin_frac = 0.04
+top_clear_px = 96.0
+lowest_frac = 0.62
+max_active = 3
+merge_window_s = 0.3
+chain_window_s = 2.5
+quiet_kinds = Array[StringName]([&"style_run"])
+style_color = Color(0.97, 0.97, 0.98, 1)
+glow_color = Color(1, 0.416, 0.075, 0.85)
+outline_color = Color(0.051, 0.055, 0.063, 1)
+slash_color = Color(1, 0.96, 0.85, 0.95)
+big_hit_color = Color(1, 0.34, 0.24, 1)
+turnover_color = Color(1, 0.69, 0, 1)
+highlight_color = Color(1, 0.92, 0.3, 1)
+chip_color = Color(1, 0.69, 0, 1)
+chip_text_color = Color(0.051, 0.055, 0.063, 1)
+chain_color = Color(1, 0.6, 0.2, 1)
+style_cue = &"yeet_award"
+big_cue = &"ui_banner"
+chain_cue = &"style_pass"
