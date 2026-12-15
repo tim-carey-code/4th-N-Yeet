@@ -241,3 +241,31 @@ func test_controller_with_player_data_gets_its_own_tuning() -> void:
 	assert_float(c.tuning.top_speed_mps).is_equal_approx(8.65, 0.001)
 	assert_float(PlayerController.DEFAULT_TUNING.top_speed_mps).is_equal_approx(8.0, 0.001)
 	c.queue_free()
+
+
+## #793: one bulky body, so weight sets how wide it stands (width only, clamped).
+func test_heavier_players_stand_wider_inside_the_clamp() -> void:
+	var m := load(MAPPING) as RatingMapping
+	var skill := _player()
+	skill.weight_lb = 190
+	var lineman := _player()
+	lineman.weight_lb = 320
+	var absurd := _player()
+	absurd.weight_lb = 400
+	assert_float(m.build_width_for(null)).is_equal(1.0)
+	assert_float(m.build_width_for(lineman)).is_greater(m.build_width_for(skill))
+	assert_float(m.build_width_for(absurd)).is_less_equal(m.build_width_max)
+	assert_float(m.build_width_for(skill)).is_greater_equal(m.build_width_min)
+
+
+func test_the_visual_takes_its_width_from_the_player_weight() -> void:
+	var body := auto_free(load("res://scenes/match/player_capsule.tscn").instantiate()) as PlayerController
+	body.human_controlled = false
+	body.set_physics_process(false)
+	add_child(body)
+	var lineman := _player()
+	lineman.weight_lb = 320
+	body.set_player_data(lineman)
+	var visual := body.get_node("Visual") as PlayerVisual
+	assert_float(visual.build_width).is_greater(1.0)
+	assert_float(visual.build_width).is_equal(body.rating_mapping.build_width_for(lineman))

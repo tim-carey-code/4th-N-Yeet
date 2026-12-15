@@ -338,11 +338,19 @@ var _tackle_anchor_elapsed_s := 0.0
 ## Swaps who this body is mid-match (difficulty rating bonus and comeback
 ## assist, issue #179): ratings feed speed, acceleration and catching again,
 ## starting from the movement tuning the body was built with.
+## Stands the body wider or slimmer by the player's weight (#793).
+func _apply_build() -> void:
+	var visual := get_node_or_null("Visual")  # untyped: PlayerVisual and this class name each other
+	if visual != null and visual.has_method("set_build"):
+		visual.call("set_build", rating_mapping.build_width_for(player_data) if rating_mapping != null else 1.0)
+
+
 func set_player_data(data: PlayerData) -> void:
 	player_data = data
 	Gear.set_jersey_number(self, jersey_number())
 	if not is_node_ready():
 		return
+	_apply_build()
 	var base := _base_tuning if _base_tuning != null else tuning
 	tuning = rating_mapping.movement_tuning_for(base, data) if data != null and rating_mapping != null else base
 	if movement != null:
@@ -367,6 +375,7 @@ func _ready() -> void:
 	if player_data != null and rating_mapping != null:
 		tuning = rating_mapping.movement_tuning_for(tuning, player_data)
 		rating_mapping.apply_to_catcher(get_catcher(), player_data)
+	_apply_build()
 	var errors := tuning.validate() if tuning != null else PackedStringArray(["no tuning"])
 	for e in errors:
 		push_error("PlayerController: invalid movement tuning: %s" % e)

@@ -659,6 +659,10 @@ var _throw_pose := Transform3D.IDENTITY
 ## The wall run or spring pose last computed (identity when neither), composed
 ## with the run motion in _write_transform().
 var _wall_pose := Transform3D.IDENTITY
+## The rest transform before the body's build width is applied (set_build()).
+var _rest_unbuilt := Transform3D.IDENTITY
+## Width scale from the player's weight (#793): linemen stand wider than skill players.
+var build_width := 1.0
 ## Wall or fence reaction (#551): seconds since it started (INF when none), what kind,
 ## how strong, and the wall's normal in world space.
 var _react_age_s := INF
@@ -802,7 +806,8 @@ func _ready() -> void:
 	if controller == null:
 		controller = get_parent() as PlayerController
 	_refresh_style()
-	_rest = transform
+	_rest_unbuilt = transform
+	_rest = _rest_unbuilt * Transform3D(Basis.from_scale(Vector3(build_width, 1.0, build_width)), Vector3.ZERO)
 	if controller != null:
 		controller.wall_jumped.connect(_on_wall_jumped)
 		controller.wall_impact.connect(_on_wall_impact)
@@ -2591,6 +2596,15 @@ static func spring_pose(age_s: float, t: PlayerVisualTuning, away_local := Vecto
 		basis = Basis(Vector3.UP.cross(away), deg_to_rad(t.spring_kick_deg) * kick) * basis
 		shift = away * t.spring_kick_m * kick
 	return Transform3D(basis, shift)
+
+
+## Sets how wide this body stands (1.0 = the model as built). Width only: height and
+## limb length stay, so the clips and the ball seat keep their numbers.
+func set_build(width: float) -> void:
+	build_width = width
+	if not is_node_ready():
+		return  # _ready() applies it
+	_rest = _rest_unbuilt * Transform3D(Basis.from_scale(Vector3(width, 1.0, width)), Vector3.ZERO)
 
 
 ## Sends one frame of state to the animation tree. Public so tests can drive it.

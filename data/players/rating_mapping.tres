@@ -21,3 +21,8 @@ sprint_turn_rate_scale_max = 0.58
 ; says heavy players accelerate slower).
 average_weight_lb = 220.0
 weight_accel_penalty_per_100lb = 0.1
+; Build (#793): linemen stand wider than skill players on the one bulky body.
+; A guess by eye, to tune on playtest. 205 lb -> ~0.95, 310 lb -> ~1.10.
+build_width_per_100lb = 0.14
+build_width_min = 0.94
+build_width_max = 1.12

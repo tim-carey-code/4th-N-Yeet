@@ -114,9 +114,22 @@ All Mesh2Motion CC0 (library commit `342da14`), added by `tools/art/add_clips.py
 - `Gear.equip(character, colors)` (`scripts/art/gear.gd`) moves the pieces onto the character's skeleton and colours them with `jersey_mask.gdshader`. The helmet hides `HairMesh`.
 - Not done: numbers, helmet logo decal, face mask variants, the Bandits wave stripe.
 
+## The big, bulky body (issue #793, Haymaker)
+
+`base_player.glb` is now the Meshy "Iron Titan" body fitted to the same Mesh2Motion skeleton, with no helmet. The prompt is in `art/prompts/characters/base-player-body-bulky.md`. The skeleton keeps its **T-pose rest**, so the numbers in the ~115 move clips keep their meaning; `rig_character.py` turns the A-pose mesh into that rest pose. To rebuild it (all headless, never in a live Blender session):
+
+1. Convert the Meshy FBX to GLB and run `tools/blender/clean_character.py` (split body, head, hair).
+2. `blender --background --python tools/blender/rig_character.py -- --input clean.glb --skeleton skeleton.glb --clips idle-a.glb jog.glb --output rigged.glb --joints titan`. `--joints titan` is the joint table for this body (`JOINT_SETS`); `ARM_SCALE` shortens the T-pose arms so the elbows do not fold on the wide shoulders, while the hands and fingers keep their natural size.
+3. `python3 tools/art/add_clips.py rigged.glb decoded_dir` for Sprint, Stop and the turns.
+4. `python3 tools/art/skin_fingers.py rigged.glb`. A splayed mesh pinky is held within 2 cm of the hand's plane so it does not sit where a held ball goes.
+5. `python3 tools/art/bake_jersey_mask.py ... --shoes=base_player.glb:0.24`. The tank is the primary colour, the shorts the secondary and the shoes the trim, all painted into the body texture and recoloured by `jersey_mask.gdshader`. No slim-body gear pieces go over it (`Gear.DRESS_PIECES` is empty) and nobody wears a helmet.
+6. `blender --background --python tools/blender/moves/build.py -- base_player.glb assets/animations` and `build_tackle_wrap.py`. `moves/body_fixes.py` lists the per-clip clean-up this body needs (`soften` for one-frame arm pops, `plant` for the two get-ups); `keyrig.ARM_MAX_BEND` stops an arm target from folding the elbow past 160 degrees. `max_hand_gap_m` in `motion_qa_tuning.tres` is 0.34 for the bigger hands. Five clips (`style_hurdle`, `celebrate_shimmy`, `head_fake_left`, `head_fake_right`, `recover_scoop`) turn Godot's import optimizer off, because it thins the planted foot's keys and the toes slide.
+
+Ball numbers for this hand: `grip_palm_centre_m` is 0.05. Weight sets how wide a body stands (`RatingMapping.build_width_for`, `PlayerVisual.set_build`): width only, so linemen look heavier than skill players.
+
 ## On the match player (issue #124)
 
 - `scenes/match/player_visual.tscn` holds `base_player.glb` and `PlayerVisual` (`scripts/player/player_visual.gd`), instanced in `player_capsule.tscn` as `Visual`. The capsule shape stays the only collision; the old capsule and nose meshes are gone. The controller already turns the body to face the move direction, so the model only needs animations.
 - An AnimationTree blends `Idle_A`, `Jog`, `Sprint` by ground speed and scales playback so strides match speed. Numbers: `data/players/player_visual_tuning.tres`. The reference speeds (jog 4.2, sprint 5.8 m/s) are estimates from the clips (planted foot about 4.0 to 4.5 m/s in the jog); judge foot sliding by eye and tune.
 - Airborne holds the pose (time scale 0); a dive drops to idle. No jump, tackled or dive clips exist yet, so those are stand-ins until clips are added.
-- The team jersey colours apply to `BodyMesh` through `JerseyMaterial` (Match paints each player). Gear meshes (#126) are not equipped in matches yet.
+- The team jersey colours apply to `BodyMesh` through `JerseyMaterial` (Match paints each player). Gear meshes (#126) are not equipped in matches (the bulky body wears its kit in its texture, #793).
