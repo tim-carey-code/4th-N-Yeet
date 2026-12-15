@@ -21,7 +21,7 @@ uniform int digit_row = 0;
 
 // Average linear brightness of the primary, secondary and trim regions in the base
 // texture, printed by tools/art/bake_jersey_mask.py.
-uniform vec3 detail_reference = vec3(0.1719, 0.0170, 0.7235);
+uniform vec3 detail_reference = vec3(0.1712, 0.0226, 0.0449);
 
 uniform float normal_strength : hint_range(0.0, 2.0) = 1.0;
 uniform float roughness_value : hint_range(0.0, 1.0) = 0.8;

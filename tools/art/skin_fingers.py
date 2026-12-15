@@ -181,6 +181,19 @@ def components(nodes, adj):
     return [c for c in out if len(c) >= 4]
 
 
+def thumb_by_distance(skel, side, nodes, point, finger_ids):
+    word = "Left" if side == "l" else "Right"
+    segs = segments(skel, side)  # hand, then three bones per finger (thumb is last)
+    rest = [n for n in nodes if n not in finger_ids]
+    if not rest:
+        return None
+    d = distance_to_segments(np.array([point[n] for n in rest]), segs)
+    nearest = d.argmin(axis=1)
+    thumb_first = 1 + 3 * FINGERS.index("Thumb")
+    pick = [n for n, k in zip(rest, nearest) if k >= thumb_first]
+    return pick if len(pick) >= 4 else None
+
+
 def find_fingers(skel, side, nodes, adj, point):
     """{finger: welded vertex ids of the part beyond the webbing}."""
     word = "Left" if side == "l" else "Right"
@@ -213,6 +226,11 @@ def find_fingers(skel, side, nodes, adj, point):
         elif thumb is not None:
             break
         cut -= STEP
+    if thumb is None:
+        # Fat, relaxed thumbs (the bulky body, #793) stay welded to the palm all
+        # the way down, so no sweep leaves them apart. Take the mesh nearer the
+        # thumb chain than to the hand or any finger chain, off the fingers.
+        thumb = thumb_by_distance(skel, side, nodes, point, finger_ids)
     if thumb is None:
         raise SystemExit(f"could not find the {word.lower()} thumb")
     # Index to little, by order across the hand.

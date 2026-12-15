@@ -22,14 +22,37 @@ sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 import split_character  # noqa: E402
 
 # Left side, (x, z) in meters seen from the front. Depth is measured on the mesh.
-JOINTS = {
-    "upperarm": (0.185, 1.445),
-    "lowerarm": (0.325, 1.245),
-    "hand": (0.455, 1.035),
-    "thigh": (0.095, 0.930),
-    "calf": (0.140, 0.530),
-    "foot": (0.200, 0.105),
+# One table per body (--joints): "slim" is the first Meshy player, "titan" the big
+# bulky body from issue #793 (measured on the cleaned 1.83 m model, arms about 25
+# degrees out from vertical).
+JOINT_SETS = {
+    "slim": {
+        "upperarm": (0.185, 1.445),
+        "lowerarm": (0.325, 1.245),
+        "hand": (0.455, 1.035),
+        "thigh": (0.095, 0.930),
+        "calf": (0.140, 0.530),
+        "foot": (0.200, 0.105),
+    },
+    "titan": {
+        "upperarm": (0.270, 1.450),
+        "lowerarm": (0.420, 1.110),
+        "hand": (0.545, 0.870),
+        "thigh": (0.150, 0.950),
+        "calf": (0.190, 0.500),
+        "foot": (0.210, 0.110),
+    },
 }
+JOINTS = JOINT_SETS["slim"]
+# The finger chains keep the source hand's shape, scaled by this much (a bulky
+# body has big hands); tools/art/skin_fingers.py then does the fine fit.
+HAND_SCALE = {"slim": 1.0, "titan": 1.0}
+hand_scale = 1.0
+# The bulky body's arms come out a third longer than the skeleton the 115 move clips
+# were keyed on, which folds elbows past their limits in near-body poses. Shorten the
+# arms (mesh and joints) by this much along the T-pose arm, from the shoulder joint.
+ARM_SCALE = {"slim": 1.0, "titan": 0.82}
+arm_scale = 1.0
 TORSO = ["pelvis", "spine_01", "spine_02", "spine_03", "neck_01", "head"]
 CHAINS = [["upperarm", "lowerarm", "hand"], ["thigh", "calf", "foot"]]
 FINGERS = ("index", "middle", "pinky", "ring", "thumb")
@@ -64,6 +87,7 @@ def parse_args():
     p.add_argument("--skeleton", required=True)
     p.add_argument("--clips", nargs="*", default=[])
     p.add_argument("--output", required=True)
+    p.add_argument("--joints", choices=sorted(JOINT_SETS), default="slim")
     return p.parse_args(argv)
 
 
@@ -90,7 +114,10 @@ def fit_joints(mesh, source):
         fitted[name] = Vector((0, depth_at(mesh, 0, z), z))
     for side, sign in (("l", 1), ("r", -1)):
         for stem, (x, z) in JOINTS.items():
-            fitted[f"{stem}_{side}"] = Vector((sign * x, depth_at(mesh, sign * x, z), z))
+            # Both sides share one depth (the mean of the two), so the rig is symmetric
+            # even when the mesh is not: keyrig's left/right mirroring relies on it.
+            y = (depth_at(mesh, x, z) + depth_at(mesh, -x, z)) / 2
+            fitted[f"{stem}_{side}"] = Vector((sign * x, y, z))
         clavicle = f"clavicle_{side}"
         fitted[clavicle] = Vector((source[clavicle].x, fitted["spine_03"].y,
                                    source[clavicle].z))
@@ -103,7 +130,7 @@ def fit_joints(mesh, source):
             fitted[hand] - fitted[elbow])
         for name in source:
             if name.startswith(FINGERS) and name.endswith("_" + side):
-                fitted[name] = fitted[hand] + turn @ (source[name] - source[hand])
+                fitted[name] = fitted[hand] + turn @ ((source[name] - source[hand]) * hand_scale)
     fitted["head_leaf"] = fitted["head"] + source["head_leaf"] - source["head"]
     return fitted
 
@@ -171,8 +198,31 @@ def to_t_pose(fitted, source, parents):
     return turns, moved
 
 
+def shorten_arms(mesh, weights, moved):
+    """Scale the T-pose arms by arm_scale along X, from each shoulder joint."""
+    arm_stems = ("upperarm", "lowerarm", "hand") + FINGERS
+    def is_arm(name):
+        return name.startswith(arm_stems) and not name.startswith("clavicle")
+    for v, w in zip(mesh.vertices, weights):
+        share = sum(x for b, x in w.items() if is_arm(b))
+        if not share:
+            continue
+        side = 1 if v.co.x > 0 else -1
+        x0 = moved["upperarm_l" if side > 0 else "upperarm_r"].x
+        if (v.co.x - x0) * side > 0:
+            v.co.x = x0 + (v.co.x - x0) * (1 + share * (arm_scale - 1))
+    for name, pos in moved.items():
+        if name.startswith(("lowerarm", "hand") + FINGERS):  # finger leaves included
+            x0 = moved["upperarm_" + name[-1]].x
+            pos.x = x0 + (pos.x - x0) * arm_scale
+
+
 def main():
     args = parse_args()
+    global JOINTS, hand_scale, arm_scale
+    arm_scale = ARM_SCALE[args.joints]
+    JOINTS = JOINT_SETS[args.joints]
+    hand_scale = HAND_SCALE[args.joints]
     bpy.ops.wm.read_factory_settings(use_empty=True)
     mesh_objects = [o for o in load(args.input) if o.type == "MESH"]
     if len(mesh_objects) != 1:
@@ -202,6 +252,8 @@ def main():
             co = v.co.copy()
             v.co = sum((x * (moved[b] + turns[b] @ (co - fitted[b])) for b, x in w.items()),
                        Vector())
+    if arm_scale != 1.0:
+        shorten_arms(body.data, weights, moved)
     floor = min(v.co.z for v in body.data.vertices)
     for v in body.data.vertices:
         v.co.z -= floor
