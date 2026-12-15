@@ -556,6 +556,7 @@ func test_the_human_picks_the_try_after_his_touchdown() -> void:
 func _human_to_pre_snap() -> void:
 	_match.start()
 	assert_bool(_run(5, func() -> bool: return _match.picker.visible)).is_true()
+	_match.picker.set_view(PlayPicker.View.FULL)
 	_match.picker.select_index(2)
 	assert_bool(_run(300, _phase_is(Phase.PRE_SNAP))).is_true()
 
@@ -1241,6 +1242,7 @@ func test_forward_passes_are_off_on_run_plays_and_on_for_pass_plays() -> void:
 	assert_object(pass_play).is_not_null()
 	_match.start()
 	assert_bool(_run(5, func() -> bool: return _match.picker.visible)).is_true()
+	_match.picker.set_view(PlayPicker.View.FULL)
 	_match.picker.select_index(_match.picker.get_shown_plays().find(run_play))
 	assert_bool(_match.ball.forward_passes_disabled).is_true()
 	assert_bool(_run(300, _phase_is(Phase.PRE_SNAP))).is_true()
@@ -1267,6 +1269,7 @@ func test_a_human_run_play_hands_off_by_itself_and_gives_the_stick_to_the_back()
 	assert_object(run_play).is_not_null()
 	_match.start()
 	assert_bool(_run(5, func() -> bool: return _match.picker.visible)).is_true()
+	_match.picker.set_view(PlayPicker.View.FULL)
 	_match.picker.select_index(_match.picker.get_shown_plays().find(run_play))
 	_press_snap()
 	assert_int(_match.get_phase()).is_equal(Phase.LIVE)
