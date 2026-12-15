@@ -1515,12 +1515,12 @@ func test_yeet_trail_fades_out_over_lifetime_and_clears_when_yeet_ends_or_whistl
 		visual._physics_process(FRAME)
 	assert_int(visual.yeet_trail_ghost_count()).is_greater(0)
 
-	# Stop moving and step partway through lifetime: alpha decreases, ghosts still exist.
+	# Stop moving and step partway through lifetime: the ghost ages (fades), still exists.
 	body.movement.velocity = Vector3.ZERO
 	visual._physics_process(_tuning.yeet_trail_lifetime_s * 0.5)
 	if visual.yeet_trail_ghost_count() > 0:
-		var mat: StandardMaterial3D = visual.yeet_trail._ghosts[0]["material"]
-		assert_float(mat.albedo_color.a).is_less(_tuning.yeet_trail_alpha)
+		var mat: ShaderMaterial = visual.yeet_trail._ghosts[0]["material"]
+		assert_float(float(mat.get_shader_parameter(&"age"))).is_greater(0.0)
 
 	# Step past full lifetime: all ghosts fade out and free themselves.
 	visual._physics_process(_tuning.yeet_trail_lifetime_s + 0.05)

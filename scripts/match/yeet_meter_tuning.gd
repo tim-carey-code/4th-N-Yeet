@@ -75,6 +75,17 @@ extends Resource
 ## plays, in case a possession never changes hands. Guess.
 @export var max_active_plays: int = 8
 
+@export_group("Yeet mode payoff (#789, decision 0021, guesses)")
+## Share of meter fills a team still earns while its own Yeet mode is on. 0 stops
+## a hot team from banking the next cash-in during this one, so the spike stays
+## a window and does not chain into the next drive.
+@export_range(0.0, 1.0) var active_fill_share: float = 1.0
+## The active team's turbo bars never drain.
+@export var unlimited_turbo: bool = false
+## Cashing in while the other team is in Yeet mode cancels both: the cash-in is
+## spent and the other team's mode ends (decision 0021).
+@export var cancel_when_both_active: bool = false
+
 @export_group("Tier 2 Super Yeet (#478)")
 ## Enables holding past 100% up to max_value * tier2_max_multiplier.
 @export var tier2_enabled: bool = false

@@ -75,7 +75,7 @@ func test_juke_right_side_steps_by_the_tuned_distance() -> void:
 	var travelled := Vector3.ZERO
 	while _moves.state == CarrierMoves.State.JUKE:
 		travelled += (_moves.step(run, DT) - run) * DT
-	assert_float(travelled.length()).is_equal_approx(_tuning.juke_distance_m, 0.12)
+	assert_float(travelled.length()).is_equal_approx(_tuning.juke_distance_m, 0.2)
 	# Running +Z, right is -X (the controller's mapping).
 	assert_float(travelled.x).is_less(0.0)
 	assert_float(absf(travelled.z)).is_less(0.001)

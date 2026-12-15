@@ -478,3 +478,66 @@ func test_bad_flash_tuning_is_reported() -> void:
 	t.flash_sec = 0.0
 	t.flash_wall_slam_alpha = 2.0
 	assert_int(t.validate().size()).is_equal(2)
+
+
+# --- Yeet mode moment (#789) ---
+
+func test_a_cash_in_freezes_pushes_in_flashes_and_shows_the_banner_on_the_next_tick() -> void:
+	var t := _juice.tuning
+	assert_float(t.yeet_freeze_sec).is_greater(0.0)
+	assert_float(t.yeet_push_fov_deg).is_greater(0.0)
+	_bus.yeet_meter_activated.emit(0)
+	# A phase change in the same frame (CPU teams cash in as they line up) must not cancel it.
+	_bus.match_phase_changed.emit(MatchStateMachine.Phase.PRE_SNAP, MatchStateMachine.Phase.PLAY_CALL, false)
+	_advance(0.0)
+	assert_float(_juice.wanted_time_scale()).is_equal_approx(t.yeet_freeze_time_scale, 0.001)
+	assert_bool(_juice.yeet_push_active()).is_true()
+	assert_bool(_banner.visible).is_true()
+	assert_str(_banner.current_text()).is_equal("YEET MODE")
+	assert_float(_juice.current_flash_alpha()).is_equal_approx(t.yeet_flash_alpha, 0.001)
+	assert_float(_flash.color.r).is_equal_approx(t.yeet_flash_color.r, 0.001)
+	assert_float(_flash.color.g).is_equal_approx(t.yeet_flash_color.g, 0.001)
+	_advance(t.yeet_push_in_sec)
+	assert_float(_camera.fov_punch_deg).is_equal_approx(t.yeet_push_fov_deg, 0.01)
+	# The freeze ends on the real clock, then the push eases back out.
+	_advance(t.yeet_freeze_sec)
+	assert_float(_juice.wanted_time_scale()).is_equal(1.0)
+	_advance(t.yeet_push_ease_sec + 0.01)
+	assert_bool(_juice.yeet_push_active()).is_false()
+	assert_float(_camera.fov_punch_deg).is_equal(0.0)
+
+
+func test_the_tint_stays_while_a_team_is_in_yeet_mode_and_clears_when_it_ends() -> void:
+	var tint := ColorRect.new()
+	add_child(tint)
+	_juice.tint = tint
+	assert_float(_juice.current_tint_alpha()).is_equal(0.0)
+	_bus.yeet_meter_activated.emit(1)
+	_advance(5.0)
+	assert_float(_juice.current_tint_alpha()).is_greater(0.0)
+	assert_bool(tint.visible).is_true()
+	# A new play call cancels motion effects, not the tint.
+	_bus.match_phase_changed.emit(MatchStateMachine.Phase.PLAY_CALL, MatchStateMachine.Phase.WHISTLE, false)
+	_advance(0.1)
+	assert_bool(tint.visible).is_true()
+	_bus.yeet_meter_ended.emit(1)
+	_advance(0.1)
+	assert_float(_juice.current_tint_alpha()).is_equal(0.0)
+	assert_bool(tint.visible).is_false()
+	remove_child(tint)
+	tint.free()
+
+
+func test_a_clash_shows_its_banner_without_a_freeze() -> void:
+	_bus.yeet_meter_clashed.emit(0)
+	_advance(0.0)
+	assert_str(_banner.current_text()).is_equal("YEET CLASH")
+	assert_float(_juice.wanted_time_scale()).is_equal(1.0)
+
+
+func test_the_yeet_flash_is_off_with_screen_shake_but_the_freeze_stays() -> void:
+	_settings.set_value(&"gameplay", &"screen_shake", false)
+	_bus.yeet_meter_activated.emit(0)
+	_advance(0.0)
+	assert_float(_juice.current_flash_alpha()).is_equal(0.0)
+	assert_float(_juice.wanted_time_scale()).is_less(1.0)

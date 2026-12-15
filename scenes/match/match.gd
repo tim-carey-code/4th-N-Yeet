@@ -1020,12 +1020,21 @@ func _build() -> void:
 			flash.visible = false
 			banner_layer.add_child(flash)
 			banner_layer.move_child(flash, 0)
+			# The Yeet mode tint (#789) sits under the flash.
+			var tint := ColorRect.new()
+			tint.name = "YeetTint"
+			tint.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			tint.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+			tint.visible = false
+			banner_layer.add_child(tint)
+			banner_layer.move_child(tint, 0)
 			juice = MatchJuice.new()
 			juice.name = "MatchJuice"
 			juice.events = events
 			juice.camera = camera
 			juice.banner = banner
 			juice.flash = flash
+			juice.tint = tint
 			add_child(juice)
 			juice.bind_ball(ball)
 			juice.bind_tackle(tackle)

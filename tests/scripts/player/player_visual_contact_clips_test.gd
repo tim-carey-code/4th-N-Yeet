@@ -153,6 +153,8 @@ func test_a_yeet_armor_bounce_emits_the_signal_with_the_armor_flag() -> void:
 	_tackle.tuning.broken_tackle_shift = 0.0
 	_tackle.tuning.yeet_auto_break_first = true
 	_tackle.tuning.yeet_armor_charges = 1
+	# The older one-charge armor: the #789 break-every-tackle rule is off here.
+	_tackle.tuning.yeet_break_every_one_on_one = false
 	_tackle.tuning.gang_tackle_bypass_armor = false
 	_tackle.team_of = func(_n: Variant) -> int: return 0
 	_tackle.yeet = YeetMeter.new()

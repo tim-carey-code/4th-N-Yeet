@@ -23,7 +23,7 @@ extends Resource
 ## swaps the legs from the sprint to the jog in one frame. GUESS, from the handoff drill (#759).
 @export var blend_slew_mps2: float = 0.0
 ## Slowest and fastest clip playback rate used to match a speed. Above the
-## sprint speed the clip speeds up (top speed 8 m/s, turbo 9.6 m/s).
+## sprint speed the clip speeds up (top speed 9.6 m/s, turbo 13.4 m/s; rating mapping tops out at 10.4 and 14.6, Haymaker #786).
 @export var min_time_scale: float = 0.0
 @export var max_time_scale: float = 0.0
 ## Share of the expected stride the planted foot may slide by, as a number. Used
@@ -178,6 +178,14 @@ extends Resource
 @export var yeet_trail_max_ghosts: int = 0
 ## Starting opacity (0..1) of each afterimage ghost.
 @export var yeet_trail_alpha: float = 0.0
+## Color of the afterimage ghosts (#789: a hot color so the trail reads from the chase cam).
+@export var yeet_trail_color: Color = Color(0.08, 0.06, 0.14)
+## The ball carrier leaves a trail too, CPU or human (#789).
+@export var yeet_trail_carrier: bool = false
+## Rim glow over every player of a team in Yeet mode (#789): color and strength.
+## 0 strength turns the glow off.
+@export var yeet_glow_color: Color = Color(1.0, 0.45, 0.05)
+@export var yeet_glow_strength: float = 0.0
 
 
 func validate() -> PackedStringArray:

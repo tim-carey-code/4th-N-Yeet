@@ -604,7 +604,7 @@ func apply_sizes(screen_height: float) -> void:
 	_grid.columns = maxi(1, tuning.columns)
 	_grid.add_theme_constant_override(&"h_separation", roundi(tuning.grid_gap_px.x * k))
 	_grid.add_theme_constant_override(&"v_separation", roundi(tuning.grid_gap_px.y * k))
-	var box := _panel.get_theme_stylebox(&"panel") as StyleBoxFlat
+	var box := _panel.get_theme_stylebox(&"panel") as SteelPlateStyle
 	if box != null:
 		box.set_corner_radius_all(roundi(tuning.panel_corner_px * k))
 		box.content_margin_left = tuning.panel_padding_px.x * k
@@ -646,8 +646,7 @@ func _build() -> void:
 		tuning = DEFAULT_TUNING
 	_panel = PanelContainer.new()
 	_panel.name = &"Panel"
-	var box := StyleBoxFlat.new()
-	box.bg_color = tuning.panel_color
+	var box := MoltenSteel.panel_style()
 	_panel.add_theme_stylebox_override(&"panel", box)
 	add_child(_panel)
 
@@ -977,20 +976,9 @@ func _make_button(btn_name: StringName, bg_color: Color) -> Button:
 	btn.name = String(btn_name)
 	btn.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
 	btn.focus_mode = Control.FOCUS_ALL
-	var normal := StyleBoxFlat.new()
-	normal.bg_color = bg_color
-	normal.set_corner_radius_all(tuning.panel_corner_px)
-	var focused := StyleBoxFlat.new()
-	focused.bg_color = tuning.button_focus_color
-	focused.set_corner_radius_all(tuning.panel_corner_px)
-	btn.add_theme_stylebox_override(&"normal", normal)
-	btn.add_theme_stylebox_override(&"hover", focused)
-	btn.add_theme_stylebox_override(&"focus", focused)
-	var selected := StyleBoxFlat.new()
-	selected.bg_color = tuning.selected_color
-	selected.set_corner_radius_all(tuning.panel_corner_px)
-	btn.add_theme_stylebox_override(&"pressed", selected)
-	btn.add_theme_color_override(&"font_color", tuning.text_color)
+	MoltenSteel.style_button(btn)
+	if bg_color != tuning.button_color:
+		MoltenSteel.tint_button(btn, bg_color)
 	return btn
 
 
