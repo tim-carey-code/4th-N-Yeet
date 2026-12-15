@@ -871,8 +871,7 @@ func test_roster_and_depth_tables_fit_the_screen_with_no_clipped_numbers() -> vo
 			for i in row_cells.get_child_count():
 				var h := head_cells.get_child(i) as Control
 				var r := row_cells.get_child(i) as Control
-				# Whole-pixel container rounding can drift a cell by up to 2 px by the last column.
-				assert_float(absf(h.global_position.x - r.global_position.x)).is_less_equal(2.0)
+				assert_float(absf(h.global_position.x - r.global_position.x)).is_less(2.0)
 
 
 func test_depth_table_adds_role_and_overall_and_marks_the_pick() -> void:

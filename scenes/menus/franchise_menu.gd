@@ -1083,7 +1083,7 @@ func _table_pad_px() -> int:
 
 
 func _cut_column_px() -> float:
-	return 64.0 * _screen_scale()
+	return 92.0 * _screen_scale()
 
 
 ## The header of the player stat table (issue #380). `depth` adds the Depth
