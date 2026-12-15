@@ -325,7 +325,12 @@ func blocks_tackle(tackler: Node3D, carrier: Node3D) -> bool:
 
 ## Seconds this blocker would hold this defender, from their ratings.
 func hold_seconds_for(blocker: PlayerController, defender: PlayerController) -> float:
-	return tuning.hold_seconds(blocker_rating(blocker), defender_rating(defender))
+	var hold := tuning.hold_seconds(blocker_rating(blocker), defender_rating(defender))
+	# Yeet mode on defense (#789): a hot defender sheds fast, unless the blocker's
+	# team is in Yeet mode too (both active cancel out).
+	if yeet != null and yeet.is_active(_team_of(defender)) and not yeet.is_active(_team_of(blocker)):
+		hold *= tuning.yeet_defender_hold_scale
+	return hold
 
 
 func blocker_rating(body: PlayerController) -> float:

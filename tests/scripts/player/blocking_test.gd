@@ -757,3 +757,25 @@ func test_a_blocker_slides_in_on_a_defender_who_is_out_past_the_gap() -> void:
 		_blocking.step(STEP, blockers, defenders, Vector3(0, 0, -20))
 	assert_float(defender.global_position.z - blocker.global_position.z) \
 			.is_equal_approx(_blocking.tuning.lockup_gap_m, 0.02)
+
+
+class OneTeamYeet extends YeetMeter:
+	var hot := 1
+
+	func is_active(team: int) -> bool:
+		return team == hot
+
+
+func test_a_yeet_mode_defender_sheds_blocks_fast_unless_the_blocker_is_hot_too() -> void:
+	var t: BlockingTuning = load("res://data/rules/blocking_tuning.tres")
+	assert_float(t.yeet_defender_hold_scale).is_less(1.0)
+	var blocker := _body(0.0)
+	var defender := _body(CONTACT_M + 0.1)
+	_blocking.rosters = [[blocker], [defender]]
+	var cold := _blocking.hold_seconds_for(blocker, defender)
+	var yeet := OneTeamYeet.new()
+	_blocking.yeet = yeet
+	assert_float(_blocking.hold_seconds_for(blocker, defender)) \
+			.is_equal_approx(cold * _blocking.tuning.yeet_defender_hold_scale, 0.0001)
+	yeet.hot = 0
+	assert_float(_blocking.hold_seconds_for(blocker, defender)).is_equal_approx(cold, 0.0001)

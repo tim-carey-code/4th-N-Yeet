@@ -61,3 +61,22 @@ func test_mini_game_menu_wraps_between_first_mode_and_back() -> void:
 	var back := menu.mini_game_menu.get_back_button()
 	assert_object(_neighbor(modes[0], SIDE_TOP)).is_same(back)
 	assert_object(_neighbor(back, SIDE_BOTTOM)).is_same(modes[0])
+
+
+func test_horizontal_ring_wraps_left_and_right_only() -> void:
+	var list := _buttons(3)
+	FocusWrap.wrap_horizontal(list)
+	assert_object(_neighbor(list[0], SIDE_LEFT)).is_same(list[2])
+	assert_object(_neighbor(list[2], SIDE_RIGHT)).is_same(list[0])
+	assert_object(_neighbor(list[1], SIDE_RIGHT)).is_same(list[2])
+	assert_str(String(list[0].get_focus_neighbor(SIDE_TOP))).is_empty()
+
+
+func test_wrap_between_joins_top_and_bottom_groups_without_touching_the_middle() -> void:
+	var top := _buttons(2)
+	var bottom := _buttons(1)
+	FocusWrap.wrap_between(top, bottom)
+	assert_object(_neighbor(top[0], SIDE_TOP)).is_same(bottom[0])
+	assert_object(_neighbor(top[1], SIDE_TOP)).is_same(bottom[0])
+	assert_object(_neighbor(bottom[0], SIDE_BOTTOM)).is_same(top[0])
+	assert_str(String(top[0].get_focus_neighbor(SIDE_BOTTOM))).is_empty()

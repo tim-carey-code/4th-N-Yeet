@@ -155,3 +155,7 @@ signal yeet_meter_activated(team: int)
 
 ## A team's cash-in ended.
 signal yeet_meter_ended(team: int)
+
+## A team cashed in while the other was in Yeet mode (#789, decision 0021): both
+## modes are off and the cash-in is spent.
+signal yeet_meter_clashed(team: int)
