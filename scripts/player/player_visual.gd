@@ -83,6 +83,10 @@ const HURDLE_SCENE := preload("res://assets/animations/hurdle.glb")
 const STYLE_HURDLE_SCENE := preload("res://assets/animations/style_hurdle.glb")
 const WALL_RUN_SCENE := preload("res://assets/animations/wall_run.glb")
 const WALL_KICK_OFF_SCENE := preload("res://assets/animations/wall_kick_off.glb")
+const WALL_BOUNCE_REACT_SCENE := preload("res://assets/animations/wall_bounce_react.glb")
+const WALL_BOUNCE_REACT_RIGHT_SCENE := preload("res://assets/animations/wall_bounce_react_right.glb")
+const FENCE_BOUNCE_REACT_SCENE := preload("res://assets/animations/fence_bounce_react.glb")
+const FENCE_BOUNCE_REACT_RIGHT_SCENE := preload("res://assets/animations/fence_bounce_react_right.glb")
 const KNOCKDOWN_FALL_SCENE := preload("res://assets/animations/knockdown_fall.glb")
 const GET_UP_SCENE := preload("res://assets/animations/get_up.glb")
 const TACKLE_BIG_HIT_DEFENDER_SCENE := preload("res://assets/animations/tackle_big_hit_defender.glb")
@@ -190,6 +194,12 @@ const WALL_RUN := &"wall_run"
 const WALL_RUN_RIGHT := &"wall_run_right"
 const WALL_KICK_OFF := &"wall_kick_off"
 const WALL_KICK_OFF_RIGHT := &"wall_kick_off_right"
+## Batch-11 wall and fence bounce reactions (#756). Authored for a wall on the
+## left; WallBounceClip picks the side and handedness.
+const WALL_BOUNCE_REACT := WallBounceClip.WALL
+const WALL_BOUNCE_REACT_RIGHT := WallBounceClip.WALL_RIGHT
+const FENCE_BOUNCE_REACT := WallBounceClip.FENCE
+const FENCE_BOUNCE_REACT_RIGHT := WallBounceClip.FENCE_RIGHT
 const KNOCKDOWN_FALL := &"knockdown_fall"
 const GET_UP := &"get_up"
 ## Batch-2 tackle clips (#634). The big-hit pair is played by TackleMotion through the
@@ -291,6 +301,14 @@ const MOVE_CLIPS := {
 	WALL_RUN_RIGHT: {"scene": WALL_RUN_SCENE, "source": &"WallRun", "loop": true, "side_mirror": true},
 	WALL_KICK_OFF: {"scene": WALL_KICK_OFF_SCENE, "source": &"WallKickOff", "loop": false},
 	WALL_KICK_OFF_RIGHT: {"scene": WALL_KICK_OFF_SCENE, "source": &"WallKickOff", "loop": false, "side_mirror": true},
+	WALL_BOUNCE_REACT: {"scene": WALL_BOUNCE_REACT_SCENE, "source": &"WallBounceReact", "loop": false,
+			"ball_hand": true},
+	WALL_BOUNCE_REACT_RIGHT: {"scene": WALL_BOUNCE_REACT_RIGHT_SCENE, "source": &"WallBounceReactRight",
+			"loop": false, "ball_hand": true},
+	FENCE_BOUNCE_REACT: {"scene": FENCE_BOUNCE_REACT_SCENE, "source": &"FenceBounceReact",
+			"loop": false, "ball_hand": true},
+	FENCE_BOUNCE_REACT_RIGHT: {"scene": FENCE_BOUNCE_REACT_RIGHT_SCENE, "source": &"FenceBounceReactRight",
+			"loop": false, "ball_hand": true},
 	KNOCKDOWN_FALL: {"scene": KNOCKDOWN_FALL_SCENE, "source": &"KnockdownFall", "loop": false,
 			"ball_hand": true},
 	GET_UP: {"scene": GET_UP_SCENE, "source": &"GetUp", "loop": false, "ball_hand": true},
@@ -376,6 +394,14 @@ const MOVE_CLIPS := {
 			"opposite": CarrierMoveClips.HEAD_FAKE_LEFT},
 	CarrierMoveClips.TRUCKED_FALL: {"path": "res://assets/animations/trucked_fall.glb",
 			"source": &"TruckedFall", "loop": false, "ball_hand": true},
+	TacklingClips.TACKLE_LUNGE_WRAP: {"path": "res://assets/animations/tackle_lunge_wrap.glb",
+			"source": &"TackleLungeWrap", "loop": false},
+	TacklingClips.TACKLE_LUNGE_BIG_HIT: {"path": "res://assets/animations/tackle_lunge_big_hit.glb",
+			"source": &"TackleLungeBigHit", "loop": false},
+	TacklingClips.TACKLE_WHIFF_STUMBLE: {"path": "res://assets/animations/tackle_whiff_stumble.glb",
+			"source": &"TackleWhiffStumble", "loop": false},
+	TacklingClips.PUMP_FAKE_BITE: {"path": "res://assets/animations/pump_fake_bite.glb",
+			"source": &"PumpFakeBite", "loop": false},
 	BallPlayClips.RECOVER_SCOOP: {"path": "res://assets/animations/recover_scoop.glb",
 			"source": &"RecoverScoop", "loop": false, "ball_hand": true},
 	BallPlayClips.RECOVER_FALL_ON: {"path": "res://assets/animations/recover_fall_on.glb",
@@ -421,6 +447,10 @@ const TACKLE_CLIPS := {
 			"loop": false},
 	TACKLE_BIG_HIT_CARRIER: {"scene": TACKLE_BIG_HIT_CARRIER_SCENE, "source": &"TackleBigHitCarrier",
 			"loop": false, "ball_hand": true},
+	TacklingClips.TACKLE_WRAP_BEHIND_DEFENDER: {"path": "res://assets/animations/tackle_wrap_behind_defender.glb",
+			"source": &"TackleWrapBehindDefender", "loop": false},
+	TacklingClips.TACKLE_WRAP_BEHIND_CARRIER: {"path": "res://assets/animations/tackle_wrap_behind_carrier.glb",
+			"source": &"TackleWrapBehindCarrier", "loop": false, "ball_hand": true},
 }
 ## Batch-4 snap and air clips (#739). SnapAirClips decides which one shows.
 const CENTER_STANCE := SnapAirClips.CENTER_STANCE
@@ -554,6 +584,7 @@ var _suppress_carrier_procedural := false
 var snap_air := SnapAirClips.new()
 var carrier_run := CarrierRunClips.new()
 var carrier_move_clips := CarrierMoveClips.new()
+var tackling_clips := TacklingClips.new()
 ## Batch 10 ball plays (#755): handoff, pump fake, catches, drop and fumble recovery.
 @export var ball_play_tuning: BallPlayTuning = DEFAULT_BALL_PLAY
 var ball_play := BallPlayClips.new()
@@ -609,6 +640,9 @@ var _react_scale := 0.0
 var _react_normal := Vector3.ZERO
 var _since_react_s := INF
 var _react_pose := Transform3D.IDENTITY
+## The authored bounce clip drawing the reaction, or &"" when the coded pose is the fallback.
+var _react_clip: StringName = &""
+var _react_restart := false
 ## Current one-shot action (#288) and seconds elapsed since it started.
 var _action: Action = Action.NONE
 var _action_age_s := INF
@@ -917,6 +951,8 @@ func _physics_process(delta: float) -> void:
 	if tackle_motion != null:
 		tackle_motion.big_hit_clips = _has_move_clip(TACKLE_BIG_HIT_DEFENDER) \
 				and _has_move_clip(TACKLE_BIG_HIT_CARRIER)
+		tackle_motion.wrap_behind_clips = _has_move_clip(TacklingClips.TACKLE_WRAP_BEHIND_DEFENDER) \
+				and _has_move_clip(TacklingClips.TACKLE_WRAP_BEHIND_CARRIER)
 	var tackle_active := tackle_motion != null and tackle_motion.is_active()
 	var tackle_down := tackle_motion != null and tackle_motion.is_grounded_or_falling()
 	var down := diving or tackle_down
@@ -937,6 +973,7 @@ func _physics_process(delta: float) -> void:
 			RUN_START_FROM_MPS, _clip_length(CarrierRunClips.TURN_IN_PLACE_LEFT_90),
 			_clip_length(CarrierRunClips.TURN_IN_PLACE_RIGHT_90))
 	carrier_move_clips.step(delta)
+	tackling_clips.step(delta)
 	var lost_ball := held_ball() != null and held_ball().state != Ball.State.HELD
 	ball_play.step(delta, controller.get_speed(), tackle_active or diving or lost_ball, ball_play_tuning)
 	_sync_move_clip()
@@ -1798,6 +1835,7 @@ func set_pre_snap(on: bool, role: StringName = &"") -> void:
 		snap_air.reset()
 		carrier_run.reset()
 		carrier_move_clips.reset()
+		tackling_clips.reset()
 		ball_play.reset()
 		_snap_pending = false
 	elif _pre_snap:
@@ -2220,12 +2258,18 @@ func is_drop_setting() -> bool:
 
 ## True while the clip on screen carries the ball tucked along the forearm (#704);
 ## the Ball draws itself there instead of out on the hand.
+## Plays the pump-fake-bite clip when a defender bites (#754).
+func play_pump_fake_bite(duration_s: float) -> void:
+	tackling_clips.start_pump_fake_bite(duration_s)
+
+
 func is_ball_tucked() -> bool:
 	var carrier_loco_or_turn := (_move_clip == &"" or _move_clip == CarrierRunClips.TURN_IN_PLACE_LEFT_90 \
 			or _move_clip == CarrierRunClips.TURN_IN_PLACE_RIGHT_90) and carrier_run.is_carrier_active()
 	var tucked_loco := _move_clip == QB_SCRAMBLE_RUN or carrier_loco_or_turn \
 			or CarrierMoveClips.is_carrier_move_clip(_move_clip) \
-			or Style2Clips.is_style_ball_tucked(_move_clip)
+			or Style2Clips.is_style_ball_tucked(_move_clip) \
+			or _tackle_clip == TacklingClips.TACKLE_WRAP_BEHIND_CARRIER
 	return tucked_loco and not is_winding_up() and upper_body.active_clip() == &""
 
 
@@ -2388,14 +2432,28 @@ func _on_wall_impact(impact_mps: float, wall_normal: Vector3, is_fence: bool) ->
 	_react_scale = scale
 	_react_kind = WallReactPose.Kind.FENCE if is_fence else WallReactPose.Kind.WALL
 	_react_normal = wall_normal
+	var away := controller.global_basis.inverse() * wall_normal
+	var clip := WallBounceClip.clip_for(is_fence, away, is_left_handed_carrier())
+	if _flat_speed() > wall_react.clip_max_speed_mps:
+		clip = &""  # still moving: the clip's planted feet would skate (#756 review)
+	_react_clip = clip if clip != &"" and _has_move_clip(clip) else &""
+	_react_restart = _react_clip != &""
 
 
 func _step_wall_react(delta: float) -> void:
 	_since_react_s += delta
 	_react_pose = Transform3D.IDENTITY
 	if _react_age_s >= wall_react.duration_s:
+		_react_clip = &""
 		return
 	_react_age_s += delta
+	if _react_clip != &"":
+		if _has_move_clip(_react_clip) and _wall_clip() == &"" \
+				and _flat_speed() <= wall_react.clip_max_speed_mps:
+			# The authored bounce clip carries the whole reaction; skip the coded pose.
+			return
+		# Still moving, or the clip is gone: drop it and let the coded pose finish.
+		_react_clip = &""
 	var away := controller.global_basis.inverse() * _react_normal
 	_react_pose = WallReactPose.pose(_react_kind, _react_age_s / wall_react.duration_s,
 			_react_scale, away, wall_react, tuning.pivot_height_m)
@@ -2404,6 +2462,15 @@ func _step_wall_react(delta: float) -> void:
 ## True while a wall or fence reaction is playing.
 func is_in_wall_react() -> bool:
 	return _react_age_s < wall_react.duration_s
+
+
+## The body's real planar speed. get_speed() stays high while pushing into a wall,
+## so the clip speed gate reads the actual velocity instead (#756 review).
+func _flat_speed() -> float:
+	if controller == null:
+		return 0.0
+	var v := controller.velocity
+	return Vector2(v.x, v.z).length()
 
 
 func _on_wall_jumped() -> void:
@@ -2600,8 +2667,10 @@ func _write_transform() -> void:
 	var tackle_pose := tackle_motion.body_transform(tuning.pivot_height_m) if tackle_motion != null \
 			else Transform3D.IDENTITY
 	var action_pose := _action_pose
-	if tackle_motion != null and tackle_motion.is_active() \
-			and _action in [Action.TACKLE, Action.BIG_HIT, Action.DIVE_TACKLE, Action.HIT_REACT, Action.BIG_HIT_REACT]:
+	if (tackle_motion != null and tackle_motion.is_active() \
+			and _action in [Action.TACKLE, Action.BIG_HIT, Action.DIVE_TACKLE, Action.HIT_REACT, Action.BIG_HIT_REACT]) \
+			or _move_clip == TacklingClips.TACKLE_LUNGE_WRAP \
+			or _move_clip == TacklingClips.TACKLE_LUNGE_BIG_HIT:
 		action_pose = Transform3D.IDENTITY
 	# The SpinMove clip carries the full 360 on Hips; cancel the controller's spin_angle()
 	# so the visual does not spin twice (#578).
@@ -3393,6 +3462,9 @@ func _wanted_move_clip() -> StringName:
 	var dive_clip := _dive_tackle_clip()
 	if dive_clip != &"":
 		return dive_clip
+	var standing_tackle := _standing_tackle_clip()
+	if standing_tackle != &"":
+		return standing_tackle
 	var shed_clip := _shed_clip()
 	if shed_clip != &"":
 		return shed_clip
@@ -3418,6 +3490,9 @@ func _wanted_move_clip() -> StringName:
 	var wall_clip := _wall_clip()
 	if wall_clip != &"":
 		return wall_clip
+	if _react_clip != &"" and _react_age_s < wall_react.duration_s \
+			and _has_move_clip(_react_clip):
+		return _react_clip
 	var hurdle_clip := _hurdle_clip_wanted()
 	if hurdle_clip != &"":
 		return hurdle_clip
@@ -3477,7 +3552,18 @@ func _wanted_move_clip() -> StringName:
 		return _timed_clip
 	if carrier_run.turn_clip != &"" and _has_move_clip(carrier_run.turn_clip):
 		return carrier_run.turn_clip
+	var bite_clip := tackling_clips.active_bite_clip(_has_move_clip(TacklingClips.PUMP_FAKE_BITE))
+	if bite_clip != &"":
+		return bite_clip
 	return _style_run_clip_wanted()
+
+
+## Standing wrap or big-hit lunge and whiff-stumble clip (#754), or &"" if missing.
+func _standing_tackle_clip() -> StringName:
+	if controller == null:
+		return &""
+	var clip := TacklingClips.lunge_clip_for(controller.lunge_attempt(), controller.lunge_phase)
+	return clip if clip != &"" and _has_move_clip(clip) else &""
 
 
 func _has_carrier_loco_clips() -> bool:
@@ -3618,7 +3704,10 @@ func _sync_move_clip() -> void:
 		animation_tree.set(_scale_param(wanted), _clip_scale(wanted))
 	var react_restart := _bhr_restart and wanted == _bhr_clip and wanted != &""
 	_bhr_restart = false
-	if wanted != _move_clip or react_restart or (_timed_restart and wanted == _timed_clip and wanted != &""):
+	var bounce_restart := _react_restart and wanted == _react_clip and wanted != &""
+	_react_restart = false
+	if wanted != _move_clip or react_restart or bounce_restart \
+			or (_timed_restart and wanted == _timed_clip and wanted != &""):
 		if wanted == BIG_HIT_REACT_CLIP or wanted == HURDLED_FALL:
 			animation_tree.set("parameters/%s_seek/seek_request" % wanted, _entry_s(wanted))
 		var leaving := _move_clip
@@ -3706,6 +3795,8 @@ func _clip_scale(clip_name: StringName) -> float:
 			return snap_air.land_speed
 		WALL_KICK_OFF, WALL_KICK_OFF_RIGHT:
 			return clampf(length_s / maxf(tuning.spring_s, 0.01), 0.5, 3.0) if length_s > 0.0 else 1.0
+		WALL_BOUNCE_REACT, WALL_BOUNCE_REACT_RIGHT, FENCE_BOUNCE_REACT, FENCE_BOUNCE_REACT_RIGHT:
+			return _fit_scale(length_s, wall_react.duration_s)
 		PLANT_CUT_LEFT, PLANT_CUT_RIGHT, RUN_START, RUN_STOP, STANCE_START_THREE_POINT, STANCE_START_TWO_POINT:
 			return _timed_clip_scale if clip_name == _timed_clip else 1.0
 		TACKLE_WHIFF_LAND:
@@ -3779,6 +3870,10 @@ func _clip_scale(clip_name: StringName) -> float:
 			var fake_s := carrier_motion.tuning.head_fake_s \
 					if carrier_motion != null and carrier_motion.tuning != null else 0.0
 			return _fit_scale(length_s, fake_s)
+		TacklingClips.TACKLE_LUNGE_WRAP, TacklingClips.TACKLE_LUNGE_BIG_HIT:
+			return _fit_scale(length_s, tuning.tackle_lunge_s)
+		TacklingClips.PUMP_FAKE_BITE:
+			return _fit_scale(length_s, tackling_clips.bite_duration_s)
 	return 1.0
 
 

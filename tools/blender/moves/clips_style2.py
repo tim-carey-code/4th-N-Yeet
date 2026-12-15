@@ -292,7 +292,7 @@ def celebrate_shimmy():
         p["hips_rot"] = (8.0 * env, 8.0 * beat, 12.0 * beat)
         p["spine"] = (4.0 * env, -6.0 * beat, -10.0 * beat)
         p["chest"] = (2.0 * env, -10.0 * beat, -18.0 * beat)
-        _plant_stand(p, (0.16, -0.02), (-0.16, 0.02), 6.0 * bounce, 6.0 * bounce)
+        _plant_stand(p, (0.16, -0.02), (-0.16, 0.02))
         clips_qb.eyes(p, 0.0, 10.0 * beat)
         clips_qb.hands(
             p,
@@ -363,14 +363,25 @@ def celebrate_double_flex():
 
 
 def celebrate_knee_slide():
-    """Smooth drop onto both knees with arms swept wide in victory, then rise."""
+    """Smooth drop onto both knees with insteps on the turf behind the knees
+    and arms swept wide in victory, then rise."""
     def pose(u):
-        drop = math.sin(math.pi * max(0.0, min(1.0, (u - 0.06) / 0.88))) ** 0.7
+        drop = math.sin(math.pi * u) ** 0.75
+        swing_lift = math.sin(math.pi * drop) * 0.08
         p = _stand_base()
         p["hips"] = (0.0, 0.04 * drop, 0.90 - 0.56 * drop)
         p["hips_rot"] = (-6.0 * drop, 0.0, 0.0)
         p["chest"] = (-8.0 * drop, 0.0, 0.0)
-        _plant_stand(p, (0.15, 0.0), (-0.15, 0.0), -48.0 * drop, -48.0 * drop, 4.0, -4.0)
+        if drop > 0.01:
+            # Keep ankles above the turf with insteps resting back and toes pointing rearward.
+            p["l_foot"] = (0.15, 0.42 * drop, ANKLE + 0.125 * drop + swing_lift)
+            p["r_foot"] = (-0.15, 0.42 * drop, ANKLE + 0.125 * drop + swing_lift)
+            p["l_foot_rot"] = (-75.0 * drop, 4.0)
+            p["r_foot_rot"] = (-75.0 * drop, -4.0)
+            p["l_toes_free"] = 1
+            p["r_toes_free"] = 1
+        else:
+            _plant_stand(p, (0.15, 0.0), (-0.15, 0.0), 0.0, 0.0, 4.0, -4.0)
         clips_qb.eyes(p, -14.0 * drop, 0.0)
         clips_qb.hands(
             p,

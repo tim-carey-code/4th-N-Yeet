@@ -53,6 +53,8 @@ extends Resource
 @export var tackle_anchor_distance_m: float = 0.0
 ## Horizontal deceleration during the paired takedown slide, in m/s^2 (0 disables).
 @export var tackle_slide_decel_mps2: float = 0.0
+## Flat dot product below which a wrap tackle uses the from-behind clip pair (#754).
+@export_range(-1.0, 1.0) var wrap_behind_dot: float = -0.3
 
 
 ## Problems with these values, one line each. Empty means valid.
@@ -79,4 +81,6 @@ func validate() -> PackedStringArray:
 		var val := float(get(key))
 		if not is_finite(val) or val < 0.0:
 			errors.append("%s must be finite and not negative" % key)
+	if not is_finite(wrap_behind_dot) or wrap_behind_dot < -1.0 or wrap_behind_dot > 1.0:
+		errors.append("wrap_behind_dot must be in [-1, 1]")
 	return errors
