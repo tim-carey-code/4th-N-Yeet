@@ -57,6 +57,8 @@ func _emitter_for(def: AnimParticle) -> CPUParticles3D:
 	mat.vertex_color_use_as_albedo = true
 	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	# Round soft puffs instead of hard squares (#813).
+	mat.albedo_texture = YeetGroundFx.soft_dot()
 	quad.material = mat
 	p.mesh = quad
 	add_child(p)
