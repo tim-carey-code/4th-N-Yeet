@@ -366,7 +366,7 @@ def celebrate_knee_slide():
     """Smooth drop onto both knees with insteps on the turf behind the knees
     and arms swept wide in victory, then rise."""
     def pose(u):
-        drop = math.sin(math.pi * u) ** 0.75
+        drop = math.sin(math.pi * u) ** 2
         swing_lift = math.sin(math.pi * drop) * 0.08
         p = _stand_base()
         p["hips"] = (0.0, 0.04 * drop, 0.90 - 0.56 * drop)
