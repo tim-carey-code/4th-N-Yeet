@@ -1013,7 +1013,7 @@ func _physics_process(delta: float) -> void:
 	var lost_ball := held_ball() != null and held_ball().state != Ball.State.HELD
 	ball_play.step(delta, controller.get_speed(), tackle_active or diving or lost_ball, ball_play_tuning)
 	_sync_move_clip()
-	apply(0.0 if backpedaling else controller.get_speed(), airborne, down)
+	apply(0.0 if backpedaling else controller.get_speed(), airborne, down, delta)
 	if planting and not airborne and not down and animation_tree != null:
 		time_scale = minf(time_scale, 0.25)
 		animation_tree.set(SCALE_PARAM, time_scale)
@@ -1805,8 +1805,7 @@ func _on_throw_aimed(thrower: Node3D, aim: Vector3, style: bool) -> void:
 
 ## Picks and starts the authored clip for the throw just aimed (#704): on the run
 ## the upper-body clip over the legs, from a stop the bullet or the lob, or the trick
-## clip of a Style throw (#745). A trick throw on the run, a left-hander on the run (the
-## layer clip is right-handed) or a model without the clips keeps the throw drawn in code.
+## clip of a Style throw (#745). A trick throw on the run or a model without the clips keeps the throw drawn in code.
 func _start_throw_clip() -> void:
 	var lob := _watched_ball != null and _watched_ball.windup_is_lob()
 	var clip := throw_clip_for(_trick, controller.get_speed(), controller.pocket_set, lob,
@@ -1827,10 +1826,10 @@ func _start_throw_clip() -> void:
 
 
 ## The clip a throw plays (#704), or &"" to draw it in code: at throw_on_run_min_mps and
-## up, not set in the pocket, it is the throw on the run (right-handers only, the layer
-## clip is not mirrored); otherwise the lob or the bullet (mirrored for a left-hander like
-## the other ball-hand clips). A Style trick throw (#745) plays its own full-body clip from
-## a stop; on the run it stays in code, since the clip plants its feet.
+## up, not set in the pocket, it is the throw on the run (the layer clip is mirrored at
+## load for a left-hander, #760); otherwise the lob or the bullet (mirrored for a
+## left-hander like the other ball-hand clips). A Style trick throw (#745) plays its own
+## full-body clip from a stop; on the run it stays in code, since the clip plants its feet.
 static func throw_clip_for(trick: Trick, speed_mps: float, pocket_set: bool, lob: bool,
 		left_handed: bool, d: QBDropTuning) -> StringName:
 	if d == null:
@@ -1841,7 +1840,7 @@ static func throw_clip_for(trick: Trick, speed_mps: float, pocket_set: bool, lob
 			return &""
 		return QB_THROW_BEHIND_BACK if trick == Trick.BEHIND_BACK else QB_THROW_THROUGH_LEGS
 	if on_run:
-		return &"" if left_handed else QB_THROW_ON_RUN
+		return QB_THROW_ON_RUN
 	return QB_THROW_LOB if lob else QB_THROW_BULLET
 
 
@@ -1900,7 +1899,7 @@ func active_throw_clip() -> StringName:
 ## Plays the option pitch on the upper body when this body laterals (#704). The
 ## ball is already gone, so the clip starts just before its release frame.
 func _on_lateraled(from: Node3D, _to: Node3D) -> void:
-	if not _is_me(from) or is_left_handed_carrier() or animation_player == null \
+	if not _is_me(from) or animation_player == null \
 			or not animation_player.has_animation(QB_PITCH_LATERAL):
 		return
 	var length := animation_player.get_animation(QB_PITCH_LATERAL).length
@@ -2595,9 +2594,26 @@ static func spring_pose(age_s: float, t: PlayerVisualTuning, away_local := Vecto
 
 
 ## Sends one frame of state to the animation tree. Public so tests can drive it.
-func apply(speed_mps: float, airborne: bool, down: bool) -> void:
+func _stop_or_cut_clip_on() -> bool:
+	return _move_clip == RUN_STOP or _move_clip == PLANT_CUT_LEFT or _move_clip == PLANT_CUT_RIGHT
+
+
+## A positive `delta` (seconds) lets the blend follow a fast speed change no quicker
+## than `blend_slew_mps2`: a reversal drops the body from a sprint to a standstill
+## in two frames, and the legs would otherwise jump poses on the second one (#759).
+func apply(speed_mps: float, airborne: bool, down: bool, delta: float = 0.0) -> void:
 	var speed := 0.0 if down else maxf(speed_mps, 0.0)
-	blend_position = speed
+	if delta > 0.0 and _stop_or_cut_clip_on():
+		# The stop or cut clip covers the legs. For the crossfade the run legs stay as
+		# they are, so a hard stop does not swap the sprint legs for jog legs under it;
+		# once the clip has faded in the blend goes straight to the speed unseen (#759).
+		if _move_clip_age_s > MOVE_XFADE_S:
+			blend_position = speed
+	elif delta > 0.0 and tuning.blend_slew_mps2 > 0.0 and not down:
+		blend_position = move_toward(blend_position, speed, tuning.blend_slew_mps2 * delta)
+	else:
+		blend_position = speed
+	speed = blend_position
 	time_scale = 0.0 if airborne else scale_for_speed(speed, tuning)
 	if speed > 0.0 and not airborne and run_style != null:
 		# The style's cadence nudges the stride rate (heavy steps slower, agile
@@ -2779,6 +2795,19 @@ func _init_tree_params() -> void:
 	animation_tree.set(STANCE_TRANSITION_PARAM, String(_stance_left_kind) if _stance_clip_on else "none")
 
 
+## The jog and the sprint run at different cadences, so blended pose by pose their
+## legs are out of step and the planted foot skates (about 2 m/s at 5 m/s, #759).
+## Each clip is held pure until just short of the middle of the gap and the two
+## swap over `gait_blend_width_mps` there, so the legs are only mixed for a moment.
+func _add_gait_hold(space: AnimationNodeBlendSpace1D, jog: AnimationNode, sprint: AnimationNode) -> void:
+	var half := tuning.gait_blend_width_mps * 0.5
+	if half <= 0.0:
+		return
+	var mid := (tuning.jog_speed_mps + tuning.sprint_speed_mps) * 0.5
+	space.add_blend_point(jog, mid - half, -1, &"jog_hold")
+	space.add_blend_point(sprint, mid + half, -1, &"sprint_hold")
+
+
 func _build_tree() -> AnimationNodeBlendTree:
 	var space := AnimationNodeBlendSpace1D.new()
 	space.min_space = 0.0
@@ -2786,6 +2815,7 @@ func _build_tree() -> AnimationNodeBlendTree:
 	space.snap = 0.01
 	space.add_blend_point(_clip(IDLE), 0.0, -1, IDLE)
 	space.add_blend_point(_clip(JOG), tuning.jog_speed_mps, -1, JOG)
+	_add_gait_hold(space, _clip(JOG), _clip(_sprint_clip))
 	space.add_blend_point(_clip(_sprint_clip), tuning.sprint_speed_mps, -1, SPRINT)
 	var carrier_space := AnimationNodeBlendSpace1D.new()
 	carrier_space.min_space = 0.0
@@ -2793,6 +2823,9 @@ func _build_tree() -> AnimationNodeBlendTree:
 	carrier_space.snap = 0.01
 	carrier_space.add_blend_point(_clip(CarrierRunClips.CARRIER_IDLE if _has_move_clip(CarrierRunClips.CARRIER_IDLE) else IDLE), 0.0, -1, CarrierRunClips.CARRIER_IDLE)
 	carrier_space.add_blend_point(_clip(CarrierRunClips.CARRIER_JOG if _has_move_clip(CarrierRunClips.CARRIER_JOG) else JOG), tuning.jog_speed_mps, -1, CarrierRunClips.CARRIER_JOG)
+	_add_gait_hold(carrier_space,
+			_clip(CarrierRunClips.CARRIER_JOG if _has_move_clip(CarrierRunClips.CARRIER_JOG) else JOG),
+			_clip(CarrierRunClips.CARRIER_SPRINT if _has_move_clip(CarrierRunClips.CARRIER_SPRINT) else _sprint_clip))
 	carrier_space.add_blend_point(_clip(CarrierRunClips.CARRIER_SPRINT if _has_move_clip(CarrierRunClips.CARRIER_SPRINT) else _sprint_clip), tuning.sprint_speed_mps, -1, CarrierRunClips.CARRIER_SPRINT)
 	var locomotion_blend := AnimationNodeBlend2.new()
 	var scale_node := AnimationNodeTimeScale.new()

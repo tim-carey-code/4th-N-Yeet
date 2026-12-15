@@ -88,6 +88,16 @@ func test_both_hands_stay_on_the_ball() -> void:
 	assert_dict(problems).override_failure_message(_report(problems)).is_empty()
 
 
+## The ball in the carry hand stays out of the torso and thighs (#760).
+func test_the_carried_ball_stays_out_of_the_body() -> void:
+	var t := _tuning()
+	for file: String in t.ball_holds:
+		assert_bool(FileAccess.file_exists("%s/%s.glb" % [CLIP_DIR, file])) \
+				.override_failure_message("ball_holds names missing clip " + file).is_true()
+	var problems := _problems("ball_clearance")
+	assert_dict(problems).override_failure_message(_report(problems)).is_empty()
+
+
 ## The known-issue list only shrinks: a clip on it that now passes that check
 ## must come off it, so the fix is locked in.
 func test_known_issues_still_fail() -> void:
@@ -131,3 +141,11 @@ func test_checks_catch_broken_motion() -> void:
 	var forward: Vector3 = (g[&"LeftToes"] as Transform3D).origin - ankle
 	g[&"LeftLowerLeg"] = Transform3D(knee.basis, (hip + ankle) * 0.5 - forward.normalized() * 0.12)
 	assert_array(Array(MotionQA.joint_limits(bad, t))).is_not_empty()
+	# ball in the belly: put the carry hand where the ball seated on its palm is at the spine
+	bad = clip.duplicate(true)
+	g = bad["global"][mid]
+	var hand: Transform3D = g[&"RightHand"]
+	var spine: Vector3 = (g[&"Spine"] as Transform3D).origin
+	g[&"RightHand"] = Transform3D(hand.basis, spine - hand.basis.y.normalized() * t.ball_along_m
+			+ hand.basis.x.normalized() * t.ball_out_m)
+	assert_array(Array(MotionQA.ball_clearance(bad, "qb_pocket_set", t))).is_not_empty()

@@ -77,6 +77,12 @@ for name in names:
     act, frames = keyrig.bake(rig, spec["action"], spec["keys"], spec["duration"], spec["loop"],
                               layer=None if legs else spec.get("layer"), legs=legs,
                               mirror=spec.get("mirror", False), fix=spec.get("fix"))
+    # A clip with a ball_holds window gets the carry arm swung out of the ball's way
+    # wherever the ball seated on the palm would sink into the body (#760).
+    hold = tuning.get("ball_holds", {}).get(name)
+    if hold and name not in combos:
+        import cleanup
+        cleanup.ball_clear(arm, frames, hold)
     keyrig.strip_other_actions(act)
     # lowest point of the feet over the clip (sinking check)
     low = 9.0
