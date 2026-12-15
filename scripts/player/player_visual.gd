@@ -1805,8 +1805,7 @@ func _on_throw_aimed(thrower: Node3D, aim: Vector3, style: bool) -> void:
 
 ## Picks and starts the authored clip for the throw just aimed (#704): on the run
 ## the upper-body clip over the legs, from a stop the bullet or the lob, or the trick
-## clip of a Style throw (#745). A trick throw on the run, a left-hander on the run (the
-## layer clip is right-handed) or a model without the clips keeps the throw drawn in code.
+## clip of a Style throw (#745). A trick throw on the run or a model without the clips keeps the throw drawn in code.
 func _start_throw_clip() -> void:
 	var lob := _watched_ball != null and _watched_ball.windup_is_lob()
 	var clip := throw_clip_for(_trick, controller.get_speed(), controller.pocket_set, lob,
@@ -1827,10 +1826,10 @@ func _start_throw_clip() -> void:
 
 
 ## The clip a throw plays (#704), or &"" to draw it in code: at throw_on_run_min_mps and
-## up, not set in the pocket, it is the throw on the run (right-handers only, the layer
-## clip is not mirrored); otherwise the lob or the bullet (mirrored for a left-hander like
-## the other ball-hand clips). A Style trick throw (#745) plays its own full-body clip from
-## a stop; on the run it stays in code, since the clip plants its feet.
+## up, not set in the pocket, it is the throw on the run (the layer clip is mirrored at
+## load for a left-hander, #760); otherwise the lob or the bullet (mirrored for a
+## left-hander like the other ball-hand clips). A Style trick throw (#745) plays its own
+## full-body clip from a stop; on the run it stays in code, since the clip plants its feet.
 static func throw_clip_for(trick: Trick, speed_mps: float, pocket_set: bool, lob: bool,
 		left_handed: bool, d: QBDropTuning) -> StringName:
 	if d == null:
@@ -1841,7 +1840,7 @@ static func throw_clip_for(trick: Trick, speed_mps: float, pocket_set: bool, lob
 			return &""
 		return QB_THROW_BEHIND_BACK if trick == Trick.BEHIND_BACK else QB_THROW_THROUGH_LEGS
 	if on_run:
-		return &"" if left_handed else QB_THROW_ON_RUN
+		return QB_THROW_ON_RUN
 	return QB_THROW_LOB if lob else QB_THROW_BULLET
 
 
@@ -1900,7 +1899,7 @@ func active_throw_clip() -> StringName:
 ## Plays the option pitch on the upper body when this body laterals (#704). The
 ## ball is already gone, so the clip starts just before its release frame.
 func _on_lateraled(from: Node3D, _to: Node3D) -> void:
-	if not _is_me(from) or is_left_handed_carrier() or animation_player == null \
+	if not _is_me(from) or animation_player == null \
 			or not animation_player.has_animation(QB_PITCH_LATERAL):
 		return
 	var length := animation_player.get_animation(QB_PITCH_LATERAL).length

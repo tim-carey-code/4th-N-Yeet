@@ -42,14 +42,17 @@ const CLIPS := {
 		"scene": preload("res://assets/animations/ball_switch_hands.glb"),
 		"source": &"BallSwitchHands",
 	},
-	# The QB's throw on the run and option pitch (#704), right-handed.
+	# The QB's throw on the run and option pitch (#704), authored right-handed and
+	# mirrored at load for a left-handed QB (#760).
 	&"qb_throw_on_run": {
 		"scene": preload("res://assets/animations/qb_throw_on_run.glb"),
 		"source": &"QBThrowOnRun",
+		"ball_hand": true,
 	},
 	&"qb_pitch_lateral": {
 		"scene": preload("res://assets/animations/qb_pitch_lateral.glb"),
 		"source": &"QBPitchLateral",
+		"ball_hand": true,
 	},
 	# The QB catching the shotgun snap (#739), right-handed.
 	&"qb_catch_snap": {

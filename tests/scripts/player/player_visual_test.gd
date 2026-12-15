@@ -1731,9 +1731,10 @@ func test_throw_clip_for_picks_the_run_throw_the_bullet_or_the_lob() -> void:
 	# Set in the pocket, a shuffle is not a run: he plants and throws.
 	assert_str(String(PlayerVisual.throw_clip_for(none, fast, true, false, false, d))) \
 			.is_equal(String(PlayerVisual.QB_THROW_BULLET))
-	# The layer clip is right-handed: a left-hander on the run stays in code; the
-	# standing clips are mirrored for him like the other ball-hand clips.
-	assert_str(String(PlayerVisual.throw_clip_for(none, fast, false, false, true, d))).is_empty()
+	# The layer clip is mirrored at load for a left-hander (#760), so he throws on the run
+	# with it too; the standing clips are mirrored for him like the other ball-hand clips.
+	assert_str(String(PlayerVisual.throw_clip_for(none, fast, false, false, true, d))) \
+			.is_equal(String(PlayerVisual.QB_THROW_ON_RUN))
 	assert_str(String(PlayerVisual.throw_clip_for(none, 0.0, true, false, true, d))) \
 			.is_equal(String(PlayerVisual.QB_THROW_BULLET))
 	# A Style trick throw from a stop plays its own clip (#745), mirrored for a left-hander like the
