@@ -134,7 +134,7 @@ func test_main_menu_buttons_use_the_theme_and_still_wrap() -> void:
 	var menu := auto_free(MENU_SCENE.instantiate()) as Control
 	add_child(menu)
 	await await_idle_frame()
-	var first: Button = menu.call(&"get_exhibition_button")
+	var first: Button = menu.call(&"get_play_now_button")
 	assert_bool(first.has_focus()).is_true()
 	var focus := first.get_theme_stylebox(&"focus") as SteelPlateStyle
 	assert_object(focus).is_not_null()
