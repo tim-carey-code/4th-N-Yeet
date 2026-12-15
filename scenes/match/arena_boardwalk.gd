@@ -1,9 +1,9 @@
-# Boardwalk buildings and props behind the end stands (issue #448): a weathered
+# Boardwalk buildings and props behind the end apron (issue #448): a weathered
 # brick warehouse, the Neon Raccoon arcade storefront, a hot dog stand, a ticket
 # booth and an arcade cabinet, one set at each end, all facing the field.
 #
 # Built by ArenaDressing._build(). Visual only: no collision shapes, no bodies,
-# and everything sits behind the back of the end stands, outside the walls and
+# and everything sits behind the back of the street apron, outside the walls and
 # out of the gameplay camera's way. Every model faces +Z, base on Y = 0, origin
 # at the bottom centre (tools/python/bake_prop.py).
 #
@@ -33,16 +33,16 @@ const MAX_TRIS := {
 	"arcade_console": 3000,
 }
 
-## Gap between the back of the end stands and the small props, and the row of
+## Gap between the back of the street apron and the small props, and the row of
 ## buildings behind them, in meters. GUESS.
 const SMALL_GAP_M := 0.8
 const BUILDING_GAP_M := 5.5
-## The small props stand on a deck as high as the top stand tier, so they show
+## The small props stand on a deck as high as the loading docks, so they show
 ## above the crowd line instead of hiding behind the stands. Depth in meters. GUESS.
 const DECK_DEPTH_M := 4.4
 const DECK_MARGIN_M := 0.6
 const DECK_COLOR := Color(0.16, 0.17, 0.19)
-## Sideways gap between the jumbotron's edge and the nearest prop, in meters. GUESS.
+## Sideways gap between the hoop gate's edge and the nearest prop, in meters. GUESS.
 const BOARD_CLEAR_M := 2.0
 
 ## String lights: warm bulbs hung in a shallow curve along a front eave, in the
@@ -70,8 +70,8 @@ var decks: Array = []
 
 
 ## `half` is half the playing area (X, Z), `stands_back_m` the distance from the
-## play area's edge to the back of the stands, `board_width_m` the jumbotron's
-## width and `stands_h_m` the height of the top stand tier.
+## play area's edge to the back of the stands, `board_width_m` the hoop gate's
+## width and `stands_h_m` the height of the loading docks.
 static func create(half: Vector2, stands_back_m: float, board_width_m: float, stands_h_m: float) -> ArenaBoardwalk:
 	var b := ArenaBoardwalk.new()
 	b.name = "Boardwalk"
@@ -90,21 +90,21 @@ func _build(half: Vector2, stands_back_m: float) -> void:
 		var yaw := 0.0 if sign_z < 0.0 else PI
 		var small_z := sign_z * (back + SMALL_GAP_M + 1.55)
 		var near_x := _board_half_w + BOARD_CLEAR_M
-		# Small props flank the jumbotron: hot dog stand and cabinet on one side, ticket booth on the other.
+		# Small props flank the hoop gate: hot dog stand and cabinet on one side, ticket booth on the other.
 		_place("hot_dog_stand", Vector3(side * (near_x + SIZES["hot_dog_stand"].x / 2.0), _deck_h, small_z), yaw, bulbs)
 		_place("arcade_console", Vector3(side * (near_x + SIZES["hot_dog_stand"].x + 1.0 + SIZES["arcade_console"].x / 2.0), _deck_h, small_z), yaw, bulbs)
 		_place("neon_ticket_booth", Vector3(-side * (near_x + SIZES["neon_ticket_booth"].x / 2.0), _deck_h, small_z), yaw, bulbs)
 		var cluster := SIZES["hot_dog_stand"].x + 1.0 + SIZES["arcade_console"].x
 		_deck(back, sign_z, side * near_x, side * (near_x + cluster))
 		_deck(back, sign_z, -side * near_x, -side * (near_x + SIZES["neon_ticket_booth"].x))
-		# Big buildings in a row behind them, one on each side of the jumbotron.
+		# Big buildings in a row behind them, one on each side of the hoop gate.
 		var row_z := back + BUILDING_GAP_M
 		_place("weathered_building", Vector3(side * (near_x + SIZES["weathered_building"].x / 2.0), 0, sign_z * (row_z + SIZES["weathered_building"].z / 2.0)), yaw, bulbs)
 		_place("neon_racoon_arcade", Vector3(-side * (near_x + SIZES["neon_racoon_arcade"].x / 2.0), 0, sign_z * (row_z + SIZES["neon_racoon_arcade"].z / 2.0)), yaw, bulbs)
 	_build_bulbs(bulbs)
 
 
-## A flat block behind the end stands, flush with the top tier, between world X `x0` and `x1`.
+## A flat block behind the end apron, flush with the top tier, between world X `x0` and `x1`.
 func _deck(back: float, sign_z: float, x0: float, x1: float) -> void:
 	var lo := minf(x0, x1) - DECK_MARGIN_M
 	var hi := maxf(x0, x1) + DECK_MARGIN_M
