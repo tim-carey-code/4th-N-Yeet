@@ -1,21 +1,29 @@
 # SFX: `ui_focus`
 
 - **Date:** 2026-12-15
-- **Tool:** Programmatic DSP synthesis (numpy), `tools/audio/gen_real_sfx.py` —
-  deterministic, per-cue seed. No AI audio service, no third-party samples.
+- **Tool:** `tools/audio/gen_ui_sfx.py` (deterministic steel-plate partials +
+  seeded noise), shipped by the Molten Steel UI work (#794, PR #806) and
+  **adopted into #250** — PR #806 merged while #250 was in flight and had
+  already replaced this file, so #250 keeps main's version instead of shipping
+  a second set of the same cue.
 - **Used in:** `assets/audio/sfx/ui_focus.wav` — cue `ui_focus` in
-  `data/audio/sfx_catalog.tres`; Focus enters a menu or play-picker button (UI bus).
-- **Licence note:** Original work generated for 4th N Yeet and dedicated CC0
-  (own work). No recordings of any game, no reference-game names, and no
-  non-CC0 sources were used.
-- **Seed:** 3330547335
+  `data/audio/sfx_catalog.tres`; focus moves anywhere in the UI (the `UiFx`
+  autoload plays it project-wide): a short metal clank.
+- **Licence note:** Original work generated for 4th N Yeet, CC0 (own work). No
+  recordings of any game, no reference-game names, and no non-CC0 sources.
+- **Seed:** 794 (the cue's own seed in `gen_ui_sfx.py`)
 
 ## Prompt
 
-A steel-plate UI focus tick: a small high plate at 2.1 kHz with inharmonic partials and an onset tick, 0.09 s, light and dry.
+The Molten Steel UI direction (#794, art bible section 6): a short metal
+clank when focus lands — a struck steel plate at 1180 Hz, the inharmonic
+partial stack of a real plate (ratios 1.0, 2.76, 5.40, 8.93 with decays
+38-95 1/s) plus a light seeded hiss (level 0.18, decay 120 1/s), 0.09 s at
+peak 0.24. Dry, light, and quick so it can fire on every focus move.
 
 ## Chosen output
 
-`assets/audio/sfx/ui_focus.wav` (mono 16-bit 44.1 kHz, peak -14.0 dBFS).
-Kept: the first design pass of issue #250 — the layered recipe above is the
-chosen output, and rebuilding the script reproduces this exact file.
+`assets/audio/sfx/ui_focus.wav` (mono 16-bit 22050 Hz, 0.09 s, peak -12.4
+dBFS, as shipped by #806). Kept: it was already the merged, CEO-reviewed
+Molten Steel sound when #250 rebuilt the rest of the set; regenerating it
+here would have overwritten merged main for no gain.

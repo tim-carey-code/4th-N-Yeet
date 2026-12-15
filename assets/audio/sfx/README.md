@@ -1,28 +1,34 @@
 # Match sound effects
 
 The SFX set for the match, rebuilt for issue #250 (the Haymaker arcade feel
-push, tracked by #782). Every file in this folder is **synthesized by
-`tools/audio/gen_real_sfx.py`** — layered, deterministic DSP (noise bursts,
+push, tracked by #782). Every file in this folder is **synthesized by a
+deterministic script in `tools/audio/`** — layered DSP (noise bursts,
 pitch-gliding thumps, inharmonic plate partials, moving-band whooshes,
 formant-shaped crowd layers), not sine-wave placeholders. There are no
 recordings, third-party samples, AI audio services or reference-game sounds:
-every source is the script itself, so the licence for all 38 files is
-**original work, CC0 (own work)**. Per-cue direction ("prompt"), tool, seed and
-chosen output are logged in `art/prompts/audio/<cue>.md` for the Steam AI
-disclosure. Rebuild everything with:
+the licence for all 38 files is **original work, CC0 (own work)**. 35 cues
+(34 rebuilt placeholders plus the new `turbo`) come from
+`tools/audio/gen_real_sfx.py`; the `ui_focus`, `ui_confirm` and `ui_cancel`
+metal sounds come from `tools/audio/gen_ui_sfx.py` and were shipped by the
+Molten Steel UI work (#794, PR #806) — this PR adopts them instead of
+overwriting merged main with a second set of the same three cues. Per-cue
+direction ("prompt"), tool, seed and chosen output are logged in
+`art/prompts/audio/<cue>.md` for the Steam AI disclosure. Rebuild the 35
+#250 cues with:
 
     python3 tools/audio/gen_real_sfx.py
 
 The output is deterministic (each cue has its own fixed seed), so a rebuild is
-byte-identical. Mono, 16-bit, 44100 Hz WAV (up from the placeholders' 22050 Hz
-so the steel-plate UI clicks and the whistle keep their top end). 1.93 MB in
-total (budget: 5 MB in `tests/audio/sfx_test.gd`), every one-shot under 2 s
-except the loop bed. Peaks respect the #227 guard test: between -14 dBFS and
--6 dBFS by design role — the big hits, whistle, catch, snap, wall slam and
-score sting sit at the -6 dBFS ceiling, and the cues that fire in bursts
-(moves, footsteps, reactions, turbo) sit under -10 dBFS. The mix balance lives
-in the cue levels in `data/audio/sfx_catalog.tres`, under the Master limiter
-(`default_bus_layout.tres`, ceiling -1 dB, decision 0015).
+byte-identical. Mono, 16-bit WAV: the #250 set is 44100 Hz (up from the
+placeholders' 22050 Hz so the steel-plate clicks and the whistle keep their
+top end); the three adopted #806 UI cues stay at their shipped 22050 Hz.
+1.90 MB in total (budget: 5 MB in `tests/audio/sfx_test.gd`), every one-shot
+under 2 s except the loop bed. Peaks respect the #227 guard test: between
+-14 dBFS and -6 dBFS by design role — the big hits, whistle, catch, snap, wall
+slam and score sting sit at the -6 dBFS ceiling, and the cues that fire in
+bursts (moves, footsteps, reactions, turbo) sit under -10 dBFS. The mix
+balance lives in the cue levels in `data/audio/sfx_catalog.tres`, under the
+Master limiter (`default_bus_layout.tres`, ceiling -1 dB, decision 0015).
 
 Cues are listed in `data/audio/sfx_catalog.tres` (`SfxCatalog`) and played by
 `AudioService.play_sfx()` / `start_loop()`. `MatchSfx` (`scripts/audio/match_sfx.gd`,
@@ -80,18 +86,21 @@ and big plays (`crowd_swell_*` in `data/audio/audio_tuning.tres`).
 
 | Cue | File | Plays when | Source and licence |
 | --- | --- | --- | --- |
-| `ui_focus` | `ui_focus.wav` | Focus enters a menu or play-picker button | `gen_real_sfx.py`, CC0 (own work) |
-| `ui_confirm` | `ui_confirm.wav` | The player presses a menu button or picks a play | `gen_real_sfx.py`, CC0 (own work) |
-| `ui_cancel` | `ui_cancel.wav` | The player backs out of a menu or the audible strip | `gen_real_sfx.py`, CC0 (own work) |
+| `ui_focus` | `ui_focus.wav` | Focus moves anywhere in the UI (the `UiFx` autoload plays it project-wide): a short metal clank | `gen_ui_sfx.py` (#794, #806), CC0 (own work) |
+| `ui_confirm` | `ui_confirm.wav` | The player presses a menu button or picks a play: a heavy slam with a hiss | `gen_ui_sfx.py` (#794, #806), CC0 (own work) |
+| `ui_cancel` | `ui_cancel.wav` | The player backs out of a menu or the audible strip: a low clunk | `gen_ui_sfx.py` (#794, #806), CC0 (own work) |
 | `audible_chime` | `audible_chime.wav` | The player changes the pre-snap call or flips a play | `gen_real_sfx.py`, CC0 (own work) |
 | `play_clock_tick` | `play_clock_tick.wav` | The play clock reaches each displayed second from 5 to 1 | `gen_real_sfx.py`, CC0 (own work) |
 | `yeet_cash_in` | `yeet_cash_in.wav` | `Events.yeet_meter_activated` fires | `gen_real_sfx.py`, CC0 (own work) |
 
-The UI cues are steel-plate sounds (per the UI's steel-plate look): short
-inharmonic partial stacks like a struck plate, plus an onset tick — a small
-tick for focus, a solid clunk for confirm, a downward-flexing plate for cancel,
-two plates an interval apart for the audible chime, a dry tick for the play
-clock, and a plate cascade over a sub drop for the Yeet cash-in.
+All six are steel-plate sounds, matching the Molten Steel UI look: short
+inharmonic partial stacks like a struck plate. The focus clank, confirm slam
+and cancel clunk are #806's, built from steel-plate partials and seeded noise
+by `gen_ui_sfx.py`; this PR keeps them rather than shipping a second set of
+the same three cues. The audible chime (two plates an interval apart), the
+play-clock tick (a dry high plate, all attack and no tail) and the Yeet
+cash-in (a plate cascade over a sub drop with a rising shimmer) are #250
+rebuilds by `gen_real_sfx.py`.
 
 ## Turbo (#250)
 

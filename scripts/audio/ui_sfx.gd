@@ -1,6 +1,13 @@
 class_name UiSfx
 extends RefCounted
 ## Shared button sounds. The UI can still play feedback while the match is paused.
+## The UiFx autoload plays the focus cue on every focus move; a cue asked for
+## twice within DEDUPE_MSEC plays once, so screens that also bind their own
+## focus sound do not double it.
+
+const DEDUPE_MSEC := 40
+
+static var _last_played_msec: Dictionary = {}
 
 static func bind_focus(button: BaseButton) -> void:
 	button.focus_entered.connect(play.bind(&"ui_focus"))
@@ -11,7 +18,16 @@ static func bind(button: BaseButton, pressed_cue: StringName = &"ui_confirm") ->
 	button.pressed.connect(play.bind(pressed_cue))
 
 
+## Forgets recent plays, so the next play of any cue is never dropped. For tests.
+static func clear_recent() -> void:
+	_last_played_msec.clear()
+
+
 static func play(cue_id: StringName) -> void:
+	var now := Time.get_ticks_msec()
+	if _last_played_msec.has(cue_id) and now - int(_last_played_msec[cue_id]) < DEDUPE_MSEC:
+		return
+	_last_played_msec[cue_id] = now
 	if not AudioService.get_tree().paused:
 		AudioService.play_sfx(cue_id)
 		return

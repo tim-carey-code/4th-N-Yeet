@@ -498,7 +498,7 @@ func apply_sizes(screen_height: float, screen_width: float = -1.0) -> void:
 	# up the pieces by hand: with both scrolls emptied, the panel's minimum
 	# height is everything around them (title, tabs, note, reset, Back, gaps
 	# and padding). A hand-built sum drifted ~13 px short at small heights.
-	var box := _panel.get_theme_stylebox(&"panel") as StyleBoxFlat
+	var box := _panel.get_theme_stylebox(&"panel") as SteelPlateStyle
 	if box != null:
 		box.set_corner_radius_all(corner)
 		box.content_margin_left = pad_x
@@ -644,8 +644,7 @@ func _build() -> void:
 
 	_panel = PanelContainer.new()
 	_panel.name = &"Panel"
-	var box := StyleBoxFlat.new()
-	box.bg_color = tuning.panel_color
+	var box := MoltenSteel.panel_style()
 	_panel.add_theme_stylebox_override(&"panel", box)
 	add_child(_panel)
 
@@ -807,22 +806,12 @@ func _label(label_name: StringName, color: Color) -> Label:
 func _style_button(btn: Button) -> void:
 	btn.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
 	btn.focus_mode = Control.FOCUS_ALL
-	var normal := StyleBoxFlat.new()
-	normal.bg_color = tuning.button_color
-	normal.set_corner_radius_all(tuning.panel_corner_px)
-	var focused := StyleBoxFlat.new()
-	focused.bg_color = tuning.button_focus_color
-	focused.set_corner_radius_all(tuning.panel_corner_px)
-	btn.add_theme_stylebox_override(&"normal", normal)
-	btn.add_theme_stylebox_override(&"hover", focused)
-	btn.add_theme_stylebox_override(&"focus", focused)
-	btn.add_theme_stylebox_override(&"pressed", focused)
-	btn.add_theme_color_override(&"font_color", tuning.text_color)
+	MoltenSteel.style_button(btn)
 
 
 func _round_corners(btn: Button, corner: int) -> void:
 	for style_name: StringName in [&"normal", &"hover", &"focus", &"pressed"]:
-		var sb := btn.get_theme_stylebox(style_name) as StyleBoxFlat
+		var sb := btn.get_theme_stylebox(style_name) as SteelPlateStyle
 		if sb != null:
 			sb.set_corner_radius_all(corner)
 

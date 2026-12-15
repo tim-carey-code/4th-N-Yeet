@@ -89,6 +89,28 @@ extends Resource
 @export var pocket_height_scale: float = 1.0
 @export var pocket_in_s: float = 0.4
 
+@export_group("Low chase shot (#784)")
+## Haymaker: while a non-pocket carrier runs (and after a catch) the camera drops
+## in low and close behind him, eased in over run_in_s and out over run_out_s.
+## 0 keeps the normal follow framing (every other value here is then ignored).
+@export_range(0.0, 1.0) var run_strength: float = 0.0
+## Distance behind the carrier at the full chase shot, in meters.
+@export var run_back_m: float = 0.0
+## Elevation above the turf at the full chase shot, in meters.
+@export var run_height_m: float = 0.0
+## Vertical field of view at the full chase shot, in degrees (wider than fov_deg).
+@export var run_fov_deg: float = 0.0
+## Seconds to ease in once a carrier runs with the ball.
+@export var run_in_s: float = 0.0
+## Seconds to ease back out when the carrier stops carrying.
+@export var run_out_s: float = 0.0
+## Extra field of view while the carrier holds turbo, in degrees. 0 turns the kick off.
+@export var turbo_fov_kick_deg: float = 0.0
+## Seconds for the turbo field-of-view kick to ramp in.
+@export var turbo_fov_in_s: float = 0.0
+## Seconds for the kick to ease back out after turbo ends.
+@export var turbo_fov_out_s: float = 0.0
+
 @export_group("Post-play whistle shot (#679)")
 ## How far the shot pushes in during the post-play WHISTLE hold, 0 to 1.
 ## 0 keeps today's follow framing (every other value here is then ignored).
@@ -171,6 +193,18 @@ func validate() -> PackedStringArray:
 	if pocket_strength > 0.0 and (pocket_back_scale <= 0.0 or pocket_height_scale <= 0.0
 			or pocket_in_s <= 0.0):
 		errors.append("a pocket shot needs positive back, height and in values")
+	for key: String in ["run_back_m", "run_height_m", "run_fov_deg", "run_in_s", "run_out_s",
+			"turbo_fov_kick_deg", "turbo_fov_in_s", "turbo_fov_out_s"]:
+		var v := float(get(key))
+		if not is_finite(v) or v < 0.0:
+			errors.append("%s must be finite and not negative" % key)
+	if run_strength < 0.0 or run_strength > 1.0:
+		errors.append("run_strength must be between 0 and 1")
+	if run_strength > 0.0 and (run_back_m <= 0.0 or run_height_m <= 0.0 or run_in_s <= 0.0
+			or run_out_s <= 0.0 or run_fov_deg < 20.0 or run_fov_deg > 120.0):
+		errors.append("a chase shot needs positive back, height, in and out values and a 20 to 120 fov")
+	if turbo_fov_kick_deg > 0.0 and (turbo_fov_in_s <= 0.0 or turbo_fov_out_s <= 0.0):
+		errors.append("a turbo fov kick needs positive in and out seconds")
 	if whistle_strength < 0.0 or whistle_strength > 1.0:
 		errors.append("whistle_strength must be between 0 and 1")
 	if whistle_strength > 0.0 and (whistle_back_scale <= 0.0 or whistle_height_scale <= 0.0

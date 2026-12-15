@@ -98,6 +98,7 @@ func test_ui_cues_route_to_the_bus_controlled_by_options() -> void:
 func test_ui_cues_can_play_while_the_match_is_paused() -> void:
 	var tree := get_tree()
 	tree.paused = true
+	UiSfx.clear_recent()
 	UiSfx.play(&"ui_cancel")
 	var voice := AudioService.get_node_or_null(^"PausedUiVoice") as AudioStreamPlayer
 	assert_object(voice).is_not_null()

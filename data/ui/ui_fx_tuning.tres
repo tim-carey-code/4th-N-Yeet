@@ -1,0 +1,26 @@
+[gd_resource type="Resource" script_class="UiFxTuning" format=3]
+
+[ext_resource type="Script" path="res://scripts/ui/theme/ui_fx_tuning.gd" id="1_fx"]
+
+[resource]
+script = ExtResource("1_fx")
+focus_cue = &"ui_focus"
+confirm_cue = &"ui_confirm"
+focus_sound = true
+sparks = true
+spark_count = 24
+spark_lifetime_sec = 0.42
+spark_speed_min = 90.0
+spark_speed_max = 260.0
+spark_gravity = 900.0
+spark_size_px = 4.0
+spark_hot_color = Color(1, 0.902, 0.659, 1)
+spark_mid_color = Color(1, 0.604, 0.235, 1)
+spark_cold_color = Color(0.91, 0.35, 0.05, 0)
+spark_pool = 3
+press_scale = 0.93
+press_sec = 0.12
+slam_from_scale = 1.14
+slam_sec = 0.16
+slam_shake_deg = 1.2
+slam_shake_sec = 0.14

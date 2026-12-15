@@ -82,6 +82,9 @@ extends Resource
 @export var big_hit_knockback_mps: float = 0.0
 ## Upward pop of that knockback, in m/s.
 @export var big_hit_knockback_pop_mps: float = 0.0
+## Upward pop of a big hit that slams the carrier into a sideline wall (#785),
+## in m/s: he bounces higher off the wall. 0 uses big_hit_knockback_pop_mps.
+@export var wall_slam_knockback_pop_mps: float = 0.0
 ## A carrier whose Turbo bar (0 to 1) is at or below this is out of Turbo.
 @export var low_turbo_threshold: float = 0.0
 ## Added to a big hit's fumble chance when the carrier is out of Turbo.
@@ -117,6 +120,14 @@ extends Resource
 @export var yeet_armor_charges: int = 0
 ## Flat knockback speed, in m/s, applied to the bounced defender on armor break.
 @export var yeet_armor_knockback_mps: float = 0.0
+## Yeet mode payoff (issue #789, decision 0021): the carrier of a team in Yeet
+## mode, human or CPU, breaks every one-on-one tackle. A gang tackle (another
+## defender within gang_tackle_radius_m, when gang_tackle_bypass_armor is on),
+## going out of bounds, or a defense that is in Yeet mode too still stops him.
+@export var yeet_break_every_one_on_one: bool = false
+## Multiplies tackle fumble and strip chances when the defense is in Yeet mode
+## and the offense is not (#789). 1.0 = no change.
+@export var yeet_defense_fumble_scale: float = 1.0
 
 ## Multi-defender gang tackles (issue #459).
 ## Extra WRAP weight added per nearby teammate within gang_tackle_radius_m.
@@ -204,7 +215,7 @@ func validate() -> PackedStringArray:
 			dive_attempt_whiff_bonus, dive_attempt_big_hit_scale,
 			strip_advantage_shift, strip_cooldown_s, strip_miss_recover_s,
 			fumble_pop_mps, strip_range_yd, big_hit_knockback_mps,
-			big_hit_knockback_pop_mps, wall_jump_iframe_s,
+			big_hit_knockback_pop_mps, wall_slam_knockback_pop_mps, wall_jump_iframe_s,
 			yeet_armor_knockback_mps, gang_tackle_wrap_bonus, gang_tackle_radius_m]:
 		if s < 0.0:
 			errors.append("shift and attempt modifiers cannot be negative")
@@ -220,6 +231,8 @@ func validate() -> PackedStringArray:
 		errors.append("wall slam hit power scale must be between 0 and 1")
 	if yeet_armor_charges < 0:
 		errors.append("yeet armor charges cannot be negative")
+	if not is_finite(yeet_defense_fumble_scale) or yeet_defense_fumble_scale < 1.0:
+		errors.append("yeet defense fumble scale must be at least 1")
 	for h: float in [hurdle_knockdown_s, hurdle_getup_s, hurdle_getup_speed_scale]:
 		if not is_finite(h) or h < 0.0:
 			errors.append("hurdle knockdown values must be finite and not negative")

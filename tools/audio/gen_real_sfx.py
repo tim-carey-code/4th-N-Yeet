@@ -3,20 +3,26 @@
 
 Issue #250 replaces the #131/#247/#471/#249 sine-and-noise placeholder WAVs with
 sounds built for the Haymaker arcade feel: layered, punchy and loud. Every file
-is synthesized by this script — no recordings, no third-party samples, no AI
-audio service — so the licence stays "original work, CC0 (own work)". The
-per-cue direction (the "prompt"), tool, seed and chosen output are logged to
-art/prompts/audio/<cue>.md for the Steam AI disclosure (see .claude/skills/
-log-asset-prompt).
+this script writes is synthesized here — no recordings, no third-party samples,
+no AI audio service — so the licence stays "original work, CC0 (own work)".
+The per-cue direction (the "prompt"), tool, seed and chosen output are logged
+to art/prompts/audio/<cue>.md for the Steam AI disclosure (see
+.claude/skills/log-asset-prompt).
+
+Scope note (merge with #806): the `ui_focus`, `ui_confirm` and `ui_cancel`
+metal sounds shipped with the Molten Steel UI (#794, PR #806,
+`tools/audio/gen_ui_sfx.py`) before this PR merged, so this script does NOT
+rebuild those three cues — the shipped files stay #806's. This script owns the
+other 35 cues: 34 rebuilt placeholders plus the new `turbo`.
 
     python3 tools/audio/gen_real_sfx.py [output_dir] [--prompts-dir DIR]
 
 Deterministic: every cue gets its own numpy Generator seeded from the cue id,
 so a rebuild is byte-identical and one cue can be retuned without shifting the
 others. Mono, 16-bit, 44100 Hz WAV (up from the placeholders' 22050 Hz so the
-steel-plate UI clicks and the whistle keep their top end). Peaks respect the
-#227 guard test: every cue between -6 dBFS (0.5) and the floor, and the cues
-that fire in bursts stay at or under 0.3. The crowd bed is crossfade-looped so
+whistle and the #250 plate cues keep their top end). Peaks respect the #227
+guard test: every cue between -6 dBFS (0.5) and the floor, and the cues that
+fire in bursts stay at or under 0.3. The crowd bed is crossfade-looped so
 AudioService's LOOP_FORWARD wrap is seamless.
 
 Recipe notes, one line per family:
@@ -740,27 +746,6 @@ def c_turbo(rng):
     return out
 
 
-def c_ui_focus(rng):
-    """Steel-plate UI: a small high plate tick as focus lands."""
-    return plate(2100.0, 0.09, [0.028, 0.02, 0.014, 0.01], rng)
-
-
-def c_ui_confirm(rng):
-    """Steel-plate UI: a solid plate clunk with a low body underneath."""
-    sec = 0.16
-    out = plate(980.0, 0.14, [0.06, 0.045, 0.032, 0.022, 0.015], rng)
-    place(out, thump(210.0, 150.0, 0.06, 0.035), 0.0, 0.5)
-    return out
-
-
-def c_ui_cancel(rng):
-    """Steel-plate UI: a plate that flexes down, then a muted second hit."""
-    sec = 0.15
-    out = plate(1300.0, 0.10, [0.045, 0.034, 0.024, 0.016], rng, bend_per_s=-3.0)
-    place(out, plate(1000.0, 0.06, [0.022, 0.016, 0.011], rng), 0.055, 0.5)
-    return out
-
-
 def c_audible_chime(rng):
     """Audible called: two steel plates an interval apart, quick ring."""
     sec = 0.28
@@ -942,19 +927,6 @@ CUES = [
          use="A wall run or wall catch begins (PlayerVisual.anim_event, wall_touch)",
          prompt="Hands meeting a steel wall: a soft scuff and one faint metal "
                 "tick, 0.14 s."),
-    dict(id="ui_focus", peak=0.20, build=c_ui_focus, loop=False,
-         use="Focus enters a menu or play-picker button (UI bus)",
-         prompt="A steel-plate UI focus tick: a small high plate at 2.1 kHz "
-                "with inharmonic partials and an onset tick, 0.09 s, light "
-                "and dry."),
-    dict(id="ui_confirm", peak=0.30, build=c_ui_confirm, loop=False,
-         use="The player presses a menu button or picks a play (UI bus)",
-         prompt="A steel-plate UI confirm: a solid plate clunk at 980 Hz with "
-                "a low 210-150 Hz body under it, 0.16 s. Metal, decisive."),
-    dict(id="ui_cancel", peak=0.30, build=c_ui_cancel, loop=False,
-         use="The player backs out of a menu or the audible strip (UI bus)",
-         prompt="A steel-plate UI cancel: a plate that flexes downward in "
-                "pitch and a muted second hit a moment later, 0.15 s."),
     dict(id="audible_chime", peak=0.30, build=c_audible_chime, loop=False,
          use="The player changes the pre-snap call or flips a play (UI bus)",
          prompt="An audible chime on steel: two plates an interval apart "

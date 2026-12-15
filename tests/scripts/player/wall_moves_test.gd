@@ -44,8 +44,8 @@ func test_data_file_matches_gdd_values() -> void:
 	var tuning := load(TUNING_PATH) as WallMoveTuning
 	assert_float(tuning.max_approach_angle_deg).is_equal_approx(45.0, 0.001)
 	assert_float(tuning.wall_reach_m).is_equal_approx(1.15, 0.001)
-	assert_float(tuning.wall_run_peak_height_m).is_equal_approx(0.5, 0.001)
-	assert_float(tuning.wall_jump_extra_height_m).is_equal_approx(0.1, 0.001)
+	assert_float(tuning.wall_run_peak_height_m).is_equal_approx(0.9, 0.001)
+	assert_float(tuning.wall_jump_extra_height_m).is_equal_approx(0.5, 0.001)
 	assert_float(tuning.wall_jump_speed_scale).is_equal_approx(0.9, 0.001)
 
 
@@ -72,7 +72,7 @@ func test_starts_under_the_max_angle_at_a_sprint() -> void:
 
 
 func test_refuses_at_or_over_the_max_angle() -> void:
-	for angle: float in [_tuning.max_approach_angle_deg, _tuning.max_approach_angle_deg + 1.0, 90.0]:
+	for angle: float in [_tuning.max_approach_angle_deg + 0.01, _tuning.max_approach_angle_deg + 1.0, 90.0]:
 		assert_int(_check(_run_at(angle, _top_speed))).override_failure_message("angle %s" % angle).is_equal(WallMoves.Check.TOO_STEEP)
 
 

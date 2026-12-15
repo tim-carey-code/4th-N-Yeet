@@ -19,8 +19,17 @@ extends Node
 ## A whistle ends a wall catch slow-mo at once; a hit-stop that started the same
 ## moment (the tackle itself whistles the play) runs out its tenth of a second.
 ##
-## Screen shake can be turned off with GameSettings gameplay/screen_shake. Hit-stop
-## and slow-mo are brief time effects, not camera motion, and stay on.
+## Screen shake can be turned off with GameSettings gameplay/screen_shake; the
+## same option turns off the white screen flash of HEAVY and MONSTER hits and
+## wall slams (#785). Hit-stop and slow-mo are brief time effects, not camera
+## motion, and stay on.
+##
+## Yeet mode (#789, decision 0021): a cash-in is a moment. Play freezes for a
+## beat, the camera pushes in, the screen flashes the Yeet color, it shakes and
+## the YEET MODE banner shows; the sting is MatchSfx's yeet_cash_in cue. While
+## any team is in Yeet mode the screen keeps a slow pulsing tint (the `tint`
+## rect). The moment starts on the next tick after the cash-in, so a phase
+## change in the same frame (CPU teams cash in as they line up) cannot cancel it.
 
 const EventsBus := preload("res://scripts/autoload/events.gd")
 const TUNING_PATH := "res://data/match/presentation_juice.tres"
@@ -42,6 +51,8 @@ const BANNER_PRIORITY := {
 	&"HUD_BANNER_HOTSPOT_STIFF_ARM": 1,
 	&"HUD_BANNER_HOTSPOT_HURDLE": 1,
 	&"HUD_BANNER_HOTSPOT_TRUCK": 1,
+	&"HUD_BANNER_YEET_MODE": 3,
+	&"HUD_BANNER_YEET_CLASH": 3,
 }
 
 ## The bus to listen on. Null means the Events autoload; tests pass their own.
@@ -55,6 +66,10 @@ var settings: Node = null
 ## The camera that shakes, and the banner that shows the big play. Both optional.
 var camera: MatchCamera = null
 var banner: BigPlayBanner = null
+## Full-screen rect the hit flash paints (#785). Optional; its colour is set here.
+var flash: ColorRect = null
+## The full-screen Yeet mode tint (#789), under the flash. Null skips it.
+var tint: ColorRect = null
 ## Where "now" comes from, in seconds of real time. Null means the engine's
 ## real clock; tests pass a fake.
 var now_sec: Callable = Callable()
@@ -75,6 +90,17 @@ var _lean_end := 0.0
 var _lean_target := 0.0
 var _lean := 0.0
 var _banner_end := 0.0
+## Screen flash (#785): peak opacity and when it started (real seconds).
+var _flash_peak := 0.0
+var _flash_start := 0.0
+var _flash_len := 0.0
+var _flash_color := Color.WHITE
+## A cash-in waiting for the next tick to start its moment (#789).
+var _yeet_pending := false
+## Real time the Yeet push-in started, or -1.
+var _yeet_push_start := -1.0
+## Teams in Yeet mode right now (team -> true), for the tint.
+var _yeet_teams: Dictionary = {}
 var _banner_priority := 0
 ## Hit cam (#472): when the punch-in began (real seconds, -1 for none) and the
 ## plays started since the last slow-mo.
@@ -99,9 +125,16 @@ func _ready() -> void:
 		settings = get_node_or_null(^"/root/GameSettings")
 	if tuning == null:
 		tuning = _load_tuning()
+	_flash_color = tuning.flash_color
+	_flash_len = tuning.flash_sec
+	_apply_flash(0.0)
+	_apply_tint(0.0)
 	_bound_bus = _bus()
 	_bound_bus.match_scored.connect(_on_scored)
 	_bound_bus.match_phase_changed.connect(_on_phase_changed)
+	_bound_bus.yeet_meter_activated.connect(_on_yeet_activated)
+	_bound_bus.yeet_meter_ended.connect(_on_yeet_ended)
+	_bound_bus.yeet_meter_clashed.connect(_on_yeet_clashed)
 
 
 func _exit_tree() -> void:
@@ -111,6 +144,11 @@ func _exit_tree() -> void:
 			_bound_bus.match_scored.disconnect(_on_scored)
 		if _bound_bus.match_phase_changed.is_connected(_on_phase_changed):
 			_bound_bus.match_phase_changed.disconnect(_on_phase_changed)
+		for pair: Array in [[_bound_bus.yeet_meter_activated, _on_yeet_activated],
+				[_bound_bus.yeet_meter_ended, _on_yeet_ended],
+				[_bound_bus.yeet_meter_clashed, _on_yeet_clashed]]:
+			if (pair[0] as Signal).is_connected(pair[1]):
+				(pair[0] as Signal).disconnect(pair[1])
 		_bound_bus = null
 	if _ball != null and is_instance_valid(_ball):
 		if _ball.intercepted.is_connected(_on_intercepted):
@@ -199,9 +237,12 @@ func cancel_effects(keep_banner := false) -> void:
 	_lean_target = 0.0
 	_lean_end = 0.0
 	_punch_start = -1.0
+	_yeet_push_start = -1.0
 	_apply_time_scale()
 	_apply_camera_offset(0.0)
 	_apply_fov_punch(0.0)
+	_flash_peak = 0.0
+	_apply_flash(0.0)
 	if not keep_banner:
 		_banner_end = 0.0
 		_banner_priority = 0
@@ -218,6 +259,11 @@ func current_shake_amplitude() -> float:
 	return _shake_amp
 
 
+## Opacity of the hit flash right now, 0 to 1 (#785).
+func current_flash_alpha() -> float:
+	return _flash_alpha_at(_now())
+
+
 func shake_enabled() -> bool:
 	if settings != null and settings.has_method("has_setting") \
 			and settings.has_setting(SETTING_SECTION, SETTING_SHAKE):
@@ -229,6 +275,9 @@ func shake_enabled() -> bool:
 ## frame; tests call it with a fake clock).
 func tick() -> void:
 	var now := _now()
+	if _yeet_pending:
+		_yeet_pending = false
+		_start_yeet_moment()
 	for id: StringName in _time_effects.keys():
 		if now >= float(_time_effects[id]["end"]):
 			_time_effects.erase(id)
@@ -243,6 +292,8 @@ func tick() -> void:
 	_lean = lerpf(_lean, _lean_target, 1.0 - exp(-10.0 * dt))
 	_apply_camera_offset(now)
 	_tick_punch_in(now)
+	_apply_flash(_flash_alpha_at(now))
+	_apply_tint(now)
 	if _banner_priority > 0 and now >= _banner_end:
 		_banner_priority = 0
 		if banner != null and is_instance_valid(banner):
@@ -311,6 +362,7 @@ func _on_carrier_down(_carrier: Node3D, outcome: int) -> void:
 func _on_wall_slam_tackle(_carrier: Node3D, _tackler: Node3D, _wall: int) -> void:
 	_add_time_effect(&"hit_stop_wall_slam", tuning.hit_stop_time_scale, tuning.hit_stop_wall_slam_sec)
 	_add_shake(tuning.shake_wall_slam_m)
+	_add_flash(tuning.flash_wall_slam_alpha)
 
 
 ## Every wrap and big hit gets hit-stop and shake scaled to its tier (#470).
@@ -356,6 +408,8 @@ func _hit_juice(tier: int) -> void:
 	var i := clampi(tier, 0, HitTier.COUNT - 1)
 	_add_time_effect(&"hit_stop_hit", tuning.hit_stop_time_scale, hit_tiers.hit_stop_sec[i])
 	_add_shake(hit_tiers.shake_m[i])
+	if hit_tiers.flash_alpha.size() == HitTier.COUNT:
+		_add_flash(hit_tiers.flash_alpha[i])
 
 
 ## The big-hit slow-mo and camera punch-in (#472): on the top tiers, when the
@@ -396,6 +450,40 @@ func _add_shake(amplitude_m: float) -> void:
 	_shake_amp = maxf(_shake_amp, amplitude_m)
 
 
+## A white flash that fades out over flash_sec; a stronger one replaces a weaker
+## one still fading. Off with screen shake (the comfort option).
+func _add_flash(alpha: float, color: Variant = null, seconds := 0.0) -> void:
+	if alpha <= 0.0 or not shake_enabled() or _is_tree_paused():
+		return
+	var now := _now()
+	if alpha < _flash_alpha_at(now):
+		return
+	_flash_peak = clampf(alpha, 0.0, 1.0)
+	_flash_start = now
+	_flash_color = color if color is Color else tuning.flash_color
+	_flash_len = seconds if seconds > 0.0 else tuning.flash_sec
+	_apply_flash(_flash_peak)
+
+
+func _flash_alpha_at(now: float) -> float:
+	if _flash_peak <= 0.0 or _flash_len <= 0.0:
+		return 0.0
+	var k := 1.0 - (now - _flash_start) / _flash_len
+	if k <= 0.0:
+		_flash_peak = 0.0
+		return 0.0
+	return _flash_peak * k
+
+
+func _apply_flash(alpha: float) -> void:
+	if flash == null or not is_instance_valid(flash):
+		return
+	var c := _flash_color
+	c.a = alpha
+	flash.color = c
+	flash.visible = alpha > 0.0
+
+
 func _show_banner(key: StringName) -> void:
 	var priority: int = BANNER_PRIORITY.get(key, 1)
 	if _banner_priority > priority:
@@ -428,18 +516,38 @@ func wanted_time_scale() -> float:
 
 ## Narrows the field of view: quick in, then an ease back out (quadratic).
 func _tick_punch_in(now: float) -> void:
-	if _punch_start < 0.0:
+	if _punch_start < 0.0 and _yeet_push_start < 0.0:
 		return
-	var t := now - _punch_start
 	var deg := 0.0
-	if t < hit_tiers.punch_in_in_sec:
-		deg = hit_tiers.punch_in_fov_deg * (t / hit_tiers.punch_in_in_sec)
-	elif t < hit_tiers.punch_in_in_sec + hit_tiers.punch_in_ease_sec:
-		var k := 1.0 - (t - hit_tiers.punch_in_in_sec) / hit_tiers.punch_in_ease_sec
-		deg = hit_tiers.punch_in_fov_deg * k * k
-	else:
-		_punch_start = -1.0
+	if _punch_start >= 0.0:
+		var t := now - _punch_start
+		if t < hit_tiers.punch_in_in_sec:
+			deg = hit_tiers.punch_in_fov_deg * (t / hit_tiers.punch_in_in_sec)
+		elif t < hit_tiers.punch_in_in_sec + hit_tiers.punch_in_ease_sec:
+			var k := 1.0 - (t - hit_tiers.punch_in_in_sec) / hit_tiers.punch_in_ease_sec
+			deg = hit_tiers.punch_in_fov_deg * k * k
+		else:
+			_punch_start = -1.0
+	if _yeet_push_start >= 0.0:
+		deg = maxf(deg, _yeet_push_deg(now - _yeet_push_start))
 	_apply_fov_punch(deg)
+
+
+## The Yeet push-in at t seconds (#789): in over yeet_push_in_sec, held while
+## the freeze runs, then a quadratic ease back out. Ends itself when done.
+func _yeet_push_deg(t: float) -> float:
+	var full := tuning.yeet_push_fov_deg
+	var t_in := tuning.yeet_push_in_sec
+	var hold_end := maxf(t_in, tuning.yeet_freeze_sec)
+	if t < t_in:
+		return full * (t / t_in)
+	if t < hold_end:
+		return full
+	if t < hold_end + tuning.yeet_push_ease_sec:
+		var k := 1.0 - (t - hold_end) / tuning.yeet_push_ease_sec
+		return full * k * k
+	_yeet_push_start = -1.0
+	return 0.0
 
 
 func _apply_fov_punch(degrees: float) -> void:
@@ -457,6 +565,65 @@ func hit_cam_enabled() -> bool:
 ## True while the camera punch-in runs (tests).
 func punch_in_active() -> bool:
 	return _punch_start >= 0.0
+
+
+## True while the Yeet push-in runs (tests).
+func yeet_push_active() -> bool:
+	return _yeet_push_start >= 0.0
+
+
+## Opacity of the Yeet mode tint right now (tests).
+func current_tint_alpha() -> float:
+	return _tint_alpha_at(_now())
+
+
+func _on_yeet_activated(team: int) -> void:
+	_yeet_teams[team] = true
+	_yeet_pending = true
+
+
+func _on_yeet_ended(team: int) -> void:
+	_yeet_teams.erase(team)
+
+
+## Two teams in Yeet mode cancelled out (decision 0021): a white flash, a shake
+## and the YEET CLASH banner, no freeze.
+func _on_yeet_clashed(_team: int) -> void:
+	_add_shake(tuning.yeet_shake_m)
+	_add_flash(tuning.yeet_flash_alpha, Color.WHITE, tuning.yeet_flash_sec)
+	_show_banner(&"HUD_BANNER_YEET_CLASH")
+
+
+## The cash-in moment (#789): freeze, push-in, shake, flash and banner.
+func _start_yeet_moment() -> void:
+	if _is_tree_paused():
+		return
+	if tuning.yeet_freeze_sec > 0.0:
+		_add_time_effect(&"yeet_freeze", tuning.yeet_freeze_time_scale, tuning.yeet_freeze_sec)
+	_add_shake(tuning.yeet_shake_m)
+	_add_flash(tuning.yeet_flash_alpha, tuning.yeet_flash_color, tuning.yeet_flash_sec)
+	_show_banner(&"HUD_BANNER_YEET_MODE")
+	if tuning.yeet_push_fov_deg > 0.0 and camera != null and is_instance_valid(camera):
+		_yeet_push_start = _now()
+
+
+func _tint_alpha_at(now: float) -> float:
+	if _yeet_teams.is_empty() or tuning.yeet_tint_alpha <= 0.0:
+		return 0.0
+	var pulse := 0.0
+	if tuning.yeet_tint_pulse_hz > 0.0:
+		pulse = tuning.yeet_tint_pulse_share * sin(now * tuning.yeet_tint_pulse_hz * TAU)
+	return clampf(tuning.yeet_tint_alpha * (1.0 + pulse), 0.0, 1.0)
+
+
+func _apply_tint(now: float) -> void:
+	if tint == null or not is_instance_valid(tint):
+		return
+	var alpha := _tint_alpha_at(now)
+	var c := tuning.yeet_tint_color
+	c.a = alpha
+	tint.color = c
+	tint.visible = alpha > 0.0
 
 
 func _apply_camera_offset(now: float) -> void:
