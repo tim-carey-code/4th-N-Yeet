@@ -20,6 +20,7 @@ import keyrig, picks, sheet, clips, clips_batch1, clips_batch3, clips_blocking, 
 import clips_snap_air  # batch 4
 import clips_carrier_run  # batch 7
 import clips_carrier_moves  # batch 8
+import clips_tackling  # batch 9
 import clips_ball_plays  # batch 10
 import clips_wall_react  # batch 11
 
@@ -35,6 +36,7 @@ clips.CLIPS.update(clips_style.CLIPS)
 clips.CLIPS.update(clips_snap_air.CLIPS)
 clips.CLIPS.update(clips_carrier_run.CLIPS)
 clips.CLIPS.update(clips_carrier_moves.CLIPS)
+clips.CLIPS.update(clips_tackling.CLIPS)
 clips.CLIPS.update(clips_ball_plays.CLIPS)
 clips.CLIPS.update(clips_wall_react.CLIPS)
 
