@@ -287,7 +287,7 @@ func test_draft_portrait_follows_selection_and_stays_visible_next_to_the_board()
 	assert_str(String(get_viewport().gui_get_focus_owner().name)).is_equal("Preview101")
 	assert_str(measurements.text).is_equal("6′10″ · 160 lb")
 	assert_int(portrait.jersey).is_equal(9)
-	assert_bool(portrait.wears_helmet).is_true()
+	assert_bool(portrait.wears_helmet).is_false()  # no helmets (#793): the portrait ignores the flag
 
 	_press("DraftSortDirection")
 	assert_str(measurements.text).is_equal("6′10″ · 160 lb")

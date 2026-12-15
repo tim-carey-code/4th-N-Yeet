@@ -199,22 +199,33 @@ def to_t_pose(fitted, source, parents):
 
 
 def shorten_arms(mesh, weights, moved):
-    """Scale the T-pose arms by arm_scale along X, from each shoulder joint."""
-    arm_stems = ("upperarm", "lowerarm", "hand") + FINGERS
-    def is_arm(name):
-        return name.startswith(arm_stems) and not name.startswith("clavicle")
+    """Shorten the T-pose arms by arm_scale along X, from each shoulder joint. The hand
+    and fingers keep their size and only move in with the wrist (a shorter hand would
+    change the palm the ball-carry and grip numbers are tuned on)."""
+    hand_stems = ("hand",) + FINGERS
+    wrist = {}
+    for side in ("l", "r"):
+        x0 = moved["upperarm_" + side].x
+        old = moved["hand_" + side].x
+        wrist[side] = (x0, (x0 + (old - x0) * arm_scale) - old)  # shoulder x, wrist shift
     for v, w in zip(mesh.vertices, weights):
-        share = sum(x for b, x in w.items() if is_arm(b))
-        if not share:
+        arm = sum(x for b, x in w.items() if b.startswith(("upperarm", "lowerarm")))
+        hand = sum(x for b, x in w.items() if b.startswith(hand_stems))
+        if not (arm or hand):
             continue
-        side = 1 if v.co.x > 0 else -1
-        x0 = moved["upperarm_l" if side > 0 else "upperarm_r"].x
-        if (v.co.x - x0) * side > 0:
-            v.co.x = x0 + (v.co.x - x0) * (1 + share * (arm_scale - 1))
+        side = "l" if v.co.x > 0 else "r"
+        x0, shift = wrist[side]
+        sign = 1 if side == "l" else -1
+        if (v.co.x - x0) * sign > 0:
+            scaled = x0 + (v.co.x - x0) * arm_scale
+            v.co.x += arm * (scaled - v.co.x) + hand * shift
     for name, pos in moved.items():
-        if name.startswith(("lowerarm", "hand") + FINGERS):  # finger leaves included
-            x0 = moved["upperarm_" + name[-1]].x
-            pos.x = x0 + (pos.x - x0) * arm_scale
+        if name.startswith(("lowerarm", "hand") + FINGERS):
+            x0, shift = wrist[name[-1]]
+            if name.startswith("lowerarm"):
+                pos.x = x0 + (pos.x - x0) * arm_scale
+            else:
+                pos.x += shift
 
 
 def main():

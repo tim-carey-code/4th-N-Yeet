@@ -20,9 +20,16 @@ static var _numbered_jersey_mesh: ArrayMesh
 
 
 ## Dresses a player model for a team (issue #196): the team's colours on the
-## body (JerseyMaterial) and the helmet, jersey and cleats on top (equip). Safe
+## body (JerseyMaterial) and any gear pieces in DRESS_PIECES on top (equip). Safe
 ## to call again, say on a recolour: gear already on the model is replaced, never
 ## doubled. Returns the gear meshes added, by name.
+## The big, bulky body (#793) has its tank top, shorts and shoes in the body texture, which
+## the jersey colour mask recolours, so no gear piece is laid over it (the placeholder pieces
+## were cut for the slim body) and nobody wears a helmet. A gear set fitted to the bulky
+## body can go in DRESS_PIECES (numbers return with a fitted Gear_Jersey).
+const DRESS_PIECES: Array = []
+
+
 static func dress(character: Node, colors: UniformColors, jersey_number := -1) -> Dictionary:
 	JerseyMaterial.apply(character, colors)
 	for piece: String in MASKS:
@@ -30,7 +37,7 @@ static func dress(character: Node, colors: UniformColors, jersey_number := -1) -
 		if old != null:
 			old.get_parent().remove_child(old)
 			old.free()
-	var added := equip(character, colors)
+	var added := equip(character, colors, DRESS_PIECES)
 	set_jersey_number(character, jersey_number)
 	return added
 
