@@ -47,6 +47,19 @@ whistle_back_scale = 0.8
 whistle_height_scale = 0.75
 ; GUESS, issue #679: same ease as celebration_in_s.
 whistle_in_s = 0.6
+; Issue #784 (Haymaker): low chase camera on runs and after the catch. GUESS: over-tuned
+; on purpose (carrier about twice as tall on screen as the 12 m / 10 m follow); dial back
+; from the Exhibition playtest.
+run_strength = 1.0
+run_back_m = 6.0
+run_height_m = 4.0
+run_fov_deg = 64.0
+run_in_s = 0.5
+run_out_s = 0.6
+; GUESS: turbo widens the picture a little so speed reads as speed.
+turbo_fov_kick_deg = 8.0
+turbo_fov_in_s = 0.25
+turbo_fov_out_s = 0.5
 position_smooth_hz = 6.0
 look_smooth_hz = 8.0
 wall_margin_m = 1.0

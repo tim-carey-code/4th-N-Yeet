@@ -659,3 +659,123 @@ func test_pocket_tuning_rejects_bad_values() -> void:
 	t.pocket_strength = 1.0
 	t.pocket_back_scale = 0.0
 	assert_array(Array(t.validate())).is_not_empty()
+
+
+# --- Low chase shot (#784) ---
+
+func _chase_tuning() -> CameraTuning:
+	return (load(TUNING_PATH) as CameraTuning).duplicate() as CameraTuning
+
+
+func _screen_height_of_carrier(cam: MatchCamera, foot: Vector3) -> float:
+	return absf(cam.unproject_position(foot).y - cam.unproject_position(foot + Vector3(0.0, 1.8, 0.0)).y)
+
+
+func test_the_chase_shot_sits_low_and_close_with_a_wider_lens() -> void:
+	var cam := _make_camera(ARENA_7V7)
+	cam.tuning = _chase_tuning()
+	var focus := _add(Node3D.new()) as Node3D
+	focus.global_position = Vector3(0.0, 0.0, -5.0)
+	cam.setup(null, cam.arena, 1, focus)
+	var normal := cam.desired_position()
+	var normal_fov := cam.desired_fov()
+	for i in roundi(2.0 / DT):
+		cam.step_run(DT, true, false)
+	assert_float(cam.run_amount()).is_equal(1.0)
+	var chase := cam.desired_position()
+	assert_float(chase.y).is_equal_approx(cam.tuning.run_height_m, 0.001)
+	assert_float(focus.global_position.z - chase.z).is_equal_approx(cam.tuning.run_back_m, 0.001)
+	assert_float(cam.desired_fov()).is_greater(normal_fov)
+	for i in roundi(2.0 / DT):
+		cam.step_run(DT, false, false)
+	assert_float(cam.run_amount()).is_equal(0.0)
+	assert_vector(cam.desired_position()).is_equal_approx(normal, Vector3.ONE * 0.001)
+
+
+func test_the_carrier_is_at_least_twice_as_tall_on_screen_as_the_old_follow() -> void:
+	var cam := _make_camera(ARENA_7V7)
+	cam.tuning = _chase_tuning()
+	var focus := _add(Node3D.new()) as Node3D
+	focus.global_position = Vector3(0.0, 0.0, -5.0)
+	cam.setup(null, cam.arena, 1, focus)
+	cam.snap_to_target()
+	var before := _screen_height_of_carrier(cam, focus.global_position)
+	for i in roundi(2.0 / DT):
+		cam.step_run(DT, true, false)
+	cam.fov = cam.desired_fov()
+	cam.global_position = cam.desired_position()
+	cam._aim_at(cam.desired_look_target())
+	var after := _screen_height_of_carrier(cam, focus.global_position)
+	assert_float(after).is_greater_equal(before * 2.0)
+
+
+func test_the_chase_shot_stays_above_the_minimum_height_and_inside_the_walls() -> void:
+	var cam := _make_camera(ARENA_7V7)
+	cam.tuning = _chase_tuning()
+	cam.tuning.run_height_m = 0.5
+	var focus := _add(Node3D.new()) as Node3D
+	focus.global_position = Vector3(cam.arena.total_width_m(), 0.0, cam.arena.total_length_m())
+	cam.setup(null, cam.arena, 1, focus)
+	for i in roundi(2.0 / DT):
+		cam.step_run(DT, true, false)
+	var pos := cam.desired_position()
+	assert_float(pos.y).is_greater_equal(cam.tuning.min_height_m)
+	assert_float(absf(pos.x)).is_less_equal(cam.arena.total_width_m() / 2.0)
+	assert_float(absf(pos.z)).is_less_equal(cam.arena.total_length_m() / 2.0)
+
+
+func test_a_pass_in_the_air_keeps_the_wide_flight_frame_while_the_chase_is_in() -> void:
+	var cam := _make_camera(ARENA_7V7)
+	cam.tuning = _chase_tuning()
+	var ball := _add(BALL_SCENE.instantiate()) as Ball
+	ball.global_position = Vector3(0.0, 3.0, 4.0)
+	cam.setup(ball, cam.arena, 1, null)
+	ball.state = Ball.State.IN_FLIGHT
+	var before := cam.desired_position()
+	for i in roundi(2.0 / DT):
+		cam.step_run(DT, true, false)
+	assert_vector(cam.desired_position()).is_equal_approx(before, Vector3.ONE * 0.001)
+
+
+func test_the_turbo_kick_widens_the_lens_and_eases_back_out() -> void:
+	var cam := _make_camera(ARENA_7V7)
+	cam.tuning = _chase_tuning()
+	var focus := _add(Node3D.new()) as Node3D
+	cam.setup(null, cam.arena, 1, focus)
+	var base := cam.desired_fov()
+	for i in roundi(1.0 / DT):
+		cam.step_run(DT, false, true)
+	assert_float(cam.turbo_kick_amount()).is_equal(1.0)
+	assert_float(cam.desired_fov()).is_equal_approx(base + cam.tuning.turbo_fov_kick_deg, 0.001)
+	for i in roundi(1.0 / DT):
+		cam.step_run(DT, false, false)
+	assert_float(cam.turbo_kick_amount()).is_equal(0.0)
+	assert_float(cam.desired_fov()).is_equal_approx(base, 0.001)
+
+
+func test_the_chase_shot_holds_through_the_whistle_and_run_strength_zero_turns_it_off() -> void:
+	var cam := _make_camera(ARENA_7V7)
+	cam.tuning = _chase_tuning()
+	var focus := _add(Node3D.new()) as Node3D
+	cam.setup(null, cam.arena, 1, focus)
+	for i in roundi(1.0 / DT):
+		cam.step_run(DT, true, false)
+	cam.set_whistle_shot(focus, Vector3.ZERO)
+	cam.step_run(DT * 30.0, false, false)
+	assert_float(cam.run_amount()).is_equal(1.0)
+	cam.tuning.run_strength = 0.0
+	cam.step_run(DT, true, false)
+	assert_float(cam.run_amount()).is_equal(0.0)
+
+
+func test_chase_tuning_rejects_bad_values() -> void:
+	var t := _chase_tuning()
+	assert_array(Array(t.validate())).is_empty()
+	t.run_back_m = 0.0
+	assert_array(Array(t.validate())).is_not_empty()
+	t = _chase_tuning()
+	t.run_fov_deg = 150.0
+	assert_array(Array(t.validate())).is_not_empty()
+	t = _chase_tuning()
+	t.turbo_fov_in_s = 0.0
+	assert_array(Array(t.validate())).is_not_empty()
