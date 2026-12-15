@@ -137,6 +137,8 @@ def _live(win, clip_name, path, base, views, res):
     clips.CLIPS.update(clips_carrier_run.CLIPS)
     import clips_carrier_moves  # batch 8
     clips.CLIPS.update(clips_carrier_moves.CLIPS)
+    import clips_tackling  # batch 9
+    clips.CLIPS.update(clips_tackling.CLIPS)
     import clips_ball_plays  # batch 10
     clips.CLIPS.update(clips_ball_plays.CLIPS)
     name = "Sheet_" + clip_name

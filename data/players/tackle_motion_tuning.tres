@@ -121,3 +121,5 @@ carrier_getup_s = 0.4
 tackle_anchor_lerp_s = 0.08
 tackle_anchor_distance_m = 0.75
 tackle_slide_decel_mps2 = 14.0
+; GUESS (#754): flat facing dot below which a wrap uses the from-behind clip pair.
+wrap_behind_dot = -0.3

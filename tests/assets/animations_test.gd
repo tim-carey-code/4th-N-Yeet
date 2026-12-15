@@ -63,6 +63,12 @@ const CLIPS := {
 	"head_fake_left": [&"HeadFakeLeft", 0.4333, false],
 	"head_fake_right": [&"HeadFakeRight", 0.4333, false],
 	"trucked_fall": [&"TruckedFall", 0.6, false],
+	"tackle_lunge_wrap": [&"TackleLungeWrap", 0.3333, false],
+	"tackle_lunge_big_hit": [&"TackleLungeBigHit", 0.3333, false],
+	"tackle_whiff_stumble": [&"TackleWhiffStumble", 0.4667, false],
+	"tackle_wrap_behind_defender": [&"TackleWrapBehindDefender", 1.0667, false],
+	"tackle_wrap_behind_carrier": [&"TackleWrapBehindCarrier", 1.0667, false],
+	"pump_fake_bite": [&"PumpFakeBite", 0.5, false],
 }
 ## How far the hips may drift sideways or back and forth from the origin.
 const MAX_HIPS_DRIFT_M := 0.25
@@ -71,7 +77,8 @@ const MIN_HIPS_HEIGHT_M := 0.4
 const MAX_HIPS_HEIGHT_M := 1.1
 ## The clips that end or start flat on the turf go lower.
 const FLOOR_CLIPS: Array[String] = ["knockdown_fall", "get_up", "tackle_whiff_land",
-		"tackle_big_hit_carrier", "trucked_fall"]
+		"tackle_big_hit_carrier", "trucked_fall",
+		"tackle_wrap_behind_defender", "tackle_wrap_behind_carrier"]
 const FLOOR_HIPS_HEIGHT_M := 0.12
 
 
@@ -265,4 +272,10 @@ func test_whiff_landing_starts_on_the_dive_pose() -> void:
 func test_big_hit_pair_is_the_same_length() -> void:
 	var defender: Animation = _clip("tackle_big_hit_defender")[0]
 	var carrier: Animation = _clip("tackle_big_hit_carrier")[0]
+	assert_float(defender.length).is_equal_approx(carrier.length, 0.001)
+
+
+func test_wrap_behind_pair_is_the_same_length() -> void:
+	var defender: Animation = _clip("tackle_wrap_behind_defender")[0]
+	var carrier: Animation = _clip("tackle_wrap_behind_carrier")[0]
 	assert_float(defender.length).is_equal_approx(carrier.length, 0.001)
