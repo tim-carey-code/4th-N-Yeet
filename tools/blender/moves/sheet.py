@@ -143,6 +143,8 @@ def _live(win, clip_name, path, base, views, res):
     clips.CLIPS.update(clips_ball_plays.CLIPS)
     import clips_wall_react  # batch 11
     clips.CLIPS.update(clips_wall_react.CLIPS)
+    import clips_dead_ball  # batch 13
+    clips.CLIPS.update(clips_dead_ball.CLIPS)
     name = "Sheet_" + clip_name
     old = bpy.data.scenes.get(name)
     if old is not None:
