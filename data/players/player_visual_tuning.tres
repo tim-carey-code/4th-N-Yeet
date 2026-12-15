@@ -128,4 +128,9 @@ yeet_trail_interval_s = 0.06
 yeet_trail_lifetime_s = 0.32
 yeet_trail_min_speed_mps = 3.0
 yeet_trail_max_ghosts = 6
-yeet_trail_alpha = 0.45
+yeet_trail_alpha = 0.55
+; GUESSES (#789): a hot trail on the human and the carrier, and a rim glow on the whole Yeet mode team.
+yeet_trail_color = Color(1, 0.4, 0.05, 1)
+yeet_trail_carrier = true
+yeet_glow_color = Color(1, 0.45, 0.05, 1)
+yeet_glow_strength = 1.4

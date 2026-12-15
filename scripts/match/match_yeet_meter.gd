@@ -17,9 +17,11 @@ extends Node
 ##
 ## Cashing in: the human presses the yeet button (the `yeet` action of their
 ## slot) while the offense is lined up or the play is live; CPU teams cash in
-## on their own when they line up with a full meter. The boost (speed and
-## catching here, break-tackle, one unstoppable tackle and one guaranteed strip
-## in Tackle) lasts one possession.
+## on their own when they line up with a full meter. The boost lasts the drive
+## (decision 0021, #789): speed, catching and unlimited turbo here; in Tackle the
+## carrier breaks every one-on-one tackle and a hot defense forces fumbles far
+## more often; in Blocking a hot defense sheds blocks fast. MatchJuice turns the
+## cash-in into a moment (freeze, push-in, flash, banner, tint).
 ##
 ## It only adds to play while a cash-in is on; with the meter empty nothing in
 ## the match changes, so headless AI sims run as before.
@@ -102,6 +104,7 @@ func _ready() -> void:
 	meter.awarded.connect(_on_awarded)
 	meter.activated.connect(_on_activated)
 	meter.ended.connect(_on_ended)
+	meter.clashed.connect(_on_clashed)
 	_connected_bus = _bus()
 	_connected_bus.match_scored.connect(_on_scored)
 	_connected_bus.match_phase_changed.connect(_on_phase_changed)
@@ -510,6 +513,10 @@ func _on_ended(team: int) -> void:
 	_bus().yeet_meter_ended.emit(team)
 
 
+func _on_clashed(team: int) -> void:
+	_bus().yeet_meter_clashed.emit(team)
+
+
 ## Puts the team's current rating scale on its bodies' speed and hands.
 func _apply_boost(team: int) -> void:
 	var active := meter.is_active(team)
@@ -525,6 +532,7 @@ func _apply_boost(team: int) -> void:
 			continue
 		player.yeet_active = active
 		player.movement.speed_scale = human_scale if (active and player.human_controlled) else scale
+		player.movement.turbo_unlimited = active and tuning.unlimited_turbo
 		var catcher := player.get_catcher()
 		if catcher != null:
 			catcher.rating_scale = scale
@@ -545,6 +553,7 @@ func _sync_active_speed_scales() -> void:
 				continue
 			player.yeet_active = true
 			player.movement.speed_scale = human_scale if player.human_controlled else scale
+			player.movement.turbo_unlimited = tuning.unlimited_turbo
 
 
 ## Counts the seconds the ball has been live, for the Quick Six window (#537).

@@ -187,3 +187,46 @@ func test_bare_controller_without_character_meshes_falls_back_to_capsule() -> vo
 
 	trail.clear()
 	assert_int(trail.ghost_count()).is_equal(0)
+
+
+# --- Yeet mode glow and carrier trail (#789) ---
+
+func test_a_yeet_mode_player_glows_and_the_glow_comes_off_when_it_ends() -> void:
+	assert_float(_tuning.yeet_glow_strength).is_greater(0.0)
+	var body := _player()
+	body.human_controlled = false
+	var visual := _visual(body)
+	visual._physics_process(FRAME)
+	assert_bool(visual.yeet_trail.is_glowing()).is_true()
+	var glowing := 0
+	for mi: MeshInstance3D in visual.yeet_trail._glowing:
+		if mi.material_overlay != null:
+			glowing += 1
+	assert_int(glowing).is_greater(0)
+	body.yeet_active = false
+	visual._physics_process(FRAME)
+	assert_bool(visual.yeet_trail.is_glowing()).is_false()
+
+
+func test_a_cpu_ball_carrier_leaves_a_trail_but_a_cpu_without_the_ball_does_not() -> void:
+	assert_bool(_tuning.yeet_trail_carrier).is_true()
+	var controller := auto_free(PlayerController.new()) as PlayerController
+	controller.human_controlled = false
+	controller.yeet_active = true
+	add_child(controller)
+	controller.movement.velocity = Vector3(0.0, 0.0, 7.0)
+	var trail := auto_free(YeetTrail.new()) as YeetTrail
+	add_child(trail)
+	var steps := ceili((_tuning.yeet_trail_interval_s + FRAME) / FRAME)
+	# A bare controller counts as the carrier when its moves do not need a ball.
+	controller.carrier_moves_need_ball = false
+	for i in steps:
+		trail.step(FRAME, controller, _tuning)
+	assert_int(trail.ghost_count()).is_equal(1)
+	assert_float((trail._ghosts[0]["material"] as StandardMaterial3D).albedo_color.r) \
+			.is_equal_approx(_tuning.yeet_trail_color.r, 0.001)
+	trail.clear()
+	controller.carrier_moves_need_ball = true
+	for i in steps:
+		trail.step(FRAME, controller, _tuning)
+	assert_int(trail.ghost_count()).is_equal(0)

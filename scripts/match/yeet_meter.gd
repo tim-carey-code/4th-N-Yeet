@@ -19,6 +19,9 @@ signal activated(team: int)
 signal super_activated(team: int)
 ## A team's cash-in ended (possession changed, it ran long, or reset()).
 signal ended(team: int)
+## A team cashed in while the other was in Yeet mode (#789): both are off, the
+## cash-in is spent. `ended` has already fired for the other team.
+signal clashed(team: int)
 
 ## What fills the meter.
 enum Event { TOUCHDOWN, WALL_CATCH, MOVE_BEAT_TACKLE, HURDLE_OR_TRUCK, BIG_HIT, FORCED_FUMBLE,
@@ -180,6 +183,11 @@ func combo_multiplier(combo: int) -> float:
 func add_points(team: int, points: float, kind: StringName = &"", style := false) -> float:
 	if not enabled or not _valid(team) or points <= 0.0:
 		return 0.0
+	if _active[team]:
+		# A hot team earns only active_fill_share while its own mode is on (#789).
+		points *= clampf(tuning.active_fill_share, 0.0, 1.0)
+		if points <= 0.0:
+			return 0.0
 	var before := _values[team]
 	_values[team] = minf(before + points, max_cap())
 	_gained[team] = true
@@ -196,6 +204,15 @@ func activate(team: int) -> bool:
 	if not is_ready(team):
 		return false
 	var is_super := is_tier2_ready(team)
+	if tuning.cancel_when_both_active and _other_active(team):
+		# Decision 0021: two teams in Yeet mode cancel out and both end.
+		_values[team] = 0.0
+		changed.emit(team)
+		for other in _values.size():
+			if other != team and _active[other]:
+				_end(other)
+		clashed.emit(team)
+		return true
 	_values[team] = 0.0
 	_active[team] = true
 	_super_active[team] = is_super
@@ -310,6 +327,13 @@ func _end(team: int) -> void:
 	_strip_left[team] = false
 	changed.emit(team)
 	ended.emit(team)
+
+
+func _other_active(team: int) -> bool:
+	for other in _active.size():
+		if other != team and _active[other]:
+			return true
+	return false
 
 
 func _valid(team: int) -> bool:

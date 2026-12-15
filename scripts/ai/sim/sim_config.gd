@@ -19,6 +19,12 @@ extends Resource
 @export var offense_tuning: OffenseAITuning
 @export var defense_tuning: DefenseAITuning
 @export var coach_tuning: CoachAITuning
+## The Yeet Meter rules (#789). Null leaves the meter out: no fills, no cash-ins.
+## With it, both CPU teams fill the meter from the plays the sim can see
+## (touchdowns, interceptions, sacks, big hits, broken tackles) and cash in as
+## they line up with a full one; the carrier of a team in Yeet mode breaks every
+## one-on-one tackle (TackleTuning.yeet_break_every_one_on_one).
+@export var yeet_tuning: YeetMeterTuning
 
 @export_group("Simulation")
 ## Fixed step for the play harness (seconds).
