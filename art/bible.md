@@ -11,7 +11,7 @@ Sources: `docs/gdd/10-teams-logos-uniforms-and-asset-prompts.md` (teams, colors,
 
 1. **Readable at a glance.** Two teams (7v7 now, 11v11 later), seen from a low chase camera on runs and a wider one on passes (Haymaker, issue #784). A player has to read who is who and where the ball is in under a second, including on a Steam Deck's 7" screen at 1280x800. Bold silhouettes and strong team color beat detail.
 2. **Street, not stadium.** Games happen in walled lots, yards and rooftops, not NFL stadiums. Worn concrete, murals, chain-link, string lights, floodlights, and crowds on fire escapes and shipping containers.
-3. **Big, bulky and exaggerated.** Characters are stylized, not semi-realistic: every player looks like he could run through a wall. Proportions are pushed hard (section 3), with painted-looking materials, not photoreal skin or cloth. (Tim, 2026-12-15; this replaces "a little heroic".) Logos and UI are flat vector with thick dark outlines.
+3. **Big, bulky and exaggerated.** Characters are stylized, not semi-realistic: every player looks like he could run through a wall. Proportions are pushed hard (section 3), with painted-looking materials, not photoreal skin or cloth. (Tim, 2026-12-15; this replaces "a little heroic".) Logos are flat vector with thick dark outlines; menus and HUD follow the Molten Steel UI look (section 6).
 4. **Arcade energy.** Saturated team colors against dark, desaturated environments. Effects (sparks, turf spray, speed lines, the Yeet Meter) may glow; the world does not.
 5. **Two teams, two moods.** The Wreckers are heavy, hot and industrial; the Bandits are quick, cool and neon. Every Wreckers asset should feel heavier than its Bandits match.
 
@@ -88,6 +88,18 @@ Until a CEO picks, build to the GDD 10 spec.
 - **AI never makes letters.** Logos are generated without text. Wordmarks and jersey numbers are set by hand in open-license fonts: Wreckers in Anton or Bebas Neue, Bandits in Bungee.
 - The winning logo is cleaned up in a vector tool (Inkscape trace plus manual fixes) and recolored to the exact palette hex values before it ships.
 - Team names and logos need a trademark search before they go on a store page (GDD 10 and 18).
+
+### UI look: Molten Steel (picked by Tim, 2026-12-15, issue #788)
+
+Mock-ups, sources and full notes: `art/concept/ui-style-frames/` (look B). Menus and HUD are rebuilt to this look in #794-#797.
+
+- **Panels and buttons:** steel plates (`#4A5057` to `#2B2F33` to `#1E2124` gradient) with a light top bevel, dark bottom edge, rivets and chamfered corners, slanted about 8 degrees forward. Team blocks carry their team colour as a stripe under the plate.
+- **Focus:** the focused item is the loudest thing on screen: a glowing molten bar (`#FF9A3C` to `#E8590C` to `#9C2E00`) with a light edge, bigger than the rest. Molten `#FF6A13` to `#FFB000` is also the play clock, the Yeet Meter, hot routes and alerts.
+- **Type:** Russo One for headlines and menu items, Black Ops One for scores, clocks and down and distance, Oswald 500 for small text and prompts (all SIL OFL 1.1; ship the licence texts). Big headlines and callouts are chrome (white to steel gradient) with a molten glow. Team wordmarks keep their own fonts (above).
+- **Colours:** soot `#0D0E10` backgrounds, rivet silver `#A7ADB2` for unfocused text, team hex values exactly as in section 2.
+- **Layout:** the play-call screen holds the full scoreboard between plays; during a play the HUD is only a small score bug with a thin Yeet Meter, the turbo arc, receiver icons (steel diamonds) on pass plays and short callouts. Button prompts sit in a bottom bar on every screen.
+- **Motion and sound:** plates slam in with a small shake, sparks fly off the focused item when focus moves, the play clock glows hotter under 10 s, callouts stamp in with a white-hot slash. Metal clank on focus, slam and hiss on confirm, forge whoosh on callouts.
+- **Both teams:** the molten look leans Wreckers. Bandits-owned screens (their home menus, their callouts) may swap the molten glow for a teal glow; the plates and type stay the same.
 
 ## 7. Never
 
