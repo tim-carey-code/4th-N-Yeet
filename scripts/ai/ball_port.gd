@@ -7,7 +7,7 @@
 class_name BallPort
 extends RefCounted
 
-enum Outcome { NONE, CAUGHT, INCOMPLETE, INTERCEPTED, LATERALED, LOOSE, TURNOVER, TOUCHDOWN }
+enum Outcome { NONE, CAUGHT, INCOMPLETE, INTERCEPTED, LATERALED, LOOSE, TURNOVER, TOUCHDOWN, THROW_CANCELLED }
 
 ## The coordinator this port serves (set by OffenseCoordinator.set_port()).
 var coord: OffenseCoordinator = null
