@@ -8,12 +8,20 @@ extends Resource
 ## Ground speed in m/s at which the `Jog` clip's planted foot does not slide.
 ## Measured about 4.0 to 4.5 m/s from the clip.
 @export var jog_speed_mps: float = 0.0
-## Ground speed in m/s at which the `Sprint` clip does not slide. Estimated
+## Ground speed in m/s at which the `Sprint` clip does not slide. Measured 6.6 by the handoff drill (#759); estimated
 ## from the clip's stride and cadence (about 5.8 m/s).
 @export var sprint_speed_mps: float = 0.0
 ## A body touching down slower than this, in m/s, takes the standing landing; at
 ## this speed and up, the running one (#739). GUESS.
 @export var land_stand_max_mps: float = 0.0
+## Width in m/s of the swap from the jog legs to the sprint legs, centred between
+## the two reference speeds. 0 blends the two evenly across the whole gap (their
+## legs are out of step and the foot skates). GUESS, found by the handoff drill (#759).
+@export var gait_blend_width_mps: float = 0.0
+## The fastest the locomotion blend follows a change of ground speed, in m/s per
+## second. 0 follows it at once. A reversal changes the speed by 1.6 m/s a frame, which
+## swaps the legs from the sprint to the jog in one frame. GUESS, from the handoff drill (#759).
+@export var blend_slew_mps2: float = 0.0
 ## Slowest and fastest clip playback rate used to match a speed. Above the
 ## sprint speed the clip speeds up (top speed 8 m/s, turbo 9.6 m/s).
 @export var min_time_scale: float = 0.0
@@ -176,6 +184,10 @@ func validate() -> PackedStringArray:
 	var errors := PackedStringArray()
 	if land_stand_max_mps < 0.0:
 		errors.append("land_stand_max_mps must not be negative")
+	if blend_slew_mps2 < 0.0:
+		errors.append("blend_slew_mps2 must not be negative")
+	if gait_blend_width_mps < 0.0 or gait_blend_width_mps >= sprint_speed_mps - jog_speed_mps:
+		errors.append("gait_blend_width_mps must be 0 up to less than the gap between jog and sprint")
 	if jog_speed_mps <= 0.0:
 		errors.append("jog_speed_mps must be above 0")
 	if sprint_speed_mps <= jog_speed_mps:
