@@ -425,7 +425,106 @@ func _setup_yeet_for_team(team: int) -> YeetMeter:
 	_tackle.yeet = meter
 	_tackle.team_of = func(n: Node3D) -> int:
 		return int(n.get(&"team")) if n != null and n.get(&"team") != null else -1
+	# These tests cover the older one-charge armor and one unstoppable tackle,
+	# which still run when the #789 payoff is off.
+	_tackle.tuning.yeet_break_every_one_on_one = false
 	return meter
+
+
+## Yeet mode as shipped (#789): every one-on-one tackle breaks.
+func _setup_yeet_mode(teams: Array[int]) -> YeetMeter:
+	var meter := YeetMeter.new()
+	meter.tuning = YeetMeterTuning.new()
+	meter.tuning.rating_bonus = 0.0
+	for team in teams:
+		meter.add_points(team, 100.0)
+		meter.activate(team)
+	_tackle.yeet = meter
+	_tackle.team_of = func(n: Node3D) -> int:
+		return int(n.get(&"team")) if n != null and n.get(&"team") != null else -1
+	_tackle.tuning.yeet_break_every_one_on_one = true
+	return meter
+
+
+func test_shipped_tuning_turns_on_the_yeet_mode_payoff() -> void:
+	var t: TackleTuning = load(TUNING_PATH)
+	assert_bool(t.yeet_break_every_one_on_one).is_true()
+	assert_float(t.yeet_defense_fumble_scale).is_greater(1.0)
+	assert_bool(t.gang_tackle_bypass_armor).is_true()
+
+
+func test_yeet_mode_carrier_breaks_every_one_on_one_tackle_human_or_cpu() -> void:
+	_setup_yeet_mode([0])
+	_force_only(Tackle.Outcome.WRAP)
+	_tackle.tuning.wrap_fumble_chance = 0.0
+	var tackler := _fake_body(1, false, Vector3(1.0, 0.0, 0.0))
+	_start_live_play()
+	for human: bool in [true, false]:
+		var carrier := _fake_body(0, human, Vector3.ZERO)
+		for i in 4:
+			assert_int(_tackle.attempt_tackle(carrier, _even_carrier(), tackler, _even_tackler())) \
+					.is_equal(Tackle.Outcome.BROKEN_TACKLE)
+	assert_int(_whistles).is_equal(0)
+	assert_int(tackler.knockback_count).is_equal(8)
+	assert_float(tackler.knocked_back.length()).is_equal_approx(_tackle.tuning.yeet_armor_knockback_mps, 0.001)
+
+
+func test_a_gang_tackle_still_stops_a_yeet_mode_carrier() -> void:
+	_setup_yeet_mode([0])
+	_force_only(Tackle.Outcome.WRAP)
+	_tackle.tuning.wrap_fumble_chance = 0.0
+	var carrier := _fake_body(0, false, Vector3.ZERO)
+	var tackler := _fake_body(1, false, Vector3(1.0, 0.0, 0.0))
+	_start_live_play()
+	assert_int(_tackle.attempt_tackle(carrier, _even_carrier(), tackler, _even_tackler(),
+			Tackle.Attempt.WRAP, 1)).is_equal(Tackle.Outcome.WRAP)
+	assert_int(_whistles).is_equal(1)
+
+
+func test_yeet_mode_does_nothing_for_the_carrier_when_the_defense_is_hot_too() -> void:
+	var t := TackleTuning.new()
+	t.yeet_break_every_one_on_one = true
+	t.gang_tackle_bypass_armor = true
+	assert_bool(Tackle.yeet_breaks_tackle(true, false, 0, t)).is_true()
+	assert_bool(Tackle.yeet_breaks_tackle(true, true, 0, t)).is_false()
+	assert_bool(Tackle.yeet_breaks_tackle(false, false, 0, t)).is_false()
+	assert_bool(Tackle.yeet_breaks_tackle(true, false, 2, t)).is_false()
+	t.gang_tackle_bypass_armor = false
+	assert_bool(Tackle.yeet_breaks_tackle(true, false, 2, t)).is_true()
+	t.yeet_break_every_one_on_one = false
+	assert_bool(Tackle.yeet_breaks_tackle(true, false, 0, t)).is_false()
+
+
+func test_a_yeet_mode_defense_scales_the_fumble_chance_only_against_a_cold_offense() -> void:
+	var t := TackleTuning.new()
+	t.yeet_defense_fumble_scale = 3.0
+	assert_float(Tackle.yeet_defense_fumble_scale(false, true, t)).is_equal(3.0)
+	assert_float(Tackle.yeet_defense_fumble_scale(true, true, t)).is_equal(1.0)
+	assert_float(Tackle.yeet_defense_fumble_scale(false, false, t)).is_equal(1.0)
+	t.yeet_defense_fumble_scale = 0.5
+	assert_bool(t.validate().is_empty()).is_false()
+
+
+func test_a_yeet_mode_defense_forces_more_tackle_fumbles() -> void:
+	_force_only(Tackle.Outcome.WRAP)
+	_tackle.tuning.wrap_fumble_chance = 0.2
+	var carrier := _fake_body(0, false, Vector3.ZERO)
+	var tackler := _fake_body(1, false, Vector3(1.0, 0.0, 0.0))
+	var counts: Array[int] = []
+	for hot: bool in [false, true]:
+		var hot_teams: Array[int] = []
+		if hot:
+			hot_teams.append(1)
+		_setup_yeet_mode(hot_teams)
+		_tackle.fumble_rng.seed = 7
+		var fumbles := 0
+		for i in 400:
+			if _machine.get_phase() != MatchStateMachine.Phase.LIVE:
+				_start_live_play()
+			if _tackle.attempt_tackle(carrier, _even_carrier(), tackler, _even_tackler()) == Tackle.Outcome.FUMBLE:
+				fumbles += 1
+		counts.append(fumbles)
+	assert_int(counts[1]).is_greater(counts[0] * 2)
 
 
 func _fake_body(team: int, human: bool, pos: Vector3 = Vector3.ZERO) -> FakePlayerBody:

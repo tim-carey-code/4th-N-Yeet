@@ -76,6 +76,9 @@ extends Resource
 @export var shed_power_chance: float = 0.0
 ## Added to that chance while the defender's team has its Yeet Meter active.
 @export var shed_power_yeet_bonus: float = 0.0
+## Multiplies how long a block holds a defender whose team is in Yeet mode
+## (#789): below 1 sheds faster. 1.0 = no change. min_hold_s does not apply.
+@export_range(0.0, 1.0) var yeet_defender_hold_scale: float = 1.0
 ## Relative odds of a Swim and of a Rip when the shed is not Power.
 @export var shed_swim_weight: float = 1.0
 @export var shed_rip_weight: float = 1.0
@@ -151,6 +154,8 @@ func validate() -> PackedStringArray:
 		errors.append("run pushback base chance must be between 0 and 1")
 	if shed_power_chance < 0.0 or shed_power_chance > 1.0 or shed_power_yeet_bonus < 0.0:
 		errors.append("shed power chance must be between 0 and 1 and its Yeet bonus cannot be negative")
+	if not is_finite(yeet_defender_hold_scale) or yeet_defender_hold_scale <= 0.0 or yeet_defender_hold_scale > 1.0:
+		errors.append("yeet defender hold scale must be above 0 and at most 1")
 	if shed_swim_weight < 0.0 or shed_rip_weight < 0.0 or shed_swim_weight + shed_rip_weight <= 0.0:
 		errors.append("shed swim and rip weights cannot be negative and need one above 0")
 	if pancake_base_chance < 0.0 or pancake_base_chance > 1.0 or pancake_max_chance < 0.0 \

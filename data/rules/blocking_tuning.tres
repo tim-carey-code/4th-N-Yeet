@@ -32,7 +32,10 @@ run_reblock_cooldown_s = 0.6
 run_shed_cooldown_s = 0.3
 run_drive_mps = 1.5
 shed_power_chance = 0.15
-shed_power_yeet_bonus = 0.35
+; GUESS (#789): a defense in Yeet mode sheds blocks fast (was 0.35).
+shed_power_yeet_bonus = 0.6
+; GUESS (#789): a Yeet mode defender is held this share of the normal block time.
+yeet_defender_hold_scale = 0.35
 shed_swim_weight = 1.0
 shed_rip_weight = 1.0
 power_down_s = 1.2

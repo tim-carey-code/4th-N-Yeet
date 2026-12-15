@@ -178,6 +178,14 @@ extends Resource
 @export var yeet_trail_max_ghosts: int = 0
 ## Starting opacity (0..1) of each afterimage ghost.
 @export var yeet_trail_alpha: float = 0.0
+## Color of the afterimage ghosts (#789: a hot color so the trail reads from the chase cam).
+@export var yeet_trail_color: Color = Color(0.08, 0.06, 0.14)
+## The ball carrier leaves a trail too, CPU or human (#789).
+@export var yeet_trail_carrier: bool = false
+## Rim glow over every player of a team in Yeet mode (#789): color and strength.
+## 0 strength turns the glow off.
+@export var yeet_glow_color: Color = Color(1.0, 0.45, 0.05)
+@export var yeet_glow_strength: float = 0.0
 
 
 func validate() -> PackedStringArray:
