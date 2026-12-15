@@ -30,9 +30,21 @@ enum Shape { CIRCLE, SQUARE, TRIANGLE, DIAMOND, HEXAGON }
 ## Space inside the HUD panels (x: left and right, y: top and bottom), in
 ## pixels at 720 p height.
 @export var panel_padding_px: Vector2i = Vector2i(18, 10)
-## The play clock turns this color at play_clock_warning_sec or less.
-@export var warning_color: Color = Color(1.0, 0.82, 0.1)
-@export var play_clock_warning_sec: float = 5.0
+## The play clock's colour (Molten Steel: molten), and the hotter colour it turns,
+## with a molten glow, at play_clock_warning_sec or less (art bible section 6).
+@export var play_clock_color: Color = Color(1.0, 0.416, 0.075)
+@export var warning_color: Color = Color(1.0, 0.85, 0.55)
+@export var play_clock_warning_sec: float = 10.0
+## Down and distance on the score bug (molten amber) and the small words of the
+## details plate (rivet silver).
+@export var down_color: Color = Color(1.0, 0.69, 0.0)
+@export var detail_color: Color = Color(0.655, 0.678, 0.698)
+## Team stripe under each team plate, in pixels at 720 p height, and its colour when
+## a team has no kit (home, visitor).
+@export var team_stripe_px: float = 4.0
+@export var stripe_fallback_colors: PackedColorArray = PackedColorArray([Color(0.91, 0.349, 0.047), Color(0.059, 0.639, 0.694)])
+## Gap between the plates of the score bug, in pixels at 720 p height.
+@export var plate_gap_px: int = 4
 ## Gap between scoreboard items, in pixels at 720 p height.
 @export var label_gap_px: int = 22
 ## Gap between the HUD and the screen edge, as a share of the screen height.
@@ -71,10 +83,16 @@ enum Shape { CIRCLE, SQUARE, TRIANGLE, DIAMOND, HEXAGON }
 @export var yeet_bar_size_px: Vector2i = Vector2i(180, 18)
 ## Font size of the meter's label and status, in pixels at 720 p height.
 @export var yeet_font_size: int = 18
-## Bar fill while charging, when full and ready to cash in, and while active.
-@export var yeet_charge_color: Color = Color(0.25, 0.75, 1.0)
-@export var yeet_ready_color: Color = Color(1.0, 0.82, 0.1)
-@export var yeet_active_color: Color = Color(1.0, 0.35, 0.15)
+## Bar fill while charging, when full and ready to cash in, and while active
+## (Molten Steel: molten while charging, amber when ready, white hot while active).
+@export var yeet_charge_color: Color = Color(1.0, 0.416, 0.075)
+@export var yeet_ready_color: Color = Color(1.0, 0.69, 0.0)
+@export var yeet_active_color: Color = Color(1.0, 0.93, 0.78)
+## Forward slant of the Yeet and momentum bar fills, as a share of their height.
+@export var bar_slant: float = 0.6
+## The momentum meter's home and visitor bars.
+@export var momentum_home_color: Color = Color(1.0, 0.416, 0.075)
+@export var momentum_away_color: Color = Color(0.059, 0.639, 0.694)
 ## Tier-2 Super Yeet bar colors (#478): overcharging (>100%), ready (200%), active.
 @export var yeet_overcharge_color: Color = Color(0.75, 0.35, 1.0)
 @export var yeet_super_ready_color: Color = Color(1.0, 0.55, 0.95)
@@ -143,6 +161,8 @@ func validate() -> PackedStringArray:
 		errors.append("text_outline_px must be 0 or more")
 	if yeet_bar_size_px.x <= 0 or yeet_bar_size_px.y <= 0 or yeet_font_size <= 0:
 		errors.append("yeet_bar_size_px and yeet_font_size must be positive")
+	if team_stripe_px < 0.0 or plate_gap_px < 0 or stripe_fallback_colors.size() < 2:
+		errors.append("team_stripe_px and plate_gap_px must be 0 or more, stripe_fallback_colors needs 2 entries")
 	if play_clock_warning_sec < 0.0:
 		errors.append("play_clock_warning_sec must be 0 or more")
 	errors.append_array(validate_pass_windows())
