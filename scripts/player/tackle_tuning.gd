@@ -82,6 +82,9 @@ extends Resource
 @export var big_hit_knockback_mps: float = 0.0
 ## Upward pop of that knockback, in m/s.
 @export var big_hit_knockback_pop_mps: float = 0.0
+## Upward pop of a big hit that slams the carrier into a sideline wall (#785),
+## in m/s: he bounces higher off the wall. 0 uses big_hit_knockback_pop_mps.
+@export var wall_slam_knockback_pop_mps: float = 0.0
 ## A carrier whose Turbo bar (0 to 1) is at or below this is out of Turbo.
 @export var low_turbo_threshold: float = 0.0
 ## Added to a big hit's fumble chance when the carrier is out of Turbo.
@@ -204,7 +207,7 @@ func validate() -> PackedStringArray:
 			dive_attempt_whiff_bonus, dive_attempt_big_hit_scale,
 			strip_advantage_shift, strip_cooldown_s, strip_miss_recover_s,
 			fumble_pop_mps, strip_range_yd, big_hit_knockback_mps,
-			big_hit_knockback_pop_mps, wall_jump_iframe_s,
+			big_hit_knockback_pop_mps, wall_slam_knockback_pop_mps, wall_jump_iframe_s,
 			yeet_armor_knockback_mps, gang_tackle_wrap_bonus, gang_tackle_radius_m]:
 		if s < 0.0:
 			errors.append("shift and attempt modifiers cannot be negative")

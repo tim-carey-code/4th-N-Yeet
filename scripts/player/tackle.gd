@@ -288,11 +288,13 @@ func attempt_tackle(carrier_node: Node3D, carrier: TackleParticipant,
 			elif yeet != null and yeet.consume_unstoppable(carrier_team):
 				outcome = Outcome.BROKEN_TACKLE
 	var slam_scale := 1.0
+	var slammed := false
 	if is_down_outcome(outcome) and outcome != Outcome.WALL_PIN and arena != null:
 		var wall := wall_slam_side(carrier_node.global_position, tackler_node.global_position,
 				tackler.speed_mps if tackler != null else 0.0, arena.total_width_m() / 2.0, tuning)
 		if wall >= 0:
 			slam_scale = wall_slam_fumble_scale(tackler.hit_power if tackler != null else 50.0, tuning)
+			slammed = true
 			wall_slam_tackle.emit(carrier_node, tackler_node, wall)
 	var tackler_team := _team_of(tackler_node)
 	if outcome == Outcome.BIG_HIT and carrier_node is PlayerController \
@@ -351,7 +353,7 @@ func attempt_tackle(carrier_node: Node3D, carrier: TackleParticipant,
 			TackleMotion.start_paired_slide(carrier_node, tackler_node, outcome)
 		_mark_down(carrier_node, outcome)
 		if outcome == Outcome.BIG_HIT:
-			_knock_back(carrier_node, tackler_node)
+			_knock_back(carrier_node, tackler_node, slammed)
 	else:
 		if outcome == Outcome.BROKEN_TACKLE and not evaded and not armor_bounced:
 			_knock_back_defender(carrier_node, tackler_node, tuning.broken_tackle_knockback_mps)
@@ -886,8 +888,8 @@ func _knock_back_defender(carrier_node: Node3D, tackler_node: Node3D, speed_mps:
 
 
 ## A big hit sends the carrier flying along the hit (issue #277): away from the
-## tackler on the flat, with a small upward pop.
-func _knock_back(carrier_node: Node3D, tackler_node: Node3D) -> void:
+## tackler on the flat, with an upward pop. A wall slam pops him higher (#785).
+func _knock_back(carrier_node: Node3D, tackler_node: Node3D, wall_slam := false) -> void:
 	if not carrier_node.has_method(&"apply_knockback") or tuning.big_hit_knockback_mps <= 0.0:
 		return
 	var away := Vector3.ZERO
@@ -901,6 +903,8 @@ func _knock_back(carrier_node: Node3D, tackler_node: Node3D) -> void:
 		away = Vector3.BACK
 	var v := away.normalized() * tuning.big_hit_knockback_mps
 	v.y = tuning.big_hit_knockback_pop_mps
+	if wall_slam and tuning.wall_slam_knockback_pop_mps > 0.0:
+		v.y = tuning.wall_slam_knockback_pop_mps
 	carrier_node.call(&"apply_knockback", v)
 
 

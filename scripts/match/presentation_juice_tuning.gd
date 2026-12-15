@@ -27,6 +27,15 @@ extends Resource
 ## How fast the shake wobbles, in Hz.
 @export var shake_frequency_hz: float = 28.0
 
+@export_group("Screen flash (#785)")
+## Real seconds a hit's screen flash takes to fade out. Its peak opacity per hit
+## tier is HitTierTuning.flash_alpha.
+@export var flash_sec: float = 0.15
+## Peak opacity of the flash on a wall-slam tackle.
+@export_range(0.0, 1.0) var flash_wall_slam_alpha: float = 0.0
+## Colour of the flash (its alpha is ignored).
+@export var flash_color: Color = Color(1, 1, 1)
+
 @export_group("Wall catch slow-mo")
 ## Turns the slow-mo and side lean on a wall catch on or off.
 @export var wall_slow_mo_enabled: bool = true
@@ -58,12 +67,14 @@ const MIN_TIME_SCALE := 0.01
 func validate() -> PackedStringArray:
 	var errors := PackedStringArray()
 	for key: String in ["hit_stop_fumble_sec", "hit_stop_wall_slam_sec", "wall_slow_mo_sec",
-			"banner_sec", "shake_decay_per_sec", "shake_frequency_hz"]:
+			"banner_sec", "shake_decay_per_sec", "shake_frequency_hz", "flash_sec"]:
 		if float(get(key)) <= 0.0:
 			errors.append("%s must be positive" % key)
 	for key: String in ["shake_fumble_m", "shake_wall_slam_m", "shake_touchdown_m", "wall_lean_m"]:
 		if float(get(key)) < 0.0:
 			errors.append("%s cannot be negative" % key)
+	if flash_wall_slam_alpha < 0.0 or flash_wall_slam_alpha > 1.0:
+		errors.append("flash_wall_slam_alpha must be between 0 and 1")
 	if hit_stop_time_scale < MIN_TIME_SCALE or hit_stop_time_scale > 1.0:
 		errors.append("hit_stop_time_scale must be between 0.01 and 1")
 	if wall_slow_mo_scale < MIN_TIME_SCALE or wall_slow_mo_scale > 1.0:
