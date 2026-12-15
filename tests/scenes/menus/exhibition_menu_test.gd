@@ -35,26 +35,89 @@ func after_test() -> void:
 	DirAccess.remove_absolute(SETTINGS_FILE)
 
 
-func test_opens_with_first_row_focused_and_data_defaults() -> void:
-	assert_bool(_menu.get_row(&"home").has_focus()).is_true()
+func test_opens_with_kick_off_focused_and_data_defaults() -> void:
+	# One press from here starts a default game (#795).
+	assert_bool(_menu.get_start_button().has_focus()).is_true()
+	assert_str(_menu.get_start_button().text).is_equal("KICK OFF")
 	assert_str(_menu.get_row(&"home").text).contains("Home team").contains("Wreckers")
 	assert_str(_menu.get_row(&"visitor").text).contains("Bandits")
 	assert_str(_menu.get_row(&"side").text).contains("Home")
 	assert_str(_menu.get_row(&"difficulty").text).contains("Pro")
 
 
-func test_focus_walks_rows_then_start_and_back_and_wraps() -> void:
+func test_focus_walks_rows_then_more_and_kick_off_and_wraps() -> void:
 	var list := _menu.get_focusables()
-	# Timed game: home, visitor, two kits, side, difficulty, game length, quarter, mercy,
-	# Randomize, Start, Back.
-	assert_int(list.size()).is_equal(12)
+	# Folded: home, visitor, side, difficulty, MORE OPTIONS, KICK OFF.
+	assert_int(list.size()).is_equal(6)
 	var first := list[0]
 	var last := list[list.size() - 1]
-	assert_object(last).is_same(_menu.get_back_button())
-	assert_object(list[list.size() - 2]).is_same(_menu.get_start_button())
-	assert_object(list[list.size() - 3]).is_same(_menu.get_randomize_button())
+	assert_object(first).is_same(_menu.get_row(&"home"))
+	assert_object(last).is_same(_menu.get_start_button())
+	assert_object(list[list.size() - 2]).is_same(_menu.get_more_button())
 	assert_object(last.get_node(last.get_focus_neighbor(SIDE_BOTTOM))).is_same(first)
 	assert_object(first.get_node(first.get_focus_neighbor(SIDE_TOP))).is_same(last)
+	# Up from KICK OFF is one press to MORE OPTIONS, two to Difficulty.
+	assert_object(last.get_node(last.get_focus_neighbor(SIDE_TOP))).is_same(_menu.get_more_button())
+
+
+func test_more_options_shows_the_kit_and_length_rows_and_hides_the_face_off() -> void:
+	assert_bool(_menu.get_row(&"home_kit").visible).is_false()
+	assert_bool(_menu.get_team_plates()[0].is_visible_in_tree()).is_true()
+	_menu.get_more_button().grab_focus()
+	_menu.get_more_button().pressed.emit()
+	assert_bool(_menu.expanded).is_true()
+	assert_bool(_menu.get_more_button().has_focus()).is_true()
+	# Timed game: home, visitor, side, difficulty, two kits, game length, quarter, mercy,
+	# MORE OPTIONS, KICK OFF.
+	assert_int(_menu.get_focusables().size()).is_equal(11)
+	assert_bool(_menu.get_row(&"home_kit").visible).is_true()
+	assert_bool(_menu.get_team_plates()[0].is_visible_in_tree()).is_false()
+	assert_str(_menu.get_more_button().text).is_equal("FEWER OPTIONS")
+	_menu.toggle_more_options()
+	assert_bool(_menu.get_row(&"home_kit").visible).is_false()
+	# Opening the screen again starts folded with KICK OFF focused.
+	_menu.toggle_more_options()
+	_menu.open()
+	assert_bool(_menu.expanded).is_false()
+	assert_bool(_menu.get_start_button().has_focus()).is_true()
+
+
+func test_pad_x_randomizes_and_pad_y_toggles_more_options() -> void:
+	var before := [_menu.model.home_index, _menu.model.visitor_index, _menu.model.side,
+			_menu.model.home_kit_choice, _menu.model.visitor_kit_choice]
+	var changed := false
+	for seed_value in 10:
+		_menu.rng.seed = seed_value
+		_menu._unhandled_input(_pad(JOY_BUTTON_X))
+		var now := [_menu.model.home_index, _menu.model.visitor_index, _menu.model.side,
+				_menu.model.home_kit_choice, _menu.model.visitor_kit_choice]
+		changed = changed or now != before
+	assert_bool(changed).is_true()
+	assert_bool(_menu.get_start_button().has_focus()).is_true()
+	_menu._unhandled_input(_pad(JOY_BUTTON_Y))
+	assert_bool(_menu.expanded).is_true()
+	_menu._unhandled_input(_pad(JOY_BUTTON_Y))
+	assert_bool(_menu.expanded).is_false()
+	# The keyboard keys from the tuning do the same.
+	var key := InputEventKey.new()
+	key.keycode = _menu.front_end.key_y
+	key.pressed = true
+	_menu._unhandled_input(key)
+	assert_bool(_menu.expanded).is_true()
+
+
+func test_prompt_bar_names_every_shortcut() -> void:
+	assert_str(_menu.get_prompt_text()).contains("SELECT").contains("CHANGE")
+	assert_str(_menu.get_randomize_button().text).contains("RANDOMIZE")
+	assert_str(_menu.get_back_button().text).contains("BACK")
+
+
+func _pad(button: JoyButton) -> InputEventJoypadButton:
+	var ev := InputEventJoypadButton.new()
+	ev.device = 0
+	ev.button_index = button
+	ev.pressed = true
+	return ev
 
 
 func test_team_and_side_rows_step_through_data_and_wrap() -> void:
@@ -75,6 +138,7 @@ func test_team_and_side_rows_step_through_data_and_wrap() -> void:
 
 
 func test_game_length_rows_edit_the_shared_settings() -> void:
+	_menu.toggle_more_options()
 	_menu.step(&"game_length", 1, false)
 	assert_that(_settings.get_value(&"gameplay", &"game_length")).is_equal(&"first_to")
 	assert_bool(_menu.get_row(&"first_to_points").visible).is_true()
@@ -89,6 +153,7 @@ func test_game_length_rows_edit_the_shared_settings() -> void:
 
 
 func test_first_to_row_hidden_for_a_timed_game() -> void:
+	_menu.toggle_more_options()
 	assert_bool(_menu.get_row(&"first_to_points").visible).is_false()
 
 
@@ -140,8 +205,9 @@ func test_back_and_cancel_emit_back_requested() -> void:
 
 
 func test_fits_1280x800_and_text_is_at_least_9_px() -> void:
+	_menu.toggle_more_options()
 	_menu.step(&"game_length", 1, false)  # the tallest layout: every row showing
-	_menu.apply_sizes(800.0)
+	_menu.apply_sizes(800.0, 1280.0)
 	var size := _menu.get_panel().get_combined_minimum_size()
 	assert_float(size.x).is_less(1280.0)
 	assert_float(size.y).is_less(800.0)
@@ -155,7 +221,7 @@ func test_main_menu_flow_exhibition_back_and_launch() -> void:
 	var launched: Array = []
 	main.launch_handler = func(game: Match) -> void: launched.append(game)
 	add_child(main)
-	assert_bool(main.get_exhibition_button().has_focus()).is_true()
+	assert_bool(main.get_play_now_button().has_focus()).is_true()
 	main.get_exhibition_button().pressed.emit()
 	assert_bool(main.exhibition.is_visible_in_tree()).is_true()
 	main.exhibition.get_back_button().pressed.emit()
@@ -204,7 +270,7 @@ func test_main_menu_quick_play_starts_the_default_match_in_one_press() -> void:
 	main.exhibition.step(&"side", 1, false)
 	main.exhibition.step(&"home", 1, false)
 	main.exhibition.get_back_button().pressed.emit()
-	assert_str(main.get_quick_play_button().text).is_equal("QUICK PLAY")
+	assert_str(main.get_quick_play_button().text).is_equal("PLAY NOW")
 	main.get_quick_play_button().pressed.emit()
 	await get_tree().process_frame
 	assert_int(games.size()).is_equal(1)
@@ -263,9 +329,16 @@ func test_preview_shows_both_teams_numbers_and_colours() -> void:
 	var summary_visitor := _menu.model.rating_summary(false)
 	assert_object(summary_home).is_not_null()
 	assert_int(summary_home.overall).is_between(40, 99)
-	var line := _menu.get_node("Panel/Columns/Preview/overall") as HBoxContainer
-	assert_str((line.get_child(0) as Label).text).is_equal(str(summary_home.overall))
-	assert_str((line.get_child(line.get_child_count() - 1) as Label).text).is_equal(str(summary_visitor.overall))
+	var values: Array = _menu.get_preview_stat(&"overall")["values"]
+	assert_str((values[0] as Label).text).is_equal(str(summary_home.overall))
+	assert_str((values[1] as Label).text).is_equal(str(summary_visitor.overall))
+	# The plates carry the names, logos and overalls too.
+	var plates := _menu.get_team_plates()
+	assert_str(plates[0].get_name_label().text).is_equal("WRECKERS")
+	assert_str(plates[0].get_info_label().text).contains(str(summary_home.overall))
+	assert_str(plates[1].get_info_label().text).contains(str(summary_visitor.overall))
+	assert_bool(plates[0].is_you()).is_true()
+	assert_bool(plates[1].is_you()).is_false()
 	# Switching the visitor to a generated-roster team still gives numbers.
 	_menu.step(&"visitor", 1, false)
 	assert_object(_menu.model.rating_summary(false)).is_not_null()
@@ -298,7 +371,7 @@ func test_randomize_picks_two_different_teams_kits_and_a_playing_side() -> void:
 
 func test_randomize_refreshes_rows_and_preview_and_keeps_focus_valid() -> void:
 	var before := _menu.get_row(&"home").text + _menu.get_row(&"visitor").text
-	_menu.get_randomize_button().grab_focus()
+	_menu.get_row(&"side").grab_focus()
 	var changed := false
 	for seed_value in 20:
 		_menu.rng.seed = seed_value
@@ -307,11 +380,13 @@ func test_randomize_refreshes_rows_and_preview_and_keeps_focus_valid() -> void:
 		changed = changed or text != before
 		assert_str(_menu.get_row(&"home").text).contains(_menu.model.home_team().team_name)
 		assert_str(_menu.get_row(&"visitor").text).contains(_menu.model.visitor_team().team_name)
-		assert_str(_menu._preview_names[0].text).is_equal(_menu.model.home_team().team_name)
-		assert_str(_menu._preview_names[1].text).is_equal(_menu.model.visitor_team().team_name)
+		var plates := _menu.get_team_plates()
+		assert_str(plates[0].get_name_label().text).is_equal(_menu.model.home_team().team_name.to_upper())
+		assert_str(plates[1].get_name_label().text).is_equal(_menu.model.visitor_team().team_name.to_upper())
+		assert_bool(plates[_menu.model.human_team()].is_you()).is_true()
 	assert_bool(changed).is_true()
-	assert_bool(_menu.get_randomize_button().has_focus()).is_true()
-	assert_str(_menu.get_randomize_button().text).is_equal("RANDOMIZE")
+	assert_bool(_menu.get_row(&"side").has_focus()).is_true()
+	assert_str(_menu.get_randomize_button().text).ends_with("RANDOMIZE")
 
 
 func test_randomize_with_one_team_keeps_the_same_team() -> void:
