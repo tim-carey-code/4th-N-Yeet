@@ -982,11 +982,20 @@ func _build() -> void:
 			var banner := BigPlayBanner.new()
 			banner.name = "BigPlayBanner"
 			banner_layer.add_child(banner)
+			# The hit flash (#785) sits under the banner, so the banner stays readable.
+			var flash := ColorRect.new()
+			flash.name = "HitFlash"
+			flash.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			flash.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+			flash.visible = false
+			banner_layer.add_child(flash)
+			banner_layer.move_child(flash, 0)
 			juice = MatchJuice.new()
 			juice.name = "MatchJuice"
 			juice.events = events
 			juice.camera = camera
 			juice.banner = banner
+			juice.flash = flash
 			add_child(juice)
 			juice.bind_ball(ball)
 			juice.bind_tackle(tackle)

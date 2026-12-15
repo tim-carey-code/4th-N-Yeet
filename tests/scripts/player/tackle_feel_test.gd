@@ -258,3 +258,44 @@ func test_tackling_a_carrier_mid_taunt_forces_a_fumble() -> void:
 	# Mid-taunt: 0.4 * 3.0 -> 1.0 (guaranteed fumble).
 	_carrier.carrier_moves.start_taunt()
 	assert_int(_hit(Tackle.Attempt.WRAP)).is_equal(Tackle.Outcome.FUMBLE)
+
+
+# --- Haymaker contact pass (#785) ---
+
+func test_a_wall_slam_big_hit_pops_the_carrier_higher_than_an_open_field_one() -> void:
+	_always_big_hit()
+	var t := _tackle.tuning
+	assert_float(t.wall_slam_knockback_pop_mps).is_greater(t.big_hit_knockback_pop_mps)
+	_tackle.arena = load("res://data/arenas/capsule_7v7.tres")
+	var hw := _tackle.arena.total_width_m() / 2.0
+	_carrier.global_position = Vector3(hw - 0.5, 0, 0)
+	_defender.global_position = Vector3(hw - 1.5, 0, 0)
+	assert_int(_hit()).is_equal(Tackle.Outcome.BIG_HIT)
+	assert_float(_carrier.velocity.y).is_equal_approx(t.wall_slam_knockback_pop_mps, 0.001)
+
+
+func test_shipped_contact_odds_and_knockback_are_arcade_hard() -> void:
+	var t := load(TUNING_PATH) as TackleTuning
+	# Two sprinters, even ratings: a plain wrap is the minority outcome.
+	var c := TackleParticipant.create(95.0, 8.0, 60.0, 60.0, 60.0, 60.0)
+	var d := TackleParticipant.create(95.0, 8.0, 60.0, 60.0, 60.0, 60.0)
+	var probs := Tackle.outcome_probabilities(c, d, t)
+	assert_float(probs[Tackle.Outcome.WRAP]).is_less(0.5)
+	assert_float(probs[Tackle.Outcome.BIG_HIT]).is_greater(probs[Tackle.Outcome.WRAP])
+	# Big-hit throw and air time at least half again the old 6 m/s and 3 m/s pop.
+	assert_float(t.big_hit_knockback_mps).is_greater_equal(9.0)
+	assert_float(t.big_hit_knockback_pop_mps).is_greater_equal(4.5)
+	assert_float(t.wall_slam_knockback_pop_mps).is_greater_equal(4.5)
+
+
+func test_shipped_fumble_rate_per_contact_stays_in_the_designer_range() -> void:
+	# More big hits must not flood the game with fumbles (#785). The baseline
+	# before Haymaker was 0.033 fumbles per even wrap-attempt contact
+	# (0.5 x 0.03 + 0.15 x 0.12); the range is 0.8x to 1.25x of that.
+	var t := load(TUNING_PATH) as TackleTuning
+	var c := TackleParticipant.create(95.0, 8.0, 60.0, 60.0, 60.0, 60.0)
+	var d := TackleParticipant.create(95.0, 8.0, 60.0, 60.0, 60.0, 60.0)
+	var probs := Tackle.outcome_probabilities(c, d, t)
+	var rate: float = probs[Tackle.Outcome.WRAP] * t.wrap_fumble_chance \
+			+ probs[Tackle.Outcome.BIG_HIT] * t.big_hit_fumble_chance
+	assert_float(rate).is_between(0.033 * 0.8, 0.033 * 1.25)
