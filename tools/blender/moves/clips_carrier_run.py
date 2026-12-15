@@ -36,9 +36,33 @@ IDLE_GUARD_L = (0.24, -0.24, 1.14)
 IDLE_GUARD_L_ELBOW = (0.45, 0.9, -0.6)
 
 
-def _tucked_arms(p, swing_cos):
-    """Right arm keeps the ball tucked along the forearm; left arm pumps."""
-    pump = tuple(m + s * swing_cos for m, s in zip(clips_qb.PUMP_MID, clips_qb.PUMP_SWING))
+# Free (left) arm swing for the carrier jog and sprint (Tim's playtest, 2026-12-15:
+# the old pump, clips_qb.PUMP_*, reached almost straight out in front at chest
+# height and hung by the side at the back, so the off arm punched forward).
+# A runner's arm swings from the shoulder with the elbow held near 90 degrees:
+# the hand comes up in front of the chest close to the body, and goes back past
+# the hip with the elbow pointing up behind. Wrists in the upper chest's rest
+# frame (shoulder at about (0.185, 0.056, 1.447), arm 0.50 m long).
+# (back of the swing, front of the swing, elbow at the back, elbow at the front)
+JOG_FREE_ARM = ((0.22, 0.15, 1.09), (0.16, -0.12, 1.27), (0.30, 1.0, 0.25), (0.40, 0.45, -1.0))
+SPRINT_FREE_ARM = ((0.22, 0.21, 1.07), (0.14, -0.17, 1.32), (0.25, 1.0, 0.35), (0.35, 0.40, -1.0))
+# The hand dips this much as it passes the hip in mid swing (an arc, not a line).
+FREE_ARM_SAG = 0.05
+
+
+def free_arm(swing_cos, arm):
+    """Free hand and elbow direction for swing_cos (+1 back of the swing, -1 front)."""
+    back, front, el_back, el_front = arm
+    u = 0.5 * (1.0 + swing_cos)  # 1 at the back, 0 at the front
+    hand = tuple(f + (b - f) * u for b, f in zip(back, front))
+    hand = (hand[0], hand[1], hand[2] - FREE_ARM_SAG * (1.0 - swing_cos * swing_cos))
+    elbow = tuple(f + (b - f) * u for b, f in zip(el_back, el_front))
+    return hand, elbow
+
+
+def _tucked_arms(p, swing_cos, arm):
+    """Right arm keeps the ball tucked along the forearm; left arm swings."""
+    pump, pump_elbow = free_arm(swing_cos, arm)
     tuck = (
         clips_qb.TUCK_R[0],
         clips_qb.TUCK_R[1] - 0.02 * swing_cos,
@@ -50,10 +74,10 @@ def _tucked_arms(p, swing_cos):
         CARRY_R_ELBOW,
         clips_qb.TUCK_R_AIM,
         pump,
-        clips_qb.PUMP_ELBOW,
+        pump_elbow,
     )
     p["r_fingers"] = clips_qb.TUCK_FINGERS
-    p["l_fingers"] = 0.8
+    p["l_fingers"] = 1.0
 
 
 def _carrier_run_legs(p, t, period, speed, lift, contact):
@@ -137,7 +161,7 @@ def carrier_jog():
         }
         _carrier_run_legs(p, t, JOG_T, JOG_SPEED, lift=0.16, contact=0.15)
         clips_qb.eyes(p, 0.0, -2.0)
-        _tucked_arms(p, math.cos(w - 0.25))
+        _tucked_arms(p, math.cos(w - 0.25), JOG_FREE_ARM)
         keys.append((t, p, "linear"))
     return dict(
         action="CarrierJog",
@@ -168,7 +192,7 @@ def carrier_sprint():
         }
         _carrier_run_legs(p, t, SPRINT_T, SPRINT_SPEED, lift=0.24, contact=0.11)
         clips_qb.eyes(p, 0.0, -2.0)
-        _tucked_arms(p, math.cos(w - 0.25))
+        _tucked_arms(p, math.cos(w - 0.25), SPRINT_FREE_ARM)
         keys.append((t, p, "linear"))
     return dict(
         action="CarrierSprint",

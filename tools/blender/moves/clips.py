@@ -142,9 +142,43 @@ def juke(side):
         carry(p, free, (0.6, 0.8, -0.3))
     keys = [(0.0, start, "smooth"), (0.10, load, "out"), (0.167, deep, "smooth"),
             (0.267, push, "in"), (0.40, end, "smooth")]
-    return dict(action="JukeLeft" if s > 0 else "JukeRight", duration=0.40, loop=False, keys=keys, fix=dict(plant=True),
-                marks={"plant (foot down)": 3, "plant (deepest load)": 5, "push-off": 8,
-                       "new line, back to run": 12})
+    # The body keys above set the lean, hips and arms. The feet come from
+    # foot_track (#762): the game slides the body 1.6 m sideways in 0.25 s while
+    # this clip plays at JUKE_CLIP_SCALE, so a planted foot has to sweep away
+    # under the body as fast as that, or it skates. x below is toward the plant
+    # side (the side the body leaves), y forward -, frames at 30 fps.
+    import foot_track
+    import keyrig
+    import tuning
+    scale = tuning.const_value("scripts/player/player_visual.gd", "JUKE_CLIP_SCALE")
+    body = foot_track.BodyPath(scale, s)
+    plan = {
+        # plant foot: off the back of the stride, down near the middle, pushes off
+        # as the body leaves it, then lands again on the new line
+        plant: [dict(land=-3, lift=-1, ball=mirror_x((0.10, 0.03, 0))[:2], yaw=0.0, raise_=(0, 30)),
+                dict(land=2, lift=4, ball=mirror_x((0.09, -0.20, 0))[:2], yaw=15.0 * s, raise_=(0, 28)),
+                dict(land=10, lift=15, ball=mirror_x((0.12, -0.24, 0))[:2], yaw=0.0, raise_=(0, 20))],
+        # other foot: the run's front foot leaves at once, bounds out wide to the
+        # cut side, rides the side-step, then swings through into the run
+        other: [dict(land=0, lift=1, ball=mirror_x((-0.10, -0.10, 0))[:2], yaw=0.0, raise_=(0, 25)),
+                dict(land=5, lift=8, ball=mirror_x((-0.40, -0.10, 0))[:2], yaw=12.0 * s, raise_=(0, 28),
+                     swing_h=0.16),
+                dict(land=15, lift=18, ball=mirror_x((-0.10, -0.20, 0))[:2], yaw=0.0, raise_=(0, 0))],
+    }
+    for contacts in plan.values():
+        for c in contacts:
+            c["raise"] = c.pop("raise_")
+    frames = int(round(0.40 * FPS))
+    tracked = []
+    for f in range(frames + 1):
+        t = f / FPS
+        p = keyrig.sample(keys, t)
+        foot_track.track(p, t, plan, body)
+        tracked.append((t, p, "linear"))
+    return dict(action="JukeLeft" if s > 0 else "JukeRight", duration=0.40, loop=False, keys=tracked,
+                fix=dict(plant=True),
+                marks={"plant (foot down)": 2, "push-off": 4, "cut foot lands": 5,
+                       "new line, back to run": 10})
 
 
 # ---------------------------------------------------------------- spin
