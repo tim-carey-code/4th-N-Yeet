@@ -34,7 +34,7 @@ func test_main_menu_focuses_its_first_button() -> void:
 	var menu := auto_free(MENU_SCENE.instantiate()) as MainMenu
 	add_child(menu)
 	await get_tree().process_frame
-	assert_bool(menu.get_exhibition_button().has_focus()).is_true()
+	assert_bool(menu.get_play_now_button().has_focus()).is_true()
 
 
 func test_pause_quit_returns_to_the_menu_unpaused() -> void:

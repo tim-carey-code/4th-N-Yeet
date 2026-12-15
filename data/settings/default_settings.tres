@@ -84,6 +84,13 @@ values = Dictionary[StringName, Dictionary]({
 &"upscaling_mode": &"bilinear",
 &"volumetric_fog": false
 },
+&"exhibition": {
+&"home_kit": 0,
+&"home_team": "",
+&"side": 0,
+&"visitor_kit": 0,
+&"visitor_team": ""
+},
 &"audio": {
 &"announcer_volume": 1.0,
 &"crowd_volume": 1.0,
@@ -94,6 +101,20 @@ values = Dictionary[StringName, Dictionary]({
 }
 })
 limits = Dictionary[StringName, Dictionary]({
+&"exhibition": {
+&"home_kit": {
+"max": 2,
+"min": 0
+},
+&"side": {
+"max": 2,
+"min": 0
+},
+&"visitor_kit": {
+"max": 2,
+"min": 0
+}
+},
 &"gameplay": {
 &"comeback_assist": {
 "options": [&"default", &"strong", &"light", &"off"]

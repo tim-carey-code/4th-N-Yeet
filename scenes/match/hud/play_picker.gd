@@ -493,7 +493,7 @@ func _build() -> void:
 	_title.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
 	_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_title.add_theme_color_override(&"font_color", tuning.text_color)
+	_title.theme_type_variation = MoltenSteel.HEADLINE
 	header.add_child(_title)
 
 	_mode_btn = _make_button(&"BrowseMode", tuning.button_color)

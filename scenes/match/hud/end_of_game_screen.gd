@@ -32,6 +32,8 @@ var _potg_detail_label: Label
 var _actions: HBoxContainer
 var _rematch_btn: Button
 var _quit_btn: Button
+## The Molten Steel button prompt bar along the bottom (#796).
+var _prompts: PromptBar
 
 
 func _ready() -> void:
@@ -68,6 +70,10 @@ func show_result(score_0: int, score_1: int, home_name: String = "", away_name: 
 		_rematch_btn.grab_focus()
 	elif _quit_btn != null:
 		_quit_btn.grab_focus()
+	# The result plate slams in (Molten Steel motion, #796).
+	var fx := get_node_or_null(^"/root/UiFx")
+	if fx != null and _panel != null:
+		fx.slam_in(_panel)
 
 
 ## Hides Rematch (a Franchise game can't be replayed, issue #195): Quit is the
@@ -178,6 +184,7 @@ func apply_sizes(screen_height: float) -> void:
 		box.content_margin_bottom = tuning.panel_padding_px.y * k
 
 	_panel.custom_minimum_size = Vector2(tuning.panel_min_size_px.x * k, tuning.panel_min_size_px.y * k)
+	_prompts.apply_size(k)
 	_fit_details(screen_height)
 	_center_panel()
 
@@ -189,7 +196,8 @@ func _fit_details(screen_height: float) -> void:
 	var gaps := 4 * _vbox.get_theme_constant(&"separation")
 	var padding := 2.0 * tuning.panel_padding_px.y * k
 	var chrome := header_height + _actions.get_combined_minimum_size().y + gaps + padding
-	var available := maxf(0.0, screen_height - chrome - padding)
+	var prompts_h := _prompts.get_combined_minimum_size().y if _prompts != null else 0.0
+	var available := maxf(0.0, screen_height - prompts_h - chrome - padding)
 	var content := _details.get_combined_minimum_size().y
 	_details_scroll.custom_minimum_size.y = minf(content, available)
 	var scrollable := _details_scroll.visible and content > available
@@ -202,6 +210,16 @@ func _fit_details(screen_height: float) -> void:
 
 func _center_panel() -> void:
 	_panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER, Control.PRESET_MODE_MINSIZE)
+	# Centred in the space above the prompt bar.
+	if _prompts != null:
+		var lift := _prompts.get_combined_minimum_size().y * 0.5
+		_panel.offset_top -= lift
+		_panel.offset_bottom -= lift
+
+
+## The button prompt bar along the bottom of the screen.
+func get_prompt_bar() -> PromptBar:
+	return _prompts
 
 
 func _apply_stats_sizes(k: float) -> void:
@@ -252,13 +270,21 @@ func _build() -> void:
 	_vbox.alignment = BoxContainer.ALIGNMENT_CENTER
 	_panel.add_child(_vbox)
 
+	# Molten Steel type (#796): FINAL in tracked prompt text, the result as a chrome
+	# headline with a molten glow, the score in the scoreboard face.
 	_title_label = _make_label(&"Title", tuning.text_color)
+	_title_label.theme_type_variation = MoltenSteel.PROMPT
+	_title_label.remove_theme_color_override(&"font_color")
 	_vbox.add_child(_title_label)
 
 	_headline_label = _make_label(&"Headline", tuning.accent_color)
+	_headline_label.theme_type_variation = MoltenSteel.HEADLINE
+	_headline_label.remove_theme_color_override(&"font_color")
 	_vbox.add_child(_headline_label)
 
 	_score_label = _make_label(&"Score", tuning.text_color)
+	_score_label.theme_type_variation = MoltenSteel.SCORE
+	_score_label.remove_theme_color_override(&"font_color")
 	_vbox.add_child(_score_label)
 
 	_details_scroll = ScrollContainer.new()
@@ -287,6 +313,8 @@ func _build() -> void:
 	_potg_header_label = _make_label(&"PotgHeader", tuning.accent_color)
 	_potg_box.add_child(_potg_header_label)
 	_potg_name_label = _make_label(&"PotgName", tuning.text_color)
+	_potg_name_label.theme_type_variation = MoltenSteel.HEADLINE
+	_potg_name_label.remove_theme_color_override(&"font_color")
 	_potg_box.add_child(_potg_name_label)
 	_potg_detail_label = _make_label(&"PotgDetail", tuning.text_color)
 	_potg_box.add_child(_potg_detail_label)
@@ -312,6 +340,10 @@ func _build() -> void:
 	UiSfx.bind(_quit_btn, &"ui_cancel")
 	_quit_btn.pressed.connect(trigger_quit)
 	_actions.add_child(_quit_btn)
+
+	_prompts = PromptBar.new()
+	add_child(_prompts)
+	_prompts.set_prompts([PromptBar.button(&"a", &"HUD_PROMPT_SELECT")])
 
 	_wire_focus()
 	_refresh_texts()

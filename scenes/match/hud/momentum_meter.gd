@@ -74,9 +74,7 @@ func _build() -> void:
 	_panel = PanelContainer.new()
 	_panel.name = &"Panel"
 	_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var box_style := StyleBoxFlat.new()
-	box_style.bg_color = tuning.panel_color
-	_panel.add_theme_stylebox_override(&"panel", box_style)
+	_panel.add_theme_stylebox_override(&"panel", MoltenSteel.panel_style(false))
 	add_child(_panel)
 	var box := VBoxContainer.new()
 	box.name = &"Rows"
@@ -88,8 +86,8 @@ func _build() -> void:
 	bars.name = &"Bars"
 	bars.add_theme_constant_override(&"separation", 2)
 	box.add_child(bars)
-	_away_bar = _bar(&"AwayBar", tuning.yeet_active_color, ProgressBar.FILL_END_TO_BEGIN)
-	_home_bar = _bar(&"HomeBar", tuning.yeet_charge_color, ProgressBar.FILL_BEGIN_TO_END)
+	_away_bar = _bar(&"AwayBar", tuning.momentum_away_color, ProgressBar.FILL_END_TO_BEGIN)
+	_home_bar = _bar(&"HomeBar", tuning.momentum_home_color, ProgressBar.FILL_BEGIN_TO_END)
 	bars.add_child(_away_bar)
 	bars.add_child(_home_bar)
 	_status = _label(&"Status")
@@ -105,9 +103,6 @@ func _bar(bar_name: StringName, color: Color, fill: ProgressBar.FillMode) -> Pro
 	bar.max_value = 100.0
 	bar.fill_mode = fill
 	bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var back := StyleBoxFlat.new()
-	back.bg_color = Color(0, 0, 0, 0.6)
-	bar.add_theme_stylebox_override(&"background", back)
 	var fill_style := StyleBoxFlat.new()
 	fill_style.bg_color = color
 	bar.add_theme_stylebox_override(&"fill", fill_style)
@@ -118,6 +113,7 @@ func _label(label_name: StringName) -> Label:
 	var l := Label.new()
 	l.name = String(label_name)
 	l.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED  # translated in refresh()
+	l.theme_type_variation = MoltenSteel.PROMPT
 	l.add_theme_color_override(&"font_color", tuning.text_color)
 	l.add_theme_color_override(&"font_outline_color", tuning.outline_color)
 	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
@@ -131,7 +127,7 @@ func _on_viewport_resized() -> void:
 ## Sizes everything for a window this many pixels high (720 p is 1:1).
 func apply_sizes(screen_height: float) -> void:
 	var k := screen_height / HudTuning.REFERENCE_HEIGHT_PX
-	var box_style := _panel.get_theme_stylebox(&"panel") as StyleBoxFlat
+	var box_style := _panel.get_theme_stylebox(&"panel") as SteelPlateStyle
 	box_style.set_corner_radius_all(roundi(tuning.panel_corner_px * k))
 	box_style.content_margin_left = tuning.panel_padding_px.x * k * 0.5
 	box_style.content_margin_right = tuning.panel_padding_px.x * k * 0.5
@@ -139,7 +135,7 @@ func apply_sizes(screen_height: float) -> void:
 	box_style.content_margin_bottom = tuning.panel_padding_px.y * k * 0.5
 	for l: Label in [_title, _status]:
 		l.add_theme_font_size_override(&"font_size", maxi(1, roundi(tuning.yeet_font_size * k)))
-		l.add_theme_constant_override(&"outline_size", roundi(tuning.text_outline_px * k))
+		l.add_theme_constant_override(&"outline_size", roundi(tuning.text_outline_px * k * 0.5))
 	_status.custom_minimum_size.x = 220.0 * k
 	var half := Vector2(tuning.yeet_bar_size_px) * k
 	half.x = 110.0 * k
