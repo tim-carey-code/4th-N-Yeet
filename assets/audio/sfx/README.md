@@ -50,13 +50,13 @@ Hit-size tiers come from `HitTier` (#470); `MatchSfx` picks the cue from the tie
 
 ## UI cues
 
-The six UI WAVs are deterministic synthesized placeholders from `python3 tools/audio/gen_ui_sfx.py`. They use the same mono 16-bit, 22.05 kHz format and CC0 source as the match cues. Together they add about 46 KB.
+The six UI WAVs are deterministic synthesized placeholders from `python3 tools/audio/gen_ui_sfx.py`. They use the same mono 16-bit, 22.05 kHz format and CC0 source as the match cues. Together they add about 60 KB. Since #794 (Molten Steel UI) the focus, confirm and cancel cues are metal sounds made from steel-plate partials and seeded noise; real recordings replace them in #250.
 
 | Cue | File | Plays when | Bus |
 | --- | --- | --- | --- |
-| `ui_focus` | `ui_focus.wav` | Focus enters a menu or play-picker button | UI |
-| `ui_confirm` | `ui_confirm.wav` | The player presses a menu button or picks a play | UI |
-| `ui_cancel` | `ui_cancel.wav` | The player backs out of a menu or the audible strip | UI |
+| `ui_focus` | `ui_focus.wav` | Focus moves anywhere in the UI (the `UiFx` autoload plays it project-wide): a short metal clank | UI |
+| `ui_confirm` | `ui_confirm.wav` | The player presses a menu button or picks a play: a heavy slam with a hiss | UI |
+| `ui_cancel` | `ui_cancel.wav` | The player backs out of a menu or the audible strip: a low clunk | UI |
 | `audible_chime` | `audible_chime.wav` | The player changes the pre-snap call or flips a play | UI |
 | `play_clock_tick` | `play_clock_tick.wav` | The play clock reaches each displayed second from 5 to 1 | UI |
 | `yeet_cash_in` | `yeet_cash_in.wav` | `Events.yeet_meter_activated` fires | UI |

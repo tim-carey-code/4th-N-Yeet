@@ -86,8 +86,7 @@ func _build() -> void:
 	_panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER, Control.PRESET_MODE_MINSIZE)
 	_panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	_panel.grow_vertical = Control.GROW_DIRECTION_BOTH
-	var style := StyleBoxFlat.new()
-	style.bg_color = tuning.panel_color
+	var style := MoltenSteel.panel_style()
 	style.set_content_margin_all(24)
 	_panel.add_theme_stylebox_override(&"panel", style)
 	add_child(_panel)
@@ -97,7 +96,7 @@ func _build() -> void:
 	_title_label = Label.new()
 	_title_label.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
 	_title_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_title_label.add_theme_color_override(&"font_color", tuning.accent_color)
+	_title_label.theme_type_variation = MoltenSteel.HEADLINE
 	_vbox.add_child(_title_label)
 
 	_scroll = ScrollContainer.new()
@@ -128,15 +127,7 @@ func _make_btn(parent: Container, on_pressed: Callable) -> Button:
 	var btn := Button.new()
 	btn.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
 	btn.focus_mode = Control.FOCUS_ALL
-	var normal := StyleBoxFlat.new()
-	normal.bg_color = tuning.button_color
-	var focused := StyleBoxFlat.new()
-	focused.bg_color = tuning.button_focus_color
-	btn.add_theme_stylebox_override(&"normal", normal)
-	btn.add_theme_stylebox_override(&"hover", focused)
-	btn.add_theme_stylebox_override(&"focus", focused)
-	btn.add_theme_stylebox_override(&"pressed", focused)
-	btn.add_theme_color_override(&"font_color", tuning.text_color)
+	MoltenSteel.style_button(btn)
 	UiSfx.bind(btn)
 	btn.pressed.connect(on_pressed)
 	parent.add_child(btn)
@@ -155,7 +146,7 @@ func _apply_sizes() -> void:
 	_title_label.add_theme_font_size_override(&"font_size", title_px)
 	_vbox.add_theme_constant_override(&"separation", gap)
 	_list_box.add_theme_constant_override(&"separation", gap)
-	var style := _panel.get_theme_stylebox(&"panel") as StyleBoxFlat
+	var style := _panel.get_theme_stylebox(&"panel") as SteelPlateStyle
 	if style != null:
 		style.set_content_margin_all(pad)
 	var btn_w := minf(tuning.button_min_size_px.x * 2.2 * k, maxf(vp.x - pad * 2.0 - 24.0, 140.0))

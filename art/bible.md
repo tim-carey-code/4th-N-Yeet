@@ -91,7 +91,7 @@ Until a CEO picks, build to the GDD 10 spec.
 
 ### UI look: Molten Steel (picked by Tim, 2026-12-15, issue #788)
 
-Mock-ups, sources and full notes: `art/concept/ui-style-frames/` (look B). Menus and HUD are rebuilt to this look in #794-#797.
+Mock-ups, sources and full notes: `art/concept/ui-style-frames/` (look B). Menus and HUD are rebuilt to this look in #794-#797. The shared theme, fonts and how a screen uses them: `assets/ui/theme/README.md` (#794).
 
 - **Panels and buttons:** steel plates (`#4A5057` to `#2B2F33` to `#1E2124` gradient) with a light top bevel, dark bottom edge, rivets and chamfered corners, slanted about 8 degrees forward. Team blocks carry their team colour as a stripe under the plate.
 - **Focus:** the focused item is the loudest thing on screen: a glowing molten bar (`#FF9A3C` to `#E8590C` to `#9C2E00`) with a light edge, bigger than the rest. Molten `#FF6A13` to `#FFB000` is also the play clock, the Yeet Meter, hot routes and alerts.

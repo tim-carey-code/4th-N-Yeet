@@ -296,10 +296,10 @@ func apply_sizes(screen_height: float, screen_width: float = -1.0) -> void:
 		btn.custom_minimum_size = btn_min
 		btn.add_theme_font_size_override(&"font_size", btn_px)
 		for style_name: StringName in [&"normal", &"hover", &"focus", &"pressed"]:
-			var sb := btn.get_theme_stylebox(style_name) as StyleBoxFlat
+			var sb := btn.get_theme_stylebox(style_name) as SteelPlateStyle
 			if sb != null:
 				sb.set_corner_radius_all(corner)
-	var box := _panel.get_theme_stylebox(&"panel") as StyleBoxFlat
+	var box := _panel.get_theme_stylebox(&"panel") as SteelPlateStyle
 	if box != null:
 		box.set_corner_radius_all(corner)
 		box.content_margin_left = pad_x
@@ -329,7 +329,7 @@ func _apply_stats_sizes(k: float) -> void:
 		var col := tuning.stats_column_px
 		var w := col.x if i % 3 == 0 else (col.y if i % 3 == 1 else col.z)
 		lbl.custom_minimum_size.x = w * k * (0.6 if i % 3 == 0 else 0.62)
-	var box := _stats_panel.get_theme_stylebox(&"panel") as StyleBoxFlat
+	var box := _stats_panel.get_theme_stylebox(&"panel") as SteelPlateStyle
 	if box != null:
 		box.set_corner_radius_all(roundi(tuning.panel_corner_px * k))
 		box.content_margin_left = tuning.panel_padding_px.x * 0.5 * k
@@ -358,15 +358,13 @@ func _build() -> void:
 
 	_panel = PanelContainer.new()
 	_panel.name = &"Panel"
-	var box := StyleBoxFlat.new()
-	box.bg_color = tuning.panel_color
+	var box := MoltenSteel.panel_style()
 	_panel.add_theme_stylebox_override(&"panel", box)
 	add_child(_panel)
 
 	_stats_panel = PanelContainer.new()
 	_stats_panel.name = &"StatsPanel"
-	var stats_box_style := StyleBoxFlat.new()
-	stats_box_style.bg_color = tuning.panel_color
+	var stats_box_style := MoltenSteel.panel_style()
 	_stats_panel.add_theme_stylebox_override(&"panel", stats_box_style)
 	_stats_panel.visible = false
 	add_child(_stats_panel)
@@ -377,7 +375,7 @@ func _build() -> void:
 	_stats_title.name = &"StatsTitle"
 	_stats_title.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
 	_stats_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_stats_title.add_theme_color_override(&"font_color", tuning.accent_color)
+	_stats_title.theme_type_variation = MoltenSteel.HEADLINE
 	_stats_box.add_child(_stats_title)
 	_stats_grid = GridContainer.new()
 	_stats_grid.name = &"BoxScore"
@@ -393,7 +391,7 @@ func _build() -> void:
 	_title_label.name = &"Title"
 	_title_label.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
 	_title_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_title_label.add_theme_color_override(&"font_color", tuning.accent_color)
+	_title_label.theme_type_variation = MoltenSteel.HEADLINE
 	_vbox.add_child(_title_label)
 
 	_scroll = ScrollContainer.new()
@@ -516,17 +514,7 @@ func _add_button(btn_name: StringName, sig: Signal, handler := Callable(), sfx :
 	btn.name = String(btn_name)
 	btn.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
 	btn.focus_mode = Control.FOCUS_ALL
-	var normal := StyleBoxFlat.new()
-	normal.bg_color = tuning.button_color
-	normal.set_corner_radius_all(tuning.panel_corner_px)
-	var focused := StyleBoxFlat.new()
-	focused.bg_color = tuning.button_focus_color
-	focused.set_corner_radius_all(tuning.panel_corner_px)
-	btn.add_theme_stylebox_override(&"normal", normal)
-	btn.add_theme_stylebox_override(&"hover", focused)
-	btn.add_theme_stylebox_override(&"focus", focused)
-	btn.add_theme_stylebox_override(&"pressed", focused)
-	btn.add_theme_color_override(&"font_color", tuning.text_color)
+	MoltenSteel.style_button(btn)
 	if sfx.is_empty():
 		sfx = &"ui_cancel" if sig == resume_requested else &"ui_confirm"
 	UiSfx.bind(btn, sfx)
