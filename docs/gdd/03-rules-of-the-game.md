@@ -61,7 +61,7 @@ Our rules follow the spirit of arcade street football: 7v7, no penalties, no kic
 - At the end of any play in which a team gained `0` Yeet points, its meter decays by `4.0` points (floored at `0`).
 - Decay is skipped if the team gained any points that play, if the meter is already full (`100`), or while a cash-in is active.
 
-*Cash-in / Gamebreaker effects (requires full meter, `100%`):*
+*Cash-in effects (requires full meter, `100%`). These are today's numbers; decision `0021` makes the cash-in close to unstoppable for the whole drive, and issue #789 replaces this list when it lands:*
 - **Duration:** One possession (ends on possession change, or after `8` plays if possession never flips). Meter empties to `0` on activation.
 - **Offense:** `+8%` to speed, break-tackle, and catching ratings (`+11.5%` human carrier speed), plus **one unstoppable tackle shrug-off** (first down-by-contact tackle becomes a broken tackle).
 - **Defense:** `+8%` to speed and catching ratings (`+11.5%` human defender speed), plus **one guaranteed strip attempt** (first strip swipe forces a fumble).

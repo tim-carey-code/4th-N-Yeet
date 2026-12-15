@@ -1,6 +1,6 @@
 # 0005: Helmets are randomized per player
 
-**Status:** accepted (Dec 2026)
+**Status:** superseded by `0020-no-helmets.md` (Dec 2026)
 
 **Decision:** Each generated player rolls helmet on or off. Create-a-player has a toggle.
 
