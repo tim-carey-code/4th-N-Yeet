@@ -445,3 +445,16 @@ func test_instant_replay_is_hidden_on_the_controls_sheet_and_the_menu_still_fits
 	assert_bool(menu.is_replay_listed()).is_false()
 	menu.show_controls(false)
 	assert_bool(menu.is_replay_listed()).is_true()
+
+
+## Molten Steel (#796): a bottom prompt bar (select, resume) and the menu still fits
+## above it at 1280x800.
+func test_prompt_bar_along_the_bottom_and_menu_clears_it() -> void:
+	var m := _menu()
+	m.open(true)
+	m.apply_sizes(800.0, 1280.0)
+	var bar := m.get_prompt_bar()
+	assert_object(bar).is_not_null()
+	assert_array(Array(bar.get_texts())).contains_exactly(["SELECT", "RESUME"])
+	var panel_bottom := m.get_panel().get_global_rect().end.y
+	assert_float(panel_bottom).is_less_equal(800.0 - bar.get_combined_minimum_size().y + 1.0)

@@ -76,7 +76,7 @@ var _rows_box: VBoxContainer
 var _more_btn: Button
 var _start_btn: Button
 var _prompt_bar: PanelContainer
-var _prompt_label: Label
+var _prompts: PromptBar
 var _randomize_btn: Button
 var _more_prompt_btn: Button
 var _back_btn: Button
@@ -183,7 +183,10 @@ func get_prompt_bar() -> Control:
 
 
 func get_prompt_text() -> String:
-	return _prompt_label.text
+	var texts := Array(_prompts.get_texts())
+	for btn: Button in [_randomize_btn, _more_prompt_btn, _back_btn]:
+		texts.append_array(Array((btn.get_child(0) as PromptBar).get_texts()))
+	return "  ".join(texts)
 
 
 ## Randomize (#351): a new random matchup (teams, kits, side) in one press. The
@@ -264,10 +267,7 @@ func refresh() -> void:
 	if _panel == null:
 		return
 	_title_label.text = _t(&"HUD_MENU_EXH_TITLE")
-	_randomize_btn.text = MenuPrompts.prompt_text(&"x", &"HUD_MENU_PROMPT_RANDOMIZE", front_end)
 	_more_btn.text = _t(&"HUD_MENU_EXH_FEWER" if expanded else &"HUD_MENU_EXH_MORE")
-	_more_prompt_btn.text = MenuPrompts.prompt_text(&"y", &"HUD_MENU_PROMPT_FEWER" if expanded else &"HUD_MENU_PROMPT_MORE", front_end)
-	_back_btn.text = MenuPrompts.prompt_text(&"b", &"HUD_MENU_PROMPT_BACK", front_end)
 	_start_btn.text = _t(&"HUD_MENU_EXH_START")
 	for row_def: Dictionary in ROWS:
 		var key: StringName = row_def["key"]
@@ -296,10 +296,12 @@ func apply_sizes(screen_height: float, screen_width: float = -1.0) -> void:
 	_title_label.add_theme_font_size_override(&"font_size", fe.font(fe.exh_title_font_px, k))
 	_vbox.add_theme_constant_override(&"separation", roundi(gap * 1.5))
 	_rows_box.add_theme_constant_override(&"separation", gap)
-	var prompt_px := fe.font(fe.prompt_font_px, k)
-	_prompt_label.add_theme_font_size_override(&"font_size", prompt_px)
+	var bar_k := MenuPrompts.prompt_bar_scale(k)
+	_prompts.apply_size(bar_k)
 	for btn: Button in [_randomize_btn, _more_prompt_btn, _back_btn]:
-		btn.add_theme_font_size_override(&"font_size", prompt_px)
+		var chip := btn.get_child(0) as PromptBar
+		chip.apply_size(bar_k)
+		btn.custom_minimum_size = chip.get_combined_minimum_size()
 	var prompt_h := _prompt_bar.get_combined_minimum_size().y
 
 	# Face-off band.
@@ -463,8 +465,8 @@ func _build() -> void:
 	refresh()
 
 
-## The bottom bar: the A / left-right prompts, then X, Y and B as buttons a
-## mouse can click too (the pad uses the buttons themselves).
+## The bottom bar (#796 PromptBar chips): A select and left/right change, then
+## X, Y and B as chips a mouse can click too (the pad uses the buttons themselves).
 func _build_prompt_bar(parent: Control) -> void:
 	_prompt_bar = PanelContainer.new()
 	_prompt_bar.name = &"PromptBar"
@@ -473,15 +475,20 @@ func _build_prompt_bar(parent: Control) -> void:
 	var row := HBoxContainer.new()
 	row.name = &"Prompts"
 	_prompt_bar.add_child(row)
-	_prompt_label = Label.new()
-	_prompt_label.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
-	_prompt_label.theme_type_variation = MoltenSteel.PROMPT
-	_prompt_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	row.add_child(_prompt_label)
+	_prompts = _bare_prompt_bar()
+	_prompts.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(_prompts)
 	_randomize_btn = _prompt_button(row, &"Randomize", randomize_matchup)
 	UiSfx.bind(_randomize_btn)
 	_more_prompt_btn = _prompt_button(row, &"MorePrompt", toggle_more_options)
 	_back_btn = _prompt_button(row, &"Back", _back)
+
+
+func _bare_prompt_bar() -> PromptBar:
+	var bar := PromptBar.new()
+	bar.docked = false
+	bar.plate = false
+	return bar
 
 
 func _prompt_button(parent: Control, node_name: StringName, on_pressed: Callable) -> Button:
@@ -490,20 +497,27 @@ func _prompt_button(parent: Control, node_name: StringName, on_pressed: Callable
 	btn.flat = true
 	btn.focus_mode = Control.FOCUS_NONE
 	btn.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
-	btn.theme_type_variation = &"FlatButton"
-	btn.add_theme_font_override(&"font", load(MoltenSteelThemeBuilder.OSWALD) as Font)
+	btn.add_child(_bare_prompt_bar())
 	btn.pressed.connect(on_pressed)
 	parent.add_child(btn)
 	return btn
 
 
 func _refresh_prompts() -> void:
-	if _prompt_label == null:
+	if _prompts == null:
 		return
-	_prompt_label.text = "%s      %s" % [
-		MenuPrompts.prompt_text(&"a", &"HUD_MENU_PROMPT_SELECT", front_end),
-		"‹ ›  " + _t(&"HUD_MENU_PROMPT_CHANGE"),
-	]
+	_prompts.set_prompts([
+		PromptBar.button(&"a", &"HUD_MENU_PROMPT_SELECT"),
+		PromptBar.button(&"dpad", &"HUD_MENU_PROMPT_CHANGE", "", "‹ ›"),
+	])
+	(_randomize_btn.get_child(0) as PromptBar).set_prompts([
+		PromptBar.button(&"x", &"HUD_MENU_PROMPT_RANDOMIZE", MenuPrompts.key_label(&"x", front_end))])
+	(_more_prompt_btn.get_child(0) as PromptBar).set_prompts([
+		PromptBar.button(&"y", &"HUD_MENU_PROMPT_FEWER" if expanded else &"HUD_MENU_PROMPT_MORE",
+				MenuPrompts.key_label(&"y", front_end))])
+	(_back_btn.get_child(0) as PromptBar).set_prompts([PromptBar.button(&"b", &"HUD_MENU_PROMPT_BACK")])
+	for btn: Button in [_randomize_btn, _more_prompt_btn, _back_btn]:
+		btn.custom_minimum_size = btn.get_child(0).get_combined_minimum_size()
 
 
 ## The tale of the tape between the plates: VS, four rating bars per side,

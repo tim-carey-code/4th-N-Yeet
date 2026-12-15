@@ -107,9 +107,10 @@ func test_pad_x_randomizes_and_pad_y_toggles_more_options() -> void:
 
 
 func test_prompt_bar_names_every_shortcut() -> void:
-	assert_str(_menu.get_prompt_text()).contains("SELECT").contains("CHANGE")
-	assert_str(_menu.get_randomize_button().text).contains("RANDOMIZE")
-	assert_str(_menu.get_back_button().text).contains("BACK")
+	assert_str(_menu.get_prompt_text()).contains("SELECT").contains("CHANGE") \
+			.contains("RANDOMIZE").contains("MORE OPTIONS").contains("BACK")
+	_menu.toggle_more_options()
+	assert_str(_menu.get_prompt_text()).contains("FEWER OPTIONS")
 
 
 func _pad(button: JoyButton) -> InputEventJoypadButton:
@@ -411,7 +412,7 @@ func test_randomize_refreshes_rows_and_preview_and_keeps_focus_valid() -> void:
 		assert_bool(plates[_menu.model.human_team()].is_you()).is_true()
 	assert_bool(changed).is_true()
 	assert_bool(_menu.get_row(&"side").has_focus()).is_true()
-	assert_str(_menu.get_randomize_button().text).ends_with("RANDOMIZE")
+	assert_str(_menu.get_prompt_text()).contains("RANDOMIZE")
 
 
 func test_randomize_with_one_team_keeps_the_same_team() -> void:

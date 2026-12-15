@@ -348,3 +348,12 @@ func test_long_recap_is_controller_scrollable_with_franchise_quit_in_view() -> v
 	assert_bool(quit.has_focus()).is_true()
 	_screen.reparent(self)
 	viewport.free()
+
+
+## Molten Steel (#796): chrome headline, scoreboard face for the score, and a
+## bottom prompt bar.
+func test_molten_steel_type_and_prompt_bar() -> void:
+	_screen.show_result(21, 17)
+	assert_str(String(_screen.get_headline_label().theme_type_variation)).is_equal(String(MoltenSteel.HEADLINE))
+	assert_str(String(_screen.get_score_label().theme_type_variation)).is_equal(String(MoltenSteel.SCORE))
+	assert_array(Array(_screen.get_prompt_bar().get_texts())).contains_exactly(["SELECT"])

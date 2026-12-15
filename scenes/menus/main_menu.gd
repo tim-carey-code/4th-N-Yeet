@@ -72,8 +72,7 @@ var _home_plate: TeamPlate
 var _visitor_plate: TeamPlate
 var _main_list: VBoxContainer
 var _training_list: VBoxContainer
-var _prompt_bar: PanelContainer
-var _prompt_label: Label
+var _prompt_bar: PromptBar
 var _play_now_btn: Button
 var _exhibition_btn: Button
 var _practice_btn: Button
@@ -218,7 +217,7 @@ func get_team_plates() -> Array[TeamPlate]:
 
 
 func get_prompt_text() -> String:
-	return _prompt_label.text
+	return "  ".join(_prompt_bar.get_texts())
 
 
 ## The buttons of the page showing, top to bottom (the focus ring).
@@ -545,15 +544,9 @@ func _build_layout() -> void:
 	_training_back_btn = _add_button(_training_list, close_training, true)
 	_training_back_btn.name = &"Back"
 
-	_prompt_bar = PanelContainer.new()
-	_prompt_bar.name = &"PromptBar"
-	_prompt_bar.theme_type_variation = MoltenSteel.PROMPT_BAR
+	_prompt_bar = PromptBar.new()
+	_prompt_bar.docked = false
 	column.add_child(_prompt_bar)
-	_prompt_label = Label.new()
-	_prompt_label.name = &"Prompts"
-	_prompt_label.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
-	_prompt_label.theme_type_variation = MoltenSteel.PROMPT
-	_prompt_bar.add_child(_prompt_label)
 
 
 func _make_list(list_name: StringName, parent: Control) -> VBoxContainer:
@@ -627,14 +620,14 @@ func _refresh_matchup() -> void:
 
 
 func _refresh_prompts() -> void:
-	if _prompt_label == null:
+	if _prompt_bar == null:
 		return
-	var parts: Array[String] = [MenuPrompts.prompt_text(&"a", &"HUD_MENU_PROMPT_SELECT", front_end)]
+	var prompts := [PromptBar.button(&"a", &"HUD_MENU_PROMPT_SELECT")]
 	if page == Page.TRAINING:
-		parts.append(MenuPrompts.prompt_text(&"b", &"HUD_MENU_PROMPT_BACK", front_end))
+		prompts.append(PromptBar.button(&"b", &"HUD_MENU_PROMPT_BACK"))
 	else:
-		parts.append(MenuPrompts.prompt_text(&"y", &"HUD_MENU_PROMPT_SWAP", front_end))
-	_prompt_label.text = "      ".join(parts)
+		prompts.append(PromptBar.button(&"y", &"HUD_MENU_PROMPT_SWAP", MenuPrompts.key_label(&"y", front_end)))
+	_prompt_bar.set_prompts(prompts)
 
 
 func _apply_sizes() -> void:
@@ -689,7 +682,7 @@ func _apply_sizes() -> void:
 	lists.custom_minimum_size = Vector2(list_w, tallest)
 	for list: VBoxContainer in [_main_list, _training_list]:
 		list.position.y = (tallest - list.size.y) * 0.5
-	_prompt_label.add_theme_font_size_override(&"font_size", fe.font(fe.prompt_font_px, k))
+	_prompt_bar.apply_size(MenuPrompts.prompt_bar_scale(k))
 	if _embers != null:
 		_embers.position = Vector2(vp.x * 0.5, vp.y + 10.0)
 		_embers.emission_rect_extents = Vector2(vp.x * 0.5, 10.0)

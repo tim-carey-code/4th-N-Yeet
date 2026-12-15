@@ -31,11 +31,10 @@ func test_keyboard_keys_from_the_tuning_work_as_shortcuts() -> void:
 	assert_bool(MenuPrompts.is_shortcut(key, &"x", TUNING)).is_false()
 
 
-func test_prompt_text_has_a_glyph_and_the_translated_action() -> void:
-	TranslationServer.set_locale("en")
-	var text := MenuPrompts.prompt_text(&"a", &"HUD_MENU_PROMPT_SELECT", TUNING)
-	assert_str(text).ends_with("SELECT")
-	assert_int(text.length()).is_greater(len("SELECT") + 2)
+func test_key_labels_name_the_tuning_keys() -> void:
+	assert_str(MenuPrompts.key_label(&"x", TUNING)).is_equal(OS.get_keycode_string(TUNING.key_x))
+	assert_str(MenuPrompts.key_label(&"y", TUNING)).is_equal(OS.get_keycode_string(TUNING.key_y))
+	assert_str(MenuPrompts.key_label(&"x", null)).is_empty()
 
 
 func test_team_text_colour_is_the_brighter_kit_colour_and_never_too_dark() -> void:
