@@ -198,6 +198,127 @@ def to_t_pose(fitted, source, parents):
     return turns, moved
 
 
+SHOULDER_SMOOTH = {"slim": None, "titan": dict(radius=0.30, passes=14, mix=0.6)}
+SHIRT_PIN = {"slim": None, "titan": dict(near=0.03, far=0.10, reach=0.45)}
+SOCKET_PIN = {"slim": None, "titan": dict(depth=0.10, reach=0.02)}
+
+
+def pin_socket_to_torso(mesh, weights, fitted, depth, reach):
+    """The arm tube of this mesh ends inside the chest. Automatic weights hand that end to
+    the upper arm, so raising the arm drags it out of the torso and leaves a hole in the
+    armhole. Vertices on the torso side of the shoulder joint (inboard of it, and up the
+    arm's own axis) are pulled back toward the torso bones, fully once `depth` metres
+    above the joint, so the socket stays closed."""
+    for s in ("l", "r"):
+        joint = fitted[f"upperarm_{s}"]
+        axis = (fitted[f"lowerarm_{s}"] - joint).normalized()
+        sign = 1 if s == "l" else -1
+        for i, v in enumerate(mesh.vertices):
+            if not weights[i] or (v.co.x - joint.x) * sign > reach:
+                continue
+            if (v.co - joint).length > depth * 2.5:
+                continue
+            k = min(max(-(v.co - joint).dot(axis) / depth, 0.0), 1.0)
+            if k <= 0.0:
+                continue
+            torso = {b: x for b, x in weights[i].items()
+                     if not b.startswith(("upperarm", "lowerarm", "hand"))}
+            if not torso:
+                torso = {f"clavicle_{s}": 0.6, "spine_03": 0.4}
+            ttotal = sum(torso.values())
+            mixed = {b: (1 - k) * x for b, x in weights[i].items()}
+            for b, x in torso.items():
+                mixed[b] = mixed.get(b, 0.0) + k * x / ttotal
+            total = sum(mixed.values())
+            weights[i] = {b: x / total for b, x in mixed.items()}
+
+
+def shirt_vertices(mesh, mask_path):
+    """Indices of the tank-top vertices: the primary (red) region of the jersey mask,
+    read at each vertex's UV."""
+    image = bpy.data.images.load(mask_path)
+    w, h = image.size
+    px = list(image.pixels)
+    uv = mesh.uv_layers.active.data
+    shirt = set()
+    for loop in mesh.loops:
+        u, v = uv[loop.index].uv
+        x, y = min(int(u % 1.0 * w), w - 1), min(int(v % 1.0 * h), h - 1)
+        r, g, b = px[(y * w + x) * 4:(y * w + x) * 4 + 3]
+        if r > 0.5 and g < 0.5 and b < 0.5:
+            shirt.add(loop.vertex_index)
+    bpy.data.images.remove(image)
+    return shirt
+
+
+def pin_shirt_to_torso(mesh, weights, fitted, mask_path, near, far, reach):
+    """The tank's underarm cloth sits right beside the arm, so automatic weights hand it
+    to the upper arm and it stretches into a flap when the arm lifts. Shirt vertices
+    more than `near` metres from the arm's own axis start following the torso, fully
+    `far` away. Only within `reach` metres of the shoulder."""
+    shirt = shirt_vertices(mesh, mask_path)
+    for s in ("l", "r"):
+        a, b = fitted[f"upperarm_{s}"], fitted[f"lowerarm_{s}"]
+        axis = b - a
+        length2 = axis.length_squared
+        for i in shirt:
+            v = mesh.vertices[i]
+            if not weights[i] or (v.co - a).length > reach:
+                continue
+            if (v.co.x > 0) != (s == "l"):
+                continue
+            t = min(max((v.co - a).dot(axis) / length2, 0.0), 1.0)
+            d = (v.co - (a + axis * t)).length
+            k = min(max((d - near) / (far - near), 0.0), 1.0)
+            if k <= 0.0:
+                continue
+            torso = {bone: x for bone, x in weights[i].items()
+                     if not bone.startswith(("upperarm", "lowerarm", "hand"))}
+            if not torso:
+                torso = {"spine_03": 0.7, f"clavicle_{s}": 0.3}
+            tt = sum(torso.values())
+            mixed = {bone: (1 - k) * x for bone, x in weights[i].items()}
+            for bone, x in torso.items():
+                mixed[bone] = mixed.get(bone, 0.0) + k * x / tt
+            total = sum(mixed.values())
+            weights[i] = {bone: x / total for bone, x in mixed.items()}
+
+
+def smooth_shoulder_weights(mesh, weights, fitted, radius, passes, mix):
+    """Blend the weights across the shoulder. Automatic weights give the big deltoid, the
+    tank's armhole and the chest edge a hard hand-over from torso to arm, so lifting an
+    arm tears the mesh at the socket (a hollow, a flap of shirt riding the arm). Each pass
+    pulls every vertex within `radius` of a shoulder joint toward the mean of its
+    neighbours, so the hand-over is spread over a few centimetres instead of one edge.
+    The joint's own side only; arm, forearm and hand weights farther out are untouched."""
+    near = [i for i, v in enumerate(mesh.vertices)
+            if any((v.co - fitted[f"upperarm_{s}"]).length < radius for s in ("l", "r"))]
+    inside = set(near)
+    adj = {i: set() for i in near}
+    for e in mesh.edges:
+        a, b = e.vertices
+        if a in inside and b in inside:
+            adj[a].add(b)
+            adj[b].add(a)
+    for _ in range(passes):
+        new = {}
+        for i in near:
+            if not weights[i] or not adj[i]:
+                continue
+            mean = {}
+            for j in adj[i]:
+                for bone, x in weights[j].items():
+                    mean[bone] = mean.get(bone, 0.0) + x / len(adj[i])
+            mixed = {}
+            for bone in set(weights[i]) | set(mean):
+                mixed[bone] = (1 - mix) * weights[i].get(bone, 0.0) + mix * mean.get(bone, 0.0)
+            total = sum(mixed.values())
+            new[i] = {b: x / total for b, x in mixed.items() if x / total > 0.002}
+        for i, w in new.items():
+            total = sum(w.values())
+            weights[i] = {b: x / total for b, x in w.items()}
+
+
 def shorten_arms(mesh, weights, moved):
     """Shorten the T-pose arms by arm_scale along X, from each shoulder joint. The hand
     and fingers keep their size and only move in with the wrist (a shorter hand would
@@ -256,6 +377,15 @@ def main():
     fitted = fit_joints(body.data, source)
     temp = weighting_armature(fitted, parents)
     weights = auto_weight(body, temp)
+    smooth = SHOULDER_SMOOTH[args.joints]
+    if SHIRT_PIN[args.joints]:
+        mask = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..",
+                            "assets", "characters", "base_player_jersey_mask.png")
+        pin_shirt_to_torso(body.data, weights, fitted, mask, **SHIRT_PIN[args.joints])
+    if SOCKET_PIN[args.joints]:
+        pin_socket_to_torso(body.data, weights, fitted, **SOCKET_PIN[args.joints])
+    if smooth:
+        smooth_shoulder_weights(body.data, weights, fitted, **smooth)
     turns, moved = to_t_pose(fitted, source, parents)
 
     for v, w in zip(body.data.vertices, weights):
