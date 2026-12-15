@@ -41,6 +41,9 @@ extends Resource
 @export var wall_jump_angle_deg: float = 0.0
 ## Share of the wall-run horizontal speed kept on a wall jump (0..1).
 @export var wall_jump_speed_scale: float = 0.0
+## Cap on the flat kick-off speed of a wall jump, so a turbo run does not fly
+## much further than a plain one. 0 means no cap. Guess.
+@export var wall_jump_max_flat_mps: float = 0.0
 ## Share of the turbo bar a wall jump refunds (0 to 1, #460). Guess.
 @export var wall_jump_turbo_refund: float = 0.0
 ## Share of the into-the-fence speed a chain-link fence sends back (0 = dead
@@ -111,6 +114,8 @@ func validate() -> PackedStringArray:
 		errors.append("wall jump angle must be between 0 and 90 degrees")
 	if wall_jump_speed_scale <= 0.0 or wall_jump_speed_scale > 1.0:
 		errors.append("wall jump speed scale must be over 0 and at most 1")
+	if wall_jump_max_flat_mps < 0.0:
+		errors.append("wall jump max flat speed cannot be negative")
 	if wall_jump_turbo_refund < 0.0 or wall_jump_turbo_refund > 1.0:
 		errors.append("wall jump turbo refund must be between 0 and 1")
 	if fence_bounce < 0.0 or fence_bounce > 1.0:

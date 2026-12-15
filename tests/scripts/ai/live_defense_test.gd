@@ -536,7 +536,11 @@ func test_after_an_interception_the_old_offense_pursues_the_returner() -> void:
 	for body: PlayerController in _offense.values():
 		_assert_closing_in(body, picker)
 	# Someone behind the returner chases him, not the other way round.
+	# The farthest body, since one already on top of the returner has no move command.
 	var chaser := _offense.values()[0] as PlayerController
+	for body: PlayerController in _offense.values():
+		if body.global_position.distance_to(picker.global_position) > chaser.global_position.distance_to(picker.global_position):
+			chaser = body
 	assert_float(_toward(chaser, picker.global_position).dot(chaser.move_command)).is_greater(0.0)
 
 

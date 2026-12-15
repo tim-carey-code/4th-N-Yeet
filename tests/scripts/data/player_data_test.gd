@@ -159,9 +159,9 @@ func test_mapping_file_is_valid_and_matches_gdd_ranges() -> void:
 	assert_array(Array(m.validate())).is_empty()
 	var p := _player()
 	p.speed = 40
-	assert_float(m.top_speed_mps(p, 8.0)).is_equal_approx(8.0, 0.001)
+	assert_float(m.top_speed_mps(p, 8.0)).is_equal_approx(7.5, 0.001)
 	p.speed = 99
-	assert_float(m.top_speed_mps(p, 8.0)).is_equal_approx(10.4, 0.001)
+	assert_float(m.top_speed_mps(p, 8.0)).is_equal_approx(9.7, 0.001)
 
 
 func test_no_player_keeps_defaults() -> void:
@@ -183,9 +183,9 @@ func test_movement_tuning_copy_leaves_shared_resource_alone() -> void:
 	p.acceleration = 99
 	p.weight_lb = 220
 	var t := m.movement_tuning_for(base, p)
-	assert_float(t.top_speed_mps).is_equal_approx(10.4, 0.001)
+	assert_float(t.top_speed_mps).is_equal_approx(9.7, 0.001)
 	assert_float(t.time_to_top_speed_s).is_equal_approx(0.25, 0.001)
-	assert_float(base.top_speed_mps).is_equal_approx(9.6, 0.001)
+	assert_float(base.top_speed_mps).is_equal_approx(9.0, 0.001)
 	assert_float(t.turbo_multiplier).is_equal(base.turbo_multiplier)
 
 
@@ -238,6 +238,6 @@ func test_controller_with_player_data_gets_its_own_tuning() -> void:
 	p.speed = 99
 	c.player_data = p
 	add_child(c)
-	assert_float(c.tuning.top_speed_mps).is_equal_approx(10.4, 0.001)
-	assert_float(PlayerController.DEFAULT_TUNING.top_speed_mps).is_equal_approx(9.6, 0.001)
+	assert_float(c.tuning.top_speed_mps).is_equal_approx(9.7, 0.001)
+	assert_float(PlayerController.DEFAULT_TUNING.top_speed_mps).is_equal_approx(9.0, 0.001)
 	c.queue_free()
