@@ -24,7 +24,9 @@ const REQUIRED := [&"whistle", &"snap", &"throw", &"catch", &"tackle", &"big_hit
 		&"fumble", &"incomplete", &"lateral", &"block_hit", &"move_beat", &"juke", &"spin",
 		&"dive", &"hurdle", &"wall_jump", &"fence_bounce",
 		# Footsteps, landings and wall touches (#550).
-		&"footstep_turf", &"land_turf", &"wall_touch"]
+		&"footstep_turf", &"land_turf", &"wall_touch",
+		# Turbo start (#250).
+		&"turbo"]
 
 const UI_CUES := [&"ui_focus", &"ui_confirm", &"ui_cancel",
 		&"audible_chime", &"play_clock_tick", &"yeet_cash_in"]
@@ -306,7 +308,7 @@ func test_match_sfx_disconnects_events_on_exit() -> void:
 
 func test_every_gameplay_cue_is_soft_short_and_on_the_sfx_bus() -> void:
 	for cue_id: StringName in [&"fumble", &"incomplete", &"lateral", &"block_hit", &"move_beat",
-			&"juke", &"spin", &"dive", &"hurdle", &"wall_jump", &"fence_bounce"]:
+			&"juke", &"spin", &"dive", &"hurdle", &"wall_jump", &"fence_bounce", &"turbo"]:
 		var cue := _catalog.find_cue(cue_id)
 		assert_object(cue).is_not_null()
 		assert_str(String(cue.bus)).is_equal("SFX")
@@ -575,5 +577,75 @@ func test_a_wrap_or_hit_does_not_play_a_contact_cue() -> void:
 	tackle.tackle_resolved.emit(null, null, Tackle.Outcome.BIG_HIT)
 	assert_array(rec.log).is_empty()
 	tackle.free()
+	sfx.free()
+	p["bus"].free()
+
+
+# --- Turbo start cue (#250) ---
+
+## A body with a stepped movement, so is_turbo_active() flips for real.
+## human_controlled defaults to true; the AI bodies here set it explicitly.
+func _turbo_body(ai := true) -> PlayerController:
+	var body := PlayerController.new()
+	body.movement = PlayerMovement.new(preload("res://data/players/movement_tuning.tres"))
+	body.human_controlled = not ai
+	return body
+
+
+func test_turbo_start_cue_plays_on_activation_not_while_running() -> void:
+	var p := _gameplay_parts()
+	var sfx: MatchSfx = p["sfx"]
+	var rec: Recorder = p["rec"]
+	var now: Array = p["now"]
+	var body := _turbo_body()
+	sfx.bind_player(body)
+	# Not active yet: nothing.
+	sfx._process(0.0)
+	assert_array(rec.log).is_empty()
+	# Turbo starts: one cue.
+	body.movement.step(Vector3(0, 0, -1), true, 1.0 / 60.0)
+	sfx._process(0.0)
+	assert_array(rec.log).is_equal(["turbo"])
+	# Still sprinting: no repeat.
+	body.movement.step(Vector3(0, 0, -1), true, 1.0 / 60.0)
+	sfx._process(0.0)
+	assert_array(rec.log).is_equal(["turbo"])
+	# Stops, then starts again past the cooldown: heard again.
+	now[0] += sfx.tuning.move_cue_cooldown_sec + 0.01
+	body.movement.step(Vector3(0, 0, -1), false, 1.0 / 60.0)
+	sfx._process(0.0)
+	body.movement.step(Vector3(0, 0, -1), true, 1.0 / 60.0)
+	sfx._process(0.0)
+	assert_array(rec.log).is_equal(["turbo", "turbo"])
+	body.free()
+	sfx.free()
+	p["bus"].free()
+
+
+func test_ai_turbo_starts_share_one_cooldown() -> void:
+	var p := _gameplay_parts()
+	var sfx: MatchSfx = p["sfx"]
+	var rec: Recorder = p["rec"]
+	var now: Array = p["now"]
+	var a := _turbo_body()
+	var b := _turbo_body()
+	sfx.bind_player(a)
+	sfx.bind_player(b)
+	# Both AI bodies start turbo in the same frame: one shared whoosh.
+	a.movement.step(Vector3(0, 0, -1), true, 1.0 / 60.0)
+	b.movement.step(Vector3(0, 0, -1), true, 1.0 / 60.0)
+	sfx._process(0.0)
+	assert_array(rec.log).is_equal(["turbo"])
+	now[0] += sfx.tuning.move_cue_cooldown_sec + 0.01
+	# The human body gets its own cooldown slot, so his start is always heard.
+	var human := _turbo_body()
+	human.human_controlled = true
+	sfx.bind_player(human)
+	human.movement.step(Vector3(0, 0, -1), true, 1.0 / 60.0)
+	sfx._process(0.0)
+	assert_array(rec.log).is_equal(["turbo", "turbo"])
+	a.free()
+	b.free()
+	human.free()
 	sfx.free()
 	p["bus"].free()

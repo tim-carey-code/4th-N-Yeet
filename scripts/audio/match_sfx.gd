@@ -30,6 +30,12 @@ var _last_play_clock_second := -1
 var _next_ok_s := {}
 ## A move beat just reported this contest; the whiff cue stays quiet for it.
 var _move_beat_this_contest := false
+## Bodies bound for the turbo start cue (#250): one per player, added by
+## bind_player(). Their turbo state is polled in _process, the way the HUD's
+## ControlRing reads it, because PlayerController has no turbo-started signal.
+var turbo_bodies: Array[PlayerController] = []
+## Last seen turbo-active state per bound body (by instance id).
+var _turbo_active_bodies := {}
 
 
 func _ready() -> void:
@@ -48,9 +54,12 @@ func _exit_tree() -> void:
 	if bus.yeet_meter_activated.is_connected(_on_yeet_activated):
 		bus.yeet_meter_activated.disconnect(_on_yeet_activated)
 	_audio().stop_loop(&"crowd_bed")
+	turbo_bodies.clear()
+	_turbo_active_bodies.clear()
 
 
 func _process(_delta: float) -> void:
+	_poll_turbo_starts()
 	if clock == null or (_phase != Phase.PLAY_CALL and _phase != Phase.PRE_SNAP):
 		return
 	var second := ceili(clock.get_play_clock_sec())
@@ -94,8 +103,11 @@ func bind_blocking(blocking: Blocking) -> void:
 			_cue_limited(&"block_hit", tuning.block_hit_cooldown_sec))
 
 
-## One player's own moves (#247): bind every body of both rosters.
+## One player's own moves (#247): bind every body of both rosters. Also binds
+## the body for the turbo start cue (#250).
 func bind_player(body: PlayerController) -> void:
+	if not turbo_bodies.has(body):
+		turbo_bodies.append(body)
 	var cd := func(cue_id: StringName) -> void: _cue_limited(cue_id, tuning.move_cue_cooldown_sec)
 	body.juked.connect(func(_side: int) -> void: cd.call(&"juke"))
 	body.spun.connect(func() -> void: cd.call(&"spin"))
@@ -149,6 +161,22 @@ func _on_yeet_activated(_team: int) -> void:
 
 func _on_scored(_team: int, _kind: int, _points: int, _score_0: int, _score_1: int) -> void:
 	_cue(&"score_sting")
+
+
+## Cues the turbo start when a bound body's turbo turns active (#250). The
+## human gets his own cooldown slot; the AI bodies share one, so a whole field
+## of sprinting AI is at most one whoosh per `move_cue_cooldown_sec` — the same
+## split the footsteps use.
+func _poll_turbo_starts() -> void:
+	for body in turbo_bodies:
+		if not is_instance_valid(body) or body.movement == null:
+			continue
+		var active := body.is_turbo_active()
+		var id := body.get_instance_id()
+		if active and not _turbo_active_bodies.get(id, false):
+			_cue_limited(&"turbo", tuning.move_cue_cooldown_sec,
+					id if body.human_controlled else 0)
+		_turbo_active_bodies[id] = active
 
 
 ## The cue for each hit tier (#471). SOLID and HEAVY are the two cues that were
