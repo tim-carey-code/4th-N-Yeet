@@ -7,7 +7,7 @@
 
 ## Steam AI disclosure items
 
-- The ElevenLabs whistle (`whistle.wav` and the five `whistle_*` edits of it). The generation prompt is "documented elsewhere" by Tim and was not supplied; the plan and its commercial terms at generation time (2026-12-11) need checking.
+- The ElevenLabs whistle (`whistle.wav` and the five `whistle_*` edits of it). Tool: ElevenLabs Sound Effects v3, generated 2026-12-11. Prompt (opening only; the full text is in the project's `audio-refs/end-of-play-whistle-elevenlabs-2026-12-11.prompt.txt`, which I could not read here): "Two rapid, authoritative blasts from an American football referee's pealess whistle... dry and isolated with no crowd". The full prompt still needs pasting into this log; the plan and its commercial terms at generation time (2026-12-11) need checking.
 - The 20 generator-made files (PENDING rows): `ankle_break`, `bark_celebrate`, `bark_hit`, `bark_taunt`, `big_hit`, `big_hit_monster`, `block_hit`, `crowd_bed`, `dive_land`, `fumble`, `hit_thud`, `jump`, `move_beat`, `stiff_arm`, `stumble`, `swat`, `tackle`, `tackle_whiff`, `wall_hit`, `yeet_mode_loop`. Needs the generator name and version, model and its licence, the exact prompt per file and the seed if shown.
 
 ## Rights-review item
