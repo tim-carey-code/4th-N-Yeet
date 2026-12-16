@@ -1,5 +1,6 @@
 # What a player looks like, from his PlayerData (#888, plan in #763): his body
-# type, his size, his hair colour and his skin tone. Every player shares one model and one
+# type, his size, his hair colour, his skin tone, and his hair style and headwear
+# (#891), hung on the Head bone. Every player shares one model and one
 # skeleton, so every clip plays on every look. Skin tones (#889), body shapes
 # (#890) and heads, hair styles and headwear (#891) build on this.
 class_name PlayerLook
@@ -15,6 +16,11 @@ const HEAD_MESH_NAME := "HeadMesh"
 const SKIN_MASK := preload("res://assets/characters/base_player_skin_mask.png")
 ## No jersey regions: the head only takes the skin tone.
 const NO_JERSEY := Color(0.0, 0.0, 0.0, 0.5)
+## Holds the hair style and headwear pieces under the model's skeleton.
+const HEAD_SLOT_NAME := "LookHead"
+const HEAD_BONE := &"Head"
+const TEAM_COLORS_META := &"look_team_colors"
+const TINT_META := &"look_tint"
 
 ## One red texel: the jersey shader reads it as "all primary", so the whole hair
 ## mesh takes the hair colour and keeps its painted strands.
@@ -49,17 +55,160 @@ static func apply_hair(model: Node, data: PlayerData, tuning: PlayerLookTuning =
 	var hair := model.find_child(HAIR_MESH_NAME, true, false) as MeshInstance3D
 	if hair == null:
 		return null
-	var index := clampi(data.hair_color if data != null else 0, 0, PlayerData.HAIR_COLORS.size() - 1)
 	var material := hair.material_override as ShaderMaterial
 	if material == null or material.shader != JerseyMaterial.SHADER:
-		material = ShaderMaterial.new()
-		material.shader = JerseyMaterial.SHADER
-		material.set_shader_parameter("albedo_texture", JerseyMaterial.ALBEDO)
-		material.set_shader_parameter("normal_texture", JerseyMaterial.NORMAL)
-		material.set_shader_parameter("mask_texture", _mask())
-		material.set_shader_parameter("detail_reference", Vector3(tuning.hair_detail_reference, 1.0, 1.0))
+		material = _tint_material(JerseyMaterial.ALBEDO, JerseyMaterial.NORMAL, tuning.hair_detail_reference)
 		hair.material_override = material
-	material.set_shader_parameter("primary_color", PlayerData.HAIR_COLORS[index])
+	material.set_shader_parameter("primary_color", hair_color_of(data, tuning))
+	return material
+
+
+## The colour of the short base hair: the hair colour, or the skin tone when bald or under a
+## style with a bare scalp, like a mohawk's shaved sides (#891).
+static func hair_color_of(data: PlayerData, tuning: PlayerLookTuning = DEFAULT_TUNING) -> Color:
+	if data != null and data.hair_style == PlayerData.HairStyle.BALD:
+		return shown_skin(data, tuning)
+	var piece := _piece(tuning.hair_pieces, data.hair_style) if data != null and tuning != null else null
+	if piece != null and piece.bare_scalp and _piece(tuning.headwear_pieces, data.headwear) == null:
+		return shown_skin(data, tuning)
+	var index := clampi(data.hair_color if data != null else 0, 0, PlayerData.HAIR_COLORS.size() - 1)
+	return PlayerData.HAIR_COLORS[index]
+
+
+## Puts the player's hair style and headwear on the model's Head bone (#891), replacing
+## what was there. Headwear hides the hair style unless it shows hair (a headband); the
+## short base hair stays as a scalp under everything. Team-coloured pieces take the colours
+## Gear.dress last gave the model (set_team_colors). Returns the pieces added.
+static func apply_head(model: Node, data: PlayerData, tuning: PlayerLookTuning = DEFAULT_TUNING) -> Array[MeshInstance3D]:
+	var added: Array[MeshInstance3D] = []
+	if model == null or data == null or tuning == null:
+		return added
+	var skeletons := model.find_children("*", "Skeleton3D", true, false)
+	if skeletons.is_empty():
+		return added
+	var skeleton := skeletons[0] as Skeleton3D
+	var bone := skeleton.find_bone(HEAD_BONE)
+	if bone < 0:
+		return added
+	var slot := skeleton.get_node_or_null(HEAD_SLOT_NAME) as BoneAttachment3D
+	if slot == null:
+		slot = BoneAttachment3D.new()
+		slot.name = HEAD_SLOT_NAME
+		skeleton.add_child(slot)
+		slot.bone_name = HEAD_BONE
+	for child in slot.get_children():
+		slot.remove_child(child)
+		child.queue_free()
+	var headwear := _piece(tuning.headwear_pieces, data.headwear)
+	var hair := _piece(tuning.hair_pieces, data.hair_style)
+	var pieces: Array[HeadPiece] = []
+	if hair != null and (headwear == null or headwear.shows_hair):
+		pieces.append(hair)
+	if headwear != null:
+		pieces.append(headwear)
+	# The pieces are modelled in the skeleton's rest space; the slot follows the Head bone.
+	var rest_inverse := skeleton.get_bone_global_rest(bone).affine_inverse()
+	var colors := _team_colors_for(model)
+	for piece in pieces:
+		var mesh := _mesh_of(piece)
+		if mesh == null:
+			continue
+		var place := Transform3D.IDENTITY
+		if piece.backwards:
+			var centre := mesh.get_aabb().get_center()
+			var turn := Basis(Vector3.UP, PI)
+			place = Transform3D(turn, centre - turn * centre)
+		mesh.transform = rest_inverse * place
+		slot.add_child(mesh)
+		mesh.set_meta(TINT_META, piece.tint)
+		_tint_piece(mesh, piece, data, colors, tuning)
+		added.append(mesh)
+	return added
+
+
+## Keeps the team's colours on the model for its team-coloured headwear (#891), now and
+## for pieces added later. Gear.dress calls it.
+static func set_team_colors(model: Node, colors: UniformColors) -> void:
+	if model == null or colors == null:
+		return
+	model.set_meta(TEAM_COLORS_META, colors)
+	var slot := model.find_child(HEAD_SLOT_NAME, true, false)
+	if slot == null:
+		return
+	for mesh in slot.get_children():
+		if mesh is MeshInstance3D and mesh.material_override is ShaderMaterial and mesh.has_meta(TINT_META):
+			var color: Variant = _team_color(int(mesh.get_meta(TINT_META)), colors)
+			if color != null:
+				(mesh.material_override as ShaderMaterial).set_shader_parameter("primary_color", color)
+
+
+## The colours set_team_colors left on this node or the body above it (a visual's controller).
+static func _team_colors_for(node: Node) -> UniformColors:
+	while node != null:
+		if node.has_meta(TEAM_COLORS_META):
+			return node.get_meta(TEAM_COLORS_META) as UniformColors
+		node = node.get_parent()
+	return null
+
+
+static func _piece(list: Array[HeadPiece], id: int) -> HeadPiece:
+	return list[id] if id >= 0 and id < list.size() else null
+
+
+static func _mesh_of(piece: HeadPiece) -> MeshInstance3D:
+	if piece.scene == null:
+		return null
+	var root := piece.scene.instantiate()
+	var found := root.find_children("*", "MeshInstance3D", true, false)
+	var mesh := (found[0] if not found.is_empty() else null) as MeshInstance3D
+	if mesh != null:
+		mesh.get_parent().remove_child(mesh)
+		mesh.owner = null
+	root.free()
+	return mesh
+
+
+static func _tint_piece(mesh: MeshInstance3D, piece: HeadPiece, data: PlayerData, colors: UniformColors,
+		tuning: PlayerLookTuning) -> void:
+	if piece.tint == HeadPiece.Tint.NONE or mesh.mesh == null or mesh.mesh.get_surface_count() == 0:
+		return
+	var source := mesh.mesh.surface_get_material(0) as BaseMaterial3D
+	if source == null or source.albedo_texture == null:
+		return
+	var material := _tint_material(source.albedo_texture, source.normal_texture, piece.detail_reference)
+	mesh.material_override = material
+	if piece.tint == HeadPiece.Tint.HAIR:
+		material.set_shader_parameter("primary_color",
+				PlayerData.HAIR_COLORS[clampi(data.hair_color, 0, PlayerData.HAIR_COLORS.size() - 1)])
+	elif colors != null:
+		material.set_shader_parameter("primary_color", _team_color(piece.tint, colors))
+	else:
+		material.set_shader_parameter("primary_color", Color(0.8, 0.8, 0.8))
+
+
+static func _team_color(tint: int, colors: UniformColors) -> Variant:
+	match tint:
+		HeadPiece.Tint.TEAM_PRIMARY:
+			return colors.primary
+		HeadPiece.Tint.TEAM_SECONDARY:
+			return colors.secondary
+		HeadPiece.Tint.TEAM_TRIM:
+			return colors.trim
+	return null
+
+
+## The jersey shader with an all-primary mask: the whole mesh takes primary_color and keeps
+## its painted shading (brightness over `reference`).
+static func _tint_material(albedo: Texture2D, normal: Texture2D, reference: float) -> ShaderMaterial:
+	var material := ShaderMaterial.new()
+	material.shader = JerseyMaterial.SHADER
+	material.set_shader_parameter("albedo_texture", albedo)
+	if normal != null:
+		material.set_shader_parameter("normal_texture", normal)
+	else:
+		material.set_shader_parameter("normal_strength", 0.0)
+	material.set_shader_parameter("mask_texture", _mask())
+	material.set_shader_parameter("detail_reference", Vector3(reference, 1.0, 1.0))
 	return material
 
 
@@ -94,10 +243,21 @@ static func apply_skin(model: Node, data: PlayerData, tuning: PlayerLookTuning =
 static func _set_skin(material: ShaderMaterial, tone: Color, tuning: PlayerLookTuning) -> void:
 	material.set_shader_parameter("skin_mask_texture", SKIN_MASK)
 	material.set_shader_parameter("skin_reference", tuning.skin_reference)
-	# Light tones are dimmed a little, or their painted highlights blow out to white.
-	var dim := lerpf(1.0, tuning.light_skin_exposure, clampf(tone.get_luminance(), 0.0, 1.0))
-	material.set_shader_parameter("skin_color", Color(tone.r * dim, tone.g * dim, tone.b * dim))
+	material.set_shader_parameter("skin_color", _dimmed(tone, tuning))
 	material.set_shader_parameter("skin_amount", 1.0)
+
+
+## The skin tone as drawn: light tones are dimmed a little, or their painted highlights blow
+## out to white.
+static func shown_skin(data: PlayerData, tuning: PlayerLookTuning = DEFAULT_TUNING) -> Color:
+	var tone := PlayerData.SKIN_TONES[clampi(data.skin_tone if data != null else PlayerData.DEFAULT_SKIN_TONE,
+			0, PlayerData.SKIN_TONES.size() - 1)]
+	return _dimmed(tone, tuning)
+
+
+static func _dimmed(tone: Color, tuning: PlayerLookTuning) -> Color:
+	var dim := lerpf(1.0, tuning.light_skin_exposure, clampf(tone.get_luminance(), 0.0, 1.0))
+	return Color(tone.r * dim, tone.g * dim, tone.b * dim)
 
 
 static func _mask() -> ImageTexture:

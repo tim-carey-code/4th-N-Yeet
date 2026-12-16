@@ -25,6 +25,11 @@ extends Resource
 ## Brightness kept by the lightest skin tone (the darkest keeps all of it); tones in
 ## between scale by their own lightness, so light skin keeps its shading.
 @export var light_skin_exposure: float = 0.0
+## Hair pieces by PlayerData.HairStyle id (index = id). Null = the base model's own short hair
+## (Buzz) or none (Bald, where the short hair takes the skin tone).
+@export var hair_pieces: Array[HeadPiece] = []
+## Headwear by PlayerData.Headwear id (index = id). Null = none.
+@export var headwear_pieces: Array[HeadPiece] = []
 
 
 ## Problems with this tuning data, one line each. Empty means valid.
@@ -45,6 +50,13 @@ func validate() -> PackedStringArray:
 		errors.append("hair_detail_reference must be above 0")
 	if light_skin_exposure <= 0.0 or light_skin_exposure > 1.0:
 		errors.append("light_skin_exposure must be above 0 and at most 1")
+	if hair_pieces.size() < PlayerData.HairStyle.size():
+		errors.append("hair_pieces needs one entry per hair style")
+	if headwear_pieces.size() < PlayerData.Headwear.size():
+		errors.append("headwear_pieces needs one entry per headwear")
+	for piece in hair_pieces + headwear_pieces:
+		if piece != null:
+			errors.append_array(piece.validate())
 	if skin_reference <= 0.0:
 		errors.append("skin_reference must be above 0")
 	return errors
