@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="MusicPlaylist" format=3]
+
+[ext_resource type="Script" path="res://scripts/audio/music_playlist.gd" id="1_list"]
+[ext_resource type="Script" path="res://scripts/audio/music_track.gd" id="2_track"]
+[ext_resource type="AudioStream" path="res://assets/audio/music/in_game_loop.ogg" id="3_loop"]
+
+[sub_resource type="Resource" id="Resource_loop"]
+script = ExtResource("2_track")
+title = "In Game Loop"
+stream = ExtResource("3_loop")
+gain_db = 0.0
+
+[resource]
+script = ExtResource("1_list")
+tracks = Array[ExtResource("2_track")]([SubResource("Resource_loop")])
+crossfade_sec = 3.0
+level_db = -10.0
+toast_sec = 4.0

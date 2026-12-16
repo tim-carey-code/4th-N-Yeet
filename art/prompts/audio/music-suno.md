@@ -15,3 +15,7 @@
 
 - **Used in:** `assets/audio/music/run_it_back.ogg` (31 s, plays once on the end-of-game screen when the human's team wins; the in-match loop fades out first).
 - **Style prompt (to confirm by Tim; the one the coordinator gave him):** "gritty street hip hop, hard boom bap drums, punchy 808s, triumphant brass stabs, record scratches, confident cocky male rap, crowd chants, block party energy, 93 bpm".
+
+## Match soundtrack
+
+The in-match loop is track 1 of a shuffled playlist (`data/audio/match_playlist.tres`). Every Suno song added to it needs its own entry here (date, style prompt, lyrics source, plan) for the Steam AI disclosure.

@@ -60,9 +60,8 @@ signal momentum_changed(value: float, tier: int)
 const EventsBus := preload("res://scripts/autoload/events.gd")
 const DEFAULT_SETUP := preload("res://data/match/capsule_match.tres")
 const DEFAULT_CATCH_UP := preload("res://data/rules/catch_up_tuning.tres")
-## The in-match song (Tim's Suno loop). The level under the crowd and SFX is a guess.
-const MATCH_SONG := preload("res://assets/audio/music/in_game_loop.ogg")
-const MATCH_SONG_DB := -6.0
+## The in-match soundtrack (Tim's Suno songs, shuffled).
+const MATCH_PLAYLIST := preload("res://data/audio/match_playlist.tres")
 ## Teammates this close to a touchdown scorer join his celebration (issue #394).
 const TD_CHEER_RADIUS_M := 12.0
 const DEFAULT_PRE_SNAP := preload("res://data/match/pre_snap_tuning.tres")
@@ -157,7 +156,7 @@ var picker: PlayPicker
 ## The human's pre-snap audible strip, hint and callout (#165).
 var audible_strip: AudibleStrip
 var end_screen: EndOfGameScreen
-var _match_music: MusicLoop = null
+var _match_music: PlaylistPlayer = null
 var pause_menu: PauseMenu
 ## The settings screen the pause menu opens (#140).
 var options_menu: OptionsMenu
@@ -891,10 +890,9 @@ func _build() -> void:
 		announcer.bind_ball(ball)
 		announcer.bind_tackle(tackle)
 		announcer.bind_sacks(sack_detector)
-		var music := MusicLoop.new()
+		var music := PlaylistPlayer.new()
 		music.name = "MatchMusic"
-		music.stream = MATCH_SONG
-		music.level_db = MATCH_SONG_DB
+		music.playlist = MATCH_PLAYLIST
 		add_child(music)
 		_match_music = music
 		var crowd := MatchCrowd.new()
