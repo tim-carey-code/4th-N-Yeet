@@ -57,6 +57,8 @@ var franchise_handler: Callable = Callable()
 var dev_lab_handler: Callable = Callable()
 ## Called instead of quitting (tests).
 var quit_handler: Callable = Callable()
+## Called with a scene path instead of switching to a mini-game's own scene (tests).
+var scene_handler: Callable = Callable()
 
 var exhibition: ExhibitionMenu
 var mini_game_menu: MiniGameMenu
@@ -279,9 +281,21 @@ func start_practice() -> Match:
 	return _launch_mode(PRACTICE_MODE)
 
 
-## Launches a Street Mini-Game mode inside Match (#482).
+## Launches a Street Mini-Game mode inside Match (#482). A mode with its own
+## scene (scene_path, e.g. Crush the Carrier) opens that scene instead and
+## returns null.
 func start_mini_game(mode: MatchMode) -> Match:
+	if mode != null and mode.scene_path != "":
+		_launch_scene(mode.scene_path)
+		return null
 	return _launch_mode(mode)
+
+
+func _launch_scene(path: String) -> void:
+	if scene_handler.is_valid():
+		scene_handler.call(path)
+		return
+	get_tree().change_scene_to_file.call_deferred(path)
 
 
 func _launch_mode(mode: MatchMode) -> Match:
