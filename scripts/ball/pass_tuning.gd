@@ -79,6 +79,25 @@ extends Resource
 @export_range(0.0, 90.0) var tip_deflect_deg: float = 0.0
 ## Multiplies the receiver's catch chance on a tipped ball (1 changes nothing).
 @export var tip_catch_scale: float = 1.0
+## Live deflections (#866). tip_chance is for a defender who gets a hand on a
+## pass but doesn't pick it; a swatting (leaping) defender uses this instead.
+@export_range(0.0, 1.0) var swat_tip_chance: float = 0.0
+## Chance a receiver who drops a ball he had in reach bobbles it up live.
+@export_range(0.0, 1.0) var bobble_chance: float = 0.0
+## Most times one pass can be knocked up live before it must come down.
+@export var tip_max: int = 1
+## Each further pop on the same pass multiplies its chance by this.
+@export_range(0.0, 1.0) var tip_decay: float = 1.0
+## Anyone whose hands come this close (flat, meters) to a popped ball can play
+## it: catch, pick, or knock it up again. Also how close a swatting defender's
+## hands must come to a pass on its way.
+@export var tip_hands_reach_m: float = 1.0
+## A popped ball is dead (incomplete) when it comes down to this height, meters.
+@export var tip_ground_y_m: float = 0.15
+## A contested ball (a receiver and a defender can both reach it) pops up live
+## off their hands this share of the time before anyone rolls to catch it: the
+## arcade toss-up. Counts against tip_max and is scaled by tip_decay like a tip.
+@export_range(0.0, 1.0) var contest_pop_chance: float = 0.0
 
 
 ## Gravity acting on the ball, in m/s^2.
@@ -137,6 +156,8 @@ func validate() -> PackedStringArray:
 		errors.append("tip_deflect_deg must be between 0 and 90")
 	if not is_finite(air_drag) or air_drag < 0.0:
 		errors.append("air_drag must be finite and nonnegative")
+	if tip_max < 0 or tip_hands_reach_m <= 0.0 or tip_ground_y_m < 0.0:
+		errors.append("tip_max cannot be negative; tip_hands_reach_m must be positive; tip_ground_y_m nonnegative")
 	if not is_finite(tip_catch_scale) or tip_catch_scale <= 0.0:
 		errors.append("tip_catch_scale must be finite and positive")
 	return errors
