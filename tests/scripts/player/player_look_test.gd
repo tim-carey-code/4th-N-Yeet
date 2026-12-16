@@ -164,3 +164,104 @@ func test_lighter_tones_are_dimmed_more_and_keep_their_order() -> void:
 		assert_float(shown).is_less(last)
 		assert_float(shown).is_less_equal(PlayerData.SKIN_TONES[i].get_luminance())
 		last = shown
+
+
+func _slot_meshes(body: Node) -> Array[Node]:
+	var slot := body.find_child(PlayerLook.HEAD_SLOT_NAME, true, false)
+	return slot.get_children().filter(func(n: Node) -> bool: return not n.is_queued_for_deletion()) if slot != null else []
+
+
+func test_every_hair_style_and_headwear_has_a_fitted_piece_on_the_head_bone() -> void:
+	for style in PlayerData.HairStyle.values():
+		var expect_piece: bool = style != PlayerData.HairStyle.BUZZ and style != PlayerData.HairStyle.BALD
+		assert_bool(_tuning.hair_pieces[style] != null).is_equal(expect_piece)
+	for wear in PlayerData.Headwear.values():
+		assert_bool(_tuning.headwear_pieces[wear] != null).is_equal(wear != PlayerData.Headwear.NONE)
+	var data := _data(PlayerData.Archetype.FIELD_GENERAL)
+	data.headwear = PlayerData.Headwear.CAP
+	var body := _body(data)
+	var slot := body.find_child(PlayerLook.HEAD_SLOT_NAME, true, false) as BoneAttachment3D
+	assert_object(slot).is_not_null()
+	assert_str(String(slot.bone_name)).is_equal("Head")
+	assert_int(_slot_meshes(body).size()).is_equal(1)
+
+
+func test_headwear_hides_the_hair_style_except_a_headband() -> void:
+	var data := _data(PlayerData.Archetype.HYBRID)
+	data.hair_style = PlayerData.HairStyle.AFRO
+	var body := _body(data)
+	assert_int(_slot_meshes(body).size()).is_equal(1)
+	data.headwear = PlayerData.Headwear.BEANIE
+	body.set_player_data(data)
+	assert_int(_slot_meshes(body).size()).is_equal(1)
+	data.headwear = PlayerData.Headwear.HEADBAND
+	body.set_player_data(data)
+	assert_int(_slot_meshes(body).size()).is_equal(2)
+	data.hair_style = PlayerData.HairStyle.BUZZ
+	data.headwear = PlayerData.Headwear.NONE
+	body.set_player_data(data)
+	assert_int(_slot_meshes(body).size()).is_equal(0)
+	# The short base hair always stays as the scalp.
+	assert_bool((body.find_child(PlayerLook.HAIR_MESH_NAME, true, false) as MeshInstance3D).visible).is_true()
+
+
+func test_a_backwards_cap_is_the_cap_turned_round() -> void:
+	var data := _data(PlayerData.Archetype.HYBRID)
+	data.headwear = PlayerData.Headwear.CAP
+	var forward := (_slot_meshes(_body(data))[0] as MeshInstance3D).transform
+	data.headwear = PlayerData.Headwear.CAP_BACKWARDS
+	var back := (_slot_meshes(_body(data))[0] as MeshInstance3D).transform
+	assert_float(forward.basis.z.dot(back.basis.z)).is_less(-0.99)
+
+
+func test_headwear_wears_team_colours_and_hair_the_hair_colour() -> void:
+	var data := _data(PlayerData.Archetype.HYBRID)
+	data.headwear = PlayerData.Headwear.CAP
+	data.hair_style = PlayerData.HairStyle.DREADS
+	data.hair_color = 4
+	var body := _body(data)
+	var kit := UniformColors.new()
+	kit.primary = Color.RED
+	kit.secondary = Color.YELLOW
+	kit.trim = Color.WHITE
+	Gear.dress(body, kit, 3)
+	var cap := _slot_meshes(body)[0] as MeshInstance3D
+	var cap_tint := _tuning.headwear_pieces[PlayerData.Headwear.CAP].tint
+	var expected: Color = {HeadPiece.Tint.TEAM_PRIMARY: kit.primary, HeadPiece.Tint.TEAM_SECONDARY: kit.secondary,
+			HeadPiece.Tint.TEAM_TRIM: kit.trim}[cap_tint]
+	assert_object((cap.material_override as ShaderMaterial).get_shader_parameter("primary_color")).is_equal(expected)
+	# A piece put on after the dress still gets the team's colours.
+	data.headwear = PlayerData.Headwear.HEADBAND
+	body.set_player_data(data)
+	var meshes := _slot_meshes(body)
+	assert_int(meshes.size()).is_equal(2)
+	var dreads := meshes[0] as MeshInstance3D
+	assert_object((dreads.material_override as ShaderMaterial).get_shader_parameter("primary_color")) \
+			.is_equal(PlayerData.HAIR_COLORS[4])
+	var band := meshes[1] as MeshInstance3D
+	assert_object((band.material_override as ShaderMaterial).get_shader_parameter("primary_color")).is_not_equal(Color(0.8, 0.8, 0.8))
+
+
+func test_a_bald_player_has_skin_where_the_short_hair_was() -> void:
+	var data := _data(PlayerData.Archetype.HYBRID)
+	data.hair_style = PlayerData.HairStyle.BALD
+	data.skin_tone = 5
+	var body := _body(data)
+	var hair := body.find_child(PlayerLook.HAIR_MESH_NAME, true, false) as MeshInstance3D
+	assert_object((hair.material_override as ShaderMaterial).get_shader_parameter("primary_color")) \
+			.is_equal(PlayerLook.shown_skin(data))
+
+
+func test_a_mohawk_has_shaved_sides_unless_covered() -> void:
+	var data := _data(PlayerData.Archetype.HYBRID)
+	data.hair_style = PlayerData.HairStyle.MOHAWK
+	data.skin_tone = 2
+	data.hair_color = 3
+	var body := _body(data)
+	var hair := body.find_child(PlayerLook.HAIR_MESH_NAME, true, false) as MeshInstance3D
+	assert_object((hair.material_override as ShaderMaterial).get_shader_parameter("primary_color")) \
+			.is_equal(PlayerLook.shown_skin(data))
+	data.headwear = PlayerData.Headwear.BEANIE
+	body.set_player_data(data)
+	assert_object((hair.material_override as ShaderMaterial).get_shader_parameter("primary_color")) \
+			.is_equal(PlayerData.HAIR_COLORS[3])

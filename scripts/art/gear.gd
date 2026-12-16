@@ -53,6 +53,8 @@ static func dress(character: Node, colors: UniformColors, jersey_number := -1) -
 			old.free()
 	var added := equip(character, colors, DRESS_PIECES)
 	set_jersey_number(character, jersey_number)
+	# Caps, beanies, headbands and durags wear the team's colours (#891).
+	PlayerLook.set_team_colors(character, colors)
 	return added
 
 
