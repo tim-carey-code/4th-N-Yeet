@@ -42,6 +42,10 @@ static func dress(character: Node, colors: UniformColors, jersey_number := -1) -
 	var body_material := JerseyMaterial.apply(character, colors)
 	if body_material != null:
 		_make_body_numberable(character, body_material, colors)
+		# The new body material starts with painted skin: put the player's tone back (#889).
+		var data := character.get("player_data") as PlayerData
+		if data != null:
+			PlayerLook.apply_skin(character, data)
 	for piece: String in MASKS:
 		var old := character.find_child(piece, true, false)
 		if old != null:

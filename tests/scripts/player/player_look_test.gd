@@ -120,3 +120,47 @@ func test_a_bigger_or_smaller_body_skates_like_the_base_body_at_its_own_scale() 
 		for speed in [3.0, 5.0, 7.0]:
 			assert_float(_planted_slide_share(height_in, speed)) \
 					.is_equal_approx(_planted_slide_share(73, speed / s), 0.01)
+
+
+func test_skin_tone_goes_on_the_head_and_the_dressed_body() -> void:
+	var body := _body(_data(PlayerData.Archetype.HYBRID))
+	var data := body.player_data
+	data.skin_tone = 6
+	Gear.dress(body, UniformColors.new(), 7)
+	var head := body.find_child(PlayerLook.HEAD_MESH_NAME, true, false) as MeshInstance3D
+	var body_mesh := body.find_child(JerseyMaterial.BODY_MESH_NAME, true, false) as MeshInstance3D
+	for mesh: MeshInstance3D in [head, body_mesh]:
+		var material := mesh.material_override as ShaderMaterial
+		assert_object(material.get_shader_parameter("skin_color")).is_equal(_shown(6))
+		assert_float(material.get_shader_parameter("skin_amount")).is_equal(1.0)
+		assert_object(material.get_shader_parameter("skin_mask_texture")).is_same(PlayerLook.SKIN_MASK)
+	# A new tone later reaches both without a re-dress, and reuses the head material.
+	var head_material := head.material_override
+	data.skin_tone = 1
+	body.set_player_data(data)
+	assert_object(head.material_override).is_same(head_material)
+	assert_object((body_mesh.material_override as ShaderMaterial).get_shader_parameter("skin_color")) \
+			.is_equal(_shown(1))
+
+
+func test_an_undressed_body_keeps_its_painted_skin() -> void:
+	var model := auto_free(MODEL.instantiate()) as Node3D
+	PlayerLook.apply_skin(model, _data(PlayerData.Archetype.HYBRID))
+	assert_object((model.find_child(JerseyMaterial.BODY_MESH_NAME, true, false) as MeshInstance3D).material_override).is_null()
+	assert_object((model.find_child(PlayerLook.HEAD_MESH_NAME, true, false) as MeshInstance3D).material_override).is_not_null()
+
+
+## The tone the shader gets: light tones dimmed toward light_skin_exposure.
+func _shown(tone: int) -> Color:
+	var c := PlayerData.SKIN_TONES[tone]
+	var dim := lerpf(1.0, _tuning.light_skin_exposure, c.get_luminance())
+	return Color(c.r * dim, c.g * dim, c.b * dim)
+
+
+func test_lighter_tones_are_dimmed_more_and_keep_their_order() -> void:
+	var last := INF
+	for i in PlayerData.SKIN_TONES.size():
+		var shown := _shown(i).get_luminance()
+		assert_float(shown).is_less(last)
+		assert_float(shown).is_less_equal(PlayerData.SKIN_TONES[i].get_luminance())
+		last = shown

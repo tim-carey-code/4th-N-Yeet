@@ -19,6 +19,12 @@ extends Resource
 ## Average linear brightness of the hair texels in the body atlas, so the tint
 ## keeps the painted strands (measured from base_player_texture_0.png).
 @export var hair_detail_reference: float = 0.0
+## Average linear brightness of the skin texels in the body atlas, printed by
+## tools/art/bake_skin_mask.py, so a new skin tone keeps the painted shading.
+@export var skin_reference: float = 0.0
+## Brightness kept by the lightest skin tone (the darkest keeps all of it); tones in
+## between scale by their own lightness, so light skin keeps its shading.
+@export var light_skin_exposure: float = 0.0
 
 
 ## Problems with this tuning data, one line each. Empty means valid.
@@ -37,4 +43,8 @@ func validate() -> PackedStringArray:
 		errors.append("big_man_min_weight_lb must be above 0")
 	if hair_detail_reference <= 0.0:
 		errors.append("hair_detail_reference must be above 0")
+	if light_skin_exposure <= 0.0 or light_skin_exposure > 1.0:
+		errors.append("light_skin_exposure must be above 0 and at most 1")
+	if skin_reference <= 0.0:
+		errors.append("skin_reference must be above 0")
 	return errors
