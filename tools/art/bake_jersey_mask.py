@@ -26,6 +26,10 @@ dst = args[1] if len(args) > 1 else "assets/characters/base_player_jersey_mask.p
 # --shoes=<glb>[:<height>] (#793): the bulky body has dark shoes, which colour alone cannot
 # tell from the shorts. Triangles of BodyMesh lower than <height> meters (default 0.13)
 # are the shoes: their texels are all trim.
+# --grow=<texels> (#793): the cloth's edge texels are blends of cloth and skin, too saturated for
+# the colour classes, so the original tank texture (yellow and grey fringe) peeked out along the
+# neck, armholes and hem. Each region grows this many texels into the unclassified ones.
+grow = int(next((a.split("=", 1)[1] for a in sys.argv[1:] if a.startswith("--grow=")), 0))
 shoes = next((a.split("=", 1)[1] for a in sys.argv[1:] if a.startswith("--shoes=")), None)
 
 
@@ -91,6 +95,15 @@ for i in range(3):
     region = has & (winner == i)
     out[..., i] = region * 255
     refs.append(float(luma[region].mean()) if region.any() else 1.0)
+if grow:
+    free = out.max(axis=2) == 0
+    for _ in range(grow):
+        grown = np.stack([np.asarray(Image.fromarray(out[..., i]).filter(ImageFilter.MaxFilter(3))) for i in range(3)], axis=2)
+        pick = grown.argmax(axis=2)  # the strongest neighbouring region takes the texel
+        add = free & (grown.max(axis=2) > 0)
+        for i in range(3):
+            out[..., i] = np.where(add & (pick == i), 255, out[..., i])
+        free = out.max(axis=2) == 0
 Image.fromarray(out, "RGB").save(dst, optimize=True)
 print("detail_reference = vec3(%.4f, %.4f, %.4f)" % tuple(refs))
 cover = [float((has & (winner == i)).mean()) for i in range(3)]
