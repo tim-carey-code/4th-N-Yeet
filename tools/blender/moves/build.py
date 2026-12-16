@@ -25,6 +25,7 @@ import clips_ball_plays  # batch 10
 import clips_wall_react  # batch 11
 import clips_style2  # batch 12
 import clips_dead_ball  # batch 13
+import clips_haymaker  # batch 14
 import body_fixes  # the bulky body (#793)
 
 clips.CLIPS.update(clips_batch1.CLIPS)
@@ -44,6 +45,7 @@ clips.CLIPS.update(clips_ball_plays.CLIPS)
 clips.CLIPS.update(clips_wall_react.CLIPS)
 clips.CLIPS.update(clips_style2.CLIPS)
 clips.CLIPS.update(clips_dead_ball.CLIPS)
+clips.CLIPS.update(clips_haymaker.CLIPS)
 
 argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else sys.argv[1:]
 base, out = argv[0], argv[1]
