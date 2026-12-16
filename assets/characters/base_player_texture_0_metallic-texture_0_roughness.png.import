@@ -2,24 +2,25 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://b7osd6w1lnsup"
-path="res://.godot/imported/base_player_Image_1.png-5a97c86ee4d89936af7448af0f07bd43.ctex"
+uid="uid://bxdsag2jnwo70"
+path="res://.godot/imported/base_player_texture_0_metallic-texture_0_roughness.png-2bdaed054330c7bca9551ef38035c3f2.ctex"
 metadata={
 "vram_texture": false
 }
 generator_parameters={
-"md5": "a1709e59f01dfd42fb359e62a19b07ee"
+"md5": "5c100cd83d4e7118691985f1b257246f"
 }
 
 [deps]
 
-source_file="res://assets/characters/base_player_Image_1.png"
-dest_files=["res://.godot/imported/base_player_Image_1.png-5a97c86ee4d89936af7448af0f07bd43.ctex"]
+source_file="res://assets/characters/base_player_texture_0_metallic-texture_0_roughness.png"
+dest_files=["res://.godot/imported/base_player_texture_0_metallic-texture_0_roughness.png-2bdaed054330c7bca9551ef38035c3f2.ctex"]
 
 [params]
 
 compress/mode=0
 compress/high_quality=false
+compress/high_quality_mode=0
 compress/lossy_quality=0.7
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0
@@ -28,6 +29,8 @@ compress/normal_map=0
 compress/channel_pack=0
 mipmaps/generate=true
 mipmaps/limit=-1
+mipmaps/preserve_alpha_test_coverage=false
+mipmaps/alpha_test_threshold=0.5
 roughness/mode=0
 roughness/src_normal=""
 process/channel_remap/red=0

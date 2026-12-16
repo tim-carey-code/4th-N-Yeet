@@ -10,7 +10,6 @@ const DEFAULT_TUNING := preload("res://data/ui/front_end_tuning.tres")
 const DEFAULT_ARENA := preload("res://data/arenas/capsule_7v7.tres")
 const PLAYER_SCENE := preload("res://assets/characters/base_player.glb")
 ## Gear the backdrop players wear (no helmets, decision 0020).
-const GEAR_PIECES: Array = ["Gear_Jersey", "Gear_Cleats"]
 const SKY_SHADER := preload("res://assets/arenas/dusk_sky.gdshader")
 
 @export var tuning: FrontEndTuning = DEFAULT_TUNING
@@ -57,21 +56,15 @@ func _process(delta: float) -> void:
 		_place_camera()
 
 
-## Dresses the two players in these kits (home first): body colours, jersey
-## and cleats, no helmet (decision 0020).
+## Dresses the two players in these kits (home first): the team colours and a number on the
+## bulky body's own tank top (#793), no helmet (decision 0020).
 func set_kits(home: UniformColors, visitor: UniformColors) -> void:
 	var kits := [home, visitor]
 	for side in players.size():
 		if kits[side] == null:
 			continue
 		var p := players[side]
-		JerseyMaterial.apply(p, kits[side])
-		for piece: String in GEAR_PIECES:
-			var old := p.find_child(piece, true, false)
-			if old != null:
-				old.get_parent().remove_child(old)
-				old.free()
-		Gear.equip(p, kits[side], GEAR_PIECES)
+		Gear.dress(p, kits[side], 23 + side)
 
 
 ## Camera position at `t` seconds into the swing.

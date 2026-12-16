@@ -51,3 +51,13 @@ extends Resource
 @export_range(0.0, 5.0) var crowd_swell_attack_sec: float = 0.25
 @export_range(0.0, 10.0) var crowd_swell_hold_sec: float = 1.0
 @export_range(0.0, 10.0) var crowd_swell_release_sec: float = 2.0
+
+## Big-hit duck (#250, GUESSES for the Audio Designer): a HEAVY or MONSTER hit briefly
+## pushes the Music and Crowd buses down so the thump reads. One entry per HitTier
+## (LIGHT, SOLID, HEAVY, MONSTER); depths in dB (0 or less, 0 = no duck).
+@export var hit_duck_music_db: PackedFloat32Array = [0.0, 0.0, -3.0, -6.0]
+@export var hit_duck_crowd_db: PackedFloat32Array = [0.0, 0.0, -5.0, -9.0]
+## Seconds to drop, to hold the dip, per tier, and to come back.
+@export_range(0.0, 1.0) var hit_duck_attack_sec: float = 0.02
+@export var hit_duck_hold_sec: PackedFloat32Array = [0.0, 0.0, 0.12, 0.3]
+@export_range(0.0, 3.0) var hit_duck_release_sec: float = 0.6

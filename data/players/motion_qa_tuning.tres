@@ -32,7 +32,7 @@ two_hand_holds = {
 "qb_throw_on_run": Vector2(0, 0.1),
 "qb_throw_plant": Vector2(0, 0.1)
 }
-max_hand_gap_m = 0.3
+max_hand_gap_m = 0.37
 ball_holds = {
 "broken_tackle_stumble": Vector2(0, 0.4),
 "carrier_dive": Vector2(0, 0.8),
