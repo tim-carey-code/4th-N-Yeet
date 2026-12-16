@@ -284,39 +284,6 @@ def pin_shirt_to_torso(mesh, weights, fitted, mask_path, near, far, reach):
             weights[i] = {bone: x / total for bone, x in mixed.items()}
 
 
-ARMHOLE_CLOTH = {"slim": None, "titan": dict(radius=0.125, inboard=0.19)}
-
-
-def drop_armhole_cloth(body, moved, mask_path, radius, inboard):
-    """Take the body's own tank cloth out of the armholes: the fabric within `radius` of
-    each upper arm, outboard of `inboard`. The fitted jersey (make_gear.py --body=titan)
-    cuts its armholes a little wider than this, so its edge covers the cut."""
-    shirt = shirt_vertices(body.data, mask_path)
-    bm = bmesh.new()
-    bm.from_mesh(body.data)
-    bm.faces.ensure_lookup_table()
-    gone = []
-    for f in bm.faces:
-        if sum(1 for v in f.verts if v.index in shirt) * 2 < len(f.verts):
-            continue
-        c = f.calc_center_median()
-        for s in ("l", "r"):
-            a, b = moved[f"upperarm_{s}"], moved[f"lowerarm_{s}"]
-            if (c.x > 0) != (s == "l") or abs(c.x) < inboard:
-                continue
-            axis = b - a
-            t = min(max((c - a).dot(axis) / axis.length_squared, 0.0), 1.0)
-            if (c - (a + axis * t)).length < radius:
-                gone.append(f)
-                break
-    bmesh.ops.delete(bm, geom=gone, context="FACES")
-    loose = [v for v in bm.verts if not v.link_faces]
-    bmesh.ops.delete(bm, geom=loose, context="VERTS")
-    print(f"  dropped {len(gone)} armhole cloth faces")
-    bm.to_mesh(body.data)
-    bm.free()
-
-
 def smooth_shoulder_weights(mesh, weights, fitted, radius, passes, mix):
     """Blend the weights across the shoulder. Automatic weights give the big deltoid, the
     tank's armhole and the chest edge a hard hand-over from torso to arm, so lifting an
@@ -458,11 +425,6 @@ def main():
             if name not in groups:
                 groups[name] = body.vertex_groups.new(name=name)
             groups[name].add([i], x, "REPLACE")
-
-    if ARMHOLE_CLOTH[args.joints]:
-        drop_armhole_cloth(body, moved, os.path.join(os.path.dirname(os.path.abspath(__file__)),
-                           "..", "..", "assets", "characters", "base_player_jersey_mask.png"),
-                           **ARMHOLE_CLOTH[args.joints])
 
     actions = []
     for path in args.clips:

@@ -10,26 +10,38 @@ const DIGITS := preload("res://assets/characters/jersey_digits.svg")
 const JERSEY := "Gear_Jersey"
 const MASKS := {
 	JERSEY: preload("res://assets/characters/gear_jersey_mask.png"),
+	"Gear_Helmet": preload("res://assets/characters/gear_helmet_mask.png"),
+	"Gear_Cleats": preload("res://assets/characters/gear_cleats_mask.png"),
 }
-static var _numbered_jersey_mesh: ArrayMesh
+## Hidden while the helmet is on, until each hair style has a helmet version.
+const HAIR_MESH_NAME := "HairMesh"
 
-
-## Where the number sits on the bulky body's torso (#793), see jersey_mask.gdshader.
-const PRINT_TOP := 1.33
+## Where the number sits on the bulky body's tank (#793): the top edge and the height it
+## drops over, and the half widths of the front and back prints, in the body's rest pose.
+const PRINT_TOP := 1.37
 const PRINT_DROP := 0.27
 const PRINT_WIDTH := Vector2(0.30, 0.32)
-## The bulky body wears a fitted sleeveless tank (Gear_Jersey, built by make_gear.py
-## --body=titan) over the body's own tank, and nobody wears a helmet or cleats: the shoes
-## are in the body texture.
-const DRESS_PIECES: Array = [JERSEY]
+
+static var _numbered_jersey_mesh: ArrayMesh
+## The body mesh with its print coordinates, by the imported mesh it came from.
+static var _numbered_body_meshes: Dictionary = {}
 
 
 ## Dresses a player model for a team (issue #196): the team's colours on the
-## body (JerseyMaterial) and the DRESS_PIECES gear on top (equip). Safe to call
-## again, say on a recolour: gear already on the model is replaced, never doubled.
-## Returns the gear meshes added, by name.
+## body (JerseyMaterial) and any gear pieces in DRESS_PIECES on top (equip). Safe
+## to call again, say on a recolour: gear already on the model is replaced, never
+## doubled. Returns the gear meshes added, by name.
+## The big, bulky body (#793) has its tank top, shorts and shoes in the body texture, which
+## the jersey colour mask recolours, so no gear piece is laid over it (the placeholder pieces
+## were cut for the slim body) and nobody wears a helmet. A gear set fitted to the bulky
+## body can go in DRESS_PIECES (numbers return with a fitted Gear_Jersey).
+const DRESS_PIECES: Array = []
+
+
 static func dress(character: Node, colors: UniformColors, jersey_number := -1) -> Dictionary:
-	JerseyMaterial.apply(character, colors)
+	var body_material := JerseyMaterial.apply(character, colors)
+	if body_material != null:
+		_make_body_numberable(character, body_material, colors)
 	for piece: String in MASKS:
 		var old := character.find_child(piece, true, false)
 		if old != null:
@@ -62,6 +74,9 @@ static func equip(character: Node, colors: UniformColors, pieces: Array = MASKS.
 		mesh.material_override = material(piece, colors)
 		added[piece] = mesh
 	source.free()
+	var hair := character.find_child(HAIR_MESH_NAME, true, false) as MeshInstance3D
+	if hair != null and added.has("Gear_Helmet"):
+		hair.visible = false
 	return added
 
 
@@ -72,22 +87,41 @@ static func material(piece: String, colors: UniformColors) -> ShaderMaterial:
 	result.set_shader_parameter("mask_texture", MASKS[piece])
 	# The plain texture is white, so there is no baked cloth detail to keep.
 	result.set_shader_parameter("detail_reference", Vector3.ONE)
-	result.set_shader_parameter("roughness_value", 0.8)
+	result.set_shader_parameter("roughness_value", 0.35 if piece == "Gear_Helmet" else 0.8)
 	JerseyMaterial.set_colors(result, colors)
 	if piece == JERSEY:
 		result.set_shader_parameter("digit_atlas", DIGITS)
-		result.set_shader_parameter("print_top", PRINT_TOP)
-		result.set_shader_parameter("print_drop", PRINT_DROP)
-		result.set_shader_parameter("print_width", PRINT_WIDTH)
 		result.set_shader_parameter("digit_row", colors.jersey_number_font)
 		result.set_shader_parameter("number_color", colors.readable_number_color())
 	return result
 
 
 static func set_jersey_number(character: Node, number: int) -> void:
-	var jersey := character.find_child(JERSEY, true, false) as MeshInstance3D
-	if jersey != null and jersey.material_override is ShaderMaterial:
-		jersey.material_override.set_shader_parameter("jersey_number", clampi(number, -1, 99))
+	for name: String in [JERSEY, JerseyMaterial.BODY_MESH_NAME]:
+		var mesh := character.find_child(name, true, false) as MeshInstance3D
+		if mesh != null and mesh.material_override is ShaderMaterial:
+			mesh.material_override.set_shader_parameter("jersey_number", clampi(number, -1, 99))
+
+
+## The number is printed on the body's own tank top, so the body mesh carries its rest-pose
+## position (see _with_print_coordinates) and its material the digits.
+static func _make_body_numberable(character: Node, material: ShaderMaterial, colors: UniformColors) -> void:
+	var body := character.find_child(JerseyMaterial.BODY_MESH_NAME, true, false) as MeshInstance3D
+	if body == null or not body.mesh is ArrayMesh:
+		return
+	var source := body.mesh as ArrayMesh
+	if not source.has_meta("numbered"):
+		if not _numbered_body_meshes.has(source):
+			var numbered := _with_print_coordinates(source)
+			numbered.set_meta("numbered", true)
+			_numbered_body_meshes[source] = numbered
+		body.mesh = _numbered_body_meshes[source]
+	material.set_shader_parameter("digit_atlas", DIGITS)
+	material.set_shader_parameter("digit_row", colors.jersey_number_font)
+	material.set_shader_parameter("number_color", colors.readable_number_color())
+	material.set_shader_parameter("print_top", PRINT_TOP)
+	material.set_shader_parameter("print_drop", PRINT_DROP)
+	material.set_shader_parameter("print_width", PRINT_WIDTH)
 
 
 ## Store the rest-pose position in a vertex attribute so the print follows the
