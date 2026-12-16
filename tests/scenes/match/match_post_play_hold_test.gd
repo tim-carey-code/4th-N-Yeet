@@ -95,7 +95,7 @@ func _step_tackle_visuals(carrier_vis: PlayerVisual, tackler_vis: PlayerVisual) 
 func test_capsule_match_default_post_play_hold_and_validation() -> void:
 	var setup := load("res://data/match/capsule_match.tres") as MatchSetup
 	assert_array(Array(setup.validate())).is_empty()
-	assert_float(setup.post_play_hold_s).is_between(1.5, 2.0)
+	assert_float(setup.post_play_hold_s).is_between(0.8, 1.5)
 
 	var bad := setup.duplicate() as MatchSetup
 	bad.post_play_hold_s = -0.5

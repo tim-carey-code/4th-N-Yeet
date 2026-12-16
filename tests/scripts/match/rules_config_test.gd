@@ -20,5 +20,5 @@ func test_default_rules_match_gdd() -> void:
 	assert_float(rules.runoff_sec).is_equal(5.0)
 	assert_float(rules.runoff_exempt_final_sec).is_equal(60.0)
 	assert_int(rules.timeouts_per_half).is_equal(2)
-	assert_float(rules.play_clock_sec).is_equal(40.0)
-	assert_float(rules.play_clock_after_auto_pick_sec).is_equal(5.0)  # Tim signed off on #117
+	assert_float(rules.play_clock_sec).is_equal(15.0)
+	assert_float(rules.play_clock_after_auto_pick_sec).is_equal(1.5)
