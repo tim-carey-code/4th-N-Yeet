@@ -82,7 +82,7 @@ func _finish_draft() -> void:
 	while _menu.session.state.active_draft() != null and guard < 20:
 		guard += 1
 		var board := _menu.session.state.active_draft().unpicked()
-		_press("Pick%d" % board[0].id)
+		_menu.draft_pick(board[0].id)
 
 
 func test_main_menu_has_a_franchise_entry() -> void:
@@ -164,7 +164,7 @@ func test_new_run_starts_in_the_street_draft_and_is_saved() -> void:
 	_press("Start")
 	assert_int(_menu.view).is_equal(FranchiseMenu.View.HUB)
 	assert_int(_menu.tab).is_equal(FranchiseMenu.Tab.DRAFT)
-	assert_str(_texts()).contains("Street Draft")
+	assert_str(_texts()).contains("STREET DRAFT")
 	assert_str(_menu.session.state.user_team).is_equal("bandits")
 	assert_bool(_service.slot_exists(0)).is_true()
 
@@ -234,10 +234,10 @@ func test_draft_row_shows_a_letter_range_as_soon_as_it_is_scouted() -> void:
 	p.potential = 76
 	var row_name := "Prospect%d" % p.id
 	var row := _menu.find_child(row_name, true, false)
-	assert_str((row.get_node("Preview%d" % p.id) as Button).text).contains("Potential ?")
-	_press("Scout%d" % p.id)
+	assert_str((row.find_child("pot", true, false) as Label).text).is_equal("?")
+	assert_bool(_menu.draft_scout(p.id)).is_true()
 	row = _menu.find_child(row_name, true, false)
-	assert_str((row.get_node("Preview%d" % p.id) as Button).text).contains("Potential C-B")
+	assert_str((row.find_child("pot", true, false) as Label).text).is_equal("C-B")
 
 
 func test_draft_portrait_follows_selection_and_stays_visible_next_to_the_board() -> void:
@@ -267,7 +267,7 @@ func test_draft_portrait_follows_selection_and_stays_visible_next_to_the_board()
 	var portrait := panel.find_child("Portrait", true, false) as PlayerPortrait
 	var measurements := panel.find_child("Measurements", true, false) as Label
 	var short_row := _menu.find_child("Preview100", true, false) as Button
-	_press("Preview100")
+	short_row.grab_focus()
 	assert_str(measurements.text).is_equal("5′6″ · 330 lb")
 	assert_int(portrait.skin_tone).is_equal(short.skin_tone)
 	assert_int(portrait.hair_style).is_equal(short.hair_style)
@@ -292,7 +292,7 @@ func test_draft_portrait_follows_selection_and_stays_visible_next_to_the_board()
 	_press("DraftSortDirection")
 	assert_str(measurements.text).is_equal("6′10″ · 160 lb")
 	_menu.show_tab(FranchiseMenu.Tab.ROSTER)
-	assert_bool(panel.visible).is_false()
+	assert_bool(panel.is_visible_in_tree()).is_false()
 
 
 func test_draft_combine_follows_focus_without_revealing_hidden_potential() -> void:
@@ -305,18 +305,18 @@ func test_draft_combine_follows_focus_without_revealing_hidden_potential() -> vo
 	draft.pool = [unbadged, burner]
 	_menu.refresh()
 
-	var results := _menu.find_child("CombineResults", true, false) as Label
+	var results := _menu.find_child("CombineResults", true, false) as GridContainer
 	var badge := _menu.find_child("CombineBadge", true, false) as Label
 	(_menu.find_child("Preview100", true, false) as Button).grab_focus()
 	var seed_val := _menu.session.state.seed_value
 	var expected := DraftCombine.evaluate(burner, seed_val)
-	assert_str(results.text).is_equal("\n".join([
-		"40-yard dash · %.2f s" % expected["forty_s"],
-		"Vertical jump · %.1f in" % expected["vertical_in"],
-		"20-yard shuttle · %.2f s" % expected["shuttle_s"],
-		"Bench press · %d reps" % expected["bench_reps"],
+	assert_str(_combine_text()).is_equal("\n".join([
+		"40 YD %.2fs" % expected["forty_s"],
+		"VERTICAL %.1f″" % expected["vertical_in"],
+		"SHUTTLE %.2fs" % expected["shuttle_s"],
+		"BENCH %d" % expected["bench_reps"],
 	]))
-	assert_str(badge.text).is_equal("Burner")
+	assert_str(badge.text).is_equal("BURNER")
 	assert_bool(badge.is_visible_in_tree()).is_true()
 	var panel := _menu.find_child("DraftPreview", true, false) as PanelContainer
 	for dimensions in [Vector2i(1280, 800), Vector2i(1280, 720)]:
@@ -324,13 +324,16 @@ func test_draft_combine_follows_focus_without_revealing_hidden_potential() -> vo
 		await get_tree().process_frame
 		await get_tree().process_frame
 		assert_bool(_menu.get_viewport_rect().encloses(panel.get_global_rect())).is_true()
-		for label: Label in [results, badge]:
+		var labels: Array[Label] = [badge]
+		for block in results.get_children():
+			labels.append(block.get_node(^"Value") as Label)
+			labels.append(block.get_node(^"Caption") as Label)
+		for label in labels:
 			var font_size := label.get_theme_font_size(&"font_size")
 			assert_int(font_size).is_greater_equal(9)
 			var font := label.get_theme_font(&"font")
-			for line in label.text.split("\n"):
-				assert_float(font.get_string_size(line, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x) \
-					.is_less_equal(label.size.x)
+			assert_float(font.get_string_size(label.text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x) \
+				.is_less_equal(label.size.x)
 	var visible_before := _texts()
 	var order_before := _draft_row_ids()
 	burner.potential = 60
@@ -342,20 +345,20 @@ func test_draft_combine_follows_focus_without_revealing_hidden_potential() -> vo
 
 	_gui_action(&"ui_down")
 	assert_str(String(get_viewport().gui_get_focus_owner().name)).is_equal("Preview101")
-	assert_str(results.text).contains("40-yard dash · %.2f s" % DraftCombine.evaluate(unbadged, seed_val)["forty_s"])
+	assert_str(_combine_text()).contains("40 YD %.2fs" % DraftCombine.evaluate(unbadged, seed_val)["forty_s"])
 	assert_str(badge.text).is_equal("")
 	assert_bool(badge.is_visible_in_tree()).is_false()
 	_gui_action(&"ui_up")
-	assert_str(badge.text).is_equal("Burner")
+	assert_str(badge.text).is_equal("BURNER")
 	assert_bool(badge.is_visible_in_tree()).is_true()
 
 
 func _format_combine(combine: Dictionary) -> String:
 	return "\n".join([
-		"40-yard dash · %.2f s" % combine["forty_s"],
-		"Vertical jump · %.1f in" % combine["vertical_in"],
-		"20-yard shuttle · %.2f s" % combine["shuttle_s"],
-		"Bench press · %d reps" % combine["bench_reps"],
+		"40 YD %.2fs" % combine["forty_s"],
+		"VERTICAL %.1f″" % combine["vertical_in"],
+		"SHUTTLE %.2fs" % combine["shuttle_s"],
+		"BENCH %d" % combine["bench_reps"],
 	])
 
 
@@ -376,9 +379,8 @@ func test_draft_combine_uses_saved_state_seed_and_survives_reload() -> void:
 	assert_str(expected_saved).is_not_equal(default_seed_text)
 
 	(_menu.find_child("Preview%d" % prospect_id, true, false) as Button).grab_focus()
-	var results := _menu.find_child("CombineResults", true, false) as Label
 	var badge := _menu.find_child("CombineBadge", true, false) as Label
-	var results_before := results.text
+	var results_before := _combine_text()
 	var badge_text_before := badge.text
 	var badge_visible_before := badge.is_visible_in_tree()
 	assert_str(results_before).is_equal(expected_saved)
@@ -395,9 +397,8 @@ func test_draft_combine_uses_saved_state_seed_and_survives_reload() -> void:
 	assert_int(_menu.tab).is_equal(FranchiseMenu.Tab.DRAFT)
 
 	(_menu.find_child("Preview%d" % prospect_id, true, false) as Button).grab_focus()
-	var reloaded_results := _menu.find_child("CombineResults", true, false) as Label
 	var reloaded_badge := _menu.find_child("CombineBadge", true, false) as Label
-	assert_str(reloaded_results.text).is_equal(results_before)
+	assert_str(_combine_text()).is_equal(results_before)
 	assert_str(reloaded_badge.text).is_equal(badge_text_before)
 	assert_bool(reloaded_badge.is_visible_in_tree()).is_equal(badge_visible_before)
 
@@ -410,7 +411,7 @@ func test_draft_combine_uses_saved_state_seed_and_survives_reload() -> void:
 	assert_object(reloaded_prospect).is_not_null()
 	reloaded_prospect.potential = 99 if reloaded_prospect.potential != 99 else 60
 	_menu.refresh()
-	assert_str(reloaded_results.text).is_equal(results_before)
+	assert_str(_combine_text()).is_equal(results_before)
 	assert_str(reloaded_badge.text).is_equal(badge_text_before)
 	assert_bool(reloaded_badge.is_visible_in_tree()).is_equal(badge_visible_before)
 
@@ -449,11 +450,21 @@ func _sort_prospect(id: int, first_name: String, age: int, archetype: int,
 
 func _draft_row_ids() -> Array[int]:
 	var ids: Array[int] = []
-	for row in _menu.get_content().get_children():
+	for row in _menu.get_draft_room().get_board().get_children():
 		var label := String(row.name)
-		if label.begins_with("Prospect"):
+		if label.begins_with("Prospect") and not row.is_queued_for_deletion():
 			ids.append(int(label.trim_prefix("Prospect")))
+	assert_array(ids).contains_exactly(_menu.draft_row_ids())
 	return ids
+
+
+## The four combine blocks' values, top to bottom, joined by newlines.
+func _combine_text() -> String:
+	var grid := _menu.find_child("CombineResults", true, false) as GridContainer
+	var out := PackedStringArray()
+	for block in grid.get_children():
+		out.append("%s %s" % [(block.get_node(^"Caption") as Label).text, (block.get_node(^"Value") as Label).text])
+	return "\n".join(out)
 
 
 func test_draft_then_schedule_shows_heat_and_opponent_bonus() -> void:
@@ -694,7 +705,12 @@ func test_tabs_build_without_errors() -> void:
 	_start_run()
 	for t in FranchiseMenu.Tab.values():
 		_menu.show_tab(t)
-		assert_int(_menu.get_content().get_child_count()).is_greater(0)
+		if t == FranchiseMenu.Tab.DRAFT:
+			assert_bool(_menu.in_draft_room()).is_true()
+			assert_int(_menu.draft_row_ids().size()).is_greater(0)
+		else:
+			assert_bool(_menu.in_draft_room()).is_false()
+			assert_int(_menu.get_content().get_child_count()).is_greater(0)
 	assert_int(_menu.get_tabs().get_child_count()).is_equal(FranchiseMenu.Tab.size())
 
 
@@ -1056,7 +1072,21 @@ func test_slots_hub_tabs_and_depth_sides_wrap_around() -> void:
 	var last := tabs[tabs.size() - 1] as Button
 	assert_object(first.get_node(first.focus_neighbor_left)).is_same(last)
 	assert_object(last.get_node(last.focus_neighbor_right)).is_same(first)
+	# The draft room: down on a tab goes to the top of the board, up from there
+	# to the Draft tab, and the board wraps top to bottom.
+	assert_bool(_menu.in_draft_room()).is_true()
+	var rows := _menu.get_draft_room().get_board().get_children()
+	var top_row := rows[0].get_child(0) as Button
+	var bottom_row := rows[rows.size() - 1].get_child(0) as Button
+	var draft_tab := tabs[FranchiseMenu.Tab.DRAFT] as Button
+	assert_object(first.get_node(first.focus_neighbor_bottom)).is_same(top_row)
+	assert_object(top_row.get_node(top_row.focus_neighbor_top)).is_same(draft_tab)
+	assert_object(first.get_node(first.focus_neighbor_top)).is_same(bottom_row)
+	assert_object(bottom_row.get_node(bottom_row.focus_neighbor_bottom)).is_same(top_row)
 	# Up on a tab goes to the bottom action; down on the bottom action to a tab.
+	_menu.show_tab(FranchiseMenu.Tab.SCHEDULE)
+	tabs = _menu.get_tabs().get_children()
+	first = tabs[0] as Button
 	var action := _menu.find_child("Actions", true, false).get_child(0) as Button
 	assert_object(first.get_node(first.focus_neighbor_top)).is_same(action)
 	assert_object(action.get_node(action.focus_neighbor_bottom)).is_same(first)
@@ -1099,10 +1129,107 @@ func test_free_agents_tab_waits_for_the_street_draft() -> void:
 func test_draft_pick_keeps_focus_on_draft_board() -> void:
 	await _open()
 	_start_run()
-	var board := _menu.session.state.active_draft().unpicked()
-	var pick := _menu.find_child("Pick%d" % board[0].id, true, false) as Button
-	pick.grab_focus()
-	_press(pick.name)
+	var first_id := _menu.draft_row_ids()[0]
+	var row := _menu.find_child("Preview%d" % first_id, true, false) as Button
+	row.grab_focus()
+	_press(row.name)
+	# The first A only arms the pick.
+	assert_bool(_menu.session.state.active_draft().is_picked(first_id)).is_false()
+	assert_int(_menu.get_draft_room().armed_id).is_equal(first_id)
+	assert_array(_menu.get_draft_room().get_prompts().get_texts()).contains(["CONFIRM PICK"])
+	_press(row.name)
+	assert_bool(_menu.session.state.active_draft().is_picked(first_id)).is_true()
 	var focus := get_viewport().gui_get_focus_owner() as Button
 	assert_object(focus).is_not_null()
-	assert_str(String(focus.name)).starts_with("Pick")
+	assert_str(String(focus.name)).starts_with("Preview")
+
+
+func test_moving_off_an_armed_row_disarms_it() -> void:
+	await _open()
+	_start_run()
+	var ids := _menu.draft_row_ids()
+	_press("Preview%d" % ids[0])
+	assert_int(_menu.get_draft_room().armed_id).is_equal(ids[0])
+	(_menu.find_child("Preview%d" % ids[1], true, false) as Button).grab_focus()
+	assert_int(_menu.get_draft_room().armed_id).is_equal(-1)
+	_press("Preview%d" % ids[1])
+	assert_bool(_menu.session.state.active_draft().is_picked(ids[0])).is_false()
+	assert_bool(_menu.session.state.active_draft().is_picked(ids[1])).is_false()
+
+
+func _pad_press(button: JoyButton) -> void:
+	var ev := InputEventJoypadButton.new()
+	ev.button_index = button
+	ev.pressed = true
+	_menu._unhandled_input(ev)
+
+
+func test_draft_room_pad_shortcuts_scout_sort_filter_and_back() -> void:
+	await _open()
+	_start_run()
+	var room := _menu.get_draft_room()
+	var first_id := _menu.draft_row_ids()[0]
+	(_menu.find_child("Preview%d" % first_id, true, false) as Button).grab_focus()
+	var p := _menu.session.state.active_draft().find_prospect(first_id)
+	var points := _menu.session.state.progress.scout_points
+	_pad_press(JOY_BUTTON_X)
+	assert_int(p.scouted_points).is_equal(1)
+	assert_int(_menu.session.state.progress.scout_points).is_less(points)
+	_pad_press(JOY_BUTTON_Y)
+	assert_int(room.sort).is_equal(FranchiseDraftRoom.Sort.AGE)
+	_pad_press(JOY_BUTTON_BACK)
+	assert_bool(room.ascending).is_true()
+	_pad_press(JOY_BUTTON_RIGHT_SHOULDER)
+	assert_int(room.filter).is_equal(FranchiseDraftRoom.Filter.OFFENSE)
+	for id in _menu.draft_row_ids():
+		assert_bool(_menu.room_tuning.is_offense(_menu.session.state.active_draft().find_prospect(id).archetype)).is_true()
+	_pad_press(JOY_BUTTON_RIGHT_SHOULDER)
+	assert_int(room.filter).is_equal(FranchiseDraftRoom.Filter.DEFENSE)
+	for id in _menu.draft_row_ids():
+		assert_bool(_menu.room_tuning.is_defense(_menu.session.state.active_draft().find_prospect(id).archetype)).is_true()
+	_pad_press(JOY_BUTTON_LEFT_SHOULDER)
+	_pad_press(JOY_BUTTON_LEFT_SHOULDER)
+	assert_int(room.filter).is_equal(FranchiseDraftRoom.Filter.ALL)
+	assert_str(String(get_viewport().gui_get_focus_owner().name)).starts_with("Preview")
+	var back := InputEventAction.new()
+	back.action = &"ui_cancel"
+	back.pressed = true
+	_menu._unhandled_input(back)
+	assert_int(_menu.tab).is_equal(FranchiseMenu.Tab.SCHEDULE)
+	assert_bool(_menu.in_draft_room()).is_false()
+
+
+func test_draft_room_pills_tiers_and_zones() -> void:
+	await _open()
+	_start_run()
+	var tune := _menu.room_tuning
+	assert_array(tune.validate()).is_empty()
+	assert_object(tune.tier_color(tune.elite_min)).is_equal(tune.elite_color)
+	assert_object(tune.tier_color(tune.good_min)).is_equal(tune.good_color)
+	assert_object(tune.tier_color(tune.good_min - 1)).is_equal(tune.low_color)
+	# Every pill has the same width, whatever its text.
+	var widths := {}
+	for row in _menu.get_draft_room().get_board().get_children():
+		var pill := row.find_child("type", true, false).get_child(0) as Control
+		widths[roundi(pill.custom_minimum_size.x)] = true
+	assert_int(widths.size()).is_equal(1)
+	for dimensions in [Vector2i(1280, 800), Vector2i(1280, 720)]:
+		get_tree().root.size = dimensions
+		await get_tree().process_frame
+		await get_tree().process_frame
+		var room := _menu.get_draft_room()
+		var bar := room.find_child("BroadcastBar", true, false) as Control
+		var list := room.find_child("ListPanel", true, false) as Control
+		var card := room.get_inspector()
+		for zone: Control in [bar, list, card, room.get_prompts()]:
+			assert_bool(_menu.get_viewport_rect().encloses(zone.get_global_rect())).is_true()
+		assert_float(bar.size.y / float(dimensions.y)).is_between(0.09, 0.16)
+		assert_float(list.size.x / card.size.x).is_between(1.3, 1.9)
+		_assert_min_font(room)
+
+
+func _assert_min_font(node: Node) -> void:
+	for child in node.get_children():
+		if child is Label and (child as Label).is_visible_in_tree() and (child as Label).text != "":
+			assert_int((child as Label).get_theme_font_size(&"font_size")).is_greater_equal(9)
+		_assert_min_font(child)
