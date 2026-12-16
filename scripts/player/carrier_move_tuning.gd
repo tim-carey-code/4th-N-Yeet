@@ -154,6 +154,32 @@ extends Resource
 ## Share of the turbo bar refunded (0 to 1).
 @export var ankle_breaker_turbo_refund: float = 0.0
 
+## Style edge (decision 0022): what LT + move buys on top of the plain move,
+## so the style version's fumble risk (TackleTuning.style_move_fumble_multiplier)
+## pays off on the field and not only in meter points. 0 or 1 turns each off.
+## Added to every evade chance while a style move is on (clamped to 1).
+@export_range(0.0, 1.0) var style_evade_bonus: float = 0.0
+## Style juke (head fake): its freeze window and range, when longer than the plain one.
+@export var style_juke_freeze_window_s: float = 0.0
+@export var style_juke_freeze_range_m: float = 0.0
+## Style stiff arm: its reach, when longer than the plain one, in meters.
+@export var style_stiff_arm_range_m: float = 0.0
+## Style dive: its extra reach, when longer than the plain one, in meters.
+@export var style_dive_extra_reach_m: float = 0.0
+## A style move that beats a tackler: the carrier's speed burst (top-speed
+## multiplier, 1 = none), its seconds and the share of turbo refunded. Bigger than
+## the ankle breaker, which still runs for a plain juke or spin.
+@export var style_beat_speed_scale: float = 1.0
+@export var style_beat_burst_s: float = 0.0
+@export_range(0.0, 1.0) var style_beat_turbo_refund: float = 0.0
+## A style move that beats a tackler leaves him on the turf (the hurdle's knock
+## down), except the style stiff arm, which tosses him.
+@export var style_beat_knocks_down: bool = false
+## Seconds the style flare (afterimages behind the carrier, YeetTrail) lingers
+## after a style move ends; a style move that beats a tackler adds the beat value.
+@export var style_flare_tail_s: float = 0.0
+@export var style_flare_beat_s: float = 0.0
+
 ## Rating hook: how far one rating point away from 50 moves an evade chance
 ## (chance += (rating - 50) / 100 * this). 0 means ratings do nothing yet.
 @export var rating_chance_shift: float = 0.0
@@ -165,6 +191,13 @@ extends Resource
 ## Chance after the rating hook. rating is 0 to 100; 50 is the flat default.
 func rated_chance(base: float, rating: float = 50.0) -> float:
 	return clampf(base + (rating - 50.0) / 100.0 * rating_chance_shift, 0.0, 1.0)
+
+
+## A base evade chance with the style edge on top when `style` (decision 0022).
+func styled_chance(base: float, style: bool) -> float:
+	if not style:
+		return base
+	return clampf(base + style_evade_bonus, 0.0, 1.0)
 
 
 ## Problems with these values, one line each. Empty means valid.
@@ -254,6 +287,20 @@ func validate() -> PackedStringArray:
 		errors.append("taunt speed cost must be between 0 and 1")
 	if taunt_hold_delay_s < 0.0:
 		errors.append("taunt hold delay cannot be negative")
+	for pair in [["style juke freeze window", style_juke_freeze_window_s],
+			["style juke freeze range", style_juke_freeze_range_m],
+			["style stiff arm range", style_stiff_arm_range_m],
+			["style dive extra reach", style_dive_extra_reach_m],
+			["style beat burst", style_beat_burst_s], ["style flare tail", style_flare_tail_s],
+			["style flare beat", style_flare_beat_s]]:
+		if not is_finite(pair[1]) or pair[1] < 0.0:
+			errors.append("%s cannot be negative" % pair[0])
+	if style_evade_bonus < 0.0 or style_evade_bonus > 1.0:
+		errors.append("style evade bonus must be between 0 and 1")
+	if style_beat_speed_scale < 1.0:
+		errors.append("style beat speed scale must be at least 1")
+	if style_beat_turbo_refund < 0.0 or style_beat_turbo_refund > 1.0:
+		errors.append("style beat turbo refund must be between 0 and 1")
 	if ankle_breaker_speed_scale < 1.0:
 		errors.append("ankle breaker speed scale must be at least 1")
 	if ankle_breaker_duration_s < 0.0:

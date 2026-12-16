@@ -184,8 +184,9 @@ func add_points(team: int, points: float, kind: StringName = &"", style := false
 	if not enabled or not _valid(team) or points <= 0.0:
 		return 0.0
 	if _active[team]:
-		# A hot team earns only active_fill_share while its own mode is on (#789).
-		points *= clampf(tuning.active_fill_share, 0.0, 1.0)
+		# A hot team earns only active_fill_share while its own mode is on (#789);
+		# a style play keeps style_active_fill_share (decision 0022).
+		points *= active_share(style)
 		if points <= 0.0:
 			return 0.0
 	var before := _values[team]
@@ -196,6 +197,14 @@ func add_points(team: int, points: float, kind: StringName = &"", style := false
 		changed.emit(team)
 		awarded.emit(team, kind, added, style)
 	return added
+
+
+## The share of a fill a team in its own Yeet mode still earns (#789, 0022).
+func active_share(style := false) -> float:
+	var share := tuning.active_fill_share
+	if style:
+		share = maxf(share, tuning.style_active_fill_share)
+	return clampf(share, 0.0, 1.0)
 
 
 ## Cashes in a full meter: the meter empties and the boost starts. At Tier 2

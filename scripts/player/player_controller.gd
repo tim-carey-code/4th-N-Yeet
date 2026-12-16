@@ -103,6 +103,8 @@ signal taunt_completed
 ## A carrier move resolved (#636): the (kind, variant, result) record the match's
 ## style scorer reads, relayed from CarrierMoves so match nodes bind to the body.
 signal move_recorded(record: CarrierMoveRecord)
+## A style move beat a tackler (decision 0022): the bigger burst started.
+signal style_beat(kind: int)
 ## A touchdown celebration starts on this body (issue #394). kind is the match's
 ## pick (FlairPose.Celebration) or -1 to let the visual choose.
 signal celebrated(kind: int)
@@ -291,6 +293,8 @@ var _taunt_was_held := false
 var _style_hold_s := 0.0
 ## Turbo + Style held on the run: a signature style run (issue #394).
 var _style_run := false
+## Seconds the style flare (afterimages) keeps going after a style move (decision 0022).
+var _style_flare_left_s := 0.0
 var _taunt_fired_this_hold := false
 var _live := false
 ## True from a wall jump until landing (#172): the Ball asks for this so a
@@ -472,6 +476,7 @@ func physics_step(delta: float) -> void:
 	_yac_boost_left_s = maxf(_yac_boost_left_s - delta, 0.0)
 	_yac_extra = Vector3.ZERO
 	_knockout_window_left_s = maxf(_knockout_window_left_s - delta, 0.0)
+	_style_flare_left_s = maxf(_style_flare_left_s - delta, 0.0)
 	if _tackle_sliding:
 		_step_tackle_slide(delta)
 		return
@@ -1363,8 +1368,11 @@ func is_turbo_active() -> bool:
 
 
 ## A juke or spin beat a tackler (#460): a short speed burst and a turbo refund.
+## A bigger style burst already running (decision 0022) is kept.
 func reward_ankle_breaker() -> void:
-	movement.start_burst(carrier_tuning.ankle_breaker_speed_scale, carrier_tuning.ankle_breaker_duration_s)
+	if movement.burst_scale() <= carrier_tuning.ankle_breaker_speed_scale \
+			or movement.burst_time_left() < carrier_tuning.ankle_breaker_duration_s:
+		movement.start_burst(carrier_tuning.ankle_breaker_speed_scale, carrier_tuning.ankle_breaker_duration_s)
 	if movement.add_turbo(carrier_tuning.ankle_breaker_turbo_refund) > 0.0:
 		turbo_changed.emit(movement.turbo)
 	ankle_broken.emit()
@@ -1400,6 +1408,7 @@ func _on_match_phase_changed(phase: int, _previous: int, _is_try: bool) -> void:
 		_yac_extra = Vector3.ZERO
 		_knockout_window_left_s = 0.0
 		_pocket_scrambling = false
+		_style_flare_left_s = 0.0
 		movement.reset_burst()
 	if phase == MatchStateMachine.Phase.PLAY_CALL:
 		refill_turbo()
@@ -1576,9 +1585,33 @@ func _start_carrier_move(action: StringName, run: Vector3, turbo_held: bool, sty
 	return run
 
 
-## Relays a resolved carrier move to the match's style scorer (#636).
+## Relays a resolved carrier move to the match's style scorer (#636). A style
+## move leaves a flare behind it, and one that beat a tackler pays the style
+## burst (decision 0022).
 func _on_carrier_move_resolved(record: CarrierMoveRecord) -> void:
+	if record != null and record.style and carrier_tuning != null:
+		var flare := carrier_tuning.style_flare_tail_s
+		if record.result == CarrierMoveRecord.Result.BEAT_TACKLE:
+			flare += carrier_tuning.style_flare_beat_s
+			reward_style_beat(record.kind)
+		_style_flare_left_s = maxf(_style_flare_left_s, flare)
 	move_recorded.emit(record)
+
+
+## A style move beat a tackler (decision 0022): a bigger burst than the ankle
+## breaker and a bigger turbo refund.
+func reward_style_beat(kind: int) -> void:
+	movement.start_burst(carrier_tuning.style_beat_speed_scale, carrier_tuning.style_beat_burst_s)
+	if carrier_tuning.style_beat_turbo_refund > 0.0 \
+			and movement.add_turbo(carrier_tuning.style_beat_turbo_refund) > 0.0:
+		turbo_changed.emit(movement.turbo)
+	style_beat.emit(kind)
+
+
+## True while a style move runs or its flare lingers: YeetTrail draws
+## afterimages behind the carrier (decision 0022).
+func is_style_flaring() -> bool:
+	return _style_flare_left_s > 0.0 or carrier_moves.is_in_style_move()
 
 
 func read_style_input() -> bool:

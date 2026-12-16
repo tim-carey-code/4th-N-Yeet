@@ -37,6 +37,9 @@ var ribbon: YeetRibbon = null
 ## Sparks, dust, embers and glow pool (#813).
 var ground_fx: YeetGroundFx = null
 var _skeleton: Skeleton3D = null
+## True when the ghosts come from a style flare, so they fade out when it ends
+## instead of being cleared at once (decision 0022).
+var _flare_fading := false
 
 
 func _ready() -> void:
@@ -73,12 +76,48 @@ func step(delta: float, controller: PlayerController, tuning: PlayerVisualTuning
 		return
 	if fx == null:
 		fx = DEFAULT_FX
-	if controller == null or not controller.yeet_active:
-		clear()
+	var yeet := controller != null and controller.yeet_active
+	var flare := controller != null and not yeet and fx.style_flare_interval_s > 0.0 \
+			and controller.is_style_flaring()
+	if controller == null or (not yeet and not flare):
 		_set_glow(controller, tuning, false)
+		if controller != null and _flare_fading and (not _ghosts.is_empty() or _ribbon_points() > 0):
+			# A style flare ended (decision 0022): its afterimages fade out on their own.
+			_age_ghosts(delta, tuning, fx)
+			_step_ribbon(delta, controller, fx, false)
+			return
+		clear()
 		return
-	_set_glow(controller, tuning, tuning.yeet_glow_strength > 0.0, fx)
+	_flare_fading = flare
+	if yeet:
+		_set_glow(controller, tuning, tuning.yeet_glow_strength > 0.0, fx)
+	else:
+		_set_glow(controller, tuning, false)
+	_age_ghosts(delta, tuning, fx)
 
+	if flare:
+		_step_ribbon(delta, controller, fx, fx.style_flare_ribbons)
+		_spawn_timer += delta
+		if _spawn_timer >= fx.style_flare_interval_s:
+			_spawn_timer = fmod(_spawn_timer, fx.style_flare_interval_s)
+			_spawn_ghost(controller, tuning, fx, fx.style_flare_color)
+		return
+
+	var trails := controller.human_controlled or (tuning.yeet_trail_carrier and controller.is_carrier())
+	_step_ribbon(delta, controller, fx, trails)
+	if ground_fx != null:
+		ground_fx.step(delta, controller, fx, trails, tuning.yeet_glow_color)
+	if trails and controller.get_speed() >= tuning.yeet_trail_min_speed_mps:
+		_spawn_timer += delta
+		if tuning.yeet_trail_interval_s > 0.0 and _spawn_timer >= tuning.yeet_trail_interval_s:
+			_spawn_timer = fmod(_spawn_timer, tuning.yeet_trail_interval_s)
+			_spawn_ghost(controller, tuning, fx)
+	else:
+		_spawn_timer = 0.0
+
+
+## Ages every ghost by delta: it cools, swells and is freed at the end of its life.
+func _age_ghosts(delta: float, tuning: PlayerVisualTuning, fx: YeetFxTuning) -> void:
 	var i := 0
 	while i < _ghosts.size():
 		var entry: Dictionary = _ghosts[i]
@@ -95,17 +134,14 @@ func step(delta: float, controller: PlayerController, tuning: PlayerVisualTuning
 			_swell_ghost(entry, 1.0 + fx.ghost_swell * age_t)
 			i += 1
 
-	var trails := controller.human_controlled or (tuning.yeet_trail_carrier and controller.is_carrier())
-	_step_ribbon(delta, controller, fx, trails)
-	if ground_fx != null:
-		ground_fx.step(delta, controller, fx, trails, tuning.yeet_glow_color)
-	if trails and controller.get_speed() >= tuning.yeet_trail_min_speed_mps:
-		_spawn_timer += delta
-		if tuning.yeet_trail_interval_s > 0.0 and _spawn_timer >= tuning.yeet_trail_interval_s:
-			_spawn_timer = fmod(_spawn_timer, tuning.yeet_trail_interval_s)
-			_spawn_ghost(controller, tuning, fx)
-	else:
-		_spawn_timer = 0.0
+
+func _ribbon_points() -> int:
+	return ribbon.point_count() if ribbon != null and is_instance_valid(ribbon) else 0
+
+
+## True while a style flare (not Yeet mode) is what draws the ghosts (tests).
+func is_flaring() -> bool:
+	return _flare_fading
 
 
 ## True while the Yeet glow is on this body's meshes (tests).
@@ -163,6 +199,7 @@ func ghost_node_count() -> int:
 ## effects (bursts already in the air finish on their own).
 func clear() -> void:
 	_spawn_timer = 0.0
+	_flare_fading = false
 	if ribbon != null and is_instance_valid(ribbon):
 		ribbon.clear()
 	if ground_fx != null and is_instance_valid(ground_fx):
@@ -172,7 +209,8 @@ func clear() -> void:
 	_ghosts.clear()
 
 
-func _spawn_ghost(controller: PlayerController, tuning: PlayerVisualTuning, fx: YeetFxTuning) -> void:
+func _spawn_ghost(controller: PlayerController, tuning: PlayerVisualTuning, fx: YeetFxTuning,
+		cool_override: Variant = null) -> void:
 	if tuning.yeet_trail_max_ghosts <= 0:
 		return
 	while _ghosts.size() >= tuning.yeet_trail_max_ghosts:
@@ -181,7 +219,7 @@ func _spawn_ghost(controller: PlayerController, tuning: PlayerVisualTuning, fx: 
 
 	var mat := ShaderMaterial.new()
 	mat.shader = GHOST_SHADER
-	var cool := tuning.yeet_trail_color
+	var cool: Color = cool_override if cool_override is Color else tuning.yeet_trail_color
 	mat.set_shader_parameter(&"cool_color", Color(cool.r, cool.g, cool.b))
 	mat.set_shader_parameter(&"hot_color", fx.ghost_hot_color)
 	mat.set_shader_parameter(&"alpha", tuning.yeet_trail_alpha)
