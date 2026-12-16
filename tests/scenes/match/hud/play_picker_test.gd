@@ -664,3 +664,20 @@ func test_tab_key_through_viewport_toggles_view_while_play_button_has_focus() ->
 	get_viewport().push_input(tab_key)
 	assert_int(_picker.view).is_equal(PlayPicker.View.FULL)
 	assert_int(_picker.get_shown_plays().size()).is_equal(off_plays.size())
+
+
+func test_filter_browse_mode_and_try_switches_preserve_button_focus() -> void:
+	var off_plays := _load_plays(OFFENSE_DIR)
+	_picker.open(off_plays)
+	_picker.set_view(PlayPicker.View.FULL)
+	_picker.set_filter(PlayPicker.Filter.SHORT)
+	assert_object(get_viewport().gui_get_focus_owner()).is_same(_picker.get_play_buttons()[0])
+	_picker.set_browse_mode(PlayPicker.BrowseMode.FORMATION)
+	assert_object(get_viewport().gui_get_focus_owner()).is_same(_picker.get_play_buttons()[0])
+	var formations := _picker.get_formation_names()
+	if not formations.is_empty():
+		_picker.set_formation_filter(formations[0])
+		assert_object(get_viewport().gui_get_focus_owner()).is_same(_picker.get_play_buttons()[0])
+	_picker.open(off_plays, null, true)
+	_picker.set_try_choice(CoachAI.TryChoice.PASS)
+	assert_object(get_viewport().gui_get_focus_owner()).is_same(_picker.get_play_buttons()[0])
