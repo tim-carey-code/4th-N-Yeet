@@ -64,6 +64,7 @@ var _phase: Phase = Phase.NONE
 var _is_try := false
 ## True while a phase change or outcome is being announced.
 var _announcing := false
+var _reset_epoch := 0
 ## Requests that arrived while announcing, run in order afterwards.
 var _pending: Array[Callable] = []
 ## The bus this machine is connected to, so it can disconnect from the same one.
@@ -154,12 +155,15 @@ func continue_match() -> bool:
 
 ## Forces a transition to phase (used by Practice instant reset and Mini-Game round end).
 func reset_to_phase(phase: Phase) -> void:
+	_reset_epoch += 1
 	_pending.clear()
 	_is_try = false
+	var was_announcing := _announcing
 	_announcing = true
 	_change_phase(phase)
-	_announcing = false
-	_run_pending()
+	_announcing = was_announcing
+	if not was_announcing:
+		_run_pending()
 
 
 ## Runs action if the machine is in from_phase, else announces a rejection.
@@ -209,7 +213,10 @@ func _do_resolve(outcome: int) -> void:
 	if never_end_game:
 		_is_try = false
 		period_end = MatchClock.PeriodEnd.NONE
+	var epoch := _reset_epoch
 	_bus().match_play_resolved.emit(outcome, was_try)
+	if _reset_epoch != epoch:
+		return
 	match period_end:
 		MatchClock.PeriodEnd.QUARTER:
 			_change_phase(Phase.QUARTER_END)
