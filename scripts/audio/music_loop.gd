@@ -34,3 +34,13 @@ func _ready() -> void:
 
 func is_playing() -> bool:
 	return _player != null and _player.playing
+
+
+## Fades the song out and frees the node.
+func fade_out(seconds: float = 1.0) -> void:
+	if _player == null:
+		queue_free()
+		return
+	var tw := create_tween()
+	tw.tween_property(_player, "volume_db", -40.0, seconds)
+	tw.tween_callback(queue_free)

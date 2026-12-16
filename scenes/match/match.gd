@@ -157,6 +157,7 @@ var picker: PlayPicker
 ## The human's pre-snap audible strip, hint and callout (#165).
 var audible_strip: AudibleStrip
 var end_screen: EndOfGameScreen
+var _match_music: MusicLoop = null
 var pause_menu: PauseMenu
 ## The settings screen the pause menu opens (#140).
 var options_menu: OptionsMenu
@@ -895,6 +896,7 @@ func _build() -> void:
 		music.stream = MATCH_SONG
 		music.level_db = MATCH_SONG_DB
 		add_child(music)
+		_match_music = music
 		var crowd := MatchCrowd.new()
 		crowd.name = "MatchCrowd"
 		crowd.events = events
@@ -1093,6 +1095,7 @@ func _build() -> void:
 		end_layer.add_child(end_screen)
 		end_screen.rematch_requested.connect(rematch)
 		end_screen.set_rematch_allowed(allow_rematch)
+		end_screen.human_team = human_team
 		end_screen.quit_requested.connect(return_to_main_menu)
 		var pause_layer := CanvasLayer.new()
 		pause_layer.name = "PauseLayer"
@@ -1272,6 +1275,8 @@ func _on_phase_changed(phase: int, _previous: int, is_try: bool) -> void:
 			if mini_game_hud != null and mini_game_session != null:
 				mini_game_hud.show_summary(mini_game_session.summary())
 			elif end_screen != null:
+				if _match_music != null and is_instance_valid(_match_music):
+					_match_music.fade_out(1.0)
 				end_screen.show_result(rules.get_score(0), rules.get_score(1), "", "",
 						stats_feed.stats, drive_log.drives_snapshot())
 			finished.emit(rules.get_score(0), rules.get_score(1))

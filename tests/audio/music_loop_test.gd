@@ -29,3 +29,18 @@ func test_main_menu_can_skip_the_song() -> void:
 	menu.with_music = false
 	add_child(menu)
 	assert_object(menu.get_node_or_null("Music")).is_null()
+
+
+func test_victory_song_plays_only_when_the_human_wins() -> void:
+	var scene := load("res://scenes/match/hud/end_of_game_screen.tscn")
+	var screen := auto_free(scene.instantiate()) as EndOfGameScreen
+	add_child(screen)
+	screen.human_team = 0
+	screen.show_result(21, 14)
+	assert_object(screen.get_node_or_null("VictorySong")).is_not_null()
+	screen.show_result(7, 14)
+	await get_tree().process_frame
+	assert_bool(is_instance_valid(screen.get_node_or_null("VictorySong"))).is_false()
+	screen.human_team = -1
+	screen.show_result(21, 14)
+	assert_object(screen.get_node_or_null("VictorySong")).is_null()
