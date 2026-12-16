@@ -966,6 +966,8 @@ func _step_tackle_lunge(dir: Vector3, held: bool, delta: float) -> Vector3:
 		_reset_tackle_lunge()
 		return Vector3(0.0, fall, 0.0)
 	var flat := Vector3.ZERO
+	if lunge_phase == LungePhase.WINDUP or lunge_phase == LungePhase.ACTIVE:
+		_home_lunge(delta)
 	match lunge_phase:
 		LungePhase.WINDUP:
 			_lunge_time_left_s -= delta
@@ -1005,6 +1007,38 @@ func _step_tackle_lunge(dir: Vector3, held: bool, delta: float) -> Vector3:
 			if _lunge_time_left_s <= 0.0001:
 				_reset_tackle_lunge()
 	return Vector3(flat.x, fall, flat.z)
+
+
+## Human aim assist: turns the lunge toward where the carrier will be when the
+## lunge reaches him, at most human_lunge_homing_deg_s a second. CPU lunges and a
+## lunge with no live carrier keep their direction.
+func _home_lunge(delta: float) -> void:
+	if not human_controlled or _lunge_tuning == null or _lunge_tuning.human_lunge_homing_deg_s <= 0.0 \
+			or _lunge_carrier == null or not is_instance_valid(_lunge_carrier):
+		return
+	var want := lunge_aim_dir(global_position, _lunge_carrier.global_position,
+			(_lunge_carrier as CharacterBody3D).velocity if _lunge_carrier is CharacterBody3D else Vector3.ZERO,
+			_lunge_tuning.lunge_speed_mps, _lunge_tuning.human_lunge_lead_max_s)
+	if want == Vector3.ZERO:
+		return
+	var angle := _lunge_dir.signed_angle_to(want, Vector3.UP)
+	var step := deg_to_rad(_lunge_tuning.human_lunge_homing_deg_s) * delta
+	_lunge_dir = _lunge_dir.rotated(Vector3.UP, clampf(angle, -step, step)).normalized()
+
+
+## The flat direction a lunge from `from` should take to meet a carrier at `at`
+## running at `carrier_velocity`: aimed at his position lead_s ahead, where lead_s
+## is the lunge's travel time, capped at max_lead_s. ZERO when on top of him. Pure.
+static func lunge_aim_dir(from: Vector3, at: Vector3, carrier_velocity: Vector3,
+		lunge_speed_mps: float, max_lead_s: float) -> Vector3:
+	var to := Vector3(at.x - from.x, 0.0, at.z - from.z)
+	if to.length_squared() < 0.0001:
+		return Vector3.ZERO
+	var lead_s := 0.0
+	if lunge_speed_mps > 0.0 and max_lead_s > 0.0:
+		lead_s = minf(to.length() / lunge_speed_mps, max_lead_s)
+	var aim := to + Vector3(carrier_velocity.x, 0.0, carrier_velocity.z) * lead_s
+	return aim.normalized() if aim.length_squared() > 0.0001 else to.normalized()
 
 
 ## Checks the lunge's reach and resolves the tackle on contact. Returns true

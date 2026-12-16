@@ -413,9 +413,13 @@ func attempt_tackle(carrier_node: Node3D, carrier: TackleParticipant,
 		_mark_down(carrier_node, outcome)
 		if outcome == Outcome.BIG_HIT:
 			_knock_back(carrier_node, tackler_node, slammed)
+			_drive_through(carrier_node, tackler_node)
 	else:
 		if outcome == Outcome.BROKEN_TACKLE and not evaded and not armor_bounced:
 			_knock_back_defender(carrier_node, tackler_node, tuning.broken_tackle_knockback_mps)
+			if tuning.broken_tackle_stumbles_carrier:
+				# The hit still cost him: he staggers through it (tackle feel).
+				_start_stumble(carrier_node)
 			broken_tackle_contact.emit(carrier_node, tackler_node, false)
 		elif outcome == Outcome.STUMBLE:
 			_start_stumble(carrier_node)
@@ -989,6 +993,37 @@ func _knock_back_defender(carrier_node: Node3D, tackler_node: Node3D, speed_mps:
 		away = carrier_node.global_basis.x if carrier_node != null and is_instance_valid(carrier_node) else Vector3.BACK
 	var v := away.normalized() * speed_mps
 	tackler_node.call(&"apply_knockback", v)
+
+
+## A big hit's tackler drives on through the spot where the carrier was (tackle
+## feel): he slides on along the hit line at big_hit_drive_through_share of his
+## speed (at least big_hit_drive_through_min_mps), steering off, until the
+## next snap stops the slide. 0 share leaves him as he was.
+func _drive_through(carrier_node: Node3D, tackler_node: Node3D) -> void:
+	if tuning.big_hit_drive_through_share <= 0.0 or not (tackler_node is PlayerController) \
+			or carrier_node == null or not is_instance_valid(carrier_node):
+		return
+	var tackler := tackler_node as PlayerController
+	if tackler.is_tackle_sliding():
+		return
+	var wall := tackler.get(&"wall_moves") as WallMoves
+	if wall != null and wall.state != WallMoves.State.NONE:
+		return
+	tackler.start_tackle_slide(drive_through_velocity(carrier_node.global_position,
+			tackler.global_position, tackler.velocity, tuning), tuning.big_hit_drive_through_decel_mps2)
+
+
+## The tackler's follow-through after a big hit: along the tackler-to-carrier
+## line (his own run when the bodies overlap) at share x his flat speed, never
+## under the minimum. Pure.
+static func drive_through_velocity(carrier_pos: Vector3, tackler_pos: Vector3,
+		tackler_velocity: Vector3, t: TackleTuning) -> Vector3:
+	var run := Vector3(tackler_velocity.x, 0.0, tackler_velocity.z)
+	var line := Vector3(carrier_pos.x - tackler_pos.x, 0.0, carrier_pos.z - tackler_pos.z)
+	var dir := line.normalized() if line.length() >= 0.05 \
+			else (run.normalized() if run.length_squared() > 0.0001 else Vector3.BACK)
+	var speed := maxf(run.length() * t.big_hit_drive_through_share, t.big_hit_drive_through_min_mps)
+	return dir * speed
 
 
 ## A big hit sends the carrier flying along the hit (issue #277): away from the

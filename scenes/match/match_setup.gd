@@ -88,6 +88,9 @@ static func kits_clash(a: UniformColors, b: UniformColors, distance: float) -> b
 ## A defender stays under the human's control until another teammate is this
 ## much closer to the ball (stops control flickering between two defenders).
 @export var human_switch_margin_m: float = 0.0
+## Auto-switch keeps the human's defender while he is this close to the carrier
+## or in a tackle lunge (0 = no lock), so the stick never jumps mid-tackle.
+@export var human_switch_lock_m: float = 0.0
 
 
 func validate() -> PackedStringArray:

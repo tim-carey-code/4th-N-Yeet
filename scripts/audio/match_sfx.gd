@@ -78,6 +78,11 @@ func bind_ball(ball: Ball) -> void:
 
 
 func bind_tackle(tackle: Tackle) -> void:
+	# A grab's first contact sounds its hit at once (tackle feel), not when it ends.
+	tackle.grab_started.connect(func(carrier: Node3D, tackler: Node3D, _window_s: float) -> void:
+		var tier := HitTier.grab_contact_tier(carrier, tackler, tackle.hit_tier_tuning)
+		_cue(HIT_CUES.get(tier, &"tackle"))
+		_duck_for_hit(tier))
 	tackle.carrier_down.connect(_on_carrier_down)
 	tackle.contact_made.connect(_on_contact_made)
 	tackle.tackle_resolved.connect(_on_tackle_resolved)
