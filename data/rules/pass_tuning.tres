@@ -40,3 +40,4 @@ tip_max = 3
 tip_decay = 0.7
 tip_hands_reach_m = 1.1
 tip_ground_y_m = 0.15
+contest_pop_chance = 0.35

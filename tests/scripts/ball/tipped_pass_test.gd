@@ -285,3 +285,33 @@ func test_zero_swat_chance_never_tips() -> void:
 	_ball.call("_settle", INCOMPLETE)
 	assert_array(_tips).is_empty()
 	assert_int(_incompletes).is_equal(1)
+
+
+func test_a_contested_ball_can_pop_up_off_both_sets_of_hands() -> void:
+	# The toss-up: receiver and defender both reach it, it bounces off live.
+	_ball.pass_tuning.contest_pop_chance = 1.0
+	var landing := _ball.position_in(_ball.flight_time_left())
+	_wr.global_position = Vector3(landing.x, 0.0, landing.z)
+	_db.global_position = Vector3(landing.x + 0.5, 0.0, landing.z)
+	_fly_until_played()
+	assert_array(_tips).has_size(1)
+	assert_object(_tips[0]).is_same(_db)
+	assert_bool(_ball.is_tipped()).is_true()
+
+
+func test_no_toss_up_when_the_contest_pop_is_off() -> void:
+	_ball.pass_tuning.contest_pop_chance = 0.0
+	_ball.pass_tuning.tip_chance = 0.0
+	_ball.pass_tuning.bobble_chance = 0.0
+	var landing := _ball.position_in(_ball.flight_time_left())
+	_wr.global_position = Vector3(landing.x, 0.0, landing.z)
+	_db.global_position = Vector3(landing.x + 0.5, 0.0, landing.z)
+	_fly_until_played()
+	assert_array(_tips).is_empty()
+
+
+func _fly_until_played() -> void:
+	for i in 600:
+		if _ball.state != Ball.State.IN_FLIGHT or _ball.is_tipped():
+			return
+		_ball.advance(STEP)

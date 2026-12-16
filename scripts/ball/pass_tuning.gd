@@ -94,6 +94,10 @@ extends Resource
 @export var tip_hands_reach_m: float = 1.0
 ## A popped ball is dead (incomplete) when it comes down to this height, meters.
 @export var tip_ground_y_m: float = 0.15
+## A contested ball (a receiver and a defender can both reach it) pops up live
+## off their hands this share of the time before anyone rolls to catch it: the
+## arcade toss-up. Counts against tip_max and is scaled by tip_decay like a tip.
+@export_range(0.0, 1.0) var contest_pop_chance: float = 0.0
 
 
 ## Gravity acting on the ball, in m/s^2.

@@ -1325,7 +1325,7 @@ func _arrive() -> void:
 		_end_incomplete()
 		return
 	var catchers := get_tree().get_nodes_in_group(BallCatcher.GROUP) if is_inside_tree() else []
-	_settle(CatchResolver.resolve(global_position, team, catchers, tuning, rng, _arrival_catch_scale()))
+	_contest_here(catchers)
 
 
 ## The receiver's catch-chance scale for this arrival: weather, arcade catch-up,
@@ -1362,6 +1362,36 @@ func _try_tip() -> bool:
 		chance = pass_tuning.bobble_chance
 	if rng.randf() >= chance * pow(pass_tuning.tip_decay, _tips):
 		return false
+	_pop(toucher)
+	return true
+
+
+## Plays the ball where it is now: a contested ball may pop up live first (the
+## toss-up), else the usual catch, pick or incomplete.
+func _contest_here(catchers: Array) -> void:
+	if _try_contest_pop(catchers):
+		return
+	_settle(CatchResolver.resolve(global_position, team, catchers, tuning, rng, _arrival_catch_scale()))
+
+
+## The toss-up (#866): when a receiver and a defender can both reach the ball,
+## it may bounce off their hands live before either rolls to catch it.
+func _try_contest_pop(catchers: Array) -> bool:
+	if _throwing_away or pass_tuning == null or not pass_tuning.tip_enabled \
+			or pass_tuning.contest_pop_chance <= 0.0 or _tips >= pass_tuning.tip_max:
+		return false
+	var receiver := CatchResolver.nearest_eligible(global_position, catchers, tuning, team, true)
+	var defender := CatchResolver.nearest_eligible(global_position, catchers, tuning, team, false)
+	if receiver == null or defender == null:
+		return false
+	if rng.randf() >= pass_tuning.contest_pop_chance * pow(pass_tuning.tip_decay, _tips):
+		return false
+	_pop(defender)
+	return true
+
+
+## Knocks the ball up live off toucher on a short new arc down to the ground.
+func _pop(toucher: BallCatcher) -> void:
 	var v := arrival_velocity()
 	var along := Vector3(v.x, 0.0, v.z)
 	if along.length_squared() < 0.0001:
@@ -1383,7 +1413,6 @@ func _try_tip() -> bool:
 	_tips += 1
 	_touched[toucher.get_instance_id()] = 0.0
 	tipped.emit(toucher)
-	return true
 
 
 ## A ball knocked up live (#866): the first player whose hands reach it, of
@@ -1408,7 +1437,7 @@ func _try_tip_touch() -> bool:
 		var c := node as BallCatcher
 		if c != null and is_instance_valid(c) and c.is_inside_tree() and _hands_reach(c, reach):
 			_touched[c.get_instance_id()] = _t
-	_settle(CatchResolver.resolve(global_position, team, catchers, tuning, rng, _arrival_catch_scale()))
+	_contest_here(catchers)
 	return true
 
 
@@ -1424,7 +1453,7 @@ func _try_swat_on_path() -> bool:
 		if c == null or not is_instance_valid(c) or not c.is_inside_tree() or c.team == team or not c.is_leaping():
 			continue
 		if _hands_reach(c, reach):
-			_settle(CatchResolver.resolve(global_position, team, _catchers(), tuning, rng, _arrival_catch_scale()))
+			_contest_here(_catchers())
 			return true
 	return false
 
@@ -1462,7 +1491,7 @@ func _try_wall_catch() -> bool:
 			return player != null and player.is_wall_catching())
 		if CatchResolver.nearest_eligible(global_position, wall_defenders, tuning, team, false, true) == null:
 			return false
-	_settle(CatchResolver.resolve(global_position, team, catchers, tuning, rng, _arrival_catch_scale()))
+	_contest_here(catchers)
 	return true
 
 
@@ -1483,7 +1512,7 @@ func _try_hands_catch() -> bool:
 	if flat > minf(tuning.hands_reach_m, tuning.catch_radius_m) or global_position.y > target.hands_top_y() \
 			or global_position.y < feet.y + tuning.catch_height_m * 0.4:
 		return false
-	_settle(CatchResolver.resolve(global_position, team, _catchers(), tuning, rng, _arrival_catch_scale()))
+	_contest_here(_catchers())
 	return true
 
 
