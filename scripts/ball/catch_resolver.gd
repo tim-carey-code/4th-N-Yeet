@@ -7,7 +7,8 @@
 # nearest receiver and the nearest defender contest it:
 # - both: the defender tries to intercept, then the receiver tries to catch
 #   with the contested penalty; otherwise incomplete;
-# - receiver only: catch or drop (incomplete);
+# - receiver only: catch or drop (incomplete); an on-target ball to an open
+#   receiver (BallTuning.clean_catch_radius_m) is a near-sure catch;
 # - defender only: interception with the uncontested bonus, or incomplete;
 # - nobody: incomplete.
 # Tipped balls and fumbles become loose balls in #31; here they are incomplete.
@@ -58,10 +59,22 @@ static func roll(receiver_catching: float, defender_catching: float, tuning: Bal
 	if has_defender and rng.randf() < interception_chance_for(
 			defender_catching, contested, tuning, edge, extra_defenders):
 		return Result.INTERCEPTION
-	if has_receiver and rng.randf() < minf(
-			catch_chance_for(receiver_catching, contested, tuning, edge, extra_defenders) * catch_scale, 1.0):
-		return Result.CATCH
+	if has_receiver:
+		var chance := catch_chance_for(receiver_catching, contested, tuning, edge, extra_defenders)
+		if not contested and is_clean(receiver_dist_frac, tuning):
+			chance = maxf(chance, tuning.clean_catch_chance)
+		if rng.randf() < minf(chance * catch_scale, 1.0):
+			return Result.CATCH
 	return Result.INCOMPLETE
+
+
+## Sure hands: true when the ball arrives within clean_catch_radius_m of the
+## receiver (dist_frac is his distance as a share of catch_radius_m). An open
+## receiver with an on-target ball then catches it at least clean_catch_chance
+## of the time, before weather or a tip scale it.
+static func is_clean(receiver_dist_frac: float, tuning: BallTuning) -> bool:
+	return tuning.clean_catch_radius_m > 0.0 \
+			and receiver_dist_frac * tuning.catch_radius_m <= tuning.clean_catch_radius_m
 
 
 static func catch_chance(c: BallCatcher, contested: bool, tuning: BallTuning) -> float:

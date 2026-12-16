@@ -25,6 +25,24 @@ extends Resource
 @export var trail_color: Color = Color(1, 1, 1)
 ## Most points a trail keeps.
 @export var trail_max_points: int = 40
+## Passing rework (2026-12): the trail is a bright core inside a soft glow,
+## tinted by what is flying, drawn additive so it reads at a distance. GUESS
+## values for Tim's playtest. The glow is trail_width_m wide; the core is this
+## share of it.
+@export_range(0.0, 1.0) var trail_core_share: float = 0.35
+## Core alpha at the ball (the glow uses trail_alpha).
+@export_range(0.0, 1.0) var trail_core_alpha: float = 0.9
+## Additive blend (glows on dark turf); off = plain alpha blend, the old look.
+@export var trail_additive: bool = true
+## Trail tint per flight kind (Ball.flight_kind). trail_color is the fallback.
+@export var trail_bullet_color: Color = Color(1.0, 0.55, 0.15)
+@export var trail_lob_color: Color = Color(0.45, 0.85, 1.0)
+@export var trail_pitch_color: Color = Color(1, 1, 1)
+@export var trail_tip_color: Color = Color(1.0, 0.3, 0.25)
+## The trail is widest at this ball speed (m/s) and thins below it, down to
+## trail_min_width_share of trail_width_m on a slow ball.
+@export var trail_full_speed_mps: float = 24.0
+@export_range(0.0, 1.0) var trail_min_width_share: float = 0.45
 
 
 func validate() -> PackedStringArray:
@@ -39,6 +57,8 @@ func validate() -> PackedStringArray:
 		errors.append("trail_duration_s must be positive")
 	if trail_width_m <= 0.0:
 		errors.append("trail_width_m must be positive")
+	if trail_full_speed_mps <= 0.0:
+		errors.append("trail_full_speed_mps must be positive")
 	if trail_max_points < 2:
 		errors.append("trail_max_points must be at least 2")
 	return errors

@@ -70,14 +70,15 @@ func test_open_receiver_catches_at_the_rated_chance() -> void:
 	var good := _catcher(OFFENSE, Vector3.ZERO, 100)
 	var expected := CatchResolver.catch_chance(good, false, _tuning)
 	assert_float(expected).is_equal_approx(_tuning.catch_base + _tuning.catch_rating_weight, 0.0001)
-	assert_float(_rate(CatchResolver.Result.CATCH, Vector3(0, 1.5, 0), [good])).is_equal_approx(expected, 0.03)
+	# Off the numbers (outside the sure-hands radius), the rating decides.
+	assert_float(_rate(CatchResolver.Result.CATCH, Vector3(1.2, 1.5, 0), [good])).is_equal_approx(expected, 0.03)
 
 
 func test_better_hands_catch_more() -> void:
 	var poor := _catcher(OFFENSE, Vector3.ZERO, 10)
-	var poor_rate := _rate(CatchResolver.Result.CATCH, Vector3(0, 1.5, 0), [poor])
+	var poor_rate := _rate(CatchResolver.Result.CATCH, Vector3(1.2, 1.5, 0), [poor])
 	poor.catching = 95
-	var good_rate := _rate(CatchResolver.Result.CATCH, Vector3(0, 1.5, 0), [poor])
+	var good_rate := _rate(CatchResolver.Result.CATCH, Vector3(1.2, 1.5, 0), [poor])
 	assert_float(good_rate).is_greater(poor_rate + 0.2)
 
 
@@ -150,12 +151,14 @@ func test_equal_distances_match_the_old_odds() -> void:
 			.is_equal(CatchResolver.roll(60.0, 40.0, _tuning, r2))
 
 
-func test_uncontested_rolls_ignore_distance() -> void:
+func test_uncontested_rolls_ignore_distance_off_the_numbers() -> void:
+	# Outside the sure-hands radius, how far off the ball is does not matter.
 	var a := _rng(3)
 	var b := _rng(3)
+	var off := (_tuning.clean_catch_radius_m + 0.05) / _tuning.catch_radius_m
 	for i in 200:
 		assert_int(CatchResolver.roll(60.0, -1.0, _tuning, a, 1.0, 0.0)) \
-			.is_equal(CatchResolver.roll(60.0, -1.0, _tuning, b, 0.0, 1.0))
+			.is_equal(CatchResolver.roll(60.0, -1.0, _tuning, b, off, 1.0))
 
 
 func test_chances_stay_between_zero_and_one() -> void:
@@ -267,3 +270,26 @@ func test_extra_defenders_never_raise_low_base_catch_chance() -> void:
 	var triple_catch := _rate(CatchResolver.Result.CATCH, ball, [r, d1, d2, d3], 4000)
 	assert_float(triple_catch).is_greater(0.01)
 	assert_float(triple_catch).is_less(0.25)
+
+
+func test_open_on_target_ball_is_a_sure_catch_whatever_the_rating() -> void:
+	var stone := _catcher(OFFENSE, Vector3.ZERO, 0)
+	assert_float(_tuning.clean_catch_chance).is_greater_equal(0.9)
+	var rate := _rate(CatchResolver.Result.CATCH, Vector3(0.3, 1.5, 0), [stone])
+	assert_float(rate).is_greater_equal(_tuning.clean_catch_chance - 0.02)
+	# Off the numbers, the same receiver drops plenty.
+	assert_float(_rate(CatchResolver.Result.CATCH, Vector3(1.2, 1.5, 0), [stone])).is_less(0.7)
+
+
+func test_sure_hands_never_apply_to_a_contested_ball() -> void:
+	var wr := _catcher(OFFENSE, Vector3.ZERO, 0)
+	var db := _catcher(DEFENSE, Vector3(1.0, 0, 0), 0)
+	var rate := _rate(CatchResolver.Result.CATCH, Vector3(0.3, 1.5, 0), [wr, db])
+	assert_float(rate).is_less(_tuning.clean_catch_chance - 0.1)
+
+
+func test_sure_hands_off_when_the_radius_is_zero() -> void:
+	_tuning = _tuning.duplicate()
+	_tuning.clean_catch_radius_m = 0.0
+	var stone := _catcher(OFFENSE, Vector3.ZERO, 0)
+	assert_float(_rate(CatchResolver.Result.CATCH, Vector3(0.3, 1.5, 0), [stone])).is_equal_approx(_tuning.catch_base, 0.03)

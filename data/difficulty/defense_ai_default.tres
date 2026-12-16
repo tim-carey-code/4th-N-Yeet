@@ -17,7 +17,8 @@ zone_release_yd = 9.0
 zone_depth_weight = 1.0
 zone_closeness_weight = 0.5
 arrival_yd = 0.75
-wrap_range_yd = 1.2
+; GUESS (Haymaker, was 1.2): a tackle needs the bodies to touch (0.82 m), no ghost tackles.
+wrap_range_yd = 0.9
 dive_range_yd = 2.0
 dive_closing_speed_max_yd_s = 1.0
 big_hit_min_advantage = 0.1

@@ -14,7 +14,7 @@ var weight_lb := 200
 var skin_tone := PlayerData.DEFAULT_SKIN_TONE
 var hair_style: int = PlayerData.HairStyle.BUZZ
 var hair_color := 0
-var wears_helmet := true
+var wears_helmet := false  # no helmets (Haymaker, #793): the portrait ignores the flag
 var jersey := 0
 
 
@@ -25,7 +25,7 @@ func set_player(height: int, weight: int, tone: int, style: int, color: int,
 	skin_tone = clampi(tone, 0, PlayerData.SKIN_TONES.size() - 1)
 	hair_style = clampi(style, 0, PlayerData.HairStyle.size() - 1)
 	hair_color = clampi(color, 0, PlayerData.HAIR_COLORS.size() - 1)
-	wears_helmet = helmet
+	wears_helmet = false
 	jersey = clampi(number, PlayerData.JERSEY_MIN, PlayerData.JERSEY_MAX)
 	queue_redraw()
 

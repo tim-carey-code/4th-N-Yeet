@@ -38,3 +38,13 @@ yeet_tint_color = Color(1, 0.35, 0, 1)
 yeet_tint_alpha = 0.1
 yeet_tint_pulse_share = 0.4
 yeet_tint_pulse_hz = 0.8
+; GUESSES (decision 0022): the style beat moment when LT + move beats a tackler.
+style_beat_slow_mo_sec = 0.3
+style_beat_slow_mo_scale = 0.3
+style_beat_fov_deg = 7.0
+style_beat_punch_in_sec = 0.05
+style_beat_punch_ease_sec = 0.35
+style_beat_flash_alpha = 0.3
+style_beat_flash_color = Color(1, 0.82, 0.15, 1)
+style_beat_flash_sec = 0.25
+style_beat_shake_m = 0.25

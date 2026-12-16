@@ -19,7 +19,14 @@ extra_defender_catch_penalty = 0.18
 extra_defender_int_bonus = 0.08
 min_contested_catch_chance = 0.08
 pump_fake_s = 0.35
-spiral_spin_rad_per_s = 15.0
+spiral_spin_rad_per_s = 22.0
+; Passing rework (2026-12, all GUESS for Tim's playtest): open on-target balls
+; are caught, passes are played where they meet the hands, incompletes fall.
+clean_catch_radius_m = 0.8
+clean_catch_chance = 0.97
+hands_reach_m = 0.85
+hands_check_after = 0.5
+dead_ball_speed_keep = 0.55
 throw_windup_s = 0.38
 throw_windup_set_s = 0.26
 carry_grip_m = 0.055
@@ -39,7 +46,7 @@ grip_max_curl_deg = 65.0
 grip_thumb_curl_deg = 35.0
 grip_reach_m = 0.05
 grip_fade_m = 0.05
-grip_palm_centre_m = 0.07
+grip_palm_centre_m = 0.05
 grip_palm_probe_m = 0.02
 grip_tip_m = 0.022
 grip_min_curl_deg = -10.0

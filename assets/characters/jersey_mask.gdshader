@@ -18,10 +18,15 @@ uniform vec3 trim_color : source_color = vec3(0.65, 0.68, 0.7);
 uniform vec3 number_color : source_color = vec3(1.0);
 uniform int jersey_number = -1;
 uniform int digit_row = 0;
+// Where the number sits on the rest-pose torso (m): top of the digits, their height and the
+// width of the front and back panels. The defaults suit the slim body; the bulky body sets its own.
+uniform float print_top = 1.445;
+uniform float print_drop = 0.23;
+uniform vec2 print_width = vec2(0.24, 0.27);
 
 // Average linear brightness of the primary, secondary and trim regions in the base
 // texture, printed by tools/art/bake_jersey_mask.py.
-uniform vec3 detail_reference = vec3(0.1719, 0.0170, 0.7235);
+uniform vec3 detail_reference = vec3(0.1914, 0.0203, 0.0455);
 
 uniform float normal_strength : hint_range(0.0, 2.0) = 1.0;
 uniform float roughness_value : hint_range(0.0, 1.0) = 0.8;
@@ -44,9 +49,9 @@ void vertex() {
 float jersey_print(vec3 position) {
 	// Center the front and back panels on the torso. Flip horizontal direction
 	// for the opposite side so the observer reads both prints left to right.
-	float width = position.z < 0.0 ? 0.27 : 0.24;
+	float width = position.z < 0.0 ? print_width.y : print_width.x;
 	float across = position.x * sign(position.z) / width;
-	float down = (1.445 - position.y) / 0.23;
+	float down = (print_top - position.y) / print_drop;
 	// Center a single digit without a leading zero.
 	float column = across * 2.0 + (jersey_number < 10 ? 0.5 : 1.0);
 	int digit = column < 1.0 && jersey_number >= 10 ? jersey_number / 10 : jersey_number % 10;

@@ -69,6 +69,15 @@ var _swell_attack := 0.0
 var _swell_hold := 0.0
 var _swell_release := 0.0
 var _swell_db := 0.0
+## The brief duck a big hit puts on the Music and Crowd buses: each bus's depth in
+## dB (negative, 0 = none), seconds since it started, and its shape. Added on top of
+## the announcer duck and the sliders.
+var _hit_duck_depth := {&"Music": 0.0, &"Crowd": 0.0}
+var _hit_duck_t := 0.0
+var _hit_duck_attack := 0.0
+var _hit_duck_hold := 0.0
+var _hit_duck_release := 0.0
+var _hit_duck_now := 0.0
 
 
 func _ready() -> void:
@@ -108,6 +117,15 @@ func _process(delta: float) -> void:
 			_set_swell_db(0.0)
 		else:
 			settled = false
+	if _hit_duck_active():
+		_hit_duck_t += delta
+		_hit_duck_now = _hit_duck_level(_hit_duck_t)
+		if _hit_duck_t >= _hit_duck_attack + _hit_duck_hold + _hit_duck_release:
+			_hit_duck_depth = {&"Music": 0.0, &"Crowd": 0.0}
+			_hit_duck_now = 0.0
+		for bus_name: StringName in _hit_duck_depth:
+			_apply_bus(bus_name)
+		settled = settled and not _hit_duck_active()
 	if settled:
 		set_process(false)
 
@@ -204,6 +222,51 @@ func swell_crowd(db: float, attack: float, hold: float, release: float) -> void:
 	_set_swell_db(_swell_level(_swell_t))
 	if is_inside_tree():
 		set_process(true)
+
+
+## A big hit briefly pushes the Music and Crowd buses down (depths in dB, 0 or
+## less) so the hit reads: a fast fade in, a hold, then back. A second hit while
+## one runs restarts the shape at the deeper of the two depths.
+func duck_for_hit(music_db: float, crowd_db: float, attack: float, hold: float,
+		release: float) -> void:
+	music_db = minf(music_db, 0.0)
+	crowd_db = minf(crowd_db, 0.0)
+	if music_db >= 0.0 and crowd_db >= 0.0:
+		return
+	_hit_duck_depth = {
+		&"Music": minf(music_db, _hit_duck_depth[&"Music"] if _hit_duck_active() else 0.0),
+		&"Crowd": minf(crowd_db, _hit_duck_depth[&"Crowd"] if _hit_duck_active() else 0.0),
+	}
+	_hit_duck_attack = maxf(attack, 0.0)
+	_hit_duck_hold = maxf(hold, 0.0)
+	_hit_duck_release = maxf(release, 0.0)
+	_hit_duck_t = _hit_duck_attack * _hit_duck_now if _hit_duck_attack > 0.0 else 0.0
+	_hit_duck_now = _hit_duck_level(_hit_duck_t)
+	for bus_name: StringName in _hit_duck_depth:
+		_apply_bus(bus_name)
+	if is_inside_tree():
+		set_process(true)
+
+
+## The hit duck right now on a bus in dB (0 when none).
+func get_hit_duck_db(bus_name: StringName) -> float:
+	return _hit_duck_depth.get(bus_name, 0.0) * _hit_duck_now
+
+
+func _hit_duck_active() -> bool:
+	return _hit_duck_t < _hit_duck_attack + _hit_duck_hold + _hit_duck_release \
+			and (_hit_duck_depth[&"Music"] < 0.0 or _hit_duck_depth[&"Crowd"] < 0.0)
+
+
+## The 0..1 weight of the shape at t seconds.
+func _hit_duck_level(t: float) -> float:
+	if t < _hit_duck_attack:
+		return t / _hit_duck_attack
+	if t < _hit_duck_attack + _hit_duck_hold:
+		return 1.0
+	if _hit_duck_release <= 0.0:
+		return 0.0
+	return clampf(1.0 - (t - _hit_duck_attack - _hit_duck_hold) / _hit_duck_release, 0.0, 1.0)
 
 
 ## The swell on the crowd bed right now in dB (0 when none).
@@ -402,6 +465,8 @@ func _apply_bus(bus_name: StringName) -> void:
 	var db := volume_to_db(float(value)) if value != null else 0.0
 	if _ducks.has(bus_name) and db > SILENT_DB:
 		db = maxf(db + _ducks[bus_name]["current"], SILENT_DB)
+	if _hit_duck_depth.has(bus_name) and db > SILENT_DB:
+		db = maxf(db + get_hit_duck_db(bus_name), SILENT_DB)
 	AudioServer.set_bus_volume_db(idx, db)
 
 

@@ -5,13 +5,17 @@
 [resource]
 script = ExtResource("1_lat")
 max_range_m = 12.0
-pitch_speed_mps = 15.0
-pitch_min_rise_m = 0.18
-pitch_scatter_m = 0.35
+pitch_speed_mps = 12.0
+pitch_min_rise_m = 0.55
+pitch_scatter_m = 0.25
 pitch_pressure_multiplier = 1.5
 level_tolerance_m = 0.0
-catch_base = 0.88
-catch_rating_weight = 0.12
+catch_base = 0.94
+catch_rating_weight = 0.05
+; Pitch rework (#867), GUESS: a soft toss with a visible arc that meets the
+; teammate's hands; most misses before were the ball landing 2-4 m off him.
+pitch_hands_reach_m = 1.1
+pitch_arrival_reach_m = 2.0
 loose_bounce = 0.48
 loose_friction = 0.38
 loose_mass_kg = 0.42
@@ -34,8 +38,8 @@ toss_low_accuracy_threshold = 50
 toss_low_accuracy_penalty = 0.1
 toss_defense_yeet_penalty = 0.03
 toss_lead_time_s = 0.22
-; GUESS (#477, game-designer to tune): most a pitch leads a running teammate, in seconds.
-lead_max_time_s = 1.5
+; GUESS (#477, cut 1.5 -> 0.6 in #867: a long lead made 10 m+ floaty pitches): most a pitch leads a running teammate, in seconds.
+lead_max_time_s = 0.6
 ; GUESS (#477, game-designer to tune): most a pitch may land upfield of the release point.
 max_forward_allow_m = 4.0
 toss_reach_multiplier = 1.6

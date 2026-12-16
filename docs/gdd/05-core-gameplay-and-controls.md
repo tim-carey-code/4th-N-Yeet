@@ -23,7 +23,7 @@ The human controls one player at a time: the ball carrier on offense, a chosen d
 | Truck | Lower the shoulder (turbo + stiff arm) to run through a smaller defender | Strength, Weight |
 | Dive | Dive forward for extra yards or the goal line | Speed |
 | Lateral | Pitch to the nearest trailing teammate | Carrying |
-| Style move (hold LT + move) | Flashier version of any move: fills the Yeet Meter faster, more risk of a fumble. Juke: head fake. Hurdle: backwards 180. Stiff arm: grabs the beaten tackler and tosses them aside | Style |
+| Style move (hold LT + move) | Flashier and stronger version of any move (decision 0022): better odds to beat the tackle, the beaten tackler hits the turf, a bigger speed burst, gold afterimages and a short slow-mo when it beats someone, and double Yeet points; more risk of a fumble if it is stopped. Juke: head fake that freezes longer and wider. Hurdle: backwards 180. Stiff arm: longer reach, grabs the beaten tackler and tosses them aside. Dive: longer | Style |
 
 **Wall moves**
 
