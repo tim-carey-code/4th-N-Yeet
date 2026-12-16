@@ -25,3 +25,9 @@ contact_cue_cooldown_sec = 0.15
 ; GUESSES (#550)
 footstep_cooldown_sec = 0.09
 impact_cue_cooldown_sec = 0.1
+; GUESSES (#250): big-hit duck, one entry per tier LIGHT, SOLID, HEAVY, MONSTER
+hit_duck_music_db = PackedFloat32Array(0, 0, -3, -6)
+hit_duck_crowd_db = PackedFloat32Array(0, 0, -5, -9)
+hit_duck_attack_sec = 0.02
+hit_duck_hold_sec = PackedFloat32Array(0, 0, 0.12, 0.3)
+hit_duck_release_sec = 0.6

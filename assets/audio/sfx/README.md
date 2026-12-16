@@ -12,10 +12,10 @@ Cues are listed in `data/audio/sfx_catalog.tres` (`SfxCatalog`) and played by `A
 | `snap` | `snap.wav` | The ball is snapped | `match_phase_changed` into LIVE from PRE_SNAP | SFX | Tim's sound pack (#250) |
 | `throw` | `throw.wav` | A pass or throw-away leaves the QB | `Ball.thrown`, `Ball.thrown_away` | SFX | Tim's sound pack (#250) |
 | `catch` | `catch.wav` | A catch, wall catch, interception or lateral catch | `Ball.caught`, `wall_caught`, `intercepted`, `lateral_caught` | SFX | Tim's sound pack (#250) |
-| `tackle` | `tackle.wav` | A SOLID hit (#471): the middle tier of a wrap or big hit; also a wall pin's down | `Tackle.hit_landed` (tier SOLID), `Tackle.carrier_down` (WALL_PIN) | SFX | Tim's sound pack (#250) |
-| `big_hit` | `big_hit.wav` | A HEAVY hit (#471), what every big hit used to be | `Tackle.hit_landed` (tier HEAVY) | SFX | Tim's sound pack (#250) |
-| `tackle_light` | `tackle_light.wav` | A LIGHT hit: a tap wrap (#471) | `Tackle.hit_landed` (tier LIGHT) | SFX | Tim's sound pack (#250) |
-| `big_hit_monster` | `big_hit_monster.wav` | A MONSTER hit: deeper and longer than `big_hit` (#471) | `Tackle.hit_landed` (tier MONSTER) | SFX | Tim's sound pack (#250) |
+| `tackle` | `tackle.wav` | A SOLID hit (#471): the middle tier of a wrap or big hit; also a wall pin's down | `Tackle.hit_landed` (tier SOLID), `Tackle.carrier_down` (WALL_PIN) | SFX | Layered synthesis, `tools/audio/gen_hit_layers.py` (#250) |
+| `big_hit` | `big_hit.wav` | A HEAVY hit (#471), what every big hit used to be | `Tackle.hit_landed` (tier HEAVY) | SFX | Layered synthesis, `tools/audio/gen_hit_layers.py` (#250) |
+| `tackle_light` | `tackle_light.wav` | A LIGHT hit: a tap wrap (#471) | `Tackle.hit_landed` (tier LIGHT) | SFX | Layered synthesis, `tools/audio/gen_hit_layers.py` (#250) |
+| `big_hit_monster` | `big_hit_monster.wav` | A MONSTER hit: deeper and longer than `big_hit` (#471) | `Tackle.hit_landed` (tier MONSTER) | SFX | Layered synthesis, `tools/audio/gen_hit_layers.py` (#250) |
 | `hit_thud` | `hit_thud.wav` | Sub-bass layer under a MONSTER hit (#471) | `Tackle.hit_landed` (tier MONSTER), with `big_hit_monster` | SFX | Tim's sound pack (#250) |
 | `stumble` | `stumble.wav` | A tackler stumbles the carrier but does not down him (#471) | `Tackle.tackle_resolved` (STUMBLE), limited by `contact_cue_cooldown_sec` | SFX | Tim's sound pack (#250) |
 | `tackle_whiff` | `tackle_whiff.wav` | A tackle misses (BROKEN_TACKLE) with no carrier move involved (#471); a move beat plays `move_beat` instead | `Tackle.tackle_resolved` (BROKEN_TACKLE), limited by `contact_cue_cooldown_sec` | SFX | Tim's sound pack (#250) |
@@ -28,7 +28,7 @@ Cues are listed in `data/audio/sfx_catalog.tres` (`SfxCatalog`) and played by `A
 | `fumble` | `fumble.wav` | The ball comes loose (forced fumble or a drop) | `Ball.fumbled` (`Tackle.forced_fumble` makes the match call `ball.fumble()`, so this is the one fumble sound) | SFX | Tim's sound pack (#250) |
 | `incomplete` | `incomplete.wav` | A pass hits the ground or is thrown away | `Ball.incomplete` (a throw-away plays `throw`, then this) | SFX | Tim's sound pack (#250) |
 | `lateral` | `lateral.wav` | A lateral leaves the carrier | `Ball.lateraled` | SFX | Tim's sound pack (#250) |
-| `block_hit` | `block_hit.wav` | A blocker engages a rusher: a soft pad pop | `Blocking.block_engaged`, at most one per `block_hit_cooldown_sec` | SFX | Tim's sound pack (#250) |
+| `block_hit` | `block_hit.wav` | A blocker engages a rusher: a soft pad pop | `Blocking.block_engaged`, at most one per `block_hit_cooldown_sec` | SFX | Layered synthesis, `tools/audio/gen_hit_layers.py` (#250) |
 | `move_beat` | `move_beat.wav` | A carrier move beats a tackle | `Tackle.move_beat_tackle` | SFX | Tim's sound pack (#250) |
 | `juke` | `juke.wav` | A juke starts | `PlayerController.juked` | SFX | Tim's sound pack (#250) |
 | `spin` | `spin.wav` | A spin starts | `PlayerController.spun` | SFX | Tim's sound pack (#250) |
@@ -96,3 +96,22 @@ Turbo, stiff arm and truck (`PlayerController.stiff_armed` / `trucked` exist, no
 ## Guesses for the Audio Designer / Game Designer
 
 All volumes, pitch jitter (up to 8%), the 8-voice cap, the whistle on every dead ball (also on incompletes) and the stinger on every score kind are first guesses. Replace a placeholder by exporting a real file over the same name and keeping this table in step, with its licence.
+
+## Hit layers and the big-hit duck (#250)
+
+`tackle_light`, `tackle`, `big_hit`, `big_hit_monster` and `block_hit` are each three layers
+mixed by `tools/audio/gen_hit_layers.py` (numpy synthesis, deterministic, CC0 own work): a
+body thump (pitch-dropping sine, deeper and longer with each tier, plus a sub on the
+monster hit), a pad / cloth crunch (one to four noise bursts and a bright slap) and a
+short grunt or air whoosh (air only on the light hit, a growing grunt from solid to
+monster). The sound starts at contact, with no lead-in. Tier steps are checked by
+measurement (`art/prompts/audio/hit_layers_report.md`); nobody has listened to them yet.
+
+`assets/audio/sfx/hit_candidates/` holds, for each cue, the sound pack's old file
+(`_pack`) and three layered builds: `_a` (balanced, the one wired in), `_b` (crunchier,
+brighter), `_c` (boomier, more air). `scenes/audio/hit_audition.tscn` plays them side by
+side through the real catalog. The folder is for choosing; once Tim picks, the losers can go.
+
+A HEAVY or MONSTER hit also ducks the Music and Crowd buses for a moment
+(`hit_duck_*` in `data/audio/audio_tuning.tres`, guesses), through
+`MatchSfx` and `AudioService.duck_for_hit()`.

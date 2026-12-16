@@ -1,0 +1,14 @@
+# SFX: `big_hit`
+
+- **Date:** 2026-12-16
+- **Tool:** Programmatic DSP synthesis (numpy), `tools/audio/gen_hit_layers.py`: deterministic, seeded per cue and variant. No AI audio service and no third-party samples (Stable Audio 3 was not used).
+- **Used in:** `assets/audio/sfx/big_hit.wav` (variant A), cue `big_hit` in `data/audio/sfx_catalog.tres`. Variants B and C and the sound pack's earlier file are in `assets/audio/sfx/hit_candidates/`.
+- **Licence note:** Original work generated for 4th N Yeet, dedicated CC0 (own work). No recordings of any game, no third-party sources.
+
+## Prompt
+
+HEAVY hit, three layers: thump (105 to 46 Hz) with a little sub, three crunch bursts, a clear grunt. 0.75 s.
+
+## Chosen output
+
+`assets/audio/sfx/big_hit.wav`, variant A, until Tim picks: it replaces Tim's sound pack file, which is kept as `hit_candidates/big_hit_pack.wav`. Measurements are in `art/prompts/audio/hit_layers_report.md`. Not yet listened to.
