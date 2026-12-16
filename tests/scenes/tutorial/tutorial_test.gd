@@ -108,9 +108,7 @@ func test_tutorial_players_wear_distinct_numbers_within_each_team() -> void:
 	_tutorial.start()
 	var numbers: Array[int] = []
 	for body: PlayerController in _tutorial._bodies():
-		var jersey := body.find_child("Gear_Jersey", true, false) as MeshInstance3D
-		var material := jersey.material_override as ShaderMaterial
-		numbers.append(material.get_shader_parameter("jersey_number"))
+		numbers.append(body.jersey_number())
 	assert_array(numbers).contains_exactly_in_any_order([1, 2, 3, 4])
 
 
@@ -407,7 +405,7 @@ func test_tutorial_players_wear_their_teams_uniform() -> void:
 	var kits := _tutorial.setup.uniforms()
 	for team in 2:
 		var body := _tutorial.spawn_body(team, Vector3(0, 0, 10 * team))
-		assert_int(body.find_children("Gear_*", "MeshInstance3D", true, false).size()).is_equal(3)
+		assert_int(body.find_children("Gear_*", "MeshInstance3D", true, false).size()).is_equal(0)  # the body wears its kit (#793)
 		var jersey := (body.find_child("BodyMesh", true, false) as MeshInstance3D).material_override as ShaderMaterial
 		assert_object(jersey.get_shader_parameter("primary_color")).is_equal(kits[team].primary)
 

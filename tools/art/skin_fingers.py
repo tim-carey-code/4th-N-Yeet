@@ -181,6 +181,19 @@ def components(nodes, adj):
     return [c for c in out if len(c) >= 4]
 
 
+def thumb_by_distance(skel, side, nodes, point, finger_ids):
+    word = "Left" if side == "l" else "Right"
+    segs = segments(skel, side)  # hand, then three bones per finger (thumb is last)
+    rest = [n for n in nodes if n not in finger_ids]
+    if not rest:
+        return None
+    d = distance_to_segments(np.array([point[n] for n in rest]), segs)
+    nearest = d.argmin(axis=1)
+    thumb_first = 1 + 3 * FINGERS.index("Thumb")
+    pick = [n for n, k in zip(rest, nearest) if k >= thumb_first]
+    return pick if len(pick) >= 4 else None
+
+
 def find_fingers(skel, side, nodes, adj, point):
     """{finger: welded vertex ids of the part beyond the webbing}."""
     word = "Left" if side == "l" else "Right"
@@ -214,6 +227,11 @@ def find_fingers(skel, side, nodes, adj, point):
             break
         cut -= STEP
     if thumb is None:
+        # Fat, relaxed thumbs (the bulky body, #793) stay welded to the palm all
+        # the way down, so no sweep leaves them apart. Take the mesh nearer the
+        # thumb chain than to the hand or any finger chain, off the fingers.
+        thumb = thumb_by_distance(skel, side, nodes, point, finger_ids)
+    if thumb is None:
         raise SystemExit(f"could not find the {word.lower()} thumb")
     # Index to little, by order across the hand.
     across = skel.head(f"{word}IndexProximal") - skel.head(f"{word}LittleProximal")
@@ -242,6 +260,26 @@ def fit_chain(skel, side, finger, verts):
     delta = across.mean(axis=0)
     delta += direction * (tip - TIP_INSET - heads[-1] @ direction)
     return delta
+
+
+PALM_DROOP_MAX = 0.02  # m a chain may sit toward the palm side of the hand's own plane
+
+
+def hold_off_palm(skel, side, finger, delta):
+    """A splayed mesh pinky can hang well below the palm plane, and a chain fitted
+    to it then sits where a held ball goes. Keep the non-thumb chains within
+    PALM_DROOP_MAX of the hand's plane, measured from where the chain already is."""
+    if finger == "Thumb":
+        return delta
+    word = "Left" if side == "l" else "Right"
+    hand = skel.bind[word + "Hand"][:3, :3]
+    axis = hand[:, 0] / np.linalg.norm(hand[:, 0])
+    palm = 1.0 if side == "l" else -1.0
+    root = skel.head(skel.chain(side, finger)[0]) - skel.head(word + "Hand")
+    toward = palm * (root + delta) @ axis
+    if toward <= PALM_DROOP_MAX:
+        return delta
+    return delta - palm * axis * (toward - PALM_DROOP_MAX)
 
 
 # --- weights -----------------------------------------------------------------
@@ -330,6 +368,7 @@ def main():
         fingers = find_fingers(skel, side, nodes, adj, point)
         for f in FINGERS:
             delta = fit_chain(skel, side, f, [point[n] for n in fingers[f]])
+            delta = hold_off_palm(skel, side, f, delta)
             print(f"{word} {f}: {len(fingers[f])} tip vertices, chain moved "
                   f"{np.linalg.norm(delta) * 1000:.1f} mm {np.round(delta * 1000, 1).tolist()}")
             node, local = skel.slide(side, f, delta)

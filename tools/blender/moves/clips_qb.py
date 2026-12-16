@@ -487,6 +487,11 @@ def standing_throw(name, action, n, release, k, hold):
                 marks={"release": release}, fix=dict(soften=30.0, plant=True, keep=(0, hold)))
 
 
+def _halfway(a, b):
+    """Midpoint of two targets: the bulky body's wide shoulders make the full first-frame lift a 39 degree pop."""
+    return tuple((x + y) / 2 for x, y in zip(a, b))
+
+
 def qb_throw_bullet():
     """Compact overhand bullet: short cock, short left step, hips then
     shoulders whip through, release at frame 5, arm finishes across the body."""
@@ -516,9 +521,9 @@ def qb_throw_bullet():
                  5: (-1, 0.0, -0.2), 6: (-0.8, 0.2, -0.8), 8: (-0.5, 0.4, -1), 11: (-0.6, 0.4, -1)},
         r_aim={0: CARRY_R_AIM, 1: CARRY_R_AIM, 2: AIM_COCK, 4: AIM_LAYBACK, 5: AIM_RELEASE, 6: AIM_SNAP,
                8: AIM_FINISH, 11: AIM_FINISH},
-        l={0: CARRY_L, 1: LIFT_1[1], 3: (0.57, -0.12, 1.38), 4: (0.55, -0.16, 1.34), 5: (0.36, -0.10, 1.16),
+        l={0: CARRY_L, 1: _halfway(CARRY_L, LIFT_1[1]), 3: (0.57, -0.12, 1.38), 4: (0.55, -0.16, 1.34), 5: (0.36, -0.10, 1.16),
            7: (0.31, 0.02, 1.10), 11: (0.29, -0.06, 1.12)},
-        l_elbow={0: CARRY_L_ELBOW, 1: LIFT_L_ELBOW, 3: (0.1, 0.3, -1), 4: (0.4, 0.3, -1),
+        l_elbow={0: CARRY_L_ELBOW, 1: _halfway(CARRY_L_ELBOW, LIFT_L_ELBOW), 3: (0.1, 0.3, -1), 4: (0.4, 0.3, -1),
                  5: (0.7, 1, -0.6), 7: (0.5, 1, -0.5), 11: (0.6, 0.8, -0.7)},
         l_aim={0: CARRY_L_AIM, 1: CARRY_L_AIM, 3: L_POINT, 4: L_POINT, 5: L_TUCK, 11: L_TUCK},
         r_fingers={0: CARRY_FINGERS, 4: CARRY_FINGERS, 5: 0.7, 6: 0.4, 11: 0.9},
