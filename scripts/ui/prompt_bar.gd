@@ -42,11 +42,21 @@ const RIM := Color(0.655, 0.678, 0.698)
 var _row: HBoxContainer
 var _prompts: Array[Dictionary] = []
 var _k := 1.0
+## False: no plate of its own (a bar inside another bar or a button).
+var plate := true
 
 
 ## A prompt for a fixed pad button (&"a", &"b", &"x", &"y", &"left_shoulder", ...).
-static func button(pad_button: StringName, text_key: StringName) -> Dictionary:
-	return {"button": pad_button, "text": text_key}
+## `key_label` names the keyboard key for a pad button with no keyboard twin in
+## KEYBOARD_NAMES (the X / Y menu shortcuts, #795). `fixed_label` shows the same
+## text on every device (such as "‹ ›" for left and right).
+static func button(pad_button: StringName, text_key: StringName, key_label := "", fixed_label := "") -> Dictionary:
+	var p := {"button": pad_button, "text": text_key}
+	if key_label != "":
+		p["key"] = key_label
+	if fixed_label != "":
+		p["label"] = fixed_label
+	return p
 
 
 ## A prompt for an InputService action: shows whatever button it is bound to.
@@ -66,6 +76,8 @@ func _init() -> void:
 
 
 func _ready() -> void:
+	if not plate:
+		add_theme_stylebox_override(&"panel", StyleBoxEmpty.new())
 	_dock()
 	var events := get_node_or_null(^"/root/Events")
 	if events != null and events.has_signal(&"input_binding_changed"):
@@ -181,8 +193,10 @@ func _button_label(p: Dictionary, id: StringName) -> String:
 			if l != "":
 				return l
 		return String(p["action"]).to_upper()
+	if p.has("label"):
+		return p["label"]
 	if _on_keyboard():
-		return KEYBOARD_NAMES.get(id, "")
+		return p.get("key", KEYBOARD_NAMES.get(id, ""))
 	if service != null and service.has_method(&"get_glyph_style"):
 		var style: StringName = service.get_glyph_style()
 		var labels: Dictionary = service.CONTROLLER_LABELS.get(style, {})

@@ -50,3 +50,17 @@ func test_set_prompts_replaces_the_old_ones() -> void:
 	_bar.set_prompts([PromptBar.button(&"a", &"HUD_PROMPT_SELECT")])
 	_bar.set_prompts([PromptBar.button(&"a", &"HUD_PROMPT_RESUME")])
 	assert_array(Array(_bar.get_texts())).contains_exactly(["RESUME"])
+
+
+func test_fixed_label_and_bare_bar_for_menu_shortcuts() -> void:
+	# #795: left/right shows the same text on every device, and a bar with no
+	# plate of its own can sit inside another bar or a button.
+	_bar.set_prompts([PromptBar.button(&"dpad", &"HUD_PROMPT_SELECT", "", "‹ ›"),
+		PromptBar.button(&"y", &"HUD_PROMPT_RESUME", "Tab")])
+	assert_array(Array(_bar.get_buttons())).contains("‹ ›")
+	assert_int(_bar.get_buttons().size()).is_equal(2)
+	var bare := PromptBar.new()
+	bare.plate = false
+	bare.docked = false
+	add_child(auto_free(bare))
+	assert_bool(bare.get_theme_stylebox(&"panel") is StyleBoxEmpty).is_true()

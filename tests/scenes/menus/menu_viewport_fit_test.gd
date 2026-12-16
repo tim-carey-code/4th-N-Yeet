@@ -46,6 +46,12 @@ func _assert_fits_viewport(ctrl: Control, vp_size: Vector2i, label: String) -> v
 	assert_float(rect.end.y).override_failure_message(tag).is_less_equal(float(vp_size.y) + 1.0)
 
 
+func _assert_fits_viewport_global(ctrl: Control, vp_size: Vector2i, label: String) -> void:
+	var rect := ctrl.get_global_rect()
+	var tag := "%s @ %dx%d (rect=%s)" % [label, vp_size.x, vp_size.y, rect]
+	assert_bool(Rect2(Vector2(-1.0, -1.0), Vector2(vp_size) + Vector2(2.0, 2.0)).encloses(rect)).override_failure_message(tag).is_true()
+
+
 func test_main_menu_fits_all_viewports() -> void:
 	for vp_size: Vector2i in VIEWPORTS:
 		var vp := _make_viewport(vp_size)
@@ -59,8 +65,17 @@ func test_main_menu_fits_all_viewports() -> void:
 		menu.get_dev_lab_button().visible = true
 		menu._apply_sizes()
 		await get_tree().process_frame
-		var buttons_box := menu.get_child(1) as Control
-		_assert_fits_viewport(buttons_box, vp_size, "MainMenu")
+		# Every part of the layout fits: nothing pushes it past the screen.
+		var layout := menu.get_layout()
+		var need := layout.get_combined_minimum_size()
+		assert_float(need.x).override_failure_message("MainMenu width @ %s" % vp_size).is_less_equal(float(vp_size.x))
+		assert_float(need.y).override_failure_message("MainMenu height @ %s" % vp_size).is_less_equal(float(vp_size.y))
+		for btn: Button in menu.get_page_buttons():
+			_assert_fits_viewport_global(btn, vp_size, "MainMenu[%s]" % btn.name)
+		menu.open_training()
+		await get_tree().process_frame
+		for btn: Button in menu.get_page_buttons():
+			_assert_fits_viewport_global(btn, vp_size, "MainMenu Training[%s]" % btn.name)
 
 
 func test_exhibition_menu_fits_all_viewports() -> void:
@@ -75,6 +90,12 @@ func test_exhibition_menu_fits_all_viewports() -> void:
 		menu.apply_sizes(float(vp_size.y), float(vp_size.x))
 		await get_tree().process_frame
 		_assert_fits_viewport(menu.get_panel(), vp_size, "ExhibitionMenu")
+		_assert_fits_viewport(menu.get_prompt_bar(), vp_size, "ExhibitionMenu prompts")
+		# MORE OPTIONS open: every row showing still fits, above the prompt bar.
+		menu.toggle_more_options()
+		await get_tree().process_frame
+		_assert_fits_viewport(menu.get_panel(), vp_size, "ExhibitionMenu[more]")
+		assert_float(menu.get_panel().get_rect().end.y).is_less_equal(menu.get_prompt_bar().get_rect().position.y + 1.0)
 
 
 func test_options_menu_all_tabs_fit_all_viewports() -> void:

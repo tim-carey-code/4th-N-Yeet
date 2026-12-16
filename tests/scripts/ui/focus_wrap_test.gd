@@ -45,7 +45,7 @@ func test_main_menu_wraps_first_to_last_and_back() -> void:
 	var menu := auto_free(MENU_SCENE.instantiate()) as MainMenu
 	add_child(menu)
 	await get_tree().process_frame
-	var first := menu.get_exhibition_button()
+	var first := menu.get_play_now_button()
 	assert_bool(first.has_focus()).is_true()
 	var last := _neighbor(first, SIDE_TOP)
 	assert_str(last.text).is_equal(menu.get_quit_button().text)
