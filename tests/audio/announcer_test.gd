@@ -304,3 +304,9 @@ func _announcer(max_queued := 3) -> Array:
 	announcer.now_msec = func() -> int: return _msec
 	add_child(announcer)
 	return [announcer, bus, rec]
+
+
+func test_shipped_tuning_has_the_announcer_off() -> void:
+	# The announcer is cut for now: the shipped data plays no callouts.
+	var tuning := load("res://data/audio/audio_tuning.tres") as AudioTuning
+	assert_bool(tuning.announcer_enabled).is_false()
