@@ -240,9 +240,11 @@ func test_qb_with_low_awareness_scrambles_instead_of_throwing_away() -> void:
 	assert_int(qb.step_qb(STEP, ctx, t)).is_equal(QBAI.Decision.SCRAMBLE)
 
 
-func test_qb_read_accuracy_is_evaluated_once_per_window() -> void:
+func test_qb_read_accuracy_is_evaluated_once_per_look() -> void:
 	var t := _tuning()
 	t.qb_read_accuracy = 0.65
+	# One look: a missed read is looked at again only after qb_look_interval_s.
+	t.qb_look_interval_s = 1.0
 	var threw_first := 0
 	var trials := 400
 	var shared_rng := RandomNumberGenerator.new()
@@ -258,7 +260,7 @@ func test_qb_read_accuracy_is_evaluated_once_per_window() -> void:
 		qb.speed_yd_s = t.default_player_speed_yd_s
 		qb.drop_complete = true
 		qb.read_order = [&"WR1"]
-		# Step multiple frames inside the single read window.
+		# Step multiple frames inside the single read window and look.
 		for f in 10:
 			qb.step_qb(STEP, ctx, t)
 		if qb.last_decision == QBAI.Decision.THROW:
@@ -1116,3 +1118,125 @@ func test_pass_play_blockers_do_not_skip_claimed_rusher() -> void:
 	assert_vector(b1.target_rusher_yd).is_equal(dangerous)
 	assert_vector(b2.target_rusher_yd).is_equal(dangerous)
 	assert_array(ctx.claimed_rushers).is_empty()
+
+
+## A QB with a read on WR1 at 0.5 yd of room, and WR2 wide open at 8 yd.
+func _wide_open_setup(t: OffenseAITuning) -> Array:
+	var ctx := _ctx()
+	ctx.elapsed_s = 1.0
+	ctx.offense_positions = {&"WR1": Vector2(-8.0, 28.0), &"WR2": Vector2(8.0, 28.0)}
+	ctx.defender_positions = [Vector2(-8.0, 28.5), Vector2(8.0, 36.0)]
+	var qb := QBAI.new()
+	qb.role = &"QB"
+	qb.position_yd = Vector2(0.0, 15.0)
+	qb.speed_yd_s = t.default_player_speed_yd_s
+	qb.drop_complete = true
+	qb.read_order = [&"WR1", &"WR2"]
+	return [qb, ctx]
+
+
+func test_a_wide_open_receiver_off_the_current_read_gets_the_ball() -> void:
+	var t := _tuning()
+	t.qb_read_accuracy = 1.0
+	t.qb_read_window_s = 5.0
+	var setup := _wide_open_setup(t)
+	var qb: QBAI = setup[0]
+	assert_int(qb.step_qb(STEP, setup[1], t)).is_equal(QBAI.Decision.THROW)
+	assert_str(String(qb.target_role)).is_equal("WR2")
+
+
+func test_without_quick_release_the_qb_stays_on_his_read() -> void:
+	var t := _tuning()
+	t.qb_read_accuracy = 1.0
+	t.qb_read_window_s = 5.0
+	t.qb_wide_open_separation_yd = 0.0
+	t.qb_hot_pressure_radius_yd = 0.0
+	var setup := _wide_open_setup(t)
+	var qb: QBAI = setup[0]
+	assert_int(qb.step_qb(STEP, setup[1], t)).is_equal(QBAI.Decision.NONE)
+
+
+func test_no_quick_look_before_the_first_look_time() -> void:
+	var t := _tuning()
+	t.qb_read_accuracy = 1.0
+	t.qb_read_window_s = 5.0
+	var setup := _wide_open_setup(t)
+	var ctx: OffenseContext = setup[1]
+	ctx.elapsed_s = t.qb_first_look_s * 0.5
+	assert_int((setup[0] as QBAI).step_qb(STEP, ctx, t)).is_equal(QBAI.Decision.NONE)
+
+
+func test_a_closing_rusher_makes_him_get_rid_of_it_before_the_hit() -> void:
+	var t := _tuning()
+	t.qb_read_accuracy = 1.0
+	t.qb_read_window_s = 5.0
+	t.qb_wide_open_separation_yd = 0.0
+	var ctx := _ctx()
+	ctx.elapsed_s = 1.0
+	# WR1 has checkdown room but is not open; a rusher is inside the hot radius but
+	# outside the old pressure radius.
+	var room := (t.qb_checkdown_separation_yd + t.qb_open_separation_yd) * 0.5
+	ctx.offense_positions = {&"WR1": Vector2(-8.0, 25.0)}
+	var rush := (t.qb_pressure_radius_yd + t.qb_hot_pressure_radius_yd) * 0.5
+	ctx.defender_positions = [Vector2(-8.0, 25.0 + room), Vector2(0.0, 15.0 + rush)]
+	var qb := QBAI.new()
+	qb.role = &"QB"
+	qb.position_yd = Vector2(0.0, 15.0)
+	qb.speed_yd_s = t.default_player_speed_yd_s
+	qb.drop_complete = true
+	qb.read_order = [&"WR1"]
+	assert_int(qb.step_qb(STEP, ctx, t)).is_equal(QBAI.Decision.THROW)
+	assert_str(String(qb.target_role)).is_equal("WR1")
+
+
+func test_a_scrambling_qb_throws_to_an_open_receiver_behind_the_line() -> void:
+	var t := _tuning()
+	t.qb_read_accuracy = 1.0
+	var setup := _wide_open_setup(t)
+	var qb: QBAI = setup[0]
+	var ctx: OffenseContext = setup[1]
+	qb.last_decision = QBAI.Decision.SCRAMBLE
+	assert_int(qb.step_qb(STEP, ctx, t)).is_equal(QBAI.Decision.THROW)
+	assert_str(String(qb.target_role)).is_equal("WR2")
+	# The throw can't be made: he keeps scrambling.
+	qb.cancel_throw()
+	assert_int(qb.last_decision).is_equal(QBAI.Decision.SCRAMBLE)
+
+
+func test_a_scrambling_qb_past_the_line_never_throws() -> void:
+	var t := _tuning()
+	t.qb_read_accuracy = 1.0
+	var setup := _wide_open_setup(t)
+	var qb: QBAI = setup[0]
+	var ctx: OffenseContext = setup[1]
+	qb.last_decision = QBAI.Decision.SCRAMBLE
+	qb.position_yd = Vector2(0.0, ctx.los_yd + 2.0)
+	for f in 20:
+		assert_int(qb.step_qb(STEP, ctx, t)).is_equal(QBAI.Decision.SCRAMBLE)
+
+
+func test_a_missed_read_is_looked_at_again_after_the_look_interval() -> void:
+	var t := _tuning()
+	t.qb_read_window_s = 5.0
+	t.qb_wide_open_separation_yd = 0.0
+	t.qb_hot_pressure_radius_yd = 0.0
+	t.qb_read_accuracy = 0.0
+	var ctx := _ctx()
+	ctx.elapsed_s = 1.0
+	ctx.offense_positions = {&"WR1": Vector2(-10.0, 30.0)}
+	var qb := QBAI.new()
+	qb.role = &"QB"
+	qb.position_yd = Vector2(0.0, 15.0)
+	qb.speed_yd_s = t.default_player_speed_yd_s
+	qb.drop_complete = true
+	qb.read_order = [&"WR1"]
+	qb.step_qb(STEP, ctx, t)
+	assert_bool(qb._read_missed_open).is_true()
+	t.qb_read_accuracy = 1.0
+	var frames := int(ceil(t.qb_look_interval_s / STEP)) + 1
+	var threw := false
+	for f in frames:
+		if qb.step_qb(STEP, ctx, t) == QBAI.Decision.THROW:
+			threw = true
+			break
+	assert_bool(threw).is_true()

@@ -154,6 +154,13 @@ func test_the_report_has_every_section_and_is_written() -> void:
 
 func test_play_flags_are_consistent() -> void:
 	var c := _config(8)
+	# The headless harness has no throw windup, so the quick release gets nearly
+	# every ball out before a sack there. Turn it off so the sack flag shows up;
+	# the live CPU offense probe (scenes/tools/cpu_offense_probe.tscn) measures sacks.
+	c.offense_tuning = c.offense_tuning.duplicate() as OffenseAITuning
+	c.offense_tuning.qb_hot_pressure_radius_yd = 0.0
+	c.offense_tuning.qb_wide_open_separation_yd = 0.0
+	c.offense_tuning.qb_scramble_throw_separation_yd = 0.0
 	var r := _run(c)
 	var counts := {"sack": 0, "complete": 0, "success": 0, "turnover_on_downs": 0}
 	for p in r.plays:
