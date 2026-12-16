@@ -1,5 +1,5 @@
 # Tests for the shipping container prop (issue #220): the model fits its budget
-# and size, and the containers ArenaDressing places sit behind the side stands,
+# and size, and the containers ArenaDressing places sit behind the street apron,
 # outside the walls, with no physics.
 extends GdUnitTestSuite
 
@@ -87,14 +87,14 @@ func test_containers_sit_behind_the_side_stands() -> void:
 		var node := _containers(path)
 		var arena: ArenaData = _field.arena
 		var dressing := _field.get_node("Built/Dressing") as ArenaDressing
-		var stands_back := arena.total_width_m() / 2.0 + dressing.stands_extent_m()
+		var stands_back := arena.total_width_m() / 2.0 + dressing.apron_extent_m()
 		var half_l := arena.total_length_m() / 2.0
 		var model_box := AABB(Vector3(-ArenaDressing.CONTAINER_SIZE.x / 2.0, 0, -ArenaDressing.CONTAINER_SIZE.z / 2.0),
 			ArenaDressing.CONTAINER_SIZE)
 		assert_int(dressing.container_transforms.size()).is_equal(node.multimesh.instance_count)
 		for xf in dressing.container_transforms:
 			var box: AABB = xf * model_box
-			# Nearest face is past the back of the stands (so well outside the walls).
+			# Nearest face is past the back of the apron (so well outside the walls).
 			var inner_x := minf(absf(box.position.x), absf(box.end.x))
 			assert_float(inner_x).is_greater(stands_back)
 			assert_bool(signf(box.position.x) == signf(box.end.x)).is_true()
