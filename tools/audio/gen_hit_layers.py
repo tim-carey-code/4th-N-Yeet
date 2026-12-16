@@ -7,8 +7,8 @@ service, no third-party samples: original work, dedicated CC0.
 
 Cues: tackle_light (LIGHT), tackle (SOLID), big_hit (HEAVY), big_hit_monster
 (MONSTER), block_hit. Each gets three candidate variants:
-  a  balanced   (the one wired in by default)
-  b  crunchy    (more pad crunch, brighter, tighter body)
+  a  balanced
+  b  crunchy    (more pad crunch, brighter, tighter body; Tim picked it, wired in)
   c  boomy      (deeper, longer body, more air, less voice)
 
 Writes assets/audio/sfx/<cue>.wav (variant a) and
@@ -27,6 +27,7 @@ SR = 44100
 OUT = "assets/audio/sfx"
 CAND = os.path.join(OUT, "hit_candidates")
 REPORT = "art/prompts/audio/hit_layers_report.md"
+WIRED = "b"  # the variant Tim picked, written to assets/audio/sfx/<cue>.wav
 IMPACT_S = 0.012  # the moment of contact: the thump starts almost at once, no lead-in lag
 
 # Per tier: duration, body (pitch start, pitch end, pitch tau s, decay tau s, sub?),
@@ -201,7 +202,7 @@ def main():
 		for var in VARIANTS:
 			x = render(cue, var)
 			write(os.path.join(CAND, "%s_%s.wav" % (cue, var)), x)
-			if var == "a":
+			if var == WIRED:
 				write(os.path.join(OUT, cue + ".wav"), x)
 			m = measure(x)
 			m["net_rms"] = m["rms"] + catalog_db(cue)
