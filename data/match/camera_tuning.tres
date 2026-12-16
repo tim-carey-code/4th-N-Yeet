@@ -4,12 +4,15 @@
 
 [resource]
 script = ExtResource("1_cam_tuning")
-follow_back_m = 12.0
-follow_height_m = 10.0
-look_ahead_m = 6.0
+; GUESS (Haymaker, reference footage): low and close behind the ball all play, so bodies fill the frame (was 12 back / 10 up), like the run shot.
+follow_back_m = 6.0
+follow_height_m = 3.5
+; Looks further downfield to make up for the low angle (was 6).
+look_ahead_m = 10.0
 look_height_m = 1.2
-flight_back_m = 15.0
-flight_height_m = 12.5
+; Pass flight stays low too (was 15 / 12.5).
+flight_back_m = 10.0
+flight_height_m = 6.5
 flight_look_ahead_m = 2.0
 close_scale = 0.8
 wide_scale = 1.25
@@ -36,15 +39,16 @@ celebration_look_height_m = 1.3
 celebration_in_s = 0.6
 ; Issue #704: low and close behind the QB in the pocket, eased in.
 pocket_strength = 1.0
-pocket_back_scale = 0.7
-pocket_height_scale = 0.55
+; The follow shot is already close: the pocket only nudges in (was 0.7 / 0.55).
+pocket_back_scale = 0.9
+pocket_height_scale = 0.9
 pocket_in_s = 0.5
 ; GUESS, issue #679: push in on the pile during the post-play hold. 0 keeps today's framing.
 whistle_strength = 1.0
 ; GUESS, issue #679: 12 m to 9.6 m behind the play, still wide enough for the tackler.
 whistle_back_scale = 0.8
 ; GUESS, issue #679: 10 m to 7.5 m, a lower angle that reads the downed pose.
-whistle_height_scale = 0.75
+whistle_height_scale = 0.9
 ; GUESS, issue #679: same ease as celebration_in_s.
 whistle_in_s = 0.6
 ; Issue #784 (Haymaker): low chase camera on runs and after the catch. GUESS: over-tuned
