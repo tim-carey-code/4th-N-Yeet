@@ -3,12 +3,12 @@
 importer="wav"
 type="AudioStreamWAV"
 uid="uid://dnfa1jx456voe"
-path="res://.godot/imported/bark_celebrate.wav-bc25aa6ca662b4d20ae8864e810bf029.sample"
+path="res://.godot/imported/bark_celebrate.wav-b9fd40de77efeac291acf729c0ec38a7.sample"
 
 [deps]
 
-source_file="res://assets/audio/sfx/unwired/bark_celebrate.wav"
-dest_files=["res://.godot/imported/bark_celebrate.wav-bc25aa6ca662b4d20ae8864e810bf029.sample"]
+source_file="res://assets/audio/sfx/bark_celebrate.wav"
+dest_files=["res://.godot/imported/bark_celebrate.wav-b9fd40de77efeac291acf729c0ec38a7.sample"]
 
 [params]
 

@@ -3,12 +3,12 @@
 importer="wav"
 type="AudioStreamWAV"
 uid="uid://bkgsmpo1bcrof"
-path="res://.godot/imported/stiff_arm.wav-fde3631581fe9c86aa86a73d881736b6.sample"
+path="res://.godot/imported/stiff_arm.wav-fc364b8b793df35a81b23208df7ce229.sample"
 
 [deps]
 
-source_file="res://assets/audio/sfx/unwired/stiff_arm.wav"
-dest_files=["res://.godot/imported/stiff_arm.wav-fde3631581fe9c86aa86a73d881736b6.sample"]
+source_file="res://assets/audio/sfx/stiff_arm.wav"
+dest_files=["res://.godot/imported/stiff_arm.wav-fc364b8b793df35a81b23208df7ce229.sample"]
 
 [params]
 

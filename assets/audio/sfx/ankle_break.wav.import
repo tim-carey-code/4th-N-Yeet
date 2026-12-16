@@ -3,12 +3,12 @@
 importer="wav"
 type="AudioStreamWAV"
 uid="uid://bsqtuc0l5hltk"
-path="res://.godot/imported/ankle_break.wav-d50bf7d3cec5679642f13a0e417ca099.sample"
+path="res://.godot/imported/ankle_break.wav-71a18ff3587db78489db9288fb6cd726.sample"
 
 [deps]
 
-source_file="res://assets/audio/sfx/unwired/ankle_break.wav"
-dest_files=["res://.godot/imported/ankle_break.wav-d50bf7d3cec5679642f13a0e417ca099.sample"]
+source_file="res://assets/audio/sfx/ankle_break.wav"
+dest_files=["res://.godot/imported/ankle_break.wav-71a18ff3587db78489db9288fb6cd726.sample"]
 
 [params]
 

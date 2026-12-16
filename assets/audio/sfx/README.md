@@ -50,6 +50,22 @@ The new cues (#247) are quieter than the hits (peaks about -17 dBFS to -12 dBFS,
 
 Hit-size tiers come from `HitTier` (#470); `MatchSfx` picks the cue from the tier. The five new WAVs are clean synthesis from `tools/audio/gen_placeholder_sfx.py`, appended after the older cues so every earlier file stays byte-identical. They use no recordings (the studio's network could not reach Freesound or Sonniss from the build machine, and Tim wants real recordings only from CC0 sources, so real foley stays with #250). Cue levels (-6, -4, -3, -1 dB by tier), the 15 percent lower pitch of the monster boom and the 0.15 s contact-cue cooldown are first guesses for the audio designer.
 
+## Pack cues wired in #250
+
+| Cue | File | Plays when | Bus |
+| --- | --- | --- | --- |
+| `whistle_score` | `whistle_score.wav` | A touchdown (with `score_sting`) | SFX |
+| `crowd_roar_td` | `crowd_roar_td.wav` | A touchdown: the crowd reaction (it was `crowd_cheer`) | Crowd |
+| `jump` | `jump.wav` | `PlayerController.jumped` | SFX |
+| `swat` | `swat.wav` | `PlayerController.swatted` | SFX |
+| `stiff_arm` | `stiff_arm.wav` | `PlayerController.stiff_armed` | SFX |
+| `truck` | `truck.wav` | `PlayerController.trucked` | SFX |
+| `ankle_break` | `ankle_break.wav` | `PlayerController.ankle_broken` | SFX |
+| `bark_taunt` | `bark_taunt.wav` | `PlayerController.taunted` | SFX |
+| `bark_celebrate` | `bark_celebrate.wav` | `PlayerController.celebrated` | SFX |
+
+Player-move cues share `move_cue_cooldown_sec`. Source and licence of each: `art/prompts/audio/sound-pack-250.md`. Still staged in `unwired/`: dive_land, wall_catch, wall_catch_land (the landing and wall-touch cues already fire from animation events), the extra variants, barks for hits, whistles, UI stings, Yeet sounds and turbo.
+
 ## UI cues
 
 The six UI WAVs are deterministic synthesized placeholders from `python3 tools/audio/gen_ui_sfx.py`. They use the same mono 16-bit, 22.05 kHz format and CC0 source as the match cues. Together they add about 60 KB. Since #794 (Molten Steel UI) the focus, confirm and cancel cues are metal sounds made from steel-plate partials and seeded noise; real recordings replace them in #250.

@@ -2,13 +2,13 @@
 
 importer="wav"
 type="AudioStreamWAV"
-uid="uid://cdhqfbdoq8byc"
-path="res://.godot/imported/swat.wav-4408407e2547dfe06537ed6cb6d7d27c.sample"
+uid="uid://clsvw7h4vhb7h"
+path="res://.godot/imported/truck.wav-db68636f84669b363e090ac7958e2ade.sample"
 
 [deps]
 
-source_file="res://assets/audio/sfx/unwired/swat.wav"
-dest_files=["res://.godot/imported/swat.wav-4408407e2547dfe06537ed6cb6d7d27c.sample"]
+source_file="res://assets/audio/sfx/truck.wav"
+dest_files=["res://.godot/imported/truck.wav-db68636f84669b363e090ac7958e2ade.sample"]
 
 [params]
 

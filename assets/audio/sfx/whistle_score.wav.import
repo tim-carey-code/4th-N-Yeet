@@ -3,12 +3,12 @@
 importer="wav"
 type="AudioStreamWAV"
 uid="uid://de3e7vx6aeysk"
-path="res://.godot/imported/whistle_score.wav-fc993aec117c42980726f8e134146f42.sample"
+path="res://.godot/imported/whistle_score.wav-ee70bb245917eaa8ea99a6dbbc88df6c.sample"
 
 [deps]
 
-source_file="res://assets/audio/sfx/unwired/whistle_score.wav"
-dest_files=["res://.godot/imported/whistle_score.wav-fc993aec117c42980726f8e134146f42.sample"]
+source_file="res://assets/audio/sfx/whistle_score.wav"
+dest_files=["res://.godot/imported/whistle_score.wav-ee70bb245917eaa8ea99a6dbbc88df6c.sample"]
 
 [params]
 
