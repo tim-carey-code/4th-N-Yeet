@@ -12,6 +12,9 @@
 # - Each team's style total (#545) comes from Events.yeet_meter_awarded, shown under its
 #   score once it has any, the same number the style ticker shows for the human's team.
 # - Team logos come from the two TeamUniforms given to set_teams().
+# - During live play (#790, LiveHudTuning.compact_phases) the board shrinks to a small
+#   score bug top left (scores, quarter, clock, down and distance only); the details
+#   plate and the style totals come back with the full board between plays.
 # Every word goes through the hud translation table.
 class_name Scoreboard
 extends Control
@@ -23,6 +26,8 @@ const EventsBus := preload("res://scripts/autoload/events.gd")
 @export var arena: ArenaData = preload("res://data/arenas/capsule_7v7.tres")
 ## The style ticker's tuning, for the points shown per meter point (#545).
 @export var style_tuning: StyleTickerTuning = preload("res://data/ui/style_ticker_tuning.tres")
+## When the board shrinks to the live score bug, and how small it gets (#790).
+@export var live_tuning: LiveHudTuning = preload("res://data/ui/live_hud_tuning.tres")
 
 ## The bus to listen on. Null means the Events autoload; tests pass their own.
 ## Set it before the scoreboard enters the tree.
@@ -43,6 +48,8 @@ var _details: PanelContainer
 var _plates: Array[PanelContainer] = []
 var _badges: Array[TeamBadge] = []
 var _teams: Array[TeamUniforms] = []
+var _compact := false
+var _screen_h := HudTuning.REFERENCE_HEIGHT_PX
 
 
 func _enter_tree() -> void:
@@ -67,6 +74,8 @@ func _exit_tree() -> void:
 func _ready() -> void:
 	for problem in tuning.validate():
 		push_error("hud_tuning: %s" % problem)
+	for problem in live_tuning.validate():
+		push_error("live_hud_tuning: %s" % problem)
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_build()
@@ -155,7 +164,7 @@ func refresh() -> void:
 		var style_label := get_label(&"home_style" if team == 0 else &"away_style")
 		style_label.text = tr(&"HUD_STYLE_TOTAL_FMT").format(
 			{"points": StyleTicker.format_points(model.style_points[team])})
-		style_label.visible = model.style_points[team] > 0.0
+		style_label.visible = model.style_points[team] > 0.0 and not _compact
 	_put(&"quarter", quarter)
 	_put(&"game_clock", HudFormat.clock_text(model.game_clock_sec))
 	_put(&"play_clock_title", tr(&"HUD_PLAY_CLOCK"))
@@ -184,13 +193,41 @@ func refresh() -> void:
 	get_label(&"game_clock").visible = not model.untimed
 	var started := _phase != MatchStateMachine.Phase.NONE
 	_bar.visible = started
-	_details.visible = started and _phase != MatchStateMachine.Phase.LIVE
+	_details.visible = started and not _compact
 
 
 func _on_phase_changed(phase: int, _previous: int, is_try: bool) -> void:
 	_phase = phase
 	_is_try = is_try
+	_set_compact(live_tuning.is_compact(phase))
 	refresh()
+
+
+## True while the board is the small live score bug (#790).
+func is_compact() -> bool:
+	return _compact
+
+
+## Where the score bug's plates are on screen, for the thin Yeet bar under it (#790).
+func get_bug_rect() -> Rect2:
+	return _bar.get_global_rect() if _bar != null else Rect2()
+
+
+func _set_compact(on: bool) -> void:
+	if on == _compact:
+		return
+	_compact = on
+	refresh()
+	apply_sizes(_screen_h)
+	# The bug drops in from a little bigger and see-through, so the switch reads as a move.
+	if is_inside_tree() and live_tuning.transition_s > 0.0:
+		_stack.pivot_offset = Vector2(0.0, 0.0) if on else Vector2(_stack.size.x * 0.5, 0.0)
+		_stack.scale = Vector2.ONE * 1.12
+		_stack.modulate.a = 0.0
+		var tw := create_tween().set_parallel(true)
+		tw.tween_property(_stack, ^"scale", Vector2.ONE, live_tuning.transition_s) \
+				.set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		tw.tween_property(_stack, ^"modulate:a", 1.0, live_tuning.transition_s * 0.6)
 
 
 func _on_timeout_used(team: int, timeouts_left: int) -> void:
@@ -316,7 +353,10 @@ func _on_viewport_resized() -> void:
 
 ## Sizes everything for a window this many pixels high (720 p is 1:1).
 func apply_sizes(screen_height: float) -> void:
+	_screen_h = screen_height
 	var k := screen_height / HudTuning.REFERENCE_HEIGHT_PX
+	if _compact:
+		k *= live_tuning.bug_scale
 	var margin := screen_height * tuning.margin_frac
 	for label_name: StringName in _labels:
 		var font_px := tuning.scoreboard_font_size
@@ -346,6 +386,14 @@ func apply_sizes(screen_height: float) -> void:
 	(_details.get_node(^"DetailsRow") as HBoxContainer).add_theme_constant_override(&"separation", roundi(tuning.label_gap_px * k))
 	_bar.add_theme_constant_override(&"separation", roundi(tuning.plate_gap_px * k))
 	_stack.add_theme_constant_override(&"separation", roundi(tuning.label_gap_px * k * 0.3))
+	if _compact:
+		# Live play: a small bug in the top left corner, out of the way of the field.
+		_stack.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT, Control.PRESET_MODE_MINSIZE)
+		_stack.offset_left = margin
+		_stack.offset_top = margin
+		_stack.grow_horizontal = Control.GROW_DIRECTION_END
+		_stack.reset_size()
+		return
 	# Top center, growing both ways; each panel keeps its own width.
 	_stack.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP, Control.PRESET_MODE_MINSIZE)
 	_stack.offset_top = margin

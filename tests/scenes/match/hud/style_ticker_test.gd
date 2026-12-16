@@ -160,3 +160,16 @@ func test_text_fits_a_steam_deck_screen() -> void:
 	_award(&"hurdle_or_truck", 30.0, true)
 	_ticker.apply_sizes(800.0)
 	assert_float(_ticker.row_label(0).get_minimum_size().x).is_less(1280.0 * 0.4)
+
+
+func test_live_play_keeps_the_ticker_quiet_and_fills_the_bar_at_once() -> void:
+	# #790: the callouts near the play show the trick; no rows top left during a play.
+	_bus.match_phase_changed.emit(MatchStateMachine.Phase.LIVE, MatchStateMachine.Phase.PRE_SNAP, false)
+	assert_bool(_ticker.is_quiet()).is_true()
+	_bus.yeet_meter_awarded.emit(0, &"wall_juke", 5.0, true)
+	assert_int(_ticker.row_count()).is_equal(0)
+	assert_float(_ticker.total_points()).is_equal(500.0)
+	_bus.match_phase_changed.emit(MatchStateMachine.Phase.PLAY_CALL, MatchStateMachine.Phase.WHISTLE, false)
+	assert_bool(_ticker.is_quiet()).is_false()
+	_bus.yeet_meter_awarded.emit(0, &"wall_juke", 5.0, true)
+	assert_int(_ticker.row_count()).is_equal(1)
