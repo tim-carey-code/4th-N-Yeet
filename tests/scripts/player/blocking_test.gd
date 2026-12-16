@@ -779,3 +779,43 @@ func test_a_yeet_mode_defender_sheds_blocks_fast_unless_the_blocker_is_hot_too()
 			.is_equal_approx(cold * _blocking.tuning.yeet_defender_hold_scale, 0.0001)
 	yeet.hot = 0
 	assert_float(_blocking.hold_seconds_for(blocker, defender)).is_equal_approx(cold, 0.0001)
+
+
+# --- Chip shove (Haymaker) ---
+
+func test_a_rusher_slipping_past_a_free_blocker_is_shoved_aside() -> void:
+	var t := _blocking.tuning
+	assert_float(t.chip_range_m).is_greater(t.engage_range_m)
+	var blocker := _body(0.0)
+	# Just past the blocker's shoulder, outside lock-up range: no block, a chip.
+	var defender := _body(-0.3, 1.2)
+	var pushes: Array = []
+	_blocking.block_pushback.connect(func(b: PlayerController, d: PlayerController) -> void:
+		pushes.append([b, d]))
+	var start_x := defender.global_position.x
+	for i in int(t.chip_shove_s / STEP) + 2:
+		_blocking.step(STEP, [blocker] as Array[PlayerController], [defender] as Array[PlayerController],
+				Vector3(0, 0, -20))
+	assert_bool(_blocking.is_held(defender)).is_false()
+	assert_int(pushes.size()).is_equal(1)
+	assert_object(pushes[0][1]).is_same(defender)
+	# Sideways, away from the blocker, by the chip distance.
+	assert_float(defender.global_position.x - start_x).is_equal_approx(t.chip_shove_m, 0.05)
+
+
+func test_a_rusher_coming_head_on_is_locked_up_not_chipped() -> void:
+	var blocker := _body(0.0)
+	var defender := _body(1.3)
+	var pushes: Array = []
+	_blocking.block_pushback.connect(func(b: PlayerController, d: PlayerController) -> void:
+		pushes.append(d))
+	_blocking.step(STEP, [blocker] as Array[PlayerController], [defender] as Array[PlayerController],
+			Vector3(0, 0, -20))
+	assert_int(pushes.size()).is_equal(0)
+
+
+func test_chip_direction_is_across_the_line_to_the_ball_away_from_the_blocker() -> void:
+	var dir := Blocking.chip_direction(Vector3(0, 0, 0), Vector3(1, 0, 0), Vector3(0, 0, -20))
+	assert_float(dir.x).is_greater(0.9)
+	dir = Blocking.chip_direction(Vector3(0, 0, 0), Vector3(-1, 0, 0), Vector3(0, 0, -20))
+	assert_float(dir.x).is_less(-0.9)

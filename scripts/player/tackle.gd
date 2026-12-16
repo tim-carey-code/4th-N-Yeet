@@ -174,6 +174,11 @@ static func outcome_probabilities(carrier: TackleParticipant, tackler: TacklePar
 			w_big *= t.dive_attempt_big_hit_scale
 	if nearby_defenders > 0 and t.gang_tackle_wrap_bonus > 0.0:
 		w_wrap += float(nearby_defenders) * t.gang_tackle_wrap_bonus
+	# Haymaker: a big hit needs speed. A slow tackler's big-hit share wraps instead.
+	if t.big_hit_min_tackler_mps > 0.0 and tackler != null \
+			and tackler.speed_mps < t.big_hit_min_tackler_mps:
+		w_wrap += w_big
+		w_big = 0.0
 	var total := w_broken + w_stumble + w_wrap + w_big
 	if total <= 0.0:
 		return {

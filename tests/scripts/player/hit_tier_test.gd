@@ -169,18 +169,18 @@ func _wrap_with_paired_slide(carrier_vz: float, tackler_vz: float) -> Array:
 
 
 func test_a_slow_wrap_through_the_paired_slide_stays_light() -> void:
-	# 3.5 + 1.0 = 4.5 m/s closing: under the SOLID edge even with the full
-	# advantage bonus, and the faster carrier keeps the advantage negative.
-	var result := _wrap_with_paired_slide(3.5, 1.0)
+	# 3.0 + 0.5 = 3.5 m/s closing: under the SOLID edge, and the faster carrier
+	# keeps the advantage negative (Haymaker cut the advantage bonus 4 -> 1.5).
+	var result := _wrap_with_paired_slide(3.0, 0.5)
 	assert_int(result[0]).is_equal(Tackle.Outcome.WRAP)
 	assert_array(result[1]).is_not_empty()
 	assert_int(result[1][0][0]).is_equal(Tackle.Outcome.WRAP)
 	assert_int(result[1][0][1]).is_equal(HitTier.Tier.LIGHT)
-	assert_float(result[1][0][2]).is_equal_approx(4.5, 0.001)
+	assert_float(result[1][0][2]).is_equal_approx(3.5, 0.001)
 	# The shared record carries the same pre-slide numbers (#554).
 	assert_object(result[2]).is_not_null()
 	assert_int(result[2].tier).is_equal(HitTier.Tier.LIGHT)
-	assert_float(result[2].closing_speed_mps).is_equal_approx(4.5, 0.001)
+	assert_float(result[2].closing_speed_mps).is_equal_approx(3.5, 0.001)
 	assert_float(result[2].angle_deg).is_less(1.0)
 	# The paired slide really fired: both bodies now slide at one velocity.
 	assert_bool((result[3] as PlayerController).is_tackle_sliding()).is_true()
