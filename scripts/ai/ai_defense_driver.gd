@@ -61,6 +61,8 @@ var _scramble := TurnoverScramble.new()
 var _resolving_direct_tackle := false
 var _lunge_connected: Dictionary = {}
 var _lunge_attempts: Dictionary = {}
+## Press jams at the snap (man defenders lined up on a receiver).
+var press := PressJam.new()
 
 
 ## Sets the next defensive play and makes this driver active. Call before PRE_SNAP.
@@ -149,6 +151,7 @@ func prepare() -> bool:
 	coordinator = coord
 	_sync_brains()
 	coord.match_up_view(_fill_view())
+	_plan_press()
 	return true
 
 
@@ -162,6 +165,7 @@ func step(delta: float) -> void:
 	if _scramble.is_active(ball):
 		_run_scramble(delta)
 		return
+	press.step(delta)
 	_sync_brains()
 	coordinator.step_view(delta, _fill_view())
 	if coordinator.status != DefenseCoordinator.Status.LIVE:
@@ -182,6 +186,8 @@ func step(delta: float) -> void:
 		if body.is_in_tackle_lunge():
 			body.swat_command = false
 			body.turbo_command = false
+			continue
+		if press.holds_defender(body):
 			continue
 		var amount := b.velocity_yd.length() / b.speed_yd_s if b.speed_yd_s > 0.0 else 0.0
 		var dir := b.velocity_yd.normalized() * minf(amount, 1.0)
@@ -535,9 +541,41 @@ func _on_phase_changed(phase: int, _previous: int, _is_try: bool) -> void:
 			if coordinator != null:
 				coordinator.snap()
 				_live = true
+				_start_press()
 		_:
 			_live = false
+			press.reset()
 			_stop_bodies()
+
+
+func _man_pairs() -> Array:
+	var pairs: Array = []
+	if coordinator == null:
+		return pairs
+	for b in coordinator.brains:
+		if not b is ManCoverageAI:
+			continue
+		var rec: PlayerController = offense_players.get((b as ManCoverageAI).target_role)
+		var def: PlayerController = players.get(b.role)
+		if rec != null and def != null:
+			pairs.append({"defender": def, "receiver": rec})
+	return pairs
+
+
+func _attack_world() -> Vector3:
+	return LiveBallPort.yd_dir_to_world(Vector2(0.0, float(offense_attack_dir)))
+
+
+## Before the snap: some CPU man defenders step up on their receivers to press.
+func _plan_press() -> void:
+	press.reset()
+	press.seed_rng(seed_value)
+	press.plan(_man_pairs(), _attack_world())
+
+
+## At the snap: planned presses in reach jam their receivers.
+func _start_press() -> void:
+	press.start(_man_pairs(), _attack_world())
 
 
 ## Sets a defender's acceleration share (#711). 1.0 hands the body back its own.
@@ -547,6 +585,7 @@ static func set_chaser_accel(body: PlayerController, scale: float) -> void:
 
 
 func _stop_bodies() -> void:
+	press.reset()
 	for role: StringName in players:
 		var body := players[role]
 		if is_instance_valid(body):
