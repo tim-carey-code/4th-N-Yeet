@@ -103,6 +103,14 @@ func bind_player(body: PlayerController) -> void:
 	body.hurdled.connect(func() -> void: cd.call(&"hurdle"))
 	body.wall_jumped.connect(func() -> void: cd.call(&"wall_jump"))
 	body.fence_bounced.connect(func(_impact_mps: float) -> void: cd.call(&"fence_bounce"))
+	# Moves with a staged sound from the #250 pack.
+	body.jumped.connect(func() -> void: cd.call(&"jump"))
+	body.swatted.connect(func() -> void: cd.call(&"swat"))
+	body.stiff_armed.connect(func() -> void: cd.call(&"stiff_arm"))
+	body.trucked.connect(func() -> void: cd.call(&"truck"))
+	body.ankle_broken.connect(func() -> void: cd.call(&"ankle_break"))
+	body.taunted.connect(func() -> void: cd.call(&"bark_taunt"))
+	body.celebrated.connect(func(_kind: int) -> void: cd.call(&"bark_celebrate"))
 	# Footsteps, landings and wall touches come from the body's visual (#550).
 	var visual := body.get_node_or_null("Visual") as PlayerVisual
 	if visual != null:
@@ -147,8 +155,10 @@ func _on_yeet_activated(_team: int) -> void:
 	_cue(&"yeet_cash_in")
 
 
-func _on_scored(_team: int, _kind: int, _points: int, _score_0: int, _score_1: int) -> void:
+func _on_scored(_team: int, kind: int, _points: int, _score_0: int, _score_1: int) -> void:
 	_cue(&"score_sting")
+	if kind == MatchScore.Kind.TOUCHDOWN:
+		_cue(&"whistle_score")
 
 
 ## The cue for each hit tier (#471). SOLID and HEAVY are the two cues that were

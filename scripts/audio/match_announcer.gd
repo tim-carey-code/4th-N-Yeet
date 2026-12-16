@@ -140,6 +140,8 @@ func _is_sack(carrier: Node3D) -> bool:
 
 ## Checks the cooldown and queue room, then queues. Returns true when queued.
 func _callout(line_id: StringName) -> bool:
+	if not _tuning.announcer_enabled:
+		return false
 	var line := _catalog.find_line(line_id)
 	if line == null or line.stream == null:
 		push_warning("MatchAnnouncer: no announcer line for %s" % line_id)
