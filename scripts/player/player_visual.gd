@@ -185,6 +185,8 @@ const THROW_CLIP_WHIP_S := 0.1
 ## Where the pitch clip starts when the ball is already gone (laterals have no
 ## windup): two frames before its release, so the arm still swings through.
 const PITCH_CLIP_START_S := 2.0 / 30.0
+## The same for the grabbed pitch (Haymaker), released on frame 9.
+const PITCH_GRABBED_START_S := 7.0 / 30.0
 ## Batch-1 hurdle, wall and ground clips (#517). The wall clips have the wall on the
 ## character's left; the `_right` copies are mirrored at load for a wall on the right
 ## (the ball then rides in the left arm, whichever hand the carrier favours).
@@ -223,6 +225,18 @@ const CARRIER_DIVE := &"carrier_dive"
 const STRIP_SWIPE := &"strip_swipe"
 const HIT_REACT_CLIP := &"hit_react"
 const BIG_HIT_REACT_CLIP := &"big_hit_react"
+## Grab, break free and throw (Haymaker, batch 14, moves_haymaker.md). The grab pair
+## loops while the grab is on; the break-free pair plays once when the carrier escapes.
+## The throw pair belongs to TackleMotion (it owns the downed carrier).
+const GRAB_STRUGGLE_CARRIER := &"grab_struggle_carrier"
+const GRAB_HOLD_DEFENDER := &"grab_hold_defender"
+const BREAK_FREE_CARRIER := &"break_free_carrier"
+const BREAK_FREE_DEFENDER := &"break_free_defender"
+const THROW_PLAYER_DEFENDER := TackleMotion.CLIP_THROW_DEFENDER
+const THROWN_PLAYER_CARRIER := TackleMotion.CLIP_THROWN_CARRIER
+## The pitch a grabbed carrier flicks out (upper body), to his right or his left.
+const PITCH_LATERAL_GRABBED := &"pitch_lateral_grabbed"
+const PITCH_LATERAL_GRABBED_LEFT := &"pitch_lateral_grabbed_left"
 const HURDLED_FALL := &"hurdled_fall"
 const GET_UP_PRONE := &"get_up_prone"
 const SHED_SWIM := &"shed_swim"
@@ -352,6 +366,14 @@ const MOVE_CLIPS := {
 			"loop": false, "ball_hand": true},
 	BIG_HIT_REACT_CLIP: {"path": "res://assets/animations/big_hit_react.glb", "source": &"BigHitReact",
 			"loop": false},
+	GRAB_STRUGGLE_CARRIER: {"path": "res://assets/animations/grab_struggle_carrier.glb",
+			"source": &"GrabStruggleCarrier", "loop": true},
+	GRAB_HOLD_DEFENDER: {"path": "res://assets/animations/grab_hold_defender.glb",
+			"source": &"GrabHoldDefender", "loop": true},
+	BREAK_FREE_CARRIER: {"path": "res://assets/animations/break_free_carrier.glb",
+			"source": &"BreakFreeCarrier", "loop": false},
+	BREAK_FREE_DEFENDER: {"path": "res://assets/animations/break_free_defender.glb",
+			"source": &"BreakFreeDefender", "loop": false},
 	HURDLED_FALL: {"path": "res://assets/animations/hurdled_fall.glb", "source": &"HurdledFall",
 			"loop": false},
 	GET_UP_PRONE: {"path": "res://assets/animations/get_up_prone.glb", "source": &"GetUpProne",
@@ -468,6 +490,11 @@ const TACKLE_CLIPS := {
 			"source": &"TackleWrapBehindDefender", "loop": false},
 	TacklingClips.TACKLE_WRAP_BEHIND_CARRIER: {"path": "res://assets/animations/tackle_wrap_behind_carrier.glb",
 			"source": &"TackleWrapBehindCarrier", "loop": false, "ball_hand": true},
+	# Throw players (Haymaker): TackleMotion plays them, like the big hit.
+	THROW_PLAYER_DEFENDER: {"path": "res://assets/animations/throw_player_defender.glb",
+			"source": &"ThrowPlayerDefender", "loop": false},
+	THROWN_PLAYER_CARRIER: {"path": "res://assets/animations/thrown_player_carrier.glb",
+			"source": &"ThrownPlayerCarrier", "loop": false, "ball_hand": true},
 }
 ## Batch-4 snap and air clips (#739). SnapAirClips decides which one shows.
 const CENTER_STANCE := SnapAirClips.CENTER_STANCE
@@ -788,6 +815,13 @@ var _bhr_clip: StringName = &""
 var _bhr_age_s := INF
 var _bhr_from_s := 0.0
 var _bhr_restart := false
+## The break-free clip playing once after a grab escape (Haymaker), and its age.
+var _grab_fx_clip: StringName = &""
+var _grab_fx_age_s := INF
+## The pitch clip on the upper body (qb_pitch_lateral or a grabbed pitch) and the
+## clip time it started from.
+var _pitch_clip: StringName = &""
+var _pitch_start_s := PITCH_CLIP_START_S
 ## Seconds since the carrier's dive landed (-1 when he has not dived): he lies prone,
 ## then gets up with get_up_prone (#737).
 var _dive_down_age_s := -1.0
@@ -946,6 +980,7 @@ func _exit_tree() -> void:
 		_watched_tackle.tackler_tossed.disconnect(_on_tackler_tossed)
 		_watched_tackle.broken_tackle_contact.disconnect(_on_broken_tackle_contact)
 		_watched_tackle.move_beat_tackle.disconnect(_on_move_beat_tackle)
+		_watched_tackle.grab_ended.disconnect(_on_grab_ended)
 	_watched_tackle = null
 	if is_instance_valid(_watched_blocking):
 		_watched_blocking.shed_move.disconnect(_on_shed_move)
@@ -988,6 +1023,8 @@ func _physics_process(delta: float) -> void:
 	_pancake_age_s += delta
 	if _bhr_age_s < INF:
 		_bhr_age_s += delta
+	if _grab_fx_age_s < INF:
+		_grab_fx_age_s += delta
 	if _dive_down_age_s >= 0.0:
 		_dive_down_age_s += delta
 		if _dive_down_age_s >= _dive_down_total_s():
@@ -1000,6 +1037,8 @@ func _physics_process(delta: float) -> void:
 				and _has_move_clip(TACKLE_BIG_HIT_CARRIER)
 		tackle_motion.wrap_behind_clips = _has_move_clip(TacklingClips.TACKLE_WRAP_BEHIND_DEFENDER) \
 				and _has_move_clip(TacklingClips.TACKLE_WRAP_BEHIND_CARRIER)
+		tackle_motion.throw_clips = _has_move_clip(THROW_PLAYER_DEFENDER) \
+				and _has_move_clip(THROWN_PLAYER_CARRIER)
 	var tackle_active := tackle_motion != null and tackle_motion.is_active()
 	var tackle_down := tackle_motion != null and tackle_motion.is_grounded_or_falling()
 	var down := diving or tackle_down
@@ -1118,6 +1157,7 @@ func _watch_tackle() -> void:
 		_watched_tackle.tackler_tossed.disconnect(_on_tackler_tossed)
 		_watched_tackle.broken_tackle_contact.disconnect(_on_broken_tackle_contact)
 		_watched_tackle.move_beat_tackle.disconnect(_on_move_beat_tackle)
+		_watched_tackle.grab_ended.disconnect(_on_grab_ended)
 	_watched_tackle = tackle if is_instance_valid(tackle) else null
 	if _watched_tackle != null:
 		_watched_tackle.tackle_attempted.connect(_on_tackle_attempted)
@@ -1126,6 +1166,7 @@ func _watch_tackle() -> void:
 		_watched_tackle.tackler_tossed.connect(_on_tackler_tossed)
 		_watched_tackle.broken_tackle_contact.connect(_on_broken_tackle_contact)
 		_watched_tackle.move_beat_tackle.connect(_on_move_beat_tackle)
+		_watched_tackle.grab_ended.connect(_on_grab_ended)
 
 
 func _on_tackle_attempted(_carrier: Node3D, tackler: Node3D, attempt: int) -> void:
@@ -1185,6 +1226,9 @@ func _on_move_beat_tackle(_carrier: Node3D, tackler: Node3D, move: int) -> void:
 ## upper-body hit_react clip, his legs still running; the defender who was knocked back
 ## bounces, landing from the toss's airtime on, since a bounce has no air part.
 func _on_broken_tackle_contact(carrier: Node3D, tackler: Node3D, _armor: bool) -> void:
+	# A grab escape plays the break-free pair instead (Haymaker).
+	if _grab_fx_age_s == 0.0 and (_is_me(carrier) or _is_me(tackler)):
+		return
 	if _is_me(carrier):
 		# Never cut a throw, a pitch or a catch the arms are already doing.
 		if not upper_body.is_playing() or upper_body.active_clip() in HIT_REACT_YIELDS_TO:
@@ -1199,6 +1243,36 @@ func _on_broken_tackle_contact(carrier: Node3D, tackler: Node3D, _armor: bool) -
 		if _move_clip == TACKLE_DIVE_AIR or _move_clip == TACKLE_WHIFF_LAND:
 			return
 		_start_bhr_clip(BIG_HIT_REACT_CLIP, big_hit_react_landing_s())
+
+
+## A grab is over (Haymaker): a carrier who broke free bursts out with the break-free
+## pair. A grab that ends in a tackle or a throw plays those clips instead.
+func _on_grab_ended(carrier: Node3D, tackler: Node3D, escaped: bool) -> void:
+	if not escaped:
+		return
+	var clip := &""
+	if _is_me(carrier):
+		clip = BREAK_FREE_CARRIER
+	elif _is_me(tackler):
+		clip = BREAK_FREE_DEFENDER
+	if clip == &"" or not _has_move_clip(clip):
+		return
+	_grab_fx_clip = clip
+	_grab_fx_age_s = 0.0
+
+
+## The grab clip this body should show (Haymaker), or &"" with none.
+func _grab_clip() -> StringName:
+	if _grab_fx_clip != &"" and _grab_fx_age_s < _clip_play_s(_grab_fx_clip):
+		return _grab_fx_clip
+	var tackle := controller.tackle if controller != null else null
+	if not is_instance_valid(tackle):
+		return &""
+	if tackle.is_grabbed(controller) and _has_move_clip(GRAB_STRUGGLE_CARRIER):
+		return GRAB_STRUGGLE_CARRIER
+	if tackle.is_grabbing(controller) and _has_move_clip(GRAB_HOLD_DEFENDER):
+		return GRAB_HOLD_DEFENDER
+	return &""
 
 
 ## Seconds the toss keeps a defender in the air: up and down at the pop speed (#391). Where
@@ -1909,13 +1983,31 @@ func active_throw_clip() -> StringName:
 
 ## Plays the option pitch on the upper body when this body laterals (#704). The
 ## ball is already gone, so the clip starts just before its release frame.
-func _on_lateraled(from: Node3D, _to: Node3D) -> void:
-	if not _is_me(from) or animation_player == null \
-			or not animation_player.has_animation(QB_PITCH_LATERAL):
+func _on_lateraled(from: Node3D, to: Node3D) -> void:
+	if not _is_me(from) or animation_player == null:
 		return
-	var length := animation_player.get_animation(QB_PITCH_LATERAL).length
-	if play_upper_body(QB_PITCH_LATERAL, length - PITCH_CLIP_START_S):
+	var clip := QB_PITCH_LATERAL
+	var start_s := PITCH_CLIP_START_S
+	# Held in a grab (Haymaker): the underhand flick, to the side the catcher is on.
+	var tackle := controller.tackle if controller != null else null
+	if is_instance_valid(tackle) and tackle.is_grabbed(controller):
+		clip = grabbed_pitch_clip(controller.global_basis, controller.global_position,
+				to.global_position if is_instance_valid(to) else controller.global_position)
+		start_s = PITCH_GRABBED_START_S
+	if not animation_player.has_animation(clip):
+		return
+	var length := animation_player.get_animation(clip).length
+	if play_upper_body(clip, length - start_s):
+		_pitch_clip = clip
+		_pitch_start_s = start_s
 		_pitch_age_s = 0.0
+
+
+## The grabbed pitch toward `target`: the right-hand flick when it is on the body's
+## right (local -x, facing +z), else the left one.
+static func grabbed_pitch_clip(basis: Basis, from: Vector3, target: Vector3) -> StringName:
+	var local := basis.inverse() * (target - from)
+	return PITCH_LATERAL_GRABBED if local.x <= 0.0 else PITCH_LATERAL_GRABBED_LEFT
 
 
 ## Puts the body in (or out of) its pre-snap stance (#525): `role` picks the stance
@@ -2176,10 +2268,10 @@ func _step_throw(delta: float) -> void:
 			animation_tree.set("parameters/%s_seek/seek_request" % QB_THROW_PLANT, t)
 	if _pitch_age_s < INF:
 		_pitch_age_s += delta
-		if upper_body.active_clip() != QB_PITCH_LATERAL:
+		if upper_body.active_clip() != _pitch_clip:
 			_pitch_age_s = INF
 		elif animation_tree != null:
-			animation_tree.set(UpperBodyLayer.SEEK_PARAM, PITCH_CLIP_START_S + _pitch_age_s)
+			animation_tree.set(UpperBodyLayer.SEEK_PARAM, _pitch_start_s + _pitch_age_s)
 
 
 ## The throw pose about the hips (#263, #388): windup_share 0 to 1 through the
@@ -3581,6 +3673,9 @@ func _wanted_move_clip() -> StringName:
 		return &""
 	if tackle_motion != null and tackle_motion.active_clip() != &"":
 		return &""
+	var grab_clip := _grab_clip()
+	if grab_clip != &"":
+		return grab_clip
 	# The carrier of a big hit gets up from the ground (#634).
 	if tackle_motion != null and tackle_motion.phase == TackleMotion.Phase.GETUP and _has_move_clip(GET_UP):
 		return GET_UP

@@ -51,6 +51,12 @@ func setup(events: EventsBus, clock: MatchClock, ball: Ball, camera: Camera3D, a
 	callouts.events = events
 	callouts.camera = camera
 	add_child(callouts)
+	# The grab prompt (Haymaker): "mash to break free" over a grabbed human carrier.
+	# Match hands it the Tackle with set_tackle().
+	var grab := GrabPrompt.new()
+	grab.name = "GrabPrompt"
+	grab.camera = camera
+	add_child(grab)
 	# An arrow at the screen edge when the controlled player is off screen (#524); added
 	# last so it draws over the other HUD panels.
 	var arrow := OffscreenArrow.new()
@@ -95,6 +101,17 @@ func _on_phase_changed(phase: int, _previous: int, _is_try: bool) -> void:
 func is_live_compact() -> bool:
 	var board := get_node_or_null(^"Scoreboard") as Scoreboard
 	return board != null and board.is_compact()
+
+
+## Hands the grab prompt the match's Tackle (Haymaker).
+func set_tackle(tackle: Tackle) -> void:
+	var grab := get_grab_prompt()
+	if grab != null:
+		grab.tackle = tackle
+
+
+func get_grab_prompt() -> GrabPrompt:
+	return get_node_or_null(^"GrabPrompt") as GrabPrompt
 
 
 func get_style_callouts() -> StyleCallouts:

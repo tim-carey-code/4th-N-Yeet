@@ -204,6 +204,9 @@ extends Resource
 ## a big hit that launches him. A human defender throws by pressing tackle again
 ## while he grabs; a CPU grabber throws with this chance, partway through the grab.
 @export_range(0.0, 1.0) var grab_cpu_throw_chance: float = 0.0
+## Seconds the thrower hoists the carrier before he launches: the release frame of
+## the throw_player clips (frame 18 at 30 fps). 0 launches him at once.
+@export var grab_throw_release_s: float = 0.0
 
 ## Broken-tackle knockback & stumble speed dip (issue #572).
 ## Flat knockback speed, in m/s, applied to the bounced defender on a broken tackle (0 disables).
@@ -273,8 +276,8 @@ func validate() -> PackedStringArray:
 	if not is_finite(lunge_whiff_speed_scale) or lunge_whiff_speed_scale < 0.0 or lunge_whiff_speed_scale > 1.0:
 		errors.append("lunge whiff speed scale must be between 0 and 1")
 
-	if grab_window_s < 0.0 or grab_escape_knockback_mps < 0.0:
-		errors.append("grab window and escape knockback cannot be negative")
+	if grab_window_s < 0.0 or grab_escape_knockback_mps < 0.0 or grab_throw_release_s < 0.0:
+		errors.append("grab window, escape knockback and throw release cannot be negative")
 	if grab_window_s > 0.0 and grab_presses_needed < 1:
 		errors.append("grab_presses_needed must be at least 1 when grabs are on")
 	if not is_finite(big_hit_min_tackler_mps) or big_hit_min_tackler_mps < 0.0:

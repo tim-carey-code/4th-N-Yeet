@@ -130,6 +130,9 @@ var _grab: Dictionary = {}
 ## Move buttons a human carrier mashes to break free, and last frame's state.
 const GRAB_MASH_ACTIONS: Array[StringName] = [&"stiff_arm", &"spin", &"juke_left", &"juke_right", &"jump"]
 var _grab_held: Dictionary = {}
+## A thrown carrier held overhead until the release (Haymaker): carrier, tackler,
+## left_s. Empty when no throw is in the air.
+var _throw: Dictionary = {}
 ## A carrier in the air (a jump, a hurdle) is downed at once, not grabbed. Tests
 ## with no floor turn it off.
 var grab_requires_floor := true
@@ -791,8 +794,9 @@ func _physics_process(delta: float) -> void:
 		else:
 			_sync_hold(body)
 	step_grab(delta)
+	step_throw(delta)
 	if _hurdled.is_empty() and _dive_recovering.is_empty() and _stumbling.is_empty() \
-			and _grab.is_empty():
+			and _grab.is_empty() and _throw.is_empty():
 		set_physics_process(false)
 
 
@@ -1056,6 +1060,13 @@ func is_grabbing(body: Variant) -> bool:
 			and _grab["tackler"] == body
 
 
+## The live grab's [carrier, tackler], or [] when none.
+func grab_bodies() -> Array:
+	if _grab.is_empty():
+		return []
+	return [_grab["carrier"], _grab["tackler"]]
+
+
 ## Seconds left in the live grab, 0 when none.
 func grab_left_s() -> float:
 	return 0.0 if _grab.is_empty() else float(_grab["left_s"])
@@ -1186,8 +1197,34 @@ func grab_throw() -> Outcome:
 			ContactEvent.approach_angle_deg(tackler, carrier)))
 	player_thrown.emit(carrier, tackler)
 	_mark_down(carrier, Outcome.BIG_HIT)
-	_knock_back(carrier, tackler)
+	# The thrower hoists him first; he launches on the clip's release frame.
+	if tuning.grab_throw_release_s > 0.0:
+		_throw = {"carrier": carrier, "tackler": tackler, "left_s": tuning.grab_throw_release_s}
+		set_physics_process(true)
+	else:
+		_knock_back(carrier, tackler)
 	return Outcome.BIG_HIT
+
+
+## True while `body` is hoisted overhead by a throw, before the release.
+func is_hoisted(body: Node3D) -> bool:
+	return not _throw.is_empty() and _throw["carrier"] == body
+
+
+## Counts a throw's hoist down and launches the carrier at the release.
+func step_throw(delta: float) -> void:
+	if _throw.is_empty():
+		return
+	var carrier = _throw["carrier"]
+	var tackler = _throw["tackler"]
+	if not is_instance_valid(carrier):
+		_throw = {}
+		return
+	_throw["left_s"] = float(_throw["left_s"]) - delta
+	if float(_throw["left_s"]) > 0.0:
+		return
+	_throw = {}
+	_knock_back(carrier, tackler if is_instance_valid(tackler) else null)
 
 
 ## The window ran out (or a second defender arrived): the grab ends in a WRAP down.
@@ -1232,6 +1269,9 @@ func _mark_down(carrier_node: Node3D, outcome: Outcome) -> void:
 func _on_phase_changed(phase: int, _previous: int, _is_try: bool) -> void:
 	_live = phase == MatchStateMachine.Phase.LIVE
 	_clear_grab(false)
+	# A new play never launches last play's thrown carrier.
+	if phase == MatchStateMachine.Phase.PRE_SNAP:
+		_throw = {}
 	_release_hurdled()
 	if phase == MatchStateMachine.Phase.PRE_SNAP or phase == MatchStateMachine.Phase.LIVE:
 		_down_this_play = false

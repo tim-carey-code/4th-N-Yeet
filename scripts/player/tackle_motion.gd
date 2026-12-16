@@ -22,6 +22,9 @@ const CLIP_WRAP_DEFENDER := &"tackle_wrap_defender"
 const CLIP_WRAP_CARRIER := &"tackle_wrap_carrier"
 const CLIP_BIG_HIT_DEFENDER := &"tackle_big_hit_defender"
 const CLIP_BIG_HIT_CARRIER := &"tackle_big_hit_carrier"
+## Throw players (Haymaker): the grabber hoists and heaves the carrier.
+const CLIP_THROW_DEFENDER := &"throw_player_defender"
+const CLIP_THROWN_CARRIER := &"thrown_player_carrier"
 
 var tuning: TackleMotionTuning = DEFAULT_TUNING
 var role := Role.NONE
@@ -31,6 +34,10 @@ var phase := Phase.NONE
 var big_hit_clips := false
 ## The wrap-from-behind clips are in the model (PlayerVisual sets this each frame, #754).
 var wrap_behind_clips := false
+## The throw clips are in the model (PlayerVisual sets this each frame).
+var throw_clips := false
+## This body is in a throw (thrower or thrown) since player_thrown.
+var _thrown := false
 var _wrap_from_behind := false
 ## The procedural fallback pose on screen, by CarrierPose.Channel.
 var current := CarrierPose.neutral()
@@ -63,6 +70,10 @@ func disconnect_signals() -> void:
 			_tackle.tackle_resolved.disconnect(_on_tackle_resolved)
 		if _tackle.wall_pinned.is_connected(_on_wall_pinned):
 			_tackle.wall_pinned.disconnect(_on_wall_pinned)
+		if _tackle.grab_started.is_connected(_on_grab_started):
+			_tackle.grab_started.disconnect(_on_grab_started)
+		if _tackle.player_thrown.is_connected(_on_player_thrown):
+			_tackle.player_thrown.disconnect(_on_player_thrown)
 	_tackle = null
 	if is_instance_valid(_events):
 		if _events.match_phase_changed.is_connected(_on_match_phase_changed):
@@ -73,6 +84,12 @@ func disconnect_signals() -> void:
 ## Name of the #508 Blender wrap clip to play on AnimationTree, or &"" for
 ## locomotion / procedural fallback.
 func active_clip() -> StringName:
+	if _thrown:
+		if role == Role.TACKLER and phase == Phase.TAKEDOWN:
+			return CLIP_THROW_DEFENDER
+		if role == Role.CARRIER and phase in [Phase.TAKEDOWN, Phase.DOWNED]:
+			return CLIP_THROWN_CARRIER
+		return &""
 	if _big_hit_clip_mode():
 		if role == Role.TACKLER and phase == Phase.TAKEDOWN:
 			return CLIP_BIG_HIT_DEFENDER
@@ -109,6 +126,7 @@ func reset() -> void:
 	role = Role.NONE
 	style = Style.WRAP
 	phase = Phase.NONE
+	_thrown = false
 	_age_s = 0.0
 	_phase_duration_s = 0.0
 	_hold_down = false
@@ -219,7 +237,8 @@ func step(delta: float) -> void:
 	elif phase == Phase.DOWNED:
 		_age_s += delta
 		# After a big hit the carrier lies for a moment, then gets up (#634).
-		if role == Role.CARRIER and _big_hit_clip_mode() and _age_s >= tuning.carrier_getup_delay_s:
+		if role == Role.CARRIER and (_big_hit_clip_mode() or _thrown) \
+				and _age_s >= tuning.carrier_getup_delay_s:
 			_enter_phase(Phase.GETUP, tuning.carrier_getup_s)
 
 	if active_clip() != &"":
@@ -388,6 +407,8 @@ func _watch_tackle() -> void:
 		_tackle.tackle_attempted.connect(_on_tackle_attempted)
 		_tackle.tackle_resolved.connect(_on_tackle_resolved)
 		_tackle.wall_pinned.connect(_on_wall_pinned)
+		_tackle.grab_started.connect(_on_grab_started)
+		_tackle.player_thrown.connect(_on_player_thrown)
 		var bus := _tackle.events if _tackle.events != null else Events
 		if is_instance_valid(bus):
 			_events = bus
@@ -420,6 +441,38 @@ func _on_tackle_resolved(carrier: Node3D, tackler: Node3D, outcome: int) -> void
 		resolve_tackler(outcome)
 	if _is_me(carrier) and Tackle.is_down_outcome(outcome as Tackle.Outcome):
 		start_carrier_down(outcome)
+
+
+## A grab (Haymaker) holds both bodies in the grab clips PlayerVisual plays: the
+## tackler's lunge pose lets go so it does not sit on top of them.
+func _on_grab_started(carrier: Node3D, tackler: Node3D, _window_s: float) -> void:
+	if _is_me(carrier) or _is_me(tackler):
+		reset()
+
+
+## The grabber throws the carrier (Haymaker): both play the paired throw clips, which
+## start together and release on the same frame. The thrown carrier lies on the
+## clip's last frame, then gets up as after a big hit.
+func start_throw(thrower: bool) -> void:
+	if not throw_clips:
+		return
+	_thrown = true
+	style = Style.BIG_HIT
+	if thrower:
+		role = Role.TACKLER
+		_hold_down = false
+		_enter_phase(Phase.TAKEDOWN, tuning.throw_clip_s)
+	else:
+		role = Role.CARRIER
+		_hold_down = true
+		_enter_phase(Phase.TAKEDOWN, tuning.thrown_clip_s)
+
+
+func _on_player_thrown(carrier: Node3D, tackler: Node3D) -> void:
+	if _is_me(tackler):
+		start_throw(true)
+	elif _is_me(carrier):
+		start_throw(false)
 
 
 func _on_wall_pinned(carrier: Node3D, defender: Node3D) -> void:

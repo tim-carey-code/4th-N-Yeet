@@ -179,9 +179,35 @@ func test_the_grabber_throws_the_carrier_as_a_big_hit() -> void:
 	assert_int(thrown.size()).is_equal(1)
 	assert_int(_downs.size()).is_equal(1)
 	assert_int(_downs[0][1]).is_equal(Tackle.Outcome.BIG_HIT)
-	# Launched away from the thrower.
-	assert_float(carrier.velocity.x).is_less(0.0)
 	assert_int(_tackle.grab_throw()).is_equal(Tackle.Outcome.NONE)
+	# Hoisted overhead until the release frame, then launched away from the thrower.
+	assert_bool(_tackle.is_hoisted(carrier)).is_true()
+	assert_float(carrier.velocity.x).is_greater_equal(0.0)
+	for i in int(_tackle.tuning.grab_throw_release_s / STEP) + 2:
+		_tackle.step_throw(STEP)
+	assert_bool(_tackle.is_hoisted(carrier)).is_false()
+	assert_float(carrier.velocity.x).is_less(0.0)
+
+
+func test_with_no_hoist_the_throw_launches_at_once() -> void:
+	_tackle.tuning.grab_throw_release_s = 0.0
+	var carrier := _body(0.0, true)
+	var tackler := _body(0.7)
+	_wrap(carrier, tackler)
+	_tackle.grab_throw()
+	assert_bool(_tackle.is_hoisted(carrier)).is_false()
+	assert_float(carrier.velocity.x).is_less(0.0)
+
+
+func test_a_new_play_drops_a_hoisted_carrier_without_launching_him() -> void:
+	var carrier := _body(0.0, true)
+	var tackler := _body(0.7)
+	_wrap(carrier, tackler)
+	_tackle.grab_throw()
+	_bus.match_phase_changed.emit(Phase.PRE_SNAP, Phase.WHISTLE, false)
+	assert_bool(_tackle.is_hoisted(carrier)).is_false()
+	_tackle.step_throw(1.0)
+	assert_float(carrier.velocity.x).is_greater_equal(0.0)
 
 
 func test_a_human_grabber_throws_by_pressing_tackle_again() -> void:

@@ -96,3 +96,4 @@ grab_cpu_escape_chance = 0.25
 grab_escape_knockback_mps = 6.0
 ; GUESS (Haymaker): a CPU grabber throws the carrier to the turf 30% of the time.
 grab_cpu_throw_chance = 0.3
+grab_throw_release_s = 0.6
