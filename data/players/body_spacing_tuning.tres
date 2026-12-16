@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="BodySpacingTuning" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/player/body_spacing_tuning.gd" id="1_spacing"]
+
+[resource]
+script = ExtResource("1_spacing")
+; GUESSES (Haymaker): every number is a first try for Tim's playtest.
+; Capsules (radius 0.35) touch at 0.7 m; a little less reads as bodies pressed together.
+opponent_gap_m = 0.62
+teammate_gap_m = 0.55
+; Matches blocking_tuning lockup_gap_m, so the pull-in and the push-out meet.
+block_gap_m = 0.7
+; The carrier takes 35% of an overlap: he bowls defenders aside a little.
+carrier_push_share = 0.35
+iterations = 2
+skip_holder_teammates = true
