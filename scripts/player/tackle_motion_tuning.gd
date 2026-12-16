@@ -25,6 +25,13 @@ extends Resource
 ## Length of the get-up (the get_up clip, played at its own speed).
 @export var carrier_getup_s: float = 0.0
 
+@export_group("Throw Clips (Haymaker)")
+## Length of throw_player_defender: the thrower hoists, heaves and flexes.
+@export var throw_clip_s: float = 0.0
+## Seconds of thrown_player_carrier until he lands on his back (frame 32 at 30 fps);
+## he lies on its last frame from there, then gets up as after a big hit.
+@export var thrown_clip_s: float = 0.0
+
 @export_group("Tackler — Dive")
 ## Head-first horizontal extension with arms outstretched toward the legs.
 @export var tackler_dive_engage: CarrierPose
@@ -73,7 +80,8 @@ func validate() -> PackedStringArray:
 	for key: String in [
 			"blend_in_s", "blend_out_s", "engage_timeout_s", "recover_s",
 			"wrap_clip_s", "tackler_dive_fall_s", "tackler_big_hit_fall_s",
-			"carrier_big_hit_fall_s", "big_hit_clip_s", "carrier_getup_delay_s", "carrier_getup_s"]:
+			"carrier_big_hit_fall_s", "big_hit_clip_s", "carrier_getup_delay_s", "carrier_getup_s",
+			"throw_clip_s", "thrown_clip_s"]:
 		if float(get(key)) <= 0.0:
 			errors.append("%s must be above 0" % key)
 	for key: String in [

@@ -1,0 +1,20 @@
+[gd_resource type="Resource" script_class="GrabPromptTuning" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/ui/grab_prompt_tuning.gd" id="1_grab"]
+
+[resource]
+script = ExtResource("1_grab")
+font_px = 40
+hint_font_px = 18
+outline_px = 8
+anchor_height_m = 2.4
+bar_width_px = 220.0
+bar_height_px = 12.0
+bar_gap_px = 8.0
+pulse_scale = 0.12
+pulse_hz = 6.0
+text_color = Color(0.97, 0.97, 0.98, 1)
+outline_color = Color(0.051, 0.055, 0.063, 1)
+hint_color = Color(1, 0.69, 0.4, 1)
+bar_back_color = Color(0.051, 0.055, 0.063, 0.85)
+bar_fill_color = Color(1, 0.416, 0.075, 1)

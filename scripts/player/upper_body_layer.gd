@@ -54,6 +54,15 @@ const CLIPS := {
 		"source": &"QBPitchLateral",
 		"ball_hand": true,
 	},
+	# A grabbed carrier's underhand pitch (Haymaker), one clip per side.
+	&"pitch_lateral_grabbed": {
+		"path": "res://assets/animations/pitch_lateral_grabbed.glb",
+		"source": &"PitchLateralGrabbed",
+	},
+	&"pitch_lateral_grabbed_left": {
+		"path": "res://assets/animations/pitch_lateral_grabbed_left.glb",
+		"source": &"PitchLateralGrabbedLeft",
+	},
 	# The QB catching the shotgun snap (#739), right-handed.
 	&"qb_catch_snap": {
 		"scene": preload("res://assets/animations/qb_catch_snap.glb"),
