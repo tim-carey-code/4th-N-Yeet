@@ -344,11 +344,15 @@ var _tackle_anchor_elapsed_s := 0.0
 ## Swaps who this body is mid-match (difficulty rating bonus and comeback
 ## assist, issue #179): ratings feed speed, acceleration and catching again,
 ## starting from the movement tuning the body was built with.
-## Stands the body wider or slimmer by the player's weight (#793).
+## Stands the body wider or slimmer by the player's weight (#793), sizes it by his height and
+## tints his hair (#888).
 func _apply_build() -> void:
 	var visual := get_node_or_null("Visual")  # untyped: PlayerVisual and this class name each other
 	if visual != null and visual.has_method("set_build"):
-		visual.call("set_build", rating_mapping.build_width_for(player_data) if rating_mapping != null else 1.0)
+		visual.call("set_build", rating_mapping.build_width_for(player_data) if rating_mapping != null else 1.0,
+				PlayerLook.scale_for(player_data) if player_data != null else 1.0)
+	if visual != null and player_data != null:
+		PlayerLook.apply_hair(visual, player_data)
 
 
 func set_player_data(data: PlayerData) -> void:
