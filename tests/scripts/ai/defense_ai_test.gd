@@ -56,8 +56,8 @@ func _defender(script: GDScript, pos: Vector2, speed := 8.5) -> DefenderAI:
 func test_default_tuning_validates_and_uses_gdd_pro_values() -> void:
 	var t := _tuning()
 	assert_array(Array(t.validate())).is_empty()
-	# GDD 07 difficulty table, Pro column.
-	assert_float(t.reaction_delay_s).is_equal_approx(0.30, 0.0001)
+	# GDD 07 difficulty table, Pro column (0.30 -> 0.25 s with defender IQ, 2026-12-16).
+	assert_float(t.reaction_delay_s).is_equal_approx(0.25, 0.0001)
 	assert_float(t.pursuit_angle_quality).is_equal_approx(0.7, 0.0001)
 
 

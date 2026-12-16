@@ -17,5 +17,18 @@ func _assignment(delta: float, ctx: DefenseContext, tuning: DefenseAITuning) -> 
 	if not ctx.offense_positions.has(target_role):
 		velocity_yd = Vector2.ZERO
 		return
-	var seen: Vector2 = ctx.delayed(target_role, tuning.reaction_delay_s)[0]
-	_move_to(seen + Vector2(0.0, tuning.man_trail_yd * ctx.offense_attack_dir), delta, ctx)
+	_move_to(cover_spot(target_role, ctx, tuning), delta, ctx)
+
+
+## Where a cover defender runs to stay on a receiver: where he saw him
+## reaction_delay_s ago, man_trail_yd on the goal-line side. With defender IQ he
+## also plays the route: the sighting is moved on along the receiver's run by
+## the delay plus coverage_lead_s (times iq_level), so he sits on the break
+## instead of trailing it.
+static func cover_spot(role: StringName, ctx: DefenseContext, tuning: DefenseAITuning) -> Vector2:
+	var seen := ctx.delayed(role, tuning.reaction_delay_s)
+	var at: Vector2 = seen[0]
+	var lead_s := tuning.coverage_lead_s * tuning.iq_level
+	if lead_s > 0.0:
+		at = ctx.clamp_to_field(at + (seen[1] as Vector2) * (tuning.reaction_delay_s + lead_s))
+	return at + Vector2(0.0, tuning.man_trail_yd * ctx.offense_attack_dir)

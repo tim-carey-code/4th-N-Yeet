@@ -21,6 +21,9 @@ var qb_scrambling: bool = false
 var carrier_turbo: float = 1.0
 var carrier_taunting: bool = false
 var carrier_styling: bool = false
+## True while the carrier's juke or spin can make a tackler whiff (its move or
+## its evade window). Defender IQ: a defender who reads it waits it out.
+var carrier_shaking: bool = false
 var ball_in_flight: bool = false
 var ball_landing_yd: Vector2 = Vector2.ZERO
 var ball_target_role: StringName = &""
