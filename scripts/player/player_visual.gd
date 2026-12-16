@@ -691,6 +691,9 @@ var _wall_pose := Transform3D.IDENTITY
 var _rest_unbuilt := Transform3D.IDENTITY
 ## Width scale from the player's weight (#793): linemen stand wider than skill players.
 var build_width := 1.0
+## Whole-body scale from the player's height (#888, PlayerLook.scale_for). The run
+## clips play slower by the same share, so a bigger stride covers the same ground.
+var body_scale := 1.0
 ## Wall or fence reaction (#551): seconds since it started (INF when none), what kind,
 ## how strong, and the wall's normal in world space.
 var _react_age_s := INF
@@ -844,7 +847,7 @@ func _ready() -> void:
 		controller = get_parent() as PlayerController
 	_refresh_style()
 	_rest_unbuilt = transform
-	_rest = _rest_unbuilt * Transform3D(Basis.from_scale(Vector3(build_width, 1.0, 1.0)), Vector3.ZERO)
+	_rest = _rest_unbuilt * _build_transform()
 	if controller != null:
 		controller.wall_jumped.connect(_on_wall_jumped)
 		controller.wall_impact.connect(_on_wall_impact)
@@ -2696,13 +2699,19 @@ static func spring_pose(age_s: float, t: PlayerVisualTuning, away_local := Vecto
 	return Transform3D(basis, shift)
 
 
-## Sets how wide this body stands side to side (1.0 = the model as built). Height, depth and
-## limb length stay, so the stride and the ball seat keep their numbers (a deeper body skates).
-func set_build(width: float) -> void:
+## Sets how wide this body stands side to side (1.0 = the model as built) and its whole size
+## (#888). Width alone keeps height, depth and limb length, so the stride and the ball seat
+## keep their numbers (a deeper body skates); the whole size is matched in apply().
+func set_build(width: float, size: float = 1.0) -> void:
 	build_width = width
+	body_scale = size
 	if not is_node_ready():
 		return  # _ready() applies it
-	_rest = _rest_unbuilt * Transform3D(Basis.from_scale(Vector3(width, 1.0, 1.0)), Vector3.ZERO)
+	_rest = _rest_unbuilt * _build_transform()
+
+
+func _build_transform() -> Transform3D:
+	return Transform3D(Basis.from_scale(Vector3(build_width * body_scale, body_scale, body_scale)), Vector3.ZERO)
 
 
 ## Sends one frame of state to the animation tree. Public so tests can drive it.
@@ -2714,7 +2723,9 @@ func _stop_or_cut_clip_on() -> bool:
 ## than `blend_slew_mps2`: a reversal drops the body from a sprint to a standstill
 ## in two frames, and the legs would otherwise jump poses on the second one (#759).
 func apply(speed_mps: float, airborne: bool, down: bool, delta: float = 0.0) -> void:
-	var speed := 0.0 if down else maxf(speed_mps, 0.0)
+	# A body drawn bigger (#888) takes longer strides: it plays the gait of the speed it would
+	# run at the model's own size, so its planted feet keep pace with the ground.
+	var speed := (0.0 if down else maxf(speed_mps, 0.0)) / maxf(body_scale, 0.01)
 	if delta > 0.0 and _stop_or_cut_clip_on():
 		# The stop or cut clip covers the legs. For the crossfade the run legs stay as
 		# they are, so a hard stop does not swap the sprint legs for jog legs under it;

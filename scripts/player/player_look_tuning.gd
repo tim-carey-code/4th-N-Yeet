@@ -1,0 +1,40 @@
+# Tuning for PlayerLook (#888, plan in #763): how a player's data turns into the
+# look of his body (body type, size, hair colour). Values live in
+# data/players/player_look_tuning.tres. Numbers there are first GUESSES for Tim's
+# playtest, except the scale limits, which were measured safe for the clips.
+# Script defaults are 0.0 on purpose, so a missing field shows up in validate().
+class_name PlayerLookTuning
+extends Resource
+
+## Height drawn at the model's own size (inches). Taller players draw bigger.
+@export var reference_height_in: float = 0.0
+## Smallest and largest whole-body scale. 0.95 to 1.06 keeps the feet on the turf
+## in every clip (measured 2026-12-14); past that the pair clips miss their contacts.
+@export var scale_min: float = 0.0
+@export var scale_max: float = 0.0
+## Body type by PlayerData.Archetype id (index = id). Values are PlayerLook.BodyType.
+@export var body_type_by_archetype: Array[int] = []
+## Anyone this heavy or heavier is a Big man, whatever his archetype.
+@export var big_man_min_weight_lb: int = 0
+## Average linear brightness of the hair texels in the body atlas, so the tint
+## keeps the painted strands (measured from base_player_texture_0.png).
+@export var hair_detail_reference: float = 0.0
+
+
+## Problems with this tuning data, one line each. Empty means valid.
+func validate() -> PackedStringArray:
+	var errors := PackedStringArray()
+	if reference_height_in <= 0.0:
+		errors.append("reference_height_in must be above 0")
+	if scale_min <= 0.0 or scale_max < scale_min:
+		errors.append("scale_min must be above 0 and at most scale_max")
+	if body_type_by_archetype.size() < PlayerData.Archetype.size():
+		errors.append("body_type_by_archetype needs one entry per archetype")
+	for type in body_type_by_archetype:
+		if type < 0 or type >= PlayerLook.BodyType.size():
+			errors.append("unknown body type %d in body_type_by_archetype" % type)
+	if big_man_min_weight_lb <= 0:
+		errors.append("big_man_min_weight_lb must be above 0")
+	if hair_detail_reference <= 0.0:
+		errors.append("hair_detail_reference must be above 0")
+	return errors
