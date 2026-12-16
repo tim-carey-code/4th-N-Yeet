@@ -50,9 +50,20 @@ BODY_FIXES = {
 NO_ARM_CLEARANCE = ("qb_pitch_lateral",)
 
 
-def arm_clearance(name, keyrig):
-    """The torso clearance (keyrig.TORSO_CLEAR) to bake `name` with: None for a clip that opts out."""
-    return None if name in NO_ARM_CLEARANCE else keyrig.DEFAULT_TORSO_CLEAR
+# The two-hand holds keep their keyed hand gap: the ball is as wide as ever.
+NO_HAND_RETARGET = ("catch_hands", "qb_dropback", "qb_throw_bullet", "qb_throw_lob", "qb_throw_on_run",
+                    "qb_throw_plant", "qb_pocket_shuffle_right", "qb_pocket_shuffle_left", "qb_pocket_move",
+                    "qb_pocket_set", "qb_drop_set", "qb_catch_snap",
+                    # a one-frame arm pop and an elbow fold the retargeted hands cause
+                    "celebrate_arcade_pose", "whistle_tired")
+
+
+def configure(name, keyrig):
+    """Sets the body's retarget and torso clearance (see keyrig) for baking `name`; a clip in
+    NO_ARM_CLEARANCE keeps its poses as keyed."""
+    off = name in NO_ARM_CLEARANCE
+    keyrig.RETARGET = None if off else dict(keyrig.DEFAULT_RETARGET, hands=name not in NO_HAND_RETARGET)
+    keyrig.TORSO_CLEAR = None if off else keyrig.DEFAULT_TORSO_CLEAR
 
 
 def apply(name, spec):

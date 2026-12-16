@@ -60,6 +60,14 @@ ARM_MAX_BEND = 160.0
 # that lands inside the torso's ellipse (half width, half depth, metres, about the line from
 # the hips to the top of the upper chest) is moved out along it. None on the slim body.
 DEFAULT_TORSO_CLEAR = dict(hand=(0.32, 0.27), elbow=(0.33, 0.28))
+# The clips were keyed on the slim body, in fixed metres: "the hand here, the foot there". The
+# bulky body (#793) has wider shoulders and hips and longer arms, so those targets are
+# re-placed for it (retargeted): a hand keeps its place relative to the shoulder, scaled by
+# the arm's length ratio. (Feet are not moved: the bulky rig's feet rest within a centimetre of
+# the slim ones, and a planted foot must not shift between frames.) The slim skeleton's shoulder
+# and arm length, in metres, are from rig_character.JOINT_SETS.
+DEFAULT_RETARGET = dict(shoulder=(0.185, 1.445), arm_length=0.491)
+RETARGET = DEFAULT_RETARGET  # body_fixes.configure sets it per clip (None: the targets as keyed)
 TORSO_CLEAR = DEFAULT_TORSO_CLEAR  # body_fixes.arm_clearance sets it per clip
 FINGER_WORDS = ("Thumb", "Index", "Middle", "Ring", "Little")
 
@@ -288,6 +296,22 @@ class Rig:
                 to = Vector(target) - root
                 if 1e-6 < to.length < near:
                     target = root + to.normalized() * near
+            if avoid and RETARGET and RETARGET.get("hands", True):
+                # in the shoulder's own frame: the slim shoulder is where the keyed pose had it
+                parent = self.bones[upper].parent.name
+                rel = world[parent].to_3x3() @ self.rest[parent].to_3x3().inverted()
+                sign = 1.0 if self.rest[upper].translation.x > 0 else -1.0
+                shift = Vector((sign * (self.rest[upper].translation.x * sign - RETARGET["shoulder"][0]), 0.0,
+                                self.rest[upper].translation.z - RETARGET["shoulder"][1]))
+                slim_shoulder = root - rel @ shift
+                k = (l1 + l2) / RETARGET["arm_length"]
+                moved = root + (Vector(target) - slim_shoulder) * k
+                # Near the body's middle a hand is holding something (the two-hand ball hold, the
+                # chest): the ball is as wide as ever, so those keys stay; the arm's reach moves
+                # out only for hands out at the sides.
+                w = min(1.0, max(0.0, (abs(target[0]) - 0.10) / 0.20))
+                w = w * w * (3.0 - 2.0 * w)
+                target = Vector(target).lerp(moved, w)
             if avoid:
                 target = clear_torso(Vector(target), TORSO_CLEAR["hand"] if TORSO_CLEAR else None)
             joint = ik(root, Vector(target), l1, l2, Vector(pole))
