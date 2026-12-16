@@ -247,6 +247,9 @@ var yeet_active := false
 ## The body this one is locked up with (set by Blocking while a block runs). He
 ## turns to face that body instead of his run. Null: not in a block.
 var lock_partner: Node3D = null
+## Set by PressJam while this body is in a press jam at the line: &"defender" or
+## &"receiver". PlayerVisual plays the press clips off it. &"": not in a jam.
+var press_jam_role: StringName = &""
 ## The match's Tackle node, so PlayerVisual can animate tackles, strips and hit
 ## reactions (#288). Null outside a match.
 var tackle: Tackle = null

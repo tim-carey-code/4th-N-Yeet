@@ -232,6 +232,10 @@ const GRAB_STRUGGLE_CARRIER := &"grab_struggle_carrier"
 const GRAB_HOLD_DEFENDER := &"grab_hold_defender"
 const BREAK_FREE_CARRIER := &"break_free_carrier"
 const BREAK_FREE_DEFENDER := &"break_free_defender"
+## The press jam at the line (PressJam): both play once from the snap; the defender's hands
+## land on frame 5.
+const PRESS_JAM_DEFENDER := &"press_jam_defender"
+const PRESS_JAM_RECEIVER := &"press_jam_receiver"
 const THROW_PLAYER_DEFENDER := TackleMotion.CLIP_THROW_DEFENDER
 const THROWN_PLAYER_CARRIER := TackleMotion.CLIP_THROWN_CARRIER
 ## The pitch a grabbed carrier flicks out (upper body), to his right or his left.
@@ -370,6 +374,10 @@ const MOVE_CLIPS := {
 			"source": &"GrabStruggleCarrier", "loop": true},
 	GRAB_HOLD_DEFENDER: {"path": "res://assets/animations/grab_hold_defender.glb",
 			"source": &"GrabHoldDefender", "loop": true},
+	PRESS_JAM_DEFENDER: {"path": "res://assets/animations/press_jam_defender.glb",
+			"source": &"PressJamDefender", "loop": false},
+	PRESS_JAM_RECEIVER: {"path": "res://assets/animations/press_jam_receiver.glb",
+			"source": &"PressJamReceiver", "loop": false},
 	BREAK_FREE_CARRIER: {"path": "res://assets/animations/break_free_carrier.glb",
 			"source": &"BreakFreeCarrier", "loop": false},
 	BREAK_FREE_DEFENDER: {"path": "res://assets/animations/break_free_defender.glb",
@@ -818,6 +826,9 @@ var _bhr_restart := false
 ## The break-free clip playing once after a grab escape (Haymaker), and its age.
 var _grab_fx_clip: StringName = &""
 var _grab_fx_age_s := INF
+## The press jam role this body showed last frame, and seconds since it began (INF: none).
+var _press_role: StringName = &""
+var _press_age_s := INF
 ## The pitch clip on the upper body (qb_pitch_lateral or a grabbed pitch) and the
 ## clip time it started from.
 var _pitch_clip: StringName = &""
@@ -1025,6 +1036,7 @@ func _physics_process(delta: float) -> void:
 		_bhr_age_s += delta
 	if _grab_fx_age_s < INF:
 		_grab_fx_age_s += delta
+	_step_press(delta)
 	if _dive_down_age_s >= 0.0:
 		_dive_down_age_s += delta
 		if _dive_down_age_s >= _dive_down_total_s():
@@ -1259,6 +1271,26 @@ func _on_grab_ended(carrier: Node3D, tackler: Node3D, escaped: bool) -> void:
 		return
 	_grab_fx_clip = clip
 	_grab_fx_age_s = 0.0
+
+
+## Tracks how long this body has been in a press jam (PressJam sets press_jam_role).
+func _step_press(delta: float) -> void:
+	var role := controller.press_jam_role if controller != null else &""
+	if role != _press_role:
+		_press_role = role
+		_press_age_s = 0.0 if role != &"" else INF
+	elif _press_age_s < INF:
+		_press_age_s += delta
+
+
+## The press clip this body should show: once, from the jam's start, while it lasts.
+func _press_clip() -> StringName:
+	if _press_role == &"":
+		return &""
+	var clip := PRESS_JAM_DEFENDER if _press_role == &"defender" else PRESS_JAM_RECEIVER
+	if not _has_move_clip(clip) or _press_age_s >= _clip_play_s(clip):
+		return &""
+	return clip
 
 
 ## The grab clip this body should show (Haymaker), or &"" with none.
@@ -3676,6 +3708,9 @@ func _wanted_move_clip() -> StringName:
 	var grab_clip := _grab_clip()
 	if grab_clip != &"":
 		return grab_clip
+	var press_clip := _press_clip()
+	if press_clip != &"":
+		return press_clip
 	# The carrier of a big hit gets up from the ground (#634).
 	if tackle_motion != null and tackle_motion.phase == TackleMotion.Phase.GETUP and _has_move_clip(GET_UP):
 		return GET_UP
