@@ -107,10 +107,7 @@ short grunt or air whoosh (air only on the light hit, a growing grunt from solid
 monster). The sound starts at contact, with no lead-in. Tier steps are checked by
 measurement (`art/prompts/audio/hit_layers_report.md`); nobody has listened to them yet.
 
-`assets/audio/sfx/hit_candidates/` holds, for each cue, the sound pack's old file
-(`_pack`) and three layered builds: `_a` (balanced), `_b` (crunchier,
-brighter; Tim picked it and it is the wired one), `_c` (boomier, more air). `scenes/audio/hit_audition.tscn` plays them side by
-side through the real catalog. The folder is for choosing; once Tim picks, the losers can go.
+Tim picked variant B (crunchier, brighter) from three builds; it is the wired one (`WIRED` in the generator, which writes the other variants with `--candidates`).
 
 A HEAVY or MONSTER hit also ducks the Music and Crowd buses for a moment
 (`hit_duck_*` in `data/audio/audio_tuning.tres`, guesses), through

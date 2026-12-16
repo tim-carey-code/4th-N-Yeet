@@ -11,8 +11,8 @@ Cues: tackle_light (LIGHT), tackle (SOLID), big_hit (HEAVY), big_hit_monster
   b  crunchy    (more pad crunch, brighter, tighter body; Tim picked it, wired in)
   c  boomy      (deeper, longer body, more air, less voice)
 
-Writes assets/audio/sfx/<cue>.wav (variant a) and
-assets/audio/sfx/hit_candidates/<cue>_<a|b|c>.wav, and a measurement table to
+Writes assets/audio/sfx/<cue>.wav (variant WIRED) and, with --candidates,
+assets/audio/sfx/hit_candidates/<cue>_<a|b|c>.wav (not committed), and a measurement table to
 art/prompts/audio/hit_layers_report.md. Run from the repo root:
     python3 tools/audio/gen_hit_layers.py
 """
@@ -201,7 +201,8 @@ def main():
 	for cue in TIERS:
 		for var in VARIANTS:
 			x = render(cue, var)
-			write(os.path.join(CAND, "%s_%s.wav" % (cue, var)), x)
+			if "--candidates" in sys.argv:
+				write(os.path.join(CAND, "%s_%s.wav" % (cue, var)), x)
 			if var == WIRED:
 				write(os.path.join(OUT, cue + ".wav"), x)
 			m = measure(x)
