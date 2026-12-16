@@ -8,7 +8,7 @@
 ## Steam AI disclosure items
 
 - The ElevenLabs whistle (`whistle.wav` and the five `whistle_*` edits of it). Tool: ElevenLabs Sound Effects v3, generated 2026-12-11. Prompt: "Two rapid, authoritative blasts from an American football referee's pealess whistle, the first short and clipped followed immediately by a longer sharp blast. Crisp close-range recording outdoors in a stadium, dry and isolated with no crowd, commentary, or music." Plan (per Tim): ElevenLabs' cheapest paid plan. ElevenLabs states paid plans include a commercial licence for sound effects and the free plan is non-commercial; the rule against reselling the effects as isolated samples does not affect shipping them inside a game. Tim says it was the cheap paid plan.
-- The 20 generator-made files (prompts below): `ankle_break`, `bark_celebrate`, `bark_hit`, `bark_taunt`, `big_hit`, `big_hit_monster`, `block_hit`, `crowd_bed`, `dive_land`, `fumble`, `hit_thud`, `jump`, `move_beat`, `stiff_arm`, `stumble`, `swat`, `tackle`, `tackle_whiff`, `wall_hit`, `yeet_mode_loop`. Tool (per Tim, 2026-12-16): Stable Audio 3 `small-sfx`, the portable TFLite build run locally on CPU. Licence: the Hugging Face model card lists the Stability AI Community License (https://stability.ai/license); per Stability's terms, free commercial use and ownership of outputs for organisations under US$1M annual revenue, an Enterprise License above that. Prompts are logged in the section below (taken from Tim's sound list); seeds were not recorded.
+- The generator-made files, 20 from the pack plus the 4 street crowd cues below (prompts below): `ankle_break`, `bark_celebrate`, `bark_hit`, `bark_taunt`, `big_hit`, `big_hit_monster`, `block_hit`, `crowd_bed`, `dive_land`, `fumble`, `hit_thud`, `jump`, `move_beat`, `stiff_arm`, `stumble`, `swat`, `tackle`, `tackle_whiff`, `wall_hit`, `yeet_mode_loop`. Tool (per Tim, 2026-12-16): Stable Audio 3 `small-sfx`, the portable TFLite build run locally on CPU. Licence: the Hugging Face model card lists the Stability AI Community License (https://stability.ai/license); per Stability's terms, free commercial use and ownership of outputs for organisations under US$1M annual revenue, an Enterprise License above that. Prompts are logged in the section below (taken from Tim's sound list); seeds were not recorded.
 
 ## Prompts for the 20 generator-made files
 
@@ -35,7 +35,16 @@ Per Tim (2026-12-16): each file was made with Stable Audio 3 small-sfx using the
 - `wall_hit`: A heavy body hitting a concrete wall, then a chain-link fence shaking: a dull wide concrete thud with a low boom underneath, followed 30 milliseconds later by a noisy chain-link and thin sheet-metal rattle that fades over half a second. Dull and noisy, no clear pitch or ringing tone. Dry and isolated, no pots or pans, no bells, no anvil, no music, no voices, no background noise.
 - `yeet_mode_loop`: A seamless loop of a big fire: a steady bonfire crackle with a low roaring gas-flame whoosh underneath and a faint slow low pulse, with occasional small ember pops. Warm, hot and tense, powerful but quiet enough to sit under a match. Fire only, no electric hum, no sci-fi drone, no music, no voices.
 
-## Rights-review item
+## Street crowd (replaces the archive recordings)
+
+On 2026-12-16 Tim approved swapping the Internet Archive crowd recordings for street-style ones (small group, outdoors; his updated list dropped the stadium crowd). True CC0 recordings of this kind were not found on OpenGameArt (only an "ooh" and a giggle), so the four were generated locally with Stable Audio 3 small-sfx (TFLite, CPU, w8a8, SAME-S decoder), seed 1 of 3, using the list's prompts. Other seeds are in Tim's `4NY-game-sounds/crowd-street-candidates/` for auditioning. Same licence and disclosure as the other generated files. Nobody has listened to these yet. The old archive recordings are no longer in the repo, so the rights-review item below no longer applies to shipped files.
+
+- `crowd_cheer`: A small group of five friends cheering outdoors at a playground: two or three scattered whoops, a few hand claps and a short laugh, close and dry with no echo. Wordless, no chant, no stadium roar, no music.
+- `crowd_boo`: A few friends groaning and razzing outdoors at a bad play: two or three low 'awww' groans and one short playful boo, close and dry with no echo. No readable words, no stadium crowd, no music.
+- `crowd_roar_td`: Six to eight friends erupting in celebration outdoors at a street football game: overlapping whoops and yells, hand claps and foot stomps on pavement, with one short air horn blast, close and rough with no echo. Wordless, no chant, no stadium roar, no music.
+- `crowd_groan`: Three friends' disappointed 'awww' groan outdoors after a missed chance, short and falling in pitch, close and dry with no echo. No words, no stadium crowd, no music.
+
+## Rights-review item (resolved: archive recordings removed)
 
 The crowd recordings (`crowd_boo`, `crowd_cheer`, `crowd_groan`, `crowd_roar_td`) come from the Internet Archive item "Red Library: Crowds Indoor 2", which labels them CC0. The archive says they are digitized USC Cinema / Sunset Editorial sound effects, and the preservation account (https://blog.freesound.org/?p=1515) says that collection was partly built from copied freelancers' collections. The CC0 label is the archive's claim; chain of title is not verified.
 
@@ -77,10 +86,10 @@ Edits listed are the ones `tools/audio/import_sound_pack.py` applied on import (
 | `unwired/block_hit_2.wav` | `project:block_hit.wav`, `tiny:cloth-pouch-shake-01.wav` | none | 0.16 s | `f4a87e725576` |
 | `catch.wav` | `project:catch.wav`, `tiny:quiver-leather-squeeze-01.wav` | none | 0.24 s | `fe90a5c50d9a` |
 | `crowd_bed.wav` | **GENERATED by Tim with Stable Audio 3 small-sfx (SA3, TFLite, local CPU build), Stability AI Community License; prompts in the section below**. Replaces the earlier pack version (that version: `usc:R07-04-Large Crowd in Closed Space.flac`) | stereo to mono | 30.0 s | `c06800d6f10f` |
-| `crowd_boo.wav` | `usc:R07-20-Chorus of Boos.flac` | none | 1.8 s | `f487a0b51f80` |
-| `crowd_cheer.wav` | `usc:R07-42-Waves of Cheers.flac` | none | 2.2 s | `92c9f04259d6` |
+| `crowd_boo.wav` | **GENERATED by Tim's tool (Stable Audio 3 small-sfx, TFLite CPU), seed 1, Stability AI Community License**; prompt in the street-crowd section below | stereo to mono, scaled x0.512 | 1.8 s | `cebc8d31bc0c` |
+| `crowd_cheer.wav` | **GENERATED by Tim's tool (Stable Audio 3 small-sfx, TFLite CPU), seed 1, Stability AI Community License**; prompt in the street-crowd section below | stereo to mono | 2.0 s | `8e10963619e9` |
 | `unwired/crowd_groan.wav` | `usc:R07-20-Chorus of Boos.flac` | none | 1.1 s | `57fc7e8a4772` |
-| `crowd_roar_td.wav` | `usc:R08-54-Large Crowd Cheering at Event.flac` | none | 3.5 s | `b535bbb0c0da` |
+| `crowd_roar_td.wav` | **GENERATED by Tim's tool (Stable Audio 3 small-sfx, TFLite CPU), seed 1, Stability AI Community License**; prompt in the street-crowd section below | stereo to mono | 3.0 s | `6ca5b34db4c6` |
 | `dive.wav` | `project:dive.wav`, `tiny:tube-plastic-whoosh-02.wav` | scaled x0.667 | 0.5 s | `e00032efb932` |
 | `unwired/dive_land.wav` | **GENERATED by Tim with Stable Audio 3 small-sfx (SA3, TFLite, local CPU build), Stability AI Community License; prompts in the section below**. Replaces the earlier pack version (that version: `project:land_turf.wav`, `tiny:soil-steps-01.wav`) | stereo to mono, scaled x0.767 | 1.0 s | `73a3309a2640` |
 | `fence_bounce.wav` | `project:fence_bounce.wav`, `tiny:metal-fork-scrape-01.wav` | scaled x0.667 | 0.7 s | `6c78171ca06d` |
