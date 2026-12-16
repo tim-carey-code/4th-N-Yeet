@@ -1101,19 +1101,24 @@ func test_a_human_pass_leaves_the_receiver_to_the_ai_until_the_ball_arrives() ->
 	assert_object(target).override_failure_message("no receiver could be thrown to").is_not_null()
 	_finish_windup(ball)
 	assert_int(ball.state).is_equal(Ball.State.IN_FLIGHT)
+	# This is about who steers the receiver: no swats or tips sending the ball
+	# somewhere else (#866).
+	ball.pass_tuning = ball.pass_tuning.duplicate()
+	ball.pass_tuning.tip_enabled = false
 	var landing := ball.position_in(ball.flight_time_left())
 	var last_gap := INF
 	for i in 400:
+		var at := ball.global_position
 		_match.step(STEP)
+		# He reaches the landing spot, or meets the ball on its way there
+		# (a pass is played where it meets his hands): measured after each
+		# step, the one that plays the ball included.
+		last_gap = minf(Vector2(target.global_position.x - landing.x, target.global_position.z - landing.z).length(),
+				Vector2(target.global_position.x - at.x, target.global_position.z - at.z).length())
 		if ball.state != Ball.State.IN_FLIGHT:
 			break
 		assert_bool(target.human_controlled).override_failure_message(
 			"the human took the receiver mid-flight").is_false()
-		# He reaches the landing spot, or meets the ball on its way there
-		# (a pass is played where it meets his hands).
-		var at := ball.global_position
-		last_gap = minf(Vector2(target.global_position.x - landing.x, target.global_position.z - landing.z).length(),
-				Vector2(target.global_position.x - at.x, target.global_position.z - at.z).length())
 	assert_int(ball.state).is_not_equal(Ball.State.IN_FLIGHT)
 	assert_float(last_gap).override_failure_message("receiver %.2f m from the landing spot" % last_gap) \
 		.is_less_equal(ball.tuning.catch_radius_m)
