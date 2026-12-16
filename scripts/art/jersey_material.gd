@@ -6,8 +6,8 @@ extends RefCounted
 
 const SHADER := preload("res://assets/characters/jersey_mask.gdshader")
 const MASK := preload("res://assets/characters/base_player_jersey_mask.png")
-const ALBEDO := preload("res://assets/characters/base_player_Image_0.jpg")
-const NORMAL := preload("res://assets/characters/base_player_Image_2.png")
+const ALBEDO := preload("res://assets/characters/base_player_texture_0.png")
+const NORMAL := preload("res://assets/characters/base_player_texture_0_normal.png")
 ## The mesh that holds the jersey. The head and hair mesh keep their own look.
 const BODY_MESH_NAME := "BodyMesh"
 

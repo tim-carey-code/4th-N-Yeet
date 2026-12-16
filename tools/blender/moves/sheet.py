@@ -183,7 +183,9 @@ def _live(win, clip_name, path, base, views, res):
     if arm.animation_data:
         for track in list(arm.animation_data.nla_tracks):
             arm.animation_data.nla_tracks.remove(track)
-    spec = clips.CLIPS[clip_name]()
+    import body_fixes, picks  # the same spec build.py bakes (#793)
+    spec = body_fixes.apply(clip_name, picks.apply_pick(clip_name, clips.CLIPS[clip_name](), picks.load_picks()))
+    body_fixes.configure(clip_name, keyrig)
     act, frames = keyrig.bake(rig, "Sheet_" + spec["action"], spec["keys"], spec["duration"], spec["loop"],
                               fix=spec.get("fix"))
     if getattr(act, "slots", None) and len(act.slots):

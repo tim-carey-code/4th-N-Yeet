@@ -43,8 +43,9 @@ func test_legs_keep_the_run_while_the_hands_play_at_jog_and_sprint() -> void:
 		plain.apply(speed, false, false)
 		layered.apply(speed, false, false)
 		assert_bool(layered.play_upper_body(&"catch_hands")).is_true()
-		plain.animation_tree.advance(0.3)
-		layered.animation_tree.advance(0.3)
+		for _i in 3:  # in steps: the one-shot fades in over the first ticks, so one big step shows no blend
+			plain.animation_tree.advance(0.1)
+			layered.animation_tree.advance(0.1)
 		assert_bool(_same(_pose(plain, LEG), _pose(layered, LEG))).is_true()
 		assert_bool(_same(_pose(plain, ARM), _pose(layered, ARM))).is_false()
 

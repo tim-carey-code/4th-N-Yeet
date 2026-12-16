@@ -34,6 +34,7 @@ const UI_CUES := [&"ui_focus", &"ui_confirm", &"ui_cancel",
 class Recorder:
 	extends RefCounted
 	var log: Array[String] = []
+	var ducks: Array = []
 
 	func play_sfx(cue_id: StringName) -> bool:
 		log.append(String(cue_id))
@@ -45,6 +46,10 @@ class Recorder:
 
 	func stop_loop(cue_id: StringName) -> void:
 		log.append("loop-" + cue_id)
+
+	func duck_for_hit(music_db: float, crowd_db: float, _attack: float, hold: float,
+			_release: float) -> void:
+		ducks.append([music_db, crowd_db, hold])
 
 
 var _catalog: SfxCatalog
@@ -552,6 +557,51 @@ func test_each_hit_tier_plays_its_own_cue_and_monster_adds_a_thud() -> void:
 	tackle.free()
 	sfx.free()
 	p["bus"].free()
+
+
+func test_only_heavy_and_monster_hits_duck_music_and_crowd_and_deeper_for_bigger() -> void:
+	var p := _gameplay_parts()
+	var sfx: MatchSfx = p["sfx"]
+	var rec: Recorder = p["rec"]
+	var tackle := Tackle.new()
+	sfx.bind_tackle(tackle)
+	for tier in HitTier.COUNT:
+		rec.ducks.clear()
+		_hit(tackle, Tackle.Outcome.BIG_HIT, tier)
+		if tier < HitTier.Tier.HEAVY:
+			assert_array(rec.ducks).is_empty()
+		else:
+			assert_int(rec.ducks.size()).is_equal(1)
+	var heavy := _duck_for(tackle, rec, HitTier.Tier.HEAVY)
+	var monster := _duck_for(tackle, rec, HitTier.Tier.MONSTER)
+	assert_float(monster[0]).is_less(heavy[0])
+	assert_float(monster[1]).is_less(heavy[1])
+	assert_float(monster[2]).is_greater(heavy[2])
+	tackle.free()
+	sfx.free()
+	p["bus"].free()
+
+
+func _duck_for(tackle: Tackle, rec: Recorder, tier: int) -> Array:
+	rec.ducks.clear()
+	_hit(tackle, Tackle.Outcome.BIG_HIT, tier)
+	return rec.ducks[0]
+
+
+func test_audio_service_ducks_music_and_crowd_briefly_and_recovers() -> void:
+	var audio := auto_free(AudioServiceScript.new()) as Node
+	audio.ensure_buses()
+	audio._hit_duck_depth = {&"Music": 0.0, &"Crowd": 0.0}
+	audio.duck_for_hit(-6.0, -9.0, 0.0, 0.5, 0.5)
+	assert_float(audio.get_hit_duck_db(&"Music")).is_equal(-6.0)
+	assert_float(audio.get_hit_duck_db(&"Crowd")).is_equal(-9.0)
+	audio._process(0.25)
+	assert_float(audio.get_hit_duck_db(&"Crowd")).is_equal(-9.0)
+	audio._process(0.5)
+	assert_float(audio.get_hit_duck_db(&"Crowd")).is_between(-9.0, 0.0)
+	audio._process(0.5)
+	assert_float(audio.get_hit_duck_db(&"Music")).is_equal(0.0)
+	assert_float(audio.get_hit_duck_db(&"Crowd")).is_equal(0.0)
 
 
 func test_stumble_and_whiff_cues_are_rate_limited() -> void:

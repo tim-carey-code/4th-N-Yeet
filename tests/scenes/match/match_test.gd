@@ -1146,22 +1146,17 @@ func test_finished_handler_gets_the_final_score_and_stats() -> void:
 	assert_object(got[0][2]).is_same(_match.stats_feed.stats)
 
 
-func test_every_player_wears_the_gear_in_their_teams_colours() -> void:
+func test_every_player_wears_their_teams_colours_on_the_bulky_body() -> void:
 	await _make()
 	var kits := _match.setup.uniforms()
-	var triangles := 0
 	for team in 2:
 		for body: PlayerController in _match.rosters[team]:
-			var meshes := body.find_children("Gear_*", "MeshInstance3D", true, false)
-			assert_int(meshes.size()).is_equal(3)
-			for mesh: MeshInstance3D in meshes:
-				var material := mesh.material_override as ShaderMaterial
-				assert_object(material.get_shader_parameter("primary_color")).is_equal(kits[team].primary)
-				for s in mesh.mesh.get_surface_count():
-					triangles += mesh.mesh.surface_get_arrays(s)[Mesh.ARRAY_INDEX].size() / 3
-			assert_bool(body.find_child("HairMesh", true, false).visible).is_false()
-	# The gear stays inside its per-player budget (5000 triangles) for all 14.
-	assert_int(triangles).is_less_equal(14 * 5000)
+			# The bulky body (#793) wears its kit in its texture: no gear pieces over it.
+			assert_array(body.find_children("Gear_*", "MeshInstance3D", true, false)).is_empty()
+			var material := (body.find_child("BodyMesh", true, false) as MeshInstance3D).material_override as ShaderMaterial
+			assert_object(material.get_shader_parameter("primary_color")).is_equal(kits[team].primary)
+			# No helmets: the hair stays on show.
+			assert_bool(body.find_child("HairMesh", true, false).visible).is_true()
 
 
 func test_jersey_numbers_use_the_roster_or_slot_and_follow_player_changes() -> void:
@@ -1171,24 +1166,18 @@ func test_jersey_numbers_use_the_roster_or_slot_and_follow_player_changes() -> v
 		var numbers := {}
 		for slot: int in _match.rosters[team].size():
 			var player: PlayerController = _match.rosters[team][slot]
-			var jersey := player.find_child("Gear_Jersey", true, false) as MeshInstance3D
-			var material := jersey.material_override as ShaderMaterial
 			var expected := roster.players[slot].jersey if team == 0 else slot + 1
-			var number: int = material.get_shader_parameter("jersey_number")
-			assert_int(number).is_equal(expected)
-			numbers[number] = true
+			assert_int(player.jersey_number()).is_equal(expected)
+			numbers[player.jersey_number()] = true
 		assert_int(numbers.size()).is_equal(_match.rosters[team].size())
 	var first: PlayerController = _match.rosters[0][0]
 	var replacement := first.player_data.duplicate() as PlayerData
-	var jersey := first.find_child("Gear_Jersey", true, false) as MeshInstance3D
-	var material := jersey.material_override as ShaderMaterial
 	for number: int in [0, 9, 42, 99]:
 		replacement.jersey = number
 		first.set_player_data(replacement)
-		assert_int(material.get_shader_parameter("jersey_number")).is_equal(number)
+		assert_int(first.jersey_number()).is_equal(number)
 	first.set_player_data(null)
-	assert_int(material.get_shader_parameter("jersey_number")).is_equal(1)
-	assert_object(first.find_child("Gear_Jersey", true, false)).is_same(jersey)
+	assert_int(first.jersey_number()).is_equal(first.jersey_slot_number)
 
 
 # --- Issue #209: the control ring ---

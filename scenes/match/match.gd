@@ -129,6 +129,8 @@ var rules: MatchRules
 var tackle: Tackle
 ## Block engagement between the offense's blockers and the defense (#231).
 var blocking: Blocking
+## Keeps bodies from standing inside each other (Haymaker).
+var body_spacing: BodySpacing
 ## The Yeet Meter (#164).
 var yeet_meter: MatchYeetMeter
 var pass_wiring: IncomingPassWiring
@@ -489,6 +491,7 @@ func step(delta: float) -> void:
 	for roster: Array in rosters:
 		for body: PlayerController in roster:
 			body.physics_step(delta)
+	body_spacing.step_match()
 	ball.advance(delta)
 	clock.advance(delta)
 	camera.step_camera(delta)
@@ -843,6 +846,15 @@ func _build() -> void:
 	tackle.blocking = blocking
 	blocking.tackle = tackle
 
+	# Bodies shove each other apart instead of walking through (Haymaker).
+	body_spacing = BodySpacing.new()
+	body_spacing.name = "BodySpacing"
+	body_spacing.events = events
+	body_spacing.blocking = blocking
+	body_spacing.tackle = tackle
+	add_child(body_spacing)
+	body_spacing.set_physics_process(auto_run)
+
 	# One place decides what is a sack (#226); everything below listens to it.
 	sack_detector = SackDetector.new()
 	sack_detector.name = "SackDetector"
@@ -952,6 +964,7 @@ func _build() -> void:
 
 	yeet_meter.bind_rosters(rosters)
 	blocking.bind(ball, rosters, offense_drivers)
+	body_spacing.bind(ball, rosters)
 	# Records every live play for Instant Replay (#261); it only reads transforms.
 	replay_recorder = ReplayRecorder.new()
 	replay_recorder.bind(ball, rosters)

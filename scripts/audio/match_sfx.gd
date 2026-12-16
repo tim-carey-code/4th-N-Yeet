@@ -179,6 +179,24 @@ func _on_contact_made(event: ContactEvent) -> void:
 	_cue(HIT_CUES.get(event.tier, &"tackle"))
 	if HIT_LAYERS.has(event.tier):
 		_cue(HIT_LAYERS[event.tier])
+	_duck_for_hit(event.tier)
+
+
+## A big hit briefly ducks the music and crowd (#250); the depths are in tuning.
+func _duck_for_hit(tier: int) -> void:
+	var a := _audio()
+	if not a.has_method("duck_for_hit") or tier < 0:
+		return
+	var music := _tier_value(tuning.hit_duck_music_db, tier)
+	var crowd := _tier_value(tuning.hit_duck_crowd_db, tier)
+	if music >= 0.0 and crowd >= 0.0:
+		return
+	a.duck_for_hit(music, crowd, tuning.hit_duck_attack_sec,
+			_tier_value(tuning.hit_duck_hold_sec, tier), tuning.hit_duck_release_sec)
+
+
+static func _tier_value(values: PackedFloat32Array, tier: int) -> float:
+	return values[tier] if tier < values.size() else 0.0
 
 
 ## A wall pin downs the carrier with no hit tier; wraps and big hits sound from
