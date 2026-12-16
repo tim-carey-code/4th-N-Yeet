@@ -12,6 +12,13 @@ const DEFAULT_TUNING := preload("res://data/ui/end_of_game_tuning.tres")
 
 @export var tuning: EndOfGameTuning = DEFAULT_TUNING
 
+## The victory song ("Run It Back", Tim's Suno track), played when the human wins.
+const VICTORY_SONG := preload("res://assets/audio/music/run_it_back.ogg")
+
+## The team a human plays (0 or 1), or -1 for none. The song plays only when
+## this team wins; the Match sets it.
+var human_team := -1
+
 var model := EndOfGameModel.new()
 
 var _backdrop: ColorRect
@@ -34,6 +41,7 @@ var _rematch_btn: Button
 var _quit_btn: Button
 ## The Molten Steel button prompt bar along the bottom (#796).
 var _prompts: PromptBar
+var _victory: MusicLoop = null
 
 
 func _ready() -> void:
@@ -66,6 +74,7 @@ func show_result(score_0: int, score_1: int, home_name: String = "", away_name: 
 		_refresh_texts()
 		apply_sizes(get_viewport_rect().size.y)
 	visible = true
+	_play_victory_song()
 	if _rematch_btn != null and _rematch_btn.visible:
 		_rematch_btn.grab_focus()
 	elif _quit_btn != null:
@@ -92,6 +101,27 @@ func set_rematch_allowed(allowed: bool) -> void:
 
 func close() -> void:
 	visible = false
+	if _victory != null:
+		_victory.queue_free()
+		_victory = null
+
+
+## True when the human's team won (a tie or a CPU-vs-CPU game is not a win).
+func is_human_win() -> bool:
+	return human_team >= 0 and model.winner_team == human_team
+
+
+func _play_victory_song() -> void:
+	if _victory != null:
+		_victory.queue_free()
+		_victory = null
+	if not is_human_win():
+		return
+	_victory = MusicLoop.new()
+	_victory.name = &"VictorySong"
+	_victory.stream = VICTORY_SONG
+	_victory.fade_in_sec = 0.0
+	add_child(_victory)
 
 
 func trigger_rematch() -> void:

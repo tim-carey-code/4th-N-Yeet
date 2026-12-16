@@ -46,7 +46,6 @@ const CHALK_COLOR := Color(0.95, 0.95, 0.95)
 const FIRST_DOWN_COLOR := Color(1.0, 0.85, 0.1)
 ## The line of scrimmage (#538): blue, so it never reads as the yellow line to gain.
 const SCRIMMAGE_COLOR := Color(0.2, 0.45, 1.0)
-const SURFACE_COLORS: Array[Color] = [Color(0.55, 0.52, 0.5), Color(0.75, 0.2, 0.2), Color(0.6, 0.65, 0.7)]
 ## The hotspot panels (issue #516): an amber glow band on the wall, no text.
 const HOTSPOT_COLOR := Color(1.0, 0.55, 0.1)
 const HOTSPOT_EMISSION_ENERGY := 1.6
@@ -57,8 +56,12 @@ const HOTSPOT_BAND_LIFT_M := 0.5
 const HOTSPOT_FACE_OFFSET_M := 0.03
 
 const DEFAULT_ARENA := preload("res://data/arenas/capsule_7v7.tres")
+const DEFAULT_LOOK := preload("res://data/arenas/arena_look.tres")
 
 @export var arena: ArenaData = DEFAULT_ARENA
+## Wall materials and floodlight look (issue #799). Visual only: wall size,
+## height, collision and layers always come from `arena`.
+@export var look: ArenaLook = DEFAULT_LOOK
 ## Adds the visual arena dressing (stands, crowd, panels, towers, jumbotrons) from
 ## scenes/match/arena_dressing.gd. It never has collision. Turn off for physics
 ## tests or tools that only want the blockout.
@@ -68,6 +71,8 @@ const DEFAULT_ARENA := preload("res://data/arenas/capsule_7v7.tres")
 @export var props_enabled: bool = true
 
 var _built: Node3D
+## One wall material per surface type, shared by every segment; reset on build().
+var _wall_materials: Dictionary = {}
 ## The one yellow first-down line; see set_active_first_down_yd().
 var first_down_marker: MeshInstance3D
 ## The one blue line of scrimmage; see set_line_of_scrimmage_yd() (#538).
@@ -95,6 +100,7 @@ func build() -> bool:
 		for e in errors:
 			push_error("Field: invalid arena: %s" % e)
 		return false
+	_wall_materials.clear()
 	_built = Node3D.new()
 	_built.name = "Built"
 	add_child(_built)
@@ -105,7 +111,7 @@ func build() -> bool:
 	if props_enabled:
 		_build_props()
 	if dressing_enabled:
-		_built.add_child(ArenaDressing.create(arena))
+		_built.add_child(ArenaDressing.create(arena, look))
 		_built.add_child(ArenaSkyline.create(arena))
 	return true
 
@@ -403,13 +409,25 @@ func _segment(parent: Node3D, seg_name: String, surface: int, center: Vector3, a
 	box.size = size
 	shape.shape = box
 	body.add_child(shape)
+	# The look (#799) never changes the collision box above.
 	var mesh := MeshInstance3D.new()
+	mesh.name = "Mesh"
 	var bm := BoxMesh.new()
-	bm.size = size
+	bm.size = WallLook.visual_size(surface, size, along, _look())
 	mesh.mesh = bm
-	mesh.material_override = _material(SURFACE_COLORS[surface], false)
+	mesh.material_override = _wall_material(surface)
 	body.add_child(mesh)
 	parent.add_child(body)
+
+
+func _look() -> ArenaLook:
+	return look if look != null else DEFAULT_LOOK
+
+
+func _wall_material(surface: int) -> ShaderMaterial:
+	if not _wall_materials.has(surface):
+		_wall_materials[surface] = WallLook.material_for(surface, _look(), arena.wall_height_m)
+	return _wall_materials[surface]
 
 
 func _plane(parent: Node3D, plane_name: String, size: Vector2, pos: Vector3, color: Color) -> MeshInstance3D:

@@ -12,6 +12,10 @@ extends Resource
 @export var duck_fade_in: float = 0.15
 ## Seconds for the music and crowd to come back after the last queued line ends.
 @export var duck_fade_out: float = 0.5
+## Whether MatchAnnouncer plays its callouts at all. The shipped data turns it
+## off: the announcer is cut for now (Tim, 2026-12-15) and the lines in
+## assets/audio/announcer/ are organ-riff placeholders.
+@export var announcer_enabled: bool = true
 ## Most lines waiting in the announcer queue; a new line over this is dropped.
 @export var max_queued_lines: int = 8
 ## Least seconds between two callouts of the same announcer line id

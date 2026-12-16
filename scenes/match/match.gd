@@ -60,6 +60,8 @@ signal momentum_changed(value: float, tier: int)
 const EventsBus := preload("res://scripts/autoload/events.gd")
 const DEFAULT_SETUP := preload("res://data/match/capsule_match.tres")
 const DEFAULT_CATCH_UP := preload("res://data/rules/catch_up_tuning.tres")
+## The in-match soundtrack (Tim's Suno songs, shuffled).
+const MATCH_PLAYLIST := preload("res://data/audio/match_playlist.tres")
 ## Teammates this close to a touchdown scorer join his celebration (issue #394).
 const TD_CHEER_RADIUS_M := 12.0
 const DEFAULT_PRE_SNAP := preload("res://data/match/pre_snap_tuning.tres")
@@ -154,6 +156,7 @@ var picker: PlayPicker
 ## The human's pre-snap audible strip, hint and callout (#165).
 var audible_strip: AudibleStrip
 var end_screen: EndOfGameScreen
+var _match_music: PlaylistPlayer = null
 var pause_menu: PauseMenu
 ## The settings screen the pause menu opens (#140).
 var options_menu: OptionsMenu
@@ -264,6 +267,7 @@ var _flip_was_down := false
 var _audible_was_down := false
 ## Active pre-snap shift targets (body -> target world pos) when flipping a play (#293).
 var _pre_snap_shifts: Dictionary = {}
+var _replay_from_picker := false
 ## Facing direction (+1 / -1 along the field) each shifting body ends up in.
 var _pre_snap_dirs: Dictionary = {}
 ## The bodies each driver was given for the play now called, by role.
@@ -524,6 +528,7 @@ func pause_game() -> bool:
 func resume_game() -> void:
 	if not _game_paused:
 		return
+	_replay_from_picker = false
 	_game_paused = false
 	if photo_mode != null:
 		photo_mode.close()
@@ -595,8 +600,36 @@ func _on_pause_replay() -> void:
 		pause_menu.show_again(false, true)
 
 
+## One-button replay from Play Call (#791): pauses the match clock/play clock
+## while InstantReplay shows the last play, then returns to Play Call on exit.
+func _on_picker_replay() -> void:
+	if _game_paused or _phase != Phase.PLAY_CALL or instant_replay == null or replay_recorder == null or not replay_recorder.has_clip():
+		return
+	var hud_nodes: Array[Node] = []
+	for n: Node in [hud, picker.get_parent() if picker != null else null]:
+		if n != null:
+			hud_nodes.append(n)
+	_focus_before_pause = get_viewport().gui_get_focus_owner()
+	_replay_from_picker = true
+	_game_paused = true
+	_set_tree_paused(true)
+	instant_replay.setup(replay_recorder, ball, rosters, camera, hud_nodes)
+	if not instant_replay.enter():
+		_focus_before_pause = null
+		_replay_from_picker = false
+		_game_paused = false
+		_set_tree_paused(false)
+
+
 func _on_replay_exited() -> void:
-	if _game_paused:
+	if _replay_from_picker:
+		_replay_from_picker = false
+		_focus_before_pause = null
+		_game_paused = false
+		_set_tree_paused(false)
+		if picker != null and picker.visible and not picker.get_play_buttons().is_empty():
+			picker.get_play_buttons()[0].grab_focus()
+	elif _game_paused:
 		pause_menu.show_again(false, true)
 
 
@@ -857,6 +890,11 @@ func _build() -> void:
 		announcer.bind_ball(ball)
 		announcer.bind_tackle(tackle)
 		announcer.bind_sacks(sack_detector)
+		var music := PlaylistPlayer.new()
+		music.name = "MatchMusic"
+		music.playlist = MATCH_PLAYLIST
+		add_child(music)
+		_match_music = music
 		var crowd := MatchCrowd.new()
 		crowd.name = "MatchCrowd"
 		crowd.events = events
@@ -1027,6 +1065,8 @@ func _build() -> void:
 		world_popups.name = "WorldPopupFeed"
 		add_child(world_popups)
 		world_popups.bind(tackle, ball, sack_detector)
+		# Big on-screen style callouts on the HUD instead of the small 3D popups (#790).
+		world_popups.screen_callouts = hud.get_style_callouts()
 		# Wall hotspot hits (#516): the popup burst over the runner.
 		world_popups.bind_rosters(rosters)
 		if human_team >= 0:
@@ -1039,6 +1079,7 @@ func _build() -> void:
 			layer.add_child(picker)
 			picker.play_selected.connect(_on_play_selected)
 			picker.play_focused.connect(_on_play_focused)
+			picker.replay_requested.connect(_on_picker_replay)
 			audible_strip = AudibleStrip.new()
 			audible_strip.name = "AudibleStrip"
 			audible_strip.callout_s = pre_snap_tuning.callout_s
@@ -1052,6 +1093,7 @@ func _build() -> void:
 		end_layer.add_child(end_screen)
 		end_screen.rematch_requested.connect(rematch)
 		end_screen.set_rematch_allowed(allow_rematch)
+		end_screen.human_team = human_team
 		end_screen.quit_requested.connect(return_to_main_menu)
 		var pause_layer := CanvasLayer.new()
 		pause_layer.name = "PauseLayer"
@@ -1231,6 +1273,8 @@ func _on_phase_changed(phase: int, _previous: int, is_try: bool) -> void:
 			if mini_game_hud != null and mini_game_session != null:
 				mini_game_hud.show_summary(mini_game_session.summary())
 			elif end_screen != null:
+				if _match_music != null and is_instance_valid(_match_music):
+					_match_music.fade_out(1.0)
 				end_screen.show_result(rules.get_score(0), rules.get_score(1), "", "",
 						stats_feed.stats, drive_log.drives_snapshot())
 			finished.emit(rules.get_score(0), rules.get_score(1))
@@ -1318,7 +1362,8 @@ func _call_plays() -> void:
 	_preview_formations(null)
 	camera.setup(ball, setup.arena, attack_dir_of(offense_team), _los_marker)
 	camera.set_play_call_shot(true)
-	picker.open(book, sit, _is_try and human_offense)
+	var has_replay := replay_recorder != null and replay_recorder.has_clip() and instant_replay != null
+	picker.open(book, sit, _is_try and human_offense, has_replay)
 
 
 ## The play highlighted in the picker: show its formation on the field.

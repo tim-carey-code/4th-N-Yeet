@@ -6,6 +6,9 @@
 # - The real meter fills at once, so the AI, cash-ins and sims are unchanged; the
 #   Yeet gauge holds the points back on screen until a row lands (hold_back/release).
 # - Trick names come from the hud translation table (HUD_STYLE_<KIND>).
+# - During live play (#790, LiveHudTuning.compact_phases) the ticker stays quiet: the
+#   big style callouts near the play show the trick and its points, and the points go
+#   straight into the thin Yeet bar. The total keeps counting and shows between plays.
 class_name StyleTicker
 extends Control
 
@@ -15,6 +18,7 @@ enum RowPhase { POP, HOLD, FLY }
 @export var tuning: StyleTickerTuning = preload("res://data/ui/style_ticker_tuning.tres")
 @export var hud_tuning: HudTuning = preload("res://data/ui/hud_tuning.tres")
 @export var yeet_tuning: YeetMeterTuning = preload("res://data/rules/yeet_meter_tuning.tres")
+@export var live_tuning: LiveHudTuning = preload("res://data/ui/live_hud_tuning.tres")
 
 ## The bus to listen on. Null means the Events autoload; tests pass their own.
 ## Set it before the ticker enters the tree.
@@ -30,16 +34,19 @@ var _total_label: Label
 var _total_pulse := 0.0
 var _scale_k := 1.0
 var _connected_bus: EventsBus = null
+var _compact := false
 
 
 func _enter_tree() -> void:
 	_connected_bus = events if events != null else Events
 	_connected_bus.yeet_meter_awarded.connect(on_awarded)
+	_connected_bus.match_phase_changed.connect(_on_phase_changed)
 
 
 func _exit_tree() -> void:
 	if _connected_bus != null:
 		_connected_bus.yeet_meter_awarded.disconnect(on_awarded)
+		_connected_bus.match_phase_changed.disconnect(_on_phase_changed)
 		_connected_bus = null
 	# Rows that never landed give their points back to the gauge.
 	for row in _rows:
@@ -104,6 +111,10 @@ func on_awarded(award_team: int, kind: StringName, amount: float, style: bool) -
 	var points := amount * tuning.display_points_per_point
 	_total += points
 	_total_pulse = tuning.pop_in_s
+	if _compact:
+		# Live play: the callouts show it; the bar takes the points at once.
+		_refresh_texts()
+		return
 	var row := _find_open_row(kind)
 	if row.is_empty():
 		row = _add_row(kind, style)
@@ -221,7 +232,8 @@ func _release(row: Dictionary, pulse := false) -> void:
 func _fly_target(row: Dictionary) -> Vector2:
 	var label: Label = row["label"]
 	if gauge != null and is_instance_valid(gauge) and gauge.is_inside_tree():
-		var rect := gauge.get_bar(team).get_global_rect()
+		# The thin live bar during play (#790), otherwise the team's bar in the panel.
+		var rect := gauge.fly_target_rect(team)
 		if rect.size.x > 0.0:
 			return rect.get_center() - get_global_rect().position - label.size * 0.5
 	return (row["from"] as Vector2) + Vector2(0.0, 60.0 * _scale_k)
@@ -246,8 +258,24 @@ func _place_total() -> void:
 	_total_label.scale = Vector2.ONE * pulse
 
 
+## True while live play keeps the ticker quiet (#790).
+func is_quiet() -> bool:
+	return _compact
+
+
+func _on_phase_changed(phase: int, _previous: int, _is_try: bool) -> void:
+	_compact = live_tuning.is_compact(phase)
+	if _compact:
+		# Rows still on screen go to the bar now.
+		for row in _rows:
+			if row["phase"] != RowPhase.FLY:
+				_start_fly(row)
+	if _total_label != null:
+		_refresh_texts()
+
+
 func _refresh_texts() -> void:
-	_total_label.visible = _total > 0.0
+	_total_label.visible = _total > 0.0 and not _compact
 	_total_label.text = tr(&"HUD_STYLE_TOTAL_FMT").format({"points": format_points(_total)})
 	for row in _rows:
 		var label: Label = row["label"]

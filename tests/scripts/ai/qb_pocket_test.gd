@@ -306,3 +306,78 @@ func test_against_deep_coverage_legend_qb_scrambles_into_open_lane() -> void:
 	ctx.elapsed_s = t.qb_min_pocket_time_s + 0.1
 	var dec := qb.step_qb(STEP, ctx, t)
 	assert_int(dec).is_equal(QBAI.Decision.SCRAMBLE)
+
+
+func test_live_ball_port_throw_cancelled_unfreezes_cpu_qb() -> void:
+	var events_script: GDScript = load("res://scripts/autoload/events.gd")
+	var bus: Node = events_script.new()
+	var play: Play = load("res://data/plays/offense/slant_flat.tres")
+	var arena: ArenaData = load("res://data/arenas/capsule_7v7.tres")
+	var t := _tuning()
+	var ball := (load("res://scenes/match/ball.tscn") as PackedScene).instantiate() as Ball
+	ball.events = bus
+	ball.tuning = ball.tuning.duplicate()
+	ball.tuning.throw_windup_s = 0.25
+	ball.tuning.throw_windup_set_s = 0.25
+	ball.team = 0
+	ball.attack_dir = 1
+	ball.human_team = -1
+	add_child(ball)
+	ball.set_physics_process(false)
+	ball.set_process(false)
+
+	var los := 25.0
+	var bodies: Array[Node3D] = []
+	var catchers: Dictionary[StringName, BallCatcher] = {}
+	for slot: FormationSlot in play.formation.slots:
+		var body := Node3D.new()
+		var catcher := BallCatcher.new()
+		catcher.team = 0
+		body.add_child(catcher)
+		add_child(body)
+		body.global_position = LiveBallPort.yd_to_world(
+				Formation.to_field(slot.offset_yd, los, 1, 0.0), arena)
+		bodies.append(body)
+		catchers[slot.role] = catcher
+
+	var coord := OffenseCoordinator.new()
+	coord.pass_tuning = ball.pass_tuning
+	coord.ball_tuning = ball.tuning
+	assert_bool(coord.setup(play, arena, t, los, 1, 0.0, 1)).is_true()
+	ball.line_of_scrimmage_z = LiveBallPort.yd_to_world(Vector2(0.0, los), arena).z
+	ball.give_to(catchers[coord.qb.role].get_parent() as Node3D)
+
+	var port := LiveBallPort.new(ball, arena, catchers, 0, bus)
+	port.configure_receivers(play.formation)
+	coord.set_port(port)
+	coord.snap()
+	coord.qb.drop_complete = true
+	coord.qb.drop_waypoints_yd = PackedVector2Array()
+	bus.match_phase_changed.emit(MatchStateMachine.Phase.LIVE, MatchStateMachine.Phase.PRE_SNAP, false)
+
+	coord.step(STEP, [])
+	assert_int(coord.qb.last_decision).is_equal(QBAI.Decision.THROW)
+	assert_bool(ball.is_winding_up()).is_true()
+	assert_int(coord.status).is_equal(OffenseCoordinator.PlayStatus.PASS_IN_FLIGHT)
+
+	ball.cancel_windup()
+	coord._apply_outcomes()
+	assert_int(coord.qb.last_decision).is_equal(QBAI.Decision.NONE)
+	assert_int(coord.status).is_equal(OffenseCoordinator.PlayStatus.IN_PROGRESS)
+	assert_str(String(port.target_role)).is_equal("")
+
+	# Unfrozen QB resumes reading/throwing on subsequent ticks.
+	var max_steps := int(ceilf(t.qb_read_window_s / STEP)) + 5
+	for i in max_steps:
+		coord.step(STEP, [])
+		if coord.qb.last_decision != QBAI.Decision.NONE:
+			break
+	assert_int(coord.qb.last_decision).is_not_equal(QBAI.Decision.NONE)
+
+	port.disconnect_ball()
+	remove_child(ball)
+	ball.free()
+	for body in bodies:
+		remove_child(body)
+		body.free()
+	bus.free()

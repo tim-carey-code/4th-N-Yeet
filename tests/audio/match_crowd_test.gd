@@ -8,7 +8,7 @@ extends GdUnitTestSuite
 const AudioTuningScript := preload("res://scripts/audio/audio_tuning.gd")
 const EventsScript := preload("res://scripts/autoload/events.gd")
 const TUNING_FILE := "user://test_crowd_tuning.tres"
-const REACTIONS := [&"crowd_cheer", &"crowd_gasp", &"crowd_boo"]
+const REACTIONS := [&"crowd_cheer", &"crowd_roar_td", &"crowd_gasp", &"crowd_boo"]
 
 
 ## A SackDetector that calls every carrier a sack.
@@ -60,7 +60,7 @@ func test_touchdown_cheers_and_swells_but_other_scores_do_not() -> void:
 	bus.match_scored.emit(0, MatchScore.Kind.TRY_RUN, 1, 7, 6)
 	assert_array(rec.log).is_empty()
 	bus.match_scored.emit(0, MatchScore.Kind.TOUCHDOWN, 6, 6, 0)
-	assert_array(rec.log).is_equal(["crowd_cheer", "swell:4.0"])
+	assert_array(rec.log).is_equal(["crowd_roar_td", "swell:4.0"])
 	_free(parts)
 
 
@@ -70,7 +70,7 @@ func test_game_momentum_adds_hype_db_to_the_swells() -> void:
 	var rec: Recorder = parts[2]
 	(parts[0] as MatchCrowd).set_hype_db(3.0)
 	bus.match_scored.emit(0, MatchScore.Kind.TOUCHDOWN, 6, 6, 0)
-	assert_array(rec.log).is_equal(["crowd_cheer", "swell:7.0"])
+	assert_array(rec.log).is_equal(["crowd_roar_td", "swell:7.0"])
 	(parts[0] as MatchCrowd).set_hype_db(-2.0)
 	assert_float((parts[0] as MatchCrowd).get_hype_db()).is_equal(0.0)
 	_free(parts)
@@ -164,10 +164,10 @@ func test_a_repeat_inside_the_cooldown_is_dropped_then_plays_again() -> void:
 	bus.match_scored.emit(0, MatchScore.Kind.TOUCHDOWN, 6, 6, 0)
 	_advance(3.9)
 	bus.match_scored.emit(0, MatchScore.Kind.TOUCHDOWN, 6, 12, 0)
-	assert_array(rec.log).is_equal(["crowd_cheer", "swell:4.0"])
+	assert_array(rec.log).is_equal(["crowd_roar_td", "swell:4.0"])
 	_advance(0.2)
 	bus.match_scored.emit(0, MatchScore.Kind.TOUCHDOWN, 6, 12, 0)
-	assert_array(rec.log).is_equal(["crowd_cheer", "swell:4.0", "crowd_cheer", "swell:4.0"])
+	assert_array(rec.log).is_equal(["crowd_roar_td", "swell:4.0", "crowd_roar_td", "swell:4.0"])
 	_free(parts)
 
 
@@ -181,18 +181,18 @@ func test_gap_drops_equal_or_lower_priority_but_a_bigger_moment_plays() -> void:
 	bus.match_scored.emit(0, MatchScore.Kind.TOUCHDOWN, 6, 6, 0)
 	_advance(0.5)
 	tackle.carrier_down.emit(null, Tackle.Outcome.BIG_HIT)
-	assert_array(rec.log).is_equal(["crowd_cheer", "swell:4.0"])
+	assert_array(rec.log).is_equal(["crowd_roar_td", "swell:4.0"])
 	# After the gap the same hit plays.
 	_advance(1.1)
 	tackle.carrier_down.emit(null, Tackle.Outcome.BIG_HIT)
-	assert_array(rec.log).is_equal(["crowd_cheer", "swell:4.0", "crowd_gasp"])
+	assert_array(rec.log).is_equal(["crowd_roar_td", "swell:4.0", "crowd_gasp"])
 	# A bigger moment inside the gap plays (touchdown over the hit).
 	_advance(10.0)
 	rec.log.clear()
 	tackle.carrier_down.emit(null, Tackle.Outcome.BIG_HIT)
 	_advance(0.5)
 	bus.match_scored.emit(0, MatchScore.Kind.TOUCHDOWN, 6, 6, 0)
-	assert_array(rec.log).is_equal(["crowd_gasp", "crowd_cheer", "swell:4.0"])
+	assert_array(rec.log).is_equal(["crowd_gasp", "crowd_roar_td", "swell:4.0"])
 	tackle.free()
 	_free(parts)
 

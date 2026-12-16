@@ -631,3 +631,24 @@ func test_live_driver_decides_laterals_for_its_carrier() -> void:
 		return not _events("lateraled").is_empty())
 	assert_array(_events("lateraled")).has_size(1)
 	assert_object(_events("lateraled")[0][1].get_parent()).is_same(runner)
+
+
+func test_human_offense_driver_does_not_also_step_cpu_returner_after_turnover() -> void:
+	_ball.human_team = OFFENSE
+	_offense(SLANT_FLAT)
+	assert_bool(_driver.active).is_true()
+	assert_bool(_driver.human_team).is_true()
+	_driver.carrier_decision.rng.seed = 1
+	_ball.lateral_tuning.ai_lateral_chance = 1.0
+	_ball.lateral_tuning.ai_decision_interval_s = 0.0
+	_driver.tuning.carrier_move_chance = 0.0
+	_snap()
+	var picker := _player(DEFENSE, Vector2(0.0, LOS + 5.0))
+	_c(DEFENSE, Vector3(picker.global_position.x + 2.0, 0.0, picker.global_position.z + 2.0))
+	_c(OFFENSE, Vector3(picker.global_position.x, 0.0, picker.global_position.z - 1.0))
+	_ball.give_to(picker)
+	picker.juke_command = -1
+	_driver.step(STEP)
+	# Human offense driver must leave CPU returner moves and lateral decisions to the CPU driver.
+	assert_int(picker.juke_command).is_equal(-1)
+	assert_array(_events("lateraled")).is_empty()

@@ -9,6 +9,8 @@ const REFERENCE_HEIGHT_PX := 720.0
 @export_group("Layout")
 ## Number of play columns in the picker grid.
 @export var columns: int = 2
+## Number of category-diverse plays shown in the default Quick Play Call view (#791).
+@export var quick_pick_count: int = 3
 ## Minimum card size for each play button at 720 p height.
 @export var card_min_size_px: Vector2i = Vector2i(190, 56)
 ## Spacing between play cards (x: horizontal, y: vertical) at 720 p height.
@@ -52,8 +54,8 @@ const REFERENCE_HEIGHT_PX := 720.0
 ## Problems with this tuning data, one line each. Empty means valid.
 func validate() -> PackedStringArray:
 	var errors := PackedStringArray()
-	if columns <= 0:
-		errors.append("columns must be positive")
+	if columns <= 0 or quick_pick_count <= 0:
+		errors.append("columns and quick_pick_count must be positive")
 	if card_min_size_px.x <= 0 or card_min_size_px.y <= 0:
 		errors.append("card_min_size_px must be positive")
 	if grid_gap_px.x < 0 or grid_gap_px.y < 0:

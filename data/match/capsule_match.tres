@@ -63,14 +63,11 @@ offense_ai = ExtResource("5")
 defense_ai = ExtResource("6")
 coach_ai = ExtResource("7")
 difficulty_levels = ExtResource("difficulty_levels")
-; Reviewed in #117 (Tim signed off).
-pre_snap_s = 1.0
+pre_snap_s = 0.5
 touchdown_celebration_s = 2.0
-; GUESS, issue #679: hold the post-play camera in WHISTLE before Play Call
-; (replaces #421's tackle_down_hold_s, played at the same 1.8 s).
-post_play_hold_s = 1.8
-; Reviewed in #117 (Tim signed off).
-period_break_s = 3.0
+; Haymaker pace (#791): quick whistle hold before Play Call on ordinary plays.
+post_play_hold_s = 1.0
+period_break_s = 1.5
 ; GUESS, GDD silent: safety net against stalled plays, flagged for the game designer.
 max_play_s = 20.0
 ; Home dark, visitor light (issue #153).

@@ -6,6 +6,10 @@
 # every word goes through the hud translation table. Molten Steel look (#796): a
 # plain steel plate, a thin slanted molten bar in the theme's dark well, Oswald
 # prompt text; the status turns amber when the meter is ready.
+# Live play (#790): during LiveHudTuning.compact_phases the panel hides and one thin
+# molten bar (the human's team) sits under the small score bug, with the button tag at
+# its end once it is full. Every bar pulses brighter as it gains points and flashes
+# while it is full and waiting to be cashed in.
 class_name YeetMeterGauge
 extends Control
 
@@ -14,10 +18,15 @@ const TEAM_COUNT := 2
 
 @export var tuning: HudTuning = preload("res://data/ui/hud_tuning.tres")
 @export var yeet_tuning: YeetMeterTuning = preload("res://data/rules/yeet_meter_tuning.tres")
+@export var live_tuning: LiveHudTuning = preload("res://data/ui/live_hud_tuning.tres")
 
 ## The bus to listen on. Null means the Events autoload; tests pass their own.
 ## Set it before the gauge enters the tree.
 var events: EventsBus = null
+## The scoreboard whose live score bug the thin bar sits under (#790). Optional.
+var scoreboard: Scoreboard = null
+## The team the thin live bar shows (the human's team).
+var live_team := 0
 
 var _fractions: Array[float] = [0.0, 0.0]
 ## Meter points (as a share of a full meter) the style ticker is still flying in, per
@@ -29,6 +38,15 @@ var _box: VBoxContainer
 var _panel: PanelContainer
 var _rows: Array[Dictionary] = []
 var _connected_bus: EventsBus = null
+var _compact := false
+var _started := false
+## Seconds of fill pulse left, per team, and the fill last shown (to spot a gain).
+var _pulse_left: Array[float] = [0.0, 0.0]
+var _last_shown: Array[float] = [0.0, 0.0]
+var _flash_t := 0.0
+var _scale_k := 1.0
+var _thin: Control
+var _thin_tag: Label
 
 
 func _enter_tree() -> void:
@@ -36,6 +54,7 @@ func _enter_tree() -> void:
 	_connected_bus.yeet_meter_changed.connect(_on_meter_changed)
 	_connected_bus.yeet_meter_ended.connect(_on_ended)
 	_connected_bus.input_binding_changed.connect(_on_binding_changed)
+	_connected_bus.match_phase_changed.connect(_on_phase_changed)
 
 
 func _exit_tree() -> void:
@@ -43,16 +62,91 @@ func _exit_tree() -> void:
 		_connected_bus.yeet_meter_changed.disconnect(_on_meter_changed)
 		_connected_bus.yeet_meter_ended.disconnect(_on_ended)
 		_connected_bus.input_binding_changed.disconnect(_on_binding_changed)
+		_connected_bus.match_phase_changed.disconnect(_on_phase_changed)
 		_connected_bus = null
 
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	for problem in live_tuning.validate():
+		push_error("live_hud_tuning: %s" % problem)
 	_build()
 	get_viewport().size_changed.connect(_on_viewport_resized)
 	_on_viewport_resized()
 	refresh()
+
+
+func _process(delta: float) -> void:
+	step(delta)
+
+
+## Runs the pulses and the ready flash, and keeps the thin bar under the score bug.
+## Public so tests can drive it.
+func step(delta: float) -> void:
+	if _rows.is_empty():
+		return
+	_flash_t += maxf(delta, 0.0)
+	for t in TEAM_COUNT:
+		_pulse_left[t] = maxf(_pulse_left[t] - maxf(delta, 0.0), 0.0)
+		get_bar(t).modulate = Color.WHITE * bar_glow(t)
+	if _thin != null:
+		_thin.modulate = Color.WHITE * bar_glow(live_team)
+		_thin.modulate.a = 1.0
+		_place_thin()
+		_thin.queue_redraw()
+
+
+## How bright a team's bar is drawn now: 1 normally, up to fill_pulse_gain right after
+## it gains points, and blinking up to ready_flash_gain while it is full and unspent.
+func bar_glow(t: int) -> float:
+	if t < 0 or t >= TEAM_COUNT:
+		return 1.0
+	var glow := 1.0
+	if _pulse_left[t] > 0.0:
+		glow = lerpf(1.0, live_tuning.fill_pulse_gain, _pulse_left[t] / live_tuning.fill_pulse_s)
+	if is_ready(t):
+		var wave := 0.5 + 0.5 * sin(_flash_t * TAU * live_tuning.ready_flash_hz)
+		glow = maxf(glow, lerpf(1.0, live_tuning.ready_flash_gain, wave))
+	return glow
+
+
+## True when a team's meter is full and not yet cashed in (the bar flashes).
+func is_ready(t: int) -> bool:
+	return t >= 0 and t < TEAM_COUNT and not _active[t] and _fractions[t] >= 1.0
+
+
+## True while a team's bar is pulsing from a gain.
+func is_pulsing(t: int) -> bool:
+	return t >= 0 and t < TEAM_COUNT and _pulse_left[t] > 0.0
+
+
+## True while the panel is swapped for the thin live bar (#790).
+func is_compact() -> bool:
+	return _compact
+
+
+## The thin live bar under the score bug, for tests and the style ticker.
+func get_thin_bar() -> Control:
+	return _thin
+
+
+## Where a style ticker row should fly to for a team: the thin live bar during play,
+## otherwise that team's bar in the panel.
+func fly_target_rect(t: int) -> Rect2:
+	if _compact and t == live_team and _thin != null and _thin.visible:
+		return _thin.get_global_rect()
+	return get_bar(t).get_global_rect()
+
+
+func _on_phase_changed(phase: int, _previous: int, _is_try: bool) -> void:
+	_started = phase != MatchStateMachine.Phase.NONE
+	_compact = live_tuning.is_compact(phase)
+	if _panel != null:
+		_panel.visible = not _compact
+	if _thin != null:
+		_thin.visible = _compact and _started
+		_place_thin()
 
 
 func _notification(what: int) -> void:
@@ -80,10 +174,8 @@ func release(team: int, meter_points: float, pulse_s := 0.0) -> void:
 		return
 	_pending[team] = maxf(_pending[team] - meter_points / _meter_max(), 0.0)
 	refresh()
-	if pulse_s > 0.0 and not _rows.is_empty():
-		var bar := get_bar(team)
-		bar.modulate = Color(1.8, 1.8, 1.8)
-		create_tween().tween_property(bar, "modulate", Color.WHITE, pulse_s)
+	if pulse_s > 0.0:
+		_pulse_left[team] = maxf(_pulse_left[team], pulse_s)
 
 
 ## The meter share still held back for a team.
@@ -188,6 +280,26 @@ func refresh() -> void:
 		var loud := _active[team] or fill >= 1.0
 		status_label.add_theme_color_override(&"font_color", color if loud else tuning.text_color)
 		(bar.get_theme_stylebox(&"fill") as StyleBoxFlat).bg_color = color
+		row["color"] = color
+		# A gain on the shown bar pulses it (#790).
+		if fill > _last_shown[team] + 0.0001:
+			_pulse_left[team] = maxf(_pulse_left[team], live_tuning.fill_pulse_s)
+		_last_shown[team] = fill
+	_refresh_thin()
+
+
+## The button tag at the end of the thin bar: the button once full, YEET! while active.
+func _refresh_thin() -> void:
+	if _thin_tag == null:
+		return
+	var text := ""
+	if _active[live_team]:
+		text = tr(&"HUD_YEET_ACTIVE")
+	elif _fractions[live_team] >= 1.0:
+		text = _button_label()
+	_thin_tag.text = text
+	_thin_tag.visible = text != ""
+	_thin.queue_redraw()
 
 
 func _button_label() -> String:
@@ -229,7 +341,67 @@ func _build() -> void:
 		row.add_child(name_label)
 		row.add_child(bar)
 		row.add_child(status)
-		_rows.append({"name": name_label, "bar": bar, "status": status})
+		_rows.append({"name": name_label, "bar": bar, "status": status, "color": tuning.yeet_charge_color})
+	# The thin live bar (#790): drawn by hand, a slanted molten fill in a dark well.
+	_thin = Control.new()
+	_thin.name = &"ThinBar"
+	_thin.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_thin.visible = false
+	_thin.draw.connect(_draw_thin)
+	add_child(_thin)
+	_thin_tag = Label.new()
+	_thin_tag.name = &"Tag"
+	_thin_tag.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED  # set in _refresh_thin()
+	_thin_tag.theme_type_variation = MoltenSteel.PROMPT
+	_thin_tag.add_theme_color_override(&"font_color", tuning.yeet_ready_color)
+	_thin_tag.add_theme_color_override(&"font_outline_color", tuning.outline_color)
+	_thin_tag.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_thin_tag.visible = false
+	_thin.add_child(_thin_tag)
+
+
+func _draw_thin() -> void:
+	if _rows.is_empty():
+		return
+	var sz := _thin.size
+	var grow := 1.0
+	if _pulse_left[live_team] > 0.0:
+		grow = lerpf(1.0, live_tuning.fill_pulse_grow, _pulse_left[live_team] / live_tuning.fill_pulse_s)
+	var h := sz.y * grow
+	var top := (sz.y - h) * 0.5
+	var slant := h * tuning.bar_slant
+	var well := PackedVector2Array([Vector2(slant, top), Vector2(sz.x, top),
+			Vector2(sz.x - slant, top + h), Vector2(0.0, top + h)])
+	_thin.draw_colored_polygon(well, Color(0.051, 0.055, 0.063, 0.85))
+	var fill := clampf(get_bar(live_team).value / 100.0, 0.0, 1.0)
+	if fill <= 0.0:
+		return
+	var w := maxf(sz.x * fill, slant * 2.0)
+	var color: Color = _rows[live_team]["color"]
+	var bar := PackedVector2Array([Vector2(slant, top), Vector2(w, top),
+			Vector2(w - slant, top + h), Vector2(0.0, top + h)])
+	_thin.draw_colored_polygon(bar, color)
+	# A hot top edge, like the panel bar's light border.
+	_thin.draw_line(Vector2(slant, top + 0.5), Vector2(w, top + 0.5), Color(1, 1, 1, 0.55), 1.0)
+
+
+func _place_thin() -> void:
+	if _thin == null or not _thin.visible:
+		return
+	var k := _scale_k
+	var bug := scoreboard.get_bug_rect() if scoreboard != null and is_instance_valid(scoreboard) else Rect2()
+	var margin := get_viewport_rect().size.y * tuning.margin_frac
+	var width := live_tuning.thin_bar_size_px.x * k
+	if width <= 0.0:
+		width = bug.size.x if bug.size.x > 0.0 else 220.0 * k
+	var origin := Vector2(margin, margin)
+	if bug.size.x > 0.0:
+		origin = Vector2(bug.position.x, bug.end.y + live_tuning.thin_bar_gap_px * k)
+	_thin.position = origin
+	_thin.size = Vector2(width, live_tuning.thin_bar_size_px.y * k)
+	if _thin_tag.visible:
+		_thin_tag.reset_size()
+		_thin_tag.position = Vector2(width + 6.0 * k, (_thin.size.y - _thin_tag.size.y) * 0.5)
 
 
 func _label(label_name: StringName) -> Label:
@@ -250,7 +422,11 @@ func _on_viewport_resized() -> void:
 ## Sizes everything for a window this many pixels high (720 p is 1:1).
 func apply_sizes(screen_height: float) -> void:
 	var k := screen_height / HudTuning.REFERENCE_HEIGHT_PX
+	_scale_k = k
 	var margin := screen_height * tuning.margin_frac
+	if _thin_tag != null:
+		_thin_tag.add_theme_font_size_override(&"font_size", maxi(9, roundi(live_tuning.thin_tag_font_px * k)))
+		_thin_tag.add_theme_constant_override(&"outline_size", roundi(tuning.text_outline_px * k * 0.5))
 	var box_style := _panel.get_theme_stylebox(&"panel") as SteelPlateStyle
 	box_style.set_corner_radius_all(roundi(tuning.panel_corner_px * k))
 	box_style.content_margin_left = tuning.panel_padding_px.x * k * 0.5

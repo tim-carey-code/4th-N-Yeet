@@ -21,6 +21,7 @@ const EventsBus := preload("res://scripts/autoload/events.gd")
 const TUNING_PATH := "res://data/audio/audio_tuning.tres"
 
 const CHEER := &"crowd_cheer"
+const ROAR := &"crowd_roar_td"
 const GASP := &"crowd_gasp"
 const BOO := &"crowd_boo"
 
@@ -98,7 +99,7 @@ func bind_sacks(sacks: SackDetector) -> void:
 
 func _on_scored(_team: int, kind: int, _points: int, _score_0: int, _score_1: int) -> void:
 	if kind == MatchScore.Kind.TOUCHDOWN:
-		_react(CHEER, 2, Swell.SCORE)
+		_react(ROAR, 2, Swell.SCORE)
 
 
 func _on_downs_changed(offense: int, down: int, _spot_yd: float, _line_to_gain_yd: float) -> void:

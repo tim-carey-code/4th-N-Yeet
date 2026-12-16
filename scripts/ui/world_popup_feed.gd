@@ -2,12 +2,17 @@
 # Visual only: spawns billboarded, unshaded Label3D popups above players when
 # Tackle, Ball or SackDetector announce high-impact moments. Never touches
 # physics, rules or stats. Wired in Match._build() only when with_hud is true.
+# With screen_callouts set (#790, the match HUD's StyleCallouts) every moment goes
+# there instead, as a big on-screen callout near the player, and no 3D popup spawns.
 class_name WorldPopupFeed
 extends Node3D
 
 const DEFAULT_TUNING := preload("res://data/ui/world_popup_tuning.tres")
 
 @export var tuning: WorldPopupTuning = DEFAULT_TUNING
+
+## The HUD's on-screen callouts (#790). Null keeps the 3D popups.
+var screen_callouts: StyleCallouts = null
 
 var _tackle: Tackle = null
 var _ball: Ball = null
@@ -189,12 +194,12 @@ func _remove_at(index: int) -> void:
 
 func _on_carrier_down(carrier: Node3D, outcome: int) -> void:
 	if outcome == Tackle.Outcome.BIG_HIT and is_instance_valid(carrier):
-		spawn(_t(&"HUD_POPUP_BIG_HIT"), carrier.global_position, tuning.big_hit_color)
+		_route(&"HUD_POPUP_BIG_HIT", carrier.global_position, tuning.big_hit_color, &"hit", _other_team(carrier))
 
 
 func _on_forced_fumble(carrier: Node3D, _tackler: Node3D, _velocity: Vector3) -> void:
 	if is_instance_valid(carrier):
-		spawn(_t(&"HUD_POPUP_FUMBLE"), carrier.global_position, tuning.turnover_color)
+		_route(&"HUD_POPUP_FUMBLE", carrier.global_position, tuning.turnover_color, &"turnover", _other_team(carrier))
 
 
 func _on_move_beat_tackle(carrier: Node3D, _tackler: Node3D, move: int) -> void:
@@ -202,32 +207,54 @@ func _on_move_beat_tackle(carrier: Node3D, _tackler: Node3D, move: int) -> void:
 		return
 	var key := _move_key(move)
 	if key != &"":
-		spawn(_t(key), carrier.global_position, tuning.move_color)
+		_route(key, carrier.global_position, tuning.move_color, &"", MatchYeetMeter.team_of(carrier))
 
 
 func _on_wall_juke(carrier: Node3D, _tackler: Node3D) -> void:
 	if is_instance_valid(carrier):
-		spawn(_t(&"HUD_POPUP_WALL_JUKE"), carrier.global_position, tuning.highlight_color)
+		_route(&"HUD_POPUP_WALL_JUKE", carrier.global_position, tuning.highlight_color, &"", MatchYeetMeter.team_of(carrier))
 
 
 func _on_wall_caught(catcher: BallCatcher) -> void:
 	if is_instance_valid(catcher):
-		spawn(_t(&"HUD_POPUP_WALL_CATCH"), catcher.global_position, tuning.highlight_color)
+		_route(&"HUD_POPUP_WALL_CATCH", catcher.global_position, tuning.highlight_color, &"highlight", catcher.team)
 
 
 func _on_intercepted(catcher: BallCatcher) -> void:
 	if is_instance_valid(catcher):
-		spawn(_t(&"HUD_POPUP_PICKED"), catcher.global_position, tuning.turnover_color)
+		_route(&"HUD_POPUP_PICKED", catcher.global_position, tuning.turnover_color, &"turnover", catcher.team)
 
 
 func _on_sacked(passer: Node3D, _tackler: Node3D, _loss_yd: float) -> void:
 	if is_instance_valid(passer):
-		spawn(_t(&"HUD_POPUP_SACK"), passer.global_position, tuning.big_hit_color)
+		_route(&"HUD_POPUP_SACK", passer.global_position, tuning.big_hit_color, &"hit", _other_team(passer))
 
 
 func _on_hotspot_hit(carrier: Node3D) -> void:
 	if is_instance_valid(carrier):
-		spawn(_t(&"HUD_POPUP_HOTSPOT"), carrier.global_position, tuning.highlight_color)
+		_route(&"HUD_POPUP_HOTSPOT", carrier.global_position, tuning.highlight_color, &"", MatchYeetMeter.team_of(carrier))
+
+
+## Sends a moment to the HUD's callouts when there are any, otherwise spawns the 3D
+## popup. big is the kind of a big moment (&"hit", &"turnover", &"highlight": SACK!,
+## PICKED!, WALL CATCH! and the like, each in its colour); &"" is a style move.
+func _route(key: StringName, world_pos: Vector3, color: Color, big: StringName, team: int) -> void:
+	if screen_callouts != null and is_instance_valid(screen_callouts):
+		var t := screen_callouts.tuning
+		var tier := StyleCallouts.Tier.STYLE
+		var shown := t.style_color
+		if big != &"":
+			tier = StyleCallouts.Tier.BIG
+			shown = t.big_hit_color if big == &"hit" else (t.turnover_color if big == &"turnover" else t.highlight_color)
+		screen_callouts.show_callout(_t(key), world_pos, tier, shown, team)
+		return
+	spawn(_t(key), world_pos, color)
+
+
+## The team against this player (the defense that hit or sacked him), or -1.
+static func _other_team(node: Node3D) -> int:
+	var team := MatchYeetMeter.team_of(node)
+	return 1 - team if team >= 0 else -1
 
 
 static func _move_key(move: int) -> StringName:

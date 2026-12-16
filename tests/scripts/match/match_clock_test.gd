@@ -83,7 +83,7 @@ func test_match_starts_with_a_full_quarter_and_timeouts() -> void:
 	assert_float(_clock.get_game_clock_sec()).is_equal(100.0)
 	assert_int(_clock.get_timeouts_left(0)).is_equal(2)
 	assert_int(_clock.get_timeouts_left(1)).is_equal(2)
-	assert_float(_clock.get_play_clock_sec()).is_equal(40.0)
+	assert_float(_clock.get_play_clock_sec()).is_equal(15.0)
 
 
 func test_default_quarter_is_three_minutes_from_the_data_file() -> void:
@@ -279,46 +279,46 @@ func test_no_timeout_before_the_match_starts() -> void:
 
 func test_play_clock_starts_at_forty_at_the_whistle() -> void:
 	_full_play(10.0)
-	assert_float(_clock.get_play_clock_sec()).is_equal(40.0)
-	_clock.advance(15.0)
-	assert_float(_clock.get_play_clock_sec()).is_equal(25.0)
+	assert_float(_clock.get_play_clock_sec()).is_equal(15.0)
+	_clock.advance(5.0)
+	assert_float(_clock.get_play_clock_sec()).is_equal(10.0)
 
 
 func test_play_clock_keeps_running_from_play_selection_to_the_line() -> void:
-	_clock.advance(30.0)
+	_clock.advance(10.0)
 	_machine.lock_play_calls()
-	_clock.advance(5.0)
-	assert_float(_clock.get_play_clock_sec()).is_equal(5.0)
+	_clock.advance(2.0)
+	assert_float(_clock.get_play_clock_sec()).is_equal(3.0)
 	assert_array(_expired).is_empty()
 	assert_int(_snaps).is_equal(0)
 
 
 func test_play_clock_expiring_during_selection_asks_for_the_suggested_play() -> void:
-	_clock.advance(39.0)
+	_clock.advance(14.0)
 	assert_array(_expired).is_empty()
 	_clock.advance(1.0)
 	assert_array(_expired).contains_exactly([Phase.PLAY_CALL])
 	assert_int(_machine.get_phase()).is_equal(Phase.PLAY_CALL)
-	_clock.advance(10.0)  # asked once, not every frame
+	_clock.advance(5.0)  # asked once, not every frame
 	assert_array(_expired).contains_exactly([Phase.PLAY_CALL])
 	assert_int(_snaps).is_equal(0)
 
 
 func test_after_the_auto_pick_the_line_gets_the_grace_time() -> void:
-	_clock.advance(40.0)
+	_clock.advance(15.0)
 	_machine.lock_play_calls()  # what the play-call screen does after the auto-pick
-	assert_float(_clock.get_play_clock_sec()).is_equal(5.0)
-	_clock.advance(4.0)
-	assert_int(_snaps).is_equal(0)
+	assert_float(_clock.get_play_clock_sec()).is_equal(1.5)
 	_clock.advance(1.0)
+	assert_int(_snaps).is_equal(0)
+	_clock.advance(0.5)
 	assert_int(_snaps).is_equal(1)
 	assert_int(_machine.get_phase()).is_equal(Phase.LIVE)
 
 
 func test_play_clock_expiring_on_the_line_snaps_the_ball() -> void:
-	_clock.advance(10.0)
+	_clock.advance(5.0)
 	_machine.lock_play_calls()
-	_clock.advance(29.0)
+	_clock.advance(9.0)
 	assert_int(_snaps).is_equal(0)
 	_clock.advance(1.0)
 	assert_int(_snaps).is_equal(1)
@@ -328,19 +328,19 @@ func test_play_clock_expiring_on_the_line_snaps_the_ball() -> void:
 
 func test_auto_snap_is_asked_for_once() -> void:
 	_machine.lock_play_calls()
-	_clock.advance(40.0)
+	_clock.advance(15.0)
 	_clock.advance(1.0)
 	assert_int(_snaps).is_equal(1)
 
 
 func test_play_clock_is_back_to_forty_for_the_next_play() -> void:
-	_clock.advance(40.0)
+	_clock.advance(15.0)
 	_machine.lock_play_calls()
-	_clock.advance(5.0)  # auto snap
+	_clock.advance(1.5)  # auto snap
 	_machine.end_play()
 	_machine.decide_outcome(Outcome.NORMAL)
-	assert_float(_clock.get_play_clock_sec()).is_equal(40.0)
-	_clock.advance(40.0)
+	assert_float(_clock.get_play_clock_sec()).is_equal(15.0)
+	_clock.advance(15.0)
 	assert_array(_expired).contains_exactly([Phase.PLAY_CALL, Phase.PLAY_CALL])
 
 
@@ -383,7 +383,7 @@ func test_quarter_end_continues_into_the_next_quarter_with_a_full_clock() -> voi
 	assert_int(_machine.get_phase()).is_equal(Phase.PLAY_CALL)
 	assert_int(_clock.get_quarter()).is_equal(2)
 	assert_float(_clock.get_game_clock_sec()).is_equal(100.0)
-	assert_float(_clock.get_play_clock_sec()).is_equal(40.0)
+	assert_float(_clock.get_play_clock_sec()).is_equal(15.0)
 
 
 func test_runoff_can_end_the_quarter() -> void:

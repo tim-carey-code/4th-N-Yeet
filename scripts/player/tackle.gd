@@ -501,6 +501,15 @@ func attempt_strip(carrier_node: Node3D, carrier: TackleParticipant,
 		tackler_node: Node3D, tackler: TackleParticipant) -> Outcome:
 	if not _live or _down_this_play or tuning == null:
 		return Outcome.NONE
+	if blocking != null and blocking.blocks_tackle(tackler_node, carrier_node):
+		return Outcome.NONE
+	if is_hurdled(tackler_node):
+		return Outcome.NONE
+	if _in_wall_iframes(carrier_node):
+		strip_attempted.emit(carrier_node, tackler_node)
+		tackle_resolved.emit(carrier_node, tackler_node, Outcome.BROKEN_TACKLE)
+		wall_iframes_beat_tackle.emit(carrier_node, tackler_node)
+		return Outcome.BROKEN_TACKLE
 	# Snapshot before any listener runs (issue #680): strip_attempted goes out
 	# before the roll, and the launch must use the contact moment.
 	var snapshot := _fumble_snapshot(carrier_node, tackler_node)

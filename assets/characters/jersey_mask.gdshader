@@ -31,6 +31,15 @@ uniform vec3 detail_reference = vec3(0.1712, 0.0226, 0.0449);
 uniform float normal_strength : hint_range(0.0, 2.0) = 1.0;
 uniform float roughness_value : hint_range(0.0, 1.0) = 0.8;
 
+// Rim light (issue #799, Haymaker): a hot edge on every player's silhouette so
+// bodies pop off the turf and walls under the floodlights. Bright enough to
+// bloom with the match glow. GUESS, over-tuned on purpose.
+uniform vec3 rim_color : source_color = vec3(0.78, 0.9, 1.0);
+uniform float rim_strength : hint_range(0.0, 4.0) = 1.8;
+// Only the outer edge glows: the rim starts at this share of the way from facing
+// the camera to edge-on, so far players keep their team colours.
+uniform float rim_start : hint_range(0.0, 1.0) = 0.62;
+
 varying vec3 print_position;
 
 void vertex() {
@@ -72,4 +81,6 @@ void fragment() {
 	ROUGHNESS = roughness_value;
 	NORMAL_MAP = texture(normal_texture, UV).rgb;
 	NORMAL_MAP_DEPTH = normal_strength;
+	float facing = clamp(dot(normalize(NORMAL), normalize(VIEW)), 0.0, 1.0);
+	EMISSION = rim_color * rim_strength * smoothstep(rim_start, 1.0, 1.0 - facing);
 }
