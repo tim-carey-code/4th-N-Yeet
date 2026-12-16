@@ -185,9 +185,10 @@ func test_man_coverage_plays_the_route_ahead_with_iq_and_trails_without() -> voi
 	t.reaction_delay_s = 0.0
 	t.coverage_lead_s = 0.5
 	var ctx := _ctx()
-	_put(ctx, &"WR", Vector2(10.0, 35.0), Vector2(6.0, 0.0))
+	_put(ctx, &"WR", Vector2(10.0, 35.0), Vector2(6.0, 4.0))
 	var trail := Vector2(0.0, t.man_trail_yd)
-	# Breaking out at 6 yd/s: he sits 3 yd ahead on the break.
+	# Breaking out at 6 yd/s: he sits 3 yd ahead across the field, but never
+	# leads the depth (he would park in front of the receiver and stop him).
 	assert_vector(ManCoverageAI.cover_spot(&"WR", ctx, t)).is_equal_approx(Vector2(13.0, 35.0) + trail, Vector2(0.01, 0.01))
 	t.iq_level = 0.0
 	assert_vector(ManCoverageAI.cover_spot(&"WR", ctx, t)).is_equal_approx(Vector2(10.0, 35.0) + trail, Vector2(0.01, 0.01))

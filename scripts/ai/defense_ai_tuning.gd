@@ -130,7 +130,8 @@ extends Resource
 ## rest bite as before, so moves still shake defenders.
 @export_range(0.0, 1.0) var move_read_chance: float = 0.0
 ## Man and zone cover defenders play the route this many seconds (times
-## iq_level) ahead of where they see the receiver, so they sit on the break.
+## iq_level) ahead of where they see the receiver, across the field only, so
+## they mirror the break.
 @export var coverage_lead_s: float = 0.0
 ## A zone defender with nobody in his zone cheats toward the nearest receiver
 ## within this many yards of his landmark...
