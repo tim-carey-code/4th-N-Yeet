@@ -14,14 +14,15 @@ BODY_FIXES = {
     "style_hurdle": dict(soften=SOFTEN, plant=True),
     # keep the planted foot pinned on the bulky legs (and the import optimizer is off for these, see their .import)
     "celebrate_shimmy": dict(plant=True),
-    "head_fake_left": dict(plant=True),
-    "head_fake_right": dict(plant=True),
+    "head_fake_left": dict(plant=True, soften=SOFTEN),
+    "head_fake_right": dict(plant=True, soften=SOFTEN),
     "recover_scoop": dict(plant=True),
     "plant_cut_right": dict(soften=SOFTEN),
     # the two-hand hold ends a frame sooner: with the wide shoulders its last frame pops
     "qb_throw_on_run": dict(soften=33.0, keep=(0, 2)),
     "qb_throw_plant": dict(soften=33.0, keep=(0, 2)),
     "get_up": dict(plant=True),
+    "qb_dropback": dict(plant=True),
     "celebrate_spike": dict(soften=SOFTEN),
     "celebrate_backflip": dict(soften=SOFTEN),
     "taunt_chest_thump": dict(soften=SOFTEN),
@@ -42,12 +43,21 @@ BODY_FIXES = {
     "taunt_ball_spin": dict(soften=SOFTEN),
     "qb_throw_behind_back": dict(soften=SOFTEN),
     "qb_throw_through_legs": dict(soften=SOFTEN),
+    # the second bulky body (titan2): its shorter, thicker arms land these a few degrees past the limit
+    "wall_kick_off": dict(soften=SOFTEN),
+    "celebrate_arcade_pose": dict(soften=SOFTEN),
+    "style_run_through_legs": dict(soften=SOFTEN),
+    "center_snap": dict(soften=SOFTEN),
+    "swat_leap": dict(soften=SOFTEN),
+    "catch_hands": dict(soften=SOFTEN, keep=(0, 1)),
+    "qb_throw_bullet": dict(soften=SOFTEN),
+    "style_stiff_arm": dict(soften=SOFTEN),
 }
 
 
 # Clips that keep the arms where they were keyed: keyrig.TORSO_CLEAR would flip the elbow
 # across the chest inside one frame (a 61 degree hand pop in the QB pitch).
-NO_ARM_CLEARANCE = ("qb_pitch_lateral",)
+NO_ARM_CLEARANCE = ("qb_pitch_lateral", "style_hurdle")
 
 
 # The two-hand holds keep their keyed hand gap: the ball is as wide as ever.

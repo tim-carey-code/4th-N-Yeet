@@ -18,3 +18,9 @@ Full-body character reference sheet of a huge, heavily muscled male street footb
 ## Chosen output
 
 Tim picked the "Iron Titan" result over three bone-scaled variants of the slim body (issue #787, 2026-12-15). Processed with `tools/blender/clean_character.py`, `tools/blender/rig_character.py --joints titan`, `tools/art/add_clips.py`, `tools/art/skin_fingers.py` and `tools/art/bake_jersey_mask.py --shoes=...`. The recipe is in `assets/characters/README.md`.
+
+## Second generation (2026-12-16)
+
+The first "Iron Titan" mesh had loose, ragged cloth shells and no skin under the clothes, so it tore at the shoulders, armholes and shorts in play. Tim ran Meshy image-to-3D again from the same image, asking for one solid mesh with the clothing painted on the skin (no loose cloth, no gaps), a T-pose, symmetry on, about 30k quads, textures on. The result is `Meshy_AI_Iron_Titan_20261216_texture` ("Iron Titan NEW"; one mesh, about 14.5k triangles, a tank, shorts and shoes, kept outside the repo). Meshy task id and credits spent are not recorded.
+
+It replaces the first generation as `base_player.glb`. It is processed with `tools/blender/clean_character.py`, `tools/blender/stretch_limbs.py`, `tools/blender/rig_character.py --joints titan2`, `tools/art/add_clips.py`, `tools/art/skin_fingers.py` and `tools/art/bake_jersey_mask.py`; the recipe is in `assets/characters/README.md`.

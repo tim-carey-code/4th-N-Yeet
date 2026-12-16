@@ -78,12 +78,12 @@ if shoes:
     glb, _, height = shoes.partition(":")
     foot = shoe_texels(glb, float(height or 0.13), (img.width, img.height))
     primary, secondary = primary & ~foot, secondary & ~foot
-    trim = (trim | (neutral & foot))
+    trim = neutral & foot  # light texels elsewhere are only edge fringe (#793), not trim
 
 masks = []
 for region in (primary, secondary, trim):
     m = Image.fromarray((region * 255).astype(np.uint8))
-    m = m.filter(ImageFilter.MedianFilter(5))  # drop speckle on skin edges
+    m = m.filter(ImageFilter.MedianFilter(3))  # drop speckle on skin edges
     masks.append(np.asarray(m).astype(np.float32) / 255.0)
 # One class per texel: the strongest wins after smoothing.
 stack = np.stack(masks, axis=2)

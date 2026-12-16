@@ -42,16 +42,27 @@ JOINT_SETS = {
         "calf": (0.190, 0.500),
         "foot": (0.210, 0.106),
     },
+    # The second bulky body (issue #793, "Iron Titan" regenerated as one clean mesh),
+    # measured on the cleaned model after its legs (1.5x) and arms (1.45x) were lengthened and it was
+    # scaled back to 1.83 m (tools/blender/stretch_limbs.py). Arms about 7 degrees down.
+    "titan2": {
+        "upperarm": (0.310, 1.420),
+        "lowerarm": (0.554, 1.385),
+        "hand": (0.786, 1.330),
+        "thigh": (0.135, 0.930),
+        "calf": (0.160, 0.470),
+        "foot": (0.190, 0.100),
+    },
 }
 JOINTS = JOINT_SETS["slim"]
 # The finger chains keep the source hand's shape, scaled by this much (a bulky
 # body has big hands); tools/art/skin_fingers.py then does the fine fit.
-HAND_SCALE = {"slim": 1.0, "titan": 1.0}
+HAND_SCALE = {"slim": 1.0, "titan": 1.0, "titan2": 1.0}
 hand_scale = 1.0
 # The bulky body's arms come out a third longer than the skeleton the 115 move clips
 # were keyed on, which folds elbows past their limits in near-body poses. Shorten the
 # arms (mesh and joints) by this much along the T-pose arm, from the shoulder joint.
-ARM_SCALE = {"slim": 1.0, "titan": 0.82}
+ARM_SCALE = {"slim": 1.0, "titan": 0.82, "titan2": 1.0}
 arm_scale = 1.0
 TORSO = ["pelvis", "spine_01", "spine_02", "spine_03", "neck_01", "head"]
 CHAINS = [["upperarm", "lowerarm", "hand"], ["thigh", "calf", "foot"]]
@@ -198,9 +209,9 @@ def to_t_pose(fitted, source, parents):
     return turns, moved
 
 
-SHOULDER_SMOOTH = {"slim": None, "titan": dict(radius=0.30, passes=14, mix=0.6)}
-SHIRT_PIN = {"slim": None, "titan": dict(near=0.03, far=0.10, reach=0.45)}
-SOCKET_PIN = {"slim": None, "titan": dict(depth=0.10, reach=0.02)}
+SHOULDER_SMOOTH = {"slim": None, "titan2": None, "titan": dict(radius=0.30, passes=14, mix=0.6)}
+SHIRT_PIN = {"slim": None, "titan2": None, "titan": dict(near=0.03, far=0.10, reach=0.45)}
+SOCKET_PIN = {"slim": None, "titan2": None, "titan": dict(depth=0.10, reach=0.02)}
 
 
 def pin_socket_to_torso(mesh, weights, fitted, depth, reach):
@@ -460,7 +471,10 @@ def main():
         strip = track.strips.new(action.name, 0, action)
         strip.action_slot = action.slots[0]
 
-    head_args = argparse.Namespace(neck=0.853, hairline=0.945, nape=0.905, dark=0.16)
+    # The second bulky body's tank straps reach higher on the neck: cut the head above them,
+    # so the straps stay on BodyMesh (the jersey colour mask only recolours that mesh).
+    neck = 0.872 if args.joints == "titan2" else 0.853
+    head_args = argparse.Namespace(neck=neck, hairline=0.945, nape=0.905, dark=0.16)
     for part in split_character.split(body, head_args):
         # Godot needs node names unique across meshes and bones ("Head" is a bone).
         part.name = part.data.name = part.name + "Mesh"
