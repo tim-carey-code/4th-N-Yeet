@@ -138,3 +138,17 @@ func test_trail_builds_in_flight_is_capped_and_clears() -> void:
 	_fx.refresh(STEP)
 	assert_int(_fx.trail_point_count()).is_equal(0)
 	assert_bool((_fx.get_node("Trail") as Node3D).visible).is_false()
+
+
+func test_trail_is_tinted_by_what_is_flying() -> void:
+	_throw()
+	_ball.advance(STEP)
+	_fx.refresh(STEP)
+	assert_object(_fx.trail_tint()).is_equal(_fx.tuning.trail_bullet_color)
+	for i in 600:
+		if _ball.is_in_flight():
+			_ball.advance(STEP)
+	_lateral()
+	_ball.advance(STEP)
+	_fx.refresh(STEP)
+	assert_object(_fx.trail_tint()).is_equal(_fx.tuning.trail_pitch_color)

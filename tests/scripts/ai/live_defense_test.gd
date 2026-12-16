@@ -748,3 +748,24 @@ func test_human_qb_crossing_los_triggers_run_defense_with_active_offense_driver(
 		if b is ZoneAI and b.state == DefenderAI.State.PURSUE:
 			pursuing += 1
 	assert_int(pursuing).is_greater(0)
+
+
+func test_a_ball_knocked_up_live_draws_the_nearest_players_of_both_teams() -> void:
+	# #866: a pass popped up off a hand is anyone's ball until it comes down.
+	_line_up(SLANT_FLAT, COVER_3)
+	_snap()
+	_run(20)
+	var from := Vector3(0, 2.0, _ball.global_position.z + 6.0)
+	var gravity := _ball.pass_tuning.ball_gravity()
+	_ball.launch_solved_pass(from, Vector3(1.0, 4.0, 1.0), gravity, 1.0)
+	_ball.set("_tipped", true)
+	assert_bool(_ball.is_tipped()).is_true()
+	var spot := _ball.position_in(_ball.flight_time_left())
+	_step_drivers()
+	for team: Dictionary in [_offense, _defense]:
+		var nearest: PlayerController = null
+		for body: PlayerController in team.values():
+			if nearest == null or Vector2(body.global_position.x - spot.x, body.global_position.z - spot.z).length() \
+					< Vector2(nearest.global_position.x - spot.x, nearest.global_position.z - spot.z).length():
+				nearest = body
+		assert_float(_toward(nearest, spot).dot(nearest.move_command)).is_greater(0.99)

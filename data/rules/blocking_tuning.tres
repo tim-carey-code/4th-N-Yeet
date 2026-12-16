@@ -48,3 +48,9 @@ pancake_max_chance = 0.5
 pancake_yeet_bonus = 0.25
 pancake_down_s = 1.4
 pancake_shove_m = 0.7
+; GUESS (Haymaker): a free blocker shoves a rusher who slips beside or past him
+; 1.2 m sideways instead of letting him through untouched.
+chip_range_m = 1.4
+chip_shove_m = 1.2
+chip_shove_s = 0.25
+chip_cooldown_s = 1.2

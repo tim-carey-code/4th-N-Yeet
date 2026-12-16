@@ -181,6 +181,16 @@ var _bank_active := false
 var _tipped := false
 var _bank_bounced := false
 var _loose_prev_vy := 0.0
+## True while a dead ball (an incomplete pass) still falls and tumbles on the
+## Loose body: cosmetic, nobody can recover it and the play is already over.
+var _dead_tumble := false
+## Times this pass has been knocked up live (#866), and who last had a go at
+## the current arc (instance id -> flight time of the touch).
+var _tips := 0
+var _touched: Dictionary = {}
+## What is flying (for the trail look): &"bullet", &"lob", &"away", &"pitch",
+## &"tip", or &"" when nothing is in the air.
+var flight_kind: StringName = &""
 var _flight_air_drag := 0.0
 var _bounce_point := Vector3.ZERO
 var _bounce_time := 0.0
@@ -386,6 +396,8 @@ func _visual_of(catcher: BallCatcher) -> Node:
 ## the holder's hand as usual. Possession and every rule are unchanged.
 func ready_snap(center: Node3D) -> void:
 	_end_snap()
+	if _dead_tumble:
+		_set_loose(false)
 	if center == null or not is_instance_valid(center) or state != State.HELD:
 		return
 	snapper = center
@@ -564,6 +576,7 @@ func lateral() -> bool:
 	_loose_origin = holder.global_position
 	_has_loose_origin = true
 	_start_flight(from, solution.velocity, gravity, solution.flight_time, target)
+	flight_kind = &"pitch"
 	_designed_toss_catch_chance = -1.0
 	state = State.LATERAL
 	preferred_lateral_target = null  # only the first pitch of an option run goes to the back
@@ -607,6 +620,7 @@ func pitch_designed_toss(target: BallCatcher) -> bool:
 	_loose_origin = holder.global_position
 	_has_loose_origin = true
 	_start_flight(from, solution.velocity, gravity, solution.flight_time, target)
+	flight_kind = &"pitch"
 	state = State.LATERAL
 	lateraled.emit(carrier, target)
 	return true
@@ -620,6 +634,8 @@ func pitch_designed_toss(target: BallCatcher) -> bool:
 func launch_solved_pass(from: Vector3, velocity: Vector3, gravity: float,
 		flight_time: float, air_drag := 0.0) -> void:
 	_start_flight(from, velocity, gravity, flight_time, null, air_drag)
+	flight_kind = &"lob"
+	_tips = 0
 	state = State.IN_FLIGHT
 
 
@@ -865,8 +881,10 @@ func _release_throw(req: Dictionary, plan: Dictionary) -> void:
 	# Every throw from here counts as the play's forward pass, even a backward
 	# one. Laterals (#31) get their own path that doesn't use it up.
 	_forward_pass_thrown = true
+	_tips = 0
 	var style_pass: bool = req["kind"] == Throw.WALL or _style_held()
 	_start_flight(from, solution.velocity, pass_tuning.ball_gravity(), solution.flight_time, receiver, pass_tuning.air_drag)
+	flight_kind = &"lob" if req["kind"] == Throw.WALL or (req.get("is_lob", false) and not solution.is_bank) else &"bullet"
 	_style_flight = style_pass and not solution.is_bank
 	if solution.is_bank:
 		_bank_active = true
@@ -1100,6 +1118,7 @@ func _release_away(from: Vector3, landing: Vector3, solution: PassSolution) -> v
 		return
 	_throwing_away = true
 	_start_flight(from, solution.velocity, pass_tuning.ball_gravity(), solution.flight_time, null, pass_tuning.air_drag)
+	flight_kind = &"away"
 	state = State.IN_FLIGHT
 
 
@@ -1120,9 +1139,11 @@ func throw_away_landing(from: Vector3) -> Vector3:
 
 
 func _settle_thrown_away(landing: Vector3) -> void:
+	var fall_velocity := arrival_velocity() if state == State.IN_FLIGHT else Vector3.ZERO
 	_throwing_away = false
 	state = State.DEAD
 	_reset_visual_spin()
+	_start_dead_tumble(fall_velocity)
 	thrown_away.emit(landing)
 	incomplete.emit()
 	_bus().match_play_ended.emit()
@@ -1140,15 +1161,26 @@ func advance(delta: float) -> void:
 	match state:
 		State.HELD:
 			_follow_holder()
+		State.DEAD:
+			_step_dead_tumble(delta)
 		State.IN_FLIGHT, State.LATERAL:
 			_t = minf(_t + delta, _flight_time)
 			global_position = _flight_position_at(_t)
+			_orient_along_flight()
 			if state == State.IN_FLIGHT and _bank_active and not _bank_bounced and _t >= _bounce_time:
 				_bank_bounced = true
 				bank_bounced.emit(_bounce_point)
 			if state == State.IN_FLIGHT and _t < _flight_time and _try_wall_catch():
 				return
+			if state == State.IN_FLIGHT and _t < _flight_time and not _tipped and _try_swat_on_path():
+				return
+			if state == State.IN_FLIGHT and _t < _flight_time and _try_hands_catch():
+				return
+			if state == State.IN_FLIGHT and _t < _flight_time and _tipped and _try_tip_touch():
+				return
 			if state == State.LATERAL and _t < _flight_time and _try_tip_lateral():
+				return
+			if state == State.LATERAL and _t < _flight_time and _try_pitch_hands():
 				return
 			_apply_spin(delta)
 			if _t >= _flight_time:
@@ -1288,8 +1320,12 @@ func _arrive() -> void:
 	if _throwing_away:
 		_settle_thrown_away(global_position)
 		return
+	if _tipped:
+		# A ball knocked up live came down untouched: it hit the ground.
+		_end_incomplete()
+		return
 	var catchers := get_tree().get_nodes_in_group(BallCatcher.GROUP) if is_inside_tree() else []
-	_settle(CatchResolver.resolve(global_position, team, catchers, tuning, rng, _arrival_catch_scale()))
+	_contest_here(catchers)
 
 
 ## The receiver's catch-chance scale for this arrival: weather, arcade catch-up,
@@ -1306,21 +1342,61 @@ func is_tipped() -> bool:
 	return _tipped and state == State.IN_FLIGHT
 
 
-## An incomplete pass that a leaping defender could reach may be tipped instead
-## of dying (#476): the ball pops up and on along a new short arc, and the next
-## arrival is decided like any other. Only once per pass.
+## A pass someone got a hand on but didn't hold can pop up live (#476, #866):
+## off a defender (a swat when he is leaping) or off the receiver who bobbled
+## it. It flies a short new arc and stays live until someone plays it or it
+## comes down. Up to pass_tuning.tip_max times a pass, each less likely.
 func _try_tip() -> bool:
-	if _tipped or pass_tuning == null or not pass_tuning.tip_enabled or not is_inside_tree():
+	if _throwing_away or pass_tuning == null or not pass_tuning.tip_enabled or not is_inside_tree() \
+			or _tips >= pass_tuning.tip_max:
 		return false
-	var swatter := CatchResolver.nearest_eligible(global_position, _catchers(), tuning, team, false)
-	if swatter == null or not swatter.is_leaping():
+	var catchers := _catchers()
+	var toucher := CatchResolver.nearest_eligible(global_position, catchers, tuning, team, false)
+	var chance := 0.0
+	if toucher != null:
+		chance = pass_tuning.swat_tip_chance if toucher.is_leaping() else pass_tuning.tip_chance
+	else:
+		toucher = CatchResolver.nearest_eligible(global_position, catchers, tuning, team, true)
+		if toucher == null:
+			return false
+		chance = pass_tuning.bobble_chance
+	if rng.randf() >= chance * pow(pass_tuning.tip_decay, _tips):
 		return false
-	if rng.randf() >= pass_tuning.tip_chance:
+	_pop(toucher)
+	return true
+
+
+## Plays the ball where it is now: a contested ball may pop up live first (the
+## toss-up), else the usual catch, pick or incomplete.
+func _contest_here(catchers: Array) -> void:
+	if _try_contest_pop(catchers):
+		return
+	_settle(CatchResolver.resolve(global_position, team, catchers, tuning, rng, _arrival_catch_scale()))
+
+
+## The toss-up (#866): when a receiver and a defender can both reach the ball,
+## it may bounce off their hands live before either rolls to catch it.
+func _try_contest_pop(catchers: Array) -> bool:
+	if _throwing_away or pass_tuning == null or not pass_tuning.tip_enabled \
+			or pass_tuning.contest_pop_chance <= 0.0 or _tips >= pass_tuning.tip_max:
 		return false
-	var along := Vector3(_velocity.x, 0.0, _velocity.z)
+	var receiver := CatchResolver.nearest_eligible(global_position, catchers, tuning, team, true)
+	var defender := CatchResolver.nearest_eligible(global_position, catchers, tuning, team, false)
+	if receiver == null or defender == null:
+		return false
+	if rng.randf() >= pass_tuning.contest_pop_chance * pow(pass_tuning.tip_decay, _tips):
+		return false
+	_pop(defender)
+	return true
+
+
+## Knocks the ball up live off toucher on a short new arc down to the ground.
+func _pop(toucher: BallCatcher) -> void:
+	var v := arrival_velocity()
+	var along := Vector3(v.x, 0.0, v.z)
 	if along.length_squared() < 0.0001:
-		along = Vector3(global_position.x - swatter.global_position.x, 0.0,
-				global_position.z - swatter.global_position.z)
+		along = Vector3(global_position.x - toucher.global_position.x, 0.0,
+				global_position.z - toucher.global_position.z)
 	if along.length_squared() < 0.0001:
 		along = Vector3.FORWARD
 	var swing := deg_to_rad(pass_tuning.tip_deflect_deg)
@@ -1328,12 +1404,77 @@ func _try_tip() -> bool:
 	var up := pass_tuning.tip_pop_speed_mps * pass_tuning.tip_up_share
 	var out := pass_tuning.tip_pop_speed_mps * sqrt(maxf(1.0 - pass_tuning.tip_up_share * pass_tuning.tip_up_share, 0.0))
 	var from := global_position
-	var fall := from.y - tuning.catch_height_m
-	var flight := (up + sqrt(maxf(up * up + 2.0 * _gravity * fall, 0.0))) / maxf(_gravity, 0.001)
-	_start_flight(from, along * out + Vector3.UP * up, _gravity, maxf(flight, 0.1))
+	var gravity := _gravity if _gravity > 0.0 else pass_tuning.ball_gravity()
+	var fall := maxf(from.y - pass_tuning.tip_ground_y_m, 0.0)
+	var flight := (up + sqrt(up * up + 2.0 * gravity * fall)) / maxf(gravity, 0.001)
+	_start_flight(from, along * out + Vector3.UP * up, gravity, maxf(flight, 0.1))
+	flight_kind = &"tip"
 	_tipped = true
-	tipped.emit(swatter)
+	_tips += 1
+	_touched[toucher.get_instance_id()] = 0.0
+	tipped.emit(toucher)
+
+
+## A ball knocked up live (#866): the first player whose hands reach it, of
+## either team, plays it. The contest is a normal one (catch, pick, or nobody
+## holds it, when it may pop up again or falls on), with tip_catch_scale.
+func _try_tip_touch() -> bool:
+	if pass_tuning == null or tuning == null:
+		return false
+	var reach := minf(pass_tuning.tip_hands_reach_m, tuning.catch_radius_m)
+	var catchers := _catchers()
+	var reached := false
+	for node: Variant in catchers:
+		var c := node as BallCatcher
+		if c == null or not is_instance_valid(c) or not c.is_inside_tree() or _touched_recently(c):
+			continue
+		if _hands_reach(c, reach):
+			reached = true
+			break
+	if not reached:
+		return false
+	for node: Variant in catchers:
+		var c := node as BallCatcher
+		if c != null and is_instance_valid(c) and c.is_inside_tree() and _hands_reach(c, reach):
+			_touched[c.get_instance_id()] = _t
+	_contest_here(catchers)
 	return true
+
+
+## Swats (#866): a leaping defender whose hands meet a pass on its way plays it
+## there (pick, or a swat that knocks it up live), not only at the landing spot.
+func _try_swat_on_path() -> bool:
+	if _throwing_away or pass_tuning == null or tuning == null or not pass_tuning.tip_enabled \
+			or _t < _flight_time * tuning.hands_check_after * 0.5 or (_bank_active and not _bank_bounced):
+		return false
+	var reach := minf(pass_tuning.tip_hands_reach_m, tuning.catch_radius_m)
+	for node: Variant in _catchers():
+		var c := node as BallCatcher
+		if c == null or not is_instance_valid(c) or not c.is_inside_tree() or c.team == team or not c.is_leaping():
+			continue
+		if _hands_reach(c, reach):
+			_contest_here(_catchers())
+			return true
+	return false
+
+
+## A player who just had a go at the ball can't play it again for a moment, so
+## one touch is one roll (he can still go up again for his own bobble).
+const RETOUCH_S := 0.3
+
+
+func _touched_recently(c: BallCatcher) -> bool:
+	var id := c.get_instance_id()
+	return _touched.has(id) and _t - float(_touched[id]) < RETOUCH_S
+
+
+## True when the ball is within reach_m (flat) of c and between his knees and
+## the top of his reach.
+func _hands_reach(c: BallCatcher, reach_m: float) -> bool:
+	var feet := c.global_position
+	if Vector2(global_position.x - feet.x, global_position.z - feet.z).length() > reach_m:
+		return false
+	return global_position.y <= c.hands_top_y() and global_position.y >= feet.y + tuning.catch_height_m * 0.25
 
 
 ## A leaping receiver or defender can play the pass over their head (#32, #260).
@@ -1350,8 +1491,58 @@ func _try_wall_catch() -> bool:
 			return player != null and player.is_wall_catching())
 		if CatchResolver.nearest_eligible(global_position, wall_defenders, tuning, team, false, true) == null:
 			return false
-	_settle(CatchResolver.resolve(global_position, team, catchers, tuning, rng, _arrival_catch_scale()))
+	_contest_here(catchers)
 	return true
+
+
+## Hands on the path: a pass that flies within tuning.hands_reach_m (flat) of
+## its receiver's hands, late in its flight and at a height he can reach, is
+## played there and then, like an arrival. A receiver who slows, stops or cuts
+## under a bullet still meets it, instead of the ball flying on to where he was
+## going to be. Defenders near that spot contest it as usual.
+func _try_hands_catch() -> bool:
+	if _throwing_away or tuning == null or tuning.hands_reach_m <= 0.0 \
+			or _t < _flight_time * tuning.hands_check_after or (_bank_active and not _bank_bounced):
+		return false
+	var target := flight_target()
+	if target == null or not target.is_inside_tree():
+		return false
+	var feet := target.global_position
+	var flat := Vector2(global_position.x - feet.x, global_position.z - feet.z).length()
+	if flat > minf(tuning.hands_reach_m, tuning.catch_radius_m) or global_position.y > target.hands_top_y() \
+			or global_position.y < feet.y + tuning.catch_height_m * 0.4:
+		return false
+	_contest_here(_catchers())
+	return true
+
+
+## A thrown ball points its nose along its path (the spiral turns the model
+## about that axis), so a pass to the side or a lob coming down reads right.
+func _orient_along_flight() -> void:
+	var v := arrival_velocity() if is_in_flight() else _velocity
+	if v.length_squared() < 0.0001:
+		return
+	var dir := v.normalized()
+	var up := Vector3.UP if absf(dir.y) < 0.98 else Vector3.FORWARD
+	global_basis = Basis.looking_at(dir, up)
+
+
+## An incomplete pass is dead at once (the whistle goes), but the ball keeps
+## falling: the Loose body bounces and tumbles it to rest, cosmetic only.
+func _start_dead_tumble(velocity: Vector3) -> void:
+	if _loose_body == null or lateral_tuning == null or tuning == null or tuning.dead_ball_speed_keep <= 0.0:
+		return
+	_set_loose(true, velocity * tuning.dead_ball_speed_keep)
+	_dead_tumble = true
+
+
+func _step_dead_tumble(delta: float) -> void:
+	if not _dead_tumble or _loose_body == null:
+		return
+	_settle_loose_body(delta)
+	global_transform = _loose_body.global_transform
+	if global_position.y < LOOSE_VOID_Y_M or _loose_body.sleeping:
+		_set_loose(false)
 
 
 func _effective_catch_scale() -> float:
@@ -1419,14 +1610,24 @@ func _settle(outcome: Dictionary) -> void:
 		_:
 			if _try_tip():
 				return
-			state = State.DEAD
-			_reset_visual_spin()
-			# The man it was for reacts if it came down at his hands (#755).
-			var target_visual := _visual_of(_flight_target)
-			if target_visual != null and target_visual.has_method(&"play_drop_react"):
-				target_visual.play_drop_react(global_position, tuning.catch_radius_m)
-			incomplete.emit()
-			_bus().match_play_ended.emit()
+			if _tipped and _t < _flight_time:
+				# Hands on it but nobody held it or knocked it up: it falls on, live.
+				return
+			_end_incomplete()
+
+
+## The pass is dead: it falls and tumbles, the man it was for reacts, whistle.
+func _end_incomplete() -> void:
+	var fall_velocity := arrival_velocity()
+	state = State.DEAD
+	_reset_visual_spin()
+	# The man it was for reacts if it came down at his hands (#755).
+	var target_visual := _visual_of(_flight_target)
+	if target_visual != null and target_visual.has_method(&"play_drop_react"):
+		target_visual.play_drop_react(global_position, tuning.catch_radius_m)
+	_start_dead_tumble(fall_velocity)
+	incomplete.emit()
+	_bus().match_play_ended.emit()
 
 
 func _arrive_lateral() -> void:
@@ -1437,7 +1638,9 @@ func _arrive_lateral() -> void:
 	if target != null and is_instance_valid(target) and target.is_inside_tree():
 		var flat := Vector2(global_position.x - target.global_position.x,
 			global_position.z - target.global_position.z)
-		var reach := tuning.catch_radius_m * (lateral_tuning.toss_reach_multiplier if toss_chance >= 0.0 else 1.0)
+		var base_reach := lateral_tuning.pitch_arrival_reach_m if lateral_tuning.pitch_arrival_reach_m > 0.0 \
+				else tuning.catch_radius_m
+		var reach := base_reach * (lateral_tuning.toss_reach_multiplier if toss_chance >= 0.0 else 1.0)
 		var in_reach := flat.length() <= reach \
 			and global_position.y <= target.hands_top_y()
 		var chance := toss_chance if toss_chance >= 0.0 else Lateral.catch_chance(target, lateral_tuning)
@@ -1446,6 +1649,18 @@ func _arrive_lateral() -> void:
 			lateral_caught.emit(target)
 			return
 	_drop_lateral()
+
+
+## A pitch meets its teammate's hands on the way (#867): played there, like an
+## arrival, so a runner who outran or overran the aim point still takes it.
+func _try_pitch_hands() -> bool:
+	if lateral_tuning == null or lateral_tuning.pitch_hands_reach_m <= 0.0 or _t < _flight_time * 0.4:
+		return false
+	var target := flight_target()
+	if target == null or not target.is_inside_tree() or not _hands_reach(target, lateral_tuning.pitch_hands_reach_m):
+		return false
+	_arrive_lateral()
+	return true
 
 
 ## A leaping opponent can tip an overhead pitch into a live loose ball.
@@ -1991,9 +2206,11 @@ func _start_flight(from: Vector3, velocity: Vector3, gravity: float, flight_time
 	_bank_active = false
 	_bank_bounced = false
 	_tipped = false
+	_touched.clear()
 	_t = 0.0
 	holder = null
 	global_position = from
+	_orient_along_flight()
 
 
 ## Spiral spin (#216): turns the ball model about its long axis while a thrown
@@ -2022,6 +2239,8 @@ func _reset_visual_spin() -> void:
 ## off (frozen, out of every collision).
 func _set_loose(on: bool, velocity := Vector3.ZERO) -> void:
 	_nudge_touching.clear()
+	_dead_tumble = false
+	flight_kind = &""
 	if _loose_body == null:
 		return
 	if on:

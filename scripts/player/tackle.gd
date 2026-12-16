@@ -174,6 +174,11 @@ static func outcome_probabilities(carrier: TackleParticipant, tackler: TacklePar
 			w_big *= t.dive_attempt_big_hit_scale
 	if nearby_defenders > 0 and t.gang_tackle_wrap_bonus > 0.0:
 		w_wrap += float(nearby_defenders) * t.gang_tackle_wrap_bonus
+	# Haymaker: a big hit needs speed. A slow tackler's big-hit share wraps instead.
+	if t.big_hit_min_tackler_mps > 0.0 and tackler != null \
+			and tackler.speed_mps < t.big_hit_min_tackler_mps:
+		w_wrap += w_big
+		w_big = 0.0
 	var total := w_broken + w_stumble + w_wrap + w_big
 	if total <= 0.0:
 		return {
@@ -643,13 +648,14 @@ func _evaded_by_move(carrier_node: Node3D, tackler_node: Node3D, attempt: Attemp
 		var lunge_reach := tuning.lunge_reach_m if tuning != null else 0.0
 		var range_limit := lunge_reach
 		if move == CarrierMoves.State.JUKE and moves.tuning != null:
-			range_limit = maxf(moves.tuning.juke_freeze_range_m, lunge_reach)
+			range_limit = maxf(moves.freeze_range_m(), lunge_reach)
 		elif move == CarrierMoves.State.SPIN and moves.tuning != null:
 			range_limit = maxf(moves.tuning.spin_iframe_range_m, lunge_reach)
 		beaten = range_limit <= 0.0 or dist <= range_limit
 	if not beaten:
 		beaten = moves.evades(attempt, dist, rng, 50.0, moves.side_fraction(offset), mass_ratio)
 	if beaten:
+		var styled := moves.is_style_evade()
 		move_beat_tackle.emit(carrier_node, tackler_node, move)
 		# The move records the whiff for the style scorer itself (#636), so the
 		# record keeps the look and style credit the move had at this moment.
@@ -659,7 +665,9 @@ func _evaded_by_move(carrier_node: Node3D, tackler_node: Node3D, attempt: Attemp
 			carrier_node.call("reward_ankle_breaker")
 		if move == CarrierMoves.State.STIFF_ARM and moves.is_in_style_move():
 			_toss(carrier_node, tackler_node, moves.tuning)
-		elif move == CarrierMoves.State.HURDLE:
+		elif move == CarrierMoves.State.HURDLE \
+				or (styled and moves.tuning != null and moves.tuning.style_beat_knocks_down):
+			# A style move leaves the beaten tackler on the turf (decision 0022).
 			_knock_down(carrier_node, tackler_node)
 	return beaten
 

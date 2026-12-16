@@ -177,6 +177,7 @@ func test_ai_pass_is_thrown_through_the_ball_and_caught() -> void:
 func test_dropped_ai_pass_is_incomplete_and_ends_the_play() -> void:
 	_ball.tuning.catch_base = 0.0
 	_ball.tuning.catch_rating_weight = 0.0
+	_ball.tuning.clean_catch_radius_m = 0.0  # no sure hands: this one must drop
 	_offense(SLANT_FLAT, 0)
 	_snap()
 	_run(400)
@@ -418,6 +419,7 @@ func test_a_humans_pass_that_lands_is_caught_by_the_receiver_who_becomes_the_car
 func test_a_humans_pass_that_lands_incomplete_ends_the_play_and_stops_the_offense() -> void:
 	_ball.tuning.catch_base = 0.0
 	_ball.tuning.catch_rating_weight = 0.0
+	_ball.tuning.clean_catch_radius_m = 0.0  # no sure hands: this one must drop
 	_human_throws_to_wr1(0)
 	_run(400)
 	assert_int(_events("incomplete").size()).is_equal(1)

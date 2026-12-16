@@ -80,6 +80,10 @@ extends Resource
 ## a hot team from banking the next cash-in during this one, so the spike stays
 ## a window and does not chain into the next drive.
 @export_range(0.0, 1.0) var active_fill_share: float = 1.0
+## Share a style play (a style move, style pass, wall slam...) still earns while
+## its own team's Yeet mode is on, when above active_fill_share (decision 0022):
+## only style banks toward the next cash-in.
+@export_range(0.0, 1.0) var style_active_fill_share: float = 0.0
 ## The active team's turbo bars never drain.
 @export var unlimited_turbo: bool = false
 ## Cashing in while the other team is in Yeet mode cancels both: the cash-in is

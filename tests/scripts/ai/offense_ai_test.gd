@@ -403,7 +403,9 @@ func test_pass_to_an_open_receiver_is_caught_at_the_rated_chance() -> void:
 				caught += 1
 	assert_int(thrown).is_equal(200)
 	var bt: BallTuning = load("res://data/rules/ball_tuning.tres")
-	var expected := CatchResolver.catch_chance_for(_tuning().default_catching, false, bt)
+	# The ball lands on him with nobody near: sure hands set the floor.
+	var expected := maxf(CatchResolver.catch_chance_for(_tuning().default_catching, false, bt),
+			bt.clean_catch_chance)
 	assert_float(float(caught) / thrown).is_equal_approx(expected, 0.07)
 
 

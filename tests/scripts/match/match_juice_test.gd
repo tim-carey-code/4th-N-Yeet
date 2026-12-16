@@ -541,3 +541,42 @@ func test_the_yeet_flash_is_off_with_screen_shake_but_the_freeze_stays() -> void
 	_advance(0.0)
 	assert_float(_juice.current_flash_alpha()).is_equal(0.0)
 	assert_float(_juice.wanted_time_scale()).is_less(1.0)
+
+
+# --- Style beat (decision 0022) ---
+
+func _bind_meter() -> MatchYeetMeter:
+	var meter := MatchYeetMeter.new()
+	meter.events = _bus
+	add_child(meter)
+	_juice.bind_yeet_meter(meter)
+	return meter
+
+
+func test_a_style_beat_slows_time_punches_in_and_flashes_gold() -> void:
+	var meter := _bind_meter()
+	var t := _juice.tuning
+	assert_float(t.style_beat_slow_mo_sec).is_greater(0.0)
+	assert_float(t.style_beat_fov_deg).is_greater(0.0)
+	meter.style_beat_paid.emit(null, CarrierMoves.State.SPIN, 24.0)
+	assert_float(_juice.wanted_time_scale()).is_equal_approx(t.style_beat_slow_mo_scale, 0.001)
+	assert_bool(_juice.style_punch_active()).is_true()
+	assert_float(_juice.current_flash_alpha()).is_equal_approx(t.style_beat_flash_alpha, 0.001)
+	assert_float(_flash.color.g).is_equal_approx(t.style_beat_flash_color.g, 0.001)
+	_advance(t.style_beat_punch_in_sec)
+	assert_float(_camera.fov_punch_deg).is_equal_approx(t.style_beat_fov_deg, 0.01)
+	_advance(t.style_beat_slow_mo_sec + t.style_beat_punch_ease_sec + 0.01)
+	assert_float(_juice.wanted_time_scale()).is_equal(1.0)
+	assert_bool(_juice.style_punch_active()).is_false()
+	remove_child(meter)
+	meter.free()
+
+
+func test_the_style_flash_is_off_with_screen_shake_but_the_slow_mo_stays() -> void:
+	var meter := _bind_meter()
+	_settings.set_value(&"gameplay", &"screen_shake", false)
+	meter.style_beat_paid.emit(null, CarrierMoves.State.JUKE, 24.0)
+	assert_float(_juice.current_flash_alpha()).is_equal(0.0)
+	assert_float(_juice.wanted_time_scale()).is_less(1.0)
+	remove_child(meter)
+	meter.free()
