@@ -60,6 +60,8 @@ signal momentum_changed(value: float, tier: int)
 const EventsBus := preload("res://scripts/autoload/events.gd")
 const DEFAULT_SETUP := preload("res://data/match/capsule_match.tres")
 const DEFAULT_CATCH_UP := preload("res://data/rules/catch_up_tuning.tres")
+## The in-match soundtrack (Tim's Suno songs, shuffled).
+const MATCH_PLAYLIST := preload("res://data/audio/match_playlist.tres")
 ## Teammates this close to a touchdown scorer join his celebration (issue #394).
 const TD_CHEER_RADIUS_M := 12.0
 const DEFAULT_PRE_SNAP := preload("res://data/match/pre_snap_tuning.tres")
@@ -154,6 +156,7 @@ var picker: PlayPicker
 ## The human's pre-snap audible strip, hint and callout (#165).
 var audible_strip: AudibleStrip
 var end_screen: EndOfGameScreen
+var _match_music: PlaylistPlayer = null
 var pause_menu: PauseMenu
 ## The settings screen the pause menu opens (#140).
 var options_menu: OptionsMenu
@@ -887,6 +890,11 @@ func _build() -> void:
 		announcer.bind_ball(ball)
 		announcer.bind_tackle(tackle)
 		announcer.bind_sacks(sack_detector)
+		var music := PlaylistPlayer.new()
+		music.name = "MatchMusic"
+		music.playlist = MATCH_PLAYLIST
+		add_child(music)
+		_match_music = music
 		var crowd := MatchCrowd.new()
 		crowd.name = "MatchCrowd"
 		crowd.events = events
@@ -1085,6 +1093,7 @@ func _build() -> void:
 		end_layer.add_child(end_screen)
 		end_screen.rematch_requested.connect(rematch)
 		end_screen.set_rematch_allowed(allow_rematch)
+		end_screen.human_team = human_team
 		end_screen.quit_requested.connect(return_to_main_menu)
 		var pause_layer := CanvasLayer.new()
 		pause_layer.name = "PauseLayer"
@@ -1264,6 +1273,8 @@ func _on_phase_changed(phase: int, _previous: int, is_try: bool) -> void:
 			if mini_game_hud != null and mini_game_session != null:
 				mini_game_hud.show_summary(mini_game_session.summary())
 			elif end_screen != null:
+				if _match_music != null and is_instance_valid(_match_music):
+					_match_music.fade_out(1.0)
 				end_screen.show_result(rules.get_score(0), rules.get_score(1), "", "",
 						stats_feed.stats, drive_log.drives_snapshot())
 			finished.emit(rules.get_score(0), rules.get_score(1))

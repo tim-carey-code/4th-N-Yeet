@@ -21,6 +21,7 @@ extends Control
 
 const DEFAULT_TUNING := preload("res://data/ui/end_of_game_tuning.tres")
 const DEFAULT_FRONT_END := preload("res://data/ui/front_end_tuning.tres")
+const MENU_SONG := preload("res://assets/audio/music/main_menu.ogg")
 const MATCH_SCENE := preload("res://scenes/match/match.tscn")
 const EXHIBITION_SCENE := preload("res://scenes/menus/exhibition_menu.tscn")
 const TUTORIAL_SCENE := preload("res://scenes/tutorial/tutorial.tscn")
@@ -40,6 +41,8 @@ enum Page { MAIN, TRAINING }
 @export var front_end: FrontEndTuning = DEFAULT_FRONT_END
 ## False builds no 3D backdrop (a plain shade only).
 @export var with_backdrop := true
+## False plays no menu song (tests).
+@export var with_music := true
 ## The settings store handed to the screens. Null means the GameSettings autoload.
 var settings: Node = null
 ## The save store. Null means the SaveService autoload.
@@ -102,6 +105,11 @@ func _ready() -> void:
 		backdrop.name = &"Backdrop"
 		backdrop.tuning = front_end
 		add_child(backdrop)
+	if with_music:
+		var music := MusicLoop.new()
+		music.name = &"Music"
+		music.stream = MENU_SONG
+		add_child(music)
 	_build_shade()
 	_build_embers()
 	_build_layout()

@@ -1,0 +1,39 @@
+[gd_resource type="Resource" script_class="MusicPlaylist" format=3]
+
+[ext_resource type="Script" path="res://scripts/audio/music_playlist.gd" id="1_list"]
+[ext_resource type="Script" path="res://scripts/audio/music_track.gd" id="2_track"]
+[ext_resource type="AudioStream" path="res://assets/audio/music/in_game_loop.ogg" id="s0"]
+[ext_resource type="AudioStream" path="res://assets/audio/music/chain_link.ogg" id="s1"]
+[ext_resource type="AudioStream" path="res://assets/audio/music/blacktop_legend.ogg" id="s2"]
+[ext_resource type="AudioStream" path="res://assets/audio/music/no_pads.ogg" id="s3"]
+
+[sub_resource type="Resource" id="Resource_in_game_loop"]
+script = ExtResource("2_track")
+title = "In Game Loop"
+stream = ExtResource("s0")
+gain_db = 0.0
+
+[sub_resource type="Resource" id="Resource_chain_link"]
+script = ExtResource("2_track")
+title = "Chain Link"
+stream = ExtResource("s1")
+gain_db = 0.0
+
+[sub_resource type="Resource" id="Resource_blacktop_legend"]
+script = ExtResource("2_track")
+title = "Blacktop Legend"
+stream = ExtResource("s2")
+gain_db = 0.0
+
+[sub_resource type="Resource" id="Resource_no_pads"]
+script = ExtResource("2_track")
+title = "No Pads"
+stream = ExtResource("s3")
+gain_db = 0.0
+
+[resource]
+script = ExtResource("1_list")
+tracks = Array[ExtResource("2_track")]([SubResource("Resource_in_game_loop"), SubResource("Resource_chain_link"), SubResource("Resource_blacktop_legend"), SubResource("Resource_no_pads")])
+crossfade_sec = 3.0
+level_db = -10.0
+toast_sec = 4.0
