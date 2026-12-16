@@ -60,6 +60,9 @@ signal momentum_changed(value: float, tier: int)
 const EventsBus := preload("res://scripts/autoload/events.gd")
 const DEFAULT_SETUP := preload("res://data/match/capsule_match.tres")
 const DEFAULT_CATCH_UP := preload("res://data/rules/catch_up_tuning.tres")
+## The in-match song (Tim's Suno loop). The level under the crowd and SFX is a guess.
+const MATCH_SONG := preload("res://assets/audio/music/in_game_loop.ogg")
+const MATCH_SONG_DB := -6.0
 ## Teammates this close to a touchdown scorer join his celebration (issue #394).
 const TD_CHEER_RADIUS_M := 12.0
 const DEFAULT_PRE_SNAP := preload("res://data/match/pre_snap_tuning.tres")
@@ -887,6 +890,11 @@ func _build() -> void:
 		announcer.bind_ball(ball)
 		announcer.bind_tackle(tackle)
 		announcer.bind_sacks(sack_detector)
+		var music := MusicLoop.new()
+		music.name = "MatchMusic"
+		music.stream = MATCH_SONG
+		music.level_db = MATCH_SONG_DB
+		add_child(music)
 		var crowd := MatchCrowd.new()
 		crowd.name = "MatchCrowd"
 		crowd.events = events
