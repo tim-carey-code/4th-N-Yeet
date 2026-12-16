@@ -246,11 +246,26 @@ func step(delta: float) -> void:
 						coordinator.qb.drop_distance_left_yd()))
 			var dir := brain.velocity_yd.normalized() * minf(amount, 1.0)
 			body.move_command = LiveBallPort.yd_dir_to_world(dir)
+		_meet_the_pitch()
 		_sync_qb_drop()
 		_step_handoff_turbo()
 	if not human_team:
 		carrier_decision.step(delta, ball)
 		_step_carrier_moves(delta)
+
+
+## While a pitch is in the air (#867), the AI teammate it is for runs to where
+## it comes down instead of carrying on with his script, so it reaches him.
+func _meet_the_pitch() -> void:
+	if ball == null or ball.state != Ball.State.LATERAL:
+		return
+	var target := ball.flight_target()
+	var body := target.get_parent() as PlayerController if target != null else null
+	if body == null or body.human_controlled or not players.values().has(body):
+		return
+	var spot := ball.position_in(ball.flight_time_left())
+	var to := Vector3(spot.x - body.global_position.x, 0.0, spot.z - body.global_position.z)
+	body.move_command = to.normalized() if to.length() > 0.3 else Vector3.ZERO
 
 
 ## The QB's drop state for his body (issue #439): the step count and progress for

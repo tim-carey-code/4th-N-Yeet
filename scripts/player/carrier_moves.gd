@@ -170,7 +170,8 @@ func start_juke(side: int, run_velocity: Vector3, style := false) -> Vector3:
 	is_style_move = style
 	_move_time = 0.0
 	_juke_cooldown = tuning.juke_cooldown_s
-	_freeze_left = tuning.juke_freeze_window_s
+	_freeze_left = maxf(tuning.juke_freeze_window_s, tuning.style_juke_freeze_window_s) \
+			if style else tuning.juke_freeze_window_s
 	_freeze_is_style = style
 	_iframe_left_s = tuning.juke_iframe_s
 	_iframe_move = State.JUKE
@@ -207,7 +208,9 @@ func start_dive(run_velocity: Vector3, style := false) -> void:
 	_resolve_interrupted()
 	var flat := Vector3(run_velocity.x, 0.0, run_velocity.z)
 	var dir := flat.normalized() if flat.length_squared() > 0.000001 else Vector3.ZERO
-	_dive_velocity = flat + dir * tuning.dive_extra_reach_m / tuning.dive_duration_s
+	var reach := maxf(tuning.dive_extra_reach_m, tuning.style_dive_extra_reach_m) \
+			if style else tuning.dive_extra_reach_m
+	_dive_velocity = flat + dir * reach / tuning.dive_duration_s
 	state = State.DIVE
 	is_style_move = style
 	_move_time = 0.0
@@ -514,28 +517,47 @@ func frees_from_pin() -> bool:
 func evade_chance(attempt: int, defender_distance_m: float, rating: float = 50.0,
 		side_fraction_to_defender: float = 1.0, mass_ratio: float = 1.0) -> float:
 	var best := 0.0
-	if is_freezing() and defender_distance_m <= tuning.juke_freeze_range_m:
-		best = tuning.rated_chance(tuning.juke_evade_chance, rating)
+	# A style move adds its edge to every chance it rolls (decision 0022).
+	var style := is_style_move and state != State.NONE
+	if is_freezing() and defender_distance_m <= freeze_range_m():
+		best = tuning.rated_chance(tuning.styled_chance(tuning.juke_evade_chance, _freeze_is_style), rating)
 	if state == State.SPIN:
 		var base := tuning.spin_evade_chance_wrap
 		if attempt == Tackle.Attempt.BIG_HIT:
 			base = tuning.spin_evade_chance_big_hit
 		elif attempt == Tackle.Attempt.DIVE:
 			base = tuning.spin_evade_chance_dive
-		best = maxf(best, tuning.rated_chance(base, rating))
-	if state == State.STIFF_ARM and defender_distance_m <= tuning.stiff_arm_range_m \
+		best = maxf(best, tuning.rated_chance(tuning.styled_chance(base, style), rating))
+	if state == State.STIFF_ARM and defender_distance_m <= stiff_arm_range_m() \
 			and side_fraction_to_defender >= tuning.stiff_arm_side_min:
-		best = maxf(best, tuning.rated_chance(_by_attempt(attempt, tuning.stiff_arm_evade_chance_wrap,
-				tuning.stiff_arm_evade_chance_big_hit, tuning.stiff_arm_evade_chance_dive), rating))
+		best = maxf(best, tuning.rated_chance(tuning.styled_chance(_by_attempt(attempt,
+				tuning.stiff_arm_evade_chance_wrap, tuning.stiff_arm_evade_chance_big_hit,
+				tuning.stiff_arm_evade_chance_dive), style), rating))
 	if state == State.HURDLE and defender_distance_m <= tuning.hurdle_range_m:
-		best = maxf(best, tuning.rated_chance(_by_attempt(attempt, tuning.hurdle_evade_chance_wrap,
-				tuning.hurdle_evade_chance_big_hit, tuning.hurdle_evade_chance_dive), rating))
+		best = maxf(best, tuning.rated_chance(tuning.styled_chance(_by_attempt(attempt,
+				tuning.hurdle_evade_chance_wrap, tuning.hurdle_evade_chance_big_hit,
+				tuning.hurdle_evade_chance_dive), style), rating))
 	if state == State.TRUCK and defender_distance_m <= tuning.truck_range_m:
 		var truck := tuning.truck_evade_chance + (mass_ratio - 1.0) * tuning.truck_mass_shift
 		if attempt == Tackle.Attempt.BIG_HIT:
 			truck *= tuning.truck_big_hit_scale
-		best = maxf(best, tuning.rated_chance(clampf(truck, 0.0, 1.0), rating))
+		best = maxf(best, tuning.rated_chance(tuning.styled_chance(clampf(truck, 0.0, 1.0), style), rating))
 	return best
+
+
+## How close a defender must be for the juke's freeze to catch him: the style
+## juke's longer range while its freeze runs (decision 0022), else the plain one.
+func freeze_range_m() -> float:
+	if _freeze_is_style:
+		return maxf(tuning.juke_freeze_range_m, tuning.style_juke_freeze_range_m)
+	return tuning.juke_freeze_range_m
+
+
+## The stiff arm's reach: the style stiff arm's longer one while it runs.
+func stiff_arm_range_m() -> float:
+	if is_style_move and state == State.STIFF_ARM:
+		return maxf(tuning.stiff_arm_range_m, tuning.style_stiff_arm_range_m)
+	return tuning.stiff_arm_range_m
 
 
 static func _by_attempt(attempt: int, wrap: float, big_hit: float, dive: float) -> float:

@@ -72,6 +72,12 @@ func validate() -> PackedStringArray:
 		errors.append("the snap needs a finite ball spot, an arc of 0 or more and a speed above 0")
 	if spiral_spin_rad_per_s < 0.0:
 		errors.append("spiral spin rate cannot be negative")
+	if clean_catch_radius_m < 0.0 or clean_catch_chance < 0.0 or clean_catch_chance > 1.0:
+		errors.append("clean catch radius cannot be negative and its chance must be 0 to 1")
+	if hands_reach_m < 0.0 or hands_check_after < 0.0 or hands_check_after > 1.0:
+		errors.append("hands reach cannot be negative and hands_check_after must be 0 to 1")
+	if dead_ball_speed_keep < 0.0 or dead_ball_speed_keep > 1.0:
+		errors.append("dead_ball_speed_keep must be 0 to 1")
 	if throw_windup_s < 0.0 or throw_windup_s > 1.0:
 		errors.append("throw windup must be between 0 and 1 second")
 	if throw_windup_set_s < 0.0 or throw_windup_set_s > 1.0:
@@ -106,6 +112,25 @@ func validate() -> PackedStringArray:
 ## the flight path, landing point and catch rolls never see it. GUESS: the GDD
 ## has no rate, so a value that reads as a spiral at 60 fps, for the designer.
 @export var spiral_spin_rad_per_s: float = 0.0
+
+## Sure hands (2026-12 passing rework). An open receiver (no defender can reach
+## the ball) with the ball arriving this close to him, flat, in meters, catches
+## it at least clean_catch_chance of the time, whatever his Catching. GUESS: a
+## thrown ball on the numbers should almost never be dropped.
+@export var clean_catch_radius_m: float = 0.0
+## Lowest catch chance (0 to 1) for an open, on-target ball (clean_catch_radius_m).
+@export var clean_catch_chance: float = 0.0
+## Hands on the path: a pass that flies this close to its receiver's hands
+## (flat, in meters) late in its flight is played there and then, not only where
+## it was aimed, so a receiver who cuts or slows still meets a bullet. 0 turns it off.
+@export var hands_reach_m: float = 0.0
+## The hands check only runs after this share of the flight (0 to 1), so the
+## ball never "arrives" right off the thrower's hand.
+@export var hands_check_after: float = 0.5
+## An incomplete pass keeps falling, bounces and tumbles to rest (cosmetic, the
+## play is already over). Share of its speed it keeps as it hands over to the
+## loose-ball body; 0 freezes it where it came down (the old look).
+@export var dead_ball_speed_keep: float = 0.0
 ## Throw windup (#263): seconds between starting a throw and the ball leaving the
 ## hand. The QB winds up (a readable cue for defenders) and a tackle or sack in
 ## that time cancels the throw. 0 releases at once. GUESS: GDD silent, for the

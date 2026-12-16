@@ -125,6 +125,8 @@ func test_off_target_pitch_becomes_a_live_loose_ball() -> void:
 	var carrier := _c(OFFENSE, Vector3.ZERO)
 	var mate := _c(OFFENSE, Vector3(0, 0, -10))
 	_ball.tuning.catch_radius_m = 0.05
+	_ball.lateral_tuning.pitch_arrival_reach_m = 0.05
+	_ball.lateral_tuning.pitch_hands_reach_m = 0.0
 	_live(carrier)
 	assert_bool(_ball.lateral()).is_true()
 	var landing := _ball.position_in(_ball.flight_time_left())
@@ -605,6 +607,8 @@ func test_toss_reach_multiplier_comes_from_tuning() -> void:
 	var qb := _c(OFFENSE, Vector3(0, 0, 10))
 	var back := _c(OFFENSE, Vector3(5, 0, 8))
 	_ball.tuning.catch_radius_m = 1.0
+	_ball.lateral_tuning.pitch_arrival_reach_m = 0.0  # reach = catch_radius_m
+	_ball.lateral_tuning.pitch_hands_reach_m = 0.0
 	_live(qb)
 	assert_bool(_ball.pitch_designed_toss(back)).is_true()
 	var landing := _ball.position_in(_ball.flight_time_left())
@@ -892,7 +896,7 @@ func test_low_lateral_leads_and_connects_with_running_teammate() -> void:
 	assert_bool(_ball.lateral()).is_true()
 	var flight := _ball.flight_time_left()
 	var peak := _ball.position_in(flight * 0.5)
-	assert_float(peak.y).is_less(_ball.tuning.catch_height_m + 0.5)
+	assert_float(peak.y).is_less(_ball.tuning.catch_height_m + _ball.lateral_tuning.pitch_min_rise_m + 0.1)
 	for _i in ceili(flight / 0.016) + 5:
 		back.global_position += back.velocity * 0.016
 		_ball.advance(0.016)
@@ -900,3 +904,47 @@ func test_low_lateral_leads_and_connects_with_running_teammate() -> void:
 			break
 	assert_int(_ball.state).is_equal(Ball.State.HELD)
 	assert_object(_ball.holder).is_same(back)
+
+
+func test_a_pitch_is_caught_where_it_meets_a_teammate_who_ran_past_the_aim_point() -> void:
+	# #867: the back was running when the pitch went, then cut back toward the
+	# carrier; the ball passes right by his hands before its aim point.
+	var carrier := _c(OFFENSE, Vector3(0, 0, 5))
+	var back := _c(OFFENSE, Vector3(-3, 0, 4))
+	back.velocity = Vector3(-5, 0, 0)
+	_live(carrier)
+	assert_bool(_ball.lateral()).is_true()
+	back.velocity = Vector3.ZERO
+	var landing := _ball.position_in(_ball.flight_time_left())
+	assert_float(Vector2(landing.x - back.global_position.x, landing.z - back.global_position.z).length()) \
+		.is_greater(_ball.lateral_tuning.pitch_arrival_reach_m)
+	_fly()
+	assert_array(_events("lateral_caught")).has_size(1)
+	assert_object(_ball.holder).is_same(back)
+
+
+func test_without_the_hands_check_that_pitch_comes_loose() -> void:
+	_ball.lateral_tuning.pitch_hands_reach_m = 0.0
+	var carrier := _c(OFFENSE, Vector3(0, 0, 5))
+	var back := _c(OFFENSE, Vector3(-3, 0, 4))
+	back.velocity = Vector3(-5, 0, 0)
+	_live(carrier)
+	assert_bool(_ball.lateral()).is_true()
+	back.velocity = Vector3.ZERO
+	_fly()
+	assert_array(_events("lateral_caught")).is_empty()
+	assert_array(_events("fumbled")).has_size(1)
+
+
+func test_a_pitch_reaches_a_little_farther_at_arrival_than_a_pass() -> void:
+	assert_float(_ball.lateral_tuning.pitch_arrival_reach_m).is_greater(_ball.tuning.catch_radius_m)
+	var carrier := _c(OFFENSE, Vector3(0, 0, 5))
+	var back := _c(OFFENSE, Vector3(-4, 0, 3))
+	_ball.lateral_tuning.pitch_hands_reach_m = 0.0
+	_live(carrier)
+	assert_bool(_ball.lateral()).is_true()
+	# He steps 1.8 m off the spot: outside a pass's reach, inside a pitch's.
+	var landing := _ball.position_in(_ball.flight_time_left())
+	back.global_position = Vector3(landing.x - 1.8, 0.0, landing.z)
+	_fly()
+	assert_array(_events("lateral_caught")).has_size(1)

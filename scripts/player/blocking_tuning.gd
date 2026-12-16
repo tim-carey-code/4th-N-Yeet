@@ -99,6 +99,16 @@ extends Resource
 ## How far the finishing shove throws him back, in metres.
 @export var pancake_shove_m: float = 0.0
 
+## Chip shove (Haymaker): a free blocker who misses the lock-up still shoves a
+## rusher who runs past him aside instead of letting him through untouched.
+## Body centres this close (metres) get the shove. 0 turns chips off.
+@export var chip_range_m: float = 0.0
+## How far the shove moves the rusher sideways (metres), over chip_shove_s.
+@export var chip_shove_m: float = 0.0
+@export var chip_shove_s: float = 0.0
+## Seconds before the same rusher can be chipped again.
+@export var chip_cooldown_s: float = 0.0
+
 
 ## Seconds this blocker holds this defender, from their ratings.
 func hold_seconds(blocker_rating: float, defender_rating: float) -> float:
@@ -161,6 +171,10 @@ func validate() -> PackedStringArray:
 	if pancake_base_chance < 0.0 or pancake_base_chance > 1.0 or pancake_max_chance < 0.0 \
 			or pancake_max_chance > 1.0 or pancake_yeet_bonus < 0.0:
 		errors.append("pancake chances must be between 0 and 1 and the Yeet bonus cannot be negative")
+	if chip_range_m < 0.0 or chip_shove_m < 0.0 or chip_cooldown_s < 0.0:
+		errors.append("chip range, shove and cooldown cannot be negative")
+	if chip_range_m > 0.0 and chip_shove_s <= 0.0:
+		errors.append("chip_shove_s must be positive when chips are on")
 	if pancake_down_s < 0.0 or pancake_shove_m < 0.0:
 		errors.append("pancake down time and shove cannot be negative")
 	if power_down_s < 0.0:

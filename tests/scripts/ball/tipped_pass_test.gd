@@ -1,6 +1,7 @@
-# Tests for tipped passes (#476) on scripts/ball/ball.gd: an incomplete pass a
-# leaping defender could reach stays live on a short deflected arc that can then
-# be caught, intercepted or fall incomplete.
+# Tests for tipped passes (#476) and live deflections (#866) on
+# scripts/ball/ball.gd: a pass someone gets a hand on but doesn't hold can pop
+# up live on a short arc, which anyone can then catch, pick, knock up again or
+# leave to hit the ground (incomplete).
 extends GdUnitTestSuite
 
 const EventsScript := preload("res://scripts/autoload/events.gd")
@@ -33,6 +34,8 @@ func before_test() -> void:
 	_ball.rng.seed = SEED
 	_ball.pass_tuning = (load("res://data/rules/pass_tuning.tres") as PassTuning).duplicate()
 	_ball.pass_tuning.tip_chance = 1.0
+	_ball.pass_tuning.swat_tip_chance = 1.0
+	_ball.pass_tuning.bobble_chance = 0.0
 	add_child(_ball)
 	_ball.set_physics_process(false)
 	_ball.set_process(false)
@@ -105,9 +108,9 @@ func test_a_leaping_defender_tips_an_incomplete_pass_back_into_the_air() -> void
 	assert_int(_incompletes).is_equal(0)
 	_ball.advance(STEP * 3.0)
 	assert_float(_ball.global_position.y).is_greater(start_y)
-	# The AI reads where it comes down from the new arc.
+	# The AI reads where it comes down from the new arc: on the ground.
 	var landing := _ball.position_in(_ball.flight_time_left())
-	assert_float(landing.y).is_equal_approx(_ball.tuning.catch_height_m, 0.05)
+	assert_float(landing.y).is_equal_approx(_ball.pass_tuning.tip_ground_y_m, 0.05)
 
 
 func test_an_untouched_tip_ends_incomplete_with_one_whistle() -> void:
@@ -122,12 +125,19 @@ func test_an_untouched_tip_ends_incomplete_with_one_whistle() -> void:
 	assert_array(_caught).is_empty()
 
 
-func test_a_pass_tips_only_once() -> void:
+func test_a_pass_pops_up_at_most_tip_max_times() -> void:
+	_ball.pass_tuning.tip_max = 1
 	_ball.advance(STEP * 10.0)
 	_swat_here()
 	_ball.call("_settle", INCOMPLETE)
 	_swat_here()
 	_ball.call("_settle", INCOMPLETE)
+	assert_array(_tips).has_size(1)
+	# No more pops: it falls on, live, and dies on the ground.
+	assert_int(_ball.state).is_equal(Ball.State.IN_FLIGHT)
+	_db.end_leap()
+	_db.global_position = Vector3(40, 0, 40)
+	_fly()
 	assert_array(_tips).has_size(1)
 	assert_int(_ball.state).is_equal(Ball.State.DEAD)
 	assert_int(_incompletes).is_equal(1)
@@ -164,13 +174,99 @@ func test_the_defense_can_intercept_the_tipped_ball() -> void:
 	assert_object(_picked[0]).is_same(_db)
 
 
-func test_no_tip_without_a_leap_or_when_tips_are_off_or_the_roll_fails() -> void:
+func test_a_standing_defender_tips_at_tip_chance() -> void:
 	_ball.advance(STEP * 10.0)
-	# A defender standing under it does not tip it.
 	_db.global_position = Vector3(_ball.global_position.x, 0.0, _ball.global_position.z)
+	_ball.pass_tuning.tip_chance = 0.0
 	_ball.call("_settle", INCOMPLETE)
 	assert_array(_tips).is_empty()
 	assert_int(_incompletes).is_equal(1)
+
+
+func test_a_standing_defender_in_the_lane_can_tip_it() -> void:
+	_ball.advance(STEP * 10.0)
+	_db.global_position = Vector3(_ball.global_position.x, 0.0, _ball.global_position.z)
+	_ball.call("_settle", INCOMPLETE)
+	assert_array(_tips).has_size(1)
+	assert_object(_tips[0]).is_same(_db)
+
+
+func test_a_receiver_can_bobble_it_up_and_catch_his_own_bobble() -> void:
+	_ball.pass_tuning.bobble_chance = 1.0
+	_ball.advance(STEP * 10.0)
+	_wr.global_position = Vector3(_ball.global_position.x, 0.0, _ball.global_position.z)
+	_ball.call("_settle", INCOMPLETE)
+	assert_array(_tips).has_size(1)
+	assert_object(_tips[0]).is_same(_wr)
+	var landing := _ball.position_in(_ball.flight_time_left())
+	_wr.global_position = Vector3(landing.x, 0.0, landing.z)
+	_ball.catch_chance_scale = 100.0
+	_fly()
+	assert_array(_caught).has_size(1)
+	assert_object(_caught[0]).is_same(_wr)
+
+
+func test_a_popped_ball_can_bounce_off_several_players() -> void:
+	_ball.advance(STEP * 10.0)
+	_swat_here()
+	_ball.call("_settle", INCOMPLETE)
+	# Someone else gets under it, can't hold it, and knocks it up again.
+	_ball.tuning = _ball.tuning.duplicate()
+	_ball.tuning.catch_base = 0.0
+	_ball.tuning.catch_rating_weight = 0.0
+	_ball.tuning.clean_catch_radius_m = 0.0
+	_ball.tuning.interception_base = 0.0
+	_ball.tuning.interception_rating_weight = 0.0
+	_ball.tuning.uncontested_interception_bonus = 0.0
+	_db.end_leap()
+	_db.global_position = Vector3(40, 0, 40)
+	var landing := _ball.position_in(_ball.flight_time_left())
+	_wr.global_position = Vector3(landing.x, 0.0, landing.z)
+	_ball.pass_tuning.bobble_chance = 1.0
+	_ball.pass_tuning.tip_decay = 1.0
+	_fly()
+	assert_int(_tips.size()).is_greater_equal(2)
+	assert_int(_tips.size()).is_less_equal(_ball.pass_tuning.tip_max)
+	assert_int(_ball.state).is_equal(Ball.State.DEAD)
+	assert_int(_incompletes).is_equal(1)
+
+
+func test_a_dropped_popped_ball_falls_on_live() -> void:
+	_ball.advance(STEP * 10.0)
+	_swat_here()
+	_ball.call("_settle", INCOMPLETE)
+	_db.end_leap()
+	_db.global_position = Vector3(40, 0, 40)
+	_ball.pass_tuning.tip_max = 1
+	_ball.tuning = _ball.tuning.duplicate()
+	_ball.tuning.catch_base = 0.0
+	_ball.tuning.catch_rating_weight = 0.0
+	_ball.tuning.clean_catch_radius_m = 0.0
+	var landing := _ball.position_in(_ball.flight_time_left())
+	_wr.global_position = Vector3(landing.x, 0.0, landing.z)
+	var touched_live := false
+	for i in 600:
+		if _ball.state != Ball.State.IN_FLIGHT:
+			break
+		_ball.advance(STEP)
+		var y := _ball.global_position.y
+		if _ball.state == Ball.State.IN_FLIGHT and y < _wr.hands_top_y() - 0.5 and y > 0.5:
+			touched_live = true
+	assert_bool(touched_live).is_true()
+	assert_int(_incompletes).is_equal(1)
+
+
+func test_a_swatting_defender_plays_the_pass_on_its_way() -> void:
+	# He leaps in the lane halfway: the pass meets him there, not at the receiver.
+	var total := _ball.flight_time_left()
+	while _ball.flight_time_left() > total * 0.4:
+		_ball.advance(STEP)
+	_db.global_position = _ball.position_in(STEP * 2.0) * Vector3(1, 0, 1)
+	_db.begin_leap(3.0)
+	for i in 5:
+		_ball.advance(STEP)
+	assert_array(_tips).has_size(1)
+	assert_object(_tips[0]).is_same(_db)
 
 
 func test_tips_off_or_zero_chance_leave_the_pass_incomplete() -> void:
@@ -182,10 +278,40 @@ func test_tips_off_or_zero_chance_leave_the_pass_incomplete() -> void:
 	assert_int(_incompletes).is_equal(1)
 
 
-func test_zero_tip_chance_never_tips() -> void:
+func test_zero_swat_chance_never_tips() -> void:
 	_ball.advance(STEP * 10.0)
 	_swat_here()
-	_ball.pass_tuning.tip_chance = 0.0
+	_ball.pass_tuning.swat_tip_chance = 0.0
 	_ball.call("_settle", INCOMPLETE)
 	assert_array(_tips).is_empty()
 	assert_int(_incompletes).is_equal(1)
+
+
+func test_a_contested_ball_can_pop_up_off_both_sets_of_hands() -> void:
+	# The toss-up: receiver and defender both reach it, it bounces off live.
+	_ball.pass_tuning.contest_pop_chance = 1.0
+	var landing := _ball.position_in(_ball.flight_time_left())
+	_wr.global_position = Vector3(landing.x, 0.0, landing.z)
+	_db.global_position = Vector3(landing.x + 0.5, 0.0, landing.z)
+	_fly_until_played()
+	assert_array(_tips).has_size(1)
+	assert_object(_tips[0]).is_same(_db)
+	assert_bool(_ball.is_tipped()).is_true()
+
+
+func test_no_toss_up_when_the_contest_pop_is_off() -> void:
+	_ball.pass_tuning.contest_pop_chance = 0.0
+	_ball.pass_tuning.tip_chance = 0.0
+	_ball.pass_tuning.bobble_chance = 0.0
+	var landing := _ball.position_in(_ball.flight_time_left())
+	_wr.global_position = Vector3(landing.x, 0.0, landing.z)
+	_db.global_position = Vector3(landing.x + 0.5, 0.0, landing.z)
+	_fly_until_played()
+	assert_array(_tips).is_empty()
+
+
+func _fly_until_played() -> void:
+	for i in 600:
+		if _ball.state != Ball.State.IN_FLIGHT or _ball.is_tipped():
+			return
+		_ball.advance(STEP)

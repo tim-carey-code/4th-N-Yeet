@@ -200,11 +200,22 @@ func test_ai_receiver_away_from_walls_does_not_leap() -> void:
 	assert_array(_log).contains_exactly([["incomplete"]])
 
 
-func test_an_ordinary_defensive_leap_does_not_end_a_pass_early() -> void:
+func test_a_defensive_leap_in_the_lane_plays_the_pass_on_its_way() -> void:
+	# #866 changed this: a leaping (swatting) defender whose hands meet a pass
+	# plays it there (pick, swat it up live, or knock it down), not only at the
+	# landing spot.
 	await _setup(_half_width_for_setup(), 0.0, Vector3.ZERO)
 	_catcher.team = OFFENSE + 1
 	_throw_over_player(_over_head(), 0.3)
 	_catcher.begin_leap(_player.wall_tuning.wall_catch_reach_bonus_m)
+	_ball.advance(0.3)
+	assert_bool(_ball.state == Ball.State.IN_FLIGHT and not _ball.is_tipped()).is_false()
+
+
+func test_a_defender_who_is_not_leaping_does_not_end_a_pass_early() -> void:
+	await _setup(_half_width_for_setup(), 0.0, Vector3.ZERO)
+	_catcher.team = OFFENSE + 1
+	_throw_over_player(_over_head(), 0.3)
 	_ball.advance(0.3)
 	assert_int(_ball.state).is_equal(Ball.State.IN_FLIGHT)
 	assert_array(_log).is_empty()

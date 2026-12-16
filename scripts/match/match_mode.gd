@@ -17,8 +17,11 @@ enum Kind { STANDARD, PRACTICE, MINI_GAME }
 @export var practice_default_spot_yd: float = 0.0
 ## Yard step for spot-nudge controls in PRACTICE mode.
 @export var practice_spot_step_yd: float = 0.0
-## Rule resource when kind == MINI_GAME.
+## Rule resource when kind == MINI_GAME and the game is played inside Match.
 @export var mini_game: MiniGameRule = null
+## A mini-game with its own scene instead of Match (Crush the Carrier). When
+## set, the Main Menu opens this scene and mini_game is not needed.
+@export_file("*.tscn") var scene_path: String = ""
 
 
 func validate() -> PackedStringArray:
@@ -33,9 +36,9 @@ func validate() -> PackedStringArray:
 		if practice_spot_step_yd <= 0.0:
 			errors.append("PRACTICE mode requires positive practice_spot_step_yd")
 	if kind == Kind.MINI_GAME:
-		if mini_game == null:
-			errors.append("MINI_GAME mode requires a mini_game rule")
-		else:
+		if mini_game == null and scene_path == "":
+			errors.append("MINI_GAME mode requires a mini_game rule or a scene_path")
+		elif mini_game != null:
 			for e: String in mini_game.validate():
 				errors.append("mini_game: %s" % e)
 	return errors

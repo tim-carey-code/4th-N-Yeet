@@ -20,7 +20,7 @@ fill_wall_slam = 15.0
 fill_hotspot = 25.0
 hotspot_combo_bonus = 10.0
 max_taunts_per_play = 1
-style_fill_multiplier = 1.5
+style_fill_multiplier = 2.0
 combo_fill_step = 0.25
 combo_fill_max_multiplier = 2.0
 decay_per_idle_play = 4.0
@@ -30,6 +30,8 @@ human_speed_bonus = 0.115
 max_active_plays = 8
 ; GUESS (#789): no meter fill while your own Yeet mode is on, so the spike stays one window.
 active_fill_share = 0.0
+; GUESS (decision 0022): style plays still bank half their fill during your own Yeet mode.
+style_active_fill_share = 0.5
 ; GUESS (#789): the active team's turbo never drains.
 unlimited_turbo = true
 ; Decision 0021: a cash-in while the other team is active cancels both.
