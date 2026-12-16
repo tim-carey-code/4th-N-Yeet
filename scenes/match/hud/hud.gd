@@ -1,10 +1,18 @@
 # The match HUD (issue #27): the scoreboard and the receiver icons on one
 # CanvasLayer. The match scene (#28) instances it and calls setup() before
 # adding it to the tree.
+# Live play (#790, Haymaker): in LiveHudTuning.compact_phases the HUD is almost nothing:
+# a small score bug top left with a thin Yeet bar, the turbo arc on the player's ring,
+# receiver icons on pass plays and the style callouts. The full scoreboard, the Yeet
+# panel and the momentum panel come back between plays.
 class_name Hud
 extends CanvasLayer
 
 const EventsBus := preload("res://scripts/autoload/events.gd")
+
+@export var live_tuning: LiveHudTuning = preload("res://data/ui/live_hud_tuning.tres")
+
+var _bus: EventsBus = null
 
 
 ## Wires the HUD to the match. events may be null (the Events autoload).
@@ -25,6 +33,7 @@ func setup(events: EventsBus, clock: MatchClock, ball: Ball, camera: Camera3D, a
 	var gauge := YeetMeterGauge.new()
 	gauge.name = "YeetMeters"
 	gauge.events = events
+	gauge.scoreboard = board
 	add_child(gauge)
 	# The style ticker (#515): trick rows top left that fly into the Yeet bar.
 	var ticker := StyleTicker.new()
@@ -36,12 +45,60 @@ func setup(events: EventsBus, clock: MatchClock, ball: Ball, camera: Camera3D, a
 	var momentum := MomentumMeter.new()
 	momentum.name = "Momentum"
 	add_child(momentum)
+	# Style callouts (#790): JUKE!, SACK! and the like, stamped near the play.
+	var callouts := StyleCallouts.new()
+	callouts.name = "StyleCallouts"
+	callouts.events = events
+	callouts.camera = camera
+	add_child(callouts)
 	# An arrow at the screen edge when the controlled player is off screen (#524); added
 	# last so it draws over the other HUD panels.
 	var arrow := OffscreenArrow.new()
 	arrow.name = "OffscreenArrow"
 	arrow.camera = camera
 	add_child(arrow)
+	_bus = events
+	if is_inside_tree():
+		_listen()
+
+
+func _enter_tree() -> void:
+	_listen()
+
+
+func _exit_tree() -> void:
+	var bus := _bus_or_events()
+	if bus != null and bus.match_phase_changed.is_connected(_on_phase_changed):
+		bus.match_phase_changed.disconnect(_on_phase_changed)
+
+
+func _listen() -> void:
+	var bus := _bus_or_events()
+	if bus != null and not bus.match_phase_changed.is_connected(_on_phase_changed):
+		bus.match_phase_changed.connect(_on_phase_changed)
+
+
+func _bus_or_events() -> EventsBus:
+	if _bus != null:
+		return _bus
+	return get_node_or_null(^"/root/Events") as EventsBus
+
+
+## Live play hides the momentum panel; it comes back between plays (#790).
+func _on_phase_changed(phase: int, _previous: int, _is_try: bool) -> void:
+	var momentum := get_momentum_meter()
+	if momentum != null:
+		momentum.visible = not live_tuning.is_compact(phase)
+
+
+## True while the HUD is in its small live-play form.
+func is_live_compact() -> bool:
+	var board := get_node_or_null(^"Scoreboard") as Scoreboard
+	return board != null and board.is_compact()
+
+
+func get_style_callouts() -> StyleCallouts:
+	return get_node_or_null(^"StyleCallouts") as StyleCallouts
 
 
 func get_offscreen_arrow() -> OffscreenArrow:
@@ -61,6 +118,10 @@ func set_style_team(team: int) -> void:
 	var ticker := get_style_ticker()
 	if ticker != null:
 		ticker.team = team
+	var gauge := get_yeet_gauge()
+	if gauge != null:
+		gauge.live_team = team
+		gauge.refresh()
 
 
 func get_style_ticker() -> StyleTicker:

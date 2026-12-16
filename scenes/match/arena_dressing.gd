@@ -11,9 +11,9 @@
 #
 # Draw-call budget (Compatibility renderer, Steam Deck): one MeshInstance per
 # stand tier (shared materials), one MultiMesh for the whole crowd (358-tri fan,
-# #219: about 470k tris for 1,304 fans in 7v7, no shadows), one MultiMesh
-# per wall for panels, 4 floodlight tower meshes (one draw each, 4,950 triangles,
-# #217), 2 jumbotrons of 2 meshes (#218), one MultiMesh for every container (#220), and the boardwalk buildings and props
+# #219: about 470k tris for 1,304 fans in 7v7, no shadows), a few mural quads
+# and one neon trim per brick wall (#799), 4 floodlight tower meshes (one draw
+# each, 4,950 triangles, #217) with a flare card each (#799), 2 jumbotrons of 2 meshes (#218), one MultiMesh for every container (#220), and the boardwalk buildings and props
 # (#448, ArenaBoardwalk: 10 models, 4 decks and one MultiMesh of string-light bulbs,
 # about 44k triangles, no lights). About 90 draw calls and 4 lights.
 #
@@ -41,15 +41,13 @@ const CROWD_SHADE_RANGE := Vector2(0.8, 1.0)
 ## Fixed seed so the crowd looks the same every run.
 const CROWD_SEED := 166
 
-## Wall panels (visual strips on the inside face of each wall). GUESS.
-const PANEL_WIDTH_M := 2.8
-const PANEL_GAP_M := 0.2
-## Share of the wall height the panels cover, and the share of the height of their center.
-const PANEL_HEIGHT_FRACTION := 0.55
-const PANEL_CENTER_FRACTION := 0.42
 ## How far the paint sits off the wall face so it never z-fights. Purely visual.
 const PAINT_OFFSET_M := 0.02
-const TRIM_HEIGHT_M := 0.25
+## The neon strip along the top of each solid wall's inside face (#799): thin,
+## HDR-bright so the match glow blooms it, and it marks the wall line from any
+## camera. GUESS.
+const TRIM_HEIGHT_M := 0.1
+const TRIM_ENERGY := 2.2
 
 ## Floodlight towers, one per corner. GUESS.
 ## The tower model (issue #217): base at its origin, lamps facing -Z, already
@@ -61,7 +59,6 @@ const TOWER_HEIGHT_M := 20.0
 const LAMP_BANK_Y_M := 18.4
 const LAMP_FRONT_M := 2.2
 const TOWER_OUT_M := 3.0
-const LIGHT_ENERGY := 1.2
 const LIGHT_ANGLE_DEG := 55.0
 
 ## Jumbotron model (issue #218): Meshy scoreboard, decimated and re-baked by
@@ -79,7 +76,6 @@ const BOARD_SCREEN_SIZE := Vector2(8.7, 5.1)
 # Palette: desaturated environment so team colors pop (art bible section 2).
 const STAND_COLOR := Color(0.22, 0.23, 0.26)
 const STAND_EDGE_COLOR := Color(0.16, 0.17, 0.19)
-const PANEL_COLORS: Array[Color] = [Color(0.2, 0.22, 0.26), Color(0.32, 0.18, 0.12), Color(0.18, 0.24, 0.3)]
 const TRIM_COLOR := Color(0.9, 0.62, 0.1)
 const CROWD_COLORS: Array[Color] = [
 	Color(0.55, 0.3, 0.2), Color(0.25, 0.4, 0.5), Color(0.6, 0.55, 0.45), Color(0.35, 0.35, 0.4),
@@ -117,6 +113,10 @@ const PAINT_Y := 0.006
 var container_transforms: Array[Transform3D] = []
 
 var _arena: ArenaData
+## Walls and lighting look (#799); see ArenaLook.
+var _look: ArenaLook
+var _mural_materials: Dictionary = {}
+var _flare_mat: ShaderMaterial
 var _wall_t: float = Field.WALL_THICKNESS_M
 ## Where each crowd fan stands, as built. Kept for tests: a headless MultiMesh
 ## does not hand its transforms back.
@@ -125,10 +125,11 @@ var crowd_transforms: Array[Transform3D] = []
 
 ## Builds the dressing for `arena`. Returns an empty node for invalid data so the
 ## field still builds.
-static func create(arena: ArenaData) -> ArenaDressing:
+static func create(arena: ArenaData, look: ArenaLook = null) -> ArenaDressing:
 	var d := ArenaDressing.new()
 	d.name = "Dressing"
 	d._arena = arena
+	d._look = look if look != null else ArenaLook.default_look()
 	d._build()
 	return d
 
@@ -270,49 +271,59 @@ func _build_wall_panels() -> void:
 	]
 	for spec in specs:
 		var surface := _arena.wall_surfaces[spec["wall"]]
-		# Chain-link stays see-through and rattly, so it gets no painted panels.
+		# Chain-link stays see-through and rattly, so it gets no paint or trim.
 		if surface == ArenaData.WallSurface.CHAINLINK:
 			continue
-		_panel_strip(root, spec, surface, h)
+		if surface == ArenaData.WallSurface.CONCRETE:
+			_mural_strip(root, spec, h)
 		_trim_strip(root, spec, h)
 
 
-func _panel_strip(parent: Node3D, spec: Dictionary, surface: int, h: float) -> void:
+## Graffiti murals along a brick (concrete) wall's inside face (#799). Padded
+## and chain-link walls draw their own detail in the wall shader. One mesh per
+## mural, sharing one material per texture; deterministic per wall.
+func _mural_strip(parent: Node3D, spec: Dictionary, h: float) -> void:
+	var holder := Node3D.new()
+	holder.name = "Panels_%d" % spec["wall"]
+	parent.add_child(holder)
 	var length: float = spec["len"]
-	var pitch := PANEL_WIDTH_M + PANEL_GAP_M
-	var count := maxi(1, int(length / pitch))
-	var ph := h * PANEL_HEIGHT_FRACTION
-	var mm := MultiMesh.new()
-	mm.transform_format = MultiMesh.TRANSFORM_3D
-	mm.use_colors = true
-	var quad := QuadMesh.new()
-	quad.size = Vector2(PANEL_WIDTH_M, ph)
-	mm.mesh = quad
-	mm.instance_count = count
+	var usable := length - 2.0 * _look.mural_corner_gap_m
+	var pitch := maxf(_look.mural_pitch_m, 0.5)
+	var count := maxi(1, int(usable / pitch)) if usable > 0.0 else 0
 	var out: Vector3 = spec["out"]
 	var along: Vector3 = spec["along"]
-	# QuadMesh faces +Z, so build the basis with +Z = out.
 	var basis := Basis(Vector3.UP.cross(out), Vector3.UP, out)
+	var mural_h := h * _look.mural_height_share
+	var textures := WallLook.MURAL_TEXTURES
 	var start := -(count - 1) * pitch / 2.0
 	for i in count:
+		var tex: Texture2D = textures[(int(spec["wall"]) * 3 + i) % textures.size()]
+		var aspect := float(tex.get_width()) / maxf(float(tex.get_height()), 1.0)
+		var w := minf(mural_h * aspect, pitch * 0.9)
+		var quad := QuadMesh.new()
+		quad.size = Vector2(w, w / aspect)
+		var mural := MeshInstance3D.new()
+		mural.name = "Mural_%d" % i
+		mural.mesh = quad
+		mural.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mural.material_override = _mural_material(tex)
 		var pos: Vector3 = spec["origin"] + along * (start + i * pitch) + out * PAINT_OFFSET_M
-		pos.y = h * PANEL_CENTER_FRACTION
-		mm.set_instance_transform(i, Transform3D(basis, pos))
-		# Padded walls alternate two tones like pads; concrete cycles through murals.
-		var pick := i % 2 if surface == ArenaData.WallSurface.PADDED else i % PANEL_COLORS.size()
-		mm.set_instance_color(i, PANEL_COLORS[pick])
-	var node := MultiMeshInstance3D.new()
-	node.name = "Panels_%d" % spec["wall"]
-	node.multimesh = mm
-	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	var m := StandardMaterial3D.new()
-	m.vertex_color_use_as_albedo = true
-	node.material_override = m
-	parent.add_child(node)
+		# Bottom of the art a little above the turf, under the trim.
+		pos.y = minf(0.35 + quad.size.y / 2.0, h - TRIM_HEIGHT_M - quad.size.y / 2.0)
+		mural.transform = Transform3D(basis, pos)
+		mural.add_to_group(&"wall_murals")
+		holder.add_child(mural)
 
 
-## A bright hazard stripe along the top of the wall's inside face so the wall line
-## reads from the high gameplay camera.
+
+func _mural_material(tex: Texture2D) -> StandardMaterial3D:
+	if not _mural_materials.has(tex):
+		_mural_materials[tex] = WallLook.mural_material(tex)
+	return _mural_materials[tex]
+
+
+## A neon strip along the top of the wall's inside face so the wall line reads
+## from any camera; HDR-bright so it blooms.
 func _trim_strip(parent: Node3D, spec: Dictionary, h: float) -> void:
 	var out: Vector3 = spec["out"]
 	var quad := QuadMesh.new()
@@ -321,7 +332,9 @@ func _trim_strip(parent: Node3D, spec: Dictionary, h: float) -> void:
 	node.name = "Trim_%d" % spec["wall"]
 	node.mesh = quad
 	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	node.material_override = _unshaded(TRIM_COLOR)
+	var trim := _unshaded(TRIM_COLOR)
+	trim.albedo_color = TRIM_COLOR * TRIM_ENERGY
+	node.material_override = trim
 	var pos: Vector3 = spec["origin"] + out * PAINT_OFFSET_M * 1.5
 	pos.y = h - TRIM_HEIGHT_M
 	node.transform = Transform3D(Basis(Vector3.UP.cross(out), Vector3.UP, out), pos)
@@ -375,16 +388,33 @@ func _build_towers() -> void:
 			tower.add_child(head)
 			var light := SpotLight3D.new()
 			light.name = "Light"
-			light.light_energy = LIGHT_ENERGY
+			light.light_energy = _look.floodlight_energy
+			light.light_color = _look.floodlight_color
 			light.spot_angle = LIGHT_ANGLE_DEG
 			light.spot_range = Vector3(half.x + out, TOWER_HEIGHT_M, half.y + out).length() * 1.6
 			light.shadow_enabled = false
 			head.add_child(light)
+			# A hot flare card on the lamp bank (#799) so the lights blow out.
+			var flare := MeshInstance3D.new()
+			flare.name = "Flare"
+			var card := QuadMesh.new()
+			card.size = _look.flare_size_m
+			flare.mesh = card
+			flare.material_override = _flare_material()
+			flare.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			head.add_child(flare)
 			# Aim the lamp bank (and its light, which shines along -Z) at midfield:
 			# yaw the tower so local -Z points at the center, then tilt the light down.
 			tower.rotation.y = atan2(tower.position.x, tower.position.z)
 			var dist := Vector2(tower.position.x, tower.position.z).length()
 			head.rotation.x = -atan2(head.position.y, dist - LAMP_FRONT_M)
+
+
+
+func _flare_material() -> ShaderMaterial:
+	if _flare_mat == null:
+		_flare_mat = WallLook.flare_material(_look)
+	return _flare_mat
 
 
 # ---- jumbotrons --------------------------------------------------------------

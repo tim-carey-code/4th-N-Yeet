@@ -1,0 +1,35 @@
+[gd_resource type="Resource" script_class="ArenaLook" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/match/arena_look.gd" id="1_look"]
+
+; Walls and lighting look (#799, Haymaker). ALL GUESSES, over-tuned on purpose for
+; Tim's Exhibition playtest; dial back from there. Visual only: wall size, height,
+; collision and physics layers come from ArenaData and never change here.
+[resource]
+script = ExtResource("1_look")
+brick_a = Color(0.55, 0.16, 0.1, 1)
+brick_b = Color(0.72, 0.3, 0.14, 1)
+mortar_color = Color(0.3, 0.28, 0.26, 1)
+plaster_color = Color(0.78, 0.74, 0.66, 1)
+brick_size_m = Vector2(0.6, 0.24)
+pad_a = Color(0.95, 0.4, 0.06, 1)
+pad_b = Color(0.1, 0.17, 0.28, 1)
+steel_color = Color(0.22, 0.23, 0.25, 1)
+bare_steel_color = Color(0.6, 0.61, 0.63, 1)
+hazard_color = Color(1, 0.78, 0.05, 1)
+pad_width_m = 2.4
+wire_color = Color(0.66, 0.7, 0.74, 1)
+link_size_m = 0.14
+wire_width_m = 0.018
+post_spacing_m = 3.0
+chainlink_mesh_thickness_m = 0.04
+wear = 0.6
+grime_color = Color(0.07, 0.06, 0.05, 1)
+mural_height_share = 0.75
+mural_pitch_m = 9.0
+mural_corner_gap_m = 2.5
+floodlight_energy = 3.5
+floodlight_color = Color(1, 0.92, 0.78, 1)
+flare_size_m = Vector2(9, 4.5)
+flare_energy = 6.0
+flare_color = Color(1, 0.86, 0.62, 1)

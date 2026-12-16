@@ -1057,6 +1057,8 @@ func _build() -> void:
 		world_popups.name = "WorldPopupFeed"
 		add_child(world_popups)
 		world_popups.bind(tackle, ball, sack_detector)
+		# Big on-screen style callouts on the HUD instead of the small 3D popups (#790).
+		world_popups.screen_callouts = hud.get_style_callouts()
 		# Wall hotspot hits (#516): the popup burst over the runner.
 		world_popups.bind_rosters(rosters)
 		if human_team >= 0:

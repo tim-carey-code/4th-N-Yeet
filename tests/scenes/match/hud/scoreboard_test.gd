@@ -48,13 +48,41 @@ func test_hidden_before_the_match() -> void:
 
 
 func test_bar_always_shows_but_details_only_between_plays() -> void:
-	for p in [Phase.PLAY_CALL, Phase.PRE_SNAP, Phase.WHISTLE, Phase.QUARTER_END, Phase.GAME_END]:
+	# Live play and the whistle after it are the small score bug (#790).
+	for p in [Phase.PLAY_CALL, Phase.PRE_SNAP, Phase.QUARTER_END, Phase.GAME_END]:
 		_phase(p)
 		assert_bool(_board.is_bar_shown()).is_true()
 		assert_bool(_board.is_details_shown()).is_true()
+		assert_bool(_board.is_compact()).is_false()
+	for p in [Phase.LIVE, Phase.WHISTLE]:
+		_phase(p)
+		assert_bool(_board.is_bar_shown()).is_true()
+		assert_bool(_board.is_details_shown()).is_false()
+		assert_bool(_board.is_compact()).is_true()
+
+
+func test_live_play_shrinks_the_board_to_a_small_bug_top_left() -> void:
+	_board.size = Vector2(1280.0, 800.0)
+	_board.on_scored(0, 0, 0, 14, 10)
+	_bus.yeet_meter_awarded.emit(0, &"wall_slam", 10.0, true)
+	_phase(Phase.PLAY_CALL)
+	_board.apply_sizes(800.0)
+	var full_font := _board.get_label(&"home_score").get_theme_font_size(&"font_size")
+	var full_w := (_board.get_node(^"Stack/Bar") as Control).get_combined_minimum_size().x
+	assert_bool(_board.get_label(&"home_style").visible).is_true()
 	_phase(Phase.LIVE)
-	assert_bool(_board.is_bar_shown()).is_true()
-	assert_bool(_board.is_details_shown()).is_false()
+	var stack := _board.get_node(^"Stack") as Control
+	assert_int(_board.get_label(&"home_score").get_theme_font_size(&"font_size")).is_less(full_font)
+	assert_float((_board.get_node(^"Stack/Bar") as Control).get_combined_minimum_size().x).is_less(full_w)
+	assert_float(stack.position.x).is_less(1280.0 * 0.1)
+	assert_bool(_board.get_label(&"home_style").visible).is_false()
+	assert_str(_text(&"home_score")).is_equal("14")
+	# Still readable on a Deck.
+	for label_name: StringName in [&"home_score", &"quarter", &"game_clock", &"down_distance"]:
+		assert_int(_board.get_label(label_name).get_theme_font_size(&"font_size")).is_greater_equal(9)
+	_phase(Phase.PLAY_CALL)
+	assert_int(_board.get_label(&"home_score").get_theme_font_size(&"font_size")).is_equal(full_font)
+	assert_bool(_board.get_label(&"home_style").visible).is_true()
 
 
 func test_clocks_quarter_and_timeouts_come_from_the_match_clock() -> void:
@@ -79,14 +107,35 @@ func test_timeout_used_updates_the_board() -> void:
 
 func test_play_clock_warning_color() -> void:
 	var t: HudTuning = _board.tuning
+	var pc := _board.get_label(&"play_clock")
 	_phase(Phase.PRE_SNAP)
 	_board.model.set_clocks(1, 120.0, t.play_clock_warning_sec + 3.0)
-	assert_object(_board.get_label(&"play_clock").get_theme_color(&"font_color")).is_equal(t.text_color)
+	assert_object(pc.get_theme_color(&"font_color")).is_equal(t.play_clock_color)
+	assert_float(pc.get_theme_color(&"font_shadow_color").a).is_equal(0.0)
 	_board.model.set_clocks(1, 120.0, t.play_clock_warning_sec)
-	assert_object(_board.get_label(&"play_clock").get_theme_color(&"font_color")).is_equal(t.warning_color)
+	assert_object(pc.get_theme_color(&"font_color")).is_equal(t.warning_color)
+	# Hotter under the warning time: a molten glow round the digits.
+	assert_float(pc.get_theme_color(&"font_shadow_color").a).is_greater(0.0)
 	# Not running (after the whistle): no warning even at a low value.
 	_phase(Phase.WHISTLE)
-	assert_object(_board.get_label(&"play_clock").get_theme_color(&"font_color")).is_equal(t.text_color)
+	assert_object(pc.get_theme_color(&"font_color")).is_equal(t.play_clock_color)
+
+
+## Molten Steel score bug (#796): each team's plate carries its team colour as a
+## stripe, the board uses the theme's scoreboard face, and the panels are steel plates.
+func test_score_bug_is_molten_steel() -> void:
+	var teams: Array[TeamUniforms] = [WRECKERS, BANDITS]
+	_board.set_teams(teams)
+	assert_object(_board.team_stripe_color(0)).is_equal(WRECKERS.home.secondary)
+	assert_object(_board.team_stripe_color(1)).is_equal(BANDITS.home.secondary)
+	for label_name: StringName in [&"home_score", &"away_score", &"game_clock", &"down_distance", &"play_clock"]:
+		assert_str(String(_board.get_label(label_name).theme_type_variation)).is_equal(String(MoltenSteel.SCORE))
+	assert_object(_board.get_team_plate(0).get_theme_stylebox(&"panel")).is_instanceof(SteelPlateStyle)
+	assert_object((_board.get_node(^"Stack/Details") as PanelContainer).get_theme_stylebox(&"panel")).is_instanceof(SteelPlateStyle)
+	# No teams: the fallback stripes still tell the two plates apart.
+	var none: Array[TeamUniforms] = []
+	_board.set_teams(none)
+	assert_object(_board.team_stripe_color(0)).is_not_equal(_board.team_stripe_color(1))
 
 
 func test_scores_and_downs() -> void:

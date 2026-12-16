@@ -14,6 +14,9 @@ extends RefCounted
 enum Role { HOME, VISITOR, CPU_VS_CPU }
 
 const SETTINGS_SECTION := &"gameplay"
+## Where the last matchup is kept (#795): PLAY NOW and the Exhibition screen
+## start from it. Teams are stored by name; "" means the data default.
+const PICKS_SECTION := &"exhibition"
 ## Settings the screen edits, in the order the rows show them.
 const SETTING_KEYS: Array[StringName] = [
 	&"difficulty", &"game_length", &"first_to_points", &"quarter_minutes", &"mercy_rule",
@@ -40,6 +43,44 @@ func _init(p_base: MatchSetup, p_settings: Node = null) -> void:
 	var teams := base.all_teams
 	home_index = maxi(teams.find(base.home_team), 0)
 	visitor_index = maxi(teams.find(base.visitor_team), 0)
+
+
+## Restores the last saved matchup (teams, kits, side). Unknown or missing
+## teams keep the data defaults. Does nothing without a settings store.
+func load_picks() -> void:
+	if not _has_picks():
+		return
+	var home := _team_index(str(settings.get_value(PICKS_SECTION, &"home_team")))
+	var visitor := _team_index(str(settings.get_value(PICKS_SECTION, &"visitor_team")))
+	home_index = home if home >= 0 else maxi(base.all_teams.find(base.home_team), 0)
+	visitor_index = visitor if visitor >= 0 else maxi(base.all_teams.find(base.visitor_team), 0)
+	home_kit_choice = clampi(int(settings.get_value(PICKS_SECTION, &"home_kit")), 0, Kit.size() - 1) as Kit
+	visitor_kit_choice = clampi(int(settings.get_value(PICKS_SECTION, &"visitor_kit")), 0, Kit.size() - 1) as Kit
+	side = clampi(int(settings.get_value(PICKS_SECTION, &"side")), 0, Role.size() - 1) as Role
+
+
+## Saves this matchup as the last picks.
+func save_picks() -> void:
+	if not _has_picks():
+		return
+	settings.set_value(PICKS_SECTION, &"home_team", home_team().team_name if home_team() != null else "")
+	settings.set_value(PICKS_SECTION, &"visitor_team", visitor_team().team_name if visitor_team() != null else "")
+	settings.set_value(PICKS_SECTION, &"home_kit", int(home_kit_choice))
+	settings.set_value(PICKS_SECTION, &"visitor_kit", int(visitor_kit_choice))
+	settings.set_value(PICKS_SECTION, &"side", int(side))
+
+
+func _has_picks() -> bool:
+	return settings != null and settings.has_method(&"has_setting") and settings.has_setting(PICKS_SECTION, &"home_team")
+
+
+func _team_index(team_name: String) -> int:
+	if team_name.is_empty():
+		return -1
+	for i in team_count():
+		if base.all_teams[i] != null and base.all_teams[i].team_name == team_name:
+			return i
+	return -1
 
 
 func team_count() -> int:

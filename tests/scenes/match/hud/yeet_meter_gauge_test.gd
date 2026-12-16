@@ -175,3 +175,92 @@ func test_holding_back_one_team_leaves_the_other() -> void:
 	_gauge.hold_back(0, 40.0)
 	assert_str(_gauge.get_status(0)).is_equal("0%")
 	assert_str(_gauge.get_status(1)).is_equal("40%")
+
+
+# Live play (#790): the panel swaps for one thin bar; bars pulse and flash.
+
+func _phase(p: int) -> void:
+	_bus.match_phase_changed.emit(p, MatchStateMachine.Phase.NONE, false)
+
+
+func test_live_play_swaps_the_panel_for_a_thin_bar_and_back() -> void:
+	_phase(MatchStateMachine.Phase.PRE_SNAP)
+	assert_bool(_gauge.is_compact()).is_false()
+	assert_bool(_gauge.get_panel().visible).is_true()
+	assert_bool(_gauge.get_thin_bar().visible).is_false()
+	_phase(MatchStateMachine.Phase.LIVE)
+	assert_bool(_gauge.is_compact()).is_true()
+	assert_bool(_gauge.get_panel().visible).is_false()
+	assert_bool(_gauge.get_thin_bar().visible).is_true()
+	_phase(MatchStateMachine.Phase.PLAY_CALL)
+	assert_bool(_gauge.get_panel().visible).is_true()
+	assert_bool(_gauge.get_thin_bar().visible).is_false()
+
+
+func test_the_thin_bar_is_thin_and_sits_top_left() -> void:
+	_gauge.size = Vector2(1280.0, 800.0)
+	_gauge.apply_sizes(800.0)
+	_phase(MatchStateMachine.Phase.LIVE)
+	_gauge.step(0.0)
+	var bar := _gauge.get_thin_bar()
+	assert_float(bar.size.y).is_less_equal(12.0)
+	assert_float(bar.position.y).is_less(800.0 * 0.2)
+	assert_float(bar.position.x).is_less(1280.0 * 0.3)
+
+
+func test_a_gain_pulses_the_bar_then_it_settles() -> void:
+	_bus.yeet_meter_changed.emit(0, 0.4, false)
+	assert_bool(_gauge.is_pulsing(0)).is_true()
+	assert_float(_gauge.bar_glow(0)).is_greater(1.0)
+	assert_bool(_gauge.is_pulsing(1)).is_false()
+	_gauge.step(_gauge.live_tuning.fill_pulse_s + 0.01)
+	assert_bool(_gauge.is_pulsing(0)).is_false()
+	assert_float(_gauge.bar_glow(0)).is_equal_approx(1.0, 0.001)
+	# A drop does not pulse.
+	_bus.yeet_meter_changed.emit(0, 0.1, false)
+	assert_bool(_gauge.is_pulsing(0)).is_false()
+
+
+func test_a_full_meter_flashes_until_it_is_cashed_in() -> void:
+	_bus.yeet_meter_changed.emit(0, 1.0, false)
+	_gauge.step(_gauge.live_tuning.fill_pulse_s + 0.01)
+	assert_bool(_gauge.is_ready(0)).is_true()
+	var glows: Array[float] = []
+	for i in 12:
+		_gauge.step(0.05)
+		glows.append(_gauge.bar_glow(0))
+	assert_float(glows.max()).is_greater(1.5)
+	assert_float(glows.min()).is_less(1.3)
+	_bus.yeet_meter_changed.emit(0, 0.0, true)
+	assert_bool(_gauge.is_ready(0)).is_false()
+
+
+func test_the_thin_bar_tag_shows_the_button_when_full_and_yeet_when_active() -> void:
+	_gauge.live_team = 1
+	_phase(MatchStateMachine.Phase.LIVE)
+	var tag := _gauge.get_thin_bar().get_node(^"Tag") as Label
+	assert_bool(tag.visible).is_false()
+	_bus.yeet_meter_changed.emit(1, 1.0, false)
+	assert_bool(tag.visible).is_true()
+	assert_str(tag.text).is_not_empty()
+	_bus.yeet_meter_changed.emit(1, 1.0, true)
+	assert_str(tag.text).is_equal(tr(&"HUD_YEET_ACTIVE"))
+
+
+func test_ticker_rows_fly_to_the_thin_bar_during_live_play() -> void:
+	_gauge.live_team = 0
+	_phase(MatchStateMachine.Phase.LIVE)
+	_gauge.step(0.0)
+	assert_object(_gauge.fly_target_rect(0)).is_equal(_gauge.get_thin_bar().get_global_rect())
+	assert_object(_gauge.fly_target_rect(1)).is_equal(_gauge.get_bar(1).get_global_rect())
+
+
+func test_live_tuning_validates() -> void:
+	var t := load("res://data/ui/live_hud_tuning.tres") as LiveHudTuning
+	assert_array(Array(t.validate())).is_empty()
+	assert_bool(t.is_compact(MatchStateMachine.Phase.LIVE)).is_true()
+	assert_bool(t.is_compact(MatchStateMachine.Phase.PLAY_CALL)).is_false()
+	var bad := t.duplicate() as LiveHudTuning
+	bad.bug_scale = 1.5
+	bad.fill_pulse_gain = 0.5
+	assert_int(bad.validate().size()).is_equal(2)
