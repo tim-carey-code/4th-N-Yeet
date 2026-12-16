@@ -4,7 +4,7 @@
 #   godot --headless --path . --fixed-fps 60 res://scenes/tools/cpu_offense_probe.tscn -- \
 #       [--plays 120] [--seed 1] [--difficulty pro] [--out reports/cpu_offense] [--legacy] [--set field=value]
 #
-# Per pass play (category PASS or TRICK) it records:
+# Per pass play (any category but RUN) it records:
 #   throw_s      seconds from the snap to the release, or -1 with no throw
 #   open_s       seconds the CPU QB held a throwable ball while a receiver in his read
 #                order had OPEN_SEP_YD or more to the nearest defender
