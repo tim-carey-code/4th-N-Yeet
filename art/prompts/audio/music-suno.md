@@ -26,3 +26,11 @@ Songs in the playlist (Suno, Tim's paid plan; prompts are what the coordinator g
 - `no_pads.ogg`, "No Pads" (90 s): shared style, 98 bpm, plus "menacing piano, dark".
 - `blacktop_legend.ogg`, "Blacktop Legend" (132 s): shared style, 88 bpm, plus "soulful sample, triumphant horns".
 Lyrics were not recorded.
+
+## Prompt Mob songs (album "Sold Out Futures"), added 2026-12-16
+
+- **Date:** 2026-12-16 (Tim sent the mastered WAVs in the project thread)
+- **Tool:** Suno (Tim's paid plan), written by Tim + Claude as the band "Prompt Mob". **Steam AI disclosure item.** Songs are tracks on the album "Sold Out Futures" (lyrics and style prompts live in the album doc `music/prompt-mob/sold-out-futures.md` in the project files).
+- **Songs:** `out_of_network.ogg` "Out of Network" (226 s), `screen_time.ogg` "Screen Time" (242 s), `take_two.ogg` "Take Two" (230 s). Style prompts and lyrics for these three were not recorded here, **to confirm by Tim**.
+- **Loudness:** masters are about -10 LUFS integrated; the older songs are about -16. Each new row in `match_playlist.tres` has `gain_db = -6.0` so they sit at the same level. Measured with ffmpeg `ebur128`; the ear check is Tim's.
+- **Explicit lyrics:** not checked. Claude cannot listen to audio and the lyrics for these songs are not in the repo. **Tim to confirm** whether any lyric is explicit before the Steam content survey.
