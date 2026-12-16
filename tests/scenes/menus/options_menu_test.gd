@@ -304,24 +304,64 @@ func test_controls_tab_focus_walks_rows_reset_and_back() -> void:
 
 func test_the_binding_columns_scroll_when_taller_than_the_screen() -> void:
 	_open_controls_tab()
-	_menu.apply_sizes(400.0)
 	var scroll: ScrollContainer = _menu.get_panel().get_node("Layout/ControlsArea/BindScroll")
 	var columns := scroll.get_child(0) as Control
 	var content: float = columns.get_combined_minimum_size().y
-	# The list does not fit a short screen (400 px), so the view is smaller than the list.
-	assert_float(scroll.custom_minimum_size.y).is_less(content)
-	# The panel still fits the screen with the scroll in place.
-	var size := _menu.get_panel().get_combined_minimum_size()
-	assert_float(size.y).is_less_equal(400.0)
+	# 30 actions in two columns are taller than both 400 px and 1280x720 screens,
+	# so BindScroll constrains the height and scrolls to keep the panel inside the screen.
+	for height: float in [400.0, 720.0]:
+		_menu.apply_sizes(height, 1280.0)
+		content = columns.get_combined_minimum_size().y
+		assert_float(scroll.custom_minimum_size.y).is_less(content)
+		var size := _menu.get_panel().get_combined_minimum_size()
+		assert_float(size.y).is_less_equal(height)
 
 
-func test_the_binding_columns_fit_without_scrolling_on_a_720p_screen() -> void:
-	_open_controls_tab()
-	_menu.apply_sizes(720.0)
-	var scroll: ScrollContainer = _menu.get_panel().get_node("Layout/ControlsArea/BindScroll")
+func test_the_binding_columns_do_not_scroll_when_a_short_list_fits_720p() -> void:
+	const SHORT_DEFAULTS_FILE := "user://test_options_menu_short_defaults.tres"
+	DirAccess.remove_absolute(SHORT_DEFAULTS_FILE)
+	var real := (load("res://data/input/default_bindings.tres") as InputDefaults).actions
+	var short_actions: Dictionary[StringName, Dictionary] = {}
+	for action: StringName in real:
+		if short_actions.size() >= 6:
+			break
+		short_actions[StringName("ts_" + String(action))] = (real[action] as Dictionary).duplicate()
+	var actions := InputDefaults.new()
+	actions.actions = short_actions
+	ResourceSaver.save(actions, SHORT_DEFAULTS_FILE)
+	var short_input := InputServiceScript.new()
+	short_input.events = _bus
+	short_input.settings = _settings
+	short_input.defaults_path = SHORT_DEFAULTS_FILE
+	short_input.initialize()
+	var short_menu := (load("res://scenes/menus/options_menu.tscn") as PackedScene).instantiate() as OptionsMenu
+	short_menu.settings = _settings
+	short_menu.input_service = short_input
+	add_child(short_menu)
+	short_menu.open()
+	short_menu.get_tab_button(&"controls").pressed.emit()
+	short_menu.apply_sizes(720.0, 1280.0)
+	var scroll: ScrollContainer = short_menu.get_panel().get_node("Layout/ControlsArea/BindScroll")
 	var columns := scroll.get_child(0) as Control
 	assert_float(scroll.custom_minimum_size.y).is_equal_approx(columns.get_combined_minimum_size().y, 0.5)
-	assert_float(_menu.get_panel().get_combined_minimum_size().y).is_less_equal(720.0)
+	assert_float(short_menu.get_panel().get_combined_minimum_size().y).is_less_equal(720.0)
+	remove_child(short_menu)
+	short_menu.free()
+	short_input.unregister_actions()
+	short_input.free()
+	DirAccess.remove_absolute(SHORT_DEFAULTS_FILE)
+
+
+func test_apply_sizes_assumes_16_9_width_when_screen_width_is_omitted() -> void:
+	_open_controls_tab()
+	_menu.apply_sizes(720.0)
+	var title := _menu.get_panel().get_node("Layout/Title") as Label
+	assert_int(title.get_theme_font_size(&"font_size")).is_equal(_menu.tuning.headline_font_size)
+	var default_size := _menu.get_panel().get_combined_minimum_size()
+	_menu.apply_sizes(720.0, 1280.0)
+	var explicit_size := _menu.get_panel().get_combined_minimum_size()
+	assert_float(default_size.x).is_equal_approx(explicit_size.x, 0.5)
+	assert_float(default_size.y).is_equal_approx(explicit_size.y, 0.5)
 
 
 func test_the_panel_fits_the_screen_at_every_short_height() -> void:
@@ -334,7 +374,7 @@ func test_the_panel_fits_the_screen_at_every_short_height() -> void:
 func test_fits_1280x800_and_text_is_at_least_9_px() -> void:
 	_menu.open()
 	_menu.step(&"game_length", 1, false)  # the tallest layout: every row showing
-	_menu.apply_sizes(800.0)
+	_menu.apply_sizes(800.0, 1280.0)
 	var size := _menu.get_panel().get_combined_minimum_size()
 	assert_float(size.x).is_less(1280.0)
 	assert_float(size.y).is_less(800.0)
@@ -344,13 +384,13 @@ func test_fits_1280x800_and_text_is_at_least_9_px() -> void:
 
 func test_controls_tab_fits_1280x800_and_1280x720() -> void:
 	_open_controls_tab()
-	_menu.apply_sizes(800.0)
+	_menu.apply_sizes(800.0, 1280.0)
 	var size := _menu.get_panel().get_combined_minimum_size()
 	assert_float(size.x).is_less(1280.0)
 	assert_float(size.y).is_less(800.0)
 	for c: Control in _menu.get_focusables():
 		assert_int(c.get_theme_font_size(&"font_size")).is_greater_equal(9)
-	_menu.apply_sizes(720.0)
+	_menu.apply_sizes(720.0, 1280.0)
 	size = _menu.get_panel().get_combined_minimum_size()
 	assert_float(size.x).is_less(1280.0)
 	assert_float(size.y).is_less(720.0)
@@ -460,7 +500,7 @@ func test_video_and_audio_tabs_fit_1280x800_and_1280x720_with_9px_text() -> void
 		_menu.open()
 		_menu.switch_tab(tab)
 		for height: float in [800.0, 720.0]:
-			_menu.apply_sizes(height)
+			_menu.apply_sizes(height, 1280.0)
 			var size := _menu.get_panel().get_combined_minimum_size()
 			assert_float(size.x).is_less(1280.0)
 			assert_float(size.y).is_less(height)

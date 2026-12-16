@@ -252,7 +252,8 @@ func get_advanced_video_button() -> Button:
 ## Shows the screen with the first row focused.
 func open() -> void:
 	refresh()
-	apply_sizes(get_viewport_rect().size.y)
+	var vp := get_viewport_rect().size
+	apply_sizes(vp.y, vp.x)
 	visible = true
 	_focus_first()
 
@@ -431,7 +432,7 @@ func step(key: StringName, direction: int, wrap: bool) -> void:
 func apply_sizes(screen_height: float, screen_width: float = -1.0) -> void:
 	if _panel == null or tuning == null:
 		return
-	var w := screen_width if screen_width > 0.0 else (get_viewport_rect().size.x if is_inside_tree() else screen_height * (16.0 / 9.0))
+	var w := screen_width if screen_width > 0.0 else screen_height * (16.0 / 9.0)
 	_last_screen_height = screen_height
 	_last_screen_width = w
 	var k := minf(maxf(screen_height, 1.0) / EndOfGameTuning.REFERENCE_HEIGHT_PX, maxf(w, 1.0) / 1280.0)
