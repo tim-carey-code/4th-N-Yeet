@@ -115,8 +115,7 @@ func difficulty_ids() -> Array[StringName]:
 
 ## Starts a new run in the slot (overwriting what is there) and saves it.
 func new_run(p_slot: int, team_id: String, difficulty_id: StringName, seed_value: int) -> bool:
-	var roster := league.roster_for(team_id, seed_value, tuning)
-	var s := FranchiseState.create(tuning, league.ids(), team_id, roster, String(difficulty_id), seed_value)
+	var s := FranchiseState.create(tuning, league.ids(), team_id, String(difficulty_id), seed_value)
 	if s == null:
 		return false
 	state = s
@@ -397,11 +396,18 @@ func _roster_of(team_id: String) -> TeamRoster:
 		roster.defense_depth = state.defense_depth.duplicate()
 		return roster
 	if state.street_draft != null and state.street_draft.is_done():
+		# Saves from the old 3-round Street Draft hold too few picks: those teams
+		# keep their generated league roster.
 		var drafted := state.street_draft.team_picks(team_id)
-		if not drafted.is_empty():
+		if drafted.size() >= tuning.roster_cap:
 			var cpu_roster: Array[FranchisePlayer] = []
+			var taken := {}
 			for prospect in drafted:
-				cpu_roster.append(FranchisePlayer.from_prospect(prospect))
+				var p := FranchisePlayer.from_prospect(prospect)
+				while taken.has(p.jersey):
+					p.jersey = (p.jersey + 1) % (PlayerData.JERSEY_MAX + 1)
+				taken[p.jersey] = true
+				cpu_roster.append(p)
 			return league.roster_from_franchise(cpu_roster, team_name(team_id))
 	return league.roster_for(team_id, state.seed_value, tuning)
 

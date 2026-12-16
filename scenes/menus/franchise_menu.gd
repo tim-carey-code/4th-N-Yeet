@@ -911,10 +911,12 @@ func _select_depth_slot(index: int, field_slots: int) -> void:
 func _build_free_agents() -> void:
 	var s := session.state
 	var full := s.roster.size() >= s.tuning.roster_cap
+	var drafting := s.active_draft() != null
 	if s.free_agents.is_empty():
-		_text_line(_t(&"FR_FA_NONE"))
+		_text_line(_t(&"FR_FA_DRAFT") if drafting else _t(&"FR_FA_NONE"))
 		return
-	_text_line(_t(&"FR_FA_FULL").format({"cap": s.tuning.roster_cap}) if full
+	_text_line(_t(&"FR_FA_DRAFT") if drafting
+		else _t(&"FR_FA_FULL").format({"cap": s.tuning.roster_cap}) if full
 		else _t(&"FR_FA_ROOM").format({"size": s.roster.size(), "cap": s.tuning.roster_cap}))
 	for i in s.free_agents.size():
 		var p := s.free_agents[i]
@@ -927,7 +929,7 @@ func _build_free_agents() -> void:
 		row.add_child(info)
 		var sign_btn := _button(row, "Sign%d" % i, _t(&"FR_SIGN"),
 			func() -> void: _after_change(session.sign_free_agent(i)))
-		sign_btn.disabled = full
+		sign_btn.disabled = full or drafting
 
 
 ## "Speed 78, Agility 74, Catching 71": a player's three best ratings.

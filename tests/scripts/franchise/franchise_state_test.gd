@@ -3,12 +3,11 @@
 extends GdUnitTestSuite
 
 const TUNING := "res://data/franchise/franchise_tuning.tres"
-const ROSTER := "res://data/teams/roster_wreckers.tres"
 const TEAMS: Array[String] = ["wreckers", "bandits", "t3", "t4", "t5", "t6", "t7", "t8"]
 
 
 func _new(difficulty := "pro", seed_value := 9) -> FranchiseState:
-	return FranchiseState.create(load(TUNING), TEAMS, "wreckers", load(ROSTER), difficulty, seed_value)
+	return FranchiseState.create(load(TUNING), TEAMS, "wreckers", difficulty, seed_value)
 
 
 ## Plays every pending game of the phase with seeded scores (no ties in the
@@ -39,9 +38,9 @@ func _run_draft(s: FranchiseState) -> void:
 
 func test_a_bad_start_is_refused() -> void:
 	var short_league: Array[String] = ["wreckers", "bandits"]
-	assert_object(FranchiseState.create(load(TUNING), short_league, "wreckers", load(ROSTER), "pro", 1)).is_null()
-	assert_object(FranchiseState.create(load(TUNING), TEAMS, "nobody", load(ROSTER), "pro", 1)).is_null()
-	assert_object(FranchiseState.create(load(TUNING), TEAMS, "wreckers", load(ROSTER), "impossible", 1)).is_null()
+	assert_object(FranchiseState.create(load(TUNING), short_league, "wreckers", "pro", 1)).is_null()
+	assert_object(FranchiseState.create(load(TUNING), TEAMS, "nobody", "pro", 1)).is_null()
+	assert_object(FranchiseState.create(load(TUNING), TEAMS, "wreckers", "impossible", 1)).is_null()
 
 
 func test_a_new_franchise_starts_in_the_preseason_with_a_full_schedule() -> void:

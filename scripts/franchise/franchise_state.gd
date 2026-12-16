@@ -70,7 +70,7 @@ func starters_count() -> int:
 ## tuning: team count, user team or difficulty. Every team starts with an empty
 ## roster and fills all `roster_cap` spots in the Season 1 Street Draft.
 static func create(p_tuning: FranchiseTuning, p_team_ids: Array[String], p_user_team: String,
-		_user_roster: TeamRoster, p_difficulty_id: String, p_seed: int) -> FranchiseState:
+		p_difficulty_id: String, p_seed: int) -> FranchiseState:
 	var problems := p_tuning.validate() if p_tuning != null else PackedStringArray(["no tuning"])
 	if p_tuning != null:
 		if p_team_ids.size() != p_tuning.league_size:
@@ -95,7 +95,6 @@ static func create(p_tuning: FranchiseTuning, p_team_ids: Array[String], p_user_
 	s.difficulty_id = p_difficulty_id
 	s.seed_value = p_seed
 	s.progress.scout_points = p_tuning.scout_points_start
-	s._top_up_free_agents(p_tuning.free_agent_start_size)
 	s.d_start = float(p_tuning.season_one_d_start[p_difficulty_id])
 	s.d_end = minf(s.d_start + p_tuning.season_d_span, p_tuning.difficulty_levels.d_max)
 	s._start_season()
@@ -291,9 +290,12 @@ func cut_player(index: int) -> FranchisePlayer:
 
 
 ## Signs a free agent onto the roster, his jersey bumped until it is free.
-## Returns false, and changes nothing, for a bad index or a full roster.
+## Returns false, and changes nothing, for a bad index, a full roster, or while
+## a draft is open (the draft fills the roster spots).
 func sign_free_agent(index: int) -> bool:
 	if index < 0 or index >= free_agents.size() or roster.size() >= tuning.roster_cap:
+		return false
+	if active_draft() != null:
 		return false
 	var p := free_agents[index]
 	free_agents.remove_at(index)
@@ -472,11 +474,13 @@ func _drafted_player(prospect: FranchiseProspects.Prospect) -> FranchisePlayer:
 	return p
 
 
-## Every prospect a finished draft left on the board becomes a free agent.
+## Every prospect a finished draft left on the board becomes a free agent. The
+## pool is topped up to its start size when the leftovers fall short.
 func _release_undrafted(session: FranchiseDraft.Session) -> void:
 	for prospect in session.unpicked():
 		free_agents.append(FranchisePlayer.from_prospect(prospect))
 	_trim_free_agents()
+	_top_up_free_agents(tuning.free_agent_start_size)
 
 
 ## Generates low-tier free agents until the pool holds at least `size`.

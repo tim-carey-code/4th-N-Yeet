@@ -1078,3 +1078,15 @@ func test_roster_tab_handles_empty_roster_mid_draft() -> void:
 	_menu.show_tab(FranchiseMenu.Tab.ROSTER)
 	_menu.show_tab(FranchiseMenu.Tab.DEPTH)
 	assert_int(_menu.selected_player).is_equal(0)
+
+
+func test_free_agents_tab_waits_for_the_street_draft() -> void:
+	await _open()
+	_start_run()
+	var s := _menu.session.state
+	_menu.show_tab(FranchiseMenu.Tab.FREE_AGENTS)
+	assert_str(_texts()).contains("Free agents open up once the draft is done")
+	# Even with someone in the pool, Sign stays disabled until the draft ends.
+	s.free_agents.append(FranchisePlayer.from_prospect(s.street_draft.unpicked()[0]))
+	_menu.show_tab(FranchiseMenu.Tab.FREE_AGENTS)
+	assert_bool((_menu.find_child("Sign0", true, false) as Button).disabled).is_true()

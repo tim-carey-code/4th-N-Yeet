@@ -4,12 +4,11 @@
 extends GdUnitTestSuite
 
 const TUNING := "res://data/franchise/franchise_tuning.tres"
-const ROSTER := "res://data/teams/roster_wreckers.tres"
 const TEAMS: Array[String] = ["wreckers", "bandits", "t3", "t4", "t5", "t6", "t7", "t8"]
 
 
 func _new() -> FranchiseState:
-	return FranchiseState.create(load(TUNING), TEAMS, "wreckers", load(ROSTER), "pro", 9)
+	return FranchiseState.create(load(TUNING), TEAMS, "wreckers", "pro", 9)
 
 
 func _play_phase(s: FranchiseState, rng: RandomNumberGenerator) -> void:

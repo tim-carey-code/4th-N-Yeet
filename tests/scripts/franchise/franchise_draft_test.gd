@@ -4,13 +4,12 @@
 extends GdUnitTestSuite
 
 const TUNING := "res://data/franchise/franchise_tuning.tres"
-const ROSTER := "res://data/teams/roster_wreckers.tres"
 const TEAMS: Array[String] = ["wreckers", "bandits", "t3", "t4", "t5", "t6", "t7", "t8"]
 
 
 func _new(seed_value := 3, tuning: FranchiseTuning = null) -> FranchiseState:
 	return FranchiseState.create(tuning if tuning != null else load(TUNING), TEAMS, "wreckers",
-		load(ROSTER), "pro", seed_value)
+		"pro", seed_value)
 
 
 func _run_draft(s: FranchiseState) -> void:

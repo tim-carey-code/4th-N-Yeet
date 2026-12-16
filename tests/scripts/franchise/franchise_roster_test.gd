@@ -3,12 +3,11 @@
 extends GdUnitTestSuite
 
 const TUNING := "res://data/franchise/franchise_tuning.tres"
-const ROSTER := "res://data/teams/roster_wreckers.tres"
 const TEAMS: Array[String] = ["wreckers", "bandits", "t3", "t4", "t5", "t6", "t7", "t8"]
 
 
 func _new(seed_value := 3) -> FranchiseState:
-	return FranchiseState.create(load(TUNING), TEAMS, "wreckers", load(ROSTER), "pro", seed_value)
+	return FranchiseState.create(load(TUNING), TEAMS, "wreckers", "pro", seed_value)
 
 
 func _run_draft(s: FranchiseState) -> void:
@@ -132,7 +131,7 @@ func test_declining_or_the_seasons_end_clears_the_offer() -> void:
 func test_the_recruit_rule_can_be_turned_off() -> void:
 	var t: FranchiseTuning = (load(TUNING) as FranchiseTuning).duplicate()
 	t.recruit_rule_enabled = false
-	var s := FranchiseState.create(t, TEAMS, "wreckers", load(ROSTER), "pro", 3)
+	var s := FranchiseState.create(t, TEAMS, "wreckers", "pro", 3)
 	var semi := _reach_user_semifinal_returning_state(s)
 	var user_home: bool = semi["home"] == s.user_team
 	assert_bool(s.record_result(semi["id"], 21 if user_home else 7,

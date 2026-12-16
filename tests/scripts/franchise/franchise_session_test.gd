@@ -159,6 +159,37 @@ func test_cpu_team_roster_uses_its_ten_drafted_players() -> void:
 		assert_str(cpu_roster.players[i].display_name()).is_equal("%s %s" % [picks[i].first_name, picks[i].last_name])
 
 
+func test_every_team_takes_ten_drafted_players_with_unique_jerseys() -> void:
+	# Several seeds, since random prospect jerseys only sometimes clash.
+	for seed_value in [1, 2, 3, 4, 5, 6]:
+		var s := _session(0, "wreckers", seed_value)
+		_finish_draft(s)
+		var d := s.state.street_draft
+		for t in s.state.team_ids:
+			assert_int(d.team_picks(t).size()).is_equal(10)
+			var roster := s._roster_of(t)
+			assert_int(roster.players.size()).is_equal(10)
+			var jerseys := {}
+			for p in roster.players:
+				assert_bool(jerseys.has(p.jersey)).override_failure_message(
+					"seed %d, %s: duplicate jersey %d" % [seed_value, t, p.jersey]).is_false()
+				jerseys[p.jersey] = true
+
+
+func test_a_finished_three_round_street_draft_still_gives_cpu_teams_ten_players() -> void:
+	var s := _session()
+	_finish_draft(s)
+	# An old save: the Street Draft ran 3 rounds (24 picks), not 10.
+	var d := s.state.street_draft
+	d.rounds = 3
+	d.picks = d.picks.slice(0, 3 * d.teams.size())
+	assert_bool(d.is_done()).is_true()
+	for t in s.state.team_ids:
+		if t == s.state.user_team:
+			continue
+		assert_int(s._roster_of(t).players.size()).is_equal(s.tuning.roster_cap)
+
+
 func test_new_run_saves_and_the_slot_summary_shows_it() -> void:
 	var s := _session(1)
 	assert_array(_saves).contains([1])
