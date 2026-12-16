@@ -248,8 +248,9 @@ func step(delta: float) -> void:
 			body.move_command = LiveBallPort.yd_dir_to_world(dir)
 		_sync_qb_drop()
 		_step_handoff_turbo()
-	carrier_decision.step(delta, ball)
-	_step_carrier_moves(delta)
+	if not human_team:
+		carrier_decision.step(delta, ball)
+		_step_carrier_moves(delta)
 
 
 ## The QB's drop state for his body (issue #439): the step count and progress for
@@ -318,8 +319,9 @@ func _run_scramble(delta: float) -> void:
 			mine.append(players[role])
 	_scramble.step(delta, ball, mine, team, TurnoverScramble.bodies_in_tree(get_tree(), team, true),
 			defense_tuning, tackle)
-	carrier_decision.step(delta, ball)
-	_step_carrier_moves(delta)
+	if not human_team:
+		carrier_decision.step(delta, ball)
+		_step_carrier_moves(delta)
 
 
 ## Lets the ball carrier use a move when this AI decides for him: never the
