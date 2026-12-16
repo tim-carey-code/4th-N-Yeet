@@ -133,6 +133,9 @@ var _grab_held: Dictionary = {}
 ## A carrier in the air (a jump, a hurdle) is downed at once, not grabbed. Tests
 ## with no floor turn it off.
 var grab_requires_floor := true
+## Off: a plain wrap lands at once, with no grab window. Drills that
+## measure the contact itself turn it off.
+var grab_enabled := true
 var _live := false
 var _down_this_play := false
 var _pin_carrier: Node3D = null
@@ -1107,7 +1110,7 @@ func step_grab(delta: float) -> void:
 
 
 func _can_grab(carrier_node: Node3D, attempt: Attempt, nearby_defenders: int) -> bool:
-	if tuning == null or tuning.grab_window_s <= 0.0 or tuning.grab_presses_needed < 1:
+	if not grab_enabled or tuning == null or tuning.grab_window_s <= 0.0 or tuning.grab_presses_needed < 1:
 		return false
 	# A dive or a gang tackle finishes at once; so does one already grabbed.
 	if attempt == Attempt.DIVE or nearby_defenders > 0 or not _grab.is_empty():
