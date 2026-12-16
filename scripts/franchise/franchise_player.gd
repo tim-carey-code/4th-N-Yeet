@@ -27,7 +27,7 @@ var height_in: int = 72
 var weight_lb: int = 200
 ## A PlayerData.Hand value.
 var dominant_hand: int = 0
-var wears_helmet: bool = true
+var wears_helmet: bool = false  # no helmets (Haymaker, #793); kept so old saves still load
 var skin_tone: int = PlayerData.DEFAULT_SKIN_TONE
 var hair_style: int = PlayerData.HairStyle.BUZZ
 var hair_color: int = 0
@@ -50,7 +50,7 @@ static func from_player_data(pd: PlayerData, rng: RandomNumberGenerator, tuning:
 	p.height_in = pd.height_in
 	p.weight_lb = pd.weight_lb
 	p.dominant_hand = int(pd.dominant_hand)
-	p.wears_helmet = pd.wears_helmet
+	p.wears_helmet = false
 	p.skin_tone = pd.skin_tone
 	p.hair_style = pd.hair_style
 	p.hair_color = pd.hair_color
@@ -78,7 +78,7 @@ static func from_prospect(prospect: FranchiseProspects.Prospect) -> FranchisePla
 	p.height_in = prospect.height_in
 	p.weight_lb = prospect.weight_lb
 	p.dominant_hand = prospect.dominant_hand
-	p.wears_helmet = prospect.wears_helmet
+	p.wears_helmet = false
 	p.skin_tone = prospect.skin_tone
 	p.hair_style = prospect.hair_style
 	p.hair_color = prospect.hair_color
@@ -151,7 +151,7 @@ static func from_dict(d: Dictionary) -> FranchisePlayer:
 	p.height_in = int(d.get("height_in", 72))
 	p.weight_lb = int(d.get("weight_lb", 200))
 	p.dominant_hand = int(d.get("dominant_hand", 0))
-	p.wears_helmet = bool(d.get("wears_helmet", true))
+	p.wears_helmet = false  # ignore saved flags (no helmets, #793)
 	p.skin_tone = clampi(int(d.get("skin_tone", PlayerData.DEFAULT_SKIN_TONE)), 0, PlayerData.SKIN_TONES.size() - 1)
 	p.hair_style = clampi(int(d.get("hair_style", PlayerData.HairStyle.BUZZ)), 0, PlayerData.HairStyle.size() - 1)
 	p.hair_color = clampi(int(d.get("hair_color", 0)), 0, PlayerData.HAIR_COLORS.size() - 1)

@@ -65,7 +65,7 @@ def whistle_tired():
     # limit. Breath rides the same cycle: hips and chest rise and fall twice.
     thigh_hand, thigh_elbow = (0.30, 0.08, 0.82), (0.8, 0.4, 0.0)
     mid_hand, mid_elbow = (0.30, -0.06, 1.22), (0.7, 0.7, 0.1)
-    brow_hand, brow_elbow = (0.24, -0.18, 1.58), (0.5, 0.9, 0.25)
+    brow_hand, brow_elbow = (0.30, -0.22, 1.50), (0.6, 0.9, 0.25)
     legs = [(0, thigh_hand, thigh_elbow), (7, mid_hand, mid_elbow),
             (15, brow_hand, brow_elbow), (22, brow_hand, brow_elbow),
             (30, thigh_hand, thigh_elbow)]

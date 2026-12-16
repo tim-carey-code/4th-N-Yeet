@@ -92,5 +92,6 @@ func test_mask_covers_each_region_and_leaves_skin_alone() -> void:
 	assert_int(primary).is_greater(0)
 	assert_int(secondary).is_greater(0)
 	assert_int(trim).is_greater(0)
-	# Skin, hair and unused atlas space must stay untouched: most of the atlas.
-	assert_int(none).is_greater(primary + secondary + trim)
+	# Skin, hair and unused atlas space must stay untouched: the bulky body's texture is
+	# a tight atlas (tank, shorts and shoes are about half of it), so require a big share.
+	assert_int(none).is_greater((primary + secondary + trim) / 2)

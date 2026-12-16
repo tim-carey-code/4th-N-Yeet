@@ -695,11 +695,17 @@ func test_the_chase_shot_sits_low_and_close_with_a_wider_lens() -> void:
 func test_the_carrier_is_at_least_twice_as_tall_on_screen_as_the_old_follow() -> void:
 	var cam := _make_camera(ARENA_7V7)
 	cam.tuning = _chase_tuning()
+	# The old follow framing (before #784 and Haymaker's low follow): 12 m back, 10 m up,
+	# looking 6 m ahead.
+	cam.tuning.follow_back_m = 12.0
+	cam.tuning.follow_height_m = 10.0
+	cam.tuning.look_ahead_m = 6.0
 	var focus := _add(Node3D.new()) as Node3D
 	focus.global_position = Vector3(0.0, 0.0, -5.0)
 	cam.setup(null, cam.arena, 1, focus)
 	cam.snap_to_target()
 	var before := _screen_height_of_carrier(cam, focus.global_position)
+	cam.tuning = _chase_tuning()
 	for i in roundi(2.0 / DT):
 		cam.step_run(DT, true, false)
 	cam.fov = cam.desired_fov()
@@ -779,3 +785,22 @@ func test_chase_tuning_rejects_bad_values() -> void:
 	t = _chase_tuning()
 	t.turbo_fov_in_s = 0.0
 	assert_array(Array(t.validate())).is_not_empty()
+
+
+func test_the_follow_shot_itself_is_low_and_close() -> void:
+	# Haymaker: the whole play, not only the run, is shot low behind the ball, so the
+	# follow framing alone draws the carrier at least 1.5x the old 12 m / 10 m framing.
+	var cam := _make_camera(ARENA_7V7)
+	cam.tuning = _chase_tuning()
+	cam.tuning.follow_back_m = 12.0
+	cam.tuning.follow_height_m = 10.0
+	cam.tuning.look_ahead_m = 6.0
+	var focus := _add(Node3D.new()) as Node3D
+	focus.global_position = Vector3(0.0, 0.0, -5.0)
+	cam.setup(null, cam.arena, 1, focus)
+	cam.snap_to_target()
+	var old := _screen_height_of_carrier(cam, focus.global_position)
+	cam.tuning = _chase_tuning()
+	cam.snap_to_target()
+	assert_float(_screen_height_of_carrier(cam, focus.global_position)).is_greater_equal(old * 1.5)
+	assert_float(cam.tuning.follow_height_m).is_less_equal(5.0)

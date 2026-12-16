@@ -48,21 +48,32 @@ func _gear_meshes(body: Node) -> Array:
 	return body.find_children("Gear_*", "MeshInstance3D", true, false)
 
 
-func test_dress_puts_the_team_gear_and_jersey_on_the_capsule_player() -> void:
+func test_dress_colours_the_body_and_lays_no_gear_over_it() -> void:
 	var body := _capsule()
 	var added := Gear.dress(body, COLORS)
-	assert_array(added.keys()).contains_exactly_in_any_order(["Gear_Jersey", "Gear_Helmet", "Gear_Cleats"])
-	var skeleton: Skeleton3D = body.find_children("*", "Skeleton3D", true, false)[0]
-	for mesh: MeshInstance3D in added.values():
-		assert_object(mesh.get_parent()).is_same(skeleton)
-		var material := mesh.material_override as ShaderMaterial
-		assert_object(material).is_not_null()
-		assert_object(material.get_shader_parameter("primary_color")).is_equal(COLORS.primary)
-		assert_object(material.get_shader_parameter("secondary_color")).is_equal(COLORS.secondary)
-		assert_object(material.get_shader_parameter("trim_color")).is_equal(COLORS.trim)
+	assert_dict(added).is_empty()
+	assert_array(_gear_meshes(body)).is_empty()
 	var jersey := (body.find_child("BodyMesh", true, false) as MeshInstance3D).material_override as ShaderMaterial
 	assert_object(jersey.get_shader_parameter("primary_color")).is_equal(COLORS.primary)
-	assert_bool(body.find_child("HairMesh", true, false).visible).is_false()
+	assert_object(jersey.get_shader_parameter("secondary_color")).is_equal(COLORS.secondary)
+	assert_object(jersey.get_shader_parameter("trim_color")).is_equal(COLORS.trim)
+	# no helmets (#793): the hair stays on show
+	assert_bool(body.find_child("HairMesh", true, false).visible).is_true()
+
+
+func test_the_number_is_printed_on_the_bodys_own_tank_and_survives_a_recolour() -> void:
+	var body := _capsule()
+	Gear.dress(body, COLORS, 23)
+	var mesh := body.find_child("BodyMesh", true, false) as MeshInstance3D
+	var material := mesh.material_override as ShaderMaterial
+	assert_int(material.get_shader_parameter("jersey_number")).is_equal(23)
+	assert_float(material.get_shader_parameter("print_top")).is_equal(Gear.PRINT_TOP)
+	# the mesh carries the rest-pose position the print reads, and only one copy of it exists
+	var format := (mesh.mesh as ArrayMesh).surface_get_format(0)
+	assert_bool(format & Mesh.ARRAY_FORMAT_CUSTOM0 != 0).is_true()
+	Gear.dress(body, BANDITS, 7)
+	assert_int((mesh.material_override as ShaderMaterial).get_shader_parameter("jersey_number")).is_equal(7)
+	assert_object(_capsule().find_child("BodyMesh", true, false).mesh).is_not_null()
 
 
 func test_dress_adds_no_physics_nodes() -> void:
@@ -75,33 +86,31 @@ func test_dress_adds_no_physics_nodes() -> void:
 	assert_int(after).is_equal(before)
 
 
-func test_dressing_twice_replaces_the_gear_instead_of_doubling_it() -> void:
+func test_dressing_twice_recolours_the_body_and_adds_no_gear() -> void:
 	var body := _capsule()
 	Gear.dress(body, COLORS)
 	Gear.dress(body, BANDITS)
-	var meshes := _gear_meshes(body)
-	assert_int(meshes.size()).is_equal(3)
-	for mesh: MeshInstance3D in meshes:
-		assert_object((mesh.material_override as ShaderMaterial).get_shader_parameter("primary_color")) \
-			.is_equal(BANDITS.primary)
+	assert_array(_gear_meshes(body)).is_empty()
+	var jersey := (body.find_child("BodyMesh", true, false) as MeshInstance3D).material_override as ShaderMaterial
+	assert_object(jersey.get_shader_parameter("primary_color")).is_equal(BANDITS.primary)
 
 
-func test_two_teams_get_their_own_gear_colours() -> void:
+func test_two_teams_get_their_own_body_colours() -> void:
 	var a := _capsule()
 	var b := _capsule()
 	Gear.dress(a, COLORS)
 	Gear.dress(b, BANDITS)
-	var helmet_a := a.find_child("Gear_Helmet", true, false) as MeshInstance3D
-	var helmet_b := b.find_child("Gear_Helmet", true, false) as MeshInstance3D
-	assert_object((helmet_a.material_override as ShaderMaterial).get_shader_parameter("primary_color")) \
-		.is_not_equal((helmet_b.material_override as ShaderMaterial).get_shader_parameter("primary_color"))
+	var body_a := (a.find_child("BodyMesh", true, false) as MeshInstance3D).material_override as ShaderMaterial
+	var body_b := (b.find_child("BodyMesh", true, false) as MeshInstance3D).material_override as ShaderMaterial
+	assert_object(body_a.get_shader_parameter("primary_color")) \
+		.is_not_equal(body_b.get_shader_parameter("primary_color"))
 
 
 func test_numbered_jerseys_share_the_skinned_mesh_and_keep_its_lods() -> void:
 	var source: Node = auto_free(Gear.SCENE.instantiate())
 	var original := source.find_child("Gear_Jersey", true, false) as MeshInstance3D
-	var a: MeshInstance3D = Gear.dress(_capsule(), COLORS, 0)["Gear_Jersey"]
-	var b: MeshInstance3D = Gear.dress(_capsule(), BANDITS, 99)["Gear_Jersey"]
+	var a: MeshInstance3D = Gear.equip(_capsule(), COLORS, ["Gear_Jersey"])["Gear_Jersey"]
+	var b: MeshInstance3D = Gear.equip(_capsule(), BANDITS, ["Gear_Jersey"])["Gear_Jersey"]
 	assert_object(a.mesh).is_same(b.mesh)
 	assert_object(a.material_override).is_not_same(b.material_override)
 	assert_int(a.mesh.get_surface_count()).is_equal(original.mesh.get_surface_count())

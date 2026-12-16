@@ -24,6 +24,12 @@ extends Resource
 ## slower: share of time added per +100 lb (GDD 08: heavy = slower to accelerate).
 @export var average_weight_lb: float = 0.0
 @export var weight_accel_penalty_per_100lb: float = 0.0
+## Body build (#793): how much wider than average a heavy player stands and how much
+## slimmer a light one does, as a width scale per 100 lb off average_weight_lb, kept
+## inside build_width_min..build_width_max. 0 per 100 lb leaves every body the same.
+@export var build_width_per_100lb: float = 0.0
+@export var build_width_min: float = 1.0
+@export var build_width_max: float = 1.0
 
 
 ## 0..1 for a rating (40 -> 0, 99 -> 1).
@@ -43,6 +49,14 @@ func time_to_top_speed_s(player: PlayerData, fallback: float) -> float:
 	var t := lerpf(time_to_top_speed_s_slowest, time_to_top_speed_s_fastest, rating_share(player.acceleration))
 	var extra_lb := float(player.weight_lb) - average_weight_lb
 	return maxf(t * (1.0 + weight_accel_penalty_per_100lb * extra_lb / 100.0), 0.1)
+
+
+## Width scale of this player's body from their weight (1.0 = the model as built).
+func build_width_for(player: PlayerData) -> float:
+	if player == null:
+		return 1.0
+	var extra_lb := float(player.weight_lb) - average_weight_lb
+	return clampf(1.0 + build_width_per_100lb * extra_lb / 100.0, build_width_min, build_width_max)
 
 
 ## A copy of `base` with this player's speed, acceleration and cutting. `base` is
@@ -105,4 +119,6 @@ func validate() -> PackedStringArray:
 		errors.append("average weight must be positive")
 	if weight_accel_penalty_per_100lb < 0.0:
 		errors.append("weight penalty cannot be negative")
+	if build_width_per_100lb < 0.0 or build_width_min <= 0.0 or build_width_max < build_width_min:
+		errors.append("build width needs a non-negative slope and 0 < min <= max")
 	return errors
