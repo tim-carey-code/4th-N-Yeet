@@ -55,6 +55,12 @@ TORSO = [("Spine", "spine"), ("Chest", "chest"), ("UpperChest", "upper"),
 # The most an arm solved to a hand target folds at the elbow, in degrees (the motion QA
 # limit is 165, data/players/motion_qa_tuning.tres).
 ARM_MAX_BEND = 160.0
+# The bulky body's chest and arms (#793): the clips were keyed on a slim body, so their
+# hands and elbows sit where the Titan's torso is. Past the first look, a hand or an elbow
+# that lands inside the torso's ellipse (half width, half depth, metres, about the line from
+# the hips to the top of the upper chest) is moved out along it. None on the slim body.
+DEFAULT_TORSO_CLEAR = dict(hand=(0.32, 0.27), elbow=(0.33, 0.28))
+TORSO_CLEAR = DEFAULT_TORSO_CLEAR  # body_fixes.arm_clearance sets it per clip
 FINGER_WORDS = ("Thumb", "Index", "Middle", "Ring", "Little")
 
 
@@ -244,7 +250,32 @@ class Rig:
             r = frame(direction, pole_world) @ frame(d0, p0).inverted()
             return rotated(m, r)
 
-        def chain_target(side, upper, lower, end, target, pole, rest_pole, max_bend=None):
+        def clear_torso(point, size):
+            """`point` moved out of the torso's ellipse (see TORSO_CLEAR)."""
+            if not TORSO_CLEAR or "UpperChest" not in world:
+                return point
+            hips = world["Hips"].translation
+            uc = world["UpperChest"]
+            top = uc.translation + uc.to_3x3().col[1] * self.length["UpperChest"]
+            axis = top - hips
+            t = (point - hips).dot(axis) / axis.length_squared
+            if not 0.05 < t < 1.02:
+                return point
+            centre = hips + axis * t
+            xa = uc.to_3x3().col[0]
+            xa = (xa - xa.dot(axis.normalized()) * axis.normalized()).normalized()
+            ya = axis.normalized().cross(xa)
+            q = point - centre
+            dx, dy = q.dot(xa), q.dot(ya)
+            r = math.hypot(dx / size[0], dy / size[1])
+            if r >= 1.0:
+                return point
+            if r < 1e-3:  # dead centre: out the front of the chest
+                dx, dy, r = 0.0, -size[1] * 1e-3, 1e-3
+            k = 1.01 / r
+            return point + xa * (dx * k - dx) + ya * (dy * k - dy)
+
+        def chain_target(side, upper, lower, end, target, pole, rest_pole, max_bend=None, avoid=False):
             mu = m0(upper)
             root = mu.translation.copy()
             l1, l2 = self.length[upper], self.length[lower]
@@ -257,7 +288,20 @@ class Rig:
                 to = Vector(target) - root
                 if 1e-6 < to.length < near:
                     target = root + to.normalized() * near
+            if avoid:
+                target = clear_torso(Vector(target), TORSO_CLEAR["hand"] if TORSO_CLEAR else None)
             joint = ik(root, Vector(target), l1, l2, Vector(pole))
+            if avoid and TORSO_CLEAR:  # swing the elbow out of the chest by turning its pole outward
+                pole = Vector(pole)
+                for k in range(1, 9):
+                    moved = clear_torso(joint, TORSO_CLEAR["elbow"])
+                    mid = (joint + Vector(target)) * 0.5  # the forearm's middle sinks in too
+                    out_mid = clear_torso(mid, TORSO_CLEAR["elbow"])
+                    if (moved - joint).length < 1e-3 and (out_mid - mid).length < 1e-3:
+                        break
+                    push = (moved - joint) + (out_mid - mid)
+                    pole = pole + push.normalized() * (0.6 * k)
+                    joint = ik(root, Vector(target), l1, l2, pole)
             # Both bones turn about one hinge axis, the normal of the plane the
             # pole puts the joint in. Aiming each bone at the raw pole instead
             # rolls it 180 degrees about itself on the frame the pole lines up
@@ -316,7 +360,7 @@ class Rig:
                 side = "Left" if s == "l" else "Right"
                 pole = p.get(s + "_elbow", (0, 1, -0.3))
                 chain_target(s, side + "UpperArm", side + "LowerArm", side + "Hand",
-                             p[s + "_hand"], pole, Vector((0, 1, 0)), max_bend=ARM_MAX_BEND)
+                             p[s + "_hand"], pole, Vector((0, 1, 0)), max_bend=ARM_MAX_BEND, avoid=True)
             elif name in ("LeftHand", "RightHand"):
                 s = "l" if name.startswith("Left") else "r"
                 m = m0(name) @ self.idle[name]

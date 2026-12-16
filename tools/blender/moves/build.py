@@ -70,6 +70,7 @@ summary = {}
 for name in names:
     spec = picks.apply_pick(name, clips.CLIPS[name](), feel)  # Tim and Nick's feel pick, if any (#719 item 8)
     spec = body_fixes.apply(name, spec)
+    keyrig.TORSO_CLEAR = body_fixes.arm_clearance(name, keyrig)
     arm = keyrig.load_base(base)
     rig = keyrig.Rig(arm)
     legs = None

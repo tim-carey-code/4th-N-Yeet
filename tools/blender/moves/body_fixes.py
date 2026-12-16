@@ -35,7 +35,24 @@ BODY_FIXES = {
     "fumble_jarred": dict(soften=SOFTEN),
     "land_run": dict(soften=SOFTEN),
     "whistle_tired": dict(soften=SOFTEN),
+    # where the arm clearance (keyrig.TORSO_CLEAR) turns on or off inside one frame
+    "juke_right": dict(soften=SOFTEN),
+    "qb_pitch_lateral": dict(soften=SOFTEN),
+    "stance_start_two_point": dict(soften=SOFTEN),
+    "taunt_ball_spin": dict(soften=SOFTEN),
+    "qb_throw_behind_back": dict(soften=SOFTEN),
+    "qb_throw_through_legs": dict(soften=SOFTEN),
 }
+
+
+# Clips that keep the arms where they were keyed: keyrig.TORSO_CLEAR would flip the elbow
+# across the chest inside one frame (a 61 degree hand pop in the QB pitch).
+NO_ARM_CLEARANCE = ("qb_pitch_lateral",)
+
+
+def arm_clearance(name, keyrig):
+    """The torso clearance (keyrig.TORSO_CLEAR) to bake `name` with: None for a clip that opts out."""
+    return None if name in NO_ARM_CLEARANCE else keyrig.DEFAULT_TORSO_CLEAR
 
 
 def apply(name, spec):
