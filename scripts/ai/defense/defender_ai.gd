@@ -24,6 +24,9 @@ var bite_s: float = 0.0
 var bite_spot_yd: Vector2 = Vector2.ZERO
 ## Seconds before this defender may strip again (#464).
 var strip_cooldown_left_s: float = 0.0
+## Defender IQ: he read the carrier's current juke or spin, so he does not lunge
+## into it and tracks where the carrier really is until the move is over.
+var reads_move: bool = false
 
 
 func step_defender(delta: float, ctx: DefenseContext, tuning: DefenseAITuning) -> void:
@@ -61,6 +64,8 @@ func step_defender(delta: float, ctx: DefenseContext, tuning: DefenseAITuning) -
 ## Where a pursuer aims: the carrier's intercept point, from what the defender
 ## saw reaction_delay_s ago.
 func pursuit_target(ctx: DefenseContext, tuning: DefenseAITuning) -> Vector2:
+	if reads_move and ctx.carrier_shaking and ctx.offense_positions.has(ctx.carrier_role):
+		return ctx.clamp_to_field(ctx.offense_positions[ctx.carrier_role])
 	return _leverage(lead_target(ctx.carrier_role, ctx, tuning), ctx, tuning)
 
 

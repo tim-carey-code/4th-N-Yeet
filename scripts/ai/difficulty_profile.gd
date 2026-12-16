@@ -40,6 +40,10 @@ enum ComebackAssist { STRONG, LIGHT, OFF }
 ## How hard pursuit cuts off sideline wall-run entries, 0 (off) to 1
 ## (DefenseAITuning.wall_cutoff_level, issue #464).
 @export_range(0.0, 1.0) var wall_cutoff_level: float = 0.0
+## How smart the defenders play, 0 to 1 (DefenseAITuning.iq_level): pursuit
+## turbo, the early QB run read, breaking down on the carrier, man lead and zone
+## shading.
+@export_range(0.0, 1.0) var defense_iq: float = 0.0
 ## Opponent calls the coach remembers; 0 turns tracking off (CoachAITuning).
 @export var tendency_window: int = 0
 ## The coach audibles against the defensive look (CoachAITuning).
@@ -65,7 +69,7 @@ func validate() -> PackedStringArray:
 	if reaction_delay_s < 0.0:
 		errors.append("reaction_delay_s must be 0 or more")
 	for key: String in ["pursuit_angle_quality", "qb_read_accuracy", "qb_pocket_move_share",
-			"qb_rollout_chance", "hunt_level", "contain_level", "wall_cutoff_level"]:
+			"qb_rollout_chance", "hunt_level", "contain_level", "wall_cutoff_level", "defense_iq"]:
 		var v := float(get(key))
 		if v < 0.0 or v > 1.0:
 			errors.append("%s must be between 0 and 1" % key)

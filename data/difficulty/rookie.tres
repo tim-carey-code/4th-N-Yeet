@@ -15,6 +15,7 @@ qb_rollout_chance = 0.0
 hunt_level = 0.0
 contain_level = 0.0
 wall_cutoff_level = 0.0
+defense_iq = 0.3
 tendency_window = 0
 audible_enabled = false
 opponent_rating_bonus = -5

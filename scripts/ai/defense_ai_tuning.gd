@@ -108,6 +108,37 @@ extends Resource
 ## and every ball carrier, so a juke or cut buys space. Top speed is untouched.
 @export_range(0.05, 1.0) var chaser_accel_scale: float = 1.0
 
+@export_group("Defender IQ")
+## How smart the defenders play (0 to 1), blended per difficulty like the GDD 07
+## knobs. It scales every distance in this group; 0 turns them all off and leaves
+## the defense as it was before they existed.
+@export_range(0.0, 1.0) var iq_level: float = 0.0
+## A pursuer turbos when the carrier is this close (yards, times iq_level). The
+## human carrier always can, so without it one cut past a defender is a touchdown.
+@export var pursuit_turbo_range_yd: float = 0.0
+## Acceleration share for a pursuer inside that turbo range: higher than
+## chaser_accel_scale so he can cut back after a juke. Below it changes nothing.
+@export_range(0.05, 1.0) var pursuit_accel_scale: float = 0.05
+## The QB with the ball reads as a scramble (everyone pursues) once he is this
+## close (yards, times iq_level) to the line of scrimmage and running at it, not
+## only once he has crossed it.
+@export var qb_run_read_yd: float = 0.0
+## How fast (yards/sec, toward the goal) the QB must run for that early read.
+@export var qb_run_read_speed_yd_s: float = 0.0
+## Chance (times iq_level) that a defender reads a juke or spin: he does not
+## lunge into it, tracks the carrier and tackles once the move is spent. The
+## rest bite as before, so moves still shake defenders.
+@export_range(0.0, 1.0) var move_read_chance: float = 0.0
+## Man and zone cover defenders play the route this many seconds (times
+## iq_level) ahead of where they see the receiver, across the field only, so
+## they mirror the break.
+@export var coverage_lead_s: float = 0.0
+## A zone defender with nobody in his zone cheats toward the nearest receiver
+## within this many yards of his landmark...
+@export var zone_shade_radius_yd: float = 0.0
+## ...by up to this many yards (times iq_level), never more than halfway.
+@export var zone_shade_yd: float = 0.0
+
 @export_group("Default ratings")
 ## Until player data (#8) arrives; setup() can override per role.
 @export var default_speed_yd_s: float = 0.0
@@ -145,13 +176,15 @@ func validate() -> PackedStringArray:
 		errors.append("dive_range_yd must be at least wrap_range_yd")
 	if zone_release_yd < zone_radius_yd:
 		errors.append("zone_release_yd must be at least zone_radius_yd")
-	for key: String in ["hunt_level", "contain_level", "wall_cutoff_level"]:
+	for key: String in ["hunt_level", "contain_level", "wall_cutoff_level", "iq_level", "move_read_chance"]:
 		var level := float(get(key))
 		if not is_finite(level) or level < 0.0 or level > 1.0:
 			errors.append("%s must be between 0 and 1" % key)
 	for key: String in ["hunt_min_hit_power", "hunt_tired_turbo", "hunt_advantage_drop", "strip_range_yd",
 			"strip_max_closing_yd_s", "strip_attempts_per_s", "strip_cooldown_s", "contain_edge_min_x_yd",
-			"contain_outside_yd", "contain_release_depth_yd", "wall_entry_yd", "wall_cutoff_lead_yd"]:
+			"contain_outside_yd", "contain_release_depth_yd", "wall_entry_yd", "wall_cutoff_lead_yd",
+			"pursuit_turbo_range_yd", "qb_run_read_yd", "qb_run_read_speed_yd_s", "coverage_lead_s",
+			"zone_shade_radius_yd", "zone_shade_yd"]:
 		var v := float(get(key))
 		if not is_finite(v) or v < 0.0:
 			errors.append("%s must be finite and 0 or more" % key)

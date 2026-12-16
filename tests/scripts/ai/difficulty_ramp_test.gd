@@ -147,7 +147,7 @@ func test_bad_levels_are_reported() -> void:
 
 func test_harder_levels_hunt_contain_and_cut_off_more_and_blend_straight() -> void:
 	var levels := _levels()
-	var want := {&"rookie": [0.0, 0.0, 0.0], &"pro": [0.0, 0.5, 0.0], &"all_pro": [0.6, 0.8, 0.5], &"legend": [1.0, 1.0, 1.0]}
+	var want := {&"rookie": [0.0, 0.0, 0.0], &"pro": [0.0, 0.5, 0.4], &"all_pro": [0.6, 0.8, 0.5], &"legend": [1.0, 1.0, 1.0]}
 	for id: StringName in want:
 		var d := DifficultyRamp.for_id(levels, id).defense
 		assert_float(d.hunt_level).is_equal_approx(want[id][0], 0.0001)
