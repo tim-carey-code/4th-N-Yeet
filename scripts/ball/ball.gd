@@ -181,6 +181,12 @@ var _bank_active := false
 var _tipped := false
 var _bank_bounced := false
 var _loose_prev_vy := 0.0
+## True while a dead ball (an incomplete pass) still falls and tumbles on the
+## Loose body: cosmetic, nobody can recover it and the play is already over.
+var _dead_tumble := false
+## What is flying (for the trail look): &"bullet", &"lob", &"away", &"pitch",
+## &"tip", or &"" when nothing is in the air.
+var flight_kind: StringName = &""
 var _flight_air_drag := 0.0
 var _bounce_point := Vector3.ZERO
 var _bounce_time := 0.0
@@ -386,6 +392,8 @@ func _visual_of(catcher: BallCatcher) -> Node:
 ## the holder's hand as usual. Possession and every rule are unchanged.
 func ready_snap(center: Node3D) -> void:
 	_end_snap()
+	if _dead_tumble:
+		_set_loose(false)
 	if center == null or not is_instance_valid(center) or state != State.HELD:
 		return
 	snapper = center
@@ -564,6 +572,7 @@ func lateral() -> bool:
 	_loose_origin = holder.global_position
 	_has_loose_origin = true
 	_start_flight(from, solution.velocity, gravity, solution.flight_time, target)
+	flight_kind = &"pitch"
 	_designed_toss_catch_chance = -1.0
 	state = State.LATERAL
 	preferred_lateral_target = null  # only the first pitch of an option run goes to the back
@@ -607,6 +616,7 @@ func pitch_designed_toss(target: BallCatcher) -> bool:
 	_loose_origin = holder.global_position
 	_has_loose_origin = true
 	_start_flight(from, solution.velocity, gravity, solution.flight_time, target)
+	flight_kind = &"pitch"
 	state = State.LATERAL
 	lateraled.emit(carrier, target)
 	return true
@@ -620,6 +630,7 @@ func pitch_designed_toss(target: BallCatcher) -> bool:
 func launch_solved_pass(from: Vector3, velocity: Vector3, gravity: float,
 		flight_time: float, air_drag := 0.0) -> void:
 	_start_flight(from, velocity, gravity, flight_time, null, air_drag)
+	flight_kind = &"lob"
 	state = State.IN_FLIGHT
 
 
@@ -867,6 +878,7 @@ func _release_throw(req: Dictionary, plan: Dictionary) -> void:
 	_forward_pass_thrown = true
 	var style_pass: bool = req["kind"] == Throw.WALL or _style_held()
 	_start_flight(from, solution.velocity, pass_tuning.ball_gravity(), solution.flight_time, receiver, pass_tuning.air_drag)
+	flight_kind = &"lob" if req["kind"] == Throw.WALL or (req.get("is_lob", false) and not solution.is_bank) else &"bullet"
 	_style_flight = style_pass and not solution.is_bank
 	if solution.is_bank:
 		_bank_active = true
@@ -1100,6 +1112,7 @@ func _release_away(from: Vector3, landing: Vector3, solution: PassSolution) -> v
 		return
 	_throwing_away = true
 	_start_flight(from, solution.velocity, pass_tuning.ball_gravity(), solution.flight_time, null, pass_tuning.air_drag)
+	flight_kind = &"away"
 	state = State.IN_FLIGHT
 
 
@@ -1120,9 +1133,11 @@ func throw_away_landing(from: Vector3) -> Vector3:
 
 
 func _settle_thrown_away(landing: Vector3) -> void:
+	var fall_velocity := arrival_velocity() if state == State.IN_FLIGHT else Vector3.ZERO
 	_throwing_away = false
 	state = State.DEAD
 	_reset_visual_spin()
+	_start_dead_tumble(fall_velocity)
 	thrown_away.emit(landing)
 	incomplete.emit()
 	_bus().match_play_ended.emit()
@@ -1140,13 +1155,18 @@ func advance(delta: float) -> void:
 	match state:
 		State.HELD:
 			_follow_holder()
+		State.DEAD:
+			_step_dead_tumble(delta)
 		State.IN_FLIGHT, State.LATERAL:
 			_t = minf(_t + delta, _flight_time)
 			global_position = _flight_position_at(_t)
+			_orient_along_flight()
 			if state == State.IN_FLIGHT and _bank_active and not _bank_bounced and _t >= _bounce_time:
 				_bank_bounced = true
 				bank_bounced.emit(_bounce_point)
 			if state == State.IN_FLIGHT and _t < _flight_time and _try_wall_catch():
+				return
+			if state == State.IN_FLIGHT and _t < _flight_time and _try_hands_catch():
 				return
 			if state == State.LATERAL and _t < _flight_time and _try_tip_lateral():
 				return
@@ -1331,6 +1351,7 @@ func _try_tip() -> bool:
 	var fall := from.y - tuning.catch_height_m
 	var flight := (up + sqrt(maxf(up * up + 2.0 * _gravity * fall, 0.0))) / maxf(_gravity, 0.001)
 	_start_flight(from, along * out + Vector3.UP * up, _gravity, maxf(flight, 0.1))
+	flight_kind = &"tip"
 	_tipped = true
 	tipped.emit(swatter)
 	return true
@@ -1352,6 +1373,56 @@ func _try_wall_catch() -> bool:
 			return false
 	_settle(CatchResolver.resolve(global_position, team, catchers, tuning, rng, _arrival_catch_scale()))
 	return true
+
+
+## Hands on the path: a pass that flies within tuning.hands_reach_m (flat) of
+## its receiver's hands, late in its flight and at a height he can reach, is
+## played there and then, like an arrival. A receiver who slows, stops or cuts
+## under a bullet still meets it, instead of the ball flying on to where he was
+## going to be. Defenders near that spot contest it as usual.
+func _try_hands_catch() -> bool:
+	if _throwing_away or tuning == null or tuning.hands_reach_m <= 0.0 \
+			or _t < _flight_time * tuning.hands_check_after or (_bank_active and not _bank_bounced):
+		return false
+	var target := flight_target()
+	if target == null or not target.is_inside_tree():
+		return false
+	var feet := target.global_position
+	var flat := Vector2(global_position.x - feet.x, global_position.z - feet.z).length()
+	if flat > minf(tuning.hands_reach_m, tuning.catch_radius_m) or global_position.y > target.hands_top_y() \
+			or global_position.y < feet.y + tuning.catch_height_m * 0.4:
+		return false
+	_settle(CatchResolver.resolve(global_position, team, _catchers(), tuning, rng, _arrival_catch_scale()))
+	return true
+
+
+## A thrown ball points its nose along its path (the spiral turns the model
+## about that axis), so a pass to the side or a lob coming down reads right.
+func _orient_along_flight() -> void:
+	var v := arrival_velocity() if is_in_flight() else _velocity
+	if v.length_squared() < 0.0001:
+		return
+	var dir := v.normalized()
+	var up := Vector3.UP if absf(dir.y) < 0.98 else Vector3.FORWARD
+	global_basis = Basis.looking_at(dir, up)
+
+
+## An incomplete pass is dead at once (the whistle goes), but the ball keeps
+## falling: the Loose body bounces and tumbles it to rest, cosmetic only.
+func _start_dead_tumble(velocity: Vector3) -> void:
+	if _loose_body == null or lateral_tuning == null or tuning == null or tuning.dead_ball_speed_keep <= 0.0:
+		return
+	_set_loose(true, velocity * tuning.dead_ball_speed_keep)
+	_dead_tumble = true
+
+
+func _step_dead_tumble(delta: float) -> void:
+	if not _dead_tumble or _loose_body == null:
+		return
+	_settle_loose_body(delta)
+	global_transform = _loose_body.global_transform
+	if global_position.y < LOOSE_VOID_Y_M or _loose_body.sleeping:
+		_set_loose(false)
 
 
 func _effective_catch_scale() -> float:
@@ -1419,12 +1490,14 @@ func _settle(outcome: Dictionary) -> void:
 		_:
 			if _try_tip():
 				return
+			var fall_velocity := arrival_velocity()
 			state = State.DEAD
 			_reset_visual_spin()
 			# The man it was for reacts if it came down at his hands (#755).
 			var target_visual := _visual_of(_flight_target)
 			if target_visual != null and target_visual.has_method(&"play_drop_react"):
 				target_visual.play_drop_react(global_position, tuning.catch_radius_m)
+			_start_dead_tumble(fall_velocity)
 			incomplete.emit()
 			_bus().match_play_ended.emit()
 
@@ -1994,6 +2067,7 @@ func _start_flight(from: Vector3, velocity: Vector3, gravity: float, flight_time
 	_t = 0.0
 	holder = null
 	global_position = from
+	_orient_along_flight()
 
 
 ## Spiral spin (#216): turns the ball model about its long axis while a thrown
@@ -2022,6 +2096,8 @@ func _reset_visual_spin() -> void:
 ## off (frozen, out of every collision).
 func _set_loose(on: bool, velocity := Vector3.ZERO) -> void:
 	_nudge_touching.clear()
+	_dead_tumble = false
+	flight_kind = &""
 	if _loose_body == null:
 		return
 	if on:

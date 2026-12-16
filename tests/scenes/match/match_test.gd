@@ -1109,7 +1109,11 @@ func test_a_human_pass_leaves_the_receiver_to_the_ai_until_the_ball_arrives() ->
 			break
 		assert_bool(target.human_controlled).override_failure_message(
 			"the human took the receiver mid-flight").is_false()
-		last_gap = Vector2(target.global_position.x - landing.x, target.global_position.z - landing.z).length()
+		# He reaches the landing spot, or meets the ball on its way there
+		# (a pass is played where it meets his hands).
+		var at := ball.global_position
+		last_gap = minf(Vector2(target.global_position.x - landing.x, target.global_position.z - landing.z).length(),
+				Vector2(target.global_position.x - at.x, target.global_position.z - at.z).length())
 	assert_int(ball.state).is_not_equal(Ball.State.IN_FLIGHT)
 	assert_float(last_gap).override_failure_message("receiver %.2f m from the landing spot" % last_gap) \
 		.is_less_equal(ball.tuning.catch_radius_m)

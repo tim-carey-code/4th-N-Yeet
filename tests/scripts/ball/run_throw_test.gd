@@ -147,6 +147,7 @@ func test_a_plain_completed_pass_is_not_a_style_pass() -> void:
 func test_an_incomplete_wall_throw_pays_nothing() -> void:
 	_ball.pass_tuning.wall_throw_scatter_m = 0.0
 	_ball.tuning.catch_base = 0.0
+	_ball.tuning.clean_catch_radius_m = 0.0
 	_live()
 	assert_bool(_ball.throw_wall_to_slot(0)).is_true()
 	_fly()
