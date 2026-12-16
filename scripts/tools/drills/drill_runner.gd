@@ -105,6 +105,8 @@ func _build_world(arena: ArenaData, preset: DrillRatingPreset, seed_value: int) 
 	_tackle.events = _events
 	_tackle.rng.seed = seed_value
 	_tackle.fumble_rng.seed = seed_value
+	# Drills record the contact outcome of one call, so a wrap lands at once.
+	_tackle.grab_enabled = false
 	_world.add_child(_tackle)
 	_bodies.clear()
 	_wall_x = arena.total_width_m() / 2.0

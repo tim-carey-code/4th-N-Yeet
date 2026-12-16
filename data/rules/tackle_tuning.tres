@@ -86,3 +86,13 @@ broken_tackle_knockback_mps = 6.0
 stumble_recover_s = 0.35
 stumble_speed_scale = 0.6
 wall_slam_knockback_pop_mps = 6.5
+; GUESS (Haymaker): a one-on-one wrap grabs the carrier for 0.75 s first. A human
+; carrier mashes his move buttons 5 times to break free (or pitches a lateral);
+; a CPU carrier breaks free 25% of the time at break_tackle 50.
+grab_window_s = 0.75
+grab_presses_needed = 5
+grab_speed_scale = 0.2
+grab_cpu_escape_chance = 0.25
+grab_escape_knockback_mps = 6.0
+; GUESS (Haymaker): a CPU grabber throws the carrier to the turf 30% of the time.
+grab_cpu_throw_chance = 0.3

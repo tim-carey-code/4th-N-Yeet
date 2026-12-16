@@ -19,6 +19,9 @@ func advance(delta: float) -> void:
 ## tried (not ready, carrier out of reach, not a live play).
 func attempt(tackler: PlayerController, carrier: PlayerController, tackle: Tackle,
 		tuning: DefenseAITuning, dive: bool, big_hit: bool, nearby_defenders: int = 0) -> Tackle.Outcome:
+	# Haymaker: pressing tackle again while holding a grab throws the carrier.
+	if tackle != null and tackler != null and tackle.is_grabbing(tackler) and not dive:
+		return tackle.grab_throw()
 	if recover_s > 0.0 or tackler == null or carrier == null or tackle == null:
 		return Tackle.Outcome.NONE
 	var dist_yd := Vector2(tackler.global_position.x - carrier.global_position.x,

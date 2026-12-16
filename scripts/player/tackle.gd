@@ -49,6 +49,16 @@ signal tackler_hurdled(carrier: Node3D, tackler: Node3D)
 ## A hurdled tackler is back on his feet (issue #514).
 signal tackler_up(tackler: Node3D)
 
+## A one-on-one wrap grabbed the carrier (Haymaker): he has window_s to break
+## free or pitch a lateral before he goes down. For the HUD prompt and animations.
+signal grab_started(carrier: Node3D, tackler: Node3D, window_s: float)
+## A grab ended: escaped true when the carrier broke free, false when he went down
+## or the play ended.
+signal grab_ended(carrier: Node3D, tackler: Node3D, escaped: bool)
+## The grabber threw the carrier to the turf (Haymaker): a big hit that launches
+## him. For the throw clips, juice and sound.
+signal player_thrown(carrier: Node3D, tackler: Node3D)
+
 ## A wall jump's i-frames made the tackler whiff (issue #277, the wall juke).
 signal wall_iframes_beat_tackle(carrier: Node3D, tackler: Node3D)
 
@@ -111,6 +121,21 @@ var _hurdled: Dictionary = {}
 var _dive_recovering: Dictionary = {}
 ## Carriers recovering from a STUMBLE outcome (#572): instance id -> {body, left_s}.
 var _stumbling: Dictionary = {}
+## Separate RNG for CPU grab escapes (Haymaker), so grabs never shift the tackle
+## contests of seeded games.
+var grab_rng := RandomNumberGenerator.new()
+## The live grab (Haymaker), empty when none: carrier, tackler, left_s, presses,
+## closing (m/s), cpu_escape_at_s (-1 = the CPU carrier will not escape).
+var _grab: Dictionary = {}
+## Move buttons a human carrier mashes to break free, and last frame's state.
+const GRAB_MASH_ACTIONS: Array[StringName] = [&"stiff_arm", &"spin", &"juke_left", &"juke_right", &"jump"]
+var _grab_held: Dictionary = {}
+## A carrier in the air (a jump, a hurdle) is downed at once, not grabbed. Tests
+## with no floor turn it off.
+var grab_requires_floor := true
+## Off: a plain wrap lands at once, with no grab window. Drills that
+## measure the contact itself turn it off.
+var grab_enabled := true
 var _live := false
 var _down_this_play := false
 var _pin_carrier: Node3D = null
@@ -123,6 +148,7 @@ var _connected_bus: EventsBus = null
 func _init() -> void:
 	fumble_rng.seed = 0x4F00D
 	fumble_scatter_rng.seed = 0x5CA77
+	grab_rng.seed = 0x6EAB
 	set_physics_process(false)
 
 
@@ -249,6 +275,15 @@ func attempt_tackle(carrier_node: Node3D, carrier: TackleParticipant,
 		attempt: Attempt = Attempt.WRAP, nearby_defenders: int = 0) -> Outcome:
 	if not _live or _down_this_play or tuning == null:
 		return Outcome.NONE
+	if is_grabbing(tackler_node):
+		return Outcome.NONE
+	if is_grabbed(carrier_node):
+		# A second defender arrives on a grabbed carrier: he finishes the tackle.
+		if blocking != null and blocking.blocks_tackle(tackler_node, carrier_node):
+			return Outcome.NONE
+		tackle_attempted.emit(carrier_node, tackler_node, attempt)
+		_finish_grab_down()
+		return Outcome.WRAP
 	if blocking != null and blocking.blocks_tackle(tackler_node, carrier_node):
 		return Outcome.NONE
 	if is_hurdled(tackler_node):
@@ -356,6 +391,11 @@ func attempt_tackle(carrier_node: Node3D, carrier: TackleParticipant,
 			_start_stumble(carrier_node)
 		_emit_forced_fumble(carrier_node, tackler_node, closing, snapshot, false)
 		return outcome
+	# Haymaker: a one-on-one wrap that kept the ball grabs first (a wall slam or a
+	# fumble above finishes at once).
+	if outcome == Outcome.WRAP and not slammed and _can_grab(carrier_node, attempt, nearby_defenders):
+		_start_grab(carrier_node, contest_carrier, tackler_node, tackler)
+		return Outcome.NONE
 	var approach_deg := ContactEvent.approach_angle_deg(tackler_node, carrier_node)
 	tackle_resolved.emit(carrier_node, tackler_node, outcome)
 	if is_down_outcome(outcome):
@@ -750,7 +790,9 @@ func _physics_process(delta: float) -> void:
 			_sync_hold(body)
 		else:
 			_sync_hold(body)
-	if _hurdled.is_empty() and _dive_recovering.is_empty() and _stumbling.is_empty():
+	step_grab(delta)
+	if _hurdled.is_empty() and _dive_recovering.is_empty() and _stumbling.is_empty() \
+			and _grab.is_empty():
 		set_physics_process(false)
 
 
@@ -790,6 +832,8 @@ func hold_scale_for(body: Variant) -> float:
 		scale = minf(scale, tuning.dive_recover_speed_scale)
 	if is_stumbling(body) and tuning != null:
 		scale = minf(scale, tuning.stumble_speed_scale)
+	if (is_grabbed(body) or is_grabbing(body)) and tuning != null:
+		scale = minf(scale, tuning.grab_speed_scale)
 	return scale
 
 
@@ -840,6 +884,8 @@ func _sync_hold(body: Node3D) -> void:
 		scale = minf(scale, tuning.dive_recover_speed_scale)
 	if is_stumbling(body) and tuning != null:
 		scale = minf(scale, tuning.stumble_speed_scale)
+	if (is_grabbed(body) or is_grabbing(body)) and tuning != null:
+		scale = minf(scale, tuning.grab_speed_scale)
 	_set_hold(body, scale)
 
 
@@ -996,6 +1042,186 @@ static func _is_taunting(carrier_node: Variant) -> bool:
 	return moves != null and moves.is_taunting()
 
 
+# --- Grab and break free (Haymaker) ---
+
+## True while this carrier is held in a grab.
+func is_grabbed(body: Variant) -> bool:
+	return not _grab.is_empty() and typeof(body) == TYPE_OBJECT and is_instance_valid(body) \
+			and _grab["carrier"] == body
+
+
+## True while this defender holds the carrier in a grab.
+func is_grabbing(body: Variant) -> bool:
+	return not _grab.is_empty() and typeof(body) == TYPE_OBJECT and is_instance_valid(body) \
+			and _grab["tackler"] == body
+
+
+## Seconds left in the live grab, 0 when none.
+func grab_left_s() -> float:
+	return 0.0 if _grab.is_empty() else float(_grab["left_s"])
+
+
+## Share of the presses a human carrier has made toward breaking free (0..1).
+func grab_progress() -> float:
+	if _grab.is_empty() or tuning == null or tuning.grab_presses_needed <= 0:
+		return 0.0
+	return clampf(float(_grab["presses"]) / float(tuning.grab_presses_needed), 0.0, 1.0)
+
+
+## One mash press by the grabbed carrier. Breaks free on the last press needed.
+## Public for tests and for any input path that counts presses itself.
+func grab_mash() -> void:
+	if _grab.is_empty() or tuning == null:
+		return
+	_grab["presses"] = int(_grab["presses"]) + 1
+	if int(_grab["presses"]) >= tuning.grab_presses_needed:
+		_escape_grab()
+
+
+## One frame of the live grab: reads a human carrier's mash presses, runs a CPU
+## carrier's escape, and downs the carrier when the window runs out.
+func step_grab(delta: float) -> void:
+	if _grab.is_empty():
+		return
+	var carrier = _grab["carrier"]
+	var tackler = _grab["tackler"]
+	if not is_instance_valid(carrier) or not is_instance_valid(tackler) or not _live or _down_this_play:
+		_clear_grab(false)
+		return
+	# The carrier pitched the ball away (a lateral) or lost it: the grab is over.
+	if carrier.has_method(&"is_carrier") and not carrier.call(&"is_carrier"):
+		_clear_grab(false)
+		return
+	if bool(carrier.get(&"human_controlled")) and carrier.has_method(&"read_action_held"):
+		for action: StringName in GRAB_MASH_ACTIONS:
+			var held: bool = carrier.call(&"read_action_held", action)
+			if held and not bool(_grab_held.get(action, false)):
+				grab_mash()
+				if _grab.is_empty():
+					return
+			_grab_held[action] = held
+	_grab["left_s"] = float(_grab["left_s"]) - delta
+	var elapsed := tuning.grab_window_s - float(_grab["left_s"])
+	var escape_at := float(_grab["cpu_escape_at_s"])
+	if escape_at >= 0.0 and elapsed >= escape_at:
+		_escape_grab()
+		return
+	var throw_at := float(_grab["cpu_throw_at_s"])
+	if throw_at >= 0.0 and elapsed >= throw_at:
+		grab_throw()
+		return
+	if float(_grab["left_s"]) <= 0.0:
+		_finish_grab_down()
+		return
+	_sync_hold(carrier)
+	_sync_hold(tackler)
+
+
+func _can_grab(carrier_node: Node3D, attempt: Attempt, nearby_defenders: int) -> bool:
+	if not grab_enabled or tuning == null or tuning.grab_window_s <= 0.0 or tuning.grab_presses_needed < 1:
+		return false
+	# A dive or a gang tackle finishes at once; so does one already grabbed.
+	if attempt == Attempt.DIVE or nearby_defenders > 0 or not _grab.is_empty():
+		return false
+	return carrier_node is PlayerController \
+			and (not grab_requires_floor or (carrier_node as PlayerController).is_on_floor())
+
+
+func _start_grab(carrier_node: Node3D, carrier: TackleParticipant, tackler_node: Node3D,
+		tackler: TackleParticipant) -> void:
+	var closing := HitTier.closing_speed(carrier_node, tackler_node,
+			carrier.speed_mps if carrier != null else 0.0, tackler.speed_mps if tackler != null else 0.0)
+	var escape_at := -1.0
+	if not bool(carrier_node.get(&"human_controlled")) and tuning.grab_cpu_escape_chance > 0.0:
+		var bt := carrier.break_tackle if carrier != null else 50.0
+		if grab_rng.randf() < clampf(tuning.grab_cpu_escape_chance * bt / 50.0, 0.0, 1.0):
+			escape_at = tuning.grab_window_s * grab_rng.randf_range(0.35, 0.8)
+	var throw_at := -1.0
+	if not bool(tackler_node.get(&"human_controlled")) and tuning.grab_cpu_throw_chance > 0.0 \
+			and grab_rng.randf() < tuning.grab_cpu_throw_chance:
+		throw_at = tuning.grab_window_s * grab_rng.randf_range(0.3, 0.7)
+	_grab = {"carrier": carrier_node, "tackler": tackler_node, "left_s": tuning.grab_window_s,
+			"presses": 0, "closing": closing, "cpu_escape_at_s": escape_at, "cpu_throw_at_s": throw_at}
+	_grab_held.clear()
+	# Presses already held when the grab starts don't count until released.
+	if carrier_node.has_method(&"read_action_held"):
+		for action: StringName in GRAB_MASH_ACTIONS:
+			_grab_held[action] = carrier_node.call(&"read_action_held", action)
+	_sync_hold(carrier_node)
+	_sync_hold(tackler_node)
+	set_physics_process(true)
+	grab_started.emit(carrier_node, tackler_node, tuning.grab_window_s)
+
+
+## The carrier broke free: the grabber is thrown off and the play goes on.
+func _escape_grab() -> void:
+	var carrier: Node3D = _grab["carrier"]
+	var tackler: Node3D = _grab["tackler"]
+	_clear_grab(true)
+	if not is_instance_valid(carrier) or not is_instance_valid(tackler):
+		return
+	tackle_resolved.emit(carrier, tackler, Outcome.BROKEN_TACKLE)
+	_knock_back_defender(carrier, tackler, tuning.grab_escape_knockback_mps)
+	broken_tackle_contact.emit(carrier, tackler, false)
+
+
+## The grabber throws the grabbed carrier to the turf: a big hit that launches him
+## along the throw. Returns BIG_HIT, or NONE when there is no grab.
+func grab_throw() -> Outcome:
+	if _grab.is_empty() or _down_this_play:
+		return Outcome.NONE
+	var carrier: Node3D = _grab["carrier"]
+	var tackler: Node3D = _grab["tackler"]
+	_clear_grab(false)
+	if not is_instance_valid(carrier) or not is_instance_valid(tackler):
+		return Outcome.NONE
+	tackle_resolved.emit(carrier, tackler, Outcome.BIG_HIT)
+	# A throw always lands as a big hit: the tier floor, not the closing speed.
+	var tier := hit_tier_tuning.big_hit_min_tier if hit_tier_tuning != null else HitTier.Tier.HEAVY
+	var closing := hit_tier_tuning.tier_min_closing_mps[tier - 1] \
+			if hit_tier_tuning != null and tier >= 1 and tier - 1 < hit_tier_tuning.tier_min_closing_mps.size() \
+			else 0.0
+	hit_landed.emit(carrier, tackler, Outcome.BIG_HIT, tier, closing)
+	contact_made.emit(ContactEvent.tackle(tackler, carrier, Outcome.BIG_HIT, tier, closing,
+			ContactEvent.approach_angle_deg(tackler, carrier)))
+	player_thrown.emit(carrier, tackler)
+	_mark_down(carrier, Outcome.BIG_HIT)
+	_knock_back(carrier, tackler)
+	return Outcome.BIG_HIT
+
+
+## The window ran out (or a second defender arrived): the grab ends in a WRAP down.
+func _finish_grab_down() -> void:
+	var carrier: Node3D = _grab["carrier"]
+	var tackler: Node3D = _grab["tackler"]
+	var closing := float(_grab["closing"])
+	_clear_grab(false)
+	if not is_instance_valid(carrier) or not is_instance_valid(tackler) or _down_this_play:
+		return
+	tackle_resolved.emit(carrier, tackler, Outcome.WRAP)
+	var tier := HitTier.classify(closing, 0.0, Outcome.WRAP, hit_tier_tuning)
+	hit_landed.emit(carrier, tackler, Outcome.WRAP, tier, closing)
+	contact_made.emit(ContactEvent.tackle(tackler, carrier, Outcome.WRAP, tier, closing,
+			ContactEvent.approach_angle_deg(tackler, carrier)))
+	if not (carrier is PlayerController and (carrier as PlayerController).is_tackle_sliding()):
+		TackleMotion.start_paired_slide(carrier, tackler, Outcome.WRAP)
+	_mark_down(carrier, Outcome.WRAP)
+
+
+func _clear_grab(escaped: bool) -> void:
+	if _grab.is_empty():
+		return
+	var carrier = _grab["carrier"]
+	var tackler = _grab["tackler"]
+	_grab = {}
+	_grab_held.clear()
+	for body in [carrier, tackler]:
+		if is_instance_valid(body):
+			_sync_hold(body)
+	grab_ended.emit(carrier if is_instance_valid(carrier) else null,
+			tackler if is_instance_valid(tackler) else null, escaped)
+
+
 func _mark_down(carrier_node: Node3D, outcome: Outcome) -> void:
 	_down_this_play = true
 	break_wall_pin()
@@ -1005,6 +1231,7 @@ func _mark_down(carrier_node: Node3D, outcome: Outcome) -> void:
 
 func _on_phase_changed(phase: int, _previous: int, _is_try: bool) -> void:
 	_live = phase == MatchStateMachine.Phase.LIVE
+	_clear_grab(false)
 	_release_hurdled()
 	if phase == MatchStateMachine.Phase.PRE_SNAP or phase == MatchStateMachine.Phase.LIVE:
 		_down_this_play = false
