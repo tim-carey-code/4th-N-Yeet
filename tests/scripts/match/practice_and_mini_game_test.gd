@@ -8,7 +8,6 @@ const PRACTICE_MODE := preload("res://data/rules/mode_practice.tres")
 const JUMP_BALL_MODE := preload("res://data/rules/mode_jump_ball.tres")
 const CRUSH_MODE := preload("res://data/rules/mode_crush_carrier.tres")
 const JUMP_BALL_RULE := preload("res://data/rules/mini_game_jump_ball.tres")
-const CRUSH_RULE := preload("res://data/rules/mini_game_crush_carrier.tres")
 const Phase := MatchStateMachine.Phase
 
 
@@ -27,7 +26,7 @@ func _spawn_match(mode: MatchMode, with_hud := false) -> Match:
 
 
 func test_rule_and_mode_resources_validate() -> void:
-	for res in [PRACTICE_MODE, JUMP_BALL_MODE, CRUSH_MODE, JUMP_BALL_RULE, CRUSH_RULE]:
+	for res in [PRACTICE_MODE, JUMP_BALL_MODE, CRUSH_MODE, JUMP_BALL_RULE]:
 		assert_that(res.validate()).is_empty()
 
 
@@ -49,6 +48,9 @@ func test_mini_game_rule_rejects_invalid_values() -> void:
 	m.kind = MatchMode.Kind.MINI_GAME
 	m.mini_game = null
 	assert_bool(m.validate().size() > 0).is_true()
+	# A mini-game with its own scene needs no in-match rule.
+	m.scene_path = "res://scenes/mini_games/crush_carrier.tscn"
+	assert_that(m.validate()).is_empty()
 
 
 func test_mini_game_session_timed_jump_ball_scoring_and_summary() -> void:
@@ -76,8 +78,14 @@ func test_mini_game_session_timed_jump_ball_scoring_and_summary() -> void:
 	assert_that(summaries[0]["tier_key"]).is_equal(&"HUD_MINIGAME_TIER_SILVER")
 
 
-func test_mini_game_session_reps_crush_carrier_scoring() -> void:
-	var rule := CRUSH_RULE.duplicate() as MiniGameRule
+func test_mini_game_session_reps_defense_scoring() -> void:
+	var rule := JUMP_BALL_RULE.duplicate() as MiniGameRule
+	rule.end_condition = MiniGameRule.EndCondition.REPS
+	rule.human_on_offense = false
+	rule.points_per_tackle = 10
+	rule.points_per_big_hit = 25
+	rule.points_per_fumble = 20
+	rule.points_per_sack = 15
 	rule.target_reps = 3
 	var session := MiniGameSession.new(rule)
 
