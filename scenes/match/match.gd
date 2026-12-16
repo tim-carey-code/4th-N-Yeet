@@ -75,6 +75,8 @@ const PAUSE_SCENE := preload("res://scenes/match/hud/pause_menu.tscn")
 const OPTIONS_SCENE := preload("res://scenes/menus/options_menu.tscn")
 const CAMERA_SCENE := preload("res://scenes/match/match_camera.tscn")
 const TEAM_COUNT := 2
+## Margin inside the arena walls/floor when lining up formations (capsule radius 0.35 m + clearance).
+const LINEUP_WALL_MARGIN_M := 0.5
 const Phase := MatchStateMachine.Phase
 const DEFENSIVE_ACTIONS: Array[StringName] = [&"strip", &"dive_tackle", &"tackle", &"swat"]
 const CARRIER_BUTTONS: Array[StringName] = [&"dive", &"stiff_arm", &"spin", &"juke_left", &"juke_right", &"jump"]
@@ -1855,6 +1857,15 @@ func _on_human_tackle_lunge_missed(attempt: int, tackle_node: Tackle, defense_tu
 	human_tackle.apply_lunge_miss_cooldown(attempt, tackle_node, defense_tuning)
 
 
+## Clamps a world lineup spot inside the arena walls and floor slab at ground level.
+static func clamp_to_arena(world: Vector3, arena: ArenaData, margin_m: float = LINEUP_WALL_MARGIN_M) -> Vector3:
+	if arena == null:
+		return Vector3(world.x, 0.0, world.z)
+	var max_x := maxf(arena.total_width_m() * 0.5 - margin_m, 0.0)
+	var max_z := maxf(arena.total_length_m() * 0.5 - margin_m, 0.0)
+	return Vector3(clampf(world.x, -max_x, max_x), 0.0, clampf(world.z, -max_z, max_z))
+
+
 ## Puts a team's bodies on the play's formation spots and returns them by role.
 func _line_up(team: int, play: Play, dir: int, animate_shift := false) -> Dictionary[StringName, PlayerController]:
 	var out: Dictionary[StringName, PlayerController] = {}
@@ -1878,8 +1889,8 @@ func _line_up(team: int, play: Play, dir: int, animate_shift := false) -> Dictio
 			break
 		var body: PlayerController = roster[i]
 		i += 1
-		var target := LiveBallPort.yd_to_world(
-				Formation.to_field(slot.offset_yd, los_field_yd, dir, 0.0), setup.arena)
+		var target := clamp_to_arena(LiveBallPort.yd_to_world(
+				Formation.to_field(slot.offset_yd, los_field_yd, dir, 0.0), setup.arena), setup.arena)
 		if animate_shift and Vector2(target.x - body.global_position.x, target.z - body.global_position.z).length() > 0.15:
 			_pre_snap_shifts[body] = target
 			_pre_snap_dirs[body] = dir
