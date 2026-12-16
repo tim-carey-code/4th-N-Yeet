@@ -65,3 +65,14 @@ func test_shipped_playlist_has_songs() -> void:
 	for t in LIST.tracks:
 		assert_str(t.title).is_not_empty()
 		assert_object(t.stream).is_not_null()
+
+
+func test_prompt_mob_songs_are_in_playlist_and_trimmed() -> void:
+	var titles: Array[String] = []
+	for t in LIST.tracks:
+		titles.append(t.title)
+		if t.title in ["Out of Network", "Screen Time", "Take Two"]:
+			# Mastered at about -10 LUFS vs about -16 for the older songs.
+			assert_float(t.gain_db).is_less(-3.0)
+	for name in ["Out of Network", "Screen Time", "Take Two"]:
+		assert_bool(titles.has(name)).is_true()
