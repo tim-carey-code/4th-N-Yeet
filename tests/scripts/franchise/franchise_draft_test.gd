@@ -4,13 +4,12 @@
 extends GdUnitTestSuite
 
 const TUNING := "res://data/franchise/franchise_tuning.tres"
-const ROSTER := "res://data/teams/roster_wreckers.tres"
 const TEAMS: Array[String] = ["wreckers", "bandits", "t3", "t4", "t5", "t6", "t7", "t8"]
 
 
 func _new(seed_value := 3, tuning: FranchiseTuning = null) -> FranchiseState:
 	return FranchiseState.create(tuning if tuning != null else load(TUNING), TEAMS, "wreckers",
-		load(ROSTER), "pro", seed_value)
+		"pro", seed_value)
 
 
 func _run_draft(s: FranchiseState) -> void:
@@ -63,34 +62,36 @@ func test_the_street_draft_snakes_through_every_team() -> void:
 	var s := _new()
 	var d := s.street_draft
 	assert_int(d.teams.size()).is_equal(8)
-	assert_int(d.rounds).is_equal(s.tuning.bench_spots)
-	assert_int(d.total_picks()).is_equal(8 * s.tuning.bench_spots)
+	assert_int(d.rounds).is_equal(s.tuning.roster_cap)
+	assert_int(d.total_picks()).is_equal(8 * s.tuning.roster_cap)
 	assert_array(d.teams).contains(s.user_team)
 	assert_str(d.kind).is_equal(FranchiseDraft.STREET)
 	assert_int(d.pool.size()).is_equal(s.tuning.street_pool_size)
 	_run_draft(s)
 	d = s.street_draft
 	assert_bool(d.is_done()).is_true()
-	assert_int(d.picks.size()).is_equal(8 * s.tuning.bench_spots)
+	assert_int(d.picks.size()).is_equal(8 * s.tuning.roster_cap)
 	# Every slot was picked by its snake-order team; the user picked once a round.
 	var user_picks := 0
 	for i in d.picks.size():
 		assert_str(d.picks[i]["team"]).is_equal(_snake_team(d, i))
 		if d.picks[i]["team"] == s.user_team:
 			user_picks += 1
-	assert_int(user_picks).is_equal(s.tuning.bench_spots)
-	# The bench spots are filled; the rest of the pool went undrafted.
+	assert_int(user_picks).is_equal(s.tuning.roster_cap)
+	# All 10 roster spots are filled; the rest of the 96-player pool went undrafted.
 	assert_int(s.roster.size()).is_equal(s.tuning.roster_cap)
-	assert_int(d.unpicked().size()).is_equal(s.tuning.street_pool_size - 8 * s.tuning.bench_spots)
+	assert_int(d.unpicked().size()).is_equal(s.tuning.street_pool_size - 8 * s.tuning.roster_cap)
 	assert_object(s.active_draft()).is_null()
-	# Jerseys stay unique across starters and drafted players.
+	# Every CPU team also drafted 10 unique players.
+	for t in d.teams:
+		assert_int(d.team_picks(t).size()).is_equal(s.tuning.roster_cap)
+	# Jerseys stay unique across all drafted players.
 	var jerseys := {}
 	for p in s.roster:
 		assert_bool(jerseys.has(p.jersey)).override_failure_message("duplicate jersey %d" % p.jersey).is_false()
 		jerseys[p.jersey] = true
 	# Every drafted player is a real roster player with a full rating set.
-	for i in range(s.starters_count(), s.roster.size()):
-		var p := s.roster[i]
+	for p in s.roster:
 		assert_str(p.display_name()).contains(" ")
 		for r in PlayerData.RATING_NAMES:
 			assert_int(p.get_rating(r)).is_between(s.tuning.prospect_rating_min,
@@ -104,9 +105,9 @@ func test_the_user_can_only_pick_on_his_turn_from_the_board() -> void:
 		assert_bool(d.ai_pick(s.tuning)).is_true()
 	# An unknown prospect never picks, not even on his turn.
 	assert_bool(s.user_draft_pick(9999)).is_false()
-	assert_int(s.roster.size()).is_equal(s.starters_count())
+	assert_int(s.roster.size()).is_equal(0)
 	assert_bool(s.user_draft_pick(d.unpicked()[0].id)).is_true()
-	assert_int(s.roster.size()).is_equal(s.starters_count() + 1)
+	assert_int(s.roster.size()).is_equal(1)
 	# The AI picks ran after his pick: the draft is done or back on his turn.
 	assert_int(d.picks.size()).is_greater(1)
 	assert_bool(d.is_done() or d.is_user_turn()).is_true()
@@ -215,3 +216,68 @@ func test_the_rookie_draft_runs_two_rounds_in_the_offseason() -> void:
 	assert_bool(s.advance()).is_true()
 	assert_int(s.season).is_equal(2)
 	assert_object(s.active_draft()).is_null()
+
+
+func test_tuning_validates_street_pool_and_duplicate_archetype_penalty() -> void:
+	var t := (load(TUNING) as FranchiseTuning).duplicate() as FranchiseTuning
+	assert_array(t.validate()).is_empty()
+	t.street_pool_size = t.league_size * t.roster_cap - 1
+	assert_array(t.validate()).contains(["street_pool_size must cover a pick for every team and roster spot"])
+	t.street_pool_size = t.league_size * t.roster_cap
+	t.draft_ai_duplicate_archetype_penalty = -1
+	assert_array(t.validate()).contains(["draft_ai_duplicate_archetype_penalty must be 0 or more"])
+
+
+func test_ai_duplicate_archetype_penalty_spreads_drafted_archetypes() -> void:
+	var t := (load(TUNING) as FranchiseTuning).duplicate() as FranchiseTuning
+	t.draft_ai_noise = 0
+	var make_pool := func() -> Array[FranchiseProspects.Prospect]:
+		var pool: Array[FranchiseProspects.Prospect] = []
+		for i in 4:
+			var p := FranchiseProspects.Prospect.new()
+			p.id = i + 1
+			p.first_name = "Fast"
+			p.last_name = str(i)
+			p.archetype = PlayerData.Archetype.SPEEDSTER
+			p.potential = 90
+			for r in PlayerData.RATING_NAMES:
+				p.ratings[String(r)] = 70
+			pool.append(p)
+		for i in 4:
+			var p := FranchiseProspects.Prospect.new()
+			p.id = 10 + i
+			p.first_name = "Hands"
+			p.last_name = str(i)
+			p.archetype = PlayerData.Archetype.POSSESSION
+			p.potential = 88
+			for r in PlayerData.RATING_NAMES:
+				p.ratings[String(r)] = 70
+			pool.append(p)
+		return pool
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 1
+	# Without penalty, CPU takes two SPEEDSTERs (score 250 vs 246).
+	t.draft_ai_duplicate_archetype_penalty = 0
+	var d0 := FranchiseDraft.Session.create(FranchiseDraft.STREET, 1, ["cpu", "user"], "user", 2, make_pool.call(), 1, rng)
+	d0.teams = ["cpu", "user"]
+	d0.ai_pick(t)
+	d0.user_pick(d0.unpicked()[0].id)
+	d0.user_pick(d0.unpicked()[0].id)
+	d0.ai_pick(t)
+	assert_int(d0.team_picks("cpu")[0].archetype).is_equal(PlayerData.Archetype.SPEEDSTER)
+	assert_int(d0.team_picks("cpu")[1].archetype).is_equal(PlayerData.Archetype.SPEEDSTER)
+	# With penalty = 6, duplicate SPEEDSTER drops to 244 < 246, so CPU diversifies.
+	t.draft_ai_duplicate_archetype_penalty = 6
+	var d1 := FranchiseDraft.Session.create(FranchiseDraft.STREET, 1, ["cpu", "user"], "user", 2, make_pool.call(), 1, rng)
+	d1.teams = ["cpu", "user"]
+	d1.ai_pick(t)
+	d1.user_pick(d1.unpicked()[0].id)
+	d1.user_pick(d1.unpicked()[0].id)
+	d1.ai_pick(t)
+	assert_int(d1.team_picks("cpu")[0].archetype).is_equal(PlayerData.Archetype.SPEEDSTER)
+	assert_int(d1.team_picks("cpu")[1].archetype).is_equal(PlayerData.Archetype.POSSESSION)
+	# Existing roster archetypes carry into later drafts (e.g. Rookie Draft).
+	var d2 := FranchiseDraft.Session.create(FranchiseDraft.ROOKIE, 1, ["cpu", "user"], "user", 1, make_pool.call(), 1, rng)
+	d2.teams = ["cpu", "user"]
+	d2.ai_pick(t, {"cpu": {PlayerData.Archetype.SPEEDSTER: 1}})
+	assert_int(d2.team_picks("cpu")[0].archetype).is_equal(PlayerData.Archetype.POSSESSION)
