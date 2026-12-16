@@ -53,6 +53,28 @@ extends Resource
 @export var qb_rollout_lane_yd: float = 0.0
 @export var qb_rollout_max_s: float = 0.0
 @export var qb_rollout_min_depth_yd: float = 0.0
+@export_group("Quick release")
+## The CPU QB gets the ball out on time. Every field at 0 turns its part off (the
+## old strict one-read-at-a-time progression). Guesses, tuned with the CPU offense
+## probe (scenes/tools/cpu_offense_probe.tscn).
+## Seconds between the QB's looks around the field (a look rolls qb_read_accuracy
+## once), and how long a missed read stays missed before he looks at him again.
+## 0 = a missed read stays missed for the rest of its read window.
+@export var qb_look_interval_s: float = 0.0
+## Seconds after the snap before he may throw to a wide open receiver, even mid drop.
+@export var qb_first_look_s: float = 0.0
+## Any receiver in his read order with this much room (yards) gets the ball, not
+## only the read he is on. 0 = off.
+@export var qb_wide_open_separation_yd: float = 0.0
+## A rusher this close (yards) makes him get rid of it to the best reachable read with
+## qb_checkdown_separation_yd of room, before the hit lands mid windup. Larger than
+## qb_pressure_radius_yd. 0 = off.
+@export var qb_hot_pressure_radius_yd: float = 0.0
+## A scrambling QB still behind the line throws on the run to a read with this much
+## room (yards). 0 = a scramble never throws.
+@export var qb_scramble_throw_separation_yd: float = 0.0
+@export_group("")
+
 ## Radius (yards) around a blocker to scan for threatening rushers.
 @export var blocker_zone_radius_yd: float = 0.0
 ## Distance (yards) at which a blocker engages a rusher.
@@ -129,6 +151,16 @@ extends Resource
 @export var carrier_move_juke_weight: float = 0.0
 @export var carrier_move_spin_weight: float = 0.0
 @export var carrier_move_truck_weight: float = 0.0
+## Plain stiff arm (no turbo) and hurdle odds, used like the weights above. Guess.
+@export var carrier_move_stiff_arm_weight: float = 0.0
+@export var carrier_move_hurdle_weight: float = 0.0
+## Chance (0 to 1) a move is the style version (style modifier held), for the Yeet
+## Meter and the bigger animation. Guess.
+@export_range(0.0, 1.0) var carrier_move_style_chance: float = 0.0
+## Chance (0 to 1), rolled once a carry, that a carrier with nobody within
+## carrier_style_run_clear_yd style-runs (turbo + style) the open field. Guess.
+@export_range(0.0, 1.0) var carrier_style_run_chance: float = 0.0
+@export var carrier_style_run_clear_yd: float = 0.0
 
 @export_group("Scramble drill (issue #474)")
 ## How receivers get open once a route is over or the QB scrambles. Null is off.
@@ -188,6 +220,12 @@ func validate() -> PackedStringArray:
 			"qb_rollout_lane_yd", "qb_rollout_max_s", "qb_rollout_min_depth_yd"]:
 		if float(get(key)) < 0.0:
 			errors.append("%s must be 0 or more" % key)
+	for key: String in ["qb_look_interval_s", "qb_first_look_s", "qb_wide_open_separation_yd",
+			"qb_hot_pressure_radius_yd", "qb_scramble_throw_separation_yd", "carrier_style_run_clear_yd"]:
+		if float(get(key)) < 0.0:
+			errors.append("%s must be 0 or more" % key)
+	if carrier_style_run_chance > 0.0 and carrier_style_run_clear_yd <= 0.0:
+		errors.append("a style run needs a clear distance")
 	if qb_rollout_chance > 0.0 and (qb_rollout_lane_yd <= 0.0 or qb_rollout_max_s <= 0.0):
 		errors.append("a QB rollout needs a positive lane and maximum time")
 	if blocker_zone_radius_yd <= 0.0 or blocker_engage_distance_yd <= 0.0:
@@ -204,10 +242,12 @@ func validate() -> PackedStringArray:
 		errors.append("carrier move trigger and interval cannot be negative")
 	if carrier_move_chance > 0.0 and (carrier_move_trigger_yd <= 0.0 or carrier_move_interval_s <= 0.0):
 		errors.append("carrier moves need a trigger distance and an interval")
-	if carrier_move_juke_weight < 0.0 or carrier_move_spin_weight < 0.0 or carrier_move_truck_weight < 0.0:
+	if carrier_move_juke_weight < 0.0 or carrier_move_spin_weight < 0.0 or carrier_move_truck_weight < 0.0 \
+			or carrier_move_stiff_arm_weight < 0.0 or carrier_move_hurdle_weight < 0.0:
 		errors.append("carrier move weights cannot be negative")
 	if carrier_move_chance > 0.0 and not carrier_move_smart \
-			and carrier_move_juke_weight + carrier_move_spin_weight + carrier_move_truck_weight <= 0.0:
+			and carrier_move_juke_weight + carrier_move_spin_weight + carrier_move_truck_weight \
+			+ carrier_move_stiff_arm_weight + carrier_move_hurdle_weight <= 0.0:
 		errors.append("carrier move weights need one above 0")
 	if handoff_distance_yd <= 0.0:
 		errors.append("handoff distance must be positive")

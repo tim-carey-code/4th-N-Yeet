@@ -1486,7 +1486,8 @@ func _carrier_step(run: Vector3, delta: float, turbo_held: bool = false, style_h
 				run = _start_carrier_move(action, run, turbo_held, style_held)
 			else:
 				carrier_move_refused.emit(check)
-	elif human_controlled:
+	elif human_controlled or style_held or _style_run:
+		# An AI carrier holds style only to style-run on turbo (CarrierMoveAI).
 		_step_bare_style_taunt(run.length(), delta, style_held, turbo_held)
 	return carrier_moves.step(run, delta)
 

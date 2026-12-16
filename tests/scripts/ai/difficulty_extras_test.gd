@@ -91,10 +91,86 @@ func test_the_base_tuning_is_not_changed_by_a_blend() -> void:
 
 
 func test_weighted_move_picks_by_weight() -> void:
-	var t := _tunings(&"pro").offense
+	var t := OffenseAITuning.new()
+	t.carrier_move_juke_weight = 0.5
+	t.carrier_move_spin_weight = 0.3
+	t.carrier_move_truck_weight = 0.2
 	assert_int(CarrierMoveAI.weighted_move(t, 0.0)).is_equal(CarrierMoveAI.Move.JUKE)
 	assert_int(CarrierMoveAI.weighted_move(t, 0.6)).is_equal(CarrierMoveAI.Move.SPIN)
 	assert_int(CarrierMoveAI.weighted_move(t, 0.99)).is_equal(CarrierMoveAI.Move.TRUCK)
+	t.carrier_move_stiff_arm_weight = 0.5
+	t.carrier_move_hurdle_weight = 0.5
+	# Total 2.0: juke 0-0.25, spin 0.25-0.4, truck 0.4-0.5, stiff arm 0.5-0.75, hurdle 0.75-1.
+	assert_int(CarrierMoveAI.weighted_move(t, 0.6)).is_equal(CarrierMoveAI.Move.STIFF_ARM)
+	assert_int(CarrierMoveAI.weighted_move(t, 0.99)).is_equal(CarrierMoveAI.Move.HURDLE)
+
+
+func test_the_shipped_weights_use_every_move() -> void:
+	var t := _tunings(&"pro").offense
+	var seen := {}
+	for i in 100:
+		seen[CarrierMoveAI.weighted_move(t, (float(i) + 0.5) / 100.0)] = true
+	for m in [CarrierMoveAI.Move.JUKE, CarrierMoveAI.Move.SPIN, CarrierMoveAI.Move.TRUCK,
+			CarrierMoveAI.Move.STIFF_ARM, CarrierMoveAI.Move.HURDLE]:
+		assert_bool(seen.has(m)).is_true()
+	assert_float(t.carrier_move_style_chance).is_greater(0.0)
+
+
+func test_smart_counter_with_every_move_hurdles_a_dive() -> void:
+	var m := load("res://data/players/carrier_move_tuning.tres") as CarrierMoveTuning
+	assert_int(CarrierMoveAI.counter_move(m, Tackle.Attempt.DIVE, true, true)).is_equal(CarrierMoveAI.Move.HURDLE)
+
+
+func test_stiff_arm_hurdle_and_style_press_their_buttons_then_let_go() -> void:
+	var carrier := _body(Vector3.ZERO)
+	var ai := CarrierMoveAI.new()
+	ai.press(carrier, CarrierMoveAI.Move.STIFF_ARM, carrier)
+	assert_bool(carrier.stiff_arm_command).is_true()
+	assert_bool(carrier.turbo_command).is_false()
+	ai.press(carrier, CarrierMoveAI.Move.HURDLE, carrier)
+	assert_bool(carrier.jump_command).is_true()
+	carrier.style_command = true
+	ai.release(carrier)
+	assert_bool(carrier.stiff_arm_command or carrier.jump_command or carrier.style_command).is_false()
+
+
+func test_style_moves_come_at_the_style_chance() -> void:
+	var t := _tunings(&"pro")
+	t.offense = t.offense.duplicate() as OffenseAITuning
+	t.offense.carrier_move_chance = 1.0
+	t.offense.carrier_move_style_chance = 1.0
+	t.offense.carrier_style_run_chance = 0.0
+	var carrier := _body(Vector3.ZERO)
+	var defender := _body(Vector3(ArenaData.YARDS_TO_METERS, 0.0, 0.0))
+	carrier.velocity = Vector3(0, 0, 8)
+	var ai := CarrierMoveAI.new()
+	var defenders: Array[PlayerController] = [defender]
+	assert_int(ai.step(t.offense.carrier_move_interval_s, carrier, defenders, t.offense, t.defense)) \
+			.is_not_equal(CarrierMoveAI.Move.NONE)
+	assert_bool(carrier.style_command).is_true()
+
+
+func test_a_style_run_holds_turbo_and_style_only_in_open_field() -> void:
+	var t := _tunings(&"pro")
+	t.offense = t.offense.duplicate() as OffenseAITuning
+	t.offense.carrier_move_chance = 0.0
+	t.offense.carrier_style_run_chance = 1.0
+	var carrier := _body(Vector3.ZERO)
+	carrier.movement.turbo = 1.0
+	var far := _body(Vector3(0.0, 0.0, 40.0))
+	var ai := CarrierMoveAI.new()
+	var defenders: Array[PlayerController] = [far]
+	ai.step(0.1, carrier, defenders, t.offense, t.defense)
+	assert_bool(carrier.style_command and carrier.turbo_command).is_true()
+	# A defender closes in: he lets go.
+	far.global_position = Vector3(ArenaData.YARDS_TO_METERS, 0.0, 0.0)
+	ai.step(0.1, carrier, defenders, t.offense, t.defense)
+	assert_bool(carrier.style_command or carrier.turbo_command).is_false()
+	# A new play lets go of everything.
+	far.global_position = Vector3(0.0, 0.0, 40.0)
+	ai.step(0.1, carrier, defenders, t.offense, t.defense)
+	ai.reset()
+	assert_bool(carrier.style_command or carrier.turbo_command).is_false()
 
 
 func test_smart_counter_picks_the_best_move_for_the_tackle() -> void:
