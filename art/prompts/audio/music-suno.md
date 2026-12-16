@@ -19,3 +19,10 @@
 ## Match soundtrack
 
 The in-match loop is track 1 of a shuffled playlist (`data/audio/match_playlist.tres`). Every Suno song added to it needs its own entry here (date, style prompt, lyrics source, plan) for the Steam AI disclosure.
+
+Songs in the playlist (Suno, Tim's paid plan; prompts are what the coordinator gave Tim, **to confirm by Tim**). Shared style: "gritty street hip hop, hard boom bap drums, punchy 808s, brass stabs, record scratches, aggressive raw male rap, crowd chants".
+- `in_game_loop.ogg`, "In Game Loop": see above.
+- `chain_link.ogg`, "Chain Link" (101 s): shared style, 92 bpm.
+- `no_pads.ogg`, "No Pads" (90 s): shared style, 98 bpm, plus "menacing piano, dark".
+- `blacktop_legend.ogg`, "Blacktop Legend" (132 s): shared style, 88 bpm, plus "soulful sample, triumphant horns".
+Lyrics were not recorded.
