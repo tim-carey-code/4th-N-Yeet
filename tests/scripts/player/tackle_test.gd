@@ -1072,3 +1072,83 @@ func test_the_fumble_snapshot_reads_facing_from_the_carriers_forward_axis() -> v
 			.is_equal_approx(Vector3(0.0, 0.0, -1.0), Vector3.ONE * 0.0001)
 	assert_vector(Tackle._fumble_snapshot(turned, null)["carrier_facing"]) \
 			.is_not_equal(turned.global_basis.x)
+
+
+# --- Strip guards (issue #824) ---
+
+class StubBlocking extends Blocking:
+	var block := true
+
+	func blocks_tackle(_defender: Node3D, _carrier: Node3D) -> bool:
+		return block
+
+
+class HurdleCarrierBody extends FakePlayerBody:
+	var carrier_moves: CarrierMoves
+
+
+class WallIframeBody extends FakePlayerBody:
+	var wall_jump_age := 0.0
+
+	func seconds_since_wall_jump() -> float:
+		return wall_jump_age
+
+
+func test_blocked_defender_cannot_strip() -> void:
+	var fumbles := _fumble_log()
+	var strip_calls := []
+	_tackle.strip_attempted.connect(func(c: Node3D, t: Node3D) -> void: strip_calls.append([c, t]))
+	var stub := auto_free(StubBlocking.new()) as StubBlocking
+	_tackle.blocking = stub
+	_tackle.tuning.strip_base_chance = 1.0
+	_start_live_play()
+	assert_int(_tackle.attempt_strip(_carrier, _even_carrier(), _defender, _even_tackler())) \
+			.is_equal(Tackle.Outcome.NONE)
+	assert_int(strip_calls.size()).is_equal(0)
+	assert_int(fumbles.size()).is_equal(0)
+
+
+func test_hurdled_defender_cannot_strip() -> void:
+	var fumbles := _fumble_log()
+	var strip_calls := []
+	_tackle.strip_attempted.connect(func(c: Node3D, t: Node3D) -> void: strip_calls.append([c, t]))
+	var move_tuning := (load("res://data/players/carrier_move_tuning.tres") as CarrierMoveTuning).duplicate() as CarrierMoveTuning
+	move_tuning.hurdle_evade_chance_dive = 1.0
+	var carrier := HurdleCarrierBody.new()
+	carrier.carrier_moves = CarrierMoves.new(move_tuning)
+	add_child(carrier)
+	_nodes.append(carrier)
+	_tackle.tuning.strip_base_chance = 1.0
+	_start_live_play()
+	carrier.carrier_moves.start_hurdle()
+	assert_int(_tackle.attempt_tackle(carrier, _even_carrier(), _defender, _even_tackler(), Tackle.Attempt.DIVE)) \
+			.is_equal(Tackle.Outcome.BROKEN_TACKLE)
+	assert_bool(_tackle.is_hurdled(_defender)).is_true()
+	carrier.carrier_moves.reset()
+	assert_int(_tackle.attempt_strip(carrier, _even_carrier(), _defender, _even_tackler())) \
+			.is_equal(Tackle.Outcome.NONE)
+	assert_int(strip_calls.size()).is_equal(0)
+	assert_int(fumbles.size()).is_equal(0)
+
+
+func test_wall_iframes_beat_strip() -> void:
+	var fumbles := _fumble_log()
+	var meter := _setup_yeet_for_team(1)
+	var strip_calls := []
+	var iframes := []
+	_tackle.strip_attempted.connect(func(c: Node3D, t: Node3D) -> void: strip_calls.append([c, t]))
+	_tackle.wall_iframes_beat_tackle.connect(func(c: Node3D, t: Node3D) -> void: iframes.append([c, t]))
+	var carrier := WallIframeBody.new()
+	carrier.team = 0
+	carrier.wall_jump_age = 0.05
+	add_child(carrier)
+	_nodes.append(carrier)
+	var tackler := _fake_body(1, false, Vector3(1.0, 0.0, 0.0))
+	_tackle.tuning.strip_base_chance = 1.0
+	_start_live_play()
+	assert_int(_tackle.attempt_strip(carrier, _even_carrier(), tackler, _even_tackler())) \
+			.is_equal(Tackle.Outcome.BROKEN_TACKLE)
+	assert_int(strip_calls.size()).is_equal(1)
+	assert_int(iframes.size()).is_equal(1)
+	assert_int(fumbles.size()).is_equal(0)
+	assert_bool(meter.consume_guaranteed_strip(1)).is_true()
