@@ -20,6 +20,7 @@ const DEFAULT_TUNING := preload("res://data/franchise/franchise_tuning.tres")
 const DEFAULT_LEAGUE := preload("res://data/franchise/league.tres")
 const DEFAULT_QUICK_SIM := preload("res://data/franchise/quick_sim_tuning.tres")
 const DEFAULT_SETUP := preload("res://data/match/capsule_match.tres")
+const DEFAULT_OVERALL_WEIGHTS := preload("res://data/players/overall_weights.tres")
 
 ## What the hub's main button does next (see next_action()).
 enum Action { NONE, DRAFT_PICK, DRAFT_CUT, PLAY, SIM_OTHERS, ADVANCE }
@@ -218,6 +219,8 @@ func sim_others() -> int:
 ## "opponent_bonus", "rosters" ([home TeamRoster, visitor TeamRoster]),
 ## "seed" }. {} for a game that isn't the user's.
 func match_config(game_id: int) -> Dictionary:
+	if state == null or state.active_draft() != null or state.roster.size() < state.starters_count():
+		return {}
 	var g := state.game(game_id)
 	if g.is_empty() or not _is_user_game(g):
 		return {}
@@ -387,14 +390,72 @@ func _game_rng(game_id: int) -> RandomNumberGenerator:
 	return rng
 
 
-## The roster a team takes into a match: the user's franchise roster, else the
-## league roster.
+## Assigns every starter slot in offense and defense to the best-fit available
+## player according to `weights`, storing assignments on the roster's depth maps.
+static func assign_best_depth(roster: TeamRoster, offense: Formation, defense: Formation,
+		weights: OverallWeights) -> void:
+	if roster == null or roster.players.is_empty() or weights == null:
+		return
+	for pair in [[offense, true], [defense, false]]:
+		var formation: Formation = pair[0]
+		var is_offense: bool = pair[1]
+		if formation == null:
+			continue
+		var candidates: Array[Dictionary] = []
+		for slot_idx in formation.slots.size():
+			var role := String(formation.slots[slot_idx].role)
+			var slot_pos := StringName(role.rstrip("0123456789"))
+			for player_idx in roster.players.size():
+				var pd := roster.players[player_idx]
+				if pd == null:
+					continue
+				candidates.append({
+					"slot": slot_idx,
+					"player": player_idx,
+					"role": role,
+					"pos": slot_pos,
+					"score": pd.overall(slot_pos, weights),
+				})
+		candidates.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+			if a["score"] != b["score"]:
+				return a["score"] > b["score"]
+			if a["slot"] != b["slot"]:
+				return a["slot"] < b["slot"]
+			return a["player"] < b["player"])
+		var chart := roster.offense_depth if is_offense else roster.defense_depth
+		var used_slots := {}
+		var used_players := {}
+		for c in candidates:
+			var slot_idx: int = c["slot"]
+			var player_idx: int = c["player"]
+			if used_slots.has(slot_idx) or used_players.has(player_idx):
+				continue
+			used_slots[slot_idx] = true
+			used_players[player_idx] = true
+			var pd := roster.players[player_idx]
+			chart[c["role"]] = pd.jersey
+			if is_offense:
+				pd.offense_position = c["pos"]
+			else:
+				pd.defense_position = c["pos"]
+
+
+## The roster a team takes into a match: the user's franchise roster, its
+## persistent drafted CPU roster (or 10-round Street Draft picks for saves before
+## `cpu_rosters`), or a seeded league roster for older saves.
 func _roster_of(team_id: String) -> TeamRoster:
 	if team_id == state.user_team:
 		var roster := league.roster_from_franchise(state.roster, team_name(team_id))
 		roster.offense_depth = state.offense_depth.duplicate()
 		roster.defense_depth = state.defense_depth.duplicate()
 		return roster
+	if state.cpu_rosters.has(team_id):
+		var saved_players: Array[FranchisePlayer] = state.cpu_rosters[team_id]
+		if saved_players.size() >= state.starters_count():
+			var roster := league.roster_from_franchise(saved_players, team_name(team_id))
+			assign_best_depth(roster, depth_formation(Formation.Side.OFFENSE),
+				depth_formation(Formation.Side.DEFENSE), DEFAULT_OVERALL_WEIGHTS)
+			return roster
 	if state.street_draft != null and state.street_draft.is_done():
 		# Saves from the old 3-round Street Draft hold too few picks: those teams
 		# keep their generated league roster.
@@ -408,7 +469,10 @@ func _roster_of(team_id: String) -> TeamRoster:
 					p.jersey = (p.jersey + 1) % (PlayerData.JERSEY_MAX + 1)
 				taken[p.jersey] = true
 				cpu_roster.append(p)
-			return league.roster_from_franchise(cpu_roster, team_name(team_id))
+			var roster := league.roster_from_franchise(cpu_roster, team_name(team_id))
+			assign_best_depth(roster, depth_formation(Formation.Side.OFFENSE),
+				depth_formation(Formation.Side.DEFENSE), DEFAULT_OVERALL_WEIGHTS)
+			return roster
 	return league.roster_for(team_id, state.seed_value, tuning)
 
 

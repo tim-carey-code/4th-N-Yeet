@@ -709,8 +709,11 @@ const RATING_GROUPS: Array[Dictionary] = [
 
 func _build_roster() -> void:
 	var s := session.state
-	_button(_content, "OpenDepthChart", _t(&"FR_DEPTH_TITLE"), show_tab.bind(Tab.DEPTH))
 	selected_player = clampi(selected_player, 0, maxi(s.roster.size() - 1, 0))
+	if s.roster.is_empty():
+		_text_line(_t(&"FR_ROSTER_EMPTY"))
+		return
+	_button(_content, "OpenDepthChart", _t(&"FR_DEPTH_TITLE"), show_tab.bind(Tab.DEPTH))
 	if not s.last_retired.is_empty():
 		_text_line(_t(&"FR_RETIRED").format({"names": ", ".join(s.last_retired)}))
 	if s.recruit_player != null:
@@ -807,12 +810,15 @@ func _build_depth_chart() -> Button:
 	_mark_current(defense, active == defense)
 	offense.focus_neighbor_left = offense.get_path_to(defense)
 	defense.focus_neighbor_right = defense.get_path_to(offense)
+	var roster := session.depth_roster()
+	if roster.players.is_empty():
+		_text_line(_t(&"FR_DEPTH_EMPTY"))
+		return active
 	_text_line(_t(&"FR_DEPTH_PICK_FIRST" if _depth_selection < 0 else &"FR_DEPTH_PICK_SECOND"))
 
 	var formation := session.depth_formation(_depth_side)
 	if formation == null:
 		return active
-	var roster := session.depth_roster()
 	var order := roster.depth_order(formation)
 	var previous: Button = active
 	_stat_header(true, false, _depth_side)
@@ -1226,6 +1232,12 @@ func _restore_focus(focus_name: StringName) -> void:
 				and (again as Control).is_visible_in_tree() and not (again is BaseButton and again.disabled):
 			(again as Control).grab_focus()
 			return
+	if view == View.HUB and tab == Tab.DRAFT and session.state != null \
+			and session.state.active_draft() != null and String(focus_name).begins_with("Pick"):
+		var next_pick := _first_pick_button(_content)
+		if next_pick != null:
+			next_pick.grab_focus()
+			return
 	# The hub starts on its next step; the slot and new-run screens on their list.
 	var order: Array = [_actions, _content, _tabs] if view == View.HUB \
 		else [_content, _actions, _tabs]
@@ -1241,6 +1253,20 @@ func _find_named(node: Node, wanted: StringName) -> Node:
 		if child.name == wanted and not child.is_queued_for_deletion():
 			return child
 		var found := _find_named(child, wanted)
+		if found != null:
+			return found
+	return null
+
+
+func _first_pick_button(node: Node) -> Control:
+	for child in node.get_children():
+		if child.is_queued_for_deletion():
+			continue
+		if child is BaseButton and String(child.name).begins_with("Pick") \
+				and not (child as BaseButton).disabled and (child as Control).visible \
+				and (child as Control).focus_mode == Control.FOCUS_ALL:
+			return child
+		var found := _first_pick_button(child)
 		if found != null:
 			return found
 	return null

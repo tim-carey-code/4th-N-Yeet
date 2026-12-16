@@ -444,3 +444,90 @@ func test_heat_level_name_follows_the_ramp() -> void:
 	assert_str(s.heat_level_name(0.0)).is_equal("Rookie")
 	assert_str(s.heat_level_name(0.35)).is_equal("Pro")
 	assert_str(s.heat_level_name(1.0)).is_equal("Legend")
+
+
+func test_match_config_is_empty_while_street_draft_is_open() -> void:
+	var s := _session()
+	var g := s.next_user_game()
+	assert_dict(s.match_config(int(g["id"]))).is_empty()
+	_finish_draft(s)
+	assert_dict(s.match_config(int(g["id"]))).is_not_empty()
+
+
+func test_cpu_drafted_roster_assigns_best_fit_depth_chart() -> void:
+	var s := _session()
+	_finish_draft(s)
+	var cpu_id := ""
+	for t in s.state.team_ids:
+		if t != s.state.user_team:
+			cpu_id = t
+			break
+	var players: Array[FranchisePlayer] = s.state.cpu_rosters[cpu_id]
+	# Make draft pick #0 a pure blocker and draft pick #9 (last pick) an elite QB.
+	var blocker := players[0]
+	var ace_qb := players[players.size() - 1]
+	for r in PlayerData.RATING_NAMES:
+		blocker.set_rating(r, 50)
+		ace_qb.set_rating(r, 50)
+	blocker.set_rating(&"blocking", 95)
+	blocker.set_rating(&"strength", 95)
+	ace_qb.set_rating(&"throw_accuracy", 96)
+	ace_qb.set_rating(&"throw_power", 94)
+	ace_qb.set_rating(&"awareness", 92)
+	ace_qb.set_rating(&"speed", 88)
+	ace_qb.set_rating(&"agility", 88)
+	ace_qb.set_rating(&"carrying", 88)
+	var roster := s._roster_of(cpu_id)
+	assert_int(int(roster.offense_depth.get("QB", -1))).is_equal(ace_qb.jersey)
+	var offense := s.depth_formation(Formation.Side.OFFENSE)
+	var qb_slot := -1
+	for i in offense.slots.size():
+		if offense.slots[i].role == &"QB":
+			qb_slot = i
+			break
+	assert_int(qb_slot).is_greater_equal(0)
+	var order := roster.depth_order(offense)
+	assert_int(roster.players[order[qb_slot]].jersey).is_equal(ace_qb.jersey)
+
+
+func test_cpu_rosters_age_and_integrate_rookie_draft_picks_in_season_two() -> void:
+	var s := _session(0, "wreckers", 9)
+	_finish_draft(s)
+	assert_int(s.state.cpu_rosters.size()).is_equal(s.tuning.league_size - 1)
+	var cpu_id := ""
+	for t in s.state.team_ids:
+		if t != s.state.user_team:
+			cpu_id = t
+			break
+	var tracked: FranchisePlayer = (s.state.cpu_rosters[cpu_id] as Array[FranchisePlayer])[0]
+	tracked.retirement_age = 99
+	var initial_age := tracked.age
+	var reloaded := FranchiseSession.new(_service)
+	assert_bool(reloaded.load_run(0)).is_true()
+	assert_int(reloaded.state.cpu_rosters.size()).is_equal(s.tuning.league_size - 1)
+	while reloaded.state.phase != FranchiseState.Phase.OFFSEASON:
+		match reloaded.next_action():
+			FranchiseSession.Action.PLAY:
+				assert_bool(reloaded.sim_user_game(int(reloaded.next_user_game()["id"]))).is_true()
+			FranchiseSession.Action.SIM_OTHERS:
+				assert_int(reloaded.sim_others()).is_greater(0)
+			FranchiseSession.Action.ADVANCE:
+				assert_bool(reloaded.advance()).is_true()
+	var aged: FranchisePlayer = (reloaded.state.cpu_rosters[cpu_id] as Array[FranchisePlayer])[0]
+	assert_int(aged.age).is_equal(initial_age + 1)
+	# Boost remaining unpicked rookie prospects so CPU's rookie picks beat existing bench players.
+	for prospect in reloaded.state.rookie_draft.unpicked():
+		for r in PlayerData.RATING_NAMES:
+			prospect.ratings[String(r)] = 95
+	_finish_draft(reloaded)
+	assert_bool(reloaded.advance()).is_true()
+	assert_int(reloaded.state.season).is_equal(2)
+	var rookie_picks := reloaded.state.rookie_draft.team_picks(cpu_id)
+	assert_int(rookie_picks.size()).is_equal(reloaded.tuning.rookie_rounds)
+	var s2_roster := reloaded._roster_of(cpu_id)
+	assert_int(s2_roster.players.size()).is_equal(reloaded.tuning.roster_cap)
+	var names := {}
+	for p in s2_roster.players:
+		names[p.display_name()] = true
+	for pick in rookie_picks:
+		assert_bool(names.has(pick.display_name())).is_true()

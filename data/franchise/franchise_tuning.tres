@@ -52,6 +52,7 @@ prospect_potential_max = 96
 prospect_helmet_chance = 0.0
 prospect_right_handed_chance = 0.78
 draft_ai_noise = 4
+draft_ai_duplicate_archetype_penalty = 6
 grade_a_min = 90
 grade_b_min = 82
 grade_c_min = 74

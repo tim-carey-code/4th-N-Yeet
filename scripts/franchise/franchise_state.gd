@@ -38,6 +38,9 @@ var history: Array[Dictionary] = []
 var records := FranchiseRecords.new()
 var progress := FranchiseProgression.TeamProgress.new()
 var roster: Array[FranchisePlayer] = []
+## Drafted CPU team rosters, keyed by team_id -> Array[FranchisePlayer].
+## Filled when the Street Draft ends, updated each offseason and Rookie Draft.
+var cpu_rosters: Dictionary = {}
 var offense_depth: Dictionary = {}
 var defense_depth: Dictionary = {}
 ## Names of the players who retired at the last offseason.
@@ -61,7 +64,7 @@ var d_end: float = 0.0
 
 
 ## The roster spots that start on the field (roster_cap - bench_spots); the
-## Street Draft fills the bench behind them.
+## remaining bench spots sit behind the starters.
 func starters_count() -> int:
 	return tuning.roster_cap - tuning.bench_spots
 
@@ -188,7 +191,9 @@ func advance() -> bool:
 				_remove_from_depth(p.jersey)
 			FranchiseOffseason.run(free_agents, _rng("free_agent_offseason"), tuning)
 			_trim_free_agents()
-			_top_up_free_agents(tuning.free_agent_floor)
+			_top_up_free_agents(tuning.free_agent_floor, "free_agents_offseason")
+			for team_id: String in cpu_rosters:
+				FranchiseOffseason.run(cpu_rosters[team_id], _rng("cpu_offseason_%s" % team_id), tuning)
 			var next := DifficultyRamp.next_season(d_start, d_end, tuning.difficulty_levels)
 			d_start = next[0]
 			d_end = next[1]
@@ -252,8 +257,9 @@ func user_draft_pick(prospect_id: int) -> bool:
 	if not session.user_pick(prospect_id):
 		return false
 	roster.append(_drafted_player(prospect))
-	session.advance_to_user_or_done(tuning)
+	session.advance_to_user_or_done(tuning, _cpu_archetype_counts())
 	if session.is_done():
+		_apply_cpu_draft_picks(session)
 		_release_undrafted(session)
 	return true
 
@@ -333,6 +339,12 @@ func to_dict() -> Dictionary:
 	var game_list: Array = []
 	for g in games:
 		game_list.append(g.duplicate(true))
+	var cpu_dicts := {}
+	for team_id: String in cpu_rosters:
+		var list: Array = []
+		for p: FranchisePlayer in cpu_rosters[team_id]:
+			list.append(p.to_dict())
+		cpu_dicts[team_id] = list
 	return {
 		"team_ids": Array(team_ids),
 		"user_team": user_team,
@@ -347,6 +359,7 @@ func to_dict() -> Dictionary:
 		"records": records.to_dict(),
 		"progress": progress.to_dict(),
 		"roster": players,
+		"cpu_rosters": cpu_dicts,
 		"offense_depth": offense_depth.duplicate(),
 		"defense_depth": defense_depth.duplicate(),
 		"last_retired": Array(last_retired),
@@ -398,6 +411,14 @@ static func from_dict(d: Dictionary, p_tuning: FranchiseTuning) -> FranchiseStat
 	s.progress = FranchiseProgression.TeamProgress.from_dict(d.get("progress", {}))
 	for p in d.get("roster", []):
 		s.roster.append(FranchisePlayer.from_dict(p))
+	var saved_cpu: Variant = d.get("cpu_rosters", {})
+	if saved_cpu is Dictionary:
+		for team_id in saved_cpu:
+			var list: Array[FranchisePlayer] = []
+			for entry in saved_cpu[team_id]:
+				if entry is Dictionary:
+					list.append(FranchisePlayer.from_dict(entry))
+			s.cpu_rosters[str(team_id)] = list
 	s.offense_depth = _read_depth(d.get("offense_depth"))
 	s.defense_depth = _read_depth(d.get("defense_depth"))
 	for n in d.get("last_retired", []):
@@ -447,7 +468,7 @@ func _new_draft(kind: String, rounds: int, pool_size: int, pool_purpose: String,
 	var pool := FranchiseProspects.generate_pool(pool_size, _rng(pool_purpose), tuning)
 	var session := FranchiseDraft.Session.create(kind, season, team_ids, user_team,
 		rounds, pool, seed_value, _rng(order_purpose))
-	session.advance_to_user_or_done(tuning)
+	session.advance_to_user_or_done(tuning, _cpu_archetype_counts())
 	return session
 
 
@@ -469,9 +490,68 @@ func _maybe_open_recruit_offer(game_dict: Dictionary) -> void:
 
 ## A prospect becomes a roster player, his jersey bumped until it is free.
 func _drafted_player(prospect: FranchiseProspects.Prospect) -> FranchisePlayer:
+	return _from_prospect_for_roster(prospect, roster)
+
+
+func _from_prospect_for_roster(prospect: FranchiseProspects.Prospect,
+		team_players: Array[FranchisePlayer]) -> FranchisePlayer:
 	var p := FranchisePlayer.from_prospect(prospect)
-	p.jersey = _free_jersey(p.jersey)
+	p.jersey = _free_jersey_in(team_players, p.jersey)
 	return p
+
+
+## Updates persistent CPU rosters with picks made in a finished draft.
+func _apply_cpu_draft_picks(session: FranchiseDraft.Session) -> void:
+	for team_id: String in team_ids:
+		if team_id == user_team:
+			continue
+		var picked := session.team_picks(team_id)
+		if session.kind == FranchiseDraft.STREET:
+			if picked.size() < tuning.roster_cap:
+				continue
+			var team_players: Array[FranchisePlayer] = []
+			for prospect in picked:
+				team_players.append(_from_prospect_for_roster(prospect, team_players))
+			cpu_rosters[team_id] = team_players
+		elif session.kind == FranchiseDraft.ROOKIE and cpu_rosters.has(team_id):
+			var team_players: Array[FranchisePlayer] = cpu_rosters[team_id]
+			for prospect in picked:
+				team_players.append(_from_prospect_for_roster(prospect, team_players))
+			while team_players.size() > tuning.roster_cap:
+				var weakest := 0
+				for i in team_players.size():
+					if _average(team_players[i]) < _average(team_players[weakest]):
+						weakest = i
+				team_players.remove_at(weakest)
+			var missing := tuning.roster_cap - team_players.size()
+			if missing > 0:
+				var seen := _used_player_names()
+				for fp in FranchiseProspects.generate_free_agents(missing, 0,
+						_rng("cpu_fill_%s" % team_id), tuning, seen):
+					fp.jersey = _free_jersey_in(team_players, fp.jersey)
+					team_players.append(fp)
+
+
+func _cpu_archetype_counts() -> Dictionary:
+	var out: Dictionary = {}
+	for team_id: String in cpu_rosters:
+		var counts: Dictionary = {}
+		for p: FranchisePlayer in cpu_rosters[team_id]:
+			counts[p.archetype] = int(counts.get(p.archetype, 0)) + 1
+		out[team_id] = counts
+	return out
+
+
+func _used_player_names() -> Dictionary:
+	var seen := {}
+	for p in roster:
+		seen[p.display_name()] = true
+	for p in free_agents:
+		seen[p.display_name()] = true
+	for team_id: String in cpu_rosters:
+		for p: FranchisePlayer in cpu_rosters[team_id]:
+			seen[p.display_name()] = true
+	return seen
 
 
 ## Every prospect a finished draft left on the board becomes a free agent. The
@@ -480,21 +560,17 @@ func _release_undrafted(session: FranchiseDraft.Session) -> void:
 	for prospect in session.unpicked():
 		free_agents.append(FranchisePlayer.from_prospect(prospect))
 	_trim_free_agents()
-	_top_up_free_agents(tuning.free_agent_start_size)
+	_top_up_free_agents(tuning.free_agent_start_size, "free_agents_%s" % session.kind)
 
 
 ## Generates low-tier free agents until the pool holds at least `size`.
-func _top_up_free_agents(size: int) -> void:
+func _top_up_free_agents(size: int, purpose: String = "free_agents") -> void:
 	var missing := size - free_agents.size()
 	if missing <= 0:
 		return
-	var seen := {}
-	for p in roster:
-		seen[p.display_name()] = true
-	for p in free_agents:
-		seen[p.display_name()] = true
+	var seen := _used_player_names()
 	free_agents.append_array(FranchiseProspects.generate_free_agents(missing, 0,
-		_rng("free_agents"), tuning, seen))
+		_rng(purpose), tuning, seen))
 
 
 ## Drops the weakest free agents while the pool is over its cap.
@@ -515,8 +591,12 @@ func _average(p: FranchisePlayer) -> int:
 
 
 func _free_jersey(jersey: int) -> int:
+	return _free_jersey_in(roster, jersey)
+
+
+func _free_jersey_in(team_players: Array[FranchisePlayer], jersey: int) -> int:
 	var taken := {}
-	for p in roster:
+	for p in team_players:
 		taken[p.jersey] = true
 	while taken.has(jersey):
 		jersey = (jersey + 1) % (PlayerData.JERSEY_MAX + 1)

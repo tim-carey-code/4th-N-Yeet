@@ -216,3 +216,68 @@ func test_the_rookie_draft_runs_two_rounds_in_the_offseason() -> void:
 	assert_bool(s.advance()).is_true()
 	assert_int(s.season).is_equal(2)
 	assert_object(s.active_draft()).is_null()
+
+
+func test_tuning_validates_street_pool_and_duplicate_archetype_penalty() -> void:
+	var t := (load(TUNING) as FranchiseTuning).duplicate() as FranchiseTuning
+	assert_array(t.validate()).is_empty()
+	t.street_pool_size = t.league_size * t.roster_cap - 1
+	assert_array(t.validate()).contains(["street_pool_size must cover a pick for every team and roster spot"])
+	t.street_pool_size = t.league_size * t.roster_cap
+	t.draft_ai_duplicate_archetype_penalty = -1
+	assert_array(t.validate()).contains(["draft_ai_duplicate_archetype_penalty must be 0 or more"])
+
+
+func test_ai_duplicate_archetype_penalty_spreads_drafted_archetypes() -> void:
+	var t := (load(TUNING) as FranchiseTuning).duplicate() as FranchiseTuning
+	t.draft_ai_noise = 0
+	var make_pool := func() -> Array[FranchiseProspects.Prospect]:
+		var pool: Array[FranchiseProspects.Prospect] = []
+		for i in 4:
+			var p := FranchiseProspects.Prospect.new()
+			p.id = i + 1
+			p.first_name = "Fast"
+			p.last_name = str(i)
+			p.archetype = PlayerData.Archetype.SPEEDSTER
+			p.potential = 90
+			for r in PlayerData.RATING_NAMES:
+				p.ratings[String(r)] = 70
+			pool.append(p)
+		for i in 4:
+			var p := FranchiseProspects.Prospect.new()
+			p.id = 10 + i
+			p.first_name = "Hands"
+			p.last_name = str(i)
+			p.archetype = PlayerData.Archetype.POSSESSION
+			p.potential = 88
+			for r in PlayerData.RATING_NAMES:
+				p.ratings[String(r)] = 70
+			pool.append(p)
+		return pool
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 1
+	# Without penalty, CPU takes two SPEEDSTERs (score 250 vs 246).
+	t.draft_ai_duplicate_archetype_penalty = 0
+	var d0 := FranchiseDraft.Session.create(FranchiseDraft.STREET, 1, ["cpu", "user"], "user", 2, make_pool.call(), 1, rng)
+	d0.teams = ["cpu", "user"]
+	d0.ai_pick(t)
+	d0.user_pick(d0.unpicked()[0].id)
+	d0.user_pick(d0.unpicked()[0].id)
+	d0.ai_pick(t)
+	assert_int(d0.team_picks("cpu")[0].archetype).is_equal(PlayerData.Archetype.SPEEDSTER)
+	assert_int(d0.team_picks("cpu")[1].archetype).is_equal(PlayerData.Archetype.SPEEDSTER)
+	# With penalty = 6, duplicate SPEEDSTER drops to 244 < 246, so CPU diversifies.
+	t.draft_ai_duplicate_archetype_penalty = 6
+	var d1 := FranchiseDraft.Session.create(FranchiseDraft.STREET, 1, ["cpu", "user"], "user", 2, make_pool.call(), 1, rng)
+	d1.teams = ["cpu", "user"]
+	d1.ai_pick(t)
+	d1.user_pick(d1.unpicked()[0].id)
+	d1.user_pick(d1.unpicked()[0].id)
+	d1.ai_pick(t)
+	assert_int(d1.team_picks("cpu")[0].archetype).is_equal(PlayerData.Archetype.SPEEDSTER)
+	assert_int(d1.team_picks("cpu")[1].archetype).is_equal(PlayerData.Archetype.POSSESSION)
+	# Existing roster archetypes carry into later drafts (e.g. Rookie Draft).
+	var d2 := FranchiseDraft.Session.create(FranchiseDraft.ROOKIE, 1, ["cpu", "user"], "user", 1, make_pool.call(), 1, rng)
+	d2.teams = ["cpu", "user"]
+	d2.ai_pick(t, {"cpu": {PlayerData.Archetype.SPEEDSTER: 1}})
+	assert_int(d2.team_picks("cpu")[0].archetype).is_equal(PlayerData.Archetype.POSSESSION)

@@ -108,6 +108,7 @@ FR_RAISE,+1 ({cost})
 FR_RAISE_RATING,{rating} {value}  +1 ({cost})
 FR_RESPEC,RESPEC (costs {levels} level)
 FR_CUT,CUT
+FR_ROSTER_EMPTY,Your roster is empty. Draft players on the Draft tab to fill your team.
 FR_RECRUIT_OFFER,Recruit offer: {name} of the {team} (Avg {avg}). Swap one of your bench players for him?
 FR_RECRUIT_SWAP,SWAP {out} FOR {name}
 FR_RECRUIT_DECLINE,DECLINE OFFER
@@ -163,6 +164,7 @@ FR_DEPTH_OFFENSE,OFFENSE
 FR_DEPTH_DEFENSE,DEFENSE
 FR_DEPTH_PICK_FIRST,Select a player to swap.
 FR_DEPTH_PICK_SECOND,Select a second player to swap with. At least one must be a starter.
+FR_DEPTH_EMPTY,Draft players first to set your depth chart.
 FR_DEPTH_ROW,{role}   ·   #{jersey} {name}   ·   {overall} OVR   ·   {stats}
 FR_DEPTH_SELECTED,Selected: {row}
 FR_DEPTH_SAVE_FAILED,The lineup could not be saved. Try the swap again.

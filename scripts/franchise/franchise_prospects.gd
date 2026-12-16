@@ -10,7 +10,7 @@ class_name FranchiseProspects
 extends RefCounted
 
 ## Fictional name pools (docs/decisions/0006: all-male rosters). 40 x 44
-## combinations, so a 30-prospect pool can retry the odd duplicate.
+## combinations, so a 96-prospect pool can retry the odd duplicate.
 const FIRST_NAMES: PackedStringArray = [
 	"Ace", "Bam", "Cash", "Dax", "Deon", "Eli", "Ferg", "Gage", "Hank", "Ivo",
 	"Jax", "Kade", "Leon", "Mace", "Nico", "Omar", "Pax", "Quill", "Rocco",

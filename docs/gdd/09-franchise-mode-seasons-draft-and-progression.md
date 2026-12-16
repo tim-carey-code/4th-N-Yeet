@@ -2,11 +2,11 @@
 
 Franchise mode is a multi-season run with one team: a short season, playoffs, then an offseason draft. Every game is a little harder than the last, and every win earns team XP that turns into attribute points you can spend on any player.
 
-**League:** 8 teams. The Wreckers and Bandits are hand-made; the other 6 are built with the same prompt templates (logo, colors, jersey) and generated rosters. With only 2 teams, a season repeats the same matchup and gets stale fast, so the 6 extra teams are a 1.0 requirement.
+**League:** 8 teams. The Wreckers and Bandits have hand-made rosters used in Exhibition mode (and as the position template for Franchise rosters), while in Franchise every team builds its roster through the draft (the other 6 teams also use matching prompt templates for logos, colors, and jerseys). With only 2 teams, a season repeats the same matchup and gets stale fast, so the 6 extra teams are a 1.0 requirement.
 
 **Season structure**
 
-1. **Preseason:** pick your team (or later, create one). Fantasy-style **Street Draft** fills your 3 bench spots from a pool of 30 prospects, snake order with the 7 AI teams. Then 1 preseason game against a random league team: it earns XP and shows how your roster plays, but doesn't count in the standings. The regular season starts right after.
+1. **Preseason:** pick your team (or later, create one). Every team starts empty and fills all 10 roster spots in a 10-round snake **Street Draft** (80 picks) from a 96-prospect pool alongside the 7 AI teams (leaving 16 undrafted prospects for Free Agency). Then 1 preseason game against a random league team: it earns XP and shows how your roster plays, but doesn't count in the standings. The regular season starts right after.
 2. **Regular season:** 7 games, one against each team (round robin).
 3. **Playoffs:** top 4 records. Semifinal, then the Championship.
 4. **Offseason:** aging and natural growth, retirements at a randomized age (each player rolls a hidden retirement age between 31 and 38 when created, most often 33 to 35; the game tags a player "final season" one year ahead so it never comes as a surprise), then the 2-round **Rookie Draft**. Roster cap of 10 means cutting someone to make room.

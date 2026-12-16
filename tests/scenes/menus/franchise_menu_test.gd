@@ -1076,7 +1076,11 @@ func test_roster_tab_handles_empty_roster_mid_draft() -> void:
 	_start_run()
 	assert_int(_menu.session.state.roster.size()).is_equal(0)
 	_menu.show_tab(FranchiseMenu.Tab.ROSTER)
+	assert_str(_texts()).contains("Your roster is empty")
+	assert_object(_menu.find_child("StatHeader", true, false)).is_null()
 	_menu.show_tab(FranchiseMenu.Tab.DEPTH)
+	assert_str(_texts()).contains("Draft players first")
+	assert_object(_menu.find_child("StatHeader", true, false)).is_null()
 	assert_int(_menu.selected_player).is_equal(0)
 
 
@@ -1090,3 +1094,15 @@ func test_free_agents_tab_waits_for_the_street_draft() -> void:
 	s.free_agents.append(FranchisePlayer.from_prospect(s.street_draft.unpicked()[0]))
 	_menu.show_tab(FranchiseMenu.Tab.FREE_AGENTS)
 	assert_bool((_menu.find_child("Sign0", true, false) as Button).disabled).is_true()
+
+
+func test_draft_pick_keeps_focus_on_draft_board() -> void:
+	await _open()
+	_start_run()
+	var board := _menu.session.state.active_draft().unpicked()
+	var pick := _menu.find_child("Pick%d" % board[0].id, true, false) as Button
+	pick.grab_focus()
+	_press(pick.name)
+	var focus := get_viewport().gui_get_focus_owner() as Button
+	assert_object(focus).is_not_null()
+	assert_str(String(focus.name)).starts_with("Pick")

@@ -98,6 +98,9 @@ extends Resource
 ## AI teams pick best available plus a random roll in +- this, so drafts
 ## differ between runs (GDD 09: "a little randomness").
 @export var draft_ai_noise: int = 0
+## Points taken off a prospect's AI draft score for each player of the same
+## archetype the picking team already holds, so AI rosters stay balanced.
+@export var draft_ai_duplicate_archetype_penalty: int = 0
 ## Hidden potential grade thresholds, A down to C (D is everything below C).
 @export var grade_a_min: int = 0
 @export var grade_b_min: int = 0
@@ -206,6 +209,7 @@ func validate() -> PackedStringArray:
 		errors.append("rookie_rounds must be 0 or more")
 	for key in ["street_pool_size", "rookie_pool_size", "prospect_age_min",
 			"prospect_rating_min", "prospect_potential_min", "draft_ai_noise",
+			"draft_ai_duplicate_archetype_penalty",
 			"grade_c_min", "scout_points_start", "scout_cost_per_step",
 			"scout_range_width_min", "respec_level_cost",
 			"recruit_age_min"]:

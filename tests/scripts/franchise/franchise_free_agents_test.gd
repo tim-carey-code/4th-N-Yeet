@@ -70,6 +70,9 @@ func test_signing_is_refused_while_a_draft_is_open() -> void:
 
 func test_free_agents_do_not_share_a_name_with_the_roster() -> void:
 	var s := _new()
+	_run_draft(s)
+	assert_int(s.roster.size()).is_greater(0)
+	assert_int(s.free_agents.size()).is_greater(0)
 	var names := {}
 	for p in s.roster:
 		names[p.display_name()] = true
@@ -93,10 +96,17 @@ func test_a_cut_player_joins_the_free_agents() -> void:
 
 func test_a_refused_cut_adds_nobody() -> void:
 	var s := _new()
+	# Mid-draft empty roster rejects cuts without adding anyone.
+	assert_object(s.cut_player(-1)).is_null()
+	assert_object(s.cut_player(0)).is_null()
+	assert_int(s.free_agents.size()).is_equal(0)
+	_run_draft(s)
+	while s.roster.size() > s.starters_count():
+		assert_object(s.cut_player(s.roster.size() - 1)).is_not_null()
 	var before := s.free_agents.size()
 	assert_object(s.cut_player(-1)).is_null()
 	assert_object(s.cut_player(99)).is_null()
-	# The roster starts at the starters count, so nobody can be cut yet.
+	# Cutting at the starters floor is refused and adds nobody.
 	assert_object(s.cut_player(0)).is_null()
 	assert_int(s.free_agents.size()).is_equal(before)
 
@@ -240,3 +250,22 @@ func test_the_tuning_validates_the_free_agent_values() -> void:
 	t.free_agent_cap = 16
 	t.free_agent_rating_max = t.free_agent_rating_min - 1
 	assert_array(t.validate()).is_not_empty()
+
+
+func test_undrafted_shortfall_tops_up_and_offseason_uses_distinct_seed() -> void:
+	var t := (load(TUNING) as FranchiseTuning).duplicate() as FranchiseTuning
+	t.street_pool_size = t.league_size * t.roster_cap
+	var s := FranchiseState.create(t, TEAMS, "wreckers", "pro", 12)
+	_run_draft(s)
+	assert_int(s.free_agents.size()).is_equal(t.free_agent_start_size)
+	var post_draft_names := s.free_agents.map(func(p: FranchisePlayer) -> String: return p.display_name())
+	s.free_agents.clear()
+	_play_phase(s)
+	assert_bool(s.advance()).is_true()
+	_play_phase(s)
+	assert_bool(s.advance()).is_true()
+	_play_phase(s)
+	assert_bool(s.advance()).is_true()
+	assert_int(s.free_agents.size()).is_equal(t.free_agent_floor)
+	var offseason_names := s.free_agents.map(func(p: FranchisePlayer) -> String: return p.display_name())
+	assert_array(offseason_names).is_not_equal(post_draft_names.slice(0, offseason_names.size()))
