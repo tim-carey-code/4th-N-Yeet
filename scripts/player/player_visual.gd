@@ -185,6 +185,9 @@ const THROW_CLIP_WHIP_S := 0.1
 ## Where the pitch clip starts when the ball is already gone (laterals have no
 ## windup): two frames before its release, so the arm still swings through.
 const PITCH_CLIP_START_S := 2.0 / 30.0
+## Where a dive that connected stops in tackle_whiff_land: frame 7, the slide stops
+## with his chest on the turf (moves_tackles.md).
+const DIVE_LAND_HOLD_S := 7.0 / 30.0
 ## The same for the grabbed pitch (Haymaker), released on frame 9.
 const PITCH_GRABBED_START_S := 7.0 / 30.0
 ## Batch-1 hurdle, wall and ground clips (#517). The wall clips have the wall on the
@@ -1039,6 +1042,7 @@ func _physics_process(delta: float) -> void:
 				and _has_move_clip(TacklingClips.TACKLE_WRAP_BEHIND_CARRIER)
 		tackle_motion.throw_clips = _has_move_clip(THROW_PLAYER_DEFENDER) \
 				and _has_move_clip(THROWN_PLAYER_CARRIER)
+		tackle_motion.dive_land_clip = _has_move_clip(TACKLE_WHIFF_LAND)
 	var tackle_active := tackle_motion != null and tackle_motion.is_active()
 	var tackle_down := tackle_motion != null and tackle_motion.is_grounded_or_falling()
 	var down := diving or tackle_down
@@ -3566,6 +3570,9 @@ func _wall_clip() -> StringName:
 ## The dive tackle's flight (looped) and its whiff landing, from the controller's lunge
 ## (#634), or &"" for any other tackle, or when the model lacks the clip.
 func _dive_tackle_clip() -> StringName:
+	# A dive that brought the carrier down lands chest-first on the turf and lies there.
+	if tackle_motion != null and tackle_motion.dive_lands_on_clip() and _has_move_clip(TACKLE_WHIFF_LAND):
+		return TACKLE_WHIFF_LAND
 	if controller == null or controller.lunge_attempt() != Tackle.Attempt.DIVE:
 		return &""
 	# A hurdled diver is on the turf for the hurdle's knockdown: the dive clips would
@@ -4043,6 +4050,10 @@ func _clip_scale(clip_name: StringName) -> float:
 		PLANT_CUT_LEFT, PLANT_CUT_RIGHT, RUN_START, RUN_STOP, STANCE_START_THREE_POINT, STANCE_START_TWO_POINT:
 			return _timed_clip_scale if clip_name == _timed_clip else 1.0
 		TACKLE_WHIFF_LAND:
+			# A dive that connected plays the landing at its own speed and stops where
+			# the slide does, lying on the turf.
+			if tackle_motion != null and tackle_motion.dive_lands_on_clip():
+				return 1.0 if _move_clip_age_s < DIVE_LAND_HOLD_S else 0.0
 			# Lands as the lunge's whiff recovery ends.
 			var recover_s := _tackle_tuning_value(&"lunge_whiff_recover_s")
 			return clampf(length_s / recover_s, 0.5, 3.0) if length_s > 0.0 and recover_s > 0.0 else 1.0
