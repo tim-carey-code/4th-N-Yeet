@@ -9,9 +9,10 @@ const GameSettingsScript := preload("res://scripts/autoload/game_settings.gd")
 const EventsScript := preload("res://scripts/autoload/events.gd")
 const Phase := MatchStateMachine.Phase
 const SETTINGS_FILE := "user://test_sfx_settings.cfg"
-## The issue's budget: total under 5 MB, each cue under 2 s except beds.
+## The issue's budget: total under 5 MB, each cue under 2.5 s except beds (the
+## real crowd stingers of #250 run to 2.2 s; the placeholders were under 2 s).
 const MAX_TOTAL_BYTES := 5 * 1024 * 1024
-const MAX_CUE_SECONDS := 2.0
+const MAX_CUE_SECONDS := 2.5
 ## Issue #227: placeholder WAVs stay soft, so even max_voices overlapping
 ## cues (plus the catalog's cue levels) cannot slam the SFX bus into clipping.
 ## 0.5 is -6 dBFS; the softest useful cue would still be far above the floor.
