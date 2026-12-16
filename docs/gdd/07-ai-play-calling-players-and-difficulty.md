@@ -18,6 +18,7 @@ AI runs at two levels: a coach that picks plays, and 13 player brains (everyone 
 - **Blockers** pick the most dangerous rusher in their zone; HB check-releases after 1.5 s if no rusher comes.
 - **Ball carrier AI** (for AI teams) scores the space ahead with a simple potential field (open lanes pull, defenders push) and fires moves when a tackler closes inside a trigger distance.
 - **Man coverage** trails the receiver with a reaction delay. **Zone** drops to a landmark, then sticks to the most dangerous receiver in its area. **Pursuit** aims at the carrier's predicted intercept point, not his current position.
+- **Press jam.** Before the snap, some CPU man defenders step up in front of a receiver near the line. At the snap the defender jams him: the receiver crawls and is shoved sideways for about half a second (longer against a stronger defender). A human receiver breaks free by pressing juke, spin or stiff arm twice; a CPU receiver sometimes shakes it on his own. The one who beats the jam leaves the defender stalled for a beat. Numbers: `data/rules/press_jam_tuning.tres` (all guesses).
 - **Tackle decisions:** pick big hit vs safe tackle vs dive by distance, rating and difficulty.
 
 **Difficulty knobs** (all data; one profile per level, blended for the season ramp):

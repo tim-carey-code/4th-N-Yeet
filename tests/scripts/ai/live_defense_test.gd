@@ -638,6 +638,7 @@ func test_the_old_offense_tackles_the_returner_when_close() -> void:
 
 func test_ai_defender_triggers_swat_in_final_flight_window() -> void:
 	_line_up(SLANT_FLAT, COVER_1, true)
+	_no_press()
 	var qb: PlayerController = _offense[&"QB"]
 	var wr: PlayerController = _offense[&"WR1"]
 	qb.global_position = LiveBallPort.yd_to_world(Vector2(0, LOS - 3.0), _arena)
@@ -748,3 +749,25 @@ func test_human_qb_crossing_los_triggers_run_defense_with_active_offense_driver(
 		if b is ZoneAI and b.state == DefenderAI.State.PURSUE:
 			pursuing += 1
 	assert_int(pursuing).is_greater(0)
+
+
+# --- Press jam ---
+
+## Presses off, for tests that place bodies by hand.
+func _no_press() -> void:
+	_defense_driver.press.tuning = _defense_driver.press.tuning.duplicate()
+	_defense_driver.press.tuning.press_chance = 0.0
+
+
+func test_man_defenders_in_range_jam_their_receivers_at_the_snap() -> void:
+	_line_up(SLANT_FLAT, COVER_1)
+	_defense_driver.press.tuning = _defense_driver.press.tuning.duplicate()
+	_defense_driver.press.tuning.press_chance = 1.0
+	var jams: Array = []
+	_defense_driver.press.jam_started.connect(func(d: PlayerController, r: PlayerController, _h: float) -> void:
+		jams.append([d, r]))
+	_snap()
+	for pair: Array in jams:
+		assert_float((pair[0] as PlayerController).global_position.distance_to((pair[1] as PlayerController).global_position)).is_less(2.4)
+	_run(30)
+	assert_int(jams.size()).is_greater(0)

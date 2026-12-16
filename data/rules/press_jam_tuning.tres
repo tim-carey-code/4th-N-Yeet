@@ -1,0 +1,24 @@
+[gd_resource type="Resource" script_class="PressJamTuning" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/ai/defense/press_jam_tuning.gd" id="1_pj"]
+
+[resource]
+script = ExtResource("1_pj")
+enabled = true
+press_chance = 0.5
+align_range_m = 7.0
+press_gap_m = 1.0
+inside_shade_m = 0.3
+press_range_m = 2.4
+min_front_m = -0.2
+base_hold_s = 0.55
+hold_s_per_rating_point = 0.012
+min_hold_s = 0.3
+max_hold_s = 0.95
+receiver_speed_scale = 0.2
+shove_m = 0.7
+escape_presses = 2
+cpu_escape_chance = 0.25
+beaten_defender_stall_s = 0.5
+jam_cooldown_s = 99.0
+snap_window_s = 0.25
