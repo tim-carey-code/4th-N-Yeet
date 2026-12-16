@@ -111,7 +111,7 @@ func test_floodlight_towers_and_two_jumbotrons_exist() -> void:
 	assert_object(d.get_node_or_null("Jumbotron_Away/Screen")).is_not_null()
 
 
-func test_wall_panels_skip_chainlink_walls() -> void:
+func test_murals_go_on_brick_walls_only() -> void:
 	var arena: ArenaData = load(CAPSULE_7V7).duplicate()
 	arena.wall_surfaces = PackedInt32Array([0, 2, 1, 2])
 	# The chain-link sidelines invalidate the shipped hotspots (issue #516
@@ -120,10 +120,51 @@ func test_wall_panels_skip_chainlink_walls() -> void:
 	_field.arena = arena
 	assert_bool(_field.build()).is_true()
 	var panels := _field.get_node("Built/Dressing/WallPanels")
-	assert_object(panels.get_node_or_null("Panels_%d" % ArenaData.Wall.HOME_END)).is_not_null()
-	assert_object(panels.get_node_or_null("Panels_%d" % ArenaData.Wall.LEFT_SIDE)).is_not_null()
+	# Concrete (brick) gets murals; padded and chain-link draw their own detail.
+	var murals := panels.get_node_or_null("Panels_%d" % ArenaData.Wall.HOME_END)
+	assert_object(murals).is_not_null()
+	assert_int(murals.get_child_count()).is_greater(0)
+	assert_object(panels.get_node_or_null("Panels_%d" % ArenaData.Wall.LEFT_SIDE)).is_null()
 	assert_object(panels.get_node_or_null("Panels_%d" % ArenaData.Wall.AWAY_END)).is_null()
 	assert_object(panels.get_node_or_null("Panels_%d" % ArenaData.Wall.RIGHT_SIDE)).is_null()
+	# Neon trim on every solid wall, none on chain-link.
+	assert_object(panels.get_node_or_null("Trim_%d" % ArenaData.Wall.LEFT_SIDE)).is_not_null()
+	assert_object(panels.get_node_or_null("Trim_%d" % ArenaData.Wall.AWAY_END)).is_null()
+
+
+func test_murals_stay_inside_the_wall_and_off_the_corners() -> void:
+	for path in [CAPSULE_7V7, STANDARD_11V11]:
+		var arena := _build(path)
+		var half := Vector2(arena.total_width_m(), arena.total_length_m()) / 2.0
+		var look := ArenaLook.default_look()
+		var count := 0
+		for n in _all(_field.get_node("Built/Dressing/WallPanels")):
+			if not n.is_in_group(&"wall_murals"):
+				continue
+			count += 1
+			var mural := n as MeshInstance3D
+			var size := (mural.mesh as QuadMesh).size
+			var p := mural.position
+			assert_float(p.y - size.y / 2.0).is_greater_equal(0.0)
+			assert_float(p.y + size.y / 2.0).is_less_equal(arena.wall_height_m)
+			# Along the wall, clear of the corner gap.
+			var along := absf(p.x) if absf(absf(p.z) - half.y) < 0.1 else absf(p.z)
+			var half_len := half.x if absf(absf(p.z) - half.y) < 0.1 else half.y
+			assert_float(along + size.x / 2.0).is_less_equal(half_len - look.mural_corner_gap_m + MM)
+		assert_int(count).is_greater(0)
+
+
+func test_floodlights_use_the_look_and_carry_a_flare() -> void:
+	_build(CAPSULE_7V7)
+	var look := ArenaLook.default_look()
+	var flares := 0
+	for n in _all(_field.get_node("Built/Dressing")):
+		if n is SpotLight3D:
+			assert_float((n as SpotLight3D).light_energy).is_equal_approx(look.floodlight_energy, MM)
+		if n.name == &"Flare" and n is MeshInstance3D:
+			flares += 1
+			assert_bool((n as MeshInstance3D).material_override is ShaderMaterial).is_true()
+	assert_int(flares).is_equal(4)
 
 
 func test_draw_call_budget() -> void:

@@ -477,3 +477,51 @@ func test_an_arena_without_hotspots_stamps_nothing_and_draws_nothing() -> void:
 	bad.hotspots = [spot]
 	_field.arena = bad
 	assert_bool(_field.build()).is_false()
+
+
+# ---- wall look (issue #799) -----------------------------------------------------
+
+func test_wall_look_keeps_collision_at_full_thickness_and_height() -> void:
+	var arena: ArenaData = load(CAPSULE_7V7).duplicate()
+	arena.wall_surfaces = PackedInt32Array([0, 2, 1, 2])
+	arena.hotspots = []
+	_field.arena = arena
+	assert_bool(_field.build()).is_true()
+	var look := ArenaLook.default_look()
+	for wall_name in ["HomeEnd", "AwayEnd", "LeftSide", "RightSide"]:
+		var group := _field.get_node("Built/Walls/%s" % wall_name)
+		var surface: int = group.get_meta(&"surface")
+		for seg in group.get_children():
+			var box := ((seg as StaticBody3D).get_child(0) as CollisionShape3D).shape as BoxShape3D
+			var visual := (seg.get_node("Mesh") as MeshInstance3D)
+			var bm := visual.mesh as BoxMesh
+			# Collision never changes with the look.
+			assert_float(box.size.y).is_equal_approx(arena.wall_height_m, MM)
+			assert_float(minf(box.size.x, box.size.z)).is_equal_approx(Field.WALL_THICKNESS_M, MM)
+			assert_float(bm.size.y).is_equal_approx(box.size.y, MM)
+			assert_bool(visual.material_override is ShaderMaterial).is_true()
+			if surface == ArenaData.WallSurface.CHAINLINK:
+				# A thin see-through fence, centred in the full-width collision box.
+				assert_float(minf(bm.size.x, bm.size.z)).is_equal_approx(look.chainlink_mesh_thickness_m, MM)
+				assert_float(maxf(bm.size.x, bm.size.z)).is_equal_approx(maxf(box.size.x, box.size.z), MM)
+			else:
+				assert_vector(bm.size).is_equal_approx(box.size, Vector3.ONE * MM)
+
+
+func test_each_surface_gets_its_own_wall_material() -> void:
+	var arena: ArenaData = load(CAPSULE_7V7).duplicate()
+	arena.wall_surfaces = PackedInt32Array([0, 2, 1, 2])
+	arena.hotspots = []
+	_field.arena = arena
+	assert_bool(_field.build()).is_true()
+	var brick := (_field.get_node("Built/Walls/HomeEnd/Middle/Mesh") as MeshInstance3D).material_override as ShaderMaterial
+	var padded := (_field.get_node("Built/Walls/LeftSide/Middle/Mesh") as MeshInstance3D).material_override as ShaderMaterial
+	var chain := (_field.get_node("Built/Walls/AwayEnd/Middle/Mesh") as MeshInstance3D).material_override as ShaderMaterial
+	assert_object(brick.shader).is_same(WallLook.WALL_SHADER)
+	assert_int(brick.get_shader_parameter("style")).is_equal(WallLook.STYLE_BRICK)
+	assert_object(padded.shader).is_same(WallLook.WALL_SHADER)
+	assert_int(padded.get_shader_parameter("style")).is_equal(WallLook.STYLE_PADDED)
+	assert_object(chain.shader).is_same(WallLook.CHAIN_LINK_SHADER)
+	# Segments of one surface share a material (one per surface per build).
+	var corner := (_field.get_node("Built/Walls/HomeEnd/CornerA/Mesh") as MeshInstance3D).material_override
+	assert_object(corner).is_same(brick)
