@@ -18,6 +18,8 @@ broken_tackle_shift = 0.18
 stumble_shift = 0.08
 wrap_shift = 0.18
 big_hit_shift = 0.22
+; GUESS (Haymaker): a big hit needs a running tackler; slower ones wrap.
+big_hit_min_tackler_mps = 5.0
 big_hit_attempt_big_hit_bonus = 0.25
 big_hit_attempt_whiff_bonus = 0.18
 dive_attempt_whiff_bonus = 0.12
@@ -78,7 +80,8 @@ lunge_active_s = 0.25
 lunge_speed_mps = 11.0
 lunge_whiff_recover_s = 0.5
 lunge_whiff_speed_scale = 0.35
-lunge_reach_m = 1.6
+; GUESS (Haymaker, was 1.6): arms reach the carrier, no tackles from 1.6 m away.
+lunge_reach_m = 1.1
 broken_tackle_knockback_mps = 6.0
 stumble_recover_s = 0.35
 stumble_speed_scale = 0.6

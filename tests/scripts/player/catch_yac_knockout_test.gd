@@ -91,6 +91,8 @@ func test_big_hit_inside_knockout_window_emits_knockout_drop_without_fumble_or_d
 	var tp := TackleParticipant.new()
 	tp.tackling = 99.0
 	tp.hit_power = 99.0
+	# A running tackler: a big hit needs big_hit_min_tackler_mps (Haymaker).
+	tp.speed_mps = 8.0
 
 	# WRAP outcome inside the window does not trigger a knockout drop.
 	tackle.tuning.big_hit_base = 0.0

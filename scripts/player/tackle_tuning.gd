@@ -29,6 +29,10 @@ extends Resource
 @export var stumble_shift: float = 0.0
 @export var wrap_shift: float = 0.0
 @export var big_hit_shift: float = 0.0
+## A big hit needs a running tackler (Haymaker): below this speed (m/s) the big-hit
+## weight goes to a wrap instead, so a jogging tackler never blows up a standing
+## carrier. 0 turns the gate off.
+@export var big_hit_min_tackler_mps: float = 0.0
 
 ## Modifiers for big-hit and dive tackle attempts (docs/gdd/05: big hit has
 ## more big hits and more whiffs).
@@ -273,6 +277,8 @@ func validate() -> PackedStringArray:
 		errors.append("grab window and escape knockback cannot be negative")
 	if grab_window_s > 0.0 and grab_presses_needed < 1:
 		errors.append("grab_presses_needed must be at least 1 when grabs are on")
+	if not is_finite(big_hit_min_tackler_mps) or big_hit_min_tackler_mps < 0.0:
+		errors.append("big_hit_min_tackler_mps cannot be negative")
 	if not is_finite(broken_tackle_knockback_mps) or broken_tackle_knockback_mps < 0.0:
 		errors.append("broken tackle knockback must be finite and not negative")
 	if not is_finite(stumble_recover_s) or stumble_recover_s < 0.0:

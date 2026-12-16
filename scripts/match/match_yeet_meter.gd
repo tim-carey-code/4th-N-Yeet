@@ -76,6 +76,9 @@ var _style_this_play: Array[bool] = []
 ## the bonus is paid and juice raises the bigger HOTSPOT <MOVE>! banner. A
 ## hand-off between match nodes, so it stays off the Events bus.
 signal hotspot_combo_paid(carrier: Node3D, move: int)
+## A style move beat a tackler (decision 0022): MatchJuice plays the style beat
+## moment. points is what the meter really took (0 when capped).
+signal style_beat_paid(carrier: Node3D, move: int, points: float)
 
 ## Set once a hotspot was paid this play: one award per play (issue #516).
 var _hotspot_paid_this_play := false
@@ -332,12 +335,15 @@ func _award_beat_tackle(carrier: Node3D, record: CarrierMoveRecord) -> void:
 		_pay_hotspot_combo(carrier, record.kind)
 	var event := _event_for_move(record.kind)
 	if event >= 0:
+		var paid := 0.0
 		if record.style and style_rules != null:
-			meter.add_points(team_of(carrier),
+			paid = meter.add_points(team_of(carrier),
 					meter.fill_for(event) * style_rules.style_move_multiplier * meter.combo_multiplier(record.combo),
 					YeetMeter.EVENT_KINDS.get(event, &""), true)
 		else:
-			meter.add_event(team_of(carrier), event, record.style, record.combo)
+			paid = meter.add_event(team_of(carrier), event, record.style, record.combo)
+		if record.style:
+			style_beat_paid.emit(carrier, record.kind, paid)
 
 
 ## A wall run or wall jump touched a hotspot (issue #516): the carrier's team

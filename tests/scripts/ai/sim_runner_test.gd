@@ -153,7 +153,7 @@ func test_the_report_has_every_section_and_is_written() -> void:
 
 
 func test_play_flags_are_consistent() -> void:
-	var c := _config(8)
+	var c := _config(16)
 	var r := _run(c)
 	var counts := {"sack": 0, "complete": 0, "success": 0, "turnover_on_downs": 0}
 	for p in r.plays:
@@ -174,7 +174,7 @@ func test_play_flags_are_consistent() -> void:
 		if p["takeaway"] or p["safety"]:
 			assert_bool(p["success"]).is_false()
 	for k in counts:
-		assert_int(counts[k]).override_failure_message("no %s in 8 games" % k).is_greater(0)
+		assert_int(counts[k]).override_failure_message("no %s in 16 games" % k).is_greater(0)
 
 
 func test_tries_snap_from_the_rules_run_or_pass_spot() -> void:
@@ -214,7 +214,7 @@ func test_tries_score_by_kind_and_a_pass_try_needs_a_catch() -> void:
 
 func test_a_tied_game_goes_to_overtime_and_ends() -> void:
 	# One-second quarters: a play or two each, so most games end regulation 0-0.
-	var c := _config(4, 1, 1.0)
+	var c := _config(12, 1, 1.0)
 	var r := _run(c)
 	assert_array(r.issues).is_empty()
 	var s := r.summary()

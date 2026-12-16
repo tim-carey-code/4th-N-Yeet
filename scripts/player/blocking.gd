@@ -90,6 +90,8 @@ var _blocker_cooldown: Dictionary = {}
 var _pair_cooldown: Dictionary = {}
 ## Shoves in progress, by the defender's instance id.
 var _pushes: Dictionary = {}
+## Rushers chipped recently (Haymaker): instance id -> seconds left.
+var _chip_cooldown: Dictionary = {}
 ## True while the offense runs a handoff play (set by step_match, or by tests).
 var run_play := false
 var rng := RandomNumberGenerator.new()
@@ -275,6 +277,7 @@ func step(delta: float, blockers: Array[PlayerController], defenders: Array[Play
 		elif _flat_distance(e.blocker, e.defender) > tuning.release_range_m:
 			_end(id, false)
 	_start_new(blockers, defenders, anchor, carrier)
+	_start_chips(blockers, defenders, anchor, carrier)
 	_apply_scales(blockers, defenders)
 
 
@@ -356,6 +359,7 @@ func release_all() -> void:
 	_blocker_cooldown.clear()
 	_pair_cooldown.clear()
 	_pushes.clear()
+	_chip_cooldown.clear()
 	for id: int in _downed.keys():
 		var downed_body = _downed[id]["body"]
 		if is_instance_valid(downed_body):
@@ -412,6 +416,50 @@ func _start_new(blockers: Array[PlayerController], defenders: Array[PlayerContro
 		contact_made.emit(ContactEvent.block(b, d, e.hold_s))
 		if run_play:
 			_roll_pushback(b, d)
+
+
+## Chip shoves (Haymaker): a free blocker shoves aside a free rusher who gets
+## within tuning.chip_range_m of him but was not locked up (he came from the side
+## or slipped past), so a rusher never runs through a blocker untouched. The shove
+## is sideways to the rusher's line to the ball, away from the blocker.
+func _start_chips(blockers: Array[PlayerController], defenders: Array[PlayerController],
+		anchor: Vector3, carrier: PlayerController) -> void:
+	if tuning.chip_range_m <= 0.0 or tuning.chip_shove_m <= 0.0:
+		return
+	for b in blockers:
+		if not is_instance_valid(b) or b == carrier or is_blocking(b) \
+				or _blocker_cooldown.has(b.get_instance_id()) or _downed.has(b.get_instance_id()):
+			continue
+		for d in defenders:
+			if not is_instance_valid(d) or d == carrier or engagements.has(d.get_instance_id()) \
+					or _downed.has(d.get_instance_id()) or _pushes.has(d.get_instance_id()) \
+					or _chip_cooldown.has(d.get_instance_id()):
+				continue
+			if _flat_distance(b, d) > tuning.chip_range_m or _pair_cooldown.has(_pair_key(b, d)):
+				continue
+			# A rusher coming at the blocker's front gets a real lock-up as he closes
+			# (or after a shed, once his cooldown ends); a chip is for one past him.
+			if _in_front(b, d, anchor):
+				continue
+			var dir := chip_direction(b.global_position, d.global_position, anchor)
+			_pushes[d.get_instance_id()] = {"defender": d, "dir": dir, "left_s": tuning.chip_shove_s,
+					"m": tuning.chip_shove_m, "s": tuning.chip_shove_s}
+			_chip_cooldown[d.get_instance_id()] = tuning.chip_cooldown_s
+			block_pushback.emit(b, d)
+			break
+
+
+## The chip shove's direction (unit, flat): across the rusher's line to the ball,
+## on the side away from the blocker. Pure.
+static func chip_direction(blocker_pos: Vector3, defender_pos: Vector3, anchor: Vector3) -> Vector3:
+	var to_ball := Vector3(anchor.x - defender_pos.x, 0.0, anchor.z - defender_pos.z)
+	var away := Vector3(defender_pos.x - blocker_pos.x, 0.0, defender_pos.z - blocker_pos.z)
+	if to_ball.length_squared() < 0.0001:
+		return away.normalized() if away.length_squared() > 0.0001 else Vector3.RIGHT
+	var side := Vector3(-to_ball.z, 0.0, to_ball.x).normalized()
+	if away.length_squared() > 0.0001 and side.dot(away) < 0.0:
+		side = -side
+	return side
 
 
 ## True when the blocker stands on the ball's side of the defender.
@@ -475,7 +523,7 @@ func _end(id: int, shed: bool, announce := true) -> void:
 
 
 func _tick_cooldowns(delta: float) -> void:
-	for table: Dictionary in [_defender_cooldown, _blocker_cooldown, _pair_cooldown]:
+	for table: Dictionary in [_defender_cooldown, _blocker_cooldown, _pair_cooldown, _chip_cooldown]:
 		for id in table.keys():
 			var left: float = table[id] - delta
 			if left <= 0.0:
@@ -567,7 +615,8 @@ func _step_pushes(delta: float) -> void:
 			_pushes.erase(id)
 			continue
 		var dt := minf(delta, float(push["left_s"]))
-		var step_m: float = float(push.get("m", tuning.run_pushback_m)) / tuning.run_pushback_s * dt
+		var step_m: float = float(push.get("m", tuning.run_pushback_m)) \
+				/ float(push.get("s", tuning.run_pushback_s)) * dt
 		d.move_and_collide((push["dir"] as Vector3) * step_m)
 		push["left_s"] = float(push["left_s"]) - dt
 		if float(push["left_s"]) <= 0.0:

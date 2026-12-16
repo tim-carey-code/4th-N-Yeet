@@ -51,9 +51,9 @@ Our rules follow the spirit of arcade street football: 7v7, no penalties, no kic
 | Wall catch | `20` | Catching team |
 | Big hit | `20` | Defending team |
 | Sack | `20` | Sacking team |
-| Hurdle or truck beat tackle | `18` | `1.5x` (`27`) when performed as a style move (`LT + move`) |
+| Hurdle or truck beat tackle | `18` | `2x` (`36`) when performed as a style move (`LT + move`, decision `0022`) |
 | Wall juke (i-frames beat tackle) | `15` | Always pays `1.5x` (`22.5`) |
-| Juke, spin, or stiff arm beat tackle | `12` | `1.5x` (`18`) when performed as a style move (`LT + move`) |
+| Juke, spin, or stiff arm beat tackle | `12` | `2x` (`24`) when performed as a style move (`LT + move`, decision `0022`) |
 | Open-field taunt completed | `12` | Requires running speed during `LIVE` play; finishes `0.6 s` without getting hit or cancelling; capped at 1 award per team per play |
 | Completed lateral pitch | `10` | Awarded on `lateral_caught` (dropped laterals pay `0`) |
 
@@ -64,11 +64,18 @@ Our rules follow the spirit of arcade street football: 7v7, no penalties, no kic
 *Cash-in: Yeet mode (requires a full meter, `100%`; decision `0021`, issue #789). Every number is a guess to tune from the playtest; they live in `data/rules/yeet_meter_tuning.tres`, `data/rules/tackle_tuning.tres`, `data/rules/blocking_tuning.tres`, `data/match/presentation_juice.tres` and `data/players/player_visual_tuning.tres`:*
 - **Activation is a moment:** play freezes for `0.45 s` (time scale `0.03`), the camera pushes in `14°` of field of view and eases back out, the screen flashes the Yeet orange and shakes, the **YEET MODE** banner shows and the cash-in sting plays (`yeet_cash_in`, the hook for the real sound in #250). The flash follows the screen shake comfort option; the freeze and push-in do not.
 - **While active:** the screen keeps a slow pulsing orange tint, every player on the hot team wears a rim glow, and the human player and the ball carrier leave a bright orange afterimage trail.
-- **Duration:** the drive. It ends on a score, a turnover or any change of possession, or after `8` plays (`12` for a Tier 2 Super Yeet) as a safety cap. The meter empties to `0` on activation and **does not fill while the team's own Yeet mode is on** (`active_fill_share = 0`), so the spike stays one window and cannot bank the next cash-in.
+- **Duration:** the drive. It ends on a score, a turnover or any change of possession, or after `8` plays (`12` for a Tier 2 Super Yeet) as a safety cap. The meter empties to `0` on activation and **does not fill while the team's own Yeet mode is on** (`active_fill_share = 0`), so the spike stays one window. The exception is style plays: they still bank `50%` of their points (`style_active_fill_share`, decision `0022`).
 - **Offense:** `+8%` speed, break-tackle and catching (`+11.5%` human speed), **unlimited turbo**, and the carrier, human or CPU, **breaks every one-on-one tackle** and throws the tackler back at `9 m/s`. A gang tackle (another defender within `1.6 m` of the carrier) or going out of bounds still stops him.
 - **Defense:** `+8%` speed and catching, tackle fumbles and strips are **`3x` as likely**, the first strip swipe is guaranteed, and blocks hold a hot defender only `35%` as long (Power shed chance `+60%`).
 - **Both teams:** the CPU cashes in by itself when it lines up with a full meter. A cash-in while the other team is in Yeet mode **cancels both** (the **YEET CLASH** banner); the cash-in is spent.
 - **Tier 2 Super Yeet** (meter held to `200%`): the same mode with `+17.5%` ratings, `+22%` human speed and the longer play cap.
+
+*Style edge (decision `0022`; data in `data/players/carrier_move_tuning.tres`, `data/match/presentation_juice.tres`, `data/players/yeet_fx_tuning.tres`; every number is a guess for the playtest):* a style move (`LT + move`) carries more fumble risk (below) and in return:
+- **Better odds:** `+0.25` on every evade chance the move rolls (capped at `1`). The style juke (head fake) freezes defenders for `0.55 s` within `3.5 m` (plain `0.35 s`, `2.5 m`); the style stiff arm reaches `1.9 m` (plain `1.4 m`); the style dive reaches `3.5 m` (plain `2.5 m`).
+- **The beaten tackler stays down:** a style move that beats a tackle drops him to the turf like a hurdle does (`1 s` down, then a slow get-up). The style stiff arm tosses him aside instead.
+- **Burst:** `1.3x` top speed for `0.9 s` and `35%` turbo back (the plain juke or spin ankle breaker is `1.15x`, `0.6 s`, `20%`).
+- **The moment:** gold afterimages and ribbons trail the carrier through every style move; when one beats a tackle, play slows to `0.3x` for `0.3 s`, the camera punches in `7°` and the screen flashes gold (the flash follows the screen shake option).
+- **Meter:** `2x` points (above), and style plays keep filling at `50%` during the team's own Yeet mode.
 
 *Risk / reward fumble & strip multipliers (`TackleTuning`):*
 

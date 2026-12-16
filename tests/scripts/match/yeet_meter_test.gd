@@ -521,3 +521,20 @@ func test_both_teams_active_cancel_out() -> void:
 	_meter.activate(0)
 	_meter.activate(1)
 	assert_bool(_meter.is_active(0) and _meter.is_active(1)).is_true()
+
+
+# --- Style edge (decision 0022) ---
+
+func test_only_style_plays_bank_while_your_own_yeet_mode_runs() -> void:
+	assert_float(_tuning.style_active_fill_share).is_greater(0.0)
+	_meter.add_points(0, 100.0)
+	_meter.activate(0)
+	assert_float(_meter.add_points(0, 20.0)).is_equal(0.0)
+	assert_float(_meter.add_points(0, 20.0, &"move_beat_tackle", true)).is_equal_approx(
+			20.0 * _tuning.style_active_fill_share, 0.001)
+
+
+func test_style_share_never_lowers_the_plain_active_share() -> void:
+	_tuning.active_fill_share = 0.8
+	_tuning.style_active_fill_share = 0.2
+	assert_float(_meter.active_share(true)).is_equal_approx(0.8, 0.0001)

@@ -30,6 +30,8 @@ func before_test() -> void:
 	_ball.attack_dir = 1
 	_ball.tuning = _ball.tuning.duplicate()
 	_ball.tuning.spiral_spin_rad_per_s = SPIN
+	# These read the whole solved arc: no early play at the receiver's hands.
+	_ball.tuning.hands_reach_m = 0.0
 	add_child(_ball)
 	_ball.set_physics_process(false)
 	_ball.set_process(false)

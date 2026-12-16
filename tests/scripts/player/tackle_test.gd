@@ -1152,3 +1152,25 @@ func test_wall_iframes_beat_strip() -> void:
 	assert_int(iframes.size()).is_equal(1)
 	assert_int(fumbles.size()).is_equal(0)
 	assert_bool(meter.consume_guaranteed_strip(1)).is_true()
+
+
+func test_slow_tackler_never_lands_a_big_hit() -> void:
+	# Haymaker: a jogging tackler wraps up; the big-hit share moves to the wrap.
+	var t: TackleTuning = load(TUNING_PATH)
+	assert_float(t.big_hit_min_tackler_mps).is_greater(0.0)
+	var c := _even_carrier()
+	var jog := TackleParticipant.create(95.0, t.big_hit_min_tackler_mps - 1.0, 50.0, 50.0, 70.0, 70.0)
+	var run := TackleParticipant.create(95.0, t.big_hit_min_tackler_mps + 1.0, 50.0, 50.0, 70.0, 70.0)
+	var p_jog := Tackle.outcome_probabilities(c, jog, t, Tackle.Attempt.BIG_HIT)
+	var p_run := Tackle.outcome_probabilities(c, run, t, Tackle.Attempt.BIG_HIT)
+	assert_float(p_jog[Tackle.Outcome.BIG_HIT]).is_equal(0.0)
+	assert_float(p_run[Tackle.Outcome.BIG_HIT]).is_greater(0.0)
+	assert_float(p_jog[Tackle.Outcome.WRAP]).is_greater(p_run[Tackle.Outcome.WRAP])
+
+
+func test_big_hit_speed_gate_off_at_zero() -> void:
+	var t: TackleTuning = (load(TUNING_PATH) as TackleTuning).duplicate()
+	t.big_hit_min_tackler_mps = 0.0
+	var jog := TackleParticipant.create(95.0, 1.0, 50.0, 50.0, 70.0, 70.0)
+	var p := Tackle.outcome_probabilities(_even_carrier(), jog, t)
+	assert_float(p[Tackle.Outcome.BIG_HIT]).is_greater(0.0)
