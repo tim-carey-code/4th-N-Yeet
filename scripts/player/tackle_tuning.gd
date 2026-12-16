@@ -183,6 +183,24 @@ extends Resource
 ## Forward reach in meters in front of the tackler during the active lunge.
 @export var lunge_reach_m: float = 0.0
 
+## Grab and break free (Haymaker). A one-on-one WRAP first grabs the carrier for
+## grab_window_s instead of downing him: he is slowed to grab_speed_scale, a human
+## carrier mashes his move buttons and breaks free after grab_presses_needed
+## presses, and he can still pitch a lateral. A second defender arriving finishes
+## the tackle. When the window ends he goes down as a WRAP. 0 turns grabs off.
+@export var grab_window_s: float = 0.0
+@export var grab_presses_needed: int = 0
+## Speed scale for the carrier and his grabber while the grab lasts (0 to 1).
+@export_range(0.0, 1.0) var grab_speed_scale: float = 0.2
+## A CPU carrier's chance to break free, scaled by break_tackle / 50.
+@export_range(0.0, 1.0) var grab_cpu_escape_chance: float = 0.0
+## Knockback (m/s) on the grabber when the carrier breaks free.
+@export var grab_escape_knockback_mps: float = 0.0
+## Throw players (Haymaker): a grabber can throw the grabbed carrier to the turf,
+## a big hit that launches him. A human defender throws by pressing tackle again
+## while he grabs; a CPU grabber throws with this chance, partway through the grab.
+@export_range(0.0, 1.0) var grab_cpu_throw_chance: float = 0.0
+
 ## Broken-tackle knockback & stumble speed dip (issue #572).
 ## Flat knockback speed, in m/s, applied to the bounced defender on a broken tackle (0 disables).
 @export var broken_tackle_knockback_mps: float = 0.0
@@ -251,6 +269,10 @@ func validate() -> PackedStringArray:
 	if not is_finite(lunge_whiff_speed_scale) or lunge_whiff_speed_scale < 0.0 or lunge_whiff_speed_scale > 1.0:
 		errors.append("lunge whiff speed scale must be between 0 and 1")
 
+	if grab_window_s < 0.0 or grab_escape_knockback_mps < 0.0:
+		errors.append("grab window and escape knockback cannot be negative")
+	if grab_window_s > 0.0 and grab_presses_needed < 1:
+		errors.append("grab_presses_needed must be at least 1 when grabs are on")
 	if not is_finite(broken_tackle_knockback_mps) or broken_tackle_knockback_mps < 0.0:
 		errors.append("broken tackle knockback must be finite and not negative")
 	if not is_finite(stumble_recover_s) or stumble_recover_s < 0.0:
