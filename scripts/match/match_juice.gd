@@ -105,6 +105,8 @@ var _banner_priority := 0
 ## Hit cam (#472): when the punch-in began (real seconds, -1 for none) and the
 ## plays started since the last slow-mo.
 var _punch_start := -1.0
+## Real-clock start of the style beat camera punch (decision 0022), or -1.
+var _style_punch_start := -1.0
 var _plays_since_hit_cam := 1000000
 var _def_celebration := Style2Clips.new()
 
@@ -172,6 +174,9 @@ func _exit_tree() -> void:
 	if _yeet_meter != null and is_instance_valid(_yeet_meter) \
 			and _yeet_meter.hotspot_combo_paid.is_connected(_on_hotspot_combo):
 		_yeet_meter.hotspot_combo_paid.disconnect(_on_hotspot_combo)
+	if _yeet_meter != null and is_instance_valid(_yeet_meter) \
+			and _yeet_meter.style_beat_paid.is_connected(_on_style_beat):
+		_yeet_meter.style_beat_paid.disconnect(_on_style_beat)
 	_yeet_meter = null
 
 
@@ -217,6 +222,7 @@ func bind_yeet_meter(meter: MatchYeetMeter) -> void:
 	_yeet_meter = meter
 	if _yeet_meter != null and is_instance_valid(_yeet_meter):
 		_yeet_meter.hotspot_combo_paid.connect(_on_hotspot_combo)
+		_yeet_meter.style_beat_paid.connect(_on_style_beat)
 
 
 func _unbind_rosters() -> void:
@@ -237,6 +243,7 @@ func cancel_effects(keep_banner := false) -> void:
 	_lean_target = 0.0
 	_lean_end = 0.0
 	_punch_start = -1.0
+	_style_punch_start = -1.0
 	_yeet_push_start = -1.0
 	_apply_time_scale()
 	_apply_camera_offset(0.0)
@@ -394,6 +401,24 @@ func _on_hotspot_combo(_carrier: Node3D, move: int) -> void:
 		_show_banner(key)
 
 
+## A style move beat a tackler (decision 0022): a short slow-mo, a quick camera
+## punch, a style-colored flash and a little shake, so LT + move reads as a moment.
+func _on_style_beat(_carrier: Node3D, _move: int, _points: float) -> void:
+	if _is_tree_paused():
+		return
+	if tuning.style_beat_slow_mo_sec > 0.0 and tuning.style_beat_slow_mo_scale < 1.0:
+		_add_time_effect(&"style_beat", tuning.style_beat_slow_mo_scale, tuning.style_beat_slow_mo_sec)
+	if tuning.style_beat_fov_deg > 0.0 and camera != null and is_instance_valid(camera):
+		_style_punch_start = _now()
+	_add_flash(tuning.style_beat_flash_alpha, tuning.style_beat_flash_color, tuning.style_beat_flash_sec)
+	_add_shake(tuning.style_beat_shake_m)
+
+
+## True while the style beat camera punch runs (tests).
+func style_punch_active() -> bool:
+	return _style_punch_start >= 0.0
+
+
 static func _hotspot_move_key(move: int) -> StringName:
 	match move:
 		CarrierMoves.State.JUKE: return &"HUD_BANNER_HOTSPOT_JUKE"
@@ -516,7 +541,7 @@ func wanted_time_scale() -> float:
 
 ## Narrows the field of view: quick in, then an ease back out (quadratic).
 func _tick_punch_in(now: float) -> void:
-	if _punch_start < 0.0 and _yeet_push_start < 0.0:
+	if _punch_start < 0.0 and _yeet_push_start < 0.0 and _style_punch_start < 0.0:
 		return
 	var deg := 0.0
 	if _punch_start >= 0.0:
@@ -530,6 +555,8 @@ func _tick_punch_in(now: float) -> void:
 			_punch_start = -1.0
 	if _yeet_push_start >= 0.0:
 		deg = maxf(deg, _yeet_push_deg(now - _yeet_push_start))
+	if _style_punch_start >= 0.0:
+		deg = maxf(deg, _style_punch_deg(now - _style_punch_start))
 	_apply_fov_punch(deg)
 
 
@@ -547,6 +574,19 @@ func _yeet_push_deg(t: float) -> float:
 		var k := 1.0 - (t - hold_end) / tuning.yeet_push_ease_sec
 		return full * k * k
 	_yeet_push_start = -1.0
+	return 0.0
+
+
+## The style beat punch at t seconds: quick in, quadratic ease out, then off.
+func _style_punch_deg(t: float) -> float:
+	var full := tuning.style_beat_fov_deg
+	var t_in := tuning.style_beat_punch_in_sec
+	if t < t_in:
+		return full * (t / t_in)
+	if t < t_in + tuning.style_beat_punch_ease_sec:
+		var k := 1.0 - (t - t_in) / tuning.style_beat_punch_ease_sec
+		return full * k * k
+	_style_punch_start = -1.0
 	return 0.0
 
 

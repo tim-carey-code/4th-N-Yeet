@@ -105,6 +105,17 @@ extends Resource
 @export var glow_band_speed_mps: float = 0.0
 
 
+@export_group("Style flare")
+## Decision 0022: a style move (LT + move) leaves afterimages behind the carrier
+## even outside Yeet mode. Seconds between flare ghosts; 0 turns the flare off.
+@export var style_flare_interval_s: float = 0.0
+## The flare ghosts' cool color (the hot core is ghost_hot_color), so a style move
+## reads apart from Yeet mode's orange.
+@export var style_flare_color: Color = Color.WHITE
+## The flare also drags the ribbon trails.
+@export var style_flare_ribbons: bool = false
+
+
 ## Error messages for out-of-range values (empty when valid).
 func validate() -> PackedStringArray:
 	var errors := PackedStringArray()
@@ -120,6 +131,8 @@ func validate() -> PackedStringArray:
 		errors.append("ribbon_core_white must be 0..1")
 	if ghost_fill < 0.0 or ghost_fill > 1.0:
 		errors.append("ghost_fill must be 0..1")
+	if not is_finite(style_flare_interval_s) or style_flare_interval_s < 0.0:
+		errors.append("style_flare_interval_s cannot be negative")
 	if ghost_swell < 0.0:
 		errors.append("ghost_swell cannot be negative")
 	if burst_cooldown_s < 0.0:
