@@ -10,6 +10,8 @@
 #   try a wrap or dive tackle when in range (same odds as a human tackle).
 # - Ball HELD by this team: the carrier runs for the goal his team now attacks;
 #   teammates run at the nearest chaser to block (escort ahead if none are left).
+# - Ball knocked up live off a pass (#866, Ball.is_tipped): the nearest AI
+#   players of each team go for where it comes down; the rest close in.
 # - Ball LATERAL during a scramble: the receiver runs to the landing spot,
 #   teammates escort him, and opponents close in without tackling before the catch.
 # Human-controlled bodies are never steered. Pure steering on world metres, so it
@@ -57,6 +59,8 @@ func is_active(ball: Ball) -> bool:
 			return ball.holder != null and (_recovered_loose_ball or ball.holding_team() != ball.team)
 		Ball.State.LATERAL:
 			return _recovered_loose_ball or ball.holding_team() != ball.team
+		Ball.State.IN_FLIGHT:
+			return ball.is_tipped()
 	return false
 
 
@@ -95,6 +99,9 @@ func step(delta: float, ball: Ball, mine: Array[PlayerController], my_team: int,
 	if ball.state == Ball.State.LOOSE:
 		_contest_loose_ball(ball, mine, my_team)
 		return
+	if ball.is_tipped():
+		_chase_popped_ball(ball, mine)
+		return
 	var is_pitch := ball.state == Ball.State.LATERAL
 	var carrier := carrier_body(ball)
 	if is_pitch:
@@ -106,6 +113,32 @@ func step(delta: float, ball: Ball, mine: Array[PlayerController], my_team: int,
 		_escort(ball, carrier, mine, opponents, is_pitch)
 	else:
 		_pursue(carrier, mine, tuning, null if is_pitch else tackle)
+
+
+## How many AI players per team go straight for a ball knocked up live.
+const POPPED_CHASERS := 2
+## The rest close in to this far (metres) from where it comes down.
+const POPPED_RING_M := 3.0
+
+
+func _chase_popped_ball(ball: Ball, mine: Array[PlayerController]) -> void:
+	var spot := _flat(ball.position_in(ball.flight_time_left()))
+	var order: Array[PlayerController] = []
+	for body in mine:
+		if body != null and is_instance_valid(body) and not body.human_controlled:
+			order.append(body)
+	order.sort_custom(func(a: PlayerController, b: PlayerController) -> bool:
+		return _flat(a.global_position).distance_squared_to(spot) < _flat(b.global_position).distance_squared_to(spot))
+	for i in order.size():
+		var body := order[i]
+		if i < POPPED_CHASERS:
+			_steer(body, spot)
+			continue
+		var offset := _flat(body.global_position) - spot
+		if offset.length() <= POPPED_RING_M:
+			body.move_command = Vector3.ZERO
+		else:
+			_steer(body, spot + offset.normalized() * POPPED_RING_M)
 
 
 func _contest_loose_ball(ball: Ball, mine: Array[PlayerController], my_team: int) -> void:

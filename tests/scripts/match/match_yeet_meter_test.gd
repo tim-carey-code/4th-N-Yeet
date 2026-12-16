@@ -878,3 +878,35 @@ func test_unbinding_lets_go_of_the_hotspot_signal() -> void:
 	remove_child(_node)
 	assert_int(carrier.hotspot_hit.get_connections().size()).is_equal(0)
 	add_child(_node)
+
+
+# --- Style edge (decision 0022) ---
+
+func test_a_style_beat_is_announced_for_the_juice_and_a_plain_one_is_not() -> void:
+	var paid: Array = []
+	_node.style_beat_paid.connect(func(c: Node3D, m: int, p: float) -> void: paid.append([c, m, p]))
+	var carrier: PlayerController = _rosters[0][0]
+	_beat_tackle(carrier, CarrierMoves.State.JUKE)
+	assert_array(paid).is_empty()
+	_beat_tackle(carrier, CarrierMoves.State.SPIN, true)
+	assert_int(paid.size()).is_equal(1)
+	assert_object(paid[0][0]).is_same(carrier)
+	assert_int(paid[0][1]).is_equal(CarrierMoves.State.SPIN)
+	assert_float(paid[0][2]).is_equal_approx(
+			_node.tuning.fill_move_beat_tackle * _node.style_rules.style_move_multiplier, 0.0001)
+
+
+func test_a_style_beat_pays_double_a_plain_one() -> void:
+	assert_float(_node.style_rules.style_move_multiplier).is_equal(2.0)
+	assert_float(_node.tuning.style_fill_multiplier).is_equal(2.0)
+
+
+func test_a_style_beat_during_your_own_yeet_mode_still_banks_some_meter() -> void:
+	_fill(0)
+	_node.meter.activate(0)
+	var carrier: PlayerController = _rosters[0][0]
+	_beat_tackle(carrier, CarrierMoves.State.JUKE)
+	assert_float(_node.meter.get_value(0)).is_equal(0.0)
+	_beat_tackle(carrier, CarrierMoves.State.JUKE, true)
+	assert_float(_node.meter.get_value(0)).is_equal_approx(_node.tuning.fill_move_beat_tackle
+			* _node.style_rules.style_move_multiplier * _node.tuning.style_active_fill_share, 0.0001)

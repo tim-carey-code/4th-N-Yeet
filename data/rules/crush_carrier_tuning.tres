@@ -1,0 +1,52 @@
+[gd_resource type="Resource" script_class="CrushCarrierTuning" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/mini_games/crush_carrier_tuning.gd" id="1_tuning"]
+
+; GUESS (2026-12-16, Crush the Carrier rework): every number below is a first
+; pass for Tim's playtest. 6 players, 90 s, everyone hunts the carrier.
+[resource]
+script = ExtResource("1_tuning")
+player_count = 6
+round_sec = 90.0
+spawn_radius_m = 9.0
+drop_height_m = 3.0
+respawn_delay_sec = 0.8
+turbo_refill_per_sec = 0.1
+carrier_speed_scale = 0.92
+carry_points_per_sec = 2.0
+carry_ramp_per_sec = 0.25
+carry_ramp_cap_sec = 8.0
+points_wrap = 10
+points_big_hit = 25
+points_wall_slam = 10
+points_forced_fumble = 20
+points_by_tier = Array[int]([0, 5, 10, 20])
+points_beat_tackle = 8
+style_beat_multiplier = 2.0
+carrier_down_sec = 1.6
+tackler_down_sec = 1.0
+carrier_pickup_lock_sec = 2.4
+tackler_pickup_lock_sec = 0.6
+pop_flat_min_mps = 3.0
+pop_flat_max_mps = 6.0
+pop_up_mps = 4.5
+cpu_lunge_range_m = 3.4
+cpu_pickup_grace_sec = 0.5
+cpu_big_hit_chance = 0.45
+cpu_dive_chance = 0.15
+cpu_tackle_think_min_sec = 0.25
+cpu_tackle_think_max_sec = 0.6
+cpu_move_range_m = 3.2
+cpu_move_chance = 0.55
+cpu_style_chance = 0.3
+cpu_move_think_sec = 0.35
+cpu_hunter_turbo_range_m = 4.5
+cpu_turbo_range_m = 7.0
+cpu_wall_margin_m = 4.0
+cpu_flank_width_m = 4.0
+cpu_flank_close_m = 4.0
+cpu_lead_per_m = 0.08
+cpu_lead_max_sec = 1.0
+bronze_score = 60
+silver_score = 120
+gold_score = 200

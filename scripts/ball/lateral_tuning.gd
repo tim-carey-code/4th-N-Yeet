@@ -28,6 +28,14 @@ const MAX_LEVEL_TOLERANCE_M := 0.5
 ## Extra catch chance at Catching 100 (0 to 1).
 @export_range(0.0, 1.0) var catch_rating_weight: float = 0.20
 
+## Pitch rework (#867). A pitch that passes within this many meters (flat) of
+## its teammate's hands, late in its flight, is played there, so a runner who
+## outruns or overruns the aim point still meets it. 0 turns it off.
+@export var pitch_hands_reach_m: float = 0.0
+## How far from where the pitch comes down (flat, meters) the teammate can still
+## reach it. 0 uses the ball's catch_radius_m (the old rule).
+@export var pitch_arrival_reach_m: float = 0.0
+
 @export_group("Loose ball")
 ## Bounce of the loose ball's physics material (0 to 1). GDD 04: high bounce.
 @export_range(0.0, 1.0) var loose_bounce: float = 0.6

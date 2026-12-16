@@ -176,11 +176,16 @@ func step(delta: float) -> void:
 		if body == null or not is_instance_valid(body):
 			continue
 		# Slower starts for the CPU chasers only (#711); the human's own body keeps his.
-		set_chaser_accel(body, 1.0 if body.human_controlled else tuning.chaser_accel_scale)
+		# A pursuer closing on the carrier cuts quicker (defender IQ).
+		var accel := tuning.chaser_accel_scale
+		if wants_pursuit_turbo(b, view, tuning):
+			accel = maxf(accel, tuning.pursuit_accel_scale)
+		set_chaser_accel(body, 1.0 if body.human_controlled else accel)
 		if body.human_controlled:
 			continue
 		if body.is_in_tackle_lunge():
 			body.swat_command = false
+			body.turbo_command = false
 			continue
 		if press.holds_defender(body):
 			continue
@@ -188,6 +193,47 @@ func step(delta: float) -> void:
 		var dir := b.velocity_yd.normalized() * minf(amount, 1.0)
 		body.move_command = LiveBallPort.yd_dir_to_world(dir)
 		body.swat_command = _wants_swat(b, body)
+		body.turbo_command = wants_pursuit_turbo(b, view, tuning)
+
+
+## True when a pursuer should turbo (defender IQ): he is chasing the carrier and
+## the carrier is within pursuit_turbo_range_yd (times iq_level). The human
+## carrier turbos too, so without it one cut past a defender is a touchdown.
+static func wants_pursuit_turbo(brain: DefenderAI, offense: OffenseView, t: DefenseAITuning) -> bool:
+	if t == null or t.iq_level <= 0.0 or t.pursuit_turbo_range_yd <= 0.0:
+		return false
+	if brain.state != PlayerBrain.State.PURSUE or offense.carrier_role == &"":
+		return false
+	var at: Variant = offense.positions.get(offense.carrier_role)
+	if at == null:
+		return false
+	return brain.position_yd.distance_to(at) <= t.pursuit_turbo_range_yd * t.iq_level
+
+
+## True while the carrier's juke, spin or wall jump can make a tackler whiff: the
+## move itself, a juke's freeze window, the move's evade frames, or the first
+## wall_jump_iframe_s after a wall jump.
+static func carrier_is_shaking(carrier_body: PlayerController, wall_jump_iframe_s := 0.0) -> bool:
+	if carrier_body == null:
+		return false
+	if wall_jump_iframe_s > 0.0 and carrier_body.seconds_since_wall_jump() < wall_jump_iframe_s:
+		return true
+	var moves := carrier_body.carrier_moves
+	if moves == null:
+		return false
+	var move := moves.evading_move()
+	return move == CarrierMoves.State.JUKE or move == CarrierMoves.State.SPIN
+
+
+## The early QB run read (defender IQ): a QB with the ball inside qb_run_read_yd
+## (times iq_level) of the line, running at it at qb_run_read_speed_yd_s or more,
+## is treated as a scramble, so the coverage peels off before he is past them.
+static func qb_run_read(qb_y: float, qb_vel_y: float, line_yd: float, attack_dir: int,
+		t: DefenseAITuning) -> bool:
+	if t == null or t.iq_level <= 0.0 or t.qb_run_read_yd <= 0.0:
+		return false
+	var depth := (qb_y - line_yd) * attack_dir
+	return depth > -t.qb_run_read_yd * t.iq_level and qb_vel_y * attack_dir >= t.qb_run_read_speed_yd_s
 
 
 ## True when an AI defender reacting to an incoming pass is within swat range
@@ -225,6 +271,7 @@ func _fill_view() -> OffenseView:
 	view.carrier_turbo = 1.0
 	view.carrier_taunting = false
 	view.carrier_styling = false
+	view.carrier_shaking = false
 	if ball == null or not is_instance_valid(ball):
 		return view
 	if ball.state == Ball.State.HELD:
@@ -240,20 +287,25 @@ func _fill_view() -> OffenseView:
 			view.carrier_turbo = Tackle.carrier_turbo(carrier_body)
 			view.carrier_taunting = Tackle.carrier_is_taunting(carrier_body)
 			view.carrier_styling = Tackle.carrier_is_styling(carrier_body)
+			var iframe_s := tackle.tuning.wall_jump_iframe_s if tackle != null and tackle.tuning != null else 0.0
+			view.carrier_shaking = carrier_is_shaking(carrier_body, iframe_s)
 	if view.carrier_role != &"" and view.carrier_role == view.qb_role:
 		var oc := offense_driver.coordinator if offense_driver != null and offense_driver.active else null
 		var qb_body: PlayerController = offense_players.get(view.qb_role)
 		var human_qb := (qb_body != null and is_instance_valid(qb_body) and qb_body.human_controlled) \
 				or (oc != null and oc.qb != null and oc.qb.human)
+		var qb_at: Vector2 = view.positions.get(view.qb_role, Vector2(0.0, los_yd))
+		var qb_vel: Vector2 = view.velocities.get(view.qb_role, Vector2.ZERO)
+		var early := qb_run_read(qb_at.y, qb_vel.y, los_yd, offense_attack_dir, tuning)
 		if oc != null and not human_qb:
-			view.qb_scrambling = oc.status == OffenseCoordinator.PlayStatus.QB_SCRAMBLING
+			view.qb_scrambling = oc.status == OffenseCoordinator.PlayStatus.QB_SCRAMBLING or early
 		else:
 			# A human QB: scrambling once he crosses this play's line of
 			# scrimmage (our own los_yd, not the Ball's, which only the AI
 			# offense sets). GUESS, GDD silent: a human QB rolling out behind
 			# the line never counts as scrambling (issue #91 for the designer).
 			var qb_y: float = view.positions.get(view.qb_role, Vector2(0.0, los_yd)).y
-			view.qb_scrambling = (qb_y - los_yd) * offense_attack_dir > 0.0
+			view.qb_scrambling = (qb_y - los_yd) * offense_attack_dir > 0.0 or early
 	return view
 
 
@@ -541,3 +593,4 @@ func _stop_bodies() -> void:
 		if is_instance_valid(body) and not body.human_controlled:
 			body.move_command = Vector3.ZERO
 			body.swat_command = false
+			body.turbo_command = false

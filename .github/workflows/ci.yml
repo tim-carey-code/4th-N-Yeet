@@ -101,7 +101,7 @@ jobs:
           - shard: player
             paths: "tests/scripts/player tests/scenes/dev tests/scenes/menus tests/scenes/props tests/scenes/tutorial tests/art tests/assets tests/audio tests/translations tests/smoke_test.gd"
           - shard: rest
-            paths: "tests/autoload tests/scripts/ball tests/scripts/camera tests/scripts/data tests/scripts/franchise tests/scripts/settings tests/scripts/tools tests/scripts/ui"
+            paths: "tests/autoload tests/scripts/mini_games tests/scenes/mini_games tests/scripts/ball tests/scripts/camera tests/scripts/data tests/scripts/franchise tests/scripts/settings tests/scripts/tools tests/scripts/ui"
     steps:
       - uses: actions/checkout@v4
         with:
@@ -143,15 +143,18 @@ jobs:
 
       # Imported assets, keyed on the asset hashes (LFS object ids), the .import settings and project.godot.
       # A hit makes the import step a quick re-scan instead of a full import.
+      # A partial hit is only taken from a cache with the same .import settings:
+      # Godot does not re-import when only a .import setting changed, so an older
+      # import would be tested as if it were current.
       - name: Cache Godot import
         uses: actions/cache@v4
         with:
           path: |
             .godot/imported
             .godot/uid_cache.bin
-          key: godot-import-${{ env.GODOT_VERSION }}-${{ hashFiles('.lfs-assets-id', '**/*.import', 'project.godot') }}
+          key: godot-import-${{ env.GODOT_VERSION }}-${{ hashFiles('**/*.import', 'project.godot') }}-${{ hashFiles('.lfs-assets-id') }}
           restore-keys: |
-            godot-import-${{ env.GODOT_VERSION }}-
+            godot-import-${{ env.GODOT_VERSION }}-${{ hashFiles('**/*.import', 'project.godot') }}-
 
       - name: Import project
         run: |

@@ -103,6 +103,9 @@ func test_tackler_spawner_stationary_and_charging() -> void:
 	var resolved_count := [0]
 	lab.get_tackle().tackle_resolved.connect(func(_c: Node3D, _t: Node3D, _o: int) -> void:
 		resolved_count[0] += 1)
+	# A one-on-one wrap grabs first (Haymaker): the grab counts as the tackle landing.
+	lab.get_tackle().grab_started.connect(func(_c: Node3D, _t: Node3D, _w: float) -> void:
+		resolved_count[0] += 1)
 	lab.get_spawn_tackler_button().pressed.emit()
 	await get_tree().physics_frame
 	var charging_tackler := lab.get_tackler()

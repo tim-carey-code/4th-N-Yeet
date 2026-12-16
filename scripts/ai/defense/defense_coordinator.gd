@@ -59,6 +59,7 @@ var _ctx := DefenseContext.new()
 var _last_carrier: StringName = &""
 var _last_is_run := false
 var _last_in_flight := false
+var _last_shaking := false
 var _view := OffenseView.new()
 
 
@@ -86,6 +87,7 @@ func setup(p_play: Play, p_arena: ArenaData, p_tuning: DefenseAITuning,
 	_last_carrier = &""
 	_last_is_run = false
 	_last_in_flight = false
+	_last_shaking = false
 	_ctx = DefenseContext.new()
 	wall_run_sides = wall_run_sides_of(p_arena)
 	status = Status.PRE_SNAP
@@ -274,6 +276,9 @@ func _try_tackles(offense: OffenseView, ctx: DefenseContext) -> void:
 	for b in brains:
 		if b.contact_grace_s > 0.0:
 			continue
+		# He read the juke or spin: no lunge into it, he waits it out (defender IQ).
+		if ctx.carrier_shaking and b.reads_move:
+			continue
 		if contact_gate != null and not contact_gate.pair_ready(b.role, carrier_role, elapsed_s):
 			continue
 		var to_carrier := carrier_pos - b.position_yd
@@ -376,6 +381,16 @@ func _build_context(delta: float, offense: OffenseView) -> DefenseContext:
 	ctx.carrier_turbo = offense.carrier_turbo
 	ctx.carrier_taunting = offense.carrier_taunting
 	ctx.carrier_styling = offense.carrier_styling
+	ctx.carrier_shaking = offense.carrier_shaking
+	if ctx.carrier_shaking and not _last_shaking:
+		# A new juke or spin: each defender reads it or bites (defender IQ).
+		var chance := tuning.move_read_chance * tuning.iq_level
+		for b in brains:
+			b.reads_move = chance > 0.0 and rng.randf() < chance
+	elif not ctx.carrier_shaking:
+		for b in brains:
+			b.reads_move = false
+	_last_shaking = ctx.carrier_shaking
 	ctx.qb_scrambling = offense.qb_scrambling
 	ctx.wall_run_sides = wall_run_sides
 	if ctx.ball_in_flight and not _last_in_flight:

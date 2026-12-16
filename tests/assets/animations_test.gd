@@ -58,6 +58,19 @@ const CLIPS := {
 	"land_stand": [&"LandStand", 0.3, false],
 	"carrier_idle": [&"CarrierIdle", 1.5, true],
 	"carrier_jog": [&"CarrierJog", 0.7333, true],
+	"grab_struggle_carrier": [&"GrabStruggleCarrier", 0.5333, true],
+	"grab_hold_defender": [&"GrabHoldDefender", 0.5333, true],
+	"break_free_carrier": [&"BreakFreeCarrier", 0.4000, false],
+	"break_free_defender": [&"BreakFreeDefender", 0.5000, false],
+	"pitch_lateral_grabbed": [&"PitchLateralGrabbed", 0.6000, false],
+	"pitch_lateral_grabbed_left": [&"PitchLateralGrabbedLeft", 0.6000, false],
+	"catch_lateral": [&"CatchLateral", 0.6000, false],
+	"catch_juggle": [&"CatchJuggle", 0.8667, false],
+	"throw_player_defender": [&"ThrowPlayerDefender", 0.8333, false],
+	"thrown_player_carrier": [&"ThrownPlayerCarrier", 1.1333, false],
+	"swat_one_hand": [&"SwatOneHand", 0.4000, false],
+	"press_jam_defender": [&"PressJamDefender", 0.5000, false],
+	"press_jam_receiver": [&"PressJamReceiver", 0.5333, false],
 	"carrier_sprint": [&"CarrierSprint", 0.6667, true],
 	"turn_in_place_left_90": [&"TurnInPlaceLeft90", 0.4, false],
 	"turn_in_place_right_90": [&"TurnInPlaceRight90", 0.4, false],
@@ -96,6 +109,9 @@ const FLOOR_CLIPS: Array[String] = ["knockdown_fall", "get_up", "tackle_whiff_la
 		"tackle_big_hit_carrier", "trucked_fall", "style_dive", "celebrate_knee_slide",
 		"tackle_wrap_behind_defender", "tackle_wrap_behind_carrier"]
 const FLOOR_HIPS_HEIGHT_M := 0.12
+## The toss throws the carrier overhead and over a back flip, so its hips leave the usual band and
+## drift; the game places the body, the clip only has to start and end on the ground.
+const AIRBORNE_CLIPS: Array[String] = ["thrown_player_carrier"]
 
 
 func _find(node: Node, type: String) -> Node:
@@ -246,6 +262,8 @@ func test_clips_only_animate_base_player_bones() -> void:
 
 func test_clips_have_no_root_motion() -> void:
 	for file: String in CLIPS:
+		if file in AIRBORNE_CLIPS:
+			continue
 		var root: Node = (load("res://assets/animations/%s.glb" % file) as PackedScene).instantiate()
 		add_child(root)
 		var player: AnimationPlayer = _find(root, "AnimationPlayer")

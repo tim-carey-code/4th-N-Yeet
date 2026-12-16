@@ -34,6 +34,8 @@ var ball_target_role: StringName = &""
 var carrier_turbo: float = 1.0
 var carrier_taunting: bool = false
 var carrier_styling: bool = false
+## The carrier is mid juke or spin (OffenseView.carrier_shaking).
+var carrier_shaking: bool = false
 ## True when the QB has left the pocket with the ball (#464).
 var qb_scrambling: bool = false
 ## Which sidelines allow wall moves, as the sign of x in field yards (#464):

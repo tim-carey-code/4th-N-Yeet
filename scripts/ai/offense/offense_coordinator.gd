@@ -350,7 +350,9 @@ func _apply_outcomes() -> void:
 				if qb != null and qb.last_decision == QBAI.Decision.THROW:
 					qb.cancel_throw()
 				if status == PlayStatus.PASS_IN_FLIGHT:
-					status = PlayStatus.IN_PROGRESS
+					# A throw on the run that didn't come off: he is still scrambling.
+					status = PlayStatus.QB_SCRAMBLING if qb != null \
+							and qb.last_decision == QBAI.Decision.SCRAMBLE else PlayStatus.IN_PROGRESS
 		outcome = port.take_outcome()
 
 

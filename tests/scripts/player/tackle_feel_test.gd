@@ -248,6 +248,8 @@ func test_tackling_a_carrier_mid_style_move_forces_a_fumble() -> void:
 	_carrier.carrier_moves.tuning = _carrier.carrier_moves.tuning.duplicate()
 	_carrier.carrier_moves.tuning.spin_evade_chance_wrap = 0.0
 	_carrier.carrier_moves.tuning.spin_iframe_s = 0.0
+	# The style edge (decision 0022) would let the spin beat the tackle; this test is about the fumble.
+	_carrier.carrier_moves.tuning.style_evade_bonus = 0.0
 	_carrier.carrier_moves.start_spin(Vector3(0, 0, 8), true)
 	assert_int(_hit(Tackle.Attempt.WRAP)).is_equal(Tackle.Outcome.FUMBLE)
 

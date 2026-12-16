@@ -83,6 +83,21 @@ extends Resource
 @export_range(0.0, 1.0) var yeet_tint_pulse_share: float = 0.0
 @export var yeet_tint_pulse_hz: float = 0.0
 
+@export_group("Style beat (decision 0022)")
+## A style move (LT + move) beat a tackler: a short slow-mo so the move reads,
+## a quick camera punch, a flash in the style color and a little shake. 0 seconds
+## or 0 degrees turns each part off. The flash and shake follow the screen shake
+## option like every other flash.
+@export var style_beat_slow_mo_sec: float = 0.0
+@export_range(0.01, 1.0) var style_beat_slow_mo_scale: float = 1.0
+@export var style_beat_fov_deg: float = 0.0
+@export var style_beat_punch_in_sec: float = 0.05
+@export var style_beat_punch_ease_sec: float = 0.3
+@export_range(0.0, 1.0) var style_beat_flash_alpha: float = 0.0
+@export var style_beat_flash_color: Color = Color(1.0, 0.8, 0.15)
+@export var style_beat_flash_sec: float = 0.2
+@export var style_beat_shake_m: float = 0.0
+
 ## Never let any effect push time_scale outside this, whatever the data says.
 const MIN_TIME_SCALE := 0.01
 
@@ -112,6 +127,15 @@ func validate() -> PackedStringArray:
 		errors.append("yeet_freeze_time_scale must be between 0.01 and 1")
 	if yeet_push_fov_deg > 0.0 and yeet_push_in_sec <= 0.0:
 		errors.append("yeet_push_in_sec must be positive when yeet_push_fov_deg is on")
+	for key: String in ["style_beat_slow_mo_sec", "style_beat_fov_deg", "style_beat_punch_in_sec",
+			"style_beat_punch_ease_sec", "style_beat_flash_sec", "style_beat_shake_m"]:
+		var v := float(get(key))
+		if not is_finite(v) or v < 0.0:
+			errors.append("%s cannot be negative" % key)
+	if style_beat_slow_mo_scale < MIN_TIME_SCALE or style_beat_slow_mo_scale > 1.0:
+		errors.append("style_beat_slow_mo_scale must be between 0.01 and 1")
+	if style_beat_fov_deg > 0.0 and style_beat_punch_in_sec <= 0.0:
+		errors.append("style_beat_punch_in_sec must be positive when style_beat_fov_deg is on")
 	if banner_font_size < 9:
 		errors.append("banner_font_size must be at least 9")
 	return errors

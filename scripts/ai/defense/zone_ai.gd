@@ -33,10 +33,36 @@ func _assignment(delta: float, ctx: DefenseContext, tuning: DefenseAITuning) -> 
 		return
 	update_coverage(ctx, tuning)
 	if covering_role == &"":
-		_move_to(landmark_yd, delta, ctx, tuning.arrival_yd)
+		_move_to(shaded_landmark(ctx, tuning), delta, ctx, tuning.arrival_yd)
+		return
+	if tuning.iq_level > 0.0 and tuning.coverage_lead_s > 0.0:
+		_move_to(ManCoverageAI.cover_spot(covering_role, ctx, tuning), delta, ctx)
 		return
 	var rec: Vector2 = ctx.offense_positions[covering_role]
 	_move_to(rec + Vector2(0.0, tuning.man_trail_yd * ctx.offense_attack_dir), delta, ctx)
+
+
+## Defender IQ: with nobody in his zone he does not stand on an empty landmark.
+## He cheats toward the nearest receiver within zone_shade_radius_yd, up to
+## zone_shade_yd (times iq_level) and never past halfway, so a receiver sitting
+## just outside the zone is not left wide open.
+func shaded_landmark(ctx: DefenseContext, tuning: DefenseAITuning) -> Vector2:
+	var reach := tuning.zone_shade_yd * tuning.iq_level
+	if reach <= 0.0 or tuning.zone_shade_radius_yd <= 0.0:
+		return landmark_yd
+	var best := Vector2.ZERO
+	var best_d := INF
+	for role: StringName in ctx.eligible_roles:
+		if not ctx.offense_positions.has(role) or role == ctx.qb_role:
+			continue
+		var p: Vector2 = ctx.offense_positions[role]
+		var d := p.distance_to(landmark_yd)
+		if d < best_d and d <= tuning.zone_shade_radius_yd:
+			best_d = d
+			best = p
+	if best_d == INF or best_d <= 0.001:
+		return landmark_yd
+	return ctx.clamp_to_field(landmark_yd + (best - landmark_yd) / best_d * minf(reach, best_d * 0.5))
 
 
 ## Hands off a receiver who left the zone, and picks up the most dangerous one

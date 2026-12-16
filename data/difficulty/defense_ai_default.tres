@@ -4,7 +4,7 @@
 
 [resource]
 script = ExtResource("1_def")
-reaction_delay_s = 0.3
+reaction_delay_s = 0.25
 pursuit_angle_quality = 0.7
 pursuit_lookahead_max_s = 3.0
 man_trail_yd = 1.0
@@ -17,7 +17,8 @@ zone_release_yd = 9.0
 zone_depth_weight = 1.0
 zone_closeness_weight = 0.5
 arrival_yd = 0.75
-wrap_range_yd = 1.2
+; GUESS (Haymaker, was 1.2): a tackle needs the bodies to touch (0.82 m), no ghost tackles.
+wrap_range_yd = 0.9
 dive_range_yd = 2.0
 dive_closing_speed_max_yd_s = 1.0
 big_hit_min_advantage = 0.1
@@ -32,6 +33,17 @@ pump_fake_bite_radius_yd = 6.0
 ; GUESS (#711, Tim chose 2026-12-13): CPU defenders accelerate at 0.45x, about the
 ; pre-#711 time to top speed, while the human and ball carriers keep the quick starts.
 chaser_accel_scale = 0.45
+; GUESS (defender IQ, Tim 2026-12-16 "CPU defense is dumb"): Pro's iq_level.
+; Each distance below is scaled by it; measured with tools/godot/snap_run_probe.tscn.
+iq_level = 0.8
+pursuit_turbo_range_yd = 20.0
+pursuit_accel_scale = 0.7
+qb_run_read_yd = 3.0
+qb_run_read_speed_yd_s = 4.0
+move_read_chance = 0.6
+coverage_lead_s = 0.35
+zone_shade_radius_yd = 14.0
+zone_shade_yd = 4.0
 default_speed_yd_s = 8.5
 default_tackling = 60.0
 default_hit_power = 60.0
@@ -51,6 +63,6 @@ contain_level = 0.5
 contain_edge_min_x_yd = 5.0
 contain_outside_yd = 3.0
 contain_release_depth_yd = 5.0
-wall_cutoff_level = 0.0
+wall_cutoff_level = 0.4
 wall_entry_yd = 4.0
 wall_cutoff_lead_yd = 2.0

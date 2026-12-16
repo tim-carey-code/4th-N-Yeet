@@ -57,6 +57,12 @@ var _roll_dir := 1.0
 var _roll_time_s := 0.0
 ## After a throw from a rollout he keeps his feet moving for a moment.
 var _roll_throw_left_s := 0.0
+## Quick release: seconds until his next look around the field, and until a missed
+## read may be looked at again (OffenseAITuning.qb_look_interval_s).
+var _look_left_s := 0.0
+var _miss_left_s := 0.0
+## The committed throw came from a scramble: if it can't be made he keeps running.
+var _throw_from_scramble := false
 
 
 ## True while he is rolling out of the pocket (issue #432).
@@ -136,6 +142,10 @@ func cancel_throw() -> void:
 	target_role = &""
 	_read_missed_open = true
 	_roll_throw_left_s = 0.0
+	if _throw_from_scramble:
+		_throw_from_scramble = false
+		last_decision = Decision.SCRAMBLE
+		target_role = role
 
 
 func step_qb(delta: float, ctx: OffenseContext, tuning: OffenseAITuning) -> Decision:
@@ -161,6 +171,13 @@ func step_qb(delta: float, ctx: OffenseContext, tuning: OffenseAITuning) -> Deci
 		return last_decision
 	# Scrambling: follow the carrier potential field downfield.
 	if last_decision == Decision.SCRAMBLE:
+		# Still behind the line, he throws on the run to someone open.
+		if _scramble_throw_target(delta, ctx, tuning) != &"":
+			var rec := target_role
+			_throw_from_scramble = true
+			# He plants to throw: running on, he could cross the line mid windup.
+			_rolling = false
+			return _commit_throw(rec, ctx, tuning)
 		var dir := CarrierAI.compute_potential_direction(
 			position_yd, ctx.attack_dir, ctx.defender_positions, ctx.half_width_yd, tuning)
 		steer_direction(dir, delta, ctx.half_width_yd, ctx.field_length_yd, ctx.end_zone_depth_yd)
@@ -201,7 +218,18 @@ func step_qb(delta: float, ctx: OffenseContext, tuning: OffenseAITuning) -> Deci
 			return Decision.NONE
 		return _commit_scramble()
 
-	# Pass/trick play: check urgent pressure first. One look at the current and
+	# Pass/trick play: a quick look around the field first. A wide open receiver
+	# gets the ball even mid drop, and a rusher closing in makes him get rid of it
+	# before the hit lands in his windup.
+	var quick := _quick_look(delta, ctx, tuning)
+	if quick != &"":
+		return _commit_throw(quick, ctx, tuning)
+	if _miss_left_s > 0.0:
+		_miss_left_s -= delta
+		if _miss_left_s <= 0.0:
+			_read_missed_open = false
+
+	# Then check urgent pressure. One look at the current and
 	# remaining reads, with the same read-accuracy roll as a normal read (GDD 07).
 	if is_under_pressure(ctx, tuning):
 		var hot_target := _find_open_remaining_read(ctx, tuning)
@@ -251,6 +279,7 @@ func step_qb(delta: float, ctx: OffenseContext, tuning: OffenseAITuning) -> Deci
 			if _passes_read_check(ctx, tuning):
 				return _commit_throw(candidate, ctx, tuning)
 			_read_missed_open = true
+			_miss_left_s = tuning.qb_look_interval_s
 		# When defenders drop deep (All-Pro/Legend pocket awareness) and everyone is
 		# blanketed after the first read, take the open running lane instead of waiting.
 		if not _rolling and tuning.qb_pocket_move_share >= 0.7 and current_read_index >= 1 \
@@ -473,6 +502,50 @@ func _passes_read_check(ctx: OffenseContext, tuning: OffenseAITuning) -> bool:
 	return ctx.rng.randf() < tuning.qb_read_accuracy
 
 
+## One look around the field (quick release), at most every qb_look_interval_s once
+## qb_first_look_s has passed: a rusher inside qb_hot_pressure_radius_yd sends the ball
+## to the best reachable read with checkdown room, else any read with
+## qb_wide_open_separation_yd of room gets it. A look rolls the read accuracy once.
+## Returns the receiver to throw to, or &"".
+func _quick_look(delta: float, ctx: OffenseContext, tuning: OffenseAITuning) -> StringName:
+	if tuning.qb_wide_open_separation_yd <= 0.0 and tuning.qb_hot_pressure_radius_yd <= 0.0:
+		return &""
+	if read_order.is_empty() or ctx.elapsed_s < tuning.qb_first_look_s or not _look_ready(delta, tuning):
+		return &""
+	var target: StringName = &""
+	if tuning.qb_hot_pressure_radius_yd > 0.0 \
+			and ctx.nearest_defender_distance(position_yd) <= tuning.qb_hot_pressure_radius_yd:
+		target = _best_reachable_read(ctx, tuning, tuning.qb_checkdown_separation_yd, 0, true)
+	if target == &"" and tuning.qb_wide_open_separation_yd > 0.0:
+		target = _best_reachable_read(ctx, tuning, tuning.qb_wide_open_separation_yd, 0, true)
+	if target == &"" or not _passes_read_check(ctx, tuning):
+		return &""
+	return target
+
+
+## A scrambling QB behind the line looks for a read with
+## qb_scramble_throw_separation_yd of room every qb_look_interval_s. Sets target_role
+## and returns it, or returns &"".
+func _scramble_throw_target(delta: float, ctx: OffenseContext, tuning: OffenseAITuning) -> StringName:
+	if tuning.qb_scramble_throw_separation_yd <= 0.0 or ctx.passes_disabled or read_order.is_empty() \
+			or not ctx.is_behind_line(position_yd) or not _look_ready(delta, tuning):
+		return &""
+	var target := _best_reachable_read(ctx, tuning, tuning.qb_scramble_throw_separation_yd, 0, true)
+	if target == &"" or not _passes_read_check(ctx, tuning):
+		return &""
+	target_role = target
+	return target
+
+
+## True when a look is due; counts down to the next one.
+func _look_ready(delta: float, tuning: OffenseAITuning) -> bool:
+	_look_left_s -= delta
+	if _look_left_s > 0.0:
+		return false
+	_look_left_s = tuning.qb_look_interval_s
+	return true
+
+
 func _commit_throw(rec_role: StringName, ctx: OffenseContext, tuning: OffenseAITuning) -> Decision:
 	last_decision = Decision.THROW
 	target_role = rec_role
@@ -525,8 +598,10 @@ func _commit_escape_pressure(ctx: OffenseContext, tuning: OffenseAITuning) -> De
 ## the most room around him, who has at least min_separation_yd on him. A
 ## checkdown only looks at the reads he has not passed yet, like the hot read;
 ## a forced throw on the last down looks at all of them. &"" when there is none.
+## With at_catch the room also counts at the spot the throw leads him to, so a
+## receiver running into a defender's zone is not "open" (quick release).
 func _best_reachable_read(ctx: OffenseContext, tuning: OffenseAITuning, min_separation_yd: float,
-		from_index: int) -> StringName:
+		from_index: int, at_catch := false) -> StringName:
 	var best: StringName = &""
 	var best_gap := -INF
 	for i in range(from_index, read_order.size()):
@@ -536,8 +611,14 @@ func _best_reachable_read(ctx: OffenseContext, tuning: OffenseAITuning, min_sepa
 		var gap := ctx.nearest_defender_distance(ctx.offense_positions[rec_role])
 		if gap < min_separation_yd or gap <= best_gap:
 			continue
-		if not ctx.solve_throw(position_yd, rec_role, wants_lob(rec_role, ctx, tuning)).valid:
+		var sol := ctx.solve_throw(position_yd, rec_role, wants_lob(rec_role, ctx, tuning))
+		if not sol.valid:
 			continue
+		if at_catch:
+			var m := ArenaData.YARDS_TO_METERS
+			gap = minf(gap, ctx.nearest_defender_distance(Vector2(sol.target.x / m, sol.target.z / m)))
+			if gap < min_separation_yd or gap <= best_gap:
+				continue
 		best = rec_role
 		best_gap = gap
 	return best
