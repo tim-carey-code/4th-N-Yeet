@@ -351,3 +351,13 @@ func test_leaving_the_tree_mid_announcement_drops_queued_requests() -> void:
 	_machine.start_match()
 	assert_int(_machine.get_phase()).is_equal(Phase.PLAY_CALL)
 	assert_array(_log).contains_exactly(["phase:NONE>PLAY_CALL"])
+
+
+func test_reset_to_game_end_from_play_resolved_is_not_overwritten() -> void:
+	_machine.never_end_game = true
+	_bus.match_play_resolved.connect(func(_outcome: int, _was_try: bool) -> void:
+		_machine.reset_to_phase(Phase.GAME_END))
+	_go_to(Phase.WHISTLE)
+	_machine.decide_outcome(Outcome.NORMAL)
+	assert_int(_machine.get_phase()).is_equal(Phase.GAME_END)
+	assert_array(_log).contains_exactly(["resolved:NORMAL", "phase:WHISTLE>GAME_END"])

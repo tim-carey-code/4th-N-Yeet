@@ -6,7 +6,7 @@ Audio for 4th N Yeet. **The `sfx/` files were replaced by Tim's chosen sound pac
 | --- | --- | --- | --- | --- |
 | `sfx/` | Match sound effects and the looping crowd bed | `tools/audio/gen_placeholder_sfx.py` | `data/audio/sfx_catalog.tres` (`SfxCatalog`) | `sfx/README.md` |
 | `announcer/` | Announcer callouts for big moments | `tools/audio/gen_placeholder_announcer.py` | `data/audio/announcer_catalog.tres` (`AnnouncerCatalog`) | `announcer/README.md` |
-| `music/` | Empty for now; music comes later | - | - | - |
+| `music/` | Three Suno songs by Tim on the Music bus: `main_menu.ogg` (main menu, looped), `in_game_loop.ogg` (matches; track 1 of the shuffled soundtrack in `data/audio/match_playlist.tres`, played by `PlaylistPlayer`: no repeats until all have played, 3 s crossfade, a "Now playing" toast, fades out at the final whistle). To add a match song: drop the .ogg here (import with loop off), add a `MusicTrack` row to the playlist and `run_it_back.ogg` (victory song on the end-of-game screen when the human wins, plays once) | Suno (see `art/prompts/audio/music-suno.md`) | `MusicLoop` (`scripts/audio/music_loop.gd`) | - |
 
 ## How it plays
 

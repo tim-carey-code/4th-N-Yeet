@@ -236,7 +236,10 @@ func _fill_view() -> OffenseView:
 			view.carrier_styling = Tackle.carrier_is_styling(carrier_body)
 	if view.carrier_role != &"" and view.carrier_role == view.qb_role:
 		var oc := offense_driver.coordinator if offense_driver != null and offense_driver.active else null
-		if oc != null:
+		var qb_body: PlayerController = offense_players.get(view.qb_role)
+		var human_qb := (qb_body != null and is_instance_valid(qb_body) and qb_body.human_controlled) \
+				or (oc != null and oc.qb != null and oc.qb.human)
+		if oc != null and not human_qb:
 			view.qb_scrambling = oc.status == OffenseCoordinator.PlayStatus.QB_SCRAMBLING
 		else:
 			# A human QB: scrambling once he crosses this play's line of

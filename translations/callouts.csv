@@ -1,0 +1,3 @@
+keys,en
+HUD_CALLOUT_POINTS_FMT,+{points} STYLE
+HUD_CALLOUT_CHAIN_FMT,CHAIN x{count}  ·  METER x{mult}

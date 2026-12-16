@@ -66,11 +66,15 @@ func test_phase_visibility_and_translated_buttons() -> void:
 
 	_bus.match_phase_changed.emit(Phase.PLAY_CALL, Phase.NONE, false)
 	assert_bool(_picker.visible).is_true()
+	assert_int(_picker.view).is_equal(PlayPicker.View.QUICK)
+	assert_int(_picker.get_play_buttons().size()).is_equal(_picker.tuning.quick_pick_count)
+	_picker.set_view(PlayPicker.View.FULL)
 	assert_int(_picker.get_play_buttons().size()).is_equal(off_plays.size())
 	for btn: Button in _picker.get_play_buttons():
 		assert_bool(btn.text.contains("HUD_")).is_false()
 	assert_bool(_picker.get_coach_button().text.contains("HUD_")).is_false()
 	assert_bool(_picker.get_flip_button().text.contains("HUD_")).is_false()
+	assert_bool(_picker.get_view_button().text.contains("HUD_")).is_false()
 
 	_bus.match_phase_changed.emit(Phase.PRE_SNAP, Phase.PLAY_CALL, false)
 	assert_bool(_picker.visible).is_false()
@@ -82,8 +86,9 @@ func test_select_index_and_flip_toggle_emit_selected_play() -> void:
 	_picker.play_selected.connect(func(p: Play, fl: bool, tc: int) -> void: seen.append([p, fl, tc]))
 
 	_picker.open(off_plays)
+	var first_shown := _picker.get_shown_plays()[0]
 	var picked := _picker.select_index(0)
-	assert_object(picked).is_same(off_plays[0])
+	assert_object(picked).is_same(first_shown)
 	assert_bool(_picker.visible).is_false()
 	assert_int(seen.size()).is_equal(1)
 	assert_bool(seen[0][1]).is_false()
@@ -165,8 +170,10 @@ func test_run_try_hides_pass_plays_and_pass_try_offers_only_pass_plays() -> void
 	assert_int(_picker.get_play_buttons().size()).is_equal(pass_shown.size())
 	assert_int(run_shown.size() + pass_shown.size()).is_equal(off_plays.size())
 
-	# A normal down shows everything.
+	# A normal down opens in Quick Play Call and expands to the full playbook on request.
 	_picker.open(off_plays)
+	assert_int(_picker.get_shown_plays().size()).is_equal(_picker.tuning.quick_pick_count)
+	_picker.set_view(PlayPicker.View.FULL)
 	assert_int(_picker.get_shown_plays().size()).is_equal(off_plays.size())
 
 
@@ -370,6 +377,9 @@ func test_play_focused_follows_focus_flip_and_open() -> void:
 	_picker.play_focused.connect(func(p: Play, f: bool) -> void: seen.append([p, f]))
 	var plays := _load_plays(OFFENSE_DIR)
 	_picker.open(plays)
+	_picker.set_view(PlayPicker.View.FULL)
+	seen.clear()
+	_picker._focus_play(0)
 	assert_int(seen.size()).is_greater(0)
 	assert_object(seen.back()[0]).is_equal(plays[0])
 	assert_bool(seen.back()[1]).is_false()
@@ -405,6 +415,7 @@ func test_filter_tabs_narrow_offense_plays() -> void:
 	var off_plays := _load_plays(OFFENSE_DIR)
 	_picker.setup(_bus, off_plays)
 	_picker.open(off_plays)
+	_picker.set_view(PlayPicker.View.FULL)
 	assert_int(_picker.get_tab_buttons().size()).is_equal(6)
 	assert_bool(_picker.get_tab_buttons()[0].visible).is_true()
 	assert_int(_picker.get_shown_plays().size()).is_equal(off_plays.size())
@@ -435,6 +446,7 @@ func test_filter_tabs_narrow_offense_plays() -> void:
 func test_filter_selection_and_diagram_follow_tab() -> void:
 	var off_plays := _load_plays(OFFENSE_DIR)
 	_picker.open(off_plays)
+	_picker.set_view(PlayPicker.View.FULL)
 	_picker.set_filter(PlayPicker.Filter.SHORT)
 	var focused := _picker.get_focused_play()
 	assert_object(focused).is_not_null()
@@ -446,18 +458,22 @@ func test_filter_selection_and_diagram_follow_tab() -> void:
 func test_open_resets_filter_and_tabs_hidden_on_defense() -> void:
 	var off_plays := _load_plays(OFFENSE_DIR)
 	_picker.open(off_plays)
+	_picker.set_view(PlayPicker.View.FULL)
 	_picker.set_filter(PlayPicker.Filter.RUN)
 	_picker.open(off_plays)
+	assert_int(_picker.view).is_equal(PlayPicker.View.QUICK)
 	assert_int(_picker.filter).is_equal(PlayPicker.Filter.ALL)
 
 	var def_plays := _load_plays(DEFENSE_DIR)
 	_picker.open(def_plays)
+	_picker.set_view(PlayPicker.View.FULL)
 	assert_bool(_picker.get_tab_buttons()[0].is_visible_in_tree()).is_false()
 	assert_int(_picker.get_shown_plays().size()).is_equal(def_plays.size())
 
 
 func test_tab_labels_are_translated() -> void:
 	_picker.open(_load_plays(OFFENSE_DIR))
+	_picker.set_view(PlayPicker.View.FULL)
 	for tab: Button in _picker.get_tab_buttons():
 		assert_bool(tab.text.contains("HUD_")).is_false()
 		assert_str(tab.text).is_not_empty()
@@ -475,6 +491,7 @@ func test_tab_labels_are_translated() -> void:
 func test_formation_mode_lists_distinct_formations_and_filters() -> void:
 	var off_plays := _load_plays(OFFENSE_DIR)
 	_picker.open(off_plays)
+	_picker.set_view(PlayPicker.View.FULL)
 	assert_int(_picker.browse_mode).is_equal(PlayPicker.BrowseMode.PLAY_TYPE)
 
 	_picker.toggle_browse_mode()
@@ -505,9 +522,11 @@ func test_controller_focus_reaches_mode_and_tabs_in_both_modes() -> void:
 	var off_plays := _load_plays(OFFENSE_DIR)
 	for mode: PlayPicker.BrowseMode in [PlayPicker.BrowseMode.PLAY_TYPE, PlayPicker.BrowseMode.FORMATION]:
 		_picker.open(off_plays)
+		_picker.set_view(PlayPicker.View.FULL)
 		_picker.set_browse_mode(mode)
 		var plays := _picker.get_play_buttons()
-		var all: Array[Button] = [_picker.get_mode_button(), _picker.get_coach_button(), _picker.get_flip_button()]
+		var all: Array[Button] = [_picker.get_mode_button(), _picker.get_coach_button(),
+				_picker.get_flip_button(), _picker.get_view_button()]
 		all.append_array(_picker.get_tab_buttons())
 		all.append_array(plays)
 		var seen := {}
@@ -541,3 +560,107 @@ func test_fits_1280x800_and_1280x720_in_both_browse_modes() -> void:
 				assert_int(tab.get_theme_font_size(&"font_size")).is_greater_equal(9)
 			for btn: Button in _picker.get_play_buttons():
 				assert_int(btn.get_theme_font_size(&"font_size")).is_greater_equal(9)
+
+
+# --- Issue #791: Quick Play Call, Full Playbook toggle, and Manual Replay ---
+
+func test_quick_play_call_picks_diverse_plays_and_shortcuts() -> void:
+	var off_plays := _load_plays(OFFENSE_DIR)
+	var def_plays := _load_plays(DEFENSE_DIR)
+	var seen: Array[Play] = []
+	_picker.play_selected.connect(func(p: Play, _fl: bool, _tc: int) -> void: seen.append(p))
+
+	# 7v7 and 11v11 offense playbooks default to 3 distinct-category quick picks.
+	for book: Array[Play] in [off_plays, _big_playbook(30), def_plays]:
+		_picker.open(book)
+		var quick := _picker.get_shown_plays()
+		assert_int(_picker.view).is_equal(PlayPicker.View.QUICK)
+		assert_int(quick.size()).is_equal(_picker.tuning.quick_pick_count)
+		var cats := {}
+		for p: Play in quick:
+			cats[p.category] = true
+		assert_int(cats.size()).is_equal(_picker.tuning.quick_pick_count)
+		assert_bool(_picker.get_mode_button().is_visible_in_tree()).is_false()
+
+	# Face buttons (X/Y) and number keys (1/2/3) pick immediately.
+	_picker.open(off_plays)
+	var expect := _picker.get_shown_plays()
+	var key_ev := InputEventKey.new()
+	key_ev.pressed = true
+	key_ev.keycode = KEY_2
+	_picker._unhandled_input(key_ev)
+	assert_object(seen[0]).is_same(expect[1])
+
+	_picker.open(off_plays)
+	expect = _picker.get_shown_plays()
+	var pad_y := InputEventJoypadButton.new()
+	pad_y.pressed = true
+	pad_y.button_index = JOY_BUTTON_Y
+	_picker._unhandled_input(pad_y)
+	assert_object(seen[1]).is_same(expect[2])
+
+
+func test_quick_view_toggles_to_full_playbook_and_fits_1280x800() -> void:
+	var off_plays := _load_plays(OFFENSE_DIR)
+	_picker.open(off_plays, null, false, true)
+	assert_int(_picker.view).is_equal(PlayPicker.View.QUICK)
+	for res: Vector2 in [Vector2(1280, 800), Vector2(1280, 720)]:
+		_picker.apply_sizes(res.y)
+		var panel := _picker.get_panel()
+		var size := panel.get_combined_minimum_size()
+		var left_edge := res.x + panel.offset_right - size.x
+		assert_float(left_edge).is_greater(res.x * 0.55)
+		assert_float(size.y).is_less(res.y * 0.65)
+
+	var tab_key := InputEventKey.new()
+	tab_key.pressed = true
+	tab_key.keycode = KEY_TAB
+	_picker._unhandled_input(tab_key)
+	assert_int(_picker.view).is_equal(PlayPicker.View.FULL)
+	assert_int(_picker.get_shown_plays().size()).is_equal(off_plays.size())
+
+	var pad_b := InputEventJoypadButton.new()
+	pad_b.pressed = true
+	pad_b.button_index = JOY_BUTTON_B
+	_picker._unhandled_input(pad_b)
+	assert_int(_picker.view).is_equal(PlayPicker.View.QUICK)
+	assert_int(_picker.get_shown_plays().size()).is_equal(_picker.tuning.quick_pick_count)
+
+
+func test_manual_replay_button_visibility_and_request_signal() -> void:
+	var off_plays := _load_plays(OFFENSE_DIR)
+	var requests := [0]
+	_picker.replay_requested.connect(func() -> void: requests[0] += 1)
+
+	_picker.open(off_plays, null, false, false)
+	assert_bool(_picker.get_replay_button().visible).is_false()
+	assert_bool(_picker.request_replay()).is_false()
+	assert_int(requests[0]).is_equal(0)
+
+	_picker.open(off_plays, null, false, true)
+	assert_bool(_picker.get_replay_button().visible).is_true()
+	assert_bool(_picker.get_replay_button().text.contains("HUD_")).is_false()
+	var r_key := InputEventKey.new()
+	r_key.pressed = true
+	r_key.keycode = KEY_R
+	_picker._unhandled_input(r_key)
+	assert_int(requests[0]).is_equal(1)
+
+	var back_pad := InputEventJoypadButton.new()
+	back_pad.pressed = true
+	back_pad.button_index = JOY_BUTTON_BACK
+	_picker._unhandled_input(back_pad)
+	assert_int(requests[0]).is_equal(2)
+
+
+func test_tab_key_through_viewport_toggles_view_while_play_button_has_focus() -> void:
+	var off_plays := _load_plays(OFFENSE_DIR)
+	_picker.open(off_plays, null, false, false)
+	await get_tree().process_frame
+	assert_bool(_picker.get_play_buttons()[0].has_focus()).is_true()
+	var tab_key := InputEventKey.new()
+	tab_key.pressed = true
+	tab_key.keycode = KEY_TAB
+	get_viewport().push_input(tab_key)
+	assert_int(_picker.view).is_equal(PlayPicker.View.FULL)
+	assert_int(_picker.get_shown_plays().size()).is_equal(off_plays.size())

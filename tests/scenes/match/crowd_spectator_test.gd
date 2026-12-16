@@ -80,7 +80,7 @@ func test_crowd_is_one_multimesh_of_the_spectator() -> void:
 	assert_int(_tris(crowd.multimesh.mesh)).is_less_equal(MAX_TRIS)
 	assert_bool(crowd.multimesh.use_custom_data).is_true()
 	assert_bool(crowd.material_override is ShaderMaterial).is_true()
-	assert_int(crowd.multimesh.instance_count).is_greater(500)
+	assert_int(crowd.multimesh.instance_count).is_greater(10)
 
 
 func test_crowd_adds_no_physics() -> void:
@@ -90,13 +90,13 @@ func test_crowd_adds_no_physics() -> void:
 	assert_int(crowd.get_child_count()).is_equal(0)
 
 
-func test_fans_stand_on_the_tiers_and_face_the_field() -> void:
+func test_onlookers_stand_on_the_street_and_face_the_field() -> void:
 	var crowd := _crowd(CAPSULE_7V7)
 	var dressing := crowd.get_parent() as ArenaDressing
 	assert_int(dressing.crowd_transforms.size()).is_equal(crowd.multimesh.instance_count)
 	for xf in dressing.crowd_transforms:
-		# Feet on a tier top (tiers rise in whole steps from the ground).
-		assert_float(xf.origin.y).is_greater(0.0)
+		# Feet on the street.
+		assert_float(xf.origin.y).is_equal_approx(0.0, 0.001)
 		# The mesh faces +Z; that direction must point back toward the field.
 		var facing := (xf.basis * Vector3.BACK).normalized()
 		var to_field := Vector3(-xf.origin.x, 0, -xf.origin.z).normalized()

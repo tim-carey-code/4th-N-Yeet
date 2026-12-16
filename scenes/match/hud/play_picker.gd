@@ -17,6 +17,9 @@ signal play_selected(play: Play, flipped: bool, try_choice: int)
 ## field while the human chooses.
 signal play_focused(play: Play, flipped: bool)
 
+## Emitted when the player presses the manual Replay button from Play Call (#791).
+signal replay_requested
+
 const EventsBus := preload("res://scripts/autoload/events.gd")
 const DEFAULT_TUNING := preload("res://data/ui/play_picker_tuning.tres")
 const DEFAULT_COACH_TUNING := preload("res://data/difficulty/coach_ai_default.tres")
@@ -37,6 +40,10 @@ enum BrowseMode { PLAY_TYPE, FORMATION }
 
 ## Category filter tabs (issues #299, #422). ALL shows the whole playbook; the rest narrow it.
 enum Filter { ALL, RUN, SHORT, DEEP, TRICK, WALL }
+
+## Play-picker density view (#791): QUICK shows a few picks on face/number keys;
+## FULL opens the complete filtered playbook.
+enum View { QUICK, FULL }
 
 const FILTER_KEYS := {
 	Filter.ALL: &"HUD_TAB_ALL",
@@ -71,6 +78,10 @@ var browse_mode: BrowseMode = BrowseMode.PLAY_TYPE
 var filter: Filter = Filter.ALL
 ## Selected formation display_name in FORMATION mode, or "" for All formations.
 var formation_filter: String = ""
+## Current picker view (defaults to QUICK on each non-try open, #791).
+var view: View = View.QUICK
+## True while a previous play is available to inspect via Instant Replay (#791).
+var replay_available: bool = false
 var _formation_names: Array[String] = []
 var _mode_btn: Button
 var _tab_row: GridContainer
@@ -93,9 +104,12 @@ var _diagram: PlayDiagram
 var _focused_idx: int = -1
 var _scroll: ScrollContainer
 var _grid: GridContainer
+var _actions: GridContainer
 var _coach_ai: CoachAI
 var _coach_btn: Button
 var _flip_btn: Button
+var _view_btn: Button
+var _replay_btn: Button
 var _play_buttons: Array[Button] = []
 
 
@@ -138,19 +152,87 @@ func _notification(what: int) -> void:
 		_refresh_texts()
 
 
-## Flip shortcut. flip_play is registered at runtime by InputService from
-## data/input/default_bindings.tres (not project.godot).
+## Handle Tab before Viewport GUI focus consumes it as ui_focus_next (#791).
+func _input(event: InputEvent) -> void:
+	if not is_visible_in_tree() or is_try:
+		return
+	if event is InputEventKey and event.pressed and not event.echo and (event as InputEventKey).keycode == KEY_TAB:
+		toggle_view()
+		get_viewport().set_input_as_handled()
+
+
+## Shortcuts while visible: flip_play (RB / X key), quick-pick 1-3 / X / Y,
+## view toggle (Tab / LB / B), and manual replay (R / Back).
 func _unhandled_input(event: InputEvent) -> void:
-	if not visible:
+	if not is_visible_in_tree():
 		return
 	if InputMap.has_action(&"flip_play") and event.is_action_pressed(&"flip_play"):
 		toggle_flip()
 		get_viewport().set_input_as_handled()
-	elif _tab_row != null and _tab_row.visible and event is InputEventJoypadButton \
-			and event.pressed and event.button_index == JOY_BUTTON_LEFT_SHOULDER:
-		# Left bumper steps through the tabs (right bumper is already Flip).
-		_step_tab()
-		get_viewport().set_input_as_handled()
+		return
+	if event is InputEventKey and event.pressed and not event.echo:
+		var k := (event as InputEventKey).keycode
+		if view == View.QUICK and not is_try:
+			match k:
+				KEY_1:
+					if _shown.size() > 0:
+						select_index(0)
+						get_viewport().set_input_as_handled()
+						return
+				KEY_2:
+					if _shown.size() > 1:
+						select_index(1)
+						get_viewport().set_input_as_handled()
+						return
+				KEY_3:
+					if _shown.size() > 2:
+						select_index(2)
+						get_viewport().set_input_as_handled()
+						return
+				KEY_4:
+					if _shown.size() > 3:
+						select_index(3)
+						get_viewport().set_input_as_handled()
+						return
+		if k == KEY_TAB and not is_try:
+			toggle_view()
+			get_viewport().set_input_as_handled()
+			return
+		if k == KEY_R and replay_available:
+			request_replay()
+			get_viewport().set_input_as_handled()
+			return
+	if event is InputEventJoypadButton and event.pressed:
+		var jb := (event as InputEventJoypadButton).button_index
+		if jb == JOY_BUTTON_BACK and replay_available:
+			request_replay()
+			get_viewport().set_input_as_handled()
+			return
+		if view == View.QUICK and not is_try:
+			match jb:
+				JOY_BUTTON_X:
+					if _shown.size() > 1:
+						select_index(1)
+						get_viewport().set_input_as_handled()
+						return
+				JOY_BUTTON_Y:
+					if _shown.size() > 2:
+						select_index(2)
+						get_viewport().set_input_as_handled()
+						return
+				JOY_BUTTON_LEFT_SHOULDER:
+					set_view(View.FULL)
+					get_viewport().set_input_as_handled()
+					return
+		else:
+			if jb == JOY_BUTTON_B and not is_try:
+				set_view(View.QUICK)
+				get_viewport().set_input_as_handled()
+				return
+			if _tab_row != null and _tab_row.visible and jb == JOY_BUTTON_LEFT_SHOULDER:
+				# Left bumper steps through the tabs (right bumper is already Flip).
+				_step_tab()
+				get_viewport().set_input_as_handled()
 
 
 ## Configures the event bus, playbook, and optional initial situation.
@@ -166,13 +248,17 @@ func setup(p_events: EventsBus, p_playbook: Array[Play] = [], p_situation: Coach
 		_refresh_texts()
 
 
-## Opens the picker for a playbook and situation, focusing the first play for controller use.
-func open(p_playbook: Array[Play], p_situation: CoachSituation = null, p_is_try: bool = false) -> void:
+## Opens the picker for a playbook and situation, defaulting to Quick Play Call
+## on normal downs (#791) and focusing the first play for controller use.
+func open(p_playbook: Array[Play], p_situation: CoachSituation = null, p_is_try: bool = false,
+		p_replay_available: bool = false) -> void:
 	playbook = p_playbook.duplicate()
 	if p_situation != null:
 		situation = p_situation
 	is_try = p_is_try
+	replay_available = p_replay_available
 	is_flipped = false
+	view = View.FULL if is_try else View.QUICK
 	browse_mode = BrowseMode.PLAY_TYPE
 	filter = Filter.ALL
 	formation_filter = ""
@@ -189,6 +275,89 @@ func open(p_playbook: Array[Play], p_situation: CoachSituation = null, p_is_try:
 			_focus_play(0)
 	elif _coach_btn != null:
 		_coach_btn.grab_focus()
+
+
+## Selects up to `count` category-diverse top-scored plays from `eligible` using CoachAI.
+static func pick_quick_plays(eligible: Array[Play], sit: CoachSituation, count: int,
+		p_coach_tuning: CoachAITuning = DEFAULT_COACH_TUNING) -> Array[Play]:
+	var clean: Array[Play] = []
+	for p: Play in eligible:
+		if p != null:
+			clean.append(p)
+	if count <= 0 or clean.size() <= count:
+		return clean
+	var ai := CoachAI.new(p_coach_tuning if p_coach_tuning != null else DEFAULT_COACH_TUNING)
+	var use_sit := sit if sit != null else CoachSituation.new()
+	var scored: Array[Dictionary] = []
+	for i in clean.size():
+		scored.append({"play": clean[i], "score": ai.score_play(clean[i], use_sit), "order": i})
+	scored.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		if not is_equal_approx(float(a["score"]), float(b["score"])):
+			return float(a["score"]) > float(b["score"])
+		return int(a["order"]) < int(b["order"]))
+	var out: Array[Play] = []
+	var used_categories := {}
+	var taken := {}
+	# First pass: best play from each distinct Play.Category for balanced arcade choices.
+	for entry: Dictionary in scored:
+		if out.size() >= count:
+			break
+		var play := entry["play"] as Play
+		if not used_categories.has(play.category):
+			used_categories[play.category] = true
+			taken[play] = true
+			out.append(play)
+	# Second pass: fill any remaining slots by overall score.
+	for entry: Dictionary in scored:
+		if out.size() >= count:
+			break
+		var play := entry["play"] as Play
+		if not taken.has(play):
+			taken[play] = true
+			out.append(play)
+	return out
+
+
+## Switches between Quick Play Call and Full Playbook (#791).
+func set_view(new_view: View) -> void:
+	if is_try:
+		return
+	if new_view == view:
+		return
+	view = new_view
+	if _panel != null:
+		_rebuild_grid()
+		_refresh_texts()
+		apply_sizes(get_viewport_rect().size.y)
+		if not _play_buttons.is_empty():
+			_play_buttons[0].grab_focus()
+			_focus_play(0)
+
+
+func toggle_view() -> void:
+	set_view(View.FULL if view == View.QUICK else View.QUICK)
+
+
+func set_replay_available(available: bool) -> void:
+	replay_available = available
+	if _panel != null:
+		_refresh_texts()
+		_wire_focus()
+
+
+func request_replay() -> bool:
+	if not visible or not replay_available:
+		return false
+	replay_requested.emit()
+	return true
+
+
+func get_view_button() -> Button:
+	return _view_btn
+
+
+func get_replay_button() -> Button:
+	return _replay_btn
 
 
 ## Hides the picker.
@@ -416,9 +585,12 @@ func apply_sizes(screen_height: float) -> void:
 	for btn: Button in _play_buttons:
 		btn.custom_minimum_size = card_min
 		btn.add_theme_font_size_override(&"font_size", btn_px)
-	for action_btn: Button in [_coach_btn, _flip_btn, _try_run_btn, _try_pass_btn]:
+	for action_btn: Button in [_coach_btn, _flip_btn, _try_run_btn, _try_pass_btn, _view_btn, _replay_btn]:
 		action_btn.add_theme_font_size_override(&"font_size", btn_px)
 		action_btn.custom_minimum_size = Vector2(card_min.x * tuning.action_button_scale.x, card_min.y * tuning.action_button_scale.y)
+	if _actions != null:
+		_actions.add_theme_constant_override(&"h_separation", roundi(tuning.grid_gap_px.x * k))
+		_actions.add_theme_constant_override(&"v_separation", roundi(tuning.grid_gap_px.y * 0.6 * k))
 	var tab_px := maxi(tuning.min_font_px, roundi(btn_px * 0.78))
 	var tab_min := Vector2(card_min.x * tuning.tab_button_scale.x, card_min.y * tuning.tab_button_scale.y)
 	if _mode_btn != null:
@@ -455,7 +627,7 @@ func apply_sizes(screen_height: float) -> void:
 func _on_phase_changed(phase: int, _previous: int, p_is_try: bool) -> void:
 	if phase == MatchStateMachine.Phase.PLAY_CALL:
 		if not playbook.is_empty():
-			open(playbook, situation, p_is_try)
+			open(playbook, situation, p_is_try, replay_available)
 	else:
 		close()
 
@@ -539,20 +711,31 @@ func _build() -> void:
 	_scroll.add_child(_grid)
 	vbox.add_child(_scroll)
 
-	var actions := HBoxContainer.new()
-	actions.name = &"Actions"
-	actions.alignment = BoxContainer.ALIGNMENT_CENTER
-	vbox.add_child(actions)
+	_actions = GridContainer.new()
+	_actions.name = &"Actions"
+	_actions.columns = 2
+	_actions.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	vbox.add_child(_actions)
 
 	_coach_btn = _make_button(&"CoachPick", tuning.coach_button_color)
 	UiSfx.bind(_coach_btn)
 	_coach_btn.pressed.connect(select_coach_pick)
-	actions.add_child(_coach_btn)
+	_actions.add_child(_coach_btn)
 
 	_flip_btn = _make_button(&"Flip", tuning.button_color)
 	UiSfx.bind_focus(_flip_btn)
 	_flip_btn.pressed.connect(toggle_flip)
-	actions.add_child(_flip_btn)
+	_actions.add_child(_flip_btn)
+
+	_view_btn = _make_button(&"ToggleView", tuning.button_color)
+	UiSfx.bind(_view_btn)
+	_view_btn.pressed.connect(toggle_view)
+	_actions.add_child(_view_btn)
+
+	_replay_btn = _make_button(&"ReplayLast", tuning.button_color)
+	UiSfx.bind(_replay_btn)
+	_replay_btn.pressed.connect(request_replay)
+	_actions.add_child(_replay_btn)
 
 	_rebuild_grid()
 	_refresh_texts()
@@ -577,7 +760,10 @@ func _rebuild_grid() -> void:
 				_shown.append(play)
 	_eligible = _shown.duplicate()
 	_rebuild_tabs()
-	if _tabs_available():
+	if view == View.QUICK and not is_try:
+		var count := tuning.quick_pick_count if tuning != null else 3
+		_shown = pick_quick_plays(_eligible, situation, count, coach_tuning)
+	elif _tabs_available():
 		if browse_mode == BrowseMode.PLAY_TYPE and filter != Filter.ALL:
 			_shown = _shown.filter(func(p: Play) -> bool: return play_matches_filter(p, filter))
 		elif browse_mode == BrowseMode.FORMATION and not formation_filter.is_empty():
@@ -642,11 +828,11 @@ func _rebuild_tabs() -> void:
 ## Tabs only help on a normal offensive call: a try has its own Run / Pass row and
 ## defensive plays are not run / pass plays.
 func _tabs_available() -> bool:
-	return not is_try and not playbook.is_empty() and playbook[0] != null and playbook[0].is_offense()
+	return view == View.FULL and not is_try and not playbook.is_empty() and playbook[0] != null and playbook[0].is_offense()
 
 
 ## Explicit focus neighbors: mode toggle + tab grid (or try row when shown),
-## then the play grid, then the Coach Pick / Flip row.
+## then the play grid, then the 2-column action grid (Coach Pick / Flip / View / Replay).
 func _wire_focus() -> void:
 	var cols := maxi(1, tuning.columns)
 	var n := _play_buttons.size()
@@ -661,13 +847,18 @@ func _wire_focus() -> void:
 		for t in range(last_row_start, tn):
 			top_above_plays.append(_tab_buttons[t])
 
-	var bottom: Array[Button] = [_coach_btn, _flip_btn]
+	var bottom_row1: Array[Button] = [_coach_btn, _flip_btn]
+	var bottom_row2: Array[Button] = []
+	if not is_try and _view_btn != null:
+		bottom_row2.append(_view_btn)
+	if replay_available and _replay_btn != null:
+		bottom_row2.append(_replay_btn)
 	for i in n:
 		var b := _play_buttons[i]
 		_link(b, SIDE_LEFT, _play_buttons[i - 1] if i % cols > 0 else b)
 		_link(b, SIDE_RIGHT, _play_buttons[i + 1] if i % cols < cols - 1 and i + 1 < n else b)
 		var above: Button = _play_buttons[i - cols] if i >= cols else _nearest(top_above_plays, i % cols, b)
-		var below: Button = _play_buttons[i + cols] if i + cols < n else _nearest(bottom, i % cols, b)
+		var below: Button = _play_buttons[i + cols] if i + cols < n else _nearest(bottom_row1, i % cols, b)
 		_link(b, SIDE_TOP, above)
 		_link(b, SIDE_BOTTOM, below)
 
@@ -698,13 +889,19 @@ func _wire_focus() -> void:
 			var below_tab: Button = _tab_buttons[t + tcols] if t + tcols < tn else _nearest(plays_top_row, t % tcols, _coach_btn)
 			_link(tb, SIDE_BOTTOM, below_tab)
 
-	for j in bottom.size():
-		var b: Button = bottom[j]
-		_link(b, SIDE_LEFT, bottom[maxi(0, j - 1)])
-		_link(b, SIDE_RIGHT, bottom[mini(bottom.size() - 1, j + 1)])
-		_link(b, SIDE_BOTTOM, b)
-		var top_target: Button = last_row if last_row != null else (top_above_plays[0] if not top_above_plays.is_empty() else b)
+	var top_target: Button = last_row if last_row != null else (top_above_plays[0] if not top_above_plays.is_empty() else _coach_btn)
+	for j in bottom_row1.size():
+		var b: Button = bottom_row1[j]
+		_link(b, SIDE_LEFT, bottom_row1[maxi(0, j - 1)])
+		_link(b, SIDE_RIGHT, bottom_row1[mini(bottom_row1.size() - 1, j + 1)])
 		_link(b, SIDE_TOP, top_target)
+		_link(b, SIDE_BOTTOM, _nearest(bottom_row2, j, b))
+	for j in bottom_row2.size():
+		var b: Button = bottom_row2[j]
+		_link(b, SIDE_LEFT, bottom_row2[maxi(0, j - 1)])
+		_link(b, SIDE_RIGHT, bottom_row2[mini(bottom_row2.size() - 1, j + 1)])
+		_link(b, SIDE_TOP, _nearest(bottom_row1, j, top_target))
+		_link(b, SIDE_BOTTOM, b)
 
 
 func _nearest(row: Array[Button], col: int, fallback: Button) -> Button:
@@ -721,6 +918,8 @@ func _refresh_texts() -> void:
 	var is_off := not playbook.is_empty() and playbook[0] != null and playbook[0].is_offense()
 	if is_try:
 		_title.text = _t(&"HUD_PICK_TRY")
+	elif view == View.QUICK:
+		_title.text = "%s · %s" % [_t(&"HUD_QUICK_CALL"), _t(&"HUD_PICK_PLAY_OFFENSE" if is_off else &"HUD_PICK_PLAY_DEFENSE")]
 	elif is_off:
 		_title.text = _t(&"HUD_PICK_PLAY_OFFENSE")
 	else:
@@ -752,13 +951,23 @@ func _refresh_texts() -> void:
 
 	_coach_btn.text = _t(&"HUD_COACH_PICK")
 	_flip_btn.text = _t(&"HUD_FLIP_ON") if is_flipped else _t(&"HUD_FLIP_OFF")
+	if _view_btn != null:
+		_view_btn.visible = not is_try
+		_view_btn.text = _t(&"HUD_FULL_PLAYBOOK") if view == View.QUICK else _t(&"HUD_BACK_QUICK")
+	if _replay_btn != null:
+		_replay_btn.visible = replay_available
+		_replay_btn.text = _t(&"HUD_REPLAY_LAST")
 
+	const QUICK_HINTS := ["1/A", "2/X", "3/Y", "4"]
 	var btn_i := 0
 	for play: Play in _shown:
 		if btn_i >= _play_buttons.size():
 			break
 		var cat_key: StringName = CATEGORY_KEYS.get(play.category, &"HUD_CAT_RUN")
-		_play_buttons[btn_i].text = "%s\n[%s]" % [play.display_name, _t(cat_key)]
+		if view == View.QUICK and not is_try and btn_i < QUICK_HINTS.size():
+			_play_buttons[btn_i].text = "[%s] %s\n[%s]" % [QUICK_HINTS[btn_i], play.display_name, _t(cat_key)]
+		else:
+			_play_buttons[btn_i].text = "%s\n[%s]" % [play.display_name, _t(cat_key)]
 		btn_i += 1
 
 

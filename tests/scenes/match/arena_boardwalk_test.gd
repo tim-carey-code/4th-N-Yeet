@@ -1,6 +1,6 @@
 # Tests for the boardwalk buildings and props (issue #448): each model fits its
 # triangle, size and texture budget, and ArenaBoardwalk puts them behind the end
-# stands, outside the walls, with no physics.
+# street apron, outside the walls, with no physics.
 extends GdUnitTestSuite
 
 const CAPSULE_7V7 := "res://data/arenas/capsule_7v7.tres"
@@ -81,12 +81,12 @@ func test_one_of_each_model_per_end() -> void:
 			assert_array(ends).is_equal([-1.0, 1.0])
 
 
-func test_props_sit_behind_the_end_stands_and_outside_the_walls() -> void:
+func test_props_sit_behind_the_end_apron_and_outside_the_walls() -> void:
 	for path in [CAPSULE_7V7, STANDARD_11V11]:
 		var bw := _boardwalk(path)
 		var arena: ArenaData = _field.arena
 		var dressing := _field.get_node("Built/Dressing") as ArenaDressing
-		var stands_back := arena.total_length_m() / 2.0 + dressing.stands_extent_m()
+		var stands_back := arena.total_length_m() / 2.0 + dressing.apron_extent_m()
 		for p: Array in bw.placements:
 			var xf: Transform3D = p[1]
 			var size: Vector3 = ArenaBoardwalk.SIZES[p[0]]
@@ -105,7 +105,7 @@ func test_props_face_the_field() -> void:
 		assert_float(xf.basis.z.z * -signf(xf.origin.z)).is_greater(0.99)
 
 
-func test_props_stay_clear_of_the_jumbotron() -> void:
+func test_props_stay_clear_of_the_hoop_gate() -> void:
 	var bw := _boardwalk(CAPSULE_7V7)
 	for p: Array in bw.placements:
 		var xf: Transform3D = p[1]
@@ -132,14 +132,14 @@ func test_boardwalk_adds_no_physics_nodes() -> void:
 	assert_array(bw.find_children("*", "CollisionShape3D", true, false)).is_empty()
 
 
-func test_decks_are_flush_with_the_top_tier_and_behind_the_stands() -> void:
+func test_decks_are_loading_dock_height_and_behind_the_apron() -> void:
 	var bw := _boardwalk(CAPSULE_7V7)
 	var dressing := _field.get_node("Built/Dressing") as ArenaDressing
 	var arena: ArenaData = _field.arena
-	var back := arena.total_length_m() / 2.0 + dressing.stands_extent_m()
+	var back := arena.total_length_m() / 2.0 + dressing.apron_extent_m()
 	assert_int(bw.decks.size()).is_equal(4)
 	for d: Array in bw.decks:
 		var size: Vector3 = d[1]
 		var c: Vector3 = d[0]
-		assert_float(size.y).is_equal_approx(dressing.stands_height_m(), 0.001)
+		assert_float(size.y).is_equal_approx(dressing.deck_height_m(), 0.001)
 		assert_float(absf(c.z) - size.z / 2.0).is_greater_equal(back - 0.001)

@@ -346,6 +346,11 @@ func _apply_outcomes() -> void:
 				status = PlayStatus.TOUCHDOWN
 				for role: StringName in brains:
 					brains[role].state = PlayerBrain.State.CELEBRATE
+			BallPort.Outcome.THROW_CANCELLED:
+				if qb != null and qb.last_decision == QBAI.Decision.THROW:
+					qb.cancel_throw()
+				if status == PlayStatus.PASS_IN_FLIGHT:
+					status = PlayStatus.IN_PROGRESS
 		outcome = port.take_outcome()
 
 

@@ -78,6 +78,7 @@ func disconnect_ball() -> void:
 		_connected = false
 		return
 	ball.thrown.disconnect(_on_thrown)
+	ball.throw_cancelled.disconnect(_on_throw_cancelled)
 	ball.caught.disconnect(_on_caught)
 	ball.incomplete.disconnect(_on_incomplete)
 	ball.intercepted.disconnect(_on_intercepted)
@@ -168,6 +169,7 @@ func _connect() -> void:
 	if _connected or not is_instance_valid(ball):
 		return
 	ball.thrown.connect(_on_thrown)
+	ball.throw_cancelled.connect(_on_throw_cancelled)
 	ball.caught.connect(_on_caught)
 	ball.incomplete.connect(_on_incomplete)
 	ball.intercepted.connect(_on_intercepted)
@@ -181,6 +183,12 @@ func _connect() -> void:
 func _on_thrown(receiver: BallCatcher, _is_lob: bool) -> void:
 	target_role = _role_of.get(receiver, &"")
 	refresh()
+
+
+func _on_throw_cancelled(_thrower: Node3D) -> void:
+	target_role = &""
+	refresh()
+	_push(Outcome.THROW_CANCELLED)
 
 
 func _on_caught(_catcher: BallCatcher) -> void:
