@@ -447,7 +447,8 @@ func desired_position() -> Vector3:
 		var p := smoothstep(0.0, 1.0, _pocket) * tuning.pocket_strength
 		back *= lerpf(1.0, tuning.pocket_back_scale, p)
 		height *= lerpf(1.0, tuning.pocket_height_scale, p)
-	var raw := Vector3(focus.x, maxf((height + extra_lift) * k, tuning.min_height_m),
+	var lens_x := focus.x * (1.0 - tuning.sideline_pull)
+	var raw := Vector3(lens_x, maxf((height + extra_lift) * k, tuning.min_height_m),
 			focus.z - dir * (back + extra_back) * k)
 	var swing := smoothstep(0.0, 1.0, _wall_swing) * tuning.wall_swing_strength
 	if swing > 0.0 and _wall_normal.length_squared() > 0.0001:
@@ -460,7 +461,7 @@ func desired_position() -> Vector3:
 		# pile (#679); whistle_strength 0 keeps today's framing.
 		var w_back := (back if not flying else tuning.flight_back_m) * tuning.whistle_back_scale
 		var w_height := (height if not flying else tuning.flight_height_m) * tuning.whistle_height_scale
-		var whistle := Vector3(focus.x, maxf((w_height + extra_lift) * k, tuning.min_height_m),
+		var whistle := Vector3(lens_x, maxf((w_height + extra_lift) * k, tuning.min_height_m),
 				focus.z - dir * (w_back + extra_back) * k)
 		raw = raw.lerp(whistle, smoothstep(0.0, 1.0, _whistle) * tuning.whistle_strength)
 	if _celebrating():

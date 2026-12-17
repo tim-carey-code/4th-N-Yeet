@@ -598,7 +598,8 @@ func test_the_whistle_shot_without_a_target_holds_the_point() -> void:
 	assert_float(cam.whistle_amount()).is_equal(1.0)
 	var pos := cam.desired_position()
 	var look := cam.desired_look_target()
-	assert_float(pos.x).is_equal_approx(point.x, 0.01)
+	# The lens leans infield by sideline_pull; the aim stays on the point.
+	assert_float(pos.x).is_equal_approx(point.x * (1.0 - cam.tuning.sideline_pull), 0.01)
 	assert_float(look.x).is_equal_approx(point.x, 0.01)
 	assert_float(look.z).is_equal_approx(point.z, 0.01)
 
@@ -804,3 +805,34 @@ func test_the_follow_shot_itself_is_low_and_close() -> void:
 	cam.snap_to_target()
 	assert_float(_screen_height_of_carrier(cam, focus.global_position)).is_greater_equal(old * 1.5)
 	assert_float(cam.tuning.follow_height_m).is_less_equal(5.0)
+
+
+# --- Sideline lean (Haymaker) ---
+
+func test_sideline_lean_moves_the_lens_infield_and_keeps_the_aim_on_the_play() -> void:
+	var cam := _make_camera(ARENA_11V11)
+	cam.tuning = (load(TUNING_PATH) as CameraTuning).duplicate() as CameraTuning
+	cam.distance = MatchCamera.Distance.STANDARD
+	var focus := _add(Node3D.new()) as Node3D
+	focus.global_position = Vector3(12.0, 0.0, 0.0)
+	cam.setup(null, cam.arena, 1, focus)
+	assert_float(cam.tuning.sideline_pull).is_greater(0.0)
+	var pos := cam.desired_position()
+	assert_float(pos.x).is_equal_approx(12.0 * (1.0 - cam.tuning.sideline_pull), 0.01)
+	assert_float(cam.desired_look_target().x).is_equal_approx(12.0, 0.01)
+	# In the middle of the field nothing moves.
+	focus.global_position = Vector3(0.0, 0.0, 0.0)
+	assert_float(cam.desired_position().x).is_equal_approx(0.0, 0.001)
+	cam.tuning.sideline_pull = 0.0
+	focus.global_position = Vector3(12.0, 0.0, 0.0)
+	assert_float(cam.desired_position().x).is_equal_approx(12.0, 0.01)
+
+
+func test_sideline_pull_is_validated() -> void:
+	var t := (load(TUNING_PATH) as CameraTuning).duplicate() as CameraTuning
+	t.sideline_pull = 0.95
+	assert_int(t.validate().size()).is_equal(1)
+	t.sideline_pull = -0.1
+	assert_int(t.validate().size()).is_equal(1)
+	t.sideline_pull = 0.0
+	assert_array(Array(t.validate())).is_empty()

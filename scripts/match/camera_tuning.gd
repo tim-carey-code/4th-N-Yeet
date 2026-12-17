@@ -122,6 +122,13 @@ extends Resource
 ## Seconds to ease in once the whistle blows.
 @export var whistle_in_s: float = 0.0
 
+@export_group("Sideline lean (Haymaker)")
+## Share of the play's distance from the middle of the field that the follow
+## camera does NOT follow sideways: near a side wall the lens sits further
+## infield and looks across at the play, so the wall padding does not fill
+## half the picture. 0 keeps the camera right behind the play.
+@export_range(0.0, 0.9) var sideline_pull: float = 0.0
+
 @export_group("Smoothing and bounds")
 ## Exponential position damping rate (Hz). Higher = snappier follow.
 @export var position_smooth_hz: float = 0.0
@@ -188,6 +195,8 @@ func validate() -> PackedStringArray:
 		var v := float(get(key))
 		if not is_finite(v) or v < 0.0:
 			errors.append("%s must be finite and not negative" % key)
+	if not is_finite(sideline_pull) or sideline_pull < 0.0 or sideline_pull > 0.9:
+		errors.append("sideline_pull must be between 0 and 0.9")
 	if pocket_strength < 0.0 or pocket_strength > 1.0:
 		errors.append("pocket_strength must be between 0 and 1")
 	if pocket_strength > 0.0 and (pocket_back_scale <= 0.0 or pocket_height_scale <= 0.0
