@@ -4,6 +4,9 @@
 
 [resource]
 script = ExtResource("1_juice")
+; GUESS (Haymaker, Tim 2026-12-16 "too fast paced", wants slower and more
+; exaggerated): the whole match runs at 80% speed. 1.0 = the old pace.
+game_speed = 0.8
 hit_stop_fumble_sec = 0.15
 hit_stop_wall_slam_sec = 0.2
 hit_stop_time_scale = 0.05
