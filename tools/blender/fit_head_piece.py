@@ -35,9 +35,14 @@ from mathutils import Matrix, Vector
 # head's brows are at about 1.745, its hairline at about 1.79, its top at 1.835), or "top" = piece top above
 # the head top (m). depth: shift toward the back of the head (m).
 # cut_face: drop what hangs in front of the face below the hairline (a face Meshy added).
+# tilt: degrees about the side-to-side axis after scaling (negative tips the back down, as a
+#   cap is worn). zscale: extra height scale (a cap crown shorter than the model's).
+# conform: lay the piece's base along the scalp (a crest like a mohawk): every vertex moves
+#   down by the gap between the piece's underside and the lowest scalp of all heads at its
+#   front-to-back position, so the crest keeps its shape and sits on the head.
 # tex: texture size.
 PIECES = {
-    "cap": {"keep": "all", "tris": 2500, "width": 0.95, "front": 1.78, "depth": 0.0, "tex": 512},
+    "cap": {"keep": "all", "tris": 2500, "width": 1.05, "zscale": 0.75, "tilt": -5.0, "front": 1.757, "depth": -0.018, "tex": 512},
     "beanie": {"keep": "all", "tris": 2500, "width": 0.97, "front": 1.778, "depth": 0.005, "tex": 512},
     "headband": {"keep": "all", "tris": 1500, "length": 0.88, "front": 1.752, "depth": 0.0, "tex": 512},
     "durag": {"keep": "light", "tris": 2500, "width": 0.91, "front": 1.775, "depth": 0.005, "tex": 512},
@@ -59,6 +64,9 @@ def args():
     p.add_argument("--output", required=True)
     p.add_argument("--piece", required=True, choices=sorted(PIECES))
     p.add_argument("--base", default="assets/characters/base_player.glb")
+    p.add_argument("--heads", nargs="*", default=["assets/characters/looks/head_a.glb",
+                   "assets/characters/looks/head_b.glb", "assets/characters/looks/head_c.glb"],
+                   help="swapped-in heads (#891), for the lowest scalp under a conformed piece")
     return p.parse_args(argv)
 
 
@@ -244,6 +252,13 @@ def fit(obj, piece, lo, hi):
     else:
         scale = piece["width"] * (hi[0] - lo[0]) / (phi[0] - plo[0])
     pts = pts * scale
+    pts[:, 2] *= piece.get("zscale", 1.0)
+    if piece.get("tilt"):
+        c = (pts.min(0) + pts.max(0)) / 2.0
+        t = np.radians(piece["tilt"])
+        y, z = pts[:, 1] - c[1], pts[:, 2] - c[2]
+        pts[:, 1] = c[1] + y * np.cos(t) - z * np.sin(t)
+        pts[:, 2] = c[2] + y * np.sin(t) + z * np.cos(t)
     plo, phi = pts.min(0), pts.max(0)
     centre = (plo + phi) / 2.0
     head_centre = (lo + hi) / 2.0
@@ -254,8 +269,52 @@ def fit(obj, piece, lo, hi):
         z = piece["front"] - front[:, 2].min()
     else:
         z = hi[2] + piece["top"] - phi[2]
-    offset = Vector((head_centre[0] - centre[0], head_centre[1] + piece["depth"] - centre[1], z))
-    obj.data.transform(Matrix.Translation(offset) @ Matrix.Scale(scale, 4))
+    pts = pts + np.array([head_centre[0] - centre[0], head_centre[1] + piece["depth"] - centre[1], z])
+    for v, p in zip(obj.data.vertices, pts):
+        v.co = Vector(p)
+    obj.data.update()
+
+
+def scalp_profile(paths, half_width=0.02, step=0.01):
+    """Lowest scalp height along the head's centre line, by front-to-back position: the base
+    head with its short hair, and each swapped-in head, whichever is lowest there."""
+    ys = np.arange(-0.16, 0.16 + step, step)
+    best = np.full(len(ys), np.inf)
+    for path in paths:
+        objs = import_any(path)
+        pts = []
+        for o in objs:
+            if o.type == "MESH" and not o.name.startswith("Body") and not o.name.startswith("Ico"):
+                pts += [(o.matrix_world @ v.co)[:] for v in o.data.vertices]
+        for o in objs:
+            bpy.data.objects.remove(o, do_unlink=True)
+        pts = np.array(pts)
+        pts = pts[(np.abs(pts[:, 0]) < half_width) & (pts[:, 2] > SKULL_FROM_Z)]
+        for i, y in enumerate(ys):
+            band = pts[np.abs(pts[:, 1] - y) < step]
+            if len(band):
+                best[i] = min(best[i], band[:, 2].max())
+    keep = np.isfinite(best)
+    return ys[keep], best[keep]
+
+
+def conform(obj, profile, sink=0.004, half_width=0.03):
+    """Moves every vertex down by the gap between the piece's underside and the scalp at its
+    front-to-back position (smoothed), so the base sits `sink` into the scalp."""
+    ys, scalp = profile
+    pts = np.array([v.co[:] for v in obj.data.vertices])
+    gaps = np.full(len(ys), np.nan)
+    centre = pts[np.abs(pts[:, 0]) < half_width]
+    for i, y in enumerate(ys):
+        band = centre[np.abs(centre[:, 1] - y) < 0.01]
+        if len(band):
+            gaps[i] = band[:, 2].min() - scalp[i] + sink
+    ok = ~np.isnan(gaps)
+    gaps = np.interp(ys, ys[ok], gaps[ok])
+    gaps = np.convolve(np.pad(gaps, 2, mode="edge"), np.ones(5) / 5.0, mode="valid")
+    drop = np.interp(pts[:, 1], ys, gaps)
+    for v, d in zip(obj.data.vertices, drop):
+        v.co.z -= float(d)
     obj.data.update()
 
 
@@ -293,6 +352,8 @@ def main():
     drop_small_islands(obj)
     decimate(obj, piece["tris"])
     fit(obj, piece, lo, hi)
+    if piece.get("conform"):
+        conform(obj, scalp_profile([a.base] + a.heads))
     if piece.get("cut_face"):
         cut_face(obj, lo, hi)
         drop_small_islands(obj)
