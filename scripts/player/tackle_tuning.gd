@@ -221,6 +221,12 @@ extends Resource
 ## Tackle feel: a broken tackle that made contact (not an evade or Yeet armor)
 ## also staggers the carrier, with the STUMBLE speed dip below.
 @export var broken_tackle_stumbles_carrier := false
+## Tackle feel (Tim, 2026-12-16): a broken tackle with contact is a stiff arm or
+## truck that puts the tackler on the turf (the hurdle knockdown times).
+@export var broken_tackle_knocks_down := false
+## Each tackle the carrier already broke by contact this play multiplies his
+## next broken-tackle weight by this (1 = no limit), so he can't mow down everyone.
+@export var broken_tackle_repeat_scale: float = 1.0
 ## Tackle feel: a big hit's tackler drives on through the carrier's spot at this
 ## share of his speed (0 = he stops where he hit).
 @export var big_hit_drive_through_share: float = 0.0
@@ -302,6 +308,9 @@ func validate() -> PackedStringArray:
 		errors.append("big_hit_min_tackler_mps cannot be negative")
 	if not is_finite(broken_tackle_knockback_mps) or broken_tackle_knockback_mps < 0.0:
 		errors.append("broken tackle knockback must be finite and not negative")
+	if not is_finite(broken_tackle_repeat_scale) or broken_tackle_repeat_scale < 0.0 \
+			or broken_tackle_repeat_scale > 1.0:
+		errors.append("broken tackle repeat scale must be between 0 and 1")
 	if not is_finite(big_hit_drive_through_share) or big_hit_drive_through_share < 0.0 \
 			or big_hit_drive_through_share > 1.5 or not is_finite(big_hit_drive_through_min_mps) \
 			or big_hit_drive_through_min_mps < 0.0 or not is_finite(big_hit_drive_through_decel_mps2) \

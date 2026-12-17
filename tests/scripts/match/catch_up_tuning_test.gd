@@ -119,6 +119,9 @@ func test_tackle_zero_effect_when_off_and_assist_when_on() -> void:
 	var tackle := Tackle.new()
 	tackle.events = bus
 	tackle.tuning = (load(TACKLE_TUNING_PATH) as TackleTuning).duplicate()
+	# Repeated trials on one pair: no mow-down knockdown or per-play break decay.
+	tackle.tuning.broken_tackle_knocks_down = false
+	tackle.tuning.broken_tackle_repeat_scale = 1.0
 	add_child(tackle)
 	_nodes.append(tackle)
 	var carrier_node := Node3D.new()

@@ -312,6 +312,9 @@ func test_the_boost_is_ten_percent_in_the_contest_not_compounding() -> void:
 	_tackle.tuning.big_hit_fumble_chance = 0.0
 	# The rating boost alone: the #789 break-every-tackle rule would hide it.
 	_tackle.tuning.yeet_break_every_one_on_one = false
+	# Same pair tried again and again: no mow-down knockdown or per-play break decay.
+	_tackle.tuning.broken_tackle_knocks_down = false
+	_tackle.tuning.broken_tackle_repeat_scale = 1.0
 	var plain := TackleParticipant.create(95.0, 8.0, 50.0)
 	var rated_55 := TackleParticipant.create(95.0, 8.0, 55.0)
 	var tackler := TackleParticipant.create(95.0, 8.0)

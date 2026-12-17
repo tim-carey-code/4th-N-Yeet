@@ -979,6 +979,8 @@ func _exit_tree() -> void:
 		_watched_tackle.tackle_resolved.disconnect(_on_tackle_resolved)
 		_watched_tackle.tackler_tossed.disconnect(_on_tackler_tossed)
 		_watched_tackle.broken_tackle_contact.disconnect(_on_broken_tackle_contact)
+		if _watched_tackle.tackler_mowed_down.is_connected(_on_tackler_mowed_down):
+			_watched_tackle.tackler_mowed_down.disconnect(_on_tackler_mowed_down)
 		_watched_tackle.move_beat_tackle.disconnect(_on_move_beat_tackle)
 		_watched_tackle.grab_ended.disconnect(_on_grab_ended)
 	_watched_tackle = null
@@ -1156,6 +1158,8 @@ func _watch_tackle() -> void:
 		_watched_tackle.tackle_resolved.disconnect(_on_tackle_resolved)
 		_watched_tackle.tackler_tossed.disconnect(_on_tackler_tossed)
 		_watched_tackle.broken_tackle_contact.disconnect(_on_broken_tackle_contact)
+		if _watched_tackle.tackler_mowed_down.is_connected(_on_tackler_mowed_down):
+			_watched_tackle.tackler_mowed_down.disconnect(_on_tackler_mowed_down)
 		_watched_tackle.move_beat_tackle.disconnect(_on_move_beat_tackle)
 		_watched_tackle.grab_ended.disconnect(_on_grab_ended)
 	_watched_tackle = tackle if is_instance_valid(tackle) else null
@@ -1165,6 +1169,7 @@ func _watch_tackle() -> void:
 		_watched_tackle.tackle_resolved.connect(_on_tackle_resolved)
 		_watched_tackle.tackler_tossed.connect(_on_tackler_tossed)
 		_watched_tackle.broken_tackle_contact.connect(_on_broken_tackle_contact)
+		_watched_tackle.tackler_mowed_down.connect(_on_tackler_mowed_down)
 		_watched_tackle.move_beat_tackle.connect(_on_move_beat_tackle)
 		_watched_tackle.grab_ended.connect(_on_grab_ended)
 
@@ -1220,6 +1225,18 @@ func _on_move_beat_tackle(_carrier: Node3D, tackler: Node3D, move: int) -> void:
 	_bhr_age_s = INF
 	carrier_move_clips.start_trucked_fall(
 			_clip_length(CarrierMoveClips.TRUCKED_FALL), tuning.knockdown_getup_s)
+
+
+## A broken tackle mowed the tackler down (tackle feel): the carrier throws a stiff
+## arm, the tackler takes the trucked fall (or the big-hit bounce without the clip).
+func _on_tackler_mowed_down(carrier: Node3D, tackler: Node3D) -> void:
+	if _is_me(carrier):
+		if not upper_body.is_playing() or upper_body.active_clip() in HIT_REACT_YIELDS_TO:
+			play_upper_body(&"stiff_arm")
+	elif _is_me(tackler) and _has_move_clip(CarrierMoveClips.TRUCKED_FALL):
+		_bhr_age_s = INF
+		carrier_move_clips.start_trucked_fall(
+				_clip_length(CarrierMoveClips.TRUCKED_FALL), tuning.knockdown_getup_s)
 
 
 ## A broken tackle with contact (#737). The carrier who ran through it jolts with the

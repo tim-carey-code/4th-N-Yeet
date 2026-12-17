@@ -228,6 +228,7 @@ func test_broken_tackle_and_stumble_keep_play_live() -> void:
 	_start_live_play()
 	for forced: Tackle.Outcome in [Tackle.Outcome.BROKEN_TACKLE, Tackle.Outcome.STUMBLE]:
 		_force_only(forced)
+		_tackle._release_hurdled()  # a broken tackle mows the tackler down
 		var o := _tackle.attempt_tackle(_carrier, _even_carrier(), _defender, _even_tackler())
 		assert_int(o).is_equal(forced)
 		assert_int(_whistles).is_equal(0)

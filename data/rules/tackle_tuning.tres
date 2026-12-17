@@ -93,6 +93,10 @@ broken_tackle_knockback_mps = 6.0
 ; big hit's tackler drives on through at 70% of his speed (at least 4 m/s), sliding
 ; to a stop in about half a second.
 broken_tackle_stumbles_carrier = true
+; Tim (2026-12-16): a broken tackle should be a stiff arm/truck that mows the tackler down,
+; but he can't mow down everyone. GUESS: each break this play leaves 40% of the next one's odds.
+broken_tackle_knocks_down = true
+broken_tackle_repeat_scale = 0.4
 big_hit_drive_through_share = 0.7
 big_hit_drive_through_min_mps = 4.0
 big_hit_drive_through_decel_mps2 = 14.0

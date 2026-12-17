@@ -172,3 +172,61 @@ func test_shipped_tackle_feel_values_are_valid() -> void:
 	bad = t.duplicate() as TackleTuning
 	bad.human_lunge_homing_deg_s = -1.0
 	assert_array(bad.validate()).is_not_empty()
+
+
+func test_a_broken_tackle_mows_the_tackler_down() -> void:
+	_always(Tackle.Outcome.BROKEN_TACKLE)
+	var mowed := []
+	var hurdled := []
+	_tackle.tackler_mowed_down.connect(func(c: Node3D, t: Node3D) -> void: mowed.append([c, t]))
+	_tackle.tackler_hurdled.connect(func(c: Node3D, t: Node3D) -> void: hurdled.append([c, t]))
+	_hit(Tackle.Attempt.WRAP)
+	assert_array(mowed).is_equal([[_carrier, _defender]])
+	# It is not reported as a hurdle (the style scorer and mini-games count those).
+	assert_array(hurdled).is_empty()
+	assert_bool(_tackle.is_hurdled(_defender)).is_true()
+	# He is on the turf: no second try from him until he is up.
+	assert_int(_hit(Tackle.Attempt.WRAP)).is_equal(Tackle.Outcome.NONE)
+
+
+func test_knock_down_off_only_bounces_the_tackler() -> void:
+	_always(Tackle.Outcome.BROKEN_TACKLE)
+	_tackle.tuning.broken_tackle_knocks_down = false
+	_hit(Tackle.Attempt.WRAP)
+	assert_bool(_tackle.is_hurdled(_defender)).is_false()
+
+
+func test_each_break_this_play_makes_the_next_one_less_likely() -> void:
+	var t := (load(TUNING_PATH) as TackleTuning).duplicate() as TackleTuning
+	t.broken_tackle_repeat_scale = 0.5
+	var c := TackleParticipant.create(95.0, 8.0, 60.0, 60.0, 60.0, 60.0)
+	var d := TackleParticipant.create(95.0, 8.0, 60.0, 60.0, 60.0, 60.0)
+	var p0: float = Tackle.outcome_probabilities(c, d, t)[Tackle.Outcome.BROKEN_TACKLE]
+	var p1: float = Tackle.outcome_probabilities(c, d, t, Tackle.Attempt.WRAP, 0, 1)[Tackle.Outcome.BROKEN_TACKLE]
+	var p2: float = Tackle.outcome_probabilities(c, d, t, Tackle.Attempt.WRAP, 0, 2)[Tackle.Outcome.BROKEN_TACKLE]
+	assert_float(p1).is_less(p0)
+	assert_float(p2).is_less(p1)
+	t.broken_tackle_repeat_scale = 1.0
+	assert_float(Tackle.outcome_probabilities(c, d, t, Tackle.Attempt.WRAP, 0, 3)[Tackle.Outcome.BROKEN_TACKLE]) \
+			.is_equal_approx(p0, 0.0001)
+
+
+func test_the_break_count_follows_the_carrier_and_resets_each_play() -> void:
+	_always(Tackle.Outcome.BROKEN_TACKLE)
+	_tackle.tuning.broken_tackle_knocks_down = false
+	_hit(Tackle.Attempt.WRAP)
+	assert_int(_tackle._contest_breaks_this_play).is_equal(1)
+	_bus.match_play_ended.emit()
+	_bus.match_play_outcome_decided.emit(MatchStateMachine.Outcome.NORMAL)
+	_machine.lock_play_calls()
+	_machine.snap_ball()
+	assert_int(_tackle._contest_breaks_this_play).is_equal(0)
+
+
+func test_shipped_broken_tackles_mow_down_with_a_limit() -> void:
+	var t := load(TUNING_PATH) as TackleTuning
+	assert_bool(t.broken_tackle_knocks_down).is_true()
+	assert_float(t.broken_tackle_repeat_scale).is_between(0.01, 0.99)
+	var bad := t.duplicate() as TackleTuning
+	bad.broken_tackle_repeat_scale = 1.5
+	assert_array(bad.validate()).is_not_empty()
