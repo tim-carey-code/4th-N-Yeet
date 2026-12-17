@@ -1174,3 +1174,46 @@ func test_big_hit_speed_gate_off_at_zero() -> void:
 	var jog := TackleParticipant.create(95.0, 1.0, 50.0, 50.0, 70.0, 70.0)
 	var p := Tackle.outcome_probabilities(_even_carrier(), jog, t)
 	assert_float(p[Tackle.Outcome.BIG_HIT]).is_greater(0.0)
+
+
+func test_attempt_tackle_and_strip_ignore_player_who_no_longer_holds_ball() -> void:
+	var ball := Ball.new()
+	add_child(ball)
+	_nodes.append(ball)
+	var old_qb := PlayerController.new()
+	old_qb.human_controlled = false
+	old_qb.ball = ball
+	var old_catcher := BallCatcher.new()
+	old_catcher.team = 0
+	old_qb.add_child(old_catcher)
+	add_child(old_qb)
+	_nodes.append(old_qb)
+	var wr := PlayerController.new()
+	wr.human_controlled = false
+	wr.ball = ball
+	var wr_catcher := BallCatcher.new()
+	wr_catcher.team = 0
+	wr.add_child(wr_catcher)
+	add_child(wr)
+	_nodes.append(wr)
+
+	ball.state = Ball.State.HELD
+	ball.holder = wr_catcher
+	var ended := [0]
+	_tackle.events.match_play_ended.connect(func() -> void: ended[0] += 1)
+	_start_live_play()
+	_tackle.tuning = _tackle.tuning.duplicate() as TackleTuning
+	_tackle.tuning.wrap_base = 1.0
+	_tackle.tuning.broken_tackle_base = 0.0
+	_tackle.tuning.stumble_base = 0.0
+	_tackle.tuning.big_hit_base = 0.0
+
+	assert_int(_tackle.attempt_tackle(old_qb, _even_carrier(), _defender, _even_tackler())) \
+			.is_equal(Tackle.Outcome.NONE)
+	assert_int(_tackle.attempt_strip(old_qb, _even_carrier(), _defender, _even_tackler())) \
+			.is_equal(Tackle.Outcome.NONE)
+	assert_int(ended[0]).is_equal(0)
+
+	assert_int(_tackle.attempt_tackle(wr, _even_carrier(), _defender, _even_tackler())) \
+			.is_equal(Tackle.Outcome.WRAP)
+	assert_int(ended[0]).is_equal(1)

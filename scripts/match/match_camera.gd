@@ -82,8 +82,14 @@ func _ready() -> void:
 		push_error("MatchCamera: invalid camera tuning: %s" % err)
 	fov = tuning.fov_deg
 	_load_options()
-	Events.setting_changed.connect(_on_setting_changed)
+	if is_instance_valid(Events) and not Events.setting_changed.is_connected(_on_setting_changed):
+		Events.setting_changed.connect(_on_setting_changed)
 	snap_to_target()
+
+
+func _exit_tree() -> void:
+	if is_instance_valid(Events) and Events.setting_changed.is_connected(_on_setting_changed):
+		Events.setting_changed.disconnect(_on_setting_changed)
 
 
 func _physics_process(delta: float) -> void:

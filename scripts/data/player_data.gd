@@ -11,6 +11,10 @@ enum Archetype {
 enum Hand { RIGHT, LEFT }
 ## Saved IDs: append new styles to keep existing players' looks.
 enum HairStyle { BUZZ, AFRO, MOHAWK, FLAT_TOP, DREADS, SPIKY, CURLY, BALD }
+## Saved IDs: append new pieces at the end (#891). No helmets (decision 0020).
+enum Headwear { NONE, CAP, CAP_BACKWARDS, BEANIE, HEADBAND, DURAG }
+## Base = the model's own head; the others are swapped in by PlayerLook.apply_face (#891).
+enum Face { BASE, STUBBLE, CLEAN, BEARD }
 
 const SKIN_TONES: Array[Color] = [
 	Color("#f6d4bb"), Color("#e8b693"), Color("#d19a73"), Color("#b97d56"),
@@ -60,6 +64,10 @@ const RATING_NAMES: Array[StringName] = [
 @export var skin_tone: int = DEFAULT_SKIN_TONE
 @export var hair_style: HairStyle = HairStyle.BUZZ
 @export var hair_color: int = 0
+## Cap, beanie, headband or durag on top of the hair (#891).
+@export var headwear: Headwear = Headwear.NONE
+## Which head he has (#891).
+@export var face: Face = Face.BASE
 
 @export_group("Athletic")
 @export_range(40, 99) var speed: int = 60

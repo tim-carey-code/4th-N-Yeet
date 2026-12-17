@@ -836,3 +836,12 @@ func test_sideline_pull_is_validated() -> void:
 	assert_int(t.validate().size()).is_equal(1)
 	t.sideline_pull = 0.0
 	assert_array(Array(t.validate())).is_empty()
+
+
+func test_exiting_tree_disconnects_events_setting_changed() -> void:
+	var cam := _make_camera()
+	var on_changed := Callable(cam, &"_on_setting_changed")
+	assert_bool(Events.setting_changed.is_connected(on_changed)).is_true()
+	remove_child(cam)
+	assert_bool(Events.setting_changed.is_connected(on_changed)).is_false()
+	cam.free()

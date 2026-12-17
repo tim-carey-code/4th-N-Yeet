@@ -93,3 +93,44 @@ func test_backward_fumble_out_of_own_end_zone_is_a_safety() -> void:
 
 	assert_int(_match.rules.get_score(def_team)).is_equal(2)
 	assert_int(_match.offense_team).is_equal(def_team)
+
+
+func test_whistle_while_pass_in_flight_spots_incomplete_even_after_down_spot_set() -> void:
+	await _make_live_match()
+	var off_team := _match.offense_team
+	var los := _match.to_team_yd(_match.los_field_yd, off_team)
+	var qb: PlayerController = _match.rosters[off_team][0]
+	var dir := Match.attack_dir_of(off_team)
+	# Simulate an earlier tackle hit coordinate before the ball left the passer's hand.
+	qb.global_position = LiveBallPort.yd_to_world(Vector2(0.0, _match.to_field_yd(los - 10.0, off_team)), _match.setup.arena)
+	_match._down_carrier = qb
+	_match._down_spot = qb.global_position
+	_match._has_down_spot = true
+	var b := _match.ball
+	b._start_flight(qb.global_position + Vector3(0, 2, 0), Vector3(0, 0, 10.0 * dir), 0.0, 5.0)
+	b.state = Ball.State.IN_FLIGHT
+	b.holder = null
+	_match._bus().match_play_ended.emit()
+	assert_bool(_run(120, func() -> bool: return _match.get_phase() == Phase.PRE_SNAP)).is_true()
+
+	assert_int(_match.offense_team).is_equal(off_team)
+	assert_float(_match.to_team_yd(_match.los_field_yd, off_team)).is_equal_approx(los, 0.01)
+
+
+func test_whistle_while_defense_fumble_loose_preserves_loose_spot_and_defense_possession() -> void:
+	await _make_live_match()
+	var off_team := _match.offense_team
+	var def_team := 1 - off_team
+	var def_player: PlayerController = _match.rosters[def_team][0]
+	var fumble_pos := LiveBallPort.yd_to_world(Vector2(0.0, _match.to_field_yd(35.0, off_team)), _match.setup.arena)
+	def_player.global_position = fumble_pos
+	_match.ball.give_to(def_player)
+	_match.ball.fumble(Vector3.ZERO)
+	# Even if an old offense _down_spot existed, a loose-ball whistle resolves the loose ball.
+	_match._down_spot = LiveBallPort.yd_to_world(Vector2(0.0, _match.to_field_yd(5.0, off_team)), _match.setup.arena)
+	_match._has_down_spot = true
+	_match._bus().match_play_ended.emit()
+	assert_bool(_run(120, func() -> bool: return _match.get_phase() == Phase.PRE_SNAP)).is_true()
+
+	assert_int(_match.offense_team).is_equal(def_team)
+	assert_float(_match.to_team_yd(_match.los_field_yd, off_team)).is_equal_approx(35.0, 0.6)

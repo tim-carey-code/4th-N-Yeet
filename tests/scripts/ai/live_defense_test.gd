@@ -792,3 +792,32 @@ func test_a_ball_knocked_up_live_draws_the_nearest_players_of_both_teams() -> vo
 					< Vector2(nearest.global_position.x - spot.x, nearest.global_position.z - spot.z).length():
 				nearest = body
 		assert_float(_toward(nearest, spot).dot(nearest.move_command)).is_greater(0.99)
+
+
+func test_blocked_defender_at_rest_tackles_with_body_speed_not_planned_velocity() -> void:
+	_line_up(INSIDE_ZONE, COVER_1, true)
+	_snap()
+	var coord := _defense_driver.coordinator
+	var carrier_body: PlayerController = _offense[&"HB"]
+	var def_role: StringName = coord.brains[0].role
+	var def_body: PlayerController = _defense[def_role]
+	_ball.give_to(carrier_body)
+	carrier_body.global_position = LiveBallPort.yd_to_world(Vector2(0.0, LOS + 1.0), _arena)
+	carrier_body.velocity = Vector3.ZERO
+	def_body.global_position = LiveBallPort.yd_to_world(Vector2(0.0, LOS + 1.4), _arena)
+	def_body.velocity = Vector3.ZERO
+	coord.elapsed_s = 1.0
+	coord._ctx.run_started_s = -10.0
+	var b := coord.brains[0]
+	b.velocity_yd = Vector2(0.0, -9.0)
+	var seen_speeds: Array[float] = []
+	var orig := coord.tackle_resolver
+	coord.tackle_resolver = func(role: StringName, c: TackleParticipant, t: TackleParticipant, att: Tackle.Attempt) -> Tackle.Outcome:
+		seen_speeds.append(t.speed_mps)
+		return orig.call(role, c, t, att)
+	_defense_driver._sync_brains()
+	assert_bool(b.has_body_velocity).is_true()
+	assert_vector(b.body_velocity_yd).is_equal(Vector2.ZERO)
+	coord.step_view(STEP, _defense_driver._fill_view())
+	assert_int(seen_speeds.size()).is_greater(0)
+	assert_float(seen_speeds[0]).is_equal_approx(0.0, 0.0001)
