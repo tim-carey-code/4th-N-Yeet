@@ -72,6 +72,11 @@ var _pocket: float = 0.0
 var _run: float = 0.0
 ## How far the turbo field-of-view kick is in (#784), 0 to 1.
 var _turbo_kick: float = 0.0
+## Returns every player body on the field (an Array of Node3D); the Match sets
+## it. Bodies too close to the lens are hidden (CameraTuning.body_hide_m).
+var bodies_source: Callable = Callable()
+## Bodies this camera hid, so it only ever shows what it hid.
+var _hidden: Array[Node3D] = []
 
 
 func _ready() -> void:
@@ -201,6 +206,47 @@ func step_camera(delta: float) -> void:
 	global_position = clamp_to_arena(global_position.lerp(target_pos, pos_alpha))
 	_look_target = _look_target.lerp(target_look, look_alpha)
 	_aim_at(_look_target)
+	update_near_bodies()
+
+
+## Hides each body whose feet-to-head segment is within body_hide_m of the
+## lens, and shows it again once it is body_hide_hysteresis_m further off. The
+## ball carrier and the celebration scorer are never hidden. Public for tests.
+func update_near_bodies() -> void:
+	var on := tuning != null and tuning.body_hide_m > 0.0 and bodies_source.is_valid()
+	var bodies: Array = bodies_source.call() if on else []
+	var keep: Array[Node3D] = []
+	var lens := global_position
+	var carrier := _carrier_body()
+	for b: Variant in bodies:
+		if typeof(b) != TYPE_OBJECT or not is_instance_valid(b) or not (b is Node3D):
+			continue
+		var body := b as Node3D
+		if not body.is_inside_tree() or body == carrier or body == _celebration_node:
+			continue
+		var visual := body.get_node_or_null(^"Visual") as Node3D
+		if visual == null:
+			continue
+		var was_hidden := _hidden.has(body)
+		var limit := tuning.body_hide_m + (tuning.body_hide_hysteresis_m if was_hidden else 0.0)
+		var foot := body.global_position
+		var y := clampf(lens.y, foot.y, foot.y + tuning.body_hide_height_m)
+		if lens.distance_to(Vector3(foot.x, y, foot.z)) < limit:
+			visual.visible = false
+			keep.append(body)
+		elif was_hidden:
+			visual.visible = true
+	for body: Node3D in _hidden:
+		if not keep.has(body) and is_instance_valid(body):
+			var visual := body.get_node_or_null(^"Visual") as Node3D
+			if visual != null:
+				visual.visible = true
+	_hidden = keep
+
+
+## Bodies the camera has hidden right now.
+func hidden_bodies() -> Array[Node3D]:
+	return _hidden.duplicate()
 
 
 ## Frames a touchdown scorer in a low close-up in front of him (#539); null ends it.

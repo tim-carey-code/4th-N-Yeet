@@ -804,3 +804,71 @@ func test_the_follow_shot_itself_is_low_and_close() -> void:
 	cam.snap_to_target()
 	assert_float(_screen_height_of_carrier(cam, focus.global_position)).is_greater_equal(old * 1.5)
 	assert_float(cam.tuning.follow_height_m).is_less_equal(5.0)
+
+
+# --- Near body hide (Haymaker) ---
+
+func _body_with_visual(pos: Vector3) -> Node3D:
+	var body := _add(Node3D.new()) as Node3D
+	var visual := Node3D.new()
+	visual.name = "Visual"
+	body.add_child(visual)
+	body.global_position = pos
+	return body
+
+
+func test_near_hide_tuning_validates() -> void:
+	var t := (load(TUNING_PATH) as CameraTuning).duplicate() as CameraTuning
+	assert_array(Array(t.validate())).is_empty()
+	assert_float(t.body_hide_m).is_greater(0.0)
+	t.body_hide_m = -1.0
+	assert_int(t.validate().size()).is_equal(1)
+	t.body_hide_m = 1.5
+	t.body_hide_height_m = 0.0
+	assert_int(t.validate().size()).is_equal(1)
+	t.body_hide_m = 0.0
+	assert_array(Array(t.validate())).is_empty()
+
+
+func test_a_body_at_the_lens_hides_and_shows_again_past_the_hysteresis() -> void:
+	var cam := _make_camera(ARENA_7V7)
+	cam.tuning = (load(TUNING_PATH) as CameraTuning).duplicate() as CameraTuning
+	cam.global_position = Vector3(0.0, 1.7, 0.0)
+	var near := _body_with_visual(Vector3(0.5, 0.0, 0.3))
+	var far := _body_with_visual(Vector3(0.0, 0.0, 6.0))
+	cam.bodies_source = func() -> Array: return [near, far]
+	cam.update_near_bodies()
+	assert_bool(near.get_node("Visual").visible).is_false()
+	assert_bool(far.get_node("Visual").visible).is_true()
+	assert_array(cam.hidden_bodies()).contains_exactly([near])
+	# Just past body_hide_m but inside the hysteresis: still hidden.
+	near.global_position = Vector3(cam.tuning.body_hide_m + cam.tuning.body_hide_hysteresis_m * 0.5, 0.0, 0.0)
+	cam.update_near_bodies()
+	assert_bool(near.get_node("Visual").visible).is_false()
+	near.global_position = Vector3(cam.tuning.body_hide_m + cam.tuning.body_hide_hysteresis_m + 0.2, 0.0, 0.0)
+	cam.update_near_bodies()
+	assert_bool(near.get_node("Visual").visible).is_true()
+	assert_array(cam.hidden_bodies()).is_empty()
+
+
+func test_a_high_lens_does_not_hide_a_body_below_it() -> void:
+	var cam := _make_camera(ARENA_7V7)
+	cam.tuning = (load(TUNING_PATH) as CameraTuning).duplicate() as CameraTuning
+	cam.global_position = Vector3(0.0, 4.0, 0.0)
+	var under := _body_with_visual(Vector3(0.2, 0.0, 0.2))
+	cam.bodies_source = func() -> Array: return [under]
+	cam.update_near_bodies()
+	assert_bool(under.get_node("Visual").visible).is_true()
+
+
+func test_turning_the_hide_off_shows_what_it_hid() -> void:
+	var cam := _make_camera(ARENA_7V7)
+	cam.tuning = (load(TUNING_PATH) as CameraTuning).duplicate() as CameraTuning
+	cam.global_position = Vector3(0.0, 1.7, 0.0)
+	var near := _body_with_visual(Vector3(0.3, 0.0, 0.0))
+	cam.bodies_source = func() -> Array: return [near]
+	cam.update_near_bodies()
+	assert_bool(near.get_node("Visual").visible).is_false()
+	cam.tuning.body_hide_m = 0.0
+	cam.update_near_bodies()
+	assert_bool(near.get_node("Visual").visible).is_true()

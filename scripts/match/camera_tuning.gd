@@ -122,6 +122,17 @@ extends Resource
 ## Seconds to ease in once the whistle blows.
 @export var whistle_in_s: float = 0.0
 
+@export_group("Near body hide (Haymaker)")
+## A player whose body (feet to body_hide_height_m) comes within this many
+## metres of the lens is hidden, so nobody fills the frame up close (a team-mate
+## walking through the celebration shot). 0 turns it off.
+@export var body_hide_m: float = 0.0
+## Extra metres a hidden body must move off before it shows again, so it does
+## not flicker on the edge.
+@export var body_hide_hysteresis_m: float = 0.0
+## Height of the body segment checked against the lens, in metres.
+@export var body_hide_height_m: float = 0.0
+
 @export_group("Smoothing and bounds")
 ## Exponential position damping rate (Hz). Higher = snappier follow.
 @export var position_smooth_hz: float = 0.0
@@ -188,6 +199,12 @@ func validate() -> PackedStringArray:
 		var v := float(get(key))
 		if not is_finite(v) or v < 0.0:
 			errors.append("%s must be finite and not negative" % key)
+	for key: String in ["body_hide_m", "body_hide_hysteresis_m", "body_hide_height_m"]:
+		var v := float(get(key))
+		if not is_finite(v) or v < 0.0:
+			errors.append("%s must be finite and not negative" % key)
+	if body_hide_m > 0.0 and body_hide_height_m <= 0.0:
+		errors.append("a near body hide needs a positive body height")
 	if pocket_strength < 0.0 or pocket_strength > 1.0:
 		errors.append("pocket_strength must be between 0 and 1")
 	if pocket_strength > 0.0 and (pocket_back_scale <= 0.0 or pocket_height_scale <= 0.0
