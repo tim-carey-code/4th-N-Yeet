@@ -516,6 +516,7 @@ func pause_game() -> bool:
 		return false
 	_game_paused = true
 	if juice != null:
+		juice.menu_paused = true
 		juice.cancel_effects()
 	if audible_strip != null:
 		audible_strip.close()
@@ -543,6 +544,9 @@ func resume_game() -> void:
 	options_menu.close_advanced_video()
 	options_menu.visible = false
 	_set_tree_paused(false)
+	if juice != null:
+		juice.menu_paused = false
+		juice.tick()
 	# The menu's confirm button is often the snap button: a press that began in
 	# the menu, still held on resume, must not snap the ball (#112).
 	_gameplay_input.clear()

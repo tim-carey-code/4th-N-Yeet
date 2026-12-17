@@ -43,6 +43,9 @@ func before_test() -> void:
 	_juice.banner = _banner
 	_juice.flash = _flash
 	_juice.now_sec = func() -> float: return _t
+	# Most tests check the effects against full speed; the game speed has its own.
+	_juice.tuning = (load("res://data/match/presentation_juice.tres") as PresentationJuiceTuning).duplicate()
+	_juice.tuning.game_speed = 1.0
 	add_child(_juice)
 	_juice.bind_ball(_ball)
 	_juice.bind_tackle(_tackle)
@@ -580,3 +583,20 @@ func test_the_style_flash_is_off_with_screen_shake_but_the_slow_mo_stays() -> vo
 	assert_float(_juice.wanted_time_scale()).is_less(1.0)
 	remove_child(meter)
 	meter.free()
+
+
+func test_the_match_runs_at_game_speed_and_effects_go_lower() -> void:
+	var shipped: PresentationJuiceTuning = load("res://data/match/presentation_juice.tres")
+	assert_array(shipped.validate()).is_empty()
+	assert_float(shipped.game_speed).is_less(1.0)
+	_juice.tuning.game_speed = 0.8
+	_advance(0.01)
+	assert_float(Engine.time_scale).is_equal_approx(0.8, 0.001)
+	_hit(Tackle.Outcome.BIG_HIT, HitTier.Tier.HEAVY)
+	assert_float(Engine.time_scale).is_equal(_juice.tuning.hit_stop_time_scale)
+	_advance(5.0)
+	assert_float(Engine.time_scale).is_equal_approx(0.8, 0.001)
+	# Leaving the match puts the menus back at full speed.
+	remove_child(_juice)
+	assert_float(Engine.time_scale).is_equal(1.0)
+	_juice.free()
