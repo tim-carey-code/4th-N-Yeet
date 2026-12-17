@@ -40,6 +40,61 @@ func test_body_type_follows_the_archetype_and_heavy_players_are_big_men() -> voi
 	assert_int(PlayerLook.body_type_for(null)).is_equal(PlayerLook.BodyType.ATHLETE)
 
 
+func _lean_of(body: Node) -> float:
+	var mesh := body.find_child(JerseyMaterial.BODY_MESH_NAME, true, false) as MeshInstance3D
+	return mesh.get_blend_shape_value(mesh.find_blend_shape_by_name(PlayerLook.LEAN_SHAPE))
+
+
+func test_body_types_slim_the_body_from_speedster_to_big_man() -> void:
+	var speedster := _body(_data(PlayerData.Archetype.SPEEDSTER, 70, 185))
+	var big_man := _body(_data(PlayerData.Archetype.ANCHOR, 76, 320))
+	assert_float(_lean_of(speedster)).is_equal_approx(_tuning.lean_by_body_type[PlayerLook.BodyType.SPEEDSTER], 0.0001)
+	assert_float(_lean_of(big_man)).is_equal(0.0)
+	var leans := _tuning.lean_by_body_type
+	for i in range(1, PlayerLook.BodyType.size()):
+		assert_float(leans[i]).is_less_equal(leans[i - 1])
+	assert_float(leans[PlayerLook.BodyType.SPEEDSTER]).is_greater(leans[PlayerLook.BodyType.BIG_MAN])
+
+
+func test_the_body_shape_survives_dressing_for_a_team() -> void:
+	var body := _body(_data(PlayerData.Archetype.SPEEDSTER, 70, 185))
+	Gear.dress(body, UniformColors.new(), 12)
+	var mesh := body.find_child(JerseyMaterial.BODY_MESH_NAME, true, false) as MeshInstance3D
+	assert_bool(mesh.mesh.has_meta("numbered")).is_true()
+	assert_float(_lean_of(body)).is_equal_approx(_tuning.lean_by_body_type[PlayerLook.BodyType.SPEEDSTER], 0.0001)
+
+
+func test_the_lean_shape_slims_the_body_but_keeps_hands_and_feet() -> void:
+	var model: Node = auto_free(MODEL.instantiate())
+	var mesh := (model.find_child(JerseyMaterial.BODY_MESH_NAME, true, false) as MeshInstance3D).mesh as ArrayMesh
+	var index := -1
+	for i in mesh.get_blend_shape_count():
+		if mesh.get_blend_shape_name(i) == PlayerLook.LEAN_SHAPE:
+			index = i
+	assert_int(index).is_not_equal(-1)
+	var shape: Array = mesh.surface_get_blend_shape_arrays(0)[index]
+	var rest: PackedVector3Array = mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+	var lean: PackedVector3Array = shape[Mesh.ARRAY_VERTEX]
+	var widest := 0.0
+	var widest_lean := 0.0
+	var hand_move := 0.0
+	var foot_move := 0.0
+	for i in rest.size():
+		var p := rest[i]
+		# Godot keeps blend shapes as whole positions, not offsets.
+		var moved := (lean[i] - p).length()
+		if p.y > 1.0 and p.y < 1.3 and absf(p.x) < 0.3:  # the torso
+			widest = maxf(widest, absf(p.x))
+			widest_lean = maxf(widest_lean, absf(lean[i].x))
+		if absf(p.x) > 0.85:  # hands, T-pose
+			hand_move = maxf(hand_move, moved)
+		if p.y < 0.08:  # feet
+			foot_move = maxf(foot_move, moved)
+	assert_float(widest_lean).is_less(widest - 0.01)
+	assert_float(hand_move).is_less(0.005)
+	assert_float(foot_move).is_less(0.005)
+
+
 func test_scale_follows_height_inside_the_safe_range() -> void:
 	assert_float(PlayerLook.scale_for(_data(PlayerData.Archetype.HYBRID, 73))).is_equal_approx(1.0, 0.0001)
 	assert_float(PlayerLook.scale_for(_data(PlayerData.Archetype.HYBRID, 76))).is_equal_approx(76.0 / 73.0, 0.0001)

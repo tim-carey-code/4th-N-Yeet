@@ -16,6 +16,9 @@ extends Resource
 @export var body_type_by_archetype: Array[int] = []
 ## Anyone this heavy or heavier is a Big man, whatever his archetype.
 @export var big_man_min_weight_lb: int = 0
+## How far each body type (index = PlayerLook.BodyType) slims the bulky base body (#890):
+## the weight of the body mesh's "lean" shape, 0 = the Iron Titan as is, 1 = a lean speedster.
+@export var lean_by_body_type: Array[float] = []
 ## Average linear brightness of the hair texels in the body atlas, so the tint
 ## keeps the painted strands (measured from base_player_texture_0.png).
 @export var hair_detail_reference: float = 0.0
@@ -50,6 +53,11 @@ func validate() -> PackedStringArray:
 	for type in body_type_by_archetype:
 		if type < 0 or type >= PlayerLook.BodyType.size():
 			errors.append("unknown body type %d in body_type_by_archetype" % type)
+	if lean_by_body_type.size() < PlayerLook.BodyType.size():
+		errors.append("lean_by_body_type needs one entry per body type")
+	for lean in lean_by_body_type:
+		if lean < 0.0 or lean > 1.0:
+			errors.append("lean_by_body_type entries must be 0 to 1")
 	if big_man_min_weight_lb <= 0:
 		errors.append("big_man_min_weight_lb must be above 0")
 	if hair_detail_reference <= 0.0:

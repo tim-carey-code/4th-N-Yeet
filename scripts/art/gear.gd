@@ -121,7 +121,13 @@ static func _make_body_numberable(character: Node, material: ShaderMaterial, col
 			var numbered := _with_print_coordinates(source)
 			numbered.set_meta("numbered", true)
 			_numbered_body_meshes[source] = numbered
+		var shapes := PackedFloat32Array()
+		for i in source.get_blend_shape_count():
+			shapes.append(body.get_blend_shape_value(i))
 		body.mesh = _numbered_body_meshes[source]
+		# Keep the body shape (#890) across the swap.
+		for i in shapes.size():
+			body.set_blend_shape_value(i, shapes[i])
 	material.set_shader_parameter("digit_atlas", DIGITS)
 	material.set_shader_parameter("digit_row", colors.jersey_number_font)
 	material.set_shader_parameter("number_color", colors.readable_number_color())
@@ -134,6 +140,10 @@ static func _make_body_numberable(character: Node, material: ShaderMaterial, col
 ## skinning even across UV seams. Every player shares the resulting mesh.
 static func _with_print_coordinates(source: ArrayMesh) -> ArrayMesh:
 	var result := ArrayMesh.new()
+	# Body shapes (#890) come along.
+	result.blend_shape_mode = source.blend_shape_mode
+	for i in source.get_blend_shape_count():
+		result.add_blend_shape(source.get_blend_shape_name(i))
 	for surface in source.get_surface_count():
 		var arrays := source.surface_get_arrays(surface)
 		var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
@@ -158,5 +168,6 @@ static func _with_print_coordinates(source: ArrayMesh) -> ArrayMesh:
 			lods[lod["edge_length"]] = indices
 		var flags := Mesh.ARRAY_CUSTOM_RGB_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT
 		flags |= source.surface_get_format(surface) & Mesh.ARRAY_FLAG_USE_8_BONE_WEIGHTS
-		result.add_surface_from_arrays(source.surface_get_primitive_type(surface), arrays, [], lods, flags)
+		result.add_surface_from_arrays(source.surface_get_primitive_type(surface), arrays,
+				source.surface_get_blend_shape_arrays(surface), lods, flags)
 	return result
