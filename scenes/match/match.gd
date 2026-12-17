@@ -264,6 +264,8 @@ var _whistled_in_flight := false
 var _down_spot := Vector3.ZERO
 var _has_down_spot := false
 var _down_carrier: Node3D = null
+var _spot_captured := false
+var _scored_in_live := false
 var _connected_bus: EventsBus = null
 var _los_marker: Marker3D
 ## The called play's route arrows, shown to the human's offense before the snap (#276).
@@ -845,6 +847,8 @@ func _build() -> void:
 	tackle.carrier_down.connect(func(carrier: Node3D, outcome: int) -> void:
 		if outcome == Tackle.Outcome.BIG_HIT:
 			_mark_drive_play(DriveLog.FLAG_BIG_HIT)
+		if _carrier_scored():
+			_scored_in_live = true
 		_down_carrier = carrier
 		_down_spot = carrier.global_position
 		_has_down_spot = true)
@@ -1294,11 +1298,17 @@ func _on_phase_changed(phase: int, _previous: int, is_try: bool) -> void:
 			_whistled_in_flight = false
 			_has_down_spot = false
 			_down_carrier = null
+			_spot_captured = false
+			_scored_in_live = false
 			_clear_post_play()
 			if not is_try:
 				_begin_drive_play()
 		Phase.WHISTLE:
+			if _carrier_scored():
+				_scored_in_live = true
 			_spot_pending = true
+			_capture_spot()
+			_spot_captured = true
 		Phase.QUARTER_END:
 			_clear_post_play()
 			# A tie at the end of regulation enters overtime via QUARTER_END.
@@ -1378,7 +1388,9 @@ func _tick(delta: float) -> void:
 		Phase.WHISTLE:
 			if _spot_pending:
 				_spot_pending = false
-				_capture_spot()
+				if not _spot_captured:
+					_capture_spot()
+					_spot_captured = true
 				_start_post_play_hold()
 			if _post_play_hold_left_s > 0.0:
 				_post_play_hold_left_s -= delta
@@ -2022,6 +2034,8 @@ func _capture_spot() -> void:
 		spot = to_team_yd(LiveBallPort.world_to_yd(at, setup.arena).y, offense_team)
 		defense_has_ball = (ball.holder != null or _fumbled_out_of_bounds or ended_loose) \
 				and ball.holding_team() != offense_team
+		if _scored_in_live:
+			spot = minf(spot, 0.0) if defense_has_ball else maxf(spot, setup.arena.field_length_yd)
 	# A score, decided the same way _record_drive_play() decides a touchdown.
 	if (defense_has_ball and spot <= 0.0) or (not defense_has_ball and spot >= setup.arena.field_length_yd):
 		_whistle_reason = WhistleReason.SCORE
