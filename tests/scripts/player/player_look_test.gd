@@ -265,3 +265,67 @@ func test_a_mohawk_has_shaved_sides_unless_covered() -> void:
 	body.set_player_data(data)
 	assert_object((hair.material_override as ShaderMaterial).get_shader_parameter("primary_color")) \
 			.is_equal(PlayerData.HAIR_COLORS[3])
+
+
+func _head(body: Node) -> MeshInstance3D:
+	return body.find_child(PlayerLook.HEAD_MESH_NAME, true, false) as MeshInstance3D
+
+
+func test_every_face_is_a_skinned_head_on_the_base_skeleton() -> void:
+	var model := auto_free(MODEL.instantiate()) as Node3D
+	var skeleton := model.find_children("*", "Skeleton3D", true, false)[0] as Skeleton3D
+	for id in range(1, PlayerData.Face.size()):
+		var face := _tuning.faces[id]
+		var parts := PlayerLook._face_parts(face)
+		assert_int(parts.size()).is_equal(2)
+		var mesh := parts[0] as Mesh
+		var skin := parts[1] as Skin
+		assert_object(skin).is_not_null()
+		# Every bind is a real bone (a "neutral_bone" means unweighted vertices).
+		for i in skin.get_bind_count():
+			assert_int(skeleton.find_bone(skin.get_bind_name(i))).is_greater_equal(0)
+		var names: Array[String] = []
+		for i in mesh.get_surface_count():
+			names.append(mesh.surface_get_material(i).resource_name)
+		assert_array(names).contains([HeadFace.ATLAS_SURFACE])
+		assert_int(mesh.get_surface_count()).is_equal(2)
+
+
+func test_a_face_swaps_the_head_and_its_skin_tone_follows() -> void:
+	var data := _data(PlayerData.Archetype.HYBRID)
+	data.face = PlayerData.Face.BEARD
+	data.skin_tone = 6
+	var body := _body(data)
+	Gear.dress(body, UniformColors.new(), 7)
+	var head := _head(body)
+	var face := _tuning.faces[PlayerData.Face.BEARD]
+	assert_object(head.mesh).is_same(PlayerLook._face_parts(face)[0])
+	assert_object(head.material_override).is_null()
+	assert_bool((body.find_child(PlayerLook.HAIR_MESH_NAME, true, false) as Node3D).visible).is_false()
+	for i in head.mesh.get_surface_count():
+		var material := head.get_surface_override_material(i) as ShaderMaterial
+		assert_object(material.get_shader_parameter("skin_color")).is_equal(_shown(6))
+		var atlas := head.mesh.surface_get_material(i).resource_name == HeadFace.ATLAS_SURFACE
+		assert_object(material.get_shader_parameter("skin_mask_texture")) \
+				.is_same(PlayerLook.SKIN_MASK if atlas else face.skin_mask)
+		assert_float(material.get_shader_parameter("skin_reference")) \
+				.is_equal(_tuning.skin_reference if atlas else face.skin_reference)
+
+
+func test_back_to_the_base_face_restores_the_base_head() -> void:
+	var data := _data(PlayerData.Archetype.HYBRID)
+	var body := _body(data)
+	var head := _head(body)
+	var base_mesh := head.mesh
+	var base_skin := head.skin
+	data.face = PlayerData.Face.CLEAN
+	body.set_player_data(data)
+	assert_object(head.mesh).is_not_same(base_mesh)
+	data.face = PlayerData.Face.BASE
+	body.set_player_data(data)
+	assert_object(head.mesh).is_same(base_mesh)
+	assert_object(head.skin).is_same(base_skin)
+	assert_object(head.material_override).is_not_null()
+	assert_object(head.get_surface_override_material(0)).is_null()
+	assert_bool((body.find_child(PlayerLook.HAIR_MESH_NAME, true, false) as Node3D).visible).is_true()
+

@@ -30,6 +30,8 @@ extends Resource
 @export var hair_pieces: Array[HeadPiece] = []
 ## Headwear by PlayerData.Headwear id (index = id). Null = none.
 @export var headwear_pieces: Array[HeadPiece] = []
+## Heads by PlayerData.Face id (index = id). Null = the base model's own head.
+@export var faces: Array[HeadFace] = []
 
 
 ## Problems with this tuning data, one line each. Empty means valid.
@@ -54,6 +56,11 @@ func validate() -> PackedStringArray:
 		errors.append("hair_pieces needs one entry per hair style")
 	if headwear_pieces.size() < PlayerData.Headwear.size():
 		errors.append("headwear_pieces needs one entry per headwear")
+	if faces.size() < PlayerData.Face.size():
+		errors.append("faces needs one entry per face")
+	for face in faces:
+		if face != null:
+			errors.append_array(face.validate())
 	for piece in hair_pieces + headwear_pieces:
 		if piece != null:
 			errors.append_array(piece.validate())

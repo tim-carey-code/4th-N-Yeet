@@ -1,4 +1,4 @@
-[gd_resource type="Resource" script_class="PlayerLookTuning" load_steps=24 format=3]
+[gd_resource type="Resource" script_class="PlayerLookTuning" load_steps=34 format=3]
 
 [ext_resource type="Script" path="res://scripts/player/player_look_tuning.gd" id="1_look"]
 [ext_resource type="Script" path="res://scripts/player/head_piece.gd" id="1_piece"]
@@ -12,6 +12,13 @@
 [ext_resource type="PackedScene" path="res://assets/characters/looks/hair_mohawk.glb" id="9_hair_mohawk"]
 [ext_resource type="PackedScene" path="res://assets/characters/looks/hair_spiky.glb" id="10_hair_spiky"]
 [ext_resource type="PackedScene" path="res://assets/characters/looks/headband.glb" id="11_headband"]
+[ext_resource type="Script" path="res://scripts/player/head_face.gd" id="12_face"]
+[ext_resource type="PackedScene" path="res://assets/characters/looks/head_a.glb" id="13_head_a"]
+[ext_resource type="PackedScene" path="res://assets/characters/looks/head_b.glb" id="14_head_b"]
+[ext_resource type="PackedScene" path="res://assets/characters/looks/head_c.glb" id="15_head_c"]
+[ext_resource type="Texture2D" path="res://assets/characters/looks/head_a_skin_mask.png" id="16_mask_a"]
+[ext_resource type="Texture2D" path="res://assets/characters/looks/head_b_skin_mask.png" id="17_mask_b"]
+[ext_resource type="Texture2D" path="res://assets/characters/looks/head_c_skin_mask.png" id="18_mask_c"]
 
 [sub_resource type="Resource" id="hair_afro"]
 script = ExtResource("1_piece")
@@ -82,6 +89,24 @@ scene = ExtResource("4_durag")
 tint = 2
 detail_reference = 0.6959
 
+[sub_resource type="Resource" id="face_1"]
+script = ExtResource("12_face")
+scene = ExtResource("13_head_a")
+skin_mask = ExtResource("16_mask_a")
+skin_reference = 0.3269
+
+[sub_resource type="Resource" id="face_2"]
+script = ExtResource("12_face")
+scene = ExtResource("14_head_b")
+skin_mask = ExtResource("17_mask_b")
+skin_reference = 0.3938
+
+[sub_resource type="Resource" id="face_3"]
+script = ExtResource("12_face")
+scene = ExtResource("15_head_c")
+skin_mask = ExtResource("18_mask_c")
+skin_reference = 0.3208
+
 [resource]
 script = ExtResource("1_look")
 ; 6'1" draws at the model's size; 5'9" and shorter at 0.95, 6'5" and taller at 1.06.
@@ -106,3 +131,6 @@ light_skin_exposure = 0.7
 hair_pieces = Array[ExtResource("1_piece")]([null, SubResource("hair_afro"), SubResource("hair_mohawk"), SubResource("hair_flat_top"), SubResource("hair_dreads"), SubResource("hair_spiky"), SubResource("hair_curly"), null])
 ; #891: by PlayerData.Headwear id. Tints (GUESS): caps and beanie team secondary, headband trim, durag primary.
 headwear_pieces = Array[ExtResource("1_piece")]([null, SubResource("wear_1"), SubResource("wear_2"), SubResource("wear_3"), SubResource("wear_4"), SubResource("wear_5")])
+; #891: by PlayerData.Face id (Base = the model's own head). Fitted by tools/blender/fit_head.py; masks and
+; skin_reference from tools/art/bake_skin_mask.py (value_min 0.62 / 0.66 / 0.64 keeps the painted short hair).
+faces = Array[ExtResource("12_face")]([null, SubResource("face_1"), SubResource("face_2"), SubResource("face_3")])

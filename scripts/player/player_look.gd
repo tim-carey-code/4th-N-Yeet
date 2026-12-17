@@ -21,11 +21,15 @@ const HEAD_SLOT_NAME := "LookHead"
 const HEAD_BONE := &"Head"
 const TEAM_COLORS_META := &"look_team_colors"
 const TINT_META := &"look_tint"
+const BASE_HEAD_META := &"look_base_head"
+const FACE_META := &"look_face"
+const HEAD_MATERIAL_META := &"look_head_material"
 
 ## One red texel: the jersey shader reads it as "all primary", so the whole hair
 ## mesh takes the hair colour and keeps its painted strands.
 static var _all_primary_mask: ImageTexture
 static var _no_jersey_mask: ImageTexture
+static var _face_cache := {}
 
 
 static func body_type_for(data: PlayerData, tuning: PlayerLookTuning = DEFAULT_TUNING) -> BodyType:
@@ -228,15 +232,104 @@ static func apply_skin(model: Node, data: PlayerData, tuning: PlayerLookTuning =
 	var head := model.find_child(HEAD_MESH_NAME, true, false) as MeshInstance3D
 	if head == null:
 		return null
-	var material := head.material_override as ShaderMaterial
-	if material == null or material.shader != JerseyMaterial.SHADER:
+	var material := head.get_meta(HEAD_MATERIAL_META) as ShaderMaterial if head.has_meta(HEAD_MATERIAL_META) else null
+	if material == null and head.material_override is ShaderMaterial \
+			and (head.material_override as ShaderMaterial).shader == JerseyMaterial.SHADER:
+		material = head.material_override as ShaderMaterial
+	if material == null:
 		material = ShaderMaterial.new()
 		material.shader = JerseyMaterial.SHADER
 		material.set_shader_parameter("albedo_texture", JerseyMaterial.ALBEDO)
 		material.set_shader_parameter("normal_texture", JerseyMaterial.NORMAL)
 		material.set_shader_parameter("mask_texture", _solid(NO_JERSEY))
-		head.material_override = material
+	head.set_meta(HEAD_MATERIAL_META, material)
 	_set_skin(material, tone, tuning)
+	var face := head.get_meta(FACE_META) as HeadFace if head.has_meta(FACE_META) else null
+	if face == null or head.mesh == null:
+		head.material_override = material
+		return material
+	# A swapped head (#891): the base neck keeps the body atlas, the new head its own texture.
+	head.material_override = null
+	var face_material: ShaderMaterial = null
+	for i in head.mesh.get_surface_count():
+		var source := head.mesh.surface_get_material(i)
+		if source != null and source.resource_name == HeadFace.ATLAS_SURFACE:
+			head.set_surface_override_material(i, material)
+			continue
+		face_material = _face_material(head, i, source as BaseMaterial3D)
+		face_material.set_shader_parameter("skin_mask_texture", face.skin_mask)
+		face_material.set_shader_parameter("skin_reference", face.skin_reference)
+		face_material.set_shader_parameter("skin_color", _dimmed(tone, tuning))
+		face_material.set_shader_parameter("skin_amount", 1.0)
+	return face_material if face_material != null else material
+
+
+## Swaps the model's head for the player's face (#891), or puts the base head back. The new
+## head hides the short base hair (it has its own painted). Hair styles and headwear still
+## fit, since the new heads are sized to the base skull. Safe to call again.
+static func apply_face(model: Node, data: PlayerData, tuning: PlayerLookTuning = DEFAULT_TUNING) -> MeshInstance3D:
+	if model == null or tuning == null:
+		return null
+	var head := model.find_child(HEAD_MESH_NAME, true, false) as MeshInstance3D
+	if head == null:
+		return null
+	if not head.has_meta(BASE_HEAD_META):
+		head.set_meta(BASE_HEAD_META, [head.mesh, head.skin])
+	var face: HeadFace = null
+	if data != null and data.face >= 0 and data.face < tuning.faces.size():
+		face = tuning.faces[data.face]
+	var parts: Array = head.get_meta(BASE_HEAD_META) if face == null else _face_parts(face)
+	if parts.is_empty():
+		face = null
+		parts = head.get_meta(BASE_HEAD_META)
+	if head.mesh != parts[0]:
+		for i in head.get_surface_override_material_count():
+			head.set_surface_override_material(i, null)
+	head.mesh = parts[0] as Mesh
+	head.skin = parts[1] as Skin
+	if face == null:
+		head.remove_meta(FACE_META)
+	else:
+		head.set_meta(FACE_META, face)
+	var hair := model.find_child(HAIR_MESH_NAME, true, false) as Node3D
+	if hair != null:
+		hair.visible = face == null
+	apply_skin(model, data, tuning)
+	return head
+
+
+## The fitted head's mesh and skin, loaded once per face.
+static func _face_parts(face: HeadFace) -> Array:
+	if _face_cache.has(face):
+		return _face_cache[face]
+	var parts: Array = []
+	if face.scene != null:
+		var root := face.scene.instantiate()
+		var meshes := root.find_children("*", "MeshInstance3D", true, false)
+		if not meshes.is_empty():
+			var source := meshes[0] as MeshInstance3D
+			parts = [source.mesh, source.skin]
+		root.free()
+	_face_cache[face] = parts
+	return parts
+
+
+## The swapped head's own material for surface `index`: the jersey shader with no jersey,
+## reading the head's texture, so only the skin takes the tone. Kept on the mesh.
+static func _face_material(head: MeshInstance3D, index: int, source: BaseMaterial3D) -> ShaderMaterial:
+	var current := head.get_surface_override_material(index) as ShaderMaterial
+	if current != null and current.shader == JerseyMaterial.SHADER:
+		return current
+	var material := ShaderMaterial.new()
+	material.shader = JerseyMaterial.SHADER
+	material.set_shader_parameter("mask_texture", _solid(NO_JERSEY))
+	if source != null:
+		material.set_shader_parameter("albedo_texture", source.albedo_texture)
+		if source.normal_texture != null:
+			material.set_shader_parameter("normal_texture", source.normal_texture)
+		else:
+			material.set_shader_parameter("normal_strength", 0.0)
+	head.set_surface_override_material(index, material)
 	return material
 
 
