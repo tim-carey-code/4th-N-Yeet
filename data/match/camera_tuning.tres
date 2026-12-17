@@ -69,6 +69,16 @@ turbo_fov_out_s = 0.5
 body_hide_m = 1.5
 body_hide_hysteresis_m = 0.3
 body_hide_height_m = 2.0
+; GUESS (Haymaker): push in on a live grab or pile so the hold reads big.
+grab_strength = 1.0
+; 6 m to 3.9 m behind the scrum.
+grab_back_scale = 0.65
+; 3.5 m to 2.6 m up.
+grab_height_scale = 0.75
+; Look-ahead 10 m to 2.5 m: aim at the scrum, not downfield.
+grab_look_ahead_scale = 0.25
+grab_in_s = 0.25
+grab_out_s = 0.5
 position_smooth_hz = 6.0
 look_smooth_hz = 8.0
 wall_margin_m = 1.0

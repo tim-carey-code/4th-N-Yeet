@@ -44,6 +44,9 @@ func test_validate_catches_bad_values() -> void:
 	bad.ghost_fill = 2.0
 	bad.spark_count = -1
 	assert_int(bad.validate().size()).is_greater_equal(4)
+	var spent := _fx.duplicate() as YeetFxTuning
+	spent.glow_spent_share = 1.5
+	assert_bool(" ".join(spent.validate()).contains("glow_spent_share")).is_true()
 
 
 func test_a_running_yeet_player_drags_ribbons_off_feet_and_hands() -> void:

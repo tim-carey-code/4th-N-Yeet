@@ -70,6 +70,56 @@ var _live := false
 var _connected_bus: EventsBus = null
 
 
+## Player's effective top speed in yd/s from PlayerData and MovementTuning, or 0 if unset.
+static func body_speed_yd_s(body: Node) -> float:
+	if body == null or not is_instance_valid(body):
+		return 0.0
+	var body_tuning := body.get(&"tuning") as MovementTuning
+	if body_tuning == null:
+		return 0.0
+	var mps := body_tuning.top_speed_mps
+	var pd := body.get(&"player_data") as PlayerData
+	var rm := body.get(&"rating_mapping") as RatingMapping
+	if pd != null and rm != null:
+		mps = rm.top_speed_mps(pd, mps)
+	return mps / ArenaData.YARDS_TO_METERS if mps > 0.0 else 0.0
+
+
+## Combines PlayerData ratings from live bodies with explicit per-role overrides (#821).
+static func build_role_ratings(p_players: Dictionary, overrides: Dictionary,
+		per_player: Callable) -> Dictionary:
+	var merged := {}
+	for role: Variant in overrides:
+		var src: Variant = overrides[role]
+		if src is Dictionary:
+			merged[role] = (src as Dictionary).duplicate()
+	for role: Variant in p_players:
+		var body := p_players[role] as Node
+		if body == null or not is_instance_valid(body):
+			continue
+		var pd := body.get(&"player_data") as PlayerData
+		if pd == null:
+			continue
+		var r: Dictionary = per_player.call(pd)
+		var spd := body_speed_yd_s(body)
+		if spd > 0.0:
+			r["speed_yd_s"] = spd
+		var extra: Variant = overrides.get(role)
+		if extra is Dictionary:
+			for k: Variant in (extra as Dictionary):
+				r[k] = (extra as Dictionary)[k]
+		merged[role] = r
+	return merged
+
+
+static func _offense_ratings(pd: PlayerData) -> Dictionary:
+	return {
+		"awareness": float(pd.awareness),
+		"catching": float(pd.catching),
+		"throw_power": pd.throw_power,
+	}
+
+
 ## Sets the next play and makes this driver active. Call before PRE_SNAP.
 func setup(p_play: Play, p_arena: ArenaData, p_tuning: OffenseAITuning, p_ball: Ball,
 		p_players: Dictionary[StringName, PlayerController], p_team: int, p_los_yd: float,
@@ -158,7 +208,8 @@ func prepare() -> bool:
 	coord.human_qb = human_team
 	coord.passes_disabled = ball.forward_passes_disabled
 	coord.must_complete = must_complete
-	if not coord.setup(play, arena, tuning, los_yd, attack_dir, ball_x_yd, seed_value, ratings):
+	if not coord.setup(play, arena, tuning, los_yd, attack_dir, ball_x_yd, seed_value,
+			build_role_ratings(players, ratings, _offense_ratings)):
 		return false
 	coord.sync_positions(_positions())
 	ball.team = team

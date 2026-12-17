@@ -153,6 +153,8 @@ var _down_this_play := false
 var _pin_carrier: Node3D = null
 var _pin_elapsed_s := 0.0
 var _armor_carrier: Node3D = null
+## One-on-one tackles Yeet mode has bounced this play (yeet_breaks_per_play).
+var _yeet_breaks_this_play := 0
 var _armor_charges_left := 0
 var _connected_bus: EventsBus = null
 
@@ -340,7 +342,9 @@ func attempt_tackle(carrier_node: Node3D, carrier: TackleParticipant,
 				# tackler is thrown back as with the armor. It replaces the older
 				# one-charge armor and the one unstoppable tackle below.
 				if yeet != null and yeet_breaks_tackle(yeet.is_active(carrier_team),
-						yeet.is_active(_team_of(tackler_node)), nearby_defenders, tuning):
+						yeet.is_active(_team_of(tackler_node)), nearby_defenders, tuning) \
+						and (tuning.yeet_breaks_per_play <= 0 or _yeet_breaks_this_play < tuning.yeet_breaks_per_play):
+					_yeet_breaks_this_play += 1
 					_knock_back_defender(carrier_node, tackler_node, tuning.yeet_armor_knockback_mps)
 					broken_tackle_contact.emit(carrier_node, tackler_node, true)
 					armor_bounced = true
@@ -950,6 +954,13 @@ func _toss(carrier_node: Node3D, tackler_node: Node3D, t: CarrierMoveTuning) -> 
 	tackler_tossed.emit(carrier_node, tackler_node)
 
 
+## True once Yeet mode has bounced its yeet_breaks_per_play one-on-one tackles
+## this play (decision 0023): the next one lands. The glow dims to show it.
+func yeet_shrug_spent() -> bool:
+	return tuning != null and tuning.yeet_break_every_one_on_one and tuning.yeet_breaks_per_play > 0 \
+			and _yeet_breaks_this_play >= tuning.yeet_breaks_per_play
+
+
 ## Yeet mode on offense (#789, decision 0021): true when a down outcome should
 ## bounce off. The carrier's team is active, the tackler's is not (both active
 ## cancel out), and the tackle is one-on-one: no other defender within
@@ -1355,6 +1366,7 @@ func _on_phase_changed(phase: int, _previous: int, _is_try: bool) -> void:
 	_release_hurdled()
 	if phase == MatchStateMachine.Phase.PRE_SNAP or phase == MatchStateMachine.Phase.LIVE:
 		_down_this_play = false
+		_yeet_breaks_this_play = 0
 		_armor_carrier = null
 		_armor_charges_left = 0
 		break_wall_pin()
