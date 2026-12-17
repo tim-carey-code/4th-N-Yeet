@@ -109,6 +109,15 @@ func _notification(what: int) -> void:
 		refresh()
 
 
+## Handle the Y keyboard shortcut (Tab) before Viewport GUI focus consumes it as ui_focus_next (#854).
+func _input(event: InputEvent) -> void:
+	if not is_visible_in_tree():
+		return
+	if event is InputEventKey and MenuPrompts.is_shortcut(event, &"y", front_end):
+		toggle_more_options()
+		get_viewport().set_input_as_handled()
+
+
 func _unhandled_input(event: InputEvent) -> void:
 	if not is_visible_in_tree():
 		return
