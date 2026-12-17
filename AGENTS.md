@@ -111,3 +111,10 @@ Beyond your role file's "Must ask a human before" list, every agent stops and as
 
 ## Role files
 Every agent reads its role file in `studio/agents/` (matching the path owner in "Who owns which path" above) before working. The `.claude/agents/` wrappers are Claude Code's adapter over these same files; other harnesses follow the role files directly.
+
+## Game-dev skill pack
+The [awesome-gamedev-agent-skills](https://github.com/gamedev-skills/awesome-gamedev-agent-skills) pack (Apache-2.0, 82 skills) is installed in `.agents/skills/`, symlinked into `.claude/skills/` and pinned in `skills-lock.json`. Do not edit those files; update with `npx skills add gamedev-skills/awesome-gamedev-agent-skills -y`.
+
+For any game-development task, load the `router` skill first and follow the skill it points to.
+
+**Our own rules, the GDD (`docs/gdd/`), decision records, `studio/STUDIO.md` and the studio skills in `.claude/skills/` (the ones listed in `CLAUDE.md`) win on any conflict with the pack.** The pack has no sports genre and defaults to other engines and habits (C#, other engines, other test frameworks); here it is GDScript, gdUnit4 and the rules in this file. Role files list the pack skills that fit each role.
