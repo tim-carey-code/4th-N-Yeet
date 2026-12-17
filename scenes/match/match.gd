@@ -489,7 +489,7 @@ func step(delta: float) -> void:
 		d.step(delta)
 	for d in defense_drivers:
 		d.step(delta)
-	dogpile.step()
+	dogpile.step(delta)
 	blocking.step_match(delta)
 	for roster: Array in rosters:
 		for body: PlayerController in roster:
@@ -865,6 +865,7 @@ func _build() -> void:
 	dogpile = Dogpile.new()
 	dogpile.name = "Dogpile"
 	dogpile.events = events
+	dogpile.rng.seed = seed_value * 19 + 5
 	add_child(dogpile)
 	dogpile.set_physics_process(auto_run)
 

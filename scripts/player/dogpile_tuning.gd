@@ -15,6 +15,12 @@ extends Resource
 ## A diver leaves his feet when he is this close to the carrier (metres): about
 ## the length of a dive lunge, so he lands on the pile.
 @export var dive_from_m: float = 0.0
+## Divers aim at slots on a ring this far around the carrier (metres), spread
+## evenly, so they land around the pile instead of on one spot.
+@export var slot_radius_m: float = 0.0
+## Each diver waits a random 0 to this many seconds in range before he dives, so
+## they don't all leave their feet on the same frame.
+@export var dive_stagger_s: float = 0.0
 ## Most of the carrier's teammates who jog over to the pile.
 @export var max_crowd: int = 0
 ## Teammates stop this far from the carrier (metres), standing over the pile.
@@ -27,7 +33,7 @@ extends Resource
 ## Problems with this tuning data, one line each. Empty means valid.
 func validate() -> PackedStringArray:
 	var errors := PackedStringArray()
-	for v: float in [radius_m, dive_from_m, crowd_stop_m, extra_hold_s]:
+	for v: float in [radius_m, dive_from_m, crowd_stop_m, extra_hold_s, slot_radius_m, dive_stagger_s]:
 		if not is_finite(v) or v < 0.0:
 			errors.append("dogpile distances and times must be finite and not negative")
 	if max_divers < 0 or max_crowd < 0:

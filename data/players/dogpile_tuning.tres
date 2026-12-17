@@ -11,6 +11,9 @@ radius_m = 7.0
 max_divers = 3
 ; A dive lunge covers ~2.7 m (0.1 s wind-up, 0.25 s at 11 m/s).
 dive_from_m = 2.4
+; Divers land on a ring 0.9 m around the carrier, each a 0-0.15 s beat apart.
+slot_radius_m = 0.9
+dive_stagger_s = 0.15
 max_crowd = 2
 crowd_stop_m = 2.0
 ; The whistle hold is 1.0 s; 0.4 s more lets a diver from 7 m away land.

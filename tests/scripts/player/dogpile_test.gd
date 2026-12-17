@@ -21,6 +21,7 @@ func before_test() -> void:
 	_pile = Dogpile.new()
 	_pile.events = _bus
 	_pile.tuning = (load("res://data/players/dogpile_tuning.tres") as DogpileTuning).duplicate()
+	_pile.tuning.dive_stagger_s = 0.0
 	add_child(_pile)
 	_pile.set_physics_process(false)
 
@@ -182,3 +183,42 @@ func test_defenders_already_on_a_grab_pile_stay_put() -> void:
 		_tackle.step_grab(1.0 / 60.0)
 	_bus.match_phase_changed.emit(Phase.WHISTLE, Phase.LIVE, false)
 	assert_array(_pile.divers()).not_contains([piler])
+
+
+func test_divers_take_slots_around_the_pile() -> void:
+	var carrier := _body(0.0)
+	var tackler := _body(0.7)
+	var a := _body(4.0, 0.5)
+	var b := _body(4.0, -0.5)
+	var c := _body(5.0)
+	_down(carrier, tackler, [[carrier], [tackler, a, b, c]])
+	var points: Array = []
+	for d in [a, b, c]:
+		var p: Vector3 = _pile.slot_point(d)
+		assert_float(Vector2(p.x, p.z).length()).is_equal_approx(_pile.tuning.slot_radius_m, 0.001)
+		points.append(p)
+	# Three different slots, a third of the ring apart.
+	for i in 3:
+		for j in range(i + 1, 3):
+			assert_float((points[i] as Vector3).distance_to(points[j])).is_greater(_pile.tuning.slot_radius_m)
+
+
+func test_divers_leave_their_feet_on_staggered_beats() -> void:
+	_pile.tuning.dive_stagger_s = 0.15
+	_pile.rng.seed = 7
+	var carrier := _body(0.0)
+	var tackler := _body(0.7)
+	var a := _body(2.0, 0.3)
+	var b := _body(-2.0, 0.3)
+	var c := _body(0.0, 2.0)
+	_down(carrier, tackler, [[carrier], [tackler, a, b, c]])
+	var dived_at := {}
+	for i in 12:
+		_pile.step(1.0 / 60.0)
+		for d in [a, b, c]:
+			if _pile.has_dived(d) and not dived_at.has(d):
+				dived_at[d] = i
+	# All in range, so all dive within the stagger, but not all on one frame.
+	assert_int(dived_at.size()).is_equal(3)
+	var frames: Array = dived_at.values()
+	assert_bool(frames.min() != frames.max()).is_true()

@@ -26,6 +26,13 @@ var _divers: Array = []
 var _dived: Dictionary = {}
 var _crowd: Array = []
 var _active := false
+## Per diver (instance id): his slot on the ring around the carrier (offset from
+## the carrier), the beat he waits in range before he dives, and how long he has.
+var _slot: Dictionary = {}
+var _delay: Dictionary = {}
+var _waited: Dictionary = {}
+## Seeded by the match, so a seeded game piles the same way every time.
+var rng := RandomNumberGenerator.new()
 var _connected_bus: Node = null
 var _connected_tackle: Tackle = null
 
@@ -131,6 +138,7 @@ func start() -> bool:
 	defenders.sort_custom(func(a, b): return _flat_dist(a) < _flat_dist(b))
 	mates.sort_custom(func(a, b): return _flat_dist(a) < _flat_dist(b))
 	_divers.append_array(defenders.slice(0, tuning.max_divers))
+	_assign_slots()
 	_crowd = mates.slice(0, tuning.max_crowd)
 	_active = not _divers.is_empty() or not _crowd.is_empty()
 	return _active
@@ -145,31 +153,81 @@ func stop() -> void:
 	_divers.clear()
 	_crowd.clear()
 	_dived.clear()
+	_slot.clear()
+	_delay.clear()
+	_waited.clear()
 	_active = false
 
 
-func _physics_process(_delta: float) -> void:
-	step()
+## Spreads the divers on a ring around the carrier so they land around the pile,
+## not on one spot: each takes the free slot nearest the side he comes from
+## (nearest diver first). Each also gets a random beat to wait before he dives.
+func _assign_slots() -> void:
+	var n := _divers.size()
+	if n == 0:
+		return
+	var free: Array[float] = []
+	var base := _angle_of(_divers[0])
+	for i in n:
+		free.append(base + TAU * float(i) / float(n))
+	for body in _divers:
+		var a := _angle_of(body)
+		var best := 0
+		for i in free.size():
+			if absf(angle_difference(a, free[i])) < absf(angle_difference(a, free[best])):
+				best = i
+		var slot_angle: float = free[best]
+		free.remove_at(best)
+		var id: int = body.get_instance_id()
+		_slot[id] = Vector3(cos(slot_angle), 0.0, sin(slot_angle)) * tuning.slot_radius_m
+		_delay[id] = rng.randf_range(0.0, tuning.dive_stagger_s) if tuning.dive_stagger_s > 0.0 else 0.0
+		_waited[id] = 0.0
+
+
+func _angle_of(body: Node3D) -> float:
+	var d := -_flat_to(body)
+	return atan2(d.z, d.x)
+
+
+## Where `body` aims on the pile: his ring slot (the carrier when he has none).
+func slot_point(body: Node3D) -> Vector3:
+	var at := _carrier.global_position
+	if is_instance_valid(body) and _slot.has(body.get_instance_id()):
+		at += _slot[body.get_instance_id()]
+	return at
+
+
+func _physics_process(delta: float) -> void:
+	step(delta)
 
 
 ## One frame: divers run at the pile and leave their feet in range; the crowd
 ## walks in and stops over it. Public for tests.
-func step() -> void:
+func step(delta := 1.0 / 60.0) -> void:
 	if not _active or not is_instance_valid(_carrier):
 		return
 	for body in _divers:
 		if not is_instance_valid(body) or bool(body.get(&"human_controlled")) \
 				or _dived.has(body.get_instance_id()):
 			continue
-		var to := _flat_to(body)
-		if to.length() <= tuning.dive_from_m:
-			_dived[body.get_instance_id()] = true
-			body.set(&"move_command", Vector3.ZERO)
-			body.set(&"turbo_command", false)
-			if body.has_method(&"start_tackle_lunge"):
-				body.call(&"start_tackle_lunge", to, null, tackle, null, Tackle.Attempt.DIVE)
+		var id: int = body.get_instance_id()
+		var at: Vector3 = slot_point(body) - (body as Node3D).global_position
+		at.y = 0.0
+		var dir: Vector3 = at.normalized() if at.length() > 0.05 else _flat_to(body).normalized()
+		if _flat_dist(body) <= tuning.dive_from_m:
+			# In range: wait out his beat (still closing in, off turbo), then dive.
+			_waited[id] = float(_waited.get(id, 0.0)) + delta
+			if float(_waited[id]) >= float(_delay.get(id, 0.0)):
+				_dived[id] = true
+				body.set(&"move_command", Vector3.ZERO)
+				body.set(&"turbo_command", false)
+				if body.has_method(&"start_tackle_lunge"):
+					body.call(&"start_tackle_lunge", dir, null, tackle, null, Tackle.Attempt.DIVE)
+			else:
+				body.set(&"move_command", dir)
+				body.set(&"turbo_command", false)
 		else:
-			body.set(&"move_command", to.normalized())
+			body.set(&"move_command", dir)
 			body.set(&"turbo_command", true)
 	for body in _crowd:
 		if not is_instance_valid(body) or bool(body.get(&"human_controlled")):
