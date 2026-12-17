@@ -268,3 +268,24 @@ func test_yeet_shrug_is_never_spent_under_the_old_every_tackle_rule() -> void:
 	tackle.tuning.yeet_breaks_per_play = 0
 	tackle._yeet_breaks_this_play = 5
 	assert_bool(tackle.yeet_shrug_spent()).is_false()
+
+
+func test_the_carrier_trail_stops_once_the_shrug_is_spent() -> void:
+	var fx: YeetFxTuning = load("res://data/players/yeet_fx_tuning.tres")
+	assert_bool(fx.trail_off_when_spent).is_true()
+	var tackle := auto_free(Tackle.new()) as Tackle
+	tackle.tuning = (tackle.tuning as TackleTuning).duplicate()
+	tackle.tuning.yeet_break_every_one_on_one = true
+	tackle.tuning.yeet_breaks_per_play = 1
+	add_child(tackle)
+	var body := _player()
+	body.tackle = tackle
+	var visual := _visual(body)
+	_step_until_spawn(visual, body)
+	assert_int(visual.yeet_trail_ghost_count()).is_greater(0)
+	tackle._yeet_breaks_this_play = 1
+	visual._physics_process(FRAME)
+	var before := visual.yeet_trail_ghost_count()
+	_step_until_spawn(visual, body)
+	# No new afterimages: the old ones only fade.
+	assert_int(visual.yeet_trail_ghost_count()).is_less_equal(before)

@@ -105,6 +105,8 @@ extends Resource
 ## the next one-on-one tackle lands, so the glow dims and stops pulsing to say so.
 ## 1 = no change. GUESS.
 @export var glow_spent_share: float = 1.0
+## Once the shrug is spent, stop the afterimages, ribbons and ground effects too.
+@export var trail_off_when_spent: bool = false
 @export var glow_band_spacing_m: float = 1.0
 @export var glow_band_speed_mps: float = 0.0
 

@@ -106,6 +106,10 @@ func step(delta: float, controller: PlayerController, tuning: PlayerVisualTuning
 		return
 
 	var trails := controller.human_controlled or (tuning.yeet_trail_carrier and controller.is_carrier())
+	# The play's shrug is spent (decision 0023): the trail goes out with the glow,
+	# so the carrier no longer looks fully lit.
+	if _spent and fx.trail_off_when_spent:
+		trails = false
 	_step_ribbon(delta, controller, fx, trails)
 	if ground_fx != null:
 		ground_fx.step(delta, controller, fx, trails, tuning.yeet_glow_color)
