@@ -627,7 +627,7 @@ func _phase_land() -> void:
 		movement.sync_velocity(velocity - carrier_moves.last_extra - _yac_extra)
 	if carrier_moves.consume_dive_landing():
 		dive_landed.emit()
-		if _live:
+		if _live and is_carrier():
 			_bus().match_play_ended.emit()
 	if carrier_moves.consume_taunt_completed():
 		taunt_completed.emit()
