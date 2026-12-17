@@ -133,6 +133,8 @@ var tackle: Tackle
 var blocking: Blocking
 ## Keeps bodies from standing inside each other (Haymaker).
 var body_spacing: BodySpacing
+## Hits squash and stretch the bodies (Haymaker).
+var contact_pop: ContactPop
 ## The Yeet Meter (#164).
 var yeet_meter: MatchYeetMeter
 var pass_wiring: IncomingPassWiring
@@ -856,6 +858,12 @@ func _build() -> void:
 	body_spacing.tackle = tackle
 	add_child(body_spacing)
 	body_spacing.set_physics_process(auto_run)
+
+	# Bodies squash and stretch on a hit and a burst flies off it (Haymaker). Looks only.
+	contact_pop = ContactPop.new()
+	contact_pop.name = "ContactPop"
+	add_child(contact_pop)
+	contact_pop.bind(tackle, blocking)
 
 	# One place decides what is a sack (#226); everything below listens to it.
 	sack_detector = SackDetector.new()
