@@ -804,3 +804,91 @@ func test_the_follow_shot_itself_is_low_and_close() -> void:
 	cam.snap_to_target()
 	assert_float(_screen_height_of_carrier(cam, focus.global_position)).is_greater_equal(old * 1.5)
 	assert_float(cam.tuning.follow_height_m).is_less_equal(5.0)
+
+
+# --- Grab shot (Haymaker) ---
+
+func _grab_camera(strength := 1.0) -> Array:
+	var cam := _make_camera(ARENA_7V7)
+	cam.tuning = (load(TUNING_PATH) as CameraTuning).duplicate() as CameraTuning
+	cam.tuning.grab_strength = strength
+	cam.distance = MatchCamera.Distance.STANDARD
+	var focus := _add(Node3D.new()) as Node3D
+	focus.global_position = Vector3(1.0, 0.0, 4.0)
+	cam.setup(null, cam.arena, 1, focus)
+	return [cam, focus]
+
+
+func test_grab_tuning_validates_and_rejects_bad_values() -> void:
+	var t := (load(TUNING_PATH) as CameraTuning).duplicate() as CameraTuning
+	assert_array(Array(t.validate())).is_empty()
+	assert_float(t.grab_strength).is_greater(0.0)
+	t.grab_strength = 1.5
+	assert_int(t.validate().size()).is_equal(1)
+	t.grab_strength = 1.0
+	t.grab_back_scale = 0.0
+	assert_int(t.validate().size()).is_equal(1)
+	t.grab_back_scale = -1.0
+	assert_int(t.validate().size()).is_equal(2)
+	t.grab_back_scale = 0.65
+	t.grab_look_ahead_scale = -0.5
+	assert_int(t.validate().size()).is_equal(1)
+	t.grab_look_ahead_scale = 0.0
+	assert_array(Array(t.validate())).is_empty()
+	t.grab_strength = 0.0
+	t.grab_back_scale = 0.0
+	t.grab_height_scale = 0.0
+	t.grab_in_s = 0.0
+	t.grab_out_s = 0.0
+	assert_array(Array(t.validate())).is_empty()
+
+
+func test_the_grab_shot_pushes_in_low_on_the_scrum_and_eases_back_out() -> void:
+	var made := _grab_camera()
+	var cam := made[0] as MatchCamera
+	var focus := made[1] as Node3D
+	var normal := cam.desired_position()
+	var normal_look := cam.desired_look_target()
+	for i in roundi((cam.tuning.grab_in_s * 0.5) / DT):
+		cam.step_grab(DT, true)
+	assert_float(cam.grab_amount()).is_equal_approx(0.5, 0.08)
+	for i in roundi((cam.tuning.grab_in_s + 0.1) / DT):
+		cam.step_grab(DT, true)
+	assert_float(cam.grab_amount()).is_equal(1.0)
+	var grab := cam.desired_position()
+	var grab_look := cam.desired_look_target()
+	assert_float(grab.y).is_less(normal.y)
+	assert_float(focus.global_position.z - grab.z).is_less(focus.global_position.z - normal.z)
+	# The aim pulls back from downfield onto the scrum.
+	assert_float(grab_look.z - focus.global_position.z).is_less(normal_look.z - focus.global_position.z)
+	for i in roundi((cam.tuning.grab_out_s + 0.1) / DT):
+		cam.step_grab(DT, false)
+	assert_float(cam.grab_amount()).is_equal(0.0)
+	assert_vector(cam.desired_position()).is_equal_approx(normal, Vector3(0.01, 0.01, 0.01))
+
+
+func test_grab_strength_zero_and_the_play_call_cut_leave_the_normal_shot() -> void:
+	var made := _grab_camera(0.0)
+	var cam := made[0] as MatchCamera
+	var before := cam.desired_position()
+	for i in 60:
+		cam.step_grab(DT, true)
+	assert_float(cam.grab_amount()).is_equal(0.0)
+	assert_vector(cam.desired_position()).is_equal_approx(before, Vector3(0.01, 0.01, 0.01))
+	cam.tuning.grab_strength = 1.0
+	for i in 60:
+		cam.step_grab(DT, true)
+	assert_float(cam.grab_amount()).is_equal(1.0)
+	cam.snap_to_target()
+	assert_float(cam.grab_amount()).is_equal(0.0)
+
+
+func test_a_tackle_with_no_grab_keeps_the_grab_shot_out() -> void:
+	var made := _grab_camera()
+	var cam := made[0] as MatchCamera
+	var tackle := _add(Tackle.new()) as Tackle
+	cam.tackle = tackle
+	cam.snap_to_target()
+	for i in 30:
+		cam.step_camera(DT)
+	assert_float(cam.grab_amount()).is_equal(0.0)

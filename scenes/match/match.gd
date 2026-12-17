@@ -1003,6 +1003,7 @@ func _build() -> void:
 	camera = CAMERA_SCENE.instantiate() as MatchCamera
 	camera.name = "Camera"
 	camera.setup(ball, setup.arena, 1, _los_marker)
+	camera.tackle = tackle
 	add_child(camera)
 	camera.current = true
 	camera.set_physics_process(auto_run)
