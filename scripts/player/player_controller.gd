@@ -348,15 +348,17 @@ var _tackle_anchor_elapsed_s := 0.0
 ## assist, issue #179): ratings feed speed, acceleration and catching again,
 ## starting from the movement tuning the body was built with.
 ## Stands the body wider or slimmer by the player's weight (#793), sizes it by his height and
-## tints his hair (#888) and skin (#889).
+## tints his hair (#888) and skin (#889), and gives him his head, hair style and headwear (#891).
 func _apply_build() -> void:
 	var visual := get_node_or_null("Visual")  # untyped: PlayerVisual and this class name each other
 	if visual != null and visual.has_method("set_build"):
 		visual.call("set_build", rating_mapping.build_width_for(player_data) if rating_mapping != null else 1.0,
 				PlayerLook.scale_for(player_data) if player_data != null else 1.0)
 	if visual != null and player_data != null:
+		PlayerLook.apply_body_shape(visual, player_data)
 		PlayerLook.apply_hair(visual, player_data)
-		PlayerLook.apply_skin(visual, player_data)
+		PlayerLook.apply_face(visual, player_data)
+		PlayerLook.apply_head(visual, player_data)
 
 
 func set_player_data(data: PlayerData) -> void:
@@ -1022,6 +1024,11 @@ func _check_lunge_contact(speed_mps: float) -> bool:
 	if _lunge_resolved or _lunge_tackle == null or not is_instance_valid(_lunge_tackle) \
 			or _lunge_carrier == null or not is_instance_valid(_lunge_carrier):
 		return false
+	if _lunge_carrier is PlayerController:
+		var target_ctrl := _lunge_carrier as PlayerController
+		if target_ctrl.ball != null and is_instance_valid(target_ctrl.ball) and not target_ctrl.is_carrier():
+			_lunge_resolved = true
+			return false
 	var to_carrier := Vector3(_lunge_carrier.global_position.x - global_position.x, 0.0,
 			_lunge_carrier.global_position.z - global_position.z)
 	var dist := to_carrier.length()

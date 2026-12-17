@@ -43,6 +43,9 @@ func before_test() -> void:
 	_juice.banner = _banner
 	_juice.flash = _flash
 	_juice.now_sec = func() -> float: return _t
+	# Most tests check the effects against full speed; the game speed has its own.
+	_juice.tuning = (load("res://data/match/presentation_juice.tres") as PresentationJuiceTuning).duplicate()
+	_juice.tuning.game_speed = 1.0
 	add_child(_juice)
 	_juice.bind_ball(_ball)
 	_juice.bind_tackle(_tackle)
@@ -50,7 +53,8 @@ func before_test() -> void:
 
 func after_test() -> void:
 	if is_instance_valid(_juice):
-		remove_child(_juice)
+		if _juice.get_parent() == self:
+			remove_child(_juice)
 		_juice.free()
 	Engine.time_scale = 1.0
 	remove_child(_banner)
@@ -582,6 +586,30 @@ func test_the_style_flash_is_off_with_screen_shake_but_the_slow_mo_stays() -> vo
 	meter.free()
 
 
+func test_the_match_runs_at_game_speed_and_effects_go_lower() -> void:
+	var shipped: PresentationJuiceTuning = load("res://data/match/presentation_juice.tres")
+	assert_array(shipped.validate()).is_empty()
+	assert_float(shipped.game_speed).is_less(1.0)
+	_juice.tuning.game_speed = 0.8
+	_advance(0.01)
+	assert_float(Engine.time_scale).is_equal_approx(0.8, 0.001)
+	_hit(Tackle.Outcome.BIG_HIT, HitTier.Tier.HEAVY)
+	assert_float(Engine.time_scale).is_equal(_juice.tuning.hit_stop_time_scale)
+	_advance(5.0)
+	assert_float(Engine.time_scale).is_equal_approx(0.8, 0.001)
+	# The play call and the final whistle run at full speed; the field is slow again.
+	_bus.match_phase_changed.emit(MatchStateMachine.Phase.PLAY_CALL, MatchStateMachine.Phase.WHISTLE, false)
+	assert_float(Engine.time_scale).is_equal(1.0)
+	_bus.match_phase_changed.emit(MatchStateMachine.Phase.PRE_SNAP, MatchStateMachine.Phase.PLAY_CALL, false)
+	assert_float(Engine.time_scale).is_equal_approx(0.8, 0.001)
+	_bus.match_phase_changed.emit(MatchStateMachine.Phase.GAME_END, MatchStateMachine.Phase.WHISTLE, false)
+	assert_float(Engine.time_scale).is_equal(1.0)
+	# Leaving the match puts the menus back at full speed.
+	remove_child(_juice)
+	assert_float(Engine.time_scale).is_equal(1.0)
+	_juice.free()
+
+
 func test_with_callouts_on_screen_the_banner_skips_what_they_already_say() -> void:
 	_juice.callouts_on_screen = true
 	_hit(Tackle.Outcome.BIG_HIT, HitTier.Tier.HEAVY)
@@ -591,3 +619,17 @@ func test_with_callouts_on_screen_the_banner_skips_what_they_already_say() -> vo
 	# A touchdown is not a callout: its banner still shows.
 	_bus.match_scored.emit(0, MatchScore.Kind.TOUCHDOWN, 6, 6, 0)
 	assert_str(_banner.current_text()).is_equal("TOUCHDOWN")
+
+
+func test_freeing_events_bus_before_juice_exits_tree_cleanly() -> void:
+	var bus := EventsScript.new()
+	var juice := MatchJuice.new()
+	juice.events = bus
+	juice.settings = _settings
+	juice.camera = _camera
+	juice.banner = _banner
+	juice.flash = _flash
+	add_child(juice)
+	bus.free()
+	remove_child(juice)
+	juice.free()

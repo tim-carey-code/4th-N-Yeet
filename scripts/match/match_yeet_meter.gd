@@ -116,11 +116,14 @@ func _ready() -> void:
 
 func _exit_tree() -> void:
 	_unbind()
-	if _connected_bus != null:
-		_connected_bus.match_scored.disconnect(_on_scored)
-		_connected_bus.match_phase_changed.disconnect(_on_phase_changed)
-		_connected_bus.match_downs_changed.disconnect(_on_downs_changed)
-		_connected_bus = null
+	if is_instance_valid(_connected_bus):
+		if _connected_bus.match_scored.is_connected(_on_scored):
+			_connected_bus.match_scored.disconnect(_on_scored)
+		if _connected_bus.match_phase_changed.is_connected(_on_phase_changed):
+			_connected_bus.match_phase_changed.disconnect(_on_phase_changed)
+		if _connected_bus.match_downs_changed.is_connected(_on_downs_changed):
+			_connected_bus.match_downs_changed.disconnect(_on_downs_changed)
+	_connected_bus = null
 
 
 func _physics_process(delta: float) -> void:

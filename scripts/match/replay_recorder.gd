@@ -83,11 +83,13 @@ static func apply(frame: Array, p_ball: Ball, p_rosters: Array) -> void:
 	var i := 0
 	for roster: Array in p_rosters:
 		for body: Node3D in roster:
-			if i < frame.size() and is_instance_valid(body):
+			if i < frame.size() and is_instance_valid(body) and body.is_inside_tree():
 				body.global_transform = frame[i]
 			i += 1
+	if p_ball == null or not is_instance_valid(p_ball) or not p_ball.is_inside_tree():
+		return
 	if i < frame.size():
 		p_ball.global_transform = frame[i]
 	var mesh := p_ball.get_node_or_null(^"Mesh") as Node3D
-	if mesh != null and i + 1 < frame.size():
+	if mesh != null and is_instance_valid(mesh) and i + 1 < frame.size():
 		mesh.global_transform = frame[i + 1]
