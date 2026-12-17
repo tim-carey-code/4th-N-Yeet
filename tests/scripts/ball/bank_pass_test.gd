@@ -236,3 +236,53 @@ func test_bank_pass_with_style_held_does_not_also_emit_style_passed() -> void:
 	qb_body.free()
 	assert_array(_bank_passes).has_size(1)
 	assert_array(style_passes).is_empty()
+
+
+func test_bank_pass_arrival_velocity_is_post_bounce_during_and_after_catch() -> void:
+	_guaranteed_catch_tuning()
+	var half_w := ARENA.total_width_m() / 2.0
+	_qb.global_position = Vector3(half_w - 4.0, 0.0, -5.0)
+	_wr.global_position = Vector3(half_w - 3.0, 0.0, 11.0)
+	var seen_in_signal := []
+	_ball.caught.connect(func(_c: BallCatcher) -> void: seen_in_signal.append(_ball.arrival_velocity()))
+	_live()
+	assert_bool(_ball.throw_to_slot(0, false, true, Vector3.ZERO, true)).is_true()
+	_fly()
+	assert_array(_bounces).has_size(1)
+	assert_int(seen_in_signal.size()).is_equal(1)
+	# Thrown toward +X right wall, so post-bounce X velocity must be negative toward the receiver.
+	assert_float((seen_in_signal[0] as Vector3).x).is_less(0.0)
+	assert_float(_ball.arrival_velocity().x).is_less(0.0)
+	assert_bool(_ball.arrival_velocity().is_equal_approx(seen_in_signal[0] as Vector3)).is_true()
+
+
+func test_solve_bank_pass_rejects_bounce_above_wall_height_or_below_ground() -> void:
+	var half_w := ARENA.total_width_m() / 2.0
+	var from := Vector3(half_w - 5.0, _ball.tuning.release_height_m, -5.0)
+	var target := Vector3(half_w - 5.0, _ball.tuning.catch_height_m, 20.0)
+	var valid_sol := PassSolver.solve_bank_pass(from, target, Vector3.ZERO, half_w,
+			_ball.pass_tuning.bullet_speed, _ball.pass_tuning, 80, 10.0)
+	assert_bool(valid_sol.valid).is_true()
+	assert_float(valid_sol.bounce_point.y).is_greater(0.5)
+	var too_low_wall := PassSolver.solve_bank_pass(from, target, Vector3.ZERO, half_w,
+			_ball.pass_tuning.bullet_speed, _ball.pass_tuning, 80, 0.5)
+	assert_bool(too_low_wall.valid).is_false()
+	var underground := PassSolver.solve_bank_pass(from, Vector3(half_w - 5.0, -50.0, 20.0), Vector3.ZERO,
+			half_w, _ball.pass_tuning.bullet_speed, _ball.pass_tuning, 80, 10.0)
+	assert_bool(underground.valid).is_false()
+
+
+func test_ball_bank_pass_falls_back_when_wall_height_below_bounce_height() -> void:
+	_guaranteed_catch_tuning()
+	var low_wall_arena := ARENA.duplicate() as ArenaData
+	low_wall_arena.wall_height_m = 0.5
+	_ball.arena = low_wall_arena
+	var half_w := low_wall_arena.total_width_m() / 2.0
+	_qb.global_position = Vector3(half_w - 4.0, 0.0, -5.0)
+	_wr.global_position = Vector3(half_w - 3.0, 0.0, 11.0)
+	_live()
+	assert_bool(_ball.throw_to_slot(0, false, true, Vector3.ZERO, true)).is_true()
+	_fly()
+	assert_array(_bounces).is_empty()
+	assert_array(_bank_passes).is_empty()
+	assert_array(_caught).has_size(1)
