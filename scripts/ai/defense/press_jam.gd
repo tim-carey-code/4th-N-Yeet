@@ -58,6 +58,17 @@ func holds_defender(body: Node) -> bool:
 	return _stalls.has(body.get_instance_id())
 
 
+## The jam a human receiver is stuck in, for the prompt: {receiver, progress 0..1}, or
+## empty with none. progress is his presses toward breaking free.
+func human_jam() -> Dictionary:
+	for j in jams:
+		var r = j["receiver"]
+		if is_instance_valid(r) and r.human_controlled:
+			var need := maxi(tuning.escape_presses, 1)
+			return {"receiver": r, "progress": clampf(float(j["presses"]) / float(need), 0.0, 1.0)}
+	return {}
+
+
 func is_jammed(receiver: Node) -> bool:
 	for j in jams:
 		if j["receiver"] == receiver:
@@ -138,6 +149,8 @@ func _begin(d: PlayerController, r: PlayerController, to_def: Vector3) -> void:
 			"presses": 0, "cpu_escape_at_s": cpu_escape, "dir": side})
 	d.lock_partner = r
 	d.move_command = Vector3.ZERO
+	d.press_jam_role = &"defender"
+	r.press_jam_role = &"receiver"
 	jam_started.emit(d, r, hold)
 
 
@@ -207,8 +220,13 @@ func elapsed_check(j: Dictionary, _delta: float) -> void:
 
 func _free(j: Dictionary) -> void:
 	var r = j["receiver"]
-	if is_instance_valid(r) and r.movement != null:
-		r.movement.hold_scale = 1.0
+	if is_instance_valid(r):
+		r.press_jam_role = &""
+		if r.movement != null:
+			r.movement.hold_scale = 1.0
+	var d = j["defender"]
+	if is_instance_valid(d):
+		d.press_jam_role = &""
 
 
 func _def_rating(body: PlayerController) -> float:

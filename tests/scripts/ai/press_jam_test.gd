@@ -137,3 +137,24 @@ func test_stronger_defender_holds_longer() -> void:
 	(p[2] as PlayerController).player_data = strong
 	(p[1] as PlayerController).player_data = weak
 	assert_float(long_hold).is_greater(_jam.hold_seconds(p[1], p[2]))
+
+
+func test_roles_are_set_while_jammed_and_cleared_after() -> void:
+	var p := _pair(0.75)
+	_go([p[0]])
+	assert_str(String((p[1] as PlayerController).press_jam_role)).is_equal("defender")
+	assert_str(String((p[2] as PlayerController).press_jam_role)).is_equal("receiver")
+	for i in 120:
+		_jam.step(STEP)
+	assert_str(String((p[1] as PlayerController).press_jam_role)).is_equal("")
+	assert_str(String((p[2] as PlayerController).press_jam_role)).is_equal("")
+
+
+func test_human_jam_reports_a_human_receivers_progress() -> void:
+	var p := _pair(0.75)
+	assert_bool(_jam.human_jam().is_empty()).is_true()
+	(p[2] as PlayerController).human_controlled = true
+	_go([p[0]])
+	assert_float(_jam.human_jam()["progress"]).is_equal(0.0)
+	_jam.mash(p[2])
+	assert_float(_jam.human_jam()["progress"]).is_equal_approx(1.0 / _jam.tuning.escape_presses, 0.001)

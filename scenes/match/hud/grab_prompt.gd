@@ -15,6 +15,8 @@ enum Kind { NONE, MASH, THROW }
 var tackle: Tackle = null
 ## The match camera, to put the prompt over the carrier. Null centres it.
 var camera: Camera3D = null
+## The defense drivers: a human receiver stuck in a press jam gets the same mash prompt.
+var press_drivers: Array = []
 
 var _kind := Kind.NONE
 var _anchor := Vector2.ZERO
@@ -72,6 +74,14 @@ func step(delta: float) -> void:
 			_fill = clampf(tackle.grab_left_s() / window, 0.0, 1.0) if window > 0.0 else 0.0
 		if _kind != Kind.NONE:
 			_anchor = _screen_point(carrier)
+	if _kind == Kind.NONE:
+		for drv in press_drivers:
+			var jam: Dictionary = drv.press.human_jam() if is_instance_valid(drv) and drv.press != null else {}
+			if not jam.is_empty():
+				_kind = Kind.MASH
+				_fill = float(jam["progress"])
+				_anchor = _screen_point(jam["receiver"])
+				break
 	_age_s = _age_s + delta if _kind == was else 0.0
 	visible = _kind != Kind.NONE
 	queue_redraw()

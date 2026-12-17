@@ -430,6 +430,15 @@ func _focus_play(idx: int) -> void:
 	_announce_focus()
 
 
+func _restore_play_focus() -> void:
+	if not _play_buttons.is_empty():
+		if visible and is_inside_tree():
+			_play_buttons[0].grab_focus()
+		_focus_play(0)
+	elif visible and is_inside_tree() and _coach_btn != null:
+		_coach_btn.grab_focus()
+
+
 func _announce_focus() -> void:
 	var focused := get_focused_play()
 	if _diagram != null:
@@ -445,6 +454,7 @@ func set_try_choice(choice: CoachAI.TryChoice) -> void:
 		_rebuild_grid()
 		_refresh_texts()
 		apply_sizes(get_viewport_rect().size.y)
+		_restore_play_focus()
 
 
 ## Switches between Play Type and Formation browsing and resets the active tab to All.
@@ -460,8 +470,7 @@ func set_browse_mode(new_mode: BrowseMode) -> void:
 		_rebuild_grid()
 		_refresh_texts()
 		apply_sizes(get_viewport_rect().size.y)
-		if not _play_buttons.is_empty():
-			_focus_play(0)
+		_restore_play_focus()
 
 
 ## Toggles between Play Type and Formation browse modes.
@@ -479,8 +488,7 @@ func set_filter(new_filter: Filter) -> void:
 		_rebuild_grid()
 		_refresh_texts()
 		apply_sizes(get_viewport_rect().size.y)
-		if not _play_buttons.is_empty():
-			_focus_play(0)
+		_restore_play_focus()
 
 
 ## Switches to Formation mode (if needed) and filters to the named formation ("" = All).
@@ -493,8 +501,7 @@ func set_formation_filter(formation_name: String) -> void:
 		_rebuild_grid()
 		_refresh_texts()
 		apply_sizes(get_viewport_rect().size.y)
-		if not _play_buttons.is_empty():
-			_focus_play(0)
+		_restore_play_focus()
 
 
 func _step_tab() -> void:

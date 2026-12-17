@@ -471,3 +471,23 @@ func test_flip_twice_then_clock_snap_mid_shift_settles_everyone() -> void:
 	assert_int(_match.get_phase()).is_equal(Phase.LIVE)
 	assert_bool(_match.is_pre_snap_shifting()).is_false()
 	_assert_mirrored(before, _xs(_match._off_bodies))
+
+
+func test_deep_defense_lineup_near_goal_line_clamps_inside_arena_and_floor() -> void:
+	await _make(-1)
+	var deep_def: Play = load("res://data/plays/defense/cover_3.tres")
+	_match.offense_team = 0
+	_match.los_field_yd = _match.setup.arena.field_length_yd - 2.0
+	var dir := Match.attack_dir_of(0)
+	var bodies := _match._line_up(1, deep_def, -dir)
+	var half_w := _match.setup.arena.total_width_m() * 0.5
+	var half_l := _match.setup.arena.total_length_m() * 0.5
+	for role: StringName in bodies:
+		var body: PlayerController = bodies[role]
+		assert_float(absf(body.global_position.x)).is_less_equal(half_w - Match.LINEUP_WALL_MARGIN_M + 0.001)
+		assert_float(absf(body.global_position.z)).is_less_equal(half_l - Match.LINEUP_WALL_MARGIN_M + 0.001)
+		assert_float(body.global_position.y).is_equal_approx(0.0, 0.001)
+	for i in 30:
+		for body: PlayerController in _match.rosters[1]:
+			body.physics_step(STEP)
+			assert_float(body.global_position.y).is_greater_equal(-0.05)

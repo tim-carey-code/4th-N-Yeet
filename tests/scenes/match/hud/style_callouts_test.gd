@@ -218,3 +218,12 @@ func test_multipliers_drop_trailing_zeros() -> void:
 	assert_str(StyleCallouts._mult_text(1.5)).is_equal("1.5")
 	assert_str(StyleCallouts._mult_text(2.0)).is_equal("2")
 	assert_str(StyleCallouts._mult_text(1.25)).is_equal("1.25")
+
+
+func test_two_pending_style_awards_expiring_same_tick_merge_without_crashing() -> void:
+	_bus.yeet_meter_awarded.emit(0, &"lateral", 5.0, true)
+	_bus.yeet_meter_awarded.emit(0, &"lateral_chain", 10.0, true)
+	_call.step(_call.tuning.merge_window_s + 0.01)
+	assert_int(_call.active_count()).is_equal(1)
+	assert_str(_call.callout_text(0)).is_equal("LATERAL!")
+	assert_str(_call.callout_points_text(0)).is_equal("+1,500 STYLE")

@@ -1,0 +1,6 @@
+# Build-time only (nothing here ships in the game). Python 3.10+.
+numpy>=1.26
+scipy>=1.11
+soundfile>=0.12
+pedalboard==0.9.26
+pyloudnorm>=0.1.1

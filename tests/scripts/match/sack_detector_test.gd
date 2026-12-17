@@ -216,3 +216,39 @@ func test_a_full_game_box_score_matches_the_detector() -> void:
 		assert_int(stats.team_total(team, MatchStats.SACK)).is_equal(counted[team])
 	for call: Array in _calls:
 		assert_float(call[2]).is_greater(0.0)
+
+
+func test_sack_detected_when_ball_holder_at_snap_is_catcher() -> void:
+	var qb := await _to_snap()
+	var catcher := qb.get_catcher()
+	assert_object(catcher).is_not_null()
+	_match.ball.give_to(catcher)
+	_match.sack_detector._on_phase_changed(Phase.LIVE, Phase.PRE_SNAP, false)
+	_place(qb, -3.5)
+	_tackle(qb, _defender(1))
+	assert_int(_calls.size()).is_equal(1)
+	assert_bool(_match.sack_detector.was_sacked()).is_true()
+
+
+func test_sack_tracked_when_qb_recovers_as_catcher_behind_los() -> void:
+	var qb := await _to_snap()
+	var catcher := qb.get_catcher()
+	assert_object(catcher).is_not_null()
+	_match.ball.give_to(catcher)
+	_place(qb, -2.5)
+	assert_bool(_match.sack_detector.is_sack(catcher)).is_false()
+	_tackle(catcher, _defender(1))
+	assert_int(_calls.size()).is_equal(1)
+	assert_bool(_match.sack_detector.was_sacked()).is_true()
+
+
+func test_crossing_los_tracked_when_qb_holds_via_catcher() -> void:
+	var qb := await _to_snap()
+	var catcher := qb.get_catcher()
+	assert_object(catcher).is_not_null()
+	_match.ball.give_to(catcher)
+	_place(qb, 2.0)
+	_match.sack_detector.poll()
+	_place(qb, -2.0)
+	_tackle(qb, _defender(1))
+	assert_int(_calls.size()).is_equal(0)
