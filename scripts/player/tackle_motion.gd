@@ -34,6 +34,10 @@ var phase := Phase.NONE
 var big_hit_clips := false
 ## The wrap-from-behind clips are in the model (PlayerVisual sets this each frame, #754).
 var wrap_behind_clips := false
+## The dive landing clip is in the model (PlayerVisual sets this each frame): a dive
+## that connects lands on the turf in it instead of the procedural dive-down pose,
+## which hung the diver at hip height on the carrier.
+var dive_land_clip := false
 ## The throw clips are in the model (PlayerVisual sets this each frame).
 var throw_clips := false
 ## This body is in a throw (thrower or thrown) since player_thrown.
@@ -104,6 +108,13 @@ func active_clip() -> StringName:
 	if role == Role.CARRIER:
 		return TacklingClips.TACKLE_WRAP_BEHIND_CARRIER if from_behind else CLIP_WRAP_CARRIER
 	return &""
+
+
+## True while a diver who brought the carrier down lies in the dive landing clip
+## (PlayerVisual plays it on the move layer; the procedural pose stays off).
+func dive_lands_on_clip() -> bool:
+	return dive_land_clip and role == Role.TACKLER and style == Style.DIVE \
+			and phase in [Phase.TAKEDOWN, Phase.DOWNED]
 
 
 ## A big hit that plays the paired clips instead of the procedural poses (#634).
@@ -241,7 +252,7 @@ func step(delta: float) -> void:
 				and _age_s >= tuning.carrier_getup_delay_s:
 			_enter_phase(Phase.GETUP, tuning.carrier_getup_s)
 
-	if active_clip() != &"":
+	if active_clip() != &"" or dive_lands_on_clip():
 		_key = null
 		_from = CarrierPose.neutral()
 		current = CarrierPose.neutral()
@@ -263,7 +274,7 @@ func step(delta: float) -> void:
 ## Whole-body transform about the hips for procedural fallback (Dive / Big Hit).
 ## Returns IDENTITY when a #508 Blender wrap clip is driving the skeleton.
 func body_transform(pivot_height_m: float) -> Transform3D:
-	if not is_active() or active_clip() != &"":
+	if not is_active() or active_clip() != &"" or dive_lands_on_clip():
 		return Transform3D.IDENTITY
 	var basis := CarrierMotion.turn_basis(current[Channel.BODY])
 	var pivot := Vector3(0.0, pivot_height_m, 0.0)
@@ -273,7 +284,7 @@ func body_transform(pivot_height_m: float) -> Transform3D:
 ## Poses Spine, Neck, arms, and legs on Skeleton3D for procedural fallback
 ## (Dive / Big Hit). No-op when a #508 Blender wrap clip is active.
 func pose_bones(skeleton: Skeleton3D) -> void:
-	if not is_active() or active_clip() != &"" or skeleton == null:
+	if not is_active() or active_clip() != &"" or dive_lands_on_clip() or skeleton == null:
 		return
 	CarrierMotion.turn_bone(skeleton, CarrierMotion.CHEST_BONE,
 			CarrierMotion.turn_basis(current[Channel.CHEST]).get_rotation_quaternion())
