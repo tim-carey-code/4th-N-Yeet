@@ -217,12 +217,16 @@ func _on_phase_changed(phase: int, _previous: int, _is_try: bool) -> void:
 
 
 func _tick_pending(dt: float) -> void:
-	for i in range(_pending.size() - 1, -1, -1):
-		var p := _pending[i]
+	var remaining: Array[Dictionary] = []
+	var due: Array[Dictionary] = []
+	for p: Dictionary in _pending:
 		p["age"] += dt
 		if p["age"] < tuning.merge_window_s:
-			continue
-		_pending.remove_at(i)
+			remaining.append(p)
+		else:
+			due.append(p)
+	_pending = remaining
+	for p: Dictionary in due:
 		var entry := _young_callout(p["team"], tuning.merge_window_s * 2.0)
 		if not entry.is_empty():
 			_add_points(entry, p["points"])

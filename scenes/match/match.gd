@@ -75,6 +75,8 @@ const PAUSE_SCENE := preload("res://scenes/match/hud/pause_menu.tscn")
 const OPTIONS_SCENE := preload("res://scenes/menus/options_menu.tscn")
 const CAMERA_SCENE := preload("res://scenes/match/match_camera.tscn")
 const TEAM_COUNT := 2
+## Margin inside the arena walls/floor when lining up formations (capsule radius 0.35 m + clearance).
+const LINEUP_WALL_MARGIN_M := 0.5
 const Phase := MatchStateMachine.Phase
 const DEFENSIVE_ACTIONS: Array[StringName] = [&"strip", &"dive_tackle", &"tackle", &"swat"]
 const CARRIER_BUTTONS: Array[StringName] = [&"dive", &"stiff_arm", &"spin", &"juke_left", &"juke_right", &"jump"]
@@ -131,6 +133,8 @@ var tackle: Tackle
 var blocking: Blocking
 ## Keeps bodies from standing inside each other (Haymaker).
 var body_spacing: BodySpacing
+## Hits squash and stretch the bodies (Haymaker).
+var contact_pop: ContactPop
 ## The Yeet Meter (#164).
 var yeet_meter: MatchYeetMeter
 var pass_wiring: IncomingPassWiring
@@ -855,6 +859,12 @@ func _build() -> void:
 	add_child(body_spacing)
 	body_spacing.set_physics_process(auto_run)
 
+	# Bodies squash and stretch on a hit and a burst flies off it (Haymaker). Looks only.
+	contact_pop = ContactPop.new()
+	contact_pop.name = "ContactPop"
+	add_child(contact_pop)
+	contact_pop.bind(tackle, blocking)
+
 	# One place decides what is a sack (#226); everything below listens to it.
 	sack_detector = SackDetector.new()
 	sack_detector.name = "SackDetector"
@@ -1021,6 +1031,7 @@ func _build() -> void:
 		hud.setup(events, clock, ball, camera, setup.arena, rules, [setup.home_team, setup.visitor_team])
 		hud.set_style_team(maxi(human_team, 0))
 		hud.set_tackle(tackle)
+		hud.set_press_drivers(defense_drivers)
 		hud.get_offscreen_arrow().target_provider = _debug_telemetry_body
 		add_child(hud)
 		momentum_changed.connect(hud.get_momentum_meter().set_momentum)
@@ -1081,6 +1092,10 @@ func _build() -> void:
 		world_popups.bind(tackle, ball, sack_detector)
 		# Big on-screen style callouts on the HUD instead of the small 3D popups (#790).
 		world_popups.screen_callouts = hud.get_style_callouts()
+		# The callouts already shout sacks, big hits, picks, wall catches and hotspots:
+		# the big centre banner skips those so one moment gets one word (Haymaker).
+		if juice != null and world_popups.screen_callouts != null:
+			juice.callouts_on_screen = true
 		# Wall hotspot hits (#516): the popup burst over the runner.
 		world_popups.bind_rosters(rosters)
 		if human_team >= 0:
@@ -1856,6 +1871,15 @@ func _on_human_tackle_lunge_missed(attempt: int, tackle_node: Tackle, defense_tu
 	human_tackle.apply_lunge_miss_cooldown(attempt, tackle_node, defense_tuning)
 
 
+## Clamps a world lineup spot inside the arena walls and floor slab at ground level.
+static func clamp_to_arena(world: Vector3, arena: ArenaData, margin_m: float = LINEUP_WALL_MARGIN_M) -> Vector3:
+	if arena == null:
+		return Vector3(world.x, 0.0, world.z)
+	var max_x := maxf(arena.total_width_m() * 0.5 - margin_m, 0.0)
+	var max_z := maxf(arena.total_length_m() * 0.5 - margin_m, 0.0)
+	return Vector3(clampf(world.x, -max_x, max_x), 0.0, clampf(world.z, -max_z, max_z))
+
+
 ## Puts a team's bodies on the play's formation spots and returns them by role.
 func _line_up(team: int, play: Play, dir: int, animate_shift := false) -> Dictionary[StringName, PlayerController]:
 	var out: Dictionary[StringName, PlayerController] = {}
@@ -1879,8 +1903,8 @@ func _line_up(team: int, play: Play, dir: int, animate_shift := false) -> Dictio
 			break
 		var body: PlayerController = roster[i]
 		i += 1
-		var target := LiveBallPort.yd_to_world(
-				Formation.to_field(slot.offset_yd, los_field_yd, dir, 0.0), setup.arena)
+		var target := clamp_to_arena(LiveBallPort.yd_to_world(
+				Formation.to_field(slot.offset_yd, los_field_yd, dir, 0.0), setup.arena), setup.arena)
 		if animate_shift and Vector2(target.x - body.global_position.x, target.z - body.global_position.z).length() > 0.15:
 			_pre_snap_shifts[body] = target
 			_pre_snap_dirs[body] = dir
@@ -2204,6 +2228,8 @@ func practice_reset_play(keep_plays: bool = true) -> void:
 	_human_calling = false
 	if picker != null:
 		picker.close()
+	if audible_strip != null:
+		audible_strip.close()
 	if offense_team >= 0 and offense_team < offense_drivers.size():
 		offense_drivers[offense_team].deactivate(ball, offense_team)
 	var def_team := 1 - offense_team
@@ -2213,6 +2239,7 @@ func practice_reset_play(keep_plays: bool = true) -> void:
 	los_field_yd = to_field_yd(_practice_spot_yd, offense_team)
 	_los_marker.global_position = LiveBallPort.yd_to_world(Vector2(0.0, los_field_yd), setup.arena)
 	_update_first_down_marker()
+	_update_scrimmage_marker()
 	_sync_practice_hud()
 	if keep_plays and offense_play != null and defense_play != null:
 		var dir := attack_dir_of(offense_team)

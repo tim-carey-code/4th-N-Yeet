@@ -118,3 +118,27 @@ func test_the_prompt_goes_when_the_grab_ends() -> void:
 func test_the_words_are_in_the_hud_table() -> void:
 	for key: StringName in [&"HUD_GRAB_MASH", &"HUD_GRAB_MASH_HINT", &"HUD_GRAB_THROW"]:
 		assert_str(TranslationServer.translate(key)).is_not_equal(String(key))
+
+
+func test_a_jammed_human_receiver_gets_the_mash_prompt() -> void:
+	var drv := AIDefenseDriver.new()
+	add_child(drv)
+	drv.set_physics_process(false)
+	_nodes.append(drv)
+	drv.press.tuning = drv.press.tuning.duplicate()
+	drv.press.tuning.press_chance = 1.0
+	var rec := _body(0.0, true)
+	var def := _body(0.0, false)
+	def.global_position = Vector3(0, 0, 1.0)
+	_prompt.press_drivers = [drv]
+	_prompt.step(0.1)
+	assert_int(_prompt.kind()).is_equal(GrabPrompt.Kind.NONE)
+	var pairs := [{"defender": def, "receiver": rec}]
+	drv.press.plan(pairs, Vector3(0, 0, 1))
+	drv.press.start(pairs, Vector3(0, 0, 1))
+	_prompt.step(0.1)
+	assert_int(_prompt.kind()).is_equal(GrabPrompt.Kind.MASH)
+	assert_float(_prompt.fill()).is_equal(0.0)
+	drv.press.mash(rec)
+	_prompt.step(0.1)
+	assert_float(_prompt.fill()).is_greater(0.0)

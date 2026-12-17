@@ -50,6 +50,7 @@ signal anim_event(event: AnimEvent, world_pos: Vector3, speed_mps: float)
 enum Action { NONE, DIVE, TACKLE, BIG_HIT, DIVE_TACKLE, STRIP, HIT_REACT, BIG_HIT_REACT }
 
 const DEFAULT_TUNING := preload("res://data/players/player_visual_tuning.tres")
+const EventsBus := preload("res://scripts/autoload/events.gd")
 const DEFAULT_ANIM_EVENTS := preload("res://data/players/anim_event_table.tres")
 const DEFAULT_FLAIR := preload("res://data/players/flair_tuning.tres")
 const DEFAULT_FATIGUE := preload("res://data/players/fatigue_tuning.tres")
@@ -185,6 +186,9 @@ const THROW_CLIP_WHIP_S := 0.1
 ## Where the pitch clip starts when the ball is already gone (laterals have no
 ## windup): two frames before its release, so the arm still swings through.
 const PITCH_CLIP_START_S := 2.0 / 30.0
+## Where a dive that connected stops in tackle_whiff_land: frame 7, the slide stops
+## with his chest on the turf (moves_tackles.md).
+const DIVE_LAND_HOLD_S := 7.0 / 30.0
 ## The same for the grabbed pitch (Haymaker), released on frame 9.
 const PITCH_GRABBED_START_S := 7.0 / 30.0
 ## Batch-1 hurdle, wall and ground clips (#517). The wall clips have the wall on the
@@ -232,6 +236,10 @@ const GRAB_STRUGGLE_CARRIER := &"grab_struggle_carrier"
 const GRAB_HOLD_DEFENDER := &"grab_hold_defender"
 const BREAK_FREE_CARRIER := &"break_free_carrier"
 const BREAK_FREE_DEFENDER := &"break_free_defender"
+## The press jam at the line (PressJam): both play once from the snap; the defender's hands
+## land on frame 5.
+const PRESS_JAM_DEFENDER := &"press_jam_defender"
+const PRESS_JAM_RECEIVER := &"press_jam_receiver"
 const THROW_PLAYER_DEFENDER := TackleMotion.CLIP_THROW_DEFENDER
 const THROWN_PLAYER_CARRIER := TackleMotion.CLIP_THROWN_CARRIER
 ## The pitch a grabbed carrier flicks out (upper body), to his right or his left.
@@ -370,6 +378,10 @@ const MOVE_CLIPS := {
 			"source": &"GrabStruggleCarrier", "loop": true},
 	GRAB_HOLD_DEFENDER: {"path": "res://assets/animations/grab_hold_defender.glb",
 			"source": &"GrabHoldDefender", "loop": true},
+	PRESS_JAM_DEFENDER: {"path": "res://assets/animations/press_jam_defender.glb",
+			"source": &"PressJamDefender", "loop": false},
+	PRESS_JAM_RECEIVER: {"path": "res://assets/animations/press_jam_receiver.glb",
+			"source": &"PressJamReceiver", "loop": false},
 	BREAK_FREE_CARRIER: {"path": "res://assets/animations/break_free_carrier.glb",
 			"source": &"BreakFreeCarrier", "loop": false},
 	BREAK_FREE_DEFENDER: {"path": "res://assets/animations/break_free_defender.glb",
@@ -691,6 +703,9 @@ var _wall_pose := Transform3D.IDENTITY
 var _rest_unbuilt := Transform3D.IDENTITY
 ## Width scale from the player's weight (#793): linemen stand wider than skill players.
 var build_width := 1.0
+## Whole-body scale from the player's height (#888, PlayerLook.scale_for). The run
+## clips play slower by the same share, so a bigger stride covers the same ground.
+var body_scale := 1.0
 ## Wall or fence reaction (#551): seconds since it started (INF when none), what kind,
 ## how strong, and the wall's normal in world space.
 var _react_age_s := INF
@@ -818,6 +833,9 @@ var _bhr_restart := false
 ## The break-free clip playing once after a grab escape (Haymaker), and its age.
 var _grab_fx_clip: StringName = &""
 var _grab_fx_age_s := INF
+## The press jam role this body showed last frame, and seconds since it began (INF: none).
+var _press_role: StringName = &""
+var _press_age_s := INF
 ## The pitch clip on the upper body (qb_pitch_lateral or a grabbed pitch) and the
 ## clip time it started from.
 var _pitch_clip: StringName = &""
@@ -827,6 +845,7 @@ var _pitch_start_s := PITCH_CLIP_START_S
 var _dive_down_age_s := -1.0
 var _dive_was_style := false
 var _watched_blocking: Blocking = null
+var _watched_events: EventsBus = null
 ## Shadow/afterimage trail behind running user-controlled players in Yeet Mode (#450).
 var yeet_trail: YeetTrail = null
 ## Yeet mode look (#813): ribbons, ghost heat, sparks, embers, glow pool, rim heat.
@@ -844,7 +863,7 @@ func _ready() -> void:
 		controller = get_parent() as PlayerController
 	_refresh_style()
 	_rest_unbuilt = transform
-	_rest = _rest_unbuilt * Transform3D(Basis.from_scale(Vector3(build_width, 1.0, 1.0)), Vector3.ZERO)
+	_rest = _rest_unbuilt * _build_transform()
 	if controller != null:
 		controller.wall_jumped.connect(_on_wall_jumped)
 		controller.wall_impact.connect(_on_wall_impact)
@@ -860,9 +879,7 @@ func _ready() -> void:
 		controller.dive_landed.connect(_on_dive_landed)
 	# Dead-ball clips (issue #758): the phase decides the whistle and match-end
 	# loops, match_scored keeps the final scores for the win/loss pick.
-	if controller != null and controller.events != null:
-		controller.events.match_phase_changed.connect(_on_dead_ball_phase_changed)
-		controller.events.match_scored.connect(_on_dead_ball_scored)
+	_watch_events()
 	for e in anim_events.validate():
 		push_error("PlayerVisual: invalid anim event table: %s" % e)
 	event_clock.set_table(anim_events)
@@ -872,7 +889,8 @@ func _ready() -> void:
 	yeet_trail = YeetTrail.new()
 	yeet_trail.name = "YeetTrail"
 	add_child(yeet_trail)
-	yeet_trail.bind_events(controller.events if controller != null else null)
+	var trail_bus: EventsBus = controller.events if is_instance_valid(controller) and is_instance_valid(controller.events) else null
+	yeet_trail.bind_events(trail_bus)
 	for e in flair.validate():
 		push_error("PlayerVisual: invalid flair tuning: %s" % e)
 	if yeet_fx != null:
@@ -942,8 +960,25 @@ func _ready() -> void:
 	apply(0.0, false, false)
 
 
+func _watch_events() -> void:
+	var target: EventsBus = controller.events if is_instance_valid(controller) and is_instance_valid(controller.events) else null
+	if target == _watched_events and (target == null or is_instance_valid(_watched_events)):
+		return
+	if is_instance_valid(_watched_events):
+		if _watched_events.match_phase_changed.is_connected(_on_dead_ball_phase_changed):
+			_watched_events.match_phase_changed.disconnect(_on_dead_ball_phase_changed)
+		if _watched_events.match_scored.is_connected(_on_dead_ball_scored):
+			_watched_events.match_scored.disconnect(_on_dead_ball_scored)
+	_watched_events = target
+	if is_instance_valid(_watched_events):
+		_watched_events.match_phase_changed.connect(_on_dead_ball_phase_changed)
+		_watched_events.match_scored.connect(_on_dead_ball_scored)
+
+
 func _exit_tree() -> void:
-	if controller != null and is_instance_valid(controller):
+	if is_instance_valid(controller):
+		if controller.wall_jumped.is_connected(_on_wall_jumped):
+			controller.wall_jumped.disconnect(_on_wall_jumped)
 		if controller.wall_impact.is_connected(_on_wall_impact):
 			controller.wall_impact.disconnect(_on_wall_impact)
 		if controller.taunted.is_connected(_on_taunted):
@@ -962,10 +997,12 @@ func _exit_tree() -> void:
 			controller.wall_run_ended.disconnect(snap_air.off_wall)
 		if controller.dive_landed.is_connected(_on_dive_landed):
 			controller.dive_landed.disconnect(_on_dive_landed)
-	if controller != null and controller.events != null \
-			and controller.events.match_phase_changed.is_connected(_on_dead_ball_phase_changed):
-		controller.events.match_phase_changed.disconnect(_on_dead_ball_phase_changed)
-		controller.events.match_scored.disconnect(_on_dead_ball_scored)
+	if is_instance_valid(_watched_events):
+		if _watched_events.match_phase_changed.is_connected(_on_dead_ball_phase_changed):
+			_watched_events.match_phase_changed.disconnect(_on_dead_ball_phase_changed)
+		if _watched_events.match_scored.is_connected(_on_dead_ball_scored):
+			_watched_events.match_scored.disconnect(_on_dead_ball_scored)
+	_watched_events = null
 	if is_instance_valid(_watched_ball):
 		_watched_ball.throw_started.disconnect(_on_throw_started)
 		_watched_ball.throw_aimed.disconnect(_on_throw_aimed)
@@ -993,12 +1030,13 @@ func _exit_tree() -> void:
 
 
 func _physics_process(delta: float) -> void:
-	if controller == null:
+	if not is_instance_valid(controller):
 		return
 	spring_age_s += delta
 	_watch_ball()
 	_watch_tackle()
 	_watch_blocking()
+	_watch_events()
 	_step_line(delta)
 	_step_hands(delta)
 	_step_throw(delta)
@@ -1025,6 +1063,7 @@ func _physics_process(delta: float) -> void:
 		_bhr_age_s += delta
 	if _grab_fx_age_s < INF:
 		_grab_fx_age_s += delta
+	_step_press(delta)
 	if _dive_down_age_s >= 0.0:
 		_dive_down_age_s += delta
 		if _dive_down_age_s >= _dive_down_total_s():
@@ -1039,6 +1078,7 @@ func _physics_process(delta: float) -> void:
 				and _has_move_clip(TacklingClips.TACKLE_WRAP_BEHIND_CARRIER)
 		tackle_motion.throw_clips = _has_move_clip(THROW_PLAYER_DEFENDER) \
 				and _has_move_clip(THROWN_PLAYER_CARRIER)
+		tackle_motion.dive_land_clip = _has_move_clip(TACKLE_WHIFF_LAND)
 	var tackle_active := tackle_motion != null and tackle_motion.is_active()
 	var tackle_down := tackle_motion != null and tackle_motion.is_grounded_or_falling()
 	var down := diving or tackle_down
@@ -1074,7 +1114,8 @@ func _physics_process(delta: float) -> void:
 			down or is_in_action() or is_in_line_play() or is_in_flair() or tackle_active or _move_clip != &"" \
 			or backpedaling)
 	if yeet_trail != null and is_instance_valid(yeet_trail):
-		yeet_trail.bind_events(controller.events)
+		var bus_now: EventsBus = controller.events if is_instance_valid(controller.events) else null
+		yeet_trail.bind_events(bus_now)
 		yeet_trail.step(delta, controller, tuning, yeet_fx)
 
 
@@ -1259,6 +1300,26 @@ func _on_grab_ended(carrier: Node3D, tackler: Node3D, escaped: bool) -> void:
 		return
 	_grab_fx_clip = clip
 	_grab_fx_age_s = 0.0
+
+
+## Tracks how long this body has been in a press jam (PressJam sets press_jam_role).
+func _step_press(delta: float) -> void:
+	var role := controller.press_jam_role if controller != null else &""
+	if role != _press_role:
+		_press_role = role
+		_press_age_s = 0.0 if role != &"" else INF
+	elif _press_age_s < INF:
+		_press_age_s += delta
+
+
+## The press clip this body should show: once, from the jam's start, while it lasts.
+func _press_clip() -> StringName:
+	if _press_role == &"":
+		return &""
+	var clip := PRESS_JAM_DEFENDER if _press_role == &"defender" else PRESS_JAM_RECEIVER
+	if not _has_move_clip(clip) or _press_age_s >= _clip_play_s(clip):
+		return &""
+	return clip
 
 
 ## The grab clip this body should show (Haymaker), or &"" with none.
@@ -2696,13 +2757,19 @@ static func spring_pose(age_s: float, t: PlayerVisualTuning, away_local := Vecto
 	return Transform3D(basis, shift)
 
 
-## Sets how wide this body stands side to side (1.0 = the model as built). Height, depth and
-## limb length stay, so the stride and the ball seat keep their numbers (a deeper body skates).
-func set_build(width: float) -> void:
+## Sets how wide this body stands side to side (1.0 = the model as built) and its whole size
+## (#888). Width alone keeps height, depth and limb length, so the stride and the ball seat
+## keep their numbers (a deeper body skates); the whole size is matched in apply().
+func set_build(width: float, size: float = 1.0) -> void:
 	build_width = width
+	body_scale = size
 	if not is_node_ready():
 		return  # _ready() applies it
-	_rest = _rest_unbuilt * Transform3D(Basis.from_scale(Vector3(width, 1.0, 1.0)), Vector3.ZERO)
+	_rest = _rest_unbuilt * _build_transform()
+
+
+func _build_transform() -> Transform3D:
+	return Transform3D(Basis.from_scale(Vector3(build_width * body_scale, body_scale, body_scale)), Vector3.ZERO)
 
 
 ## Sends one frame of state to the animation tree. Public so tests can drive it.
@@ -2714,7 +2781,9 @@ func _stop_or_cut_clip_on() -> bool:
 ## than `blend_slew_mps2`: a reversal drops the body from a sprint to a standstill
 ## in two frames, and the legs would otherwise jump poses on the second one (#759).
 func apply(speed_mps: float, airborne: bool, down: bool, delta: float = 0.0) -> void:
-	var speed := 0.0 if down else maxf(speed_mps, 0.0)
+	# A body drawn bigger (#888) takes longer strides: it plays the gait of the speed it would
+	# run at the model's own size, so its planted feet keep pace with the ground.
+	var speed := (0.0 if down else maxf(speed_mps, 0.0)) / maxf(body_scale, 0.01)
 	if delta > 0.0 and _stop_or_cut_clip_on():
 		# The stop or cut clip covers the legs. For the crossfade the run legs stay as
 		# they are, so a hard stop does not swap the sprint legs for jog legs under it;
@@ -3566,6 +3635,9 @@ func _wall_clip() -> StringName:
 ## The dive tackle's flight (looped) and its whiff landing, from the controller's lunge
 ## (#634), or &"" for any other tackle, or when the model lacks the clip.
 func _dive_tackle_clip() -> StringName:
+	# A dive that brought the carrier down lands chest-first on the turf and lies there.
+	if tackle_motion != null and tackle_motion.dive_lands_on_clip() and _has_move_clip(TACKLE_WHIFF_LAND):
+		return TACKLE_WHIFF_LAND
 	if controller == null or controller.lunge_attempt() != Tackle.Attempt.DIVE:
 		return &""
 	# A hurdled diver is on the turf for the hurdle's knockdown: the dive clips would
@@ -3676,6 +3748,9 @@ func _wanted_move_clip() -> StringName:
 	var grab_clip := _grab_clip()
 	if grab_clip != &"":
 		return grab_clip
+	var press_clip := _press_clip()
+	if press_clip != &"":
+		return press_clip
 	# The carrier of a big hit gets up from the ground (#634).
 	if tackle_motion != null and tackle_motion.phase == TackleMotion.Phase.GETUP and _has_move_clip(GET_UP):
 		return GET_UP
@@ -4043,6 +4118,10 @@ func _clip_scale(clip_name: StringName) -> float:
 		PLANT_CUT_LEFT, PLANT_CUT_RIGHT, RUN_START, RUN_STOP, STANCE_START_THREE_POINT, STANCE_START_TWO_POINT:
 			return _timed_clip_scale if clip_name == _timed_clip else 1.0
 		TACKLE_WHIFF_LAND:
+			# A dive that connected plays the landing at its own speed and stops where
+			# the slide does, lying on the turf.
+			if tackle_motion != null and tackle_motion.dive_lands_on_clip():
+				return 1.0 if _move_clip_age_s < DIVE_LAND_HOLD_S else 0.0
 			# Lands as the lunge's whiff recovery ends.
 			var recover_s := _tackle_tuning_value(&"lunge_whiff_recover_s")
 			return clampf(length_s / recover_s, 0.5, 3.0) if length_s > 0.0 and recover_s > 0.0 else 1.0

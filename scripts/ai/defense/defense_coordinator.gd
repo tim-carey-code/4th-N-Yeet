@@ -103,7 +103,12 @@ func setup(p_play: Play, p_arena: ArenaData, p_tuning: DefenseAITuning,
 				brain = m
 			PlayAssignment.Kind.ZONE:
 				var z := ZoneAI.new()
-				z.landmark_yd = Formation.to_field(a.zone_landmark_yd, los_yd, dir, ball_x_yd)
+				var raw_mark := Formation.to_field(a.zone_landmark_yd, los_yd, dir, ball_x_yd)
+				var half_w := arena.field_width_yd / 2.0 + arena.apron_yd
+				z.landmark_yd = Vector2(
+					clampf(raw_mark.x, -half_w, half_w),
+					clampf(raw_mark.y, -arena.end_zone_depth_yd, arena.field_length_yd + arena.end_zone_depth_yd)
+				)
 				brain = z
 			_:
 				var b := BlitzAI.new()

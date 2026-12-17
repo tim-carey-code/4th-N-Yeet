@@ -289,3 +289,19 @@ func test_the_carrier_trail_stops_once_the_shrug_is_spent() -> void:
 	_step_until_spawn(visual, body)
 	# No new afterimages: the old ones only fade.
 	assert_int(visual.yeet_trail_ghost_count()).is_less_equal(before)
+
+
+func test_freeing_events_bus_before_player_visual_throws_no_errors_and_disconnects_wall_jumped() -> void:
+	var bus := preload("res://scripts/autoload/events.gd").new()
+	var body := PLAYER_SCENE.instantiate() as PlayerController
+	body.events = bus
+	body.human_controlled = false
+	add_child(body)
+	var visual := _visual(body)
+	var on_wall_jumped := Callable(visual, &"_on_wall_jumped")
+	assert_bool(body.wall_jumped.is_connected(on_wall_jumped)).is_true()
+	bus.free()
+	visual._physics_process(FRAME)
+	remove_child(body)
+	assert_bool(body.wall_jumped.is_connected(on_wall_jumped)).is_false()
+	body.free()
