@@ -67,16 +67,17 @@ static func apply_hair(model: Node, data: PlayerData, tuning: PlayerLookTuning =
 	return material
 
 
-## The colour of the short base hair: the hair colour, or the skin tone when bald or under a
-## style with a bare scalp, like a mohawk's shaved sides (#891).
+## The colour of the short base hair: the hair colour, the skin tone when bald, or a dark
+## buzz (skin mixed with the hair colour) under a style with shaved sides, like a mohawk (#891).
 static func hair_color_of(data: PlayerData, tuning: PlayerLookTuning = DEFAULT_TUNING) -> Color:
 	if data != null and data.hair_style == PlayerData.HairStyle.BALD:
 		return shown_skin(data, tuning)
+	var index := clampi(data.hair_color if data != null else 0, 0, PlayerData.HAIR_COLORS.size() - 1)
+	var hair: Color = PlayerData.HAIR_COLORS[index]
 	var piece := _piece(tuning.hair_pieces, data.hair_style) if data != null and tuning != null else null
 	if piece != null and piece.bare_scalp and _piece(tuning.headwear_pieces, data.headwear) == null:
-		return shown_skin(data, tuning)
-	var index := clampi(data.hair_color if data != null else 0, 0, PlayerData.HAIR_COLORS.size() - 1)
-	return PlayerData.HAIR_COLORS[index]
+		return shown_skin(data, tuning).lerp(hair, tuning.shaved_hair_mix)
+	return hair
 
 
 ## Puts the player's hair style and headwear on the model's Head bone (#891), replacing

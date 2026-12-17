@@ -208,13 +208,27 @@ func test_headwear_hides_the_hair_style_except_a_headband() -> void:
 func test_a_backwards_cap_has_its_brim_at_the_back() -> void:
 	var data := _data(PlayerData.Archetype.HYBRID)
 	data.headwear = PlayerData.Headwear.CAP
-	var forward := (_slot_meshes(_body(data))[0] as MeshInstance3D).get_aabb()
+	var forward := _brim_side(_slot_meshes(_body(data))[0] as MeshInstance3D)
 	data.headwear = PlayerData.Headwear.CAP_BACKWARDS
-	var back := (_slot_meshes(_body(data))[0] as MeshInstance3D).get_aabb()
-	# The face looks down +Z in the model's rest space: the brim reaches past the brow
-	# forwards on one and past the back of the head on the other.
-	assert_float(forward.end.z).is_greater(back.end.z + 0.02)
-	assert_float(back.position.z).is_less(forward.position.z - 0.02)
+	var back := _brim_side(_slot_meshes(_body(data))[0] as MeshInstance3D)
+	# The face looks down +Z in the model's rest space.
+	assert_float(forward).is_greater(0.03)
+	assert_float(back).is_less(-0.03)
+
+
+## The Z offset of the vertex farthest from the cap's mean along Z: the brim tip, since
+## the crown is round and the brim sticks out on one side.
+func _brim_side(mesh: MeshInstance3D) -> float:
+	var verts: PackedVector3Array = mesh.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+	var mean := 0.0
+	for v in verts:
+		mean += v.z
+	mean /= verts.size()
+	var far := 0.0
+	for v in verts:
+		if absf(v.z - mean) > absf(far):
+			far = v.z - mean
+	return far
 
 
 func test_headwear_wears_team_colours_and_hair_the_hair_colour() -> void:
@@ -262,8 +276,10 @@ func test_a_mohawk_has_shaved_sides_unless_covered() -> void:
 	data.hair_color = 3
 	var body := _body(data)
 	var hair := body.find_child(PlayerLook.HAIR_MESH_NAME, true, false) as MeshInstance3D
-	assert_object((hair.material_override as ShaderMaterial).get_shader_parameter("primary_color")) \
-			.is_equal(PlayerLook.shown_skin(data))
+	var buzz: Color = (hair.material_override as ShaderMaterial).get_shader_parameter("primary_color")
+	assert_object(buzz).is_equal(PlayerLook.shown_skin(data).lerp(PlayerData.HAIR_COLORS[3], _tuning.shaved_hair_mix))
+	# A buzz between skin and hair, not bare skin.
+	assert_object(buzz).is_not_equal(PlayerLook.shown_skin(data))
 	data.headwear = PlayerData.Headwear.BEANIE
 	body.set_player_data(data)
 	assert_object((hair.material_override as ShaderMaterial).get_shader_parameter("primary_color")) \

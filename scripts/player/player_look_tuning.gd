@@ -19,6 +19,10 @@ extends Resource
 ## Average linear brightness of the hair texels in the body atlas, so the tint
 ## keeps the painted strands (measured from base_player_texture_0.png).
 @export var hair_detail_reference: float = 0.0
+## How much of the hair colour the short base hair keeps under a style with shaved sides
+## (a mohawk): 0 = bare skin, 1 = full hair colour. A dark buzz reads as shaved, bare skin
+## shows the base scalp's flat paint and seams.
+@export var shaved_hair_mix: float = 0.0
 ## Average linear brightness of the skin texels in the body atlas, printed by
 ## tools/art/bake_skin_mask.py, so a new skin tone keeps the painted shading.
 @export var skin_reference: float = 0.0
@@ -50,6 +54,8 @@ func validate() -> PackedStringArray:
 		errors.append("big_man_min_weight_lb must be above 0")
 	if hair_detail_reference <= 0.0:
 		errors.append("hair_detail_reference must be above 0")
+	if shaved_hair_mix <= 0.0 or shaved_hair_mix > 1.0:
+		errors.append("shaved_hair_mix must be above 0 and at most 1")
 	if light_skin_exposure <= 0.0 or light_skin_exposure > 1.0:
 		errors.append("light_skin_exposure must be above 0 and at most 1")
 	if hair_pieces.size() < PlayerData.HairStyle.size():

@@ -16,7 +16,8 @@ enum Tint { NONE, HAIR, TEAM_PRIMARY, TEAM_SECONDARY, TEAM_TRIM }
 @export var detail_reference: float = 0.0
 ## Hair stays on under it (a headband). Otherwise only the short base hair shows.
 @export var shows_hair: bool = false
-## The short base hair under it takes the skin tone (shaved sides under a mohawk).
+## The short base hair under it becomes a dark buzz (shaved sides under a mohawk);
+## PlayerLookTuning.shaved_hair_mix sets how dark.
 @export var bare_scalp: bool = false
 
 

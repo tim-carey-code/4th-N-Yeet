@@ -43,18 +43,22 @@ from mathutils import Matrix, Vector
 # hug: after sizing, push every vertex that sits inside any head (the base head with its short
 #   hair, and each swapped-in head) out to `hug` metres above that head's surface, so the
 #   piece can be sized snug without the skull poking through it.
+# strip: squeeze the piece side to side into a crest this many metres either side of the
+#   head's centre line, then drop what still hangs below the scalp (a mohawk model that came
+#   as a swept mane with side locks). underside: see conform(); used on the second pass.
 # turn: model the piece turned half round first (a cap worn backwards gets its own fit).
 # tex: texture size.
 PIECES = {
     "cap": {"keep": "all", "tris": 2500, "width": 0.94, "zscale": 0.75, "tilt": -5.0, "front": 1.757, "depth": -0.012,
             "hug": 0.004, "tex": 512},
     "cap_backwards": {"keep": "all", "tris": 2500, "width": 0.94, "zscale": 0.75, "tilt": 5.0, "turn": True,
-                      "front": 1.772, "depth": 0.012, "hug": 0.004, "tex": 512},
+                      "front": 1.762, "depth": 0.002, "hug": 0.004, "tex": 512},
     "beanie": {"keep": "all", "tris": 2500, "width": 0.93, "front": 1.772, "depth": 0.005, "hug": 0.004, "tex": 512},
     "headband": {"keep": "all", "tris": 1500, "length": 0.82, "zscale": 0.7, "tilt": -12.0, "front": 1.755, "depth": 0.0, "hug": 0.004, "tex": 512},
     "durag": {"keep": "light", "tris": 2500, "width": 0.88, "front": 1.775, "depth": 0.005, "hug": 0.003, "tex": 512},
     "hair_afro": {"keep": "dark", "tris": 4000, "width": 1.8, "front": 1.78, "depth": 0.015, "tex": 512},
-    "hair_mohawk": {"keep": "dark", "tris": 3000, "length": 0.85, "front": 1.81, "depth": 0.01, "conform": True, "tex": 512},
+    "hair_mohawk": {"keep": "dark", "tris": 3000, "length": 0.85, "front": 1.81, "depth": 0.01, "zscale": 0.6, "conform": True,
+                    "strip": 0.035, "underside": 15.0, "tex": 512},
     "hair_flat_top": {"keep": "all", "tris": 3000, "width": 1.2, "front": 1.785, "depth": 0.0, "tex": 512},
     "hair_dreads": {"keep": "not_skin", "tris": 4000, "width": 1.7, "top": 0.02, "depth": 0.02,
                     "cut_face": True, "tex": 512},
@@ -366,9 +370,11 @@ def scalp_profile(paths, half_width=0.02, step=0.01):
     return ys[keep], best[keep]
 
 
-def conform(obj, profile, sink=0.004, half_width=0.03):
+def conform(obj, profile, sink=0.004, half_width=0.03, underside=0.0):
     """Moves every vertex down by the gap between the piece's underside and the scalp at its
-    front-to-back position (smoothed), so the base sits `sink` into the scalp."""
+    front-to-back position (smoothed), so the base sits `sink` into the scalp. `underside` is
+    the percentile of the band's heights taken as its underside: 0 = the lowest vertex; higher
+    lets the main mass sit down when a few thin strands hang under it (strip drops those)."""
     ys, scalp = profile
     pts = np.array([v.co[:] for v in obj.data.vertices])
     gaps = np.full(len(ys), np.nan)
@@ -378,7 +384,7 @@ def conform(obj, profile, sink=0.004, half_width=0.03):
         # Locks that hang down outside the head (below the scalp) are not the base.
         band = band[band > -0.01]
         if len(band):
-            gaps[i] = band.min() + sink
+            gaps[i] = np.percentile(band, underside) + sink
     ok = ~np.isnan(gaps)
     gaps = np.interp(ys, ys[ok], gaps[ok])
     gaps = np.convolve(np.pad(gaps, 2, mode="edge"), np.ones(5) / 5.0, mode="valid")
@@ -387,6 +393,35 @@ def conform(obj, profile, sink=0.004, half_width=0.03):
     for v, d in zip(obj.data.vertices, drop):
         v.co.z -= float(d)
     obj.data.update()
+
+
+def squeeze(obj, half_width):
+    """Scales the piece side to side so it spans `half_width` either side of the centre line."""
+    xs = np.array([v.co.x for v in obj.data.vertices])
+    k = half_width / max(np.abs(xs).max(), 1e-6)
+    for v in obj.data.vertices:
+        v.co.x *= k
+    obj.data.update()
+    print("squeeze x by %.2f" % k)
+
+
+def strip(obj, profile, below=0.006):
+    """Drops faces whose centre is more than `below` under the scalp at its front-to-back
+    position (locks hanging down the sides or the back)."""
+    ys, scalp = profile
+    bm = bmesh.new()
+    bm.from_mesh(obj.data)
+    drop = []
+    for f in bm.faces:
+        c = f.calc_center_median()
+        if c.z < float(np.interp(c.y, ys, scalp)) - below:
+            drop.append(f)
+    bmesh.ops.delete(bm, geom=drop, context="FACES")
+    loose = [v for v in bm.verts if not v.link_faces]
+    bmesh.ops.delete(bm, geom=loose, context="VERTS")
+    bm.to_mesh(obj.data)
+    bm.free()
+    print("strip dropped %d faces" % len(drop))
 
 
 def cut_face(obj, lo, hi, hairline=1.79):
@@ -424,7 +459,18 @@ def main():
     decimate(obj, piece["tris"])
     fit(obj, piece, lo, hi)
     if piece.get("conform"):
-        conform(obj, scalp_profile([a.base] + a.heads))
+        profile = scalp_profile([a.base] + a.heads)
+        if piece.get("strip"):
+            squeeze(obj, piece["strip"])
+        conform(obj, profile)
+        if piece.get("strip"):
+            # Dropping the hanging locks can leave an arch over the scalp where they were the
+            # lowest part: lay what is left down again, then drop what that pushes under.
+            strip(obj, profile)
+            drop_small_islands(obj)
+            conform(obj, profile, underside=piece.get("underside", 0.0))
+            strip(obj, profile)
+            drop_small_islands(obj)
     if piece.get("hug"):
         hug(obj, head_targets([a.base] + a.heads), piece["hug"])
     if piece.get("cut_face"):
