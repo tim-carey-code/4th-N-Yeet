@@ -939,6 +939,13 @@ func _toss(carrier_node: Node3D, tackler_node: Node3D, t: CarrierMoveTuning) -> 
 	tackler_tossed.emit(carrier_node, tackler_node)
 
 
+## True once Yeet mode has bounced its yeet_breaks_per_play one-on-one tackles
+## this play (decision 0023): the next one lands. The glow dims to show it.
+func yeet_shrug_spent() -> bool:
+	return tuning != null and tuning.yeet_break_every_one_on_one and tuning.yeet_breaks_per_play > 0 \
+			and _yeet_breaks_this_play >= tuning.yeet_breaks_per_play
+
+
 ## Yeet mode on offense (#789, decision 0021): true when a down outcome should
 ## bounce off. The carrier's team is active, the tackler's is not (both active
 ## cancel out), and the tackle is one-on-one: no other defender within

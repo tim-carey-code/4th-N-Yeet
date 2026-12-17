@@ -60,6 +60,7 @@ glow_fill = 0.18
 glow_pulse_hz = 2.2
 glow_pulse_share = 0.35
 glow_band_share = 0.45
+glow_spent_share = 0.3
 glow_band_spacing_m = 0.7
 glow_band_speed_mps = 2.2
 ; GUESSES (decision 0022): gold afterimages behind a style move, outside Yeet mode too.

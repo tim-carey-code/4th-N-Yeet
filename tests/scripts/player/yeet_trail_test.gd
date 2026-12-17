@@ -230,3 +230,41 @@ func test_a_cpu_ball_carrier_leaves_a_trail_but_a_cpu_without_the_ball_does_not(
 	for i in steps:
 		trail.step(FRAME, controller, _tuning)
 	assert_int(trail.ghost_count()).is_equal(0)
+
+
+# --- Yeet shrug spent (decision 0023) ---
+
+func test_the_glow_dims_once_the_plays_yeet_shrug_is_spent() -> void:
+	var fx: YeetFxTuning = load("res://data/players/yeet_fx_tuning.tres")
+	assert_float(fx.glow_spent_share).is_less(1.0)
+	var tackle := auto_free(Tackle.new()) as Tackle
+	tackle.tuning = (tackle.tuning as TackleTuning).duplicate()
+	tackle.tuning.yeet_break_every_one_on_one = true
+	tackle.tuning.yeet_breaks_per_play = 1
+	add_child(tackle)
+	var body := _player()
+	body.human_controlled = false
+	body.tackle = tackle
+	var visual := _visual(body)
+	visual._physics_process(FRAME)
+	var mat := visual.yeet_trail._glow_material
+	assert_bool(visual.yeet_trail.is_spent()).is_false()
+	assert_float(float(mat.get_shader_parameter(&"strength"))).is_equal_approx(_tuning.yeet_glow_strength, 0.0001)
+	tackle._yeet_breaks_this_play = 1
+	assert_bool(tackle.yeet_shrug_spent()).is_true()
+	visual._physics_process(FRAME)
+	assert_bool(visual.yeet_trail.is_spent()).is_true()
+	assert_float(float(mat.get_shader_parameter(&"strength"))).is_equal_approx(
+			_tuning.yeet_glow_strength * fx.glow_spent_share, 0.0001)
+	# A new play resets the count and the glow comes back to full.
+	tackle._yeet_breaks_this_play = 0
+	visual._physics_process(FRAME)
+	assert_bool(visual.yeet_trail.is_spent()).is_false()
+
+
+func test_yeet_shrug_is_never_spent_under_the_old_every_tackle_rule() -> void:
+	var tackle := auto_free(Tackle.new()) as Tackle
+	tackle.tuning = (tackle.tuning as TackleTuning).duplicate()
+	tackle.tuning.yeet_breaks_per_play = 0
+	tackle._yeet_breaks_this_play = 5
+	assert_bool(tackle.yeet_shrug_spent()).is_false()
