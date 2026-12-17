@@ -78,10 +78,12 @@ func refresh() -> void:
 ## while the target is in view. A target behind the camera is mirrored through the
 ## screen centre, so the arrow points the way to turn.
 static func place(screen: Vector2, margin: Vector2, p: Vector2, behind: bool) -> Dictionary:
-	var center := screen * 0.5
-	var inset := Rect2(margin, screen - margin * 2.0)
+	var safe_screen := screen.max(Vector2.ZERO)
+	var center := safe_screen * 0.5
+	var clamped_margin := margin.clamp(Vector2.ZERO, center)
+	var inset := Rect2(clamped_margin, (safe_screen - clamped_margin * 2.0).max(Vector2.ZERO))
 	var q := center - (p - center) if behind else p
-	if not behind and inset.has_point(q):
+	if not behind and inset.size.x > 0.0 and inset.size.y > 0.0 and inset.has_point(q):
 		return {"show": false, "pos": Vector2.ZERO, "angle": 0.0}
 	var d := q - center
 	if d.length() < 0.001:

@@ -95,6 +95,14 @@ func test_a_huge_margin_never_breaks_the_math() -> void:
 	var r := OffscreenArrow.place(Vector2(100, 100), Vector2(80, 80), Vector2(500, 50), false)
 	assert_bool(r["show"]).is_true()
 	assert_bool((r["pos"] as Vector2).is_finite()).is_true()
+	assert_float((r["pos"] as Vector2).x).is_greater_equal(50.0)
+	var asym := OffscreenArrow.place(Vector2(100, 100), Vector2(80, 10), Vector2(500, 50), false)
+	assert_bool(asym["show"]).is_true()
+	assert_bool((asym["pos"] as Vector2).is_finite()).is_true()
+	assert_float((asym["pos"] as Vector2).x).is_greater_equal(50.0)
+	var zero := OffscreenArrow.place(Vector2.ZERO, Vector2(40, 40), Vector2(10, 10), false)
+	assert_bool(zero["show"]).is_true()
+	assert_bool((zero["pos"] as Vector2).is_finite()).is_true()
 
 
 func test_in_view_player_has_no_arrow_and_an_off_screen_one_does() -> void:
@@ -136,7 +144,8 @@ func test_a_freed_target_hides_the_arrow_without_errors() -> void:
 	var gone := Node3D.new()
 	add_child(gone)
 	gone.global_position = Vector3(400, 0, 0)
-	_arrow.target_provider = func() -> Node3D: return gone
+	var ref := [gone]
+	_arrow.target_provider = func() -> Variant: return ref[0]
 	_arrow.refresh()
 	assert_bool(_arrow.is_arrow_shown()).is_true()
 	remove_child(gone)
