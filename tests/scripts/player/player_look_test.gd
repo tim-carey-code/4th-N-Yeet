@@ -205,13 +205,16 @@ func test_headwear_hides_the_hair_style_except_a_headband() -> void:
 	assert_bool((body.find_child(PlayerLook.HAIR_MESH_NAME, true, false) as MeshInstance3D).visible).is_true()
 
 
-func test_a_backwards_cap_is_the_cap_turned_round() -> void:
+func test_a_backwards_cap_has_its_brim_at_the_back() -> void:
 	var data := _data(PlayerData.Archetype.HYBRID)
 	data.headwear = PlayerData.Headwear.CAP
-	var forward := (_slot_meshes(_body(data))[0] as MeshInstance3D).transform
+	var forward := (_slot_meshes(_body(data))[0] as MeshInstance3D).get_aabb()
 	data.headwear = PlayerData.Headwear.CAP_BACKWARDS
-	var back := (_slot_meshes(_body(data))[0] as MeshInstance3D).transform
-	assert_float(forward.basis.z.dot(back.basis.z)).is_less(-0.99)
+	var back := (_slot_meshes(_body(data))[0] as MeshInstance3D).get_aabb()
+	# The face looks down +Z in the model's rest space: the brim reaches past the brow
+	# forwards on one and past the back of the head on the other.
+	assert_float(forward.end.z).is_greater(back.end.z + 0.02)
+	assert_float(back.position.z).is_less(forward.position.z - 0.02)
 
 
 func test_headwear_wears_team_colours_and_hair_the_hair_colour() -> void:

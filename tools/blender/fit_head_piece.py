@@ -40,14 +40,21 @@ from mathutils import Matrix, Vector
 # conform: lay the piece's base along the scalp (a crest like a mohawk): every vertex moves
 #   down by the gap between the piece's underside and the lowest scalp of all heads at its
 #   front-to-back position, so the crest keeps its shape and sits on the head.
+# hug: after sizing, push every vertex that sits inside any head (the base head with its short
+#   hair, and each swapped-in head) out to `hug` metres above that head's surface, so the
+#   piece can be sized snug without the skull poking through it.
+# turn: model the piece turned half round first (a cap worn backwards gets its own fit).
 # tex: texture size.
 PIECES = {
-    "cap": {"keep": "all", "tris": 2500, "width": 1.05, "zscale": 0.75, "tilt": -5.0, "front": 1.757, "depth": -0.018, "tex": 512},
-    "beanie": {"keep": "all", "tris": 2500, "width": 0.97, "front": 1.778, "depth": 0.005, "tex": 512},
-    "headband": {"keep": "all", "tris": 1500, "length": 0.88, "front": 1.752, "depth": 0.0, "tex": 512},
-    "durag": {"keep": "light", "tris": 2500, "width": 0.91, "front": 1.775, "depth": 0.005, "tex": 512},
+    "cap": {"keep": "all", "tris": 2500, "width": 0.94, "zscale": 0.75, "tilt": -5.0, "front": 1.757, "depth": -0.012,
+            "hug": 0.004, "tex": 512},
+    "cap_backwards": {"keep": "all", "tris": 2500, "width": 0.94, "zscale": 0.75, "tilt": 5.0, "turn": True,
+                      "front": 1.772, "depth": 0.012, "hug": 0.004, "tex": 512},
+    "beanie": {"keep": "all", "tris": 2500, "width": 0.93, "front": 1.772, "depth": 0.005, "hug": 0.004, "tex": 512},
+    "headband": {"keep": "all", "tris": 1500, "length": 0.82, "zscale": 0.7, "tilt": -12.0, "front": 1.755, "depth": 0.0, "hug": 0.004, "tex": 512},
+    "durag": {"keep": "light", "tris": 2500, "width": 0.88, "front": 1.775, "depth": 0.005, "hug": 0.003, "tex": 512},
     "hair_afro": {"keep": "dark", "tris": 4000, "width": 1.8, "front": 1.78, "depth": 0.015, "tex": 512},
-    "hair_mohawk": {"keep": "dark", "tris": 3000, "length": 0.88, "front": 1.81, "depth": 0.02, "tex": 512},
+    "hair_mohawk": {"keep": "dark", "tris": 3000, "length": 0.85, "front": 1.81, "depth": 0.01, "conform": True, "tex": 512},
     "hair_flat_top": {"keep": "all", "tris": 3000, "width": 1.2, "front": 1.785, "depth": 0.0, "tex": 512},
     "hair_dreads": {"keep": "not_skin", "tris": 4000, "width": 1.7, "top": 0.02, "depth": 0.02,
                     "cut_face": True, "tex": 512},
@@ -252,6 +259,8 @@ def fit(obj, piece, lo, hi):
     else:
         scale = piece["width"] * (hi[0] - lo[0]) / (phi[0] - plo[0])
     pts = pts * scale
+    if piece.get("turn"):
+        pts[:, :2] *= -1.0
     pts[:, 2] *= piece.get("zscale", 1.0)
     if piece.get("tilt"):
         c = (pts.min(0) + pts.max(0)) / 2.0
@@ -273,6 +282,65 @@ def fit(obj, piece, lo, hi):
     for v, p in zip(obj.data.vertices, pts):
         v.co = Vector(p)
     obj.data.update()
+
+
+def head_targets(paths):
+    """One mesh object per head (base head + short hair joined, and each swapped-in head),
+    left in the scene as shrinkwrap targets."""
+    targets = []
+    for path in paths:
+        objs = import_any(path)
+        names = [o.name for o in objs]
+        meshes = [o for o in objs if o.type == "MESH" and (o.name.startswith("HeadMesh") or o.name.startswith("HairMesh"))]
+        for o in objs:
+            if o.type == "ARMATURE":
+                o.data.pose_position = "REST"
+        bpy.ops.object.select_all(action="DESELECT")
+        for o in meshes:
+            o.select_set(True)
+        bpy.context.view_layer.objects.active = meshes[0]
+        for o in meshes:
+            for m in list(o.modifiers):
+                o.modifiers.remove(m)
+        if len(meshes) > 1:
+            bpy.ops.object.join()
+        target = bpy.context.view_layer.objects.active
+        target.parent = None
+        bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
+        for name in names:
+            if name != target.name and name in bpy.data.objects:
+                bpy.data.objects.remove(bpy.data.objects[name], do_unlink=True)
+        targets.append(target)
+    return targets
+
+
+def hug(obj, targets, offset):
+    """Pushes vertices inside any head out to `offset` above it (shrinkwrap, outside only),
+    smooths away the dents that leaves, then pushes out again by half the offset."""
+    _push_out(obj, targets, offset)
+    mod = obj.modifiers.new("smooth", "SMOOTH")
+    mod.factor = 0.5
+    mod.iterations = 6
+    bpy.ops.object.select_all(action="DESELECT")
+    obj.select_set(True)
+    bpy.context.view_layer.objects.active = obj
+    bpy.ops.object.modifier_apply(modifier=mod.name)
+    _push_out(obj, targets, offset * 0.5)
+    for target in targets:
+        bpy.data.objects.remove(target, do_unlink=True)
+
+
+def _push_out(obj, targets, offset):
+    for target in targets:
+        mod = obj.modifiers.new("hug", "SHRINKWRAP")
+        mod.target = target
+        mod.wrap_method = "NEAREST_SURFACEPOINT"
+        mod.wrap_mode = "OUTSIDE"
+        mod.offset = offset
+        bpy.ops.object.select_all(action="DESELECT")
+        obj.select_set(True)
+        bpy.context.view_layer.objects.active = obj
+        bpy.ops.object.modifier_apply(modifier=mod.name)
 
 
 def scalp_profile(paths, half_width=0.02, step=0.01):
@@ -306,12 +374,15 @@ def conform(obj, profile, sink=0.004, half_width=0.03):
     gaps = np.full(len(ys), np.nan)
     centre = pts[np.abs(pts[:, 0]) < half_width]
     for i, y in enumerate(ys):
-        band = centre[np.abs(centre[:, 1] - y) < 0.01]
+        band = centre[np.abs(centre[:, 1] - y) < 0.01, 2] - scalp[i]
+        # Locks that hang down outside the head (below the scalp) are not the base.
+        band = band[band > -0.01]
         if len(band):
-            gaps[i] = band[:, 2].min() - scalp[i] + sink
+            gaps[i] = band.min() + sink
     ok = ~np.isnan(gaps)
     gaps = np.interp(ys, ys[ok], gaps[ok])
     gaps = np.convolve(np.pad(gaps, 2, mode="edge"), np.ones(5) / 5.0, mode="valid")
+    print("conform gaps (m) by y:", " ".join("%.2f:%.3f" % (y, g) for y, g in zip(ys, gaps)))
     drop = np.interp(pts[:, 1], ys, gaps)
     for v, d in zip(obj.data.vertices, drop):
         v.co.z -= float(d)
@@ -354,6 +425,8 @@ def main():
     fit(obj, piece, lo, hi)
     if piece.get("conform"):
         conform(obj, scalp_profile([a.base] + a.heads))
+    if piece.get("hug"):
+        hug(obj, head_targets([a.base] + a.heads), piece["hug"])
     if piece.get("cut_face"):
         cut_face(obj, lo, hi)
         drop_small_islands(obj)
