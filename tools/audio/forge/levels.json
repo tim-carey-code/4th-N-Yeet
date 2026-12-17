@@ -1,0 +1,541 @@
+{
+ "tackle_light": {
+  "takes": 3,
+  "loudest_400ms": -18.8,
+  "target": -21.0,
+  "volume_db": -2.2,
+  "sources": [
+   "sounds/lavender-cc0-sounds/kenney_impactsounds/Audio/impactPunch_medium_000.ogg",
+   "sounds/lavender-cc0-sounds/kenney_impactsounds/Audio/impactPunch_medium_001.ogg",
+   "sounds/lavender-cc0-sounds/kenney_impactsounds/Audio/impactPunch_medium_002.ogg",
+   "sounds/lavender-cc0-sounds/kenney_impactsounds/Audio/impactSoft_medium_000.ogg",
+   "sounds/lavender-cc0-sounds/kenney_impactsounds/Audio/impactSoft_medium_001.ogg",
+   "sounds/lavender-cc0-sounds/kenney_impactsounds/Audio/impactSoft_medium_002.ogg",
+   "sounds/sfx-kit/foley/foley-fabric-touch.wav"
+  ]
+ },
+ "block_hit": {
+  "takes": 3,
+  "loudest_400ms": -21.5,
+  "target": -25.0,
+  "volume_db": -8.0,
+  "sources": [
+   "sounds/lavender-cc0-sounds/kenney_impactsounds/Audio/impactPunch_medium_002.ogg",
+   "sounds/lavender-cc0-sounds/kenney_impactsounds/Audio/impactPunch_medium_003.ogg",
+   "sounds/lavender-cc0-sounds/kenney_impactsounds/Audio/impactPunch_medium_004.ogg",
+   "sounds/lavender-cc0-sounds/kenney_impactsounds/Audio/impactSoft_medium_001.ogg",
+   "sounds/lavender-cc0-sounds/kenney_impactsounds/Audio/impactSoft_medium_002.ogg",
+   "sounds/lavender-cc0-sounds/kenney_impactsounds/Audio/impactSoft_medium_003.ogg",
+   "sounds/sfx-kit/foley/foley-plastic-touch.wav"
+  ]
+ },
+ "tackle": {
+  "takes": 3,
+  "loudest_400ms": -15.7,
+  "target": -17.0,
+  "volume_db": -1.3,
+  "sources": [
+   "sounds/lavender-cc0-sounds/75-cc0-breaking-falling-hit-sfx/bfh1_hit_04.ogg",
+   "sounds/lavender-cc0-sounds/75-cc0-breaking-falling-hit-sfx/bfh1_hit_08.ogg",
+   "sounds/lavender-cc0-sounds/75-cc0-breaking-falling-hit-sfx/bfh1_hit_13.ogg",
+   "sounds/lavender-cc0-sounds/kenney_impactsounds/Audio/impactPunch_heavy_000.ogg",
+   "sounds/lavender-cc0-sounds/kenney_impactsounds/Audio/impactPunch_heavy_001.ogg",
+   "sounds/lavender-cc0-sounds/kenney_impactsounds/Audio/impactPunch_heavy_002.ogg",
+   "sounds/lavender-cc0-sounds/kenney_impactsounds/Audio/impactSoft_heavy_000.ogg",
+   "sounds/lavender-cc0-sounds/kenney_impactsounds/Audio/impactSoft_heavy_001.ogg",
+   "sounds/lavender-cc0-sounds/kenney_impactsounds/Audio/impactSoft_heavy_002.ogg",
+   "sounds/lavender-cc0-sounds/warfork-cc0/sounds/players/male/dash_1.ogg",
+   "sounds/lavender-cc0-sounds/warfork-cc0/sounds/players/male/pain50.ogg",
+   "sounds/lavender-cc0-sounds/warfork-cc0/sounds/players/male/pain75.ogg"
+  ]
+ },
+ "big_hit": {
+  "takes": 3,
+  "loudest_400ms": -17.4,
+  "target": -14.0,
+  "volume_db": 3.4,
+  "sources": [
+   "sounds/lavender-cc0-sounds/75-cc0-breaking-falling-hit-sfx/bfh1_breaking_02.ogg",
+   "sounds/lavender-cc0-sounds/75-cc0-breaking-falling-hit-sfx/bfh1_hit_05.ogg",
+   "sounds/lavender-cc0-sounds/75-cc0-breaking-falling-hit-sfx/bfh1_hit_06.ogg",
+   "sounds/lavender-cc0-sounds/75-cc0-breaking-falling-hit-sfx/bfh1_hit_09.ogg",
+   "sounds/lavender-cc0-sounds/75-cc0-breaking-falling-hit-sfx/bfh1_hit_10.ogg",
+   "sounds/lavender-cc0-sounds/75-cc0-breaking-falling-hit-sfx/bfh1_hit_12.ogg",
+   "sounds/lavender-cc0-sounds/kenney_impactsounds/Audio/impactPunch_heavy_001.ogg",
+   "sounds/lavender-cc0-sounds/kenney_impactsounds/Audio/impactPunch_heavy_002.ogg",
+   "sounds/lavender-cc0-sounds/kenney_impactsounds/Audio/impactPunch_heavy_003.ogg",
+   "sounds/lavender-cc0-sounds/kenney_impactsounds/Audio/impactSoft_heavy_002.ogg",
+   "sounds/lavender-cc0-sounds/kenney_impactsounds/Audio/impactSoft_heavy_003.ogg",
+   "sounds/lavender-cc0-sounds/kenney_impactsounds/Audio/impactSoft_heavy_004.ogg",
+   "sounds/lavender-cc0-sounds/warfork-cc0/sounds/players/male/pain100.ogg",
+   "sounds/lavender-cc0-sounds/warfork-cc0/sounds/players/male/pain75.ogg",
+   "sounds/lavender-cc0-sounds/warfork-cc0/sounds/players/padpork/pain50.ogg",
+   "sounds/sfx-kit/impacts/impact-deep-hard.wav"
+  ]
+ },
+ "big_hit_monster": {
+  "takes": 3,
+  "loudest_400ms": -15.6,
+  "target": -10.5,
+  "volume_db": 4.0,
+  "sources": [
+   "sounds/lavender-cc0-sounds/75-cc0-breaking-falling-hit-sfx/bfh1_breaking_01.ogg",
+   "sounds/lavender-cc0-sounds/75-cc0-breaking-falling-hit-sfx/bfh1_breaking_02.ogg",
+   "sounds/lavender-cc0-sounds/75-cc0-breaking-falling-hit-sfx/bfh1_hit_01.ogg",
+   "sounds/lavender-cc0-sounds/75-cc0-breaking-falling-hit-sfx/bfh1_hit_03.ogg",
+   "sounds/lavender-cc0-sounds/75-cc0-breaking-falling-hit-sfx/bfh1_hit_11.ogg",
+   "sounds/lavender-cc0-sounds/75-cc0-breaking-falling-hit-sfx/bfh1_rock_breaking_02.ogg",
+   "sounds/lavender-cc0-sounds/kenney_impactsounds/Audio/impactPunch_heavy_000.ogg",
+   "sounds/lavender-cc0-sounds/kenney_impactsounds/Audio/impactPunch_heavy_001.ogg",
+   "sounds/lavender-cc0-sounds/kenney_impactsounds/Audio/impactPunch_heavy_002.ogg",
+   "sounds/lavender-cc0-sounds/kenney_impactsounds/Audio/impactPunch_heavy_003.ogg",
+   "sounds/lavender-cc0-sounds/kenney_impactsounds/Audio/impactPunch_heavy_004.ogg",
+   "sounds/lavender-cc0-sounds/kenney_impactsounds/Audio/impactSoft_heavy_000.ogg",
+   "sounds/lavender-cc0-sounds/kenney_impactsounds/Audio/impactSoft_heavy_001.ogg",
+   "sounds/lavender-cc0-sounds/kenney_impactsounds/Audio/impactSoft_heavy_002.ogg",
+   "sounds/lavender-cc0-sounds/warfork-cc0/sounds/players/male/death.ogg",
+   "sounds/lavender-cc0-sounds/warfork-cc0/sounds/players/male/pain100.ogg",
+   "sounds/lavender-cc0-sounds/warfork-cc0/sounds/players/padpork/pain100.ogg",
+   "sounds/sfx-kit/booms-and-bass/boom-hit-strong.wav",
+   "sounds/sfx-kit/cinematic-hits/cinematic-slam-big.wav"
+  ]
+ },
+ "hit_thud": {
+  "takes": 1,
+  "loudest_400ms": -21.1,
+  "target": -20.0,
+  "volume_db": 1.1,
+  "sources": [
+   "sounds/sfx-kit/impacts/impact-deep-hard.wav"
+  ]
+ },
+ "truck": {
+  "takes": 3,
+  "loudest_400ms": -15.8,
+  "target": -15.0,
+  "volume_db": 0.8,
+  "sources": [
+   "sounds/lavender-cc0-sounds/75-cc0-breaking-falling-hit-sfx/bfh1_hit_04.ogg",
+   "sounds/lavender-cc0-sounds/75-cc0-breaking-falling-hit-sfx/bfh1_hit_07.ogg",
+   "sounds/lavender-cc0-sounds/75-cc0-breaking-falling-hit-sfx/bfh1_hit_08.ogg",
+   "sounds/lavender-cc0-sounds/Micro Pack - Organic Wooshes/Classic Swish 1.wav",
+   "sounds/lavender-cc0-sounds/Micro Pack - Organic Wooshes/Thunk 1.wav",
+   "sounds/lavender-cc0-sounds/Micro Pack - Organic Wooshes/Thunk 2.wav",
+   "sounds/lavender-cc0-sounds/kenney_impactsounds/Audio/impactPunch_heavy_000.ogg",
+   "sounds/lavender-cc0-sounds/kenney_impactsounds/Audio/impactPunch_heavy_001.ogg",
+   "sounds/lavender-cc0-sounds/kenney_impactsounds/Audio/impactPunch_heavy_004.ogg",
+   "sounds/lavender-cc0-sounds/kenney_impactsounds/Audio/impactSoft_heavy_000.ogg",
+   "sounds/lavender-cc0-sounds/kenney_impactsounds/Audio/impactSoft_heavy_003.ogg",
+   "sounds/lavender-cc0-sounds/kenney_impactsounds/Audio/impactSoft_heavy_004.ogg",
+   "sounds/lavender-cc0-sounds/warfork-cc0/sounds/players/male/dash_1.ogg",
+   "sounds/lavender-cc0-sounds/warfork-cc0/sounds/players/male/dash_2.ogg",
+   "sounds/lavender-cc0-sounds/warfork-cc0/sounds/players/male/jump_2.ogg"
+  ]
+ },
+ "stiff_arm": {
+  "takes": 3,
+  "loudest_400ms": -14.4,
+  "target": -19.0,
+  "volume_db": -4.6,
+  "sources": [
+   "sounds/lavender-cc0-sounds/kenney_impactsounds/Audio/impactPunch_medium_002.ogg",
+   "sounds/lavender-cc0-sounds/kenney_impactsounds/Audio/impactPunch_medium_003.ogg",
+   "sounds/lavender-cc0-sounds/kenney_impactsounds/Audio/impactPunch_medium_004.ogg",
+   "sounds/lavender-cc0-sounds/kenney_impactsounds/Audio/impactSoft_medium_000.ogg",
+   "sounds/lavender-cc0-sounds/kenney_impactsounds/Audio/impactSoft_medium_001.ogg",
+   "sounds/lavender-cc0-sounds/kenney_impactsounds/Audio/impactSoft_medium_004.ogg",
+   "sounds/lavender-cc0-sounds/warfork-cc0/sounds/players/male/jump_1.ogg",
+   "sounds/lavender-cc0-sounds/warfork-cc0/sounds/players/male/jump_2.ogg",
+   "sounds/lavender-cc0-sounds/warfork-cc0/sounds/players/male/wj_1.ogg",
+   "sounds/sfx-kit/swishes-and-zips/swish-hard.wav",
+   "sounds/sfx-kit/swishes-and-zips/swish-medium.wav",
+   "sounds/sfx-kit/whooshes/whoosh-fast-hard.wav"
+  ]
+ },
+ "wall_hit": {
+  "takes": 3,
+  "loudest_400ms": -15.4,
+  "target": -16.0,
+  "volume_db": -0.6,
+  "sources": [
+   "sounds/lavender-cc0-sounds/kenney_impactsounds/Audio/footstep_concrete_001.ogg",
+   "sounds/lavender-cc0-sounds/kenney_impactsounds/Audio/footstep_concrete_002.ogg",
+   "sounds/lavender-cc0-sounds/kenney_impactsounds/Audio/footstep_concrete_003.ogg",
+   "sounds/lavender-cc0-sounds/kenney_impactsounds/Audio/impactPunch_heavy_000.ogg",
+   "sounds/lavender-cc0-sounds/kenney_impactsounds/Audio/impactPunch_heavy_001.ogg",
+   "sounds/lavender-cc0-sounds/kenney_impactsounds/Audio/impactPunch_heavy_002.ogg",
+   "sounds/lavender-cc0-sounds/kenney_impactsounds/Audio/impactSoft_heavy_000.ogg",
+   "sounds/lavender-cc0-sounds/kenney_impactsounds/Audio/impactSoft_heavy_001.ogg",
+   "sounds/lavender-cc0-sounds/kenney_impactsounds/Audio/impactSoft_heavy_002.ogg",
+   "sounds/sfx-kit/impacts/impact-deep-hard.wav",
+   "sounds/stargate-sample-pack/karoryfer/percussion/chain_drop.wav"
+  ]
+ },
+ "footstep_turf": {
+  "takes": 4,
+  "loudest_400ms": -25.2,
+  "target": -36.0,
+  "volume_db": -10.8,
+  "sources": [
+   "sounds/lavender-cc0-sounds/kenney_impactsounds/Audio/footstep_grass_000.ogg",
+   "sounds/lavender-cc0-sounds/kenney_impactsounds/Audio/footstep_grass_001.ogg",
+   "sounds/lavender-cc0-sounds/kenney_impactsounds/Audio/footstep_grass_002.ogg",
+   "sounds/lavender-cc0-sounds/kenney_impactsounds/Audio/footstep_grass_003.ogg",
+   "sounds/lavender-cc0-sounds/kenney_impactsounds/Audio/impactSoft_medium_000.ogg",
+   "sounds/lavender-cc0-sounds/kenney_impactsounds/Audio/impactSoft_medium_001.ogg",
+   "sounds/lavender-cc0-sounds/kenney_impactsounds/Audio/impactSoft_medium_002.ogg",
+   "sounds/lavender-cc0-sounds/kenney_impactsounds/Audio/impactSoft_medium_003.ogg"
+  ]
+ },
+ "land_turf": {
+  "takes": 3,
+  "loudest_400ms": -21.9,
+  "target": -27.0,
+  "volume_db": -5.1,
+  "sources": [
+   "sounds/lavender-cc0-sounds/kenney_impactsounds/Audio/footstep_grass_000.ogg",
+   "sounds/lavender-cc0-sounds/kenney_impactsounds/Audio/footstep_grass_001.ogg",
+   "sounds/lavender-cc0-sounds/kenney_impactsounds/Audio/footstep_grass_002.ogg",
+   "sounds/lavender-cc0-sounds/kenney_impactsounds/Audio/footstep_grass_003.ogg",
+   "sounds/lavender-cc0-sounds/kenney_impactsounds/Audio/footstep_grass_004.ogg",
+   "sounds/lavender-cc0-sounds/kenney_impactsounds/Audio/impactSoft_medium_002.ogg",
+   "sounds/lavender-cc0-sounds/kenney_impactsounds/Audio/impactSoft_medium_003.ogg",
+   "sounds/lavender-cc0-sounds/kenney_impactsounds/Audio/impactSoft_medium_004.ogg",
+   "sounds/sfx-kit/foley/foley-fabric-touch.wav"
+  ]
+ },
+ "jump": {
+  "takes": 3,
+  "loudest_400ms": -20.2,
+  "target": -28.0,
+  "volume_db": -7.8,
+  "sources": [
+   "sounds/lavender-cc0-sounds/kenney_impactsounds/Audio/footstep_grass_002.ogg",
+   "sounds/lavender-cc0-sounds/kenney_impactsounds/Audio/footstep_grass_003.ogg",
+   "sounds/lavender-cc0-sounds/kenney_impactsounds/Audio/footstep_grass_004.ogg",
+   "sounds/lavender-cc0-sounds/warfork-cc0/sounds/players/male/jump_1.ogg",
+   "sounds/lavender-cc0-sounds/warfork-cc0/sounds/players/male/jump_2.ogg",
+   "sounds/lavender-cc0-sounds/warfork-cc0/sounds/players/male/wj_2.ogg",
+   "sounds/sfx-kit/swishes-and-zips/swish-medium.wav",
+   "sounds/sfx-kit/swishes-and-zips/zip-out-hard.wav",
+   "sounds/sfx-kit/swishes-and-zips/zip-out-medium.wav"
+  ]
+ },
+ "stumble": {
+  "takes": 3,
+  "loudest_400ms": -15.6,
+  "target": -25.0,
+  "volume_db": -9.4,
+  "sources": [
+   "sounds/lavender-cc0-sounds/kenney_impactsounds/Audio/footstep_grass_000.ogg",
+   "sounds/lavender-cc0-sounds/kenney_impactsounds/Audio/footstep_grass_001.ogg",
+   "sounds/lavender-cc0-sounds/kenney_impactsounds/Audio/footstep_grass_002.ogg",
+   "sounds/lavender-cc0-sounds/kenney_impactsounds/Audio/footstep_grass_003.ogg",
+   "sounds/lavender-cc0-sounds/kenney_impactsounds/Audio/footstep_grass_004.ogg",
+   "sounds/lavender-cc0-sounds/kenney_impactsounds/Audio/impactPunch_medium_000.ogg",
+   "sounds/lavender-cc0-sounds/kenney_impactsounds/Audio/impactPunch_medium_003.ogg",
+   "sounds/lavender-cc0-sounds/kenney_impactsounds/Audio/impactPunch_medium_004.ogg",
+   "sounds/sfx-kit/foley/foley-fabric-slide.wav"
+  ]
+ },
+ "tackle_whiff": {
+  "takes": 3,
+  "loudest_400ms": -20.3,
+  "target": -24.0,
+  "volume_db": -8.0,
+  "sources": [
+   "sounds/lavender-cc0-sounds/Micro Pack - Organic Wooshes/Classic Swish 2.wav",
+   "sounds/lavender-cc0-sounds/Micro Pack - Organic Wooshes/Swish 1.wav",
+   "sounds/lavender-cc0-sounds/Micro Pack - Organic Wooshes/Swish 4.wav",
+   "sounds/lavender-cc0-sounds/kenney_impactsounds/Audio/footstep_grass_001.ogg",
+   "sounds/lavender-cc0-sounds/kenney_impactsounds/Audio/footstep_grass_002.ogg",
+   "sounds/lavender-cc0-sounds/kenney_impactsounds/Audio/footstep_grass_003.ogg",
+   "sounds/lavender-cc0-sounds/warfork-cc0/sounds/players/male/dash_1.ogg",
+   "sounds/lavender-cc0-sounds/warfork-cc0/sounds/players/male/dash_2.ogg",
+   "sounds/lavender-cc0-sounds/warfork-cc0/sounds/players/male/jump_2.ogg",
+   "sounds/sfx-kit/swishes-and-zips/swish-hard.wav",
+   "sounds/sfx-kit/whooshes/whoosh-fast-hard.wav",
+   "sounds/sfx-kit/whooshes/whoosh-fast-medium.wav"
+  ]
+ },
+ "dive": {
+  "takes": 3,
+  "loudest_400ms": -15.2,
+  "target": -22.0,
+  "volume_db": -8.0,
+  "sources": [
+   "sounds/lavender-cc0-sounds/kenney_impactsounds/Audio/footstep_grass_000.ogg",
+   "sounds/lavender-cc0-sounds/kenney_impactsounds/Audio/footstep_grass_001.ogg",
+   "sounds/lavender-cc0-sounds/kenney_impactsounds/Audio/footstep_grass_002.ogg",
+   "sounds/lavender-cc0-sounds/kenney_impactsounds/Audio/impactSoft_heavy_001.ogg",
+   "sounds/lavender-cc0-sounds/kenney_impactsounds/Audio/impactSoft_heavy_002.ogg",
+   "sounds/lavender-cc0-sounds/kenney_impactsounds/Audio/impactSoft_heavy_003.ogg",
+   "sounds/lavender-cc0-sounds/warfork-cc0/sounds/players/male/dash_1.ogg",
+   "sounds/lavender-cc0-sounds/warfork-cc0/sounds/players/male/dash_2.ogg",
+   "sounds/lavender-cc0-sounds/warfork-cc0/sounds/players/male/jump_1.ogg",
+   "sounds/sfx-kit/foley/foley-fabric-slide.wav",
+   "sounds/sfx-kit/whooshes/whoosh-fast-hard.wav",
+   "sounds/sfx-kit/whooshes/whoosh-medium-hard.wav",
+   "sounds/sfx-kit/whooshes/whoosh-medium-medium.wav"
+  ]
+ },
+ "juke": {
+  "takes": 3,
+  "loudest_400ms": -15.1,
+  "target": -24.0,
+  "volume_db": -8.9,
+  "sources": [
+   "sounds/lavender-cc0-sounds/kenney_impactsounds/Audio/footstep_grass_002.ogg",
+   "sounds/lavender-cc0-sounds/kenney_impactsounds/Audio/footstep_grass_003.ogg",
+   "sounds/lavender-cc0-sounds/kenney_impactsounds/Audio/footstep_grass_004.ogg",
+   "sounds/sfx-kit/swishes-and-zips/swish-hard.wav",
+   "sounds/sfx-kit/swishes-and-zips/swish-medium.wav",
+   "sounds/sfx-kit/swishes-and-zips/zip-out-hard.wav"
+  ]
+ },
+ "spin": {
+  "takes": 3,
+  "loudest_400ms": -17.5,
+  "target": -24.0,
+  "volume_db": -8.0,
+  "sources": [
+   "sounds/lavender-cc0-sounds/Micro Pack - Organic Wooshes/Twirl Smol 3.wav",
+   "sounds/lavender-cc0-sounds/Micro Pack - Organic Wooshes/Twirl Smol 4.wav",
+   "sounds/lavender-cc0-sounds/Micro Pack - Organic Wooshes/Twirl Smol 5.wav",
+   "sounds/sfx-kit/whooshes/whoosh-fast-hard.wav"
+  ]
+ },
+ "hurdle": {
+  "takes": 3,
+  "loudest_400ms": -19.9,
+  "target": -24.0,
+  "volume_db": -8.0,
+  "sources": [
+   "sounds/lavender-cc0-sounds/kenney_impactsounds/Audio/footstep_grass_001.ogg",
+   "sounds/lavender-cc0-sounds/kenney_impactsounds/Audio/footstep_grass_002.ogg",
+   "sounds/lavender-cc0-sounds/kenney_impactsounds/Audio/footstep_grass_003.ogg",
+   "sounds/lavender-cc0-sounds/warfork-cc0/sounds/players/male/jump_1.ogg",
+   "sounds/lavender-cc0-sounds/warfork-cc0/sounds/players/male/jump_2.ogg",
+   "sounds/lavender-cc0-sounds/warfork-cc0/sounds/players/male/wj_1.ogg",
+   "sounds/sfx-kit/swishes-and-zips/zip-in-hard.wav",
+   "sounds/sfx-kit/swishes-and-zips/zip-in-medium.wav",
+   "sounds/sfx-kit/whooshes/whoosh-medium-hard.wav"
+  ]
+ },
+ "move_beat": {
+  "takes": 3,
+  "loudest_400ms": -13.1,
+  "target": -22.0,
+  "volume_db": -8.9,
+  "sources": [
+   "sounds/lavender-cc0-sounds/kenney_impactsounds/Audio/impactPunch_medium_001.ogg",
+   "sounds/lavender-cc0-sounds/kenney_impactsounds/Audio/impactPunch_medium_002.ogg",
+   "sounds/lavender-cc0-sounds/kenney_impactsounds/Audio/impactPunch_medium_003.ogg",
+   "sounds/sfx-kit/swishes-and-zips/swish-hard.wav",
+   "sounds/sfx-kit/swishes-and-zips/zip-out-hard.wav"
+  ]
+ },
+ "ankle_break": {
+  "takes": 3,
+  "loudest_400ms": -12.6,
+  "target": -16.0,
+  "volume_db": -3.4,
+  "sources": [
+   "sounds/lavender-cc0-sounds/75-cc0-breaking-falling-hit-sfx/bfh1_breaking_02.ogg",
+   "sounds/lavender-cc0-sounds/75-cc0-breaking-falling-hit-sfx/bfh1_breaking_03.ogg",
+   "sounds/lavender-cc0-sounds/75-cc0-breaking-falling-hit-sfx/bfh1_wood_breaking_02.ogg",
+   "sounds/lavender-cc0-sounds/kenney_impactsounds/Audio/footstep_grass_000.ogg",
+   "sounds/lavender-cc0-sounds/kenney_impactsounds/Audio/footstep_grass_003.ogg",
+   "sounds/lavender-cc0-sounds/kenney_impactsounds/Audio/footstep_grass_004.ogg",
+   "sounds/lavender-cc0-sounds/kenney_impactsounds/Audio/impactPunch_medium_002.ogg",
+   "sounds/lavender-cc0-sounds/kenney_impactsounds/Audio/impactPunch_medium_003.ogg",
+   "sounds/lavender-cc0-sounds/kenney_impactsounds/Audio/impactPunch_medium_004.ogg",
+   "sounds/lavender-cc0-sounds/kenney_impactsounds/Audio/impactSoft_heavy_002.ogg",
+   "sounds/lavender-cc0-sounds/kenney_impactsounds/Audio/impactSoft_heavy_003.ogg",
+   "sounds/lavender-cc0-sounds/kenney_impactsounds/Audio/impactSoft_heavy_004.ogg",
+   "sounds/sfx-kit/swishes-and-zips/swish-hard.wav"
+  ]
+ },
+ "snap": {
+  "takes": 3,
+  "loudest_400ms": -19.6,
+  "target": -24.0,
+  "volume_db": -4.4,
+  "sources": [
+   "sounds/lavender-cc0-sounds/kenney_impactsounds/Audio/impactPunch_medium_000.ogg",
+   "sounds/lavender-cc0-sounds/kenney_impactsounds/Audio/impactPunch_medium_001.ogg",
+   "sounds/lavender-cc0-sounds/kenney_impactsounds/Audio/impactPunch_medium_002.ogg",
+   "sounds/lavender-cc0-sounds/kenney_impactsounds/Audio/impactSoft_medium_001.ogg",
+   "sounds/lavender-cc0-sounds/kenney_impactsounds/Audio/impactSoft_medium_002.ogg",
+   "sounds/lavender-cc0-sounds/kenney_impactsounds/Audio/impactSoft_medium_003.ogg",
+   "sounds/sfx-kit/foley/foley-fabric-touch.wav"
+  ]
+ },
+ "throw": {
+  "takes": 3,
+  "loudest_400ms": -21.0,
+  "target": -25.0,
+  "volume_db": -4.0,
+  "sources": [
+   "sounds/lavender-cc0-sounds/Micro Pack - Organic Wooshes/Twirl Smol 1.wav",
+   "sounds/lavender-cc0-sounds/Micro Pack - Organic Wooshes/Twirl Smol 2.wav",
+   "sounds/lavender-cc0-sounds/Micro Pack - Organic Wooshes/Twirl Smol 6.wav",
+   "sounds/lavender-cc0-sounds/kenney_impactsounds/Audio/impactPunch_medium_002.ogg",
+   "sounds/lavender-cc0-sounds/kenney_impactsounds/Audio/impactPunch_medium_003.ogg",
+   "sounds/lavender-cc0-sounds/kenney_impactsounds/Audio/impactPunch_medium_004.ogg",
+   "sounds/sfx-kit/whooshes/whoosh-fast-hard.wav",
+   "sounds/sfx-kit/whooshes/whoosh-fast-medium.wav",
+   "sounds/sfx-kit/whooshes/whoosh-medium-hard.wav"
+  ]
+ },
+ "catch": {
+  "takes": 3,
+  "loudest_400ms": -20.2,
+  "target": -22.0,
+  "volume_db": -1.8,
+  "sources": [
+   "sounds/lavender-cc0-sounds/kenney_impactsounds/Audio/impactPunch_medium_001.ogg",
+   "sounds/lavender-cc0-sounds/kenney_impactsounds/Audio/impactPunch_medium_002.ogg",
+   "sounds/lavender-cc0-sounds/kenney_impactsounds/Audio/impactPunch_medium_003.ogg",
+   "sounds/lavender-cc0-sounds/kenney_impactsounds/Audio/impactSoft_medium_000.ogg",
+   "sounds/lavender-cc0-sounds/kenney_impactsounds/Audio/impactSoft_medium_003.ogg",
+   "sounds/lavender-cc0-sounds/kenney_impactsounds/Audio/impactSoft_medium_004.ogg",
+   "sounds/sfx-kit/foley/foley-fabric-touch.wav"
+  ]
+ },
+ "swat": {
+  "takes": 3,
+  "loudest_400ms": -16.0,
+  "target": -21.0,
+  "volume_db": -5.0,
+  "sources": [
+   "sounds/lavender-cc0-sounds/kenney_impactsounds/Audio/impactPunch_medium_002.ogg",
+   "sounds/lavender-cc0-sounds/kenney_impactsounds/Audio/impactPunch_medium_003.ogg",
+   "sounds/lavender-cc0-sounds/kenney_impactsounds/Audio/impactPunch_medium_004.ogg",
+   "sounds/sfx-kit/swishes-and-zips/swish-hard.wav"
+  ]
+ },
+ "fumble": {
+  "takes": 3,
+  "loudest_400ms": -17.5,
+  "target": -21.0,
+  "volume_db": -8.0,
+  "sources": [
+   "sounds/lavender-cc0-sounds/kenney_impactsounds/Audio/footstep_grass_000.ogg",
+   "sounds/lavender-cc0-sounds/kenney_impactsounds/Audio/footstep_grass_001.ogg",
+   "sounds/lavender-cc0-sounds/kenney_impactsounds/Audio/footstep_grass_002.ogg",
+   "sounds/lavender-cc0-sounds/kenney_impactsounds/Audio/footstep_grass_003.ogg",
+   "sounds/lavender-cc0-sounds/kenney_impactsounds/Audio/impactPunch_medium_000.ogg",
+   "sounds/lavender-cc0-sounds/kenney_impactsounds/Audio/impactPunch_medium_001.ogg",
+   "sounds/lavender-cc0-sounds/kenney_impactsounds/Audio/impactPunch_medium_002.ogg",
+   "sounds/sfx-kit/foley/foley-fabric-slide.wav",
+   "sounds/stargate-sample-pack/karoryfer/toms/tom_RMIF_22.wav",
+   "sounds/stargate-sample-pack/karoryfer/toms/tom_Szpaderski_14.wav",
+   "sounds/stargate-sample-pack/karoryfer/toms/tom_Szpaderski_15.wav"
+  ]
+ },
+ "incomplete": {
+  "takes": 3,
+  "loudest_400ms": -18.6,
+  "target": -25.0,
+  "volume_db": -8.0,
+  "sources": [
+   "sounds/lavender-cc0-sounds/kenney_impactsounds/Audio/footstep_grass_000.ogg",
+   "sounds/lavender-cc0-sounds/kenney_impactsounds/Audio/footstep_grass_001.ogg",
+   "sounds/lavender-cc0-sounds/kenney_impactsounds/Audio/footstep_grass_002.ogg",
+   "sounds/lavender-cc0-sounds/kenney_impactsounds/Audio/footstep_grass_003.ogg",
+   "sounds/lavender-cc0-sounds/kenney_impactsounds/Audio/footstep_grass_004.ogg",
+   "sounds/stargate-sample-pack/karoryfer/toms/tom_RMIF_22.wav",
+   "sounds/stargate-sample-pack/karoryfer/toms/tom_Szpaderski_14.wav",
+   "sounds/stargate-sample-pack/karoryfer/toms/tom_Szpaderski_15.wav"
+  ]
+ },
+ "lateral": {
+  "takes": 3,
+  "loudest_400ms": -19.0,
+  "target": -25.0,
+  "volume_db": -8.0,
+  "sources": [
+   "sounds/lavender-cc0-sounds/kenney_impactsounds/Audio/impactPunch_medium_000.ogg",
+   "sounds/lavender-cc0-sounds/kenney_impactsounds/Audio/impactPunch_medium_003.ogg",
+   "sounds/lavender-cc0-sounds/kenney_impactsounds/Audio/impactPunch_medium_004.ogg",
+   "sounds/sfx-kit/swishes-and-zips/swish-hard.wav",
+   "sounds/sfx-kit/swishes-and-zips/swish-medium.wav",
+   "sounds/sfx-kit/swishes-and-zips/zip-out-medium.wav"
+  ]
+ },
+ "wall_touch": {
+  "takes": 3,
+  "loudest_400ms": -26.1,
+  "target": -28.0,
+  "volume_db": -1.9,
+  "sources": [
+   "sounds/lavender-cc0-sounds/kenney_impactsounds/Audio/footstep_concrete_000.ogg",
+   "sounds/lavender-cc0-sounds/kenney_impactsounds/Audio/footstep_concrete_001.ogg",
+   "sounds/lavender-cc0-sounds/kenney_impactsounds/Audio/footstep_concrete_002.ogg",
+   "sounds/lavender-cc0-sounds/kenney_impactsounds/Audio/impactSoft_medium_002.ogg",
+   "sounds/lavender-cc0-sounds/kenney_impactsounds/Audio/impactSoft_medium_003.ogg",
+   "sounds/lavender-cc0-sounds/kenney_impactsounds/Audio/impactSoft_medium_004.ogg"
+  ]
+ },
+ "wall_jump": {
+  "takes": 3,
+  "loudest_400ms": -15.2,
+  "target": -23.0,
+  "volume_db": -8.0,
+  "sources": [
+   "sounds/lavender-cc0-sounds/kenney_impactsounds/Audio/footstep_concrete_001.ogg",
+   "sounds/lavender-cc0-sounds/kenney_impactsounds/Audio/footstep_concrete_002.ogg",
+   "sounds/lavender-cc0-sounds/kenney_impactsounds/Audio/footstep_concrete_003.ogg",
+   "sounds/lavender-cc0-sounds/kenney_impactsounds/Audio/impactSoft_medium_000.ogg",
+   "sounds/lavender-cc0-sounds/kenney_impactsounds/Audio/impactSoft_medium_003.ogg",
+   "sounds/lavender-cc0-sounds/kenney_impactsounds/Audio/impactSoft_medium_004.ogg",
+   "sounds/lavender-cc0-sounds/warfork-cc0/sounds/players/male/jump_1.ogg",
+   "sounds/lavender-cc0-sounds/warfork-cc0/sounds/players/male/wj_1.ogg",
+   "sounds/lavender-cc0-sounds/warfork-cc0/sounds/players/male/wj_2.ogg",
+   "sounds/sfx-kit/swishes-and-zips/swish-hard.wav",
+   "sounds/sfx-kit/swishes-and-zips/zip-out-hard.wav",
+   "sounds/sfx-kit/whooshes/whoosh-fast-hard.wav"
+  ]
+ },
+ "fence_bounce": {
+  "takes": 3,
+  "loudest_400ms": -18.9,
+  "target": -23.0,
+  "volume_db": -8.0,
+  "sources": [
+   "sounds/lavender-cc0-sounds/kenney_impactsounds/Audio/impactSoft_medium_000.ogg",
+   "sounds/lavender-cc0-sounds/kenney_impactsounds/Audio/impactSoft_medium_001.ogg",
+   "sounds/lavender-cc0-sounds/kenney_impactsounds/Audio/impactSoft_medium_002.ogg",
+   "sounds/stargate-sample-pack/karoryfer/percussion/chain_drop.wav"
+  ]
+ },
+ "yeet_mode_loop": {
+  "takes": 1,
+  "loudest_400ms": -23.1,
+  "target": -27.0,
+  "volume_db": -3.9,
+  "sources": []
+ },
+ "yeet_cash_in": {
+  "takes": 1,
+  "loudest_400ms": -14.7,
+  "target": -15.0,
+  "volume_db": -0.3,
+  "sources": [
+   "sounds/lavender-cc0-sounds/kenney_impactsounds/Audio/impactPunch_heavy_000.ogg",
+   "sounds/sfx-kit/booms-and-bass/boom-hit-strong.wav"
+  ]
+ },
+ "score_sting": {
+  "takes": 1,
+  "loudest_400ms": -9.8,
+  "target": -14.0,
+  "volume_db": -4.2,
+  "sources": [
+   "sounds/stargate-sample-pack/karoryfer/cymbals/crash_UD_16.wav",
+   "sounds/stargate-sample-pack/karoryfer/kicks/kick_marching_20_old.wav",
+   "sounds/stargate-sample-pack/karoryfer/snares/snare_16x7.wav"
+  ]
+ }
+}
