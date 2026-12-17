@@ -114,7 +114,9 @@ func test_tackle_holds_whistle_with_both_players_down_then_resolves() -> void:
 
 	# The capture runs on the first WHISTLE tick; then the hold counts down.
 	_match.step(STEP)
-	assert_float(_match._post_play_hold_left_s).is_equal_approx(1.8 - STEP, 0.001)
+	# A dogpile forming (Haymaker) adds its extra beat.
+	var extra := _match.dogpile.tuning.extra_hold_s if _match.dogpile.is_active() else 0.0
+	assert_float(_match._post_play_hold_left_s).is_equal_approx(1.8 + extra - STEP, 0.001)
 	var carrier_vis := carrier.get_node("Visual") as PlayerVisual
 	var tackler_vis := tackler.get_node("Visual") as PlayerVisual
 	# Still WHISTLE well before 1.8 s, game clock stopped, both players down.

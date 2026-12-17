@@ -181,6 +181,47 @@ func test_feed_stops_listening_when_it_leaves_the_tree() -> void:
 	_match.stats_feed = null
 
 
+func test_knockout_drop_clears_ball_carry_state_and_rolls_back_catch_stats() -> void:
+	await _make(3)
+	_match.start()
+	assert_bool(_run(60 * 60, func() -> bool: return _match.get_phase() == Phase.LIVE)).is_true()
+	var feed := _match.stats_feed
+	var off := _match.offense_team
+	var def := 1 - off
+	var qb_body := _match.ball.holder as PlayerController
+	var qb_slot := (_match.rosters[off] as Array).find(qb_body)
+	var wr_body: PlayerController = (_match.rosters[off] as Array)[(qb_slot + 1) % 5]
+	var wr_slot := (_match.rosters[off] as Array).find(wr_body)
+	var def_body: PlayerController = (_match.rosters[def] as Array)[2]
+
+	# Put the receiver 12 yards downfield, throw, and complete the catch before the hit.
+	wr_body.global_position = LiveBallPort.yd_to_world(
+			Vector2(0.0, _match.to_field_yd(_match.to_team_yd(_match.los_field_yd, off) + 12.0, off)),
+			_match.setup.arena)
+	_match.ball.thrown.emit(wr_body.get_catcher(), false)
+	_match.ball.give_to(wr_body.get_catcher())
+	_match.ball.caught.emit(wr_body.get_catcher())
+	assert_int(feed.stats.get_line(off, qb_slot)[MatchStats.PASS_COMP]).is_equal(1)
+	assert_int(feed.stats.get_line(off, wr_slot)[MatchStats.REC]).is_equal(1)
+
+	var incompletes := [0]
+	_match.ball.incomplete.connect(func() -> void: incompletes[0] += 1)
+	_match.tackle.knockout_drop.emit(wr_body, def_body)
+	_bus.match_play_ended.emit()
+	_run(60, func() -> bool: return _match.get_phase() != Phase.WHISTLE)
+
+	assert_int(incompletes[0]).is_equal(1)
+	assert_int(_match.ball.state).is_equal(Ball.State.DEAD)
+	assert_object(_match.ball.holder).is_null()
+	assert_object(_match.ball._carry_skeleton).is_null()
+	assert_object(_match.ball._carry_body).is_null()
+	assert_int(feed.stats.get_line(off, qb_slot)[MatchStats.PASS_ATT]).is_equal(1)
+	assert_int(feed.stats.get_line(off, qb_slot)[MatchStats.PASS_COMP]).is_equal(0)
+	assert_int(feed.stats.get_line(off, wr_slot)[MatchStats.REC]).is_equal(0)
+	assert_int(feed.stats.get_line(off, qb_slot).get(MatchStats.PASS_YD, 0)).is_equal(0)
+	assert_int(feed.stats.get_line(off, wr_slot).get(MatchStats.REC_YD, 0)).is_equal(0)
+
+
 func test_human_throw_away_records_incomplete_pass_attempt_without_qb_rush() -> void:
 	await _make(3)
 	_match.start()

@@ -54,6 +54,7 @@ var _saved_frame: Array = []
 var _saved_hud_visible: Array[bool] = []
 var _mouse_drag := false
 var _updating_slider := false
+var _connected_viewport: Viewport = null
 
 var _layer: CanvasLayer = null
 var _bar: PanelContainer = null
@@ -82,6 +83,10 @@ func _ready() -> void:
 		for problem: String in tuning.validate():
 			push_error("InstantReplay: invalid tuning: %s" % problem)
 	set_process(false)
+
+
+func _exit_tree() -> void:
+	close()
 
 
 ## source_camera is the match camera to return to; hud_nodes are the CanvasLayers
@@ -192,8 +197,10 @@ func enter(which := Which.CURRENT) -> bool:
 	_build_bar()
 	apply_sizes(_screen_height())
 	var viewport := get_viewport()
-	if viewport != null and not viewport.size_changed.is_connected(_on_viewport_resized):
-		viewport.size_changed.connect(_on_viewport_resized)
+	if viewport != null:
+		if not viewport.size_changed.is_connected(_on_viewport_resized):
+			viewport.size_changed.connect(_on_viewport_resized)
+		_connected_viewport = viewport
 	_playing = true
 	set_process(true)
 	seek(0.0)
@@ -215,10 +222,10 @@ func close() -> void:
 	_playing = false
 	_mouse_drag = false
 	set_process(false)
-	var viewport := get_viewport()
-	if viewport != null and viewport.size_changed.is_connected(_on_viewport_resized):
-		viewport.size_changed.disconnect(_on_viewport_resized)
-	if ball != null and is_instance_valid(ball):
+	if is_instance_valid(_connected_viewport) and _connected_viewport.size_changed.is_connected(_on_viewport_resized):
+		_connected_viewport.size_changed.disconnect(_on_viewport_resized)
+	_connected_viewport = null
+	if is_instance_valid(ball) and ball.is_inside_tree():
 		ReplayRecorder.apply(_saved_frame, ball, rosters)
 	_set_replayed_interpolation(true)
 	for i in _hud_nodes.size():
@@ -227,10 +234,12 @@ func close() -> void:
 	if _source_camera != null and is_instance_valid(_source_camera) and _source_camera.is_inside_tree():
 		_source_camera.make_current()
 	if _camera != null:
-		_camera.queue_free()
+		if is_instance_valid(_camera):
+			_camera.queue_free()
 		_camera = null
 	if _layer != null:
-		_layer.queue_free()
+		if is_instance_valid(_layer):
+			_layer.queue_free()
 		_layer = null
 	_bar = null
 	_column = null

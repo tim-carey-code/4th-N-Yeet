@@ -5,6 +5,13 @@
 class_name PresentationJuiceTuning
 extends Resource
 
+@export_group("Game speed (Haymaker)")
+## The pace of a running match: Engine.time_scale with no effect on. Below 1.0
+## everything (runs, jumps, the ball, animations, the game clock) plays slower
+## and heavier, with every distance, arc and timing kept. Hit-stops and slow-mos
+## still go lower. Only matches on engine frames; hand-stepped sims ignore it.
+@export_range(0.3, 1.0) var game_speed: float = 1.0
+
 @export_group("Hit-stop")
 ## Hit-stop seconds and shake per hit size live in data/match/hit_tier_tuning.tres
 ## (issue #470).
@@ -105,6 +112,8 @@ const MIN_TIME_SCALE := 0.01
 ## Problems with this tuning data, one line each. Empty means valid.
 func validate() -> PackedStringArray:
 	var errors := PackedStringArray()
+	if not is_finite(game_speed) or game_speed < 0.3 or game_speed > 1.0:
+		errors.append("game_speed must be between 0.3 and 1.0")
 	for key: String in ["hit_stop_fumble_sec", "hit_stop_wall_slam_sec", "wall_slow_mo_sec",
 			"banner_sec", "shake_decay_per_sec", "shake_frequency_hz", "flash_sec"]:
 		if float(get(key)) <= 0.0:

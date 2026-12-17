@@ -1273,6 +1273,37 @@ func test_flea_flicker_hands_off_pitches_back_and_throws_deep() -> void:
 	assert_bool(saw_throw).is_true()
 
 
+func test_qb_draw_fakes_drop_then_runs_designed_draw_with_avoidance() -> void:
+	var play := load(OFFENSE_PLAYS_DIR + "/qb_draw.tres") as Play
+	var arena := load(ARENA_7V7) as ArenaData
+	var t := _tuning()
+	var coord := OffenseCoordinator.new()
+	assert_bool(coord.setup(play, arena, t, 20.0, 1, 0.0, 1)).is_true()
+	assert_bool(coord.qb.is_qb_run).is_true()
+	coord.snap()
+
+	var start_y := coord.qb.position_yd.y
+	var min_y := start_y
+	var max_y := start_y
+	var saw_scramble := false
+	# Place a defender right on the middle draw lane ahead of the LOS so QB must sidestep.
+	var defender := Vector2(0.0, 22.0)
+	for _i in 90:
+		coord.step(STEP, [defender])
+		min_y = minf(min_y, coord.qb.position_yd.y)
+		max_y = maxf(max_y, coord.qb.position_yd.y)
+		if coord.qb.last_decision == QBAI.Decision.SCRAMBLE:
+			saw_scramble = true
+			assert_int(coord.status).is_equal(OffenseCoordinator.PlayStatus.QB_SCRAMBLING)
+		assert_int(coord.qb.last_decision).is_not_equal(QBAI.Decision.THROW)
+		assert_int(coord.qb.last_decision).is_not_equal(QBAI.Decision.THROW_AWAY)
+	# First faked backward drop before advancing past LOS.
+	assert_float(min_y).is_less(start_y - 1.0)
+	assert_bool(saw_scramble).is_true()
+	assert_float(max_y).is_greater(20.0 + 1.0)
+	assert_float(absf(coord.qb.position_yd.x)).is_greater(0.1)
+
+
 func test_live_ball_port_tracks_lateral_pitch_in_flight_and_carrier_reacts() -> void:
 	var bus := preload("res://scripts/autoload/events.gd").new()
 	var arena := load(ARENA_7V7) as ArenaData

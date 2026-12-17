@@ -133,6 +133,7 @@ func setup(p_play: Play, p_arena: ArenaData, p_tuning: OffenseAITuning,
 				q.drop_waypoints_yd = field_waypoints
 				q.read_order = play.read_order.duplicate()
 				q.handoff_role = carry_role
+				q.is_qb_run = play.is_qb_run
 				q.human = human_qb
 				qb = q
 				brain = q

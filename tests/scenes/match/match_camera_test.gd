@@ -804,3 +804,12 @@ func test_the_follow_shot_itself_is_low_and_close() -> void:
 	cam.snap_to_target()
 	assert_float(_screen_height_of_carrier(cam, focus.global_position)).is_greater_equal(old * 1.5)
 	assert_float(cam.tuning.follow_height_m).is_less_equal(5.0)
+
+
+func test_exiting_tree_disconnects_events_setting_changed() -> void:
+	var cam := _make_camera()
+	var on_changed := Callable(cam, &"_on_setting_changed")
+	assert_bool(Events.setting_changed.is_connected(on_changed)).is_true()
+	remove_child(cam)
+	assert_bool(Events.setting_changed.is_connected(on_changed)).is_false()
+	cam.free()

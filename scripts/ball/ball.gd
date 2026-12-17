@@ -162,6 +162,8 @@ var input_player_slot: int = -1
 var arena: ArenaData = null
 
 var state: State = State.DEAD
+## Live state the ball was in when a non-ball whistle ended the play (#816).
+var ended_live_state: State = State.DEAD
 ## Who has the ball while HELD.
 var holder: Node3D = null
 
@@ -177,6 +179,8 @@ var _t := 0.0
 ## True while the pass in the air is a style pass (#461); it pays on a catch.
 var _style_flight := false
 var _bank_active := false
+var _settled_arrival_velocity := Vector3.ZERO
+var _has_settled_arrival_velocity := false
 ## True while a tipped pass (#476) is on its deflected arc; a pass tips once.
 var _tipped := false
 var _bank_bounced := false
@@ -311,6 +315,8 @@ func give_to(new_holder: Node3D) -> void:
 	_flight_target = null
 	_bank_active = false
 	_bank_bounced = false
+	_settled_arrival_velocity = Vector3.ZERO
+	_has_settled_arrival_velocity = false
 	_has_loose_origin = false
 	_reset_spike_draw()
 	_reset_away_draw()
@@ -325,6 +331,19 @@ func give_to(new_holder: Node3D) -> void:
 	if is_inside_tree():
 		global_basis = Basis.IDENTITY
 	_follow_holder()
+
+
+## Jars the ball loose from the receiver right after a catch as an incomplete pass (#818).
+func knockout_drop() -> void:
+	_on_turf = false
+	_reset_spike_draw()
+	_reset_away_draw()
+	_reset_visual_spin()
+	holder = null
+	_find_carry_hand()
+	state = State.DEAD
+	_start_dead_tumble(Vector3(0.0, 2.5, 0.0))
+	incomplete.emit()
 
 
 ## A handoff: give_to(), and the two bodies show it (#755). The ball stays drawn
@@ -849,8 +868,9 @@ func _plan_throw(req: Dictionary) -> Dictionary:
 		if req.get("bank", false):
 			var bank_wall_x := _nearest_bank_wall_x(from)
 			if not is_nan(bank_wall_x):
+				var wall_height := arena.wall_height_m if arena != null else INF
 				var bank_sol := PassSolver.solve_bank_pass(from, aim, receiver.get_velocity(),
-						bank_wall_x, pass_tuning.bullet_speed, pass_tuning, holder_throw_power())
+						bank_wall_x, pass_tuning.bullet_speed, pass_tuning, holder_throw_power(), wall_height)
 				if bank_sol.valid and (arena == null or absf(bank_sol.bounce_point.z) <= arena.total_length_m() / 2.0 - arena.corner_no_wall_moves_m):
 					solution = bank_sol
 		if solution == null or not solution.valid:
@@ -1591,7 +1611,9 @@ func _flight_position_at(t: float) -> Vector3:
 ## The ball's velocity as it comes down, valid from the catch on (the catch
 ## handlers read it for the in-stride check, #232).
 func arrival_velocity() -> Vector3:
-	if _bank_active and _t > _bounce_time:
+	if _has_settled_arrival_velocity:
+		return _settled_arrival_velocity
+	if _bank_active and _t >= _bounce_time:
 		return PassSolver.velocity_at(_post_bounce_velocity, _gravity, _t - _bounce_time, _flight_air_drag)
 	return PassSolver.velocity_at(_velocity, _gravity, _t, _flight_air_drag)
 
@@ -1603,6 +1625,7 @@ func flight_time_left() -> float:
 
 func _settle(outcome: Dictionary) -> void:
 	var was_bank := _bank_active
+	var settled_velocity := arrival_velocity()
 	_bank_active = false
 	_bank_bounced = false
 	var catcher: BallCatcher = outcome["catcher"]
@@ -1611,6 +1634,8 @@ func _settle(outcome: Dictionary) -> void:
 			var overhead := catcher.is_leaping() and global_position.y > catcher.standing_top_y()
 			var was_style := _style_flight
 			give_to(catcher)
+			_settled_arrival_velocity = settled_velocity
+			_has_settled_arrival_velocity = true
 			if overhead:
 				wall_caught.emit(catcher)
 			if was_bank:
@@ -1620,13 +1645,18 @@ func _settle(outcome: Dictionary) -> void:
 				style_passed.emit(catcher, pass_tuning.wall_throw_style_bonus)
 		CatchResolver.Result.INTERCEPTION:
 			give_to(catcher)
+			_settled_arrival_velocity = settled_velocity
+			_has_settled_arrival_velocity = true
 			intercepted.emit(catcher)
 		_:
 			if _try_tip():
 				return
 			if _tipped and _t < _flight_time:
 				# Hands on it but nobody held it or knocked it up: it falls on, live.
+				_has_settled_arrival_velocity = false
 				return
+			_settled_arrival_velocity = settled_velocity
+			_has_settled_arrival_velocity = true
 			_end_incomplete()
 
 
@@ -1766,16 +1796,22 @@ func _on_phase_changed(phase: int, previous: int, _is_try: bool) -> void:
 		_pump_fake_left_s = 0.0
 		_has_loose_origin = false
 	if phase == MatchStateMachine.Phase.PRE_SNAP:
+		ended_live_state = State.DEAD
 		_forward_pass_thrown = false
 		_ball_crossed_los = false
 		_press_slot = -1
 		_last_holding_team = -1
 		_reset_spike_draw()
+	elif phase == MatchStateMachine.Phase.LIVE:
+		ended_live_state = State.DEAD
 	if not _live and state in [State.IN_FLIGHT, State.LATERAL, State.LOOSE]:
 		# The play ended some other way while the ball was in the air or loose.
+		ended_live_state = state
 		_flight_target = null
 		_bank_active = false
 		_bank_bounced = false
+		_settled_arrival_velocity = Vector3.ZERO
+		_has_settled_arrival_velocity = false
 		_set_loose(false)
 		_reset_visual_spin()
 		state = State.DEAD
@@ -2219,6 +2255,8 @@ func _start_flight(from: Vector3, velocity: Vector3, gravity: float, flight_time
 	_style_flight = false
 	_bank_active = false
 	_bank_bounced = false
+	_settled_arrival_velocity = Vector3.ZERO
+	_has_settled_arrival_velocity = false
 	_tipped = false
 	_touched.clear()
 	_t = 0.0

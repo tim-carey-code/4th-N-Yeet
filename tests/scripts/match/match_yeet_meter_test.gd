@@ -910,3 +910,13 @@ func test_a_style_beat_during_your_own_yeet_mode_still_banks_some_meter() -> voi
 	_beat_tackle(carrier, CarrierMoves.State.JUKE, true)
 	assert_float(_node.meter.get_value(0)).is_equal_approx(_node.tuning.fill_move_beat_tackle
 			* _node.style_rules.style_move_multiplier * _node.tuning.style_active_fill_share, 0.0001)
+
+
+func test_freeing_events_bus_before_yeet_meter_exits_tree_cleanly() -> void:
+	var bus := EventsScript.new()
+	var ym := MatchYeetMeter.new()
+	ym.events = bus
+	add_child(ym)
+	bus.free()
+	remove_child(ym)
+	ym.free()
