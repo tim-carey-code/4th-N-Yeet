@@ -42,6 +42,9 @@ qb_run_read_yd = 3.0
 qb_run_read_speed_yd_s = 4.0
 move_read_chance = 0.6
 coverage_lead_s = 0.35
+; GUESS (tackle feel, 2026-12-16): CPU lunges lead the carrier (times iq_level). Before, they aimed
+; at where he was and whiffed on anyone running across them.
+lunge_lead_max_s = 0.35
 zone_shade_radius_yd = 14.0
 zone_shade_yd = 4.0
 default_speed_yd_s = 8.5

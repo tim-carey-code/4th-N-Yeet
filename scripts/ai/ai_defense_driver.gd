@@ -309,6 +309,19 @@ func _fill_view() -> OffenseView:
 	return view
 
 
+## Where a CPU tackle lunge aims: at the carrier's spot lunge_lead_max_s x
+## iq_level seconds ahead of his run at most (the lunge's travel time), so a
+## smart defender meets a crossing carrier instead of diving at his heels. Pure.
+static func cpu_lunge_aim(tackler_pos: Vector3, carrier_pos: Vector3, carrier_velocity: Vector3,
+		lunge_speed_mps: float, t: DefenseAITuning) -> Vector3:
+	var to := Vector3(carrier_pos.x - tackler_pos.x, 0.0, carrier_pos.z - tackler_pos.z)
+	if t == null or t.lunge_lead_max_s <= 0.0 or t.iq_level <= 0.0:
+		return to
+	var lead := PlayerController.lunge_aim_dir(tackler_pos, carrier_pos, carrier_velocity,
+			lunge_speed_mps, t.lunge_lead_max_s * t.iq_level)
+	return lead if lead != Vector3.ZERO else to
+
+
 func _resolve_tackle(role: StringName, carrier: TackleParticipant, tackler: TackleParticipant,
 		attempt: Tackle.Attempt) -> Tackle.Outcome:
 	if tackle == null:
@@ -349,7 +362,9 @@ func _resolve_tackle(role: StringName, carrier: TackleParticipant, tackler: Tack
 			if tackle.is_hurdled(tackler_body):
 				return Tackle.Outcome.NONE
 			_ensure_lunge_miss_connected(tackler_body)
-			if tackler_body.start_tackle_lunge(to_carrier, carrier_body, tackle, tuning, attempt, nearby):
+			var aim := cpu_lunge_aim(tackler_body.global_position, carrier_body.global_position,
+					carrier_body.velocity, tackle.tuning.lunge_speed_mps, tuning)
+			if tackler_body.start_tackle_lunge(aim, carrier_body, tackle, tuning, attempt, nearby):
 				_lunge_attempts[tackler_body.get_instance_id()] = attempt
 			return Tackle.Outcome.NONE
 	_resolving_direct_tackle = true

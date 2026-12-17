@@ -214,3 +214,28 @@ func test_an_empty_zone_cheats_toward_the_nearest_receiver_but_not_past_halfway(
 	ctx.offense_positions[&"WR"] = Vector2(10.0, 40.0)
 	t.iq_level = 0.0
 	assert_vector(z.shaded_landmark(ctx, t)).is_equal(Vector2(0.0, 40.0))
+
+
+func test_a_smart_defender_lunges_where_the_carrier_is_going() -> void:
+	var t := _tuning(1.0)
+	t.lunge_lead_max_s = 0.35
+	# Carrier 3 m ahead running across at 8 m/s; an 12 m/s lunge takes 0.25 s.
+	var aim := AIDefenseDriver.cpu_lunge_aim(Vector3.ZERO, Vector3(0, 0, 3), Vector3(8, 0, 0), 12.0, t)
+	assert_vector(aim.normalized()).is_equal_approx(Vector3(2, 0, 3).normalized(), Vector3.ONE * 0.001)
+	# Half the IQ, half the lead cap (0.175 s): 1.4 m ahead.
+	t.iq_level = 0.5
+	aim = AIDefenseDriver.cpu_lunge_aim(Vector3.ZERO, Vector3(0, 0, 3), Vector3(8, 0, 0), 12.0, t)
+	assert_vector(aim.normalized()).is_equal_approx(Vector3(1.4, 0, 3).normalized(), Vector3.ONE * 0.001)
+	# No IQ: straight at him, as before.
+	t.iq_level = 0.0
+	aim = AIDefenseDriver.cpu_lunge_aim(Vector3.ZERO, Vector3(0, 0, 3), Vector3(8, 0, 0), 12.0, t)
+	assert_vector(aim).is_equal_approx(Vector3(0, 0, 3), Vector3.ONE * 0.001)
+
+
+func test_shipped_cpu_lunges_lead_and_bad_lead_is_caught() -> void:
+	var t := load(DEFENSE_TUNING) as DefenseAITuning
+	assert_float(t.lunge_lead_max_s).is_greater(0.0)
+	var bad := t.duplicate() as DefenseAITuning
+	bad.lunge_lead_max_s = -1.0
+	assert_array(Array(bad.validate())).is_not_empty()
+
