@@ -355,6 +355,7 @@ func _apply_build() -> void:
 		visual.call("set_build", rating_mapping.build_width_for(player_data) if rating_mapping != null else 1.0,
 				PlayerLook.scale_for(player_data) if player_data != null else 1.0)
 	if visual != null and player_data != null:
+		PlayerLook.apply_body_shape(visual, player_data)
 		PlayerLook.apply_hair(visual, player_data)
 		PlayerLook.apply_face(visual, player_data)
 		PlayerLook.apply_head(visual, player_data)

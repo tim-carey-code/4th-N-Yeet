@@ -6,13 +6,15 @@
 class_name PlayerLook
 extends RefCounted
 
-## Body types, slimmest first. Big man is the Iron Titan body as built; #890
-## slims the others with shape keys.
+## Body types, slimmest first. Big man is the Iron Titan body as built; the others
+## slim it with the body mesh's "lean" shape (#890).
 enum BodyType { SPEEDSTER, ATHLETE, FIELD_GENERAL, BRUISER, BIG_MAN }
 
 const DEFAULT_TUNING := preload("res://data/players/player_look_tuning.tres")
 const HAIR_MESH_NAME := "HairMesh"
 const HEAD_MESH_NAME := "HeadMesh"
+## The body mesh's slimming shape, written by tools/art/body_shapes.py (#890).
+const LEAN_SHAPE := &"lean"
 const SKIN_MASK := preload("res://assets/characters/base_player_skin_mask.png")
 ## No jersey regions: the head only takes the skin tone.
 const NO_JERSEY := Color(0.0, 0.0, 0.0, 0.5)
@@ -41,6 +43,28 @@ static func body_type_for(data: PlayerData, tuning: PlayerLookTuning = DEFAULT_T
 	if id < 0 or id >= tuning.body_type_by_archetype.size():
 		return BodyType.ATHLETE
 	return tuning.body_type_by_archetype[id] as BodyType
+
+
+## How lean the player's body is drawn: the weight of the body's "lean" shape (#890).
+static func lean_for(data: PlayerData, tuning: PlayerLookTuning = DEFAULT_TUNING) -> float:
+	if tuning == null:
+		return 0.0
+	var type := body_type_for(data, tuning)
+	return tuning.lean_by_body_type[type] if type < tuning.lean_by_body_type.size() else 0.0
+
+
+## Slims the body under `model` to the player's body type (#890). Safe to call again.
+## Returns the lean weight set, or -1.0 when the model has no body with a lean shape.
+static func apply_body_shape(model: Node, data: PlayerData, tuning: PlayerLookTuning = DEFAULT_TUNING) -> float:
+	var body := model.find_child(JerseyMaterial.BODY_MESH_NAME, true, false) as MeshInstance3D
+	if body == null or body.mesh == null:
+		return -1.0
+	var shape := body.find_blend_shape_by_name(LEAN_SHAPE)
+	if shape < 0:
+		return -1.0
+	var lean := lean_for(data, tuning)
+	body.set_blend_shape_value(shape, lean)
+	return lean
 
 
 ## Whole-body scale from height: the reference height is 1.0, clamped to the
