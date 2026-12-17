@@ -47,6 +47,7 @@ prospect_age_max = 22
 prospect_rating_min = 55
 prospect_rating_max = 80
 prospect_archetype_boost = 6
+prospect_headwear_chance = 0.35
 prospect_potential_min = 74
 prospect_potential_max = 96
 prospect_helmet_chance = 0.0

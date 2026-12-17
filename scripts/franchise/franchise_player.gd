@@ -31,6 +31,9 @@ var wears_helmet: bool = false  # no helmets (Haymaker, #793); kept so old saves
 var skin_tone: int = PlayerData.DEFAULT_SKIN_TONE
 var hair_style: int = PlayerData.HairStyle.BUZZ
 var hair_color: int = 0
+## PlayerData.Face and PlayerData.Headwear values (#892).
+var face: int = PlayerData.Face.BASE
+var headwear: int = PlayerData.Headwear.NONE
 ## Rating name (String) -> how many +1 attribute points bought there. Respec
 ## takes these back off the ratings and refunds the points.
 var boosts: Dictionary = {}
@@ -54,6 +57,8 @@ static func from_player_data(pd: PlayerData, rng: RandomNumberGenerator, tuning:
 	p.skin_tone = pd.skin_tone
 	p.hair_style = pd.hair_style
 	p.hair_color = pd.hair_color
+	p.face = pd.face
+	p.headwear = pd.headwear
 	var best := 0
 	for r in PlayerData.RATING_NAMES:
 		var v := pd.get_rating(r)
@@ -82,6 +87,8 @@ static func from_prospect(prospect: FranchiseProspects.Prospect) -> FranchisePla
 	p.skin_tone = prospect.skin_tone
 	p.hair_style = prospect.hair_style
 	p.hair_color = prospect.hair_color
+	p.face = prospect.face
+	p.headwear = prospect.headwear
 	for r in PlayerData.RATING_NAMES:
 		p.ratings[String(r)] = int(prospect.ratings.get(String(r), PlayerData.RATING_MIN))
 	p.potential = prospect.potential
@@ -130,6 +137,8 @@ func to_dict() -> Dictionary:
 		"skin_tone": skin_tone,
 		"hair_style": hair_style,
 		"hair_color": hair_color,
+		"face": face,
+		"headwear": headwear,
 		"boosts": boosts.duplicate(),
 		"spent_points": spent_points,
 	}
@@ -155,6 +164,8 @@ static func from_dict(d: Dictionary) -> FranchisePlayer:
 	p.skin_tone = clampi(int(d.get("skin_tone", PlayerData.DEFAULT_SKIN_TONE)), 0, PlayerData.SKIN_TONES.size() - 1)
 	p.hair_style = clampi(int(d.get("hair_style", PlayerData.HairStyle.BUZZ)), 0, PlayerData.HairStyle.size() - 1)
 	p.hair_color = clampi(int(d.get("hair_color", 0)), 0, PlayerData.HAIR_COLORS.size() - 1)
+	p.face = clampi(int(d.get("face", PlayerData.Face.BASE)), 0, PlayerData.Face.size() - 1)
+	p.headwear = clampi(int(d.get("headwear", PlayerData.Headwear.NONE)), 0, PlayerData.Headwear.size() - 1)
 	var b: Dictionary = d.get("boosts", {})
 	for key in b:
 		p.boosts[str(key)] = int(b[key])

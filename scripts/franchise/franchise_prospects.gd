@@ -64,6 +64,9 @@ class Prospect:
 	var skin_tone: int = PlayerData.DEFAULT_SKIN_TONE
 	var hair_style: int = PlayerData.HairStyle.BUZZ
 	var hair_color: int = 0
+	## PlayerData.Face and PlayerData.Headwear values (#892).
+	var face: int = PlayerData.Face.BASE
+	var headwear: int = PlayerData.Headwear.NONE
 	## Rating name (String) -> int, one per PlayerData.RATING_NAMES.
 	var ratings: Dictionary = {}
 	## The hard cap for any rating once he is on a roster (hidden grade source).
@@ -154,6 +157,8 @@ class Prospect:
 			"skin_tone": skin_tone,
 			"hair_style": hair_style,
 			"hair_color": hair_color,
+			"face": face,
+			"headwear": headwear,
 			"ratings": ratings.duplicate(),
 			"potential": potential,
 			"retirement_age": retirement_age,
@@ -176,6 +181,8 @@ class Prospect:
 		p.skin_tone = clampi(int(d.get("skin_tone", PlayerData.DEFAULT_SKIN_TONE)), 0, PlayerData.SKIN_TONES.size() - 1)
 		p.hair_style = clampi(int(d.get("hair_style", PlayerData.HairStyle.BUZZ)), 0, PlayerData.HairStyle.size() - 1)
 		p.hair_color = clampi(int(d.get("hair_color", 0)), 0, PlayerData.HAIR_COLORS.size() - 1)
+		p.face = clampi(int(d.get("face", PlayerData.Face.BASE)), 0, PlayerData.Face.size() - 1)
+		p.headwear = clampi(int(d.get("headwear", PlayerData.Headwear.NONE)), 0, PlayerData.Headwear.size() - 1)
 		var r: Dictionary = d.get("ratings", {})
 		for key in r:
 			p.ratings[str(key)] = int(r[key])
@@ -286,4 +293,8 @@ static func generate_one(id: int, rng: RandomNumberGenerator,
 	p.skin_tone = appearance.randi_range(0, PlayerData.SKIN_TONES.size() - 1)
 	p.hair_style = appearance.randi_range(0, PlayerData.HairStyle.size() - 1)
 	p.hair_color = appearance.randi_range(0, PlayerData.HAIR_COLORS.size() - 1)
+	# Drawn after the older look fields, so those stay what they were for a given seed.
+	p.face = appearance.randi_range(0, PlayerData.Face.size() - 1)
+	if appearance.randf() < tuning.prospect_headwear_chance:
+		p.headwear = appearance.randi_range(1, PlayerData.Headwear.size() - 1)
 	return p

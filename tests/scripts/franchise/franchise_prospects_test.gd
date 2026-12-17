@@ -57,6 +57,24 @@ func test_prospect_appearance_varies_and_stays_within_the_palette() -> void:
 	assert_int(colors.size()).is_equal(PlayerData.HAIR_COLORS.size())
 
 
+func test_prospects_get_every_head_and_some_wear_headwear() -> void:
+	var faces := {}
+	var headwear := {}
+	var covered := 0
+	var pool := _pool(272, 120)
+	for p in pool:
+		assert_int(p.face).is_between(0, PlayerData.Face.size() - 1)
+		assert_int(p.headwear).is_between(0, PlayerData.Headwear.size() - 1)
+		faces[p.face] = true
+		headwear[p.headwear] = true
+		if p.headwear != PlayerData.Headwear.NONE:
+			covered += 1
+	assert_int(faces.size()).is_equal(PlayerData.Face.size())
+	assert_int(headwear.size()).is_equal(PlayerData.Headwear.size())
+	# Most show their hair (prospect_headwear_chance is 0.35).
+	assert_float(float(covered) / pool.size()).is_between(0.2, 0.5)
+
+
 func test_old_prospect_and_player_dicts_default_to_a_valid_appearance() -> void:
 	var data := {"first_name": "Ace", "last_name": "Barker", "height_in": 82, "weight_lb": 165}
 	var prospect := FranchiseProspects.Prospect.from_dict(data)
@@ -65,6 +83,8 @@ func test_old_prospect_and_player_dicts_default_to_a_valid_appearance() -> void:
 		assert_int(look.skin_tone).is_equal(PlayerData.DEFAULT_SKIN_TONE)
 		assert_int(look.hair_style).is_equal(PlayerData.HairStyle.BUZZ)
 		assert_int(look.hair_color).is_equal(0)
+		assert_int(look.face).is_equal(PlayerData.Face.BASE)
+		assert_int(look.headwear).is_equal(PlayerData.Headwear.NONE)
 		assert_int(look.height_in).is_equal(82)
 		assert_int(look.weight_lb).is_equal(165)
 
