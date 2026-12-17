@@ -122,6 +122,21 @@ extends Resource
 ## Seconds to ease in once the whistle blows.
 @export var whistle_in_s: float = 0.0
 
+@export_group("Grab shot (Haymaker)")
+## How far the shot pushes in while a defender holds the carrier in a grab
+## (and any pile on him), 0 to 1. 0 keeps the follow framing.
+@export_range(0.0, 1.0) var grab_strength: float = 0.0
+## Scale on the follow back distance at the full push-in.
+@export var grab_back_scale: float = 0.0
+## Scale on the follow height at the full push-in.
+@export var grab_height_scale: float = 0.0
+## Scale on the look-ahead at the full push-in: 0 aims right at the scrum.
+@export var grab_look_ahead_scale: float = 0.0
+## Seconds to ease in once the grab starts.
+@export var grab_in_s: float = 0.0
+## Seconds to ease back out once it ends.
+@export var grab_out_s: float = 0.0
+
 @export_group("Smoothing and bounds")
 ## Exponential position damping rate (Hz). Higher = snappier follow.
 @export var position_smooth_hz: float = 0.0
@@ -188,6 +203,15 @@ func validate() -> PackedStringArray:
 		var v := float(get(key))
 		if not is_finite(v) or v < 0.0:
 			errors.append("%s must be finite and not negative" % key)
+	if grab_strength < 0.0 or grab_strength > 1.0:
+		errors.append("grab_strength must be between 0 and 1")
+	for key: String in ["grab_back_scale", "grab_height_scale", "grab_look_ahead_scale", "grab_in_s", "grab_out_s"]:
+		var v := float(get(key))
+		if not is_finite(v) or v < 0.0:
+			errors.append("%s must be finite and not negative" % key)
+	if grab_strength > 0.0 and (grab_back_scale <= 0.0 or grab_height_scale <= 0.0
+			or grab_in_s <= 0.0 or grab_out_s <= 0.0):
+		errors.append("a grab shot needs positive back, height, in and out values")
 	if pocket_strength < 0.0 or pocket_strength > 1.0:
 		errors.append("pocket_strength must be between 0 and 1")
 	if pocket_strength > 0.0 and (pocket_back_scale <= 0.0 or pocket_height_scale <= 0.0
