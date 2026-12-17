@@ -131,6 +131,8 @@ var tackle: Tackle
 var blocking: Blocking
 ## Keeps bodies from standing inside each other (Haymaker).
 var body_spacing: BodySpacing
+## Defenders dive on the pile after a tackle (Haymaker).
+var dogpile: Dogpile
 ## The Yeet Meter (#164).
 var yeet_meter: MatchYeetMeter
 var pass_wiring: IncomingPassWiring
@@ -487,11 +489,14 @@ func step(delta: float) -> void:
 		d.step(delta)
 	for d in defense_drivers:
 		d.step(delta)
+	dogpile.step()
 	blocking.step_match(delta)
 	for roster: Array in rosters:
 		for body: PlayerController in roster:
 			body.physics_step(delta)
 	body_spacing.step_match()
+	tackle.step_grab(delta)
+	tackle.step_throw(delta)
 	ball.advance(delta)
 	clock.advance(delta)
 	camera.step_camera(delta)
@@ -821,6 +826,7 @@ func _build() -> void:
 	tackle.fumble_scatter_rng.seed = seed_value * 13 + 11
 	tackle.fumble_scale = weather.preset.fumble_scale
 	tackle.arena = setup.arena
+	tackle.manual_grab_step = not auto_run
 	# A tackle or a strip that knocks the ball loose (issue #120).
 	tackle.forced_fumble.connect(func(_carrier: Node3D, _tackler: Node3D, velocity: Vector3) -> void:
 		ball.fumble(velocity))
@@ -854,6 +860,13 @@ func _build() -> void:
 	body_spacing.tackle = tackle
 	add_child(body_spacing)
 	body_spacing.set_physics_process(auto_run)
+
+	# After the whistle, defenders close by dive on the pile (Haymaker).
+	dogpile = Dogpile.new()
+	dogpile.name = "Dogpile"
+	dogpile.events = events
+	add_child(dogpile)
+	dogpile.set_physics_process(auto_run)
 
 	# One place decides what is a sack (#226); everything below listens to it.
 	sack_detector = SackDetector.new()
@@ -965,6 +978,7 @@ func _build() -> void:
 	yeet_meter.bind_rosters(rosters)
 	blocking.bind(ball, rosters, offense_drivers)
 	body_spacing.bind(ball, rosters)
+	dogpile.bind(tackle, rosters)
 	# Records every live play for Instant Replay (#261); it only reads transforms.
 	replay_recorder = ReplayRecorder.new()
 	replay_recorder.bind(ball, rosters)
@@ -2142,6 +2156,10 @@ func _start_post_play_hold() -> void:
 		camera.set_whistle_shot(_whistle_target(), _whistle_point)
 	_post_play_hold_left_s = 0.0 if _whistle_reason == WhistleReason.SCORE \
 			else setup.post_play_hold_s
+	# A dogpile gets a beat longer so its dives land on camera.
+	if _post_play_hold_left_s > 0.0 and dogpile != null and dogpile.is_active() \
+			and dogpile.tuning != null:
+		_post_play_hold_left_s += dogpile.tuning.extra_hold_s
 
 
 ## The node the whistle shot follows (#679): the downed carrier, else the ball

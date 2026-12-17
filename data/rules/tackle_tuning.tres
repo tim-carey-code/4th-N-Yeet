@@ -86,14 +86,25 @@ broken_tackle_knockback_mps = 6.0
 stumble_recover_s = 0.35
 stumble_speed_scale = 0.6
 wall_slam_knockback_pop_mps = 6.5
-; GUESS (Haymaker): a one-on-one wrap grabs the carrier for 0.75 s first. A human
+; GUESS (Haymaker): a one-on-one wrap grabs the carrier for 1.1 s first (Tim 2026-12-16: carrier tough to bring down). A human
 ; carrier mashes his move buttons 5 times to break free (or pitches a lateral);
 ; a CPU carrier breaks free 25% of the time at break_tackle 50.
-grab_window_s = 0.75
+grab_window_s = 1.1
 grab_presses_needed = 5
-grab_speed_scale = 0.2
+grab_speed_scale = 0.3
 grab_cpu_escape_chance = 0.25
 grab_escape_knockback_mps = 6.0
-; GUESS (Haymaker): a CPU grabber throws the carrier to the turf 30% of the time.
-grab_cpu_throw_chance = 0.3
+; GUESS (Haymaker): a CPU grabber throws the carrier to the turf 45% of the time,
+; early in the grab (10-40% of the window) so it beats the pile.
+grab_cpu_throw_chance = 0.45
 grab_throw_release_s = 0.6
+grab_cpu_throw_min_frac = 0.1
+grab_cpu_throw_max_frac = 0.4
+; GUESS (Haymaker): gang wraps grab too, and defenders who arrive pile on for
+; 0.7 s before the scrum goes down. Up to 3 on the pile; each one adds 2 presses
+; to a human's break-free and halves a CPU carrier's escape chance.
+grab_gang_tackles = true
+grab_pile_hold_s = 0.7
+grab_pile_max = 3
+grab_pile_extra_presses = 2
+grab_pile_escape_scale = 0.5

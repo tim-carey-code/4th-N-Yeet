@@ -1,0 +1,17 @@
+[gd_resource type="Resource" script_class="DogpileTuning" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/player/dogpile_tuning.gd" id="1_dogpile"]
+
+[resource]
+script = ExtResource("1_dogpile")
+; GUESSES (Haymaker): every number is a first try for Tim's playtest.
+enabled = true
+; About two body lengths past the gang-tackle radius: the guys who were close.
+radius_m = 7.0
+max_divers = 3
+; A dive lunge covers ~2.7 m (0.1 s wind-up, 0.25 s at 11 m/s).
+dive_from_m = 2.4
+max_crowd = 2
+crowd_stop_m = 2.0
+; The whistle hold is 1.0 s; 0.4 s more lets a diver from 7 m away land.
+extra_hold_s = 0.4
