@@ -327,6 +327,19 @@ func give_to(new_holder: Node3D) -> void:
 	_follow_holder()
 
 
+## Jars the ball loose from the receiver right after a catch as an incomplete pass (#818).
+func knockout_drop() -> void:
+	_on_turf = false
+	_reset_spike_draw()
+	_reset_away_draw()
+	_reset_visual_spin()
+	holder = null
+	_find_carry_hand()
+	state = State.DEAD
+	_start_dead_tumble(Vector3(0.0, 2.5, 0.0))
+	incomplete.emit()
+
+
 ## A handoff: give_to(), and the two bodies show it (#755). The ball stays drawn
 ## in the giver's hand until the clip's release, then eases into the back's.
 func hand_off(new_holder: Node3D) -> void:

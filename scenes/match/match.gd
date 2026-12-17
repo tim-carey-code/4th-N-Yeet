@@ -829,7 +829,7 @@ func _build() -> void:
 	tackle.knockout_drop.connect(func(_carrier: Node3D, _tackler: Node3D) -> void:
 		_incomplete = true
 		if ball != null:
-			ball.holder = null)
+			ball.knockout_drop())
 	tackle.carrier_down.connect(func(carrier: Node3D, outcome: int) -> void:
 		if outcome == Tackle.Outcome.BIG_HIT:
 			_mark_drive_play(DriveLog.FLAG_BIG_HIT)
