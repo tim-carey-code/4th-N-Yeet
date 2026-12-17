@@ -591,3 +591,17 @@ func test_with_callouts_on_screen_the_banner_skips_what_they_already_say() -> vo
 	# A touchdown is not a callout: its banner still shows.
 	_bus.match_scored.emit(0, MatchScore.Kind.TOUCHDOWN, 6, 6, 0)
 	assert_str(_banner.current_text()).is_equal("TOUCHDOWN")
+
+
+func test_freeing_events_bus_before_juice_exits_tree_cleanly() -> void:
+	var bus := EventsScript.new()
+	var juice := MatchJuice.new()
+	juice.events = bus
+	juice.settings = _settings
+	juice.camera = _camera
+	juice.banner = _banner
+	juice.flash = _flash
+	add_child(juice)
+	bus.free()
+	remove_child(juice)
+	juice.free()
