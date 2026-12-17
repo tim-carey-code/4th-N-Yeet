@@ -19,6 +19,12 @@ var pitch_width_yd := 0.0
 var pitch_depth_yd := 0.0
 var pitch_speed_scale := 1.0
 var _pitch_path_trimmed := false
+## Flea Flicker (#831): role of QB to pitch back to after taking the handoff behind LOS.
+var pitch_back_role: StringName = &""
+var pitch_back_delay_s: float = 0.0
+var wants_pitch_back: bool = false
+var _pitch_back_timer_s: float = 0.0
+var _pitched_back: bool = false
 
 
 ## Computes the unit steering direction from the carrier potential field.
@@ -67,6 +73,15 @@ func step_carrier(delta: float, ctx: OffenseContext, tuning: OffenseAITuning) ->
 	if attack_thrown_ball(delta, ctx, tuning):
 		return
 	var is_carrying := ctx.ball_carrier_role == role
+	if pitch_back_role != &"" and not _pitched_back and is_carrying:
+		_pitch_back_timer_s += delta
+		var target_behind: bool = ctx.offense_positions.has(pitch_back_role) \
+				and (ctx.offense_positions[pitch_back_role].y - position_yd.y) * float(ctx.attack_dir) <= 0.0
+		if _pitch_back_timer_s >= pitch_back_delay_s and ctx.is_behind_line(position_yd) and target_behind:
+			wants_pitch_back = true
+			_pitched_back = true
+			velocity_yd = Vector2.ZERO
+			return
 	if pitch_trail:
 		if not is_carrying and ctx.ball_carrier_role == ctx.qb_role and ctx.qb_role != &"":
 			var spot := ctx.qb_position_yd + Vector2(pitch_side * pitch_width_yd,

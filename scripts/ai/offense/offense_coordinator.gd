@@ -212,6 +212,10 @@ func _plan_handoff_mesh() -> void:
 	if carrier != null:
 		carrier.mesh_point_yd = mesh_point_yd
 		carrier.has_mesh = true
+		if not play.read_order.is_empty():
+			qb.is_flea_flicker = true
+			carrier.pitch_back_role = qb.role
+			carrier.pitch_back_delay_s = tuning.toss_release_delay_s
 
 
 ## True on a run play from the snap until the QB has handed the ball off.
@@ -273,7 +277,13 @@ func step(delta: float, defender_positions: Array[Vector2] = []) -> PlayStatus:
 		elif brain is ReceiverAI:
 			(brain as ReceiverAI).step_receiver(delta, ctx, tuning)
 		elif brain is CarrierAI:
-			(brain as CarrierAI).step_carrier(delta, ctx, tuning)
+			var ca := brain as CarrierAI
+			ca.step_carrier(delta, ctx, tuning)
+			if ca.wants_pitch_back:
+				ca.wants_pitch_back = false
+				if port.toss_to(ca.pitch_back_role, ctx):
+					status = PlayStatus.LATERAL_RUNNING
+					_pull_port()
 		elif brain is BlockerAI:
 			(brain as BlockerAI).step_blocker(delta, ctx, tuning)
 		distance_moved_yd[role] = float(distance_moved_yd[role]) + prev_pos.distance_to(brain.position_yd)

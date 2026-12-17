@@ -24,6 +24,10 @@ var handoff_wait_s: float = 0.0
 var is_option_play: bool = false
 var option_side := 1.0
 var option_time_s := 0.0
+## Flea Flicker (#831): after handing off to HB, QB drops behind mesh to catch the pitch-back and throw.
+var is_flea_flicker: bool = false
+
+
 ## Designed QB run play (e.g. QB Draw, #822): fakes drop waypoint 0 then scrambles along remaining waypoints.
 var is_qb_run: bool = false
 ## Run play: the spot the QB walks to while the carrier comes to meet him (#230).
@@ -162,6 +166,22 @@ func step_qb(delta: float, ctx: OffenseContext, tuning: OffenseAITuning) -> Deci
 			velocity_yd = Vector2.ZERO
 		return Decision.NONE
 	# Already committed to throwing away or handing off/tossing/throwing: hold still or trail.
+	if is_flea_flicker and last_decision == Decision.HANDOFF:
+		if ctx.ball_carrier_role == role:
+			is_flea_flicker = false
+			handoff_role = &""
+			last_decision = Decision.NONE
+			target_role = &""
+			drop_complete = true
+		else:
+			if attack_thrown_ball(delta, ctx, tuning):
+				return Decision.HANDOFF
+			var drop_spot := drop_waypoints_yd[0] if not drop_waypoints_yd.is_empty() \
+					else mesh_point_yd - Vector2(0.0, float(ctx.attack_dir) * tuning.handoff_distance_yd * 1.5)
+			drop_spot.x = clampf(drop_spot.x, -ctx.half_width_yd, ctx.half_width_yd)
+			drop_spot.y = clampf(drop_spot.y, -ctx.end_zone_depth_yd, ctx.field_length_yd + ctx.end_zone_depth_yd)
+			steer_toward(drop_spot, delta, tuning.waypoint_arrival_yd * 0.5)
+			return Decision.HANDOFF
 	if last_decision == Decision.THROW_AWAY or last_decision == Decision.THROW \
 			or last_decision == Decision.HANDOFF or last_decision == Decision.TOSS:
 		if last_decision == Decision.THROW and _roll_throw_left_s > 0.0:
