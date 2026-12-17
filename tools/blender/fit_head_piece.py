@@ -37,12 +37,12 @@ from mathutils import Matrix, Vector
 # cut_face: drop what hangs in front of the face below the hairline (a face Meshy added).
 # tex: texture size.
 PIECES = {
-    "cap": {"keep": "all", "tris": 2500, "width": 1.22, "front": 1.78, "depth": 0.0, "tex": 512},
-    "beanie": {"keep": "all", "tris": 2500, "width": 1.2, "front": 1.778, "depth": 0.005, "tex": 512},
-    "headband": {"keep": "all", "tris": 1500, "width": 1.12, "front": 1.765, "depth": 0.0, "tex": 512},
-    "durag": {"keep": "light", "tris": 2500, "width": 1.16, "front": 1.775, "depth": 0.005, "tex": 512},
+    "cap": {"keep": "all", "tris": 2500, "width": 0.95, "front": 1.78, "depth": 0.0, "tex": 512},
+    "beanie": {"keep": "all", "tris": 2500, "width": 0.97, "front": 1.778, "depth": 0.005, "tex": 512},
+    "headband": {"keep": "all", "tris": 1500, "length": 0.88, "front": 1.752, "depth": 0.0, "tex": 512},
+    "durag": {"keep": "light", "tris": 2500, "width": 0.91, "front": 1.775, "depth": 0.005, "tex": 512},
     "hair_afro": {"keep": "dark", "tris": 4000, "width": 1.8, "front": 1.78, "depth": 0.015, "tex": 512},
-    "hair_mohawk": {"keep": "dark", "tris": 3000, "length": 0.95, "front": 1.81, "depth": 0.02, "tex": 512},
+    "hair_mohawk": {"keep": "dark", "tris": 3000, "length": 0.88, "front": 1.81, "depth": 0.02, "tex": 512},
     "hair_flat_top": {"keep": "all", "tris": 3000, "width": 1.2, "front": 1.785, "depth": 0.0, "tex": 512},
     "hair_dreads": {"keep": "not_skin", "tris": 4000, "width": 1.7, "top": 0.02, "depth": 0.02,
                     "cut_face": True, "tex": 512},
