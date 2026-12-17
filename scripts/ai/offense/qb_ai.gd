@@ -24,6 +24,8 @@ var handoff_wait_s: float = 0.0
 var is_option_play: bool = false
 var option_side := 1.0
 var option_time_s := 0.0
+## Designed QB run play (e.g. QB Draw, #822): fakes drop waypoint 0 then scrambles along remaining waypoints.
+var is_qb_run: bool = false
 ## Run play: the spot the QB walks to while the carrier comes to meet him (#230).
 var mesh_point_yd: Vector2 = Vector2.ZERO
 var has_mesh := false
@@ -171,13 +173,25 @@ func step_qb(delta: float, ctx: OffenseContext, tuning: OffenseAITuning) -> Deci
 		return last_decision
 	# Scrambling: follow the carrier potential field downfield.
 	if last_decision == Decision.SCRAMBLE:
-		# Still behind the line, he throws on the run to someone open.
-		if _scramble_throw_target(delta, ctx, tuning) != &"":
+		# Still behind the line, he throws on the run to someone open (not on designed QB runs, #822).
+		if not is_qb_run and _scramble_throw_target(delta, ctx, tuning) != &"":
 			var rec := target_role
 			_throw_from_scramble = true
 			# He plants to throw: running on, he could cross the line mid windup.
 			_rolling = false
 			return _commit_throw(rec, ctx, tuning)
+		if is_qb_run and drop_waypoint_index < drop_waypoints_yd.size():
+			var wp := drop_waypoints_yd[drop_waypoint_index]
+			var to_wp := (wp - position_yd).normalized() if position_yd.distance_to(wp) > 0.01 else Vector2(0.0, float(ctx.attack_dir))
+			var pot := CarrierAI.compute_potential_direction(
+				position_yd, ctx.attack_dir, ctx.defender_positions, ctx.half_width_yd, tuning)
+			steer_direction((to_wp + pot * tuning.carrier_path_avoid_blend).normalized(),
+				delta, ctx.half_width_yd, ctx.field_length_yd, ctx.end_zone_depth_yd)
+			if position_yd.distance_to(wp) <= tuning.waypoint_arrival_yd:
+				drop_waypoint_index += 1
+				if drop_waypoint_index >= drop_waypoints_yd.size():
+					drop_complete = true
+			return last_decision
 		var dir := CarrierAI.compute_potential_direction(
 			position_yd, ctx.attack_dir, ctx.defender_positions, ctx.half_width_yd, tuning)
 		steer_direction(dir, delta, ctx.half_width_yd, ctx.field_length_yd, ctx.end_zone_depth_yd)
@@ -210,6 +224,14 @@ func step_qb(delta: float, ctx: OffenseContext, tuning: OffenseAITuning) -> Deci
 		var meet := mesh_point_yd if has_mesh else carrier_pos
 		steer_toward(meet, delta, tuning.handoff_distance_yd * tuning.handoff_approach_factor)
 		return Decision.NONE
+
+	# Designed QB run (QB Draw, #822): run the backward draw-fake waypoint first, then take off.
+	if is_qb_run:
+		if drop_waypoint_index == 0 and drop_waypoint_index < drop_waypoints_yd.size() \
+				and (drop_waypoints_yd[0].y - position_yd.y) * float(ctx.attack_dir) < 0.0:
+			if _step_drop(delta, tuning):
+				return Decision.NONE
+		return _commit_scramble()
 
 	# No forward pass is allowed (a run play or a run try): the QB runs his
 	# designed path, if he has one, then takes off with the ball.
