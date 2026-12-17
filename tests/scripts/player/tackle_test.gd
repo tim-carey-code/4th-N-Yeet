@@ -455,6 +455,7 @@ func test_shipped_tuning_turns_on_the_yeet_mode_payoff() -> void:
 
 func test_yeet_mode_carrier_breaks_every_one_on_one_tackle_human_or_cpu() -> void:
 	_setup_yeet_mode([0])
+	_tackle.tuning.yeet_breaks_per_play = 0
 	_force_only(Tackle.Outcome.WRAP)
 	_tackle.tuning.wrap_fumble_chance = 0.0
 	var tackler := _fake_body(1, false, Vector3(1.0, 0.0, 0.0))
@@ -467,6 +468,44 @@ func test_yeet_mode_carrier_breaks_every_one_on_one_tackle_human_or_cpu() -> voi
 	assert_int(_whistles).is_equal(0)
 	assert_int(tackler.knockback_count).is_equal(8)
 	assert_float(tackler.knocked_back.length()).is_equal_approx(_tackle.tuning.yeet_armor_knockback_mps, 0.001)
+
+
+func test_a_yeet_mode_carrier_only_shrugs_the_first_tackle_each_play() -> void:
+	_setup_yeet_mode([0])
+	_tackle.tuning.yeet_breaks_per_play = 1
+	_force_only(Tackle.Outcome.WRAP)
+	_tackle.tuning.wrap_fumble_chance = 0.0
+	_tackle.grab_enabled = false
+	var carrier := _fake_body(0, false, Vector3.ZERO)
+	var tackler := _fake_body(1, false, Vector3(1.0, 0.0, 0.0))
+	_start_live_play()
+	assert_int(_tackle.attempt_tackle(carrier, _even_carrier(), tackler, _even_tackler())) \
+			.is_equal(Tackle.Outcome.BROKEN_TACKLE)
+	assert_int(_tackle.attempt_tackle(carrier, _even_carrier(), tackler, _even_tackler())) \
+			.is_equal(Tackle.Outcome.WRAP)
+	assert_int(_whistles).is_equal(1)
+
+
+func test_the_yeet_break_count_resets_every_play() -> void:
+	_setup_yeet_mode([0])
+	_tackle.tuning.yeet_breaks_per_play = 1
+	_force_only(Tackle.Outcome.WRAP)
+	_tackle.tuning.wrap_fumble_chance = 0.0
+	var carrier := _fake_body(0, false, Vector3.ZERO)
+	var tackler := _fake_body(1, false, Vector3(1.0, 0.0, 0.0))
+	for play in 2:
+		_start_live_play()
+		assert_int(_tackle.attempt_tackle(carrier, _even_carrier(), tackler, _even_tackler())) \
+				.is_equal(Tackle.Outcome.BROKEN_TACKLE)
+		_bus.match_play_ended.emit()
+
+
+func test_shipped_yeet_mode_bounces_one_tackle_a_play() -> void:
+	var t: TackleTuning = load(TUNING_PATH)
+	assert_int(t.yeet_breaks_per_play).is_equal(1)
+	var bad := t.duplicate() as TackleTuning
+	bad.yeet_breaks_per_play = -1
+	assert_array(Array(bad.validate())).is_not_empty()
 
 
 func test_a_gang_tackle_still_stops_a_yeet_mode_carrier() -> void:

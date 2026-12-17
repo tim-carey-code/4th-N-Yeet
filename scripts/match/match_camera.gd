@@ -72,6 +72,10 @@ var _pocket: float = 0.0
 var _run: float = 0.0
 ## How far the turbo field-of-view kick is in (#784), 0 to 1.
 var _turbo_kick: float = 0.0
+## Push-in toward the grab shot, 0 to 1 (Haymaker).
+var _grab_shot: float = 0.0
+## The match's Tackle, read for a live grab; null turns the grab shot off.
+var tackle: Tackle = null
 
 
 func _ready() -> void:
@@ -179,6 +183,7 @@ func snap_to_target() -> void:
 	_whistle = 0.0
 	_run = 0.0
 	_turbo_kick = 0.0
+	_grab_shot = 0.0
 	_look_target = desired_look_target()
 	global_position = desired_position()
 	_aim_at(_look_target)
@@ -199,6 +204,7 @@ func step_camera(delta: float) -> void:
 	_update_whistle(delta)
 	_update_pocket(delta)
 	_update_run(delta)
+	_update_grab(delta)
 	var target_pos := desired_position()
 	var target_look := desired_look_target()
 	var pos_alpha := 1.0 - exp(-tuning.position_smooth_hz * delta)
@@ -320,6 +326,36 @@ func _update_run(delta: float) -> void:
 	var body := _carrier_body()
 	var running := body != null and not body.is_pocket_locked() and not play_call_shot
 	step_run(delta, running, running and body.is_turbo_active())
+
+
+## How far the shot has pushed in on a live grab right now, 0 to 1.
+func grab_amount() -> float:
+	return _grab_shot
+
+
+## Eases the grab shot in while `active` (a defender holds the carrier) and
+## out when not. Public for tests; step_camera feeds it from the tackle.
+func step_grab(delta: float, active: bool) -> void:
+	if tuning == null or delta <= 0.0:
+		return
+	if tuning.grab_strength <= 0.0:
+		_grab_shot = 0.0
+		return
+	var seconds := tuning.grab_in_s if active else tuning.grab_out_s
+	_grab_shot = move_toward(_grab_shot, 1.0 if active else 0.0, delta / maxf(seconds, 0.001))
+
+
+func _update_grab(delta: float) -> void:
+	var active := tackle != null and is_instance_valid(tackle) and not tackle.grab_bodies().is_empty() \
+			and not play_call_shot
+	step_grab(delta, active)
+
+
+## The grab push-in weight after easing and strength, 0 when off.
+func _grab_weight() -> float:
+	if tuning == null or _grab_shot <= 0.0:
+		return 0.0
+	return smoothstep(0.0, 1.0, _grab_shot) * tuning.grab_strength
 
 
 ## True while the whistle shot is on and pushing in.
@@ -453,6 +489,12 @@ func desired_position() -> Vector3:
 		var p := smoothstep(0.0, 1.0, _pocket) * tuning.pocket_strength
 		back *= lerpf(1.0, tuning.pocket_back_scale, p)
 		height *= lerpf(1.0, tuning.pocket_height_scale, p)
+	var g := _grab_weight()
+	if g > 0.0 and not flying:
+		# Grab shot (Haymaker): in close and low on the scrum so the hold,
+		# the mash and any pile read big.
+		back *= lerpf(1.0, tuning.grab_back_scale, g)
+		height *= lerpf(1.0, tuning.grab_height_scale, g)
 	var lens_x := focus.x * (1.0 - tuning.sideline_pull)
 	var raw := Vector3(lens_x, maxf((height + extra_lift) * k, tuning.min_height_m),
 			focus.z - dir * (back + extra_back) * k)
@@ -502,6 +544,9 @@ func desired_look_target() -> Vector3:
 				look_y = clampf(focus.y, tuning.look_height_m, tuning.field_look_max_y_m)
 			_:
 				look_y = clampf(focus.y, tuning.look_height_m, tuning.field_look_max_y_m)
+	var g := _grab_weight()
+	if g > 0.0 and not flying:
+		ahead *= lerpf(1.0, tuning.grab_look_ahead_scale, g)
 	var look := Vector3(focus.x, look_y, focus.z + dir * ahead)
 	if _whistling():
 		# Aim at the play itself during the post-play hold (#679), not ahead of it.
