@@ -93,6 +93,8 @@ func player_data_for(fp: FranchisePlayer, slot: int) -> PlayerData:
 	pd.skin_tone = fp.skin_tone
 	pd.hair_style = fp.hair_style as PlayerData.HairStyle
 	pd.hair_color = fp.hair_color
+	pd.face = fp.face as PlayerData.Face
+	pd.headwear = fp.headwear as PlayerData.Headwear
 	_set_positions(pd, slot)
 	for r in PlayerData.RATING_NAMES:
 		pd.set(r, clampi(fp.get_rating(r), PlayerData.RATING_MIN, PlayerData.RATING_MAX))
@@ -156,6 +158,8 @@ func _player_data(p: FranchiseProspects.Prospect, slot: int, tuning: FranchiseTu
 	pd.skin_tone = p.skin_tone
 	pd.hair_style = p.hair_style as PlayerData.HairStyle
 	pd.hair_color = p.hair_color
+	pd.face = p.face as PlayerData.Face
+	pd.headwear = p.headwear as PlayerData.Headwear
 	_set_positions(pd, slot)
 	for r in PlayerData.RATING_NAMES:
 		pd.set(r, clampi(int(p.ratings.get(String(r), PlayerData.RATING_MIN)) + generated_rating_bonus,

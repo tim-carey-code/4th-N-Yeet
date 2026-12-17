@@ -89,6 +89,9 @@ extends Resource
 @export var prospect_rating_min: int = 0
 @export var prospect_rating_max: int = 0
 @export var prospect_archetype_boost: int = 0
+## Share of generated players who wear a cap, beanie, headband or durag (#892); the rest
+## show their hair. A guess.
+@export var prospect_headwear_chance: float = 0.0
 ## Hidden potential rolls between these, never below a rating he already has.
 @export var prospect_potential_min: int = 0
 @export var prospect_potential_max: int = 0
@@ -170,6 +173,8 @@ extends Resource
 ## Problems with the values, one line each. Empty means valid.
 func validate() -> PackedStringArray:
 	var errors := PackedStringArray()
+	if prospect_headwear_chance <= 0.0 or prospect_headwear_chance >= 1.0:
+		errors.append("prospect_headwear_chance must be between 0 and 1")
 	if league_size < 2 or league_size % 2 != 0:
 		errors.append("league_size must be even and at least 2")
 	if playoff_teams != 4 or playoff_teams > league_size:

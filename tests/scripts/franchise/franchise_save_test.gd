@@ -137,6 +137,8 @@ func test_a_draft_round_trips_mid_draft_and_carries_on_the_same() -> void:
 	drafted.skin_tone = PlayerData.SKIN_TONES.size() - 1
 	drafted.hair_style = PlayerData.HairStyle.DREADS
 	drafted.hair_color = PlayerData.HAIR_COLORS.size() - 1
+	drafted.face = PlayerData.Face.BEARD
+	drafted.headwear = PlayerData.Headwear.CAP_BACKWARDS
 	assert_bool(s.user_draft_pick(d.pool[0].id)).is_true()
 	assert_bool(s.scout_prospect(d.pool[0].id)).is_false()
 	var scouted := d.unpicked()[0]
@@ -150,6 +152,8 @@ func test_a_draft_round_trips_mid_draft_and_carries_on_the_same() -> void:
 	assert_int(signed.skin_tone).is_equal(drafted.skin_tone)
 	assert_int(signed.hair_style).is_equal(drafted.hair_style)
 	assert_int(signed.hair_color).is_equal(drafted.hair_color)
+	assert_int(signed.face).is_equal(drafted.face)
+	assert_int(signed.headwear).is_equal(drafted.headwear)
 	assert_str(back.active_draft().find_prospect(scouted.id).estimated_grade_range(back.tuning)).is_equal(estimate)
 	# Both copies finish the draft and land on the same roster.
 	for x in [s, back]:
