@@ -1084,6 +1084,10 @@ func _build() -> void:
 		world_popups.bind(tackle, ball, sack_detector)
 		# Big on-screen style callouts on the HUD instead of the small 3D popups (#790).
 		world_popups.screen_callouts = hud.get_style_callouts()
+		# The callouts already shout sacks, big hits, picks, wall catches and hotspots:
+		# the big centre banner skips those so one moment gets one word (Haymaker).
+		if juice != null and world_popups.screen_callouts != null:
+			juice.callouts_on_screen = true
 		# Wall hotspot hits (#516): the popup burst over the runner.
 		world_popups.bind_rosters(rosters)
 		if human_team >= 0:
