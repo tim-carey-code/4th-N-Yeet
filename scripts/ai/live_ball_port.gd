@@ -82,6 +82,7 @@ func disconnect_ball() -> void:
 	ball.caught.disconnect(_on_caught)
 	ball.incomplete.disconnect(_on_incomplete)
 	ball.intercepted.disconnect(_on_intercepted)
+	ball.lateraled.disconnect(_on_lateraled)
 	ball.lateral_caught.disconnect(_on_lateral_caught)
 	ball.fumbled.disconnect(_on_fumbled)
 	ball.recovered.disconnect(_on_recovered)
@@ -144,7 +145,7 @@ func flush_whistle() -> void:
 func refresh() -> void:
 	if not is_instance_valid(ball):
 		return
-	in_flight = ball.state == Ball.State.IN_FLIGHT
+	in_flight = ball.is_in_flight()
 	if in_flight:
 		# A human's throw (#28) lands where the real arc says; an AI throw already agrees.
 		landing_yd = world_to_yd(ball.position_in(ball.flight_time_left()), arena)
@@ -173,6 +174,7 @@ func _connect() -> void:
 	ball.caught.connect(_on_caught)
 	ball.incomplete.connect(_on_incomplete)
 	ball.intercepted.connect(_on_intercepted)
+	ball.lateraled.connect(_on_lateraled)
 	ball.lateral_caught.connect(_on_lateral_caught)
 	ball.fumbled.connect(_on_fumbled)
 	ball.recovered.connect(_on_recovered)
@@ -185,6 +187,11 @@ func _on_thrown(receiver: BallCatcher, _is_lob: bool) -> void:
 	refresh()
 
 
+func _on_lateraled(_from: BallCatcher, to: BallCatcher) -> void:
+	target_role = _role_of.get(to, &"")
+	refresh()
+
+
 func _on_throw_cancelled(_thrower: Node3D) -> void:
 	target_role = &""
 	refresh()
@@ -192,30 +199,36 @@ func _on_throw_cancelled(_thrower: Node3D) -> void:
 
 
 func _on_caught(_catcher: BallCatcher) -> void:
+	target_role = &""
 	refresh()
 	_push(Outcome.CAUGHT)
 
 
 func _on_incomplete() -> void:
+	target_role = &""
 	refresh()
 	_push(Outcome.INCOMPLETE)
 
 
 func _on_intercepted(_catcher: BallCatcher) -> void:
+	target_role = &""
 	refresh()
 	_push(Outcome.INTERCEPTED)
 
 
 func _on_lateral_caught(_catcher: BallCatcher) -> void:
+	target_role = &""
 	refresh()
 	_push(Outcome.LATERALED)
 
 
 func _on_fumbled() -> void:
+	target_role = &""
 	refresh()
 	_push(Outcome.LOOSE)
 
 
 func _on_recovered(_catcher: BallCatcher, by_defense: bool) -> void:
+	target_role = &""
 	refresh()
 	_push(Outcome.TURNOVER if by_defense else Outcome.LATERALED)
