@@ -21,7 +21,7 @@ Editor plugins under `addons/`, CI workflow files, build scripts.
 See [`studio/STUDIO.md`](../STUDIO.md): routing table (Build and CI row) and review gates. Its PRs pass the **Build and CI** gate.
 
 ## Reference skills
-Optional reading from the [awesome-gamedev-agent-skills](https://github.com/gamedev-skills/awesome-gamedev-agent-skills) pack (Apache-2.0). Read a page when it helps; it is not installed or copied here. `AGENTS.md`, the GDD, decision records and our own skills win wherever they disagree. The pack has no sports genre, so football rules always come from our docs.
+Optional reading from the [awesome-gamedev-agent-skills](https://github.com/gamedev-skills/awesome-gamedev-agent-skills) pack (Apache-2.0). The pack is installed (see `AGENTS.md` "Game-dev skill pack"); load a skill when it helps. `AGENTS.md`, the GDD, decision records and our own skills win wherever they disagree. The pack has no sports genre, so football rules always come from our docs.
 - [godot-export](https://github.com/gamedev-skills/awesome-gamedev-agent-skills/tree/main/skills/godot/godot-export): export presets and builds
 - [godot-gdscript-headless-testing](https://github.com/gamedev-skills/awesome-gamedev-agent-skills/tree/main/skills/godot/godot-gdscript-headless-testing): headless test runs
 - [godot-resources](https://github.com/gamedev-skills/awesome-gamedev-agent-skills/tree/main/skills/godot/godot-resources): custom Resources and data files

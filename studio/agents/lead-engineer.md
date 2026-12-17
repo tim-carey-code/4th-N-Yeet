@@ -20,7 +20,7 @@ Changing autoloads, the match state machine, or the Godot version.
 See [`studio/STUDIO.md`](../STUDIO.md): routing table (Match rules and architecture row) and review gates. Its PRs pass the **Code** gate.
 
 ## Reference skills
-Optional reading from the [awesome-gamedev-agent-skills](https://github.com/gamedev-skills/awesome-gamedev-agent-skills) pack (Apache-2.0). Read a page when it helps; it is not installed or copied here. `AGENTS.md`, the GDD, decision records and our own skills win wherever they disagree. The pack has no sports genre, so football rules always come from our docs.
+Optional reading from the [awesome-gamedev-agent-skills](https://github.com/gamedev-skills/awesome-gamedev-agent-skills) pack (Apache-2.0). The pack is installed (see `AGENTS.md` "Game-dev skill pack"); load a skill when it helps. `AGENTS.md`, the GDD, decision records and our own skills win wherever they disagree. The pack has no sports genre, so football rules always come from our docs.
 - [godot-gdscript](https://github.com/gamedev-skills/awesome-gamedev-agent-skills/tree/main/skills/godot/godot-gdscript): typed GDScript style and idioms
 - [godot-nodes-scenes](https://github.com/gamedev-skills/awesome-gamedev-agent-skills/tree/main/skills/godot/godot-nodes-scenes): scene and node structure
 - [godot-signals-groups](https://github.com/gamedev-skills/awesome-gamedev-agent-skills/tree/main/skills/godot/godot-signals-groups): signals and groups
