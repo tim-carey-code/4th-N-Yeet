@@ -59,6 +59,8 @@ yeet_armor_knockback_mps = 9.0
 ; GUESS (#789, decision 0021): Yeet mode carriers break every one-on-one tackle; a gang tackle
 ; (gang_tackle_bypass_armor), out of bounds or a defense also in Yeet mode still stops them.
 yeet_break_every_one_on_one = true
+; Tim (2026-12-16): only the first one-on-one tackle of the play bounces; the next one lands.
+yeet_breaks_per_play = 1
 ; GUESS (#789): a defense in Yeet mode forces tackle fumbles and strips this many times as often.
 yeet_defense_fumble_scale = 3.0
 gang_tackle_wrap_bonus = 0.25

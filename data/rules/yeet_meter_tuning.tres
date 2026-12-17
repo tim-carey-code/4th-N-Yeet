@@ -27,7 +27,8 @@ decay_per_idle_play = 4.0
 activation_share = 1.0
 rating_bonus = 0.08
 human_speed_bonus = 0.115
-max_active_plays = 8
+; Tim (2026-12-16): Yeet mode lasts one play; a whole drive was too strong.
+max_active_plays = 1
 ; GUESS (#789): no meter fill while your own Yeet mode is on, so the spike stays one window.
 active_fill_share = 0.0
 ; GUESS (decision 0022): style plays still bank half their fill during your own Yeet mode.
@@ -40,6 +41,7 @@ tier2_enabled = true
 tier2_max_multiplier = 2.0
 tier2_rating_bonus = 0.175
 tier2_human_speed_bonus = 0.22
-tier2_max_active_plays = 12
+; Tim (2026-12-16): Super Yeet is one play too, with its bigger boosts.
+tier2_max_active_plays = 1
 tier2_turnover_drain_share = 1.0
 tier2_turnover_opponent_bonus = 10.0
