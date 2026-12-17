@@ -130,6 +130,8 @@ func test_depth_swaps_are_independent_and_autosave_bench_promotions() -> void:
 
 func test_depth_chart_defaults_to_roster_slots_in_saves_without_assignments() -> void:
 	var s := _session()
+	while s.state.active_draft() != null:
+		s.draft_pick(s.state.active_draft().unpicked()[0].id)
 	var old_save := s.state.to_dict()
 	old_save.erase("offense_depth")
 	old_save.erase("defense_depth")
@@ -138,6 +140,54 @@ func test_depth_chart_defaults_to_roster_slots_in_saves_without_assignments() ->
 	var order := s.depth_roster().depth_order(formation)
 	for i in formation.slot_count():
 		assert_int(order[i]).is_equal(i)
+
+
+func test_cpu_team_roster_uses_its_ten_drafted_players() -> void:
+	var s := _session()
+	while s.state.active_draft() != null:
+		s.draft_pick(s.state.active_draft().unpicked()[0].id)
+	var cpu_id := ""
+	for t in s.state.team_ids:
+		if t != s.state.user_team:
+			cpu_id = t
+			break
+	var cpu_roster := s._roster_of(cpu_id)
+	var picks := s.state.street_draft.team_picks(cpu_id)
+	assert_int(picks.size()).is_equal(s.tuning.roster_cap)
+	assert_int(cpu_roster.players.size()).is_equal(s.tuning.roster_cap)
+	for i in picks.size():
+		assert_str(cpu_roster.players[i].display_name()).is_equal("%s %s" % [picks[i].first_name, picks[i].last_name])
+
+
+func test_every_team_takes_ten_drafted_players_with_unique_jerseys() -> void:
+	# Several seeds, since random prospect jerseys only sometimes clash.
+	for seed_value in [1, 2, 3, 4, 5, 6]:
+		var s := _session(0, "wreckers", seed_value)
+		_finish_draft(s)
+		var d := s.state.street_draft
+		for t in s.state.team_ids:
+			assert_int(d.team_picks(t).size()).is_equal(10)
+			var roster := s._roster_of(t)
+			assert_int(roster.players.size()).is_equal(10)
+			var jerseys := {}
+			for p in roster.players:
+				assert_bool(jerseys.has(p.jersey)).override_failure_message(
+					"seed %d, %s: duplicate jersey %d" % [seed_value, t, p.jersey]).is_false()
+				jerseys[p.jersey] = true
+
+
+func test_a_finished_three_round_street_draft_still_gives_cpu_teams_ten_players() -> void:
+	var s := _session()
+	_finish_draft(s)
+	# An old save: the Street Draft ran 3 rounds (24 picks), not 10.
+	var d := s.state.street_draft
+	d.rounds = 3
+	d.picks = d.picks.slice(0, 3 * d.teams.size())
+	assert_bool(d.is_done()).is_true()
+	for t in s.state.team_ids:
+		if t == s.state.user_team:
+			continue
+		assert_int(s._roster_of(t).players.size()).is_equal(s.tuning.roster_cap)
 
 
 func test_new_run_saves_and_the_slot_summary_shows_it() -> void:
@@ -394,3 +444,90 @@ func test_heat_level_name_follows_the_ramp() -> void:
 	assert_str(s.heat_level_name(0.0)).is_equal("Rookie")
 	assert_str(s.heat_level_name(0.35)).is_equal("Pro")
 	assert_str(s.heat_level_name(1.0)).is_equal("Legend")
+
+
+func test_match_config_is_empty_while_street_draft_is_open() -> void:
+	var s := _session()
+	var g := s.next_user_game()
+	assert_dict(s.match_config(int(g["id"]))).is_empty()
+	_finish_draft(s)
+	assert_dict(s.match_config(int(g["id"]))).is_not_empty()
+
+
+func test_cpu_drafted_roster_assigns_best_fit_depth_chart() -> void:
+	var s := _session()
+	_finish_draft(s)
+	var cpu_id := ""
+	for t in s.state.team_ids:
+		if t != s.state.user_team:
+			cpu_id = t
+			break
+	var players: Array[FranchisePlayer] = s.state.cpu_rosters[cpu_id]
+	# Make draft pick #0 a pure blocker and draft pick #9 (last pick) an elite QB.
+	var blocker := players[0]
+	var ace_qb := players[players.size() - 1]
+	for r in PlayerData.RATING_NAMES:
+		blocker.set_rating(r, 50)
+		ace_qb.set_rating(r, 50)
+	blocker.set_rating(&"blocking", 95)
+	blocker.set_rating(&"strength", 95)
+	ace_qb.set_rating(&"throw_accuracy", 96)
+	ace_qb.set_rating(&"throw_power", 94)
+	ace_qb.set_rating(&"awareness", 92)
+	ace_qb.set_rating(&"speed", 88)
+	ace_qb.set_rating(&"agility", 88)
+	ace_qb.set_rating(&"carrying", 88)
+	var roster := s._roster_of(cpu_id)
+	assert_int(int(roster.offense_depth.get("QB", -1))).is_equal(ace_qb.jersey)
+	var offense := s.depth_formation(Formation.Side.OFFENSE)
+	var qb_slot := -1
+	for i in offense.slots.size():
+		if offense.slots[i].role == &"QB":
+			qb_slot = i
+			break
+	assert_int(qb_slot).is_greater_equal(0)
+	var order := roster.depth_order(offense)
+	assert_int(roster.players[order[qb_slot]].jersey).is_equal(ace_qb.jersey)
+
+
+func test_cpu_rosters_age_and_integrate_rookie_draft_picks_in_season_two() -> void:
+	var s := _session(0, "wreckers", 9)
+	_finish_draft(s)
+	assert_int(s.state.cpu_rosters.size()).is_equal(s.tuning.league_size - 1)
+	var cpu_id := ""
+	for t in s.state.team_ids:
+		if t != s.state.user_team:
+			cpu_id = t
+			break
+	var tracked: FranchisePlayer = (s.state.cpu_rosters[cpu_id] as Array[FranchisePlayer])[0]
+	tracked.retirement_age = 99
+	var initial_age := tracked.age
+	var reloaded := FranchiseSession.new(_service)
+	assert_bool(reloaded.load_run(0)).is_true()
+	assert_int(reloaded.state.cpu_rosters.size()).is_equal(s.tuning.league_size - 1)
+	while reloaded.state.phase != FranchiseState.Phase.OFFSEASON:
+		match reloaded.next_action():
+			FranchiseSession.Action.PLAY:
+				assert_bool(reloaded.sim_user_game(int(reloaded.next_user_game()["id"]))).is_true()
+			FranchiseSession.Action.SIM_OTHERS:
+				assert_int(reloaded.sim_others()).is_greater(0)
+			FranchiseSession.Action.ADVANCE:
+				assert_bool(reloaded.advance()).is_true()
+	var aged: FranchisePlayer = (reloaded.state.cpu_rosters[cpu_id] as Array[FranchisePlayer])[0]
+	assert_int(aged.age).is_equal(initial_age + 1)
+	# Boost remaining unpicked rookie prospects so CPU's rookie picks beat existing bench players.
+	for prospect in reloaded.state.rookie_draft.unpicked():
+		for r in PlayerData.RATING_NAMES:
+			prospect.ratings[String(r)] = 95
+	_finish_draft(reloaded)
+	assert_bool(reloaded.advance()).is_true()
+	assert_int(reloaded.state.season).is_equal(2)
+	var rookie_picks := reloaded.state.rookie_draft.team_picks(cpu_id)
+	assert_int(rookie_picks.size()).is_equal(reloaded.tuning.rookie_rounds)
+	var s2_roster := reloaded._roster_of(cpu_id)
+	assert_int(s2_roster.players.size()).is_equal(reloaded.tuning.roster_cap)
+	var names := {}
+	for p in s2_roster.players:
+		names[p.display_name()] = true
+	for pick in rookie_picks:
+		assert_bool(names.has(pick.display_name())).is_true()

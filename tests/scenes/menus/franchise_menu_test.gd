@@ -474,6 +474,7 @@ func test_draft_then_schedule_shows_heat_and_opponent_bonus() -> void:
 func test_roster_tab_raises_a_rating_and_respecs() -> void:
 	await _open()
 	_start_run()
+	_finish_draft()
 	var s := _menu.session.state
 	s.progress.unspent_points = 2
 	s.progress.level = 3
@@ -496,6 +497,7 @@ func test_roster_tab_raises_a_rating_and_respecs() -> void:
 func test_roster_drops_the_bottom_rating_dump_but_keeps_every_rating_reachable() -> void:
 	await _open()
 	_start_run()
+	_finish_draft()
 	var s := _menu.session.state
 	s.progress.unspent_points = 5
 	_menu.show_tab(FranchiseMenu.Tab.ROSTER)
@@ -522,6 +524,7 @@ func test_roster_drops_the_bottom_rating_dump_but_keeps_every_rating_reachable()
 func test_upgrade_grid_and_respec_show_only_when_they_can_be_used() -> void:
 	await _open()
 	_start_run()
+	_finish_draft()
 	var s := _menu.session.state
 	s.progress.unspent_points = 0
 	_menu.show_tab(FranchiseMenu.Tab.ROSTER)
@@ -539,6 +542,7 @@ func test_upgrade_grid_and_respec_show_only_when_they_can_be_used() -> void:
 func test_upgrade_grid_fits_at_both_sizes_with_readable_buttons() -> void:
 	await _open()
 	_start_run()
+	_finish_draft()
 	_menu.session.state.progress.unspent_points = 9
 	for size in [Vector2i(1280, 800), Vector2i(1280, 720)]:
 		get_tree().root.size = size
@@ -572,6 +576,7 @@ func test_archetype_icons_take_the_mouse_for_the_hover_box_and_pass_clicks_on() 
 func test_the_hover_box_is_opaque_readable_and_names_the_archetype() -> void:
 	await _open()
 	_start_run()
+	_finish_draft()
 	_menu.show_tab(FranchiseMenu.Tab.ROSTER)
 	var icon := _menu.find_child("Select0", true, false).get_node("Cells/type") as ArchetypeIcon
 	var tip := icon._make_custom_tooltip(icon.tooltip_text) as PanelContainer
@@ -636,6 +641,7 @@ func test_cut_waits_for_confirm_and_cancels_cleanly() -> void:
 func test_respec_waits_for_confirm_and_cancels_cleanly() -> void:
 	await _open()
 	_start_run()
+	_finish_draft()
 	var s := _menu.session.state
 	s.progress.unspent_points = 2
 	s.progress.level = 3
@@ -670,16 +676,17 @@ func test_free_agents_tab_signs_a_player_and_blocks_a_full_roster() -> void:
 	_menu.show_tab(FranchiseMenu.Tab.ROSTER)
 	_press("Cut%d" % (s.roster.size() - 1))
 	_press("ConfirmYes")
-	assert_int(s.free_agents.size()).is_equal(before + 1)
+	var after_cut := s.free_agents.size()
+	assert_int(after_cut).is_equal(mini(before + 1, s.tuning.free_agent_cap))
 	_menu.show_tab(FranchiseMenu.Tab.FREE_AGENTS)
 	assert_bool((_menu.find_child("Sign0", true, false) as Button).disabled).is_false()
 	_press("Sign0")
 	assert_int(s.roster.size()).is_equal(s.tuning.roster_cap)
-	assert_int(s.free_agents.size()).is_equal(before)
+	assert_int(s.free_agents.size()).is_equal(after_cut - 1)
 	# Autosaved: a fresh load sees the signing.
 	var loaded := FranchiseSession.new(_service)
 	loaded.load_run(0)
-	assert_int(loaded.state.free_agents.size()).is_equal(before)
+	assert_int(loaded.state.free_agents.size()).is_equal(after_cut - 1)
 
 
 func test_tabs_build_without_errors() -> void:
@@ -800,6 +807,7 @@ func test_depth_chart_fits_at_both_sizes_and_swaps_with_directional_focus() -> v
 func test_roster_tab_shows_a_full_width_stat_table_in_the_issues_columns() -> void:
 	await _open()
 	_start_run()
+	_finish_draft()
 	_menu.show_tab(FranchiseMenu.Tab.ROSTER)
 	var head := _menu.find_child("StatHeader", true, false)
 	assert_object(head).is_not_null()
@@ -827,6 +835,7 @@ func test_roster_tab_shows_a_full_width_stat_table_in_the_issues_columns() -> vo
 func test_roster_stat_table_shows_an_archetype_icon_with_its_name() -> void:
 	await _open()
 	_start_run()
+	_finish_draft()
 	_menu.show_tab(FranchiseMenu.Tab.ROSTER)
 	var s := _menu.session.state
 	var icon := _menu.find_child("Select0", true, false).get_node("Cells/type") as ArchetypeIcon
@@ -1060,3 +1069,40 @@ func test_the_current_tab_is_chrome_not_a_colour_override() -> void:
 	assert_bool(current.button_pressed).is_true()
 	assert_bool(current.has_theme_color_override(&"font_color")).is_false()
 	assert_bool(_menu.get_tabs().get_child(1).button_pressed).is_false()
+
+
+func test_roster_tab_handles_empty_roster_mid_draft() -> void:
+	await _open()
+	_start_run()
+	assert_int(_menu.session.state.roster.size()).is_equal(0)
+	_menu.show_tab(FranchiseMenu.Tab.ROSTER)
+	assert_str(_texts()).contains("Your roster is empty")
+	assert_object(_menu.find_child("StatHeader", true, false)).is_null()
+	_menu.show_tab(FranchiseMenu.Tab.DEPTH)
+	assert_str(_texts()).contains("Draft players first")
+	assert_object(_menu.find_child("StatHeader", true, false)).is_null()
+	assert_int(_menu.selected_player).is_equal(0)
+
+
+func test_free_agents_tab_waits_for_the_street_draft() -> void:
+	await _open()
+	_start_run()
+	var s := _menu.session.state
+	_menu.show_tab(FranchiseMenu.Tab.FREE_AGENTS)
+	assert_str(_texts()).contains("Free agents open up once the draft is done")
+	# Even with someone in the pool, Sign stays disabled until the draft ends.
+	s.free_agents.append(FranchisePlayer.from_prospect(s.street_draft.unpicked()[0]))
+	_menu.show_tab(FranchiseMenu.Tab.FREE_AGENTS)
+	assert_bool((_menu.find_child("Sign0", true, false) as Button).disabled).is_true()
+
+
+func test_draft_pick_keeps_focus_on_draft_board() -> void:
+	await _open()
+	_start_run()
+	var board := _menu.session.state.active_draft().unpicked()
+	var pick := _menu.find_child("Pick%d" % board[0].id, true, false) as Button
+	pick.grab_focus()
+	_press(pick.name)
+	var focus := get_viewport().gui_get_focus_owner() as Button
+	assert_object(focus).is_not_null()
+	assert_str(String(focus.name)).starts_with("Pick")

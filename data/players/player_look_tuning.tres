@@ -1,0 +1,23 @@
+[gd_resource type="Resource" script_class="PlayerLookTuning" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/player/player_look_tuning.gd" id="1_look"]
+
+[resource]
+script = ExtResource("1_look")
+; 6'1" draws at the model's size; 5'9" and shorter at 0.95, 6'5" and taller at 1.06.
+reference_height_in = 73.0
+; Measured safe for every clip (2026-12-14 probe): feet stay on the turf.
+scale_min = 0.95
+scale_max = 1.06
+; GUESS. By archetype id: Speedster, Possession, Bruiser, Field general, Scrambler,
+; Ballhawk, Enforcer, Anchor, Hybrid. Body types: 0 Speedster, 1 Athlete,
+; 2 Field general, 3 Bruiser, 4 Big man.
+body_type_by_archetype = Array[int]([0, 2, 3, 2, 1, 0, 3, 4, 1])
+; GUESS: linemen and anyone this heavy get the full Titan body.
+big_man_min_weight_lb = 270
+; Measured: mean linear luma of the HairMesh texels in base_player_texture_0.png.
+hair_detail_reference = 0.0628
+; Measured: printed by tools/art/bake_skin_mask.py (mean linear luma of the skin texels).
+skin_reference = 0.341
+; GUESS by eye (2026-12-16 lineup): light tones blew out to white at 1.0.
+light_skin_exposure = 0.7

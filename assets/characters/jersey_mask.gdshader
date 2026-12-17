@@ -28,6 +28,14 @@ uniform vec2 print_width = vec2(0.24, 0.27);
 // texture, printed by tools/art/bake_jersey_mask.py.
 uniform vec3 detail_reference = vec3(0.1914, 0.0203, 0.0455);
 
+// Skin tone (#889): white texels in skin_mask_texture are skin and take skin_color,
+// keeping the painted shading (brightness over skin_reference, the mean linear brightness
+// of the skin texels, printed by tools/art/bake_skin_mask.py). skin_amount 0 = as painted.
+uniform sampler2D skin_mask_texture : hint_default_black, filter_linear_mipmap, repeat_disable;
+uniform vec3 skin_color : source_color = vec3(0.82, 0.6, 0.45);
+uniform float skin_reference = 0.341;
+uniform float skin_amount : hint_range(0.0, 1.0) = 0.0;
+
 uniform float normal_strength : hint_range(0.0, 2.0) = 1.0;
 uniform float roughness_value : hint_range(0.0, 1.0) = 0.8;
 
@@ -75,6 +83,11 @@ void fragment() {
 	vec3 team = primary_color * m.r + secondary_color * m.g + trim_color * m.b;
 	float amount = clamp(m.r + m.g + m.b, 0.0, 1.0);
 	ALBEDO = mix(base, team * detail, amount);
+	if (skin_amount > 0.0) {
+		float skin = texture(skin_mask_texture, UV).r * skin_amount;
+		float shade = clamp(luma / max(skin_reference, 0.001), 0.35, 1.3);
+		ALBEDO = mix(ALBEDO, skin_color * shade, skin);
+	}
 	if (jersey_number >= 0) {
 		ALBEDO = mix(ALBEDO, number_color, jersey_print(print_position));
 	}

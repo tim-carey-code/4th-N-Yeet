@@ -232,6 +232,10 @@ const GRAB_STRUGGLE_CARRIER := &"grab_struggle_carrier"
 const GRAB_HOLD_DEFENDER := &"grab_hold_defender"
 const BREAK_FREE_CARRIER := &"break_free_carrier"
 const BREAK_FREE_DEFENDER := &"break_free_defender"
+## The press jam at the line (PressJam): both play once from the snap; the defender's hands
+## land on frame 5.
+const PRESS_JAM_DEFENDER := &"press_jam_defender"
+const PRESS_JAM_RECEIVER := &"press_jam_receiver"
 const THROW_PLAYER_DEFENDER := TackleMotion.CLIP_THROW_DEFENDER
 const THROWN_PLAYER_CARRIER := TackleMotion.CLIP_THROWN_CARRIER
 ## The pitch a grabbed carrier flicks out (upper body), to his right or his left.
@@ -370,6 +374,10 @@ const MOVE_CLIPS := {
 			"source": &"GrabStruggleCarrier", "loop": true},
 	GRAB_HOLD_DEFENDER: {"path": "res://assets/animations/grab_hold_defender.glb",
 			"source": &"GrabHoldDefender", "loop": true},
+	PRESS_JAM_DEFENDER: {"path": "res://assets/animations/press_jam_defender.glb",
+			"source": &"PressJamDefender", "loop": false},
+	PRESS_JAM_RECEIVER: {"path": "res://assets/animations/press_jam_receiver.glb",
+			"source": &"PressJamReceiver", "loop": false},
 	BREAK_FREE_CARRIER: {"path": "res://assets/animations/break_free_carrier.glb",
 			"source": &"BreakFreeCarrier", "loop": false},
 	BREAK_FREE_DEFENDER: {"path": "res://assets/animations/break_free_defender.glb",
@@ -691,6 +699,9 @@ var _wall_pose := Transform3D.IDENTITY
 var _rest_unbuilt := Transform3D.IDENTITY
 ## Width scale from the player's weight (#793): linemen stand wider than skill players.
 var build_width := 1.0
+## Whole-body scale from the player's height (#888, PlayerLook.scale_for). The run
+## clips play slower by the same share, so a bigger stride covers the same ground.
+var body_scale := 1.0
 ## Wall or fence reaction (#551): seconds since it started (INF when none), what kind,
 ## how strong, and the wall's normal in world space.
 var _react_age_s := INF
@@ -818,6 +829,9 @@ var _bhr_restart := false
 ## The break-free clip playing once after a grab escape (Haymaker), and its age.
 var _grab_fx_clip: StringName = &""
 var _grab_fx_age_s := INF
+## The press jam role this body showed last frame, and seconds since it began (INF: none).
+var _press_role: StringName = &""
+var _press_age_s := INF
 ## The pitch clip on the upper body (qb_pitch_lateral or a grabbed pitch) and the
 ## clip time it started from.
 var _pitch_clip: StringName = &""
@@ -844,7 +858,7 @@ func _ready() -> void:
 		controller = get_parent() as PlayerController
 	_refresh_style()
 	_rest_unbuilt = transform
-	_rest = _rest_unbuilt * Transform3D(Basis.from_scale(Vector3(build_width, 1.0, 1.0)), Vector3.ZERO)
+	_rest = _rest_unbuilt * _build_transform()
 	if controller != null:
 		controller.wall_jumped.connect(_on_wall_jumped)
 		controller.wall_impact.connect(_on_wall_impact)
@@ -1027,6 +1041,7 @@ func _physics_process(delta: float) -> void:
 		_bhr_age_s += delta
 	if _grab_fx_age_s < INF:
 		_grab_fx_age_s += delta
+	_step_press(delta)
 	if _dive_down_age_s >= 0.0:
 		_dive_down_age_s += delta
 		if _dive_down_age_s >= _dive_down_total_s():
@@ -1276,6 +1291,26 @@ func _on_grab_ended(carrier: Node3D, tackler: Node3D, escaped: bool) -> void:
 		return
 	_grab_fx_clip = clip
 	_grab_fx_age_s = 0.0
+
+
+## Tracks how long this body has been in a press jam (PressJam sets press_jam_role).
+func _step_press(delta: float) -> void:
+	var role := controller.press_jam_role if controller != null else &""
+	if role != _press_role:
+		_press_role = role
+		_press_age_s = 0.0 if role != &"" else INF
+	elif _press_age_s < INF:
+		_press_age_s += delta
+
+
+## The press clip this body should show: once, from the jam's start, while it lasts.
+func _press_clip() -> StringName:
+	if _press_role == &"":
+		return &""
+	var clip := PRESS_JAM_DEFENDER if _press_role == &"defender" else PRESS_JAM_RECEIVER
+	if not _has_move_clip(clip) or _press_age_s >= _clip_play_s(clip):
+		return &""
+	return clip
 
 
 ## The grab clip this body should show (Haymaker), or &"" with none.
@@ -2713,13 +2748,19 @@ static func spring_pose(age_s: float, t: PlayerVisualTuning, away_local := Vecto
 	return Transform3D(basis, shift)
 
 
-## Sets how wide this body stands side to side (1.0 = the model as built). Height, depth and
-## limb length stay, so the stride and the ball seat keep their numbers (a deeper body skates).
-func set_build(width: float) -> void:
+## Sets how wide this body stands side to side (1.0 = the model as built) and its whole size
+## (#888). Width alone keeps height, depth and limb length, so the stride and the ball seat
+## keep their numbers (a deeper body skates); the whole size is matched in apply().
+func set_build(width: float, size: float = 1.0) -> void:
 	build_width = width
+	body_scale = size
 	if not is_node_ready():
 		return  # _ready() applies it
-	_rest = _rest_unbuilt * Transform3D(Basis.from_scale(Vector3(width, 1.0, 1.0)), Vector3.ZERO)
+	_rest = _rest_unbuilt * _build_transform()
+
+
+func _build_transform() -> Transform3D:
+	return Transform3D(Basis.from_scale(Vector3(build_width * body_scale, body_scale, body_scale)), Vector3.ZERO)
 
 
 ## Sends one frame of state to the animation tree. Public so tests can drive it.
@@ -2731,7 +2772,9 @@ func _stop_or_cut_clip_on() -> bool:
 ## than `blend_slew_mps2`: a reversal drops the body from a sprint to a standstill
 ## in two frames, and the legs would otherwise jump poses on the second one (#759).
 func apply(speed_mps: float, airborne: bool, down: bool, delta: float = 0.0) -> void:
-	var speed := 0.0 if down else maxf(speed_mps, 0.0)
+	# A body drawn bigger (#888) takes longer strides: it plays the gait of the speed it would
+	# run at the model's own size, so its planted feet keep pace with the ground.
+	var speed := (0.0 if down else maxf(speed_mps, 0.0)) / maxf(body_scale, 0.01)
 	if delta > 0.0 and _stop_or_cut_clip_on():
 		# The stop or cut clip covers the legs. For the crossfade the run legs stay as
 		# they are, so a hard stop does not swap the sprint legs for jog legs under it;
@@ -3693,6 +3736,9 @@ func _wanted_move_clip() -> StringName:
 	var grab_clip := _grab_clip()
 	if grab_clip != &"":
 		return grab_clip
+	var press_clip := _press_clip()
+	if press_clip != &"":
+		return press_clip
 	# The carrier of a big hit gets up from the ground (#634).
 	if tackle_motion != null and tackle_motion.phase == TackleMotion.Phase.GETUP and _has_move_clip(GET_UP):
 		return GET_UP

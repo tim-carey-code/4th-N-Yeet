@@ -596,3 +596,14 @@ func test_a_grab_hits_when_the_arms_land_not_when_it_ends() -> void:
 	remove_child(tackler)
 	carrier.free()
 	tackler.free()
+
+
+func test_with_callouts_on_screen_the_banner_skips_what_they_already_say() -> void:
+	_juice.callouts_on_screen = true
+	_hit(Tackle.Outcome.BIG_HIT, HitTier.Tier.HEAVY)
+	assert_bool(_banner.visible).is_false()
+	# The hit-stop still lands.
+	assert_float(Engine.time_scale).is_equal(_juice.tuning.hit_stop_time_scale)
+	# A touchdown is not a callout: its banner still shows.
+	_bus.match_scored.emit(0, MatchScore.Kind.TOUCHDOWN, 6, 6, 0)
+	assert_str(_banner.current_text()).is_equal("TOUCHDOWN")

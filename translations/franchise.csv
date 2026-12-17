@@ -108,6 +108,7 @@ FR_RAISE,+1 ({cost})
 FR_RAISE_RATING,{rating} {value}  +1 ({cost})
 FR_RESPEC,RESPEC (costs {levels} level)
 FR_CUT,CUT
+FR_ROSTER_EMPTY,Your roster is empty. Draft players on the Draft tab to fill your team.
 FR_RECRUIT_OFFER,Recruit offer: {name} of the {team} (Avg {avg}). Swap one of your bench players for him?
 FR_RECRUIT_SWAP,SWAP {out} FOR {name}
 FR_RECRUIT_DECLINE,DECLINE OFFER
@@ -135,6 +136,7 @@ FR_RATING_AWARENESS,Awareness
 FR_RATING_STYLE,Style
 FR_FA_NONE,No free agents right now. Players you cut and undrafted prospects show up here.
 FR_FA_ROOM,Roster {size}/{cap}. Sign a free agent to fill an open spot.
+FR_FA_DRAFT,Free agents open up once the draft is done.
 FR_FA_FULL,"Roster is full ({cap}). Cut a player on the Roster tab to open a spot."
 FR_FA_PLAYER,{name} · {arch} · Age {age} · Avg {avg} · {best}
 FR_SIGN,SIGN
@@ -162,6 +164,7 @@ FR_DEPTH_OFFENSE,OFFENSE
 FR_DEPTH_DEFENSE,DEFENSE
 FR_DEPTH_PICK_FIRST,Select a player to swap.
 FR_DEPTH_PICK_SECOND,Select a second player to swap with. At least one must be a starter.
+FR_DEPTH_EMPTY,Draft players first to set your depth chart.
 FR_DEPTH_ROW,{role}   ·   #{jersey} {name}   ·   {overall} OVR   ·   {stats}
 FR_DEPTH_SELECTED,Selected: {row}
 FR_DEPTH_SAVE_FAILED,The lineup could not be saved. Try the swap again.

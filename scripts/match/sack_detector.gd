@@ -84,7 +84,8 @@ func _exit_tree() -> void:
 func poll() -> void:
 	if not _active or _qb_crossed or _ball == null:
 		return
-	if is_instance_valid(_qb) and _ball.holder == _qb and gain_at(_qb) > 0.0:
+	var holder := _body_of(_ball.holder)
+	if is_instance_valid(_qb) and holder == _qb and gain_at(holder) > 0.0:
 		_qb_crossed = true
 
 
@@ -97,13 +98,14 @@ func was_sacked() -> bool:
 ## Tackle.carrier_down can ask this whatever order the signals run in, since
 ## it only reads what came before the carrier went down.
 func is_sack(carrier: Node3D) -> bool:
-	if not _active or _thrown or _qb_crossed or carrier == null or carrier != _qb:
+	var body := _body_of(carrier)
+	if not _active or _thrown or _qb_crossed or body == null or body != _qb:
 		return false
 	if play_is_pass.is_valid() and not bool(play_is_pass.call()):
 		return false
 	if _tackler == null or not is_instance_valid(_tackler) or team_of(_tackler) == _off_team:
 		return false
-	return gain_at(carrier) < 0.0
+	return gain_at(body) < 0.0
 
 
 ## Yards gained by the offense with the ball at this node, from the line of
@@ -119,6 +121,17 @@ static func team_of(node: Variant) -> int:
 	return MatchYeetMeter.team_of(node)
 
 
+## Resolves a BallCatcher holder/carrier to its owning PlayerController body.
+static func _body_of(node: Node3D) -> Node3D:
+	if node == null or not is_instance_valid(node):
+		return null
+	if node is BallCatcher:
+		var parent := node.get_parent() as Node3D
+		if parent != null:
+			return parent
+	return node
+
+
 func _connect(sig: Signal, callable: Callable) -> void:
 	sig.connect(callable)
 	_connections.append([sig, callable])
@@ -132,7 +145,7 @@ func _on_phase_changed(phase: int, _previous: int, _is_try: bool) -> void:
 		return
 	_off_team = _ball.team
 	_dir = _ball.attack_dir
-	_qb = _ball.holder
+	_qb = _body_of(_ball.holder)
 	_thrown = false
 	_qb_crossed = false
 	_tackler = null

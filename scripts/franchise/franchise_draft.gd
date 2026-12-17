@@ -25,7 +25,7 @@ class Session:
 	## Teams in snake order (seeded shuffle of the league's team ids).
 	var teams: Array[String] = []
 	var user_team: String = ""
-	## Picks per team (Street Draft: the bench spots; Rookie Draft: 2).
+	## Picks per team (Street Draft: roster_cap; Rookie Draft: rookie_rounds).
 	var rounds: int = 0
 	## Prospects on the board, in board order. Every prospect of the pool stays
 	## here (picks reference them by id), so the draft history keeps names,
@@ -92,6 +92,18 @@ class Session:
 		return out
 
 
+	## Prospects drafted by `team_id` in pick order.
+	func team_picks(team_id: String) -> Array[FranchiseProspects.Prospect]:
+		var out: Array[FranchiseProspects.Prospect] = []
+		for pick in picks:
+			if str(pick["team"]) != team_id:
+				continue
+			var p := find_prospect(int(pick["prospect_id"]))
+			if p != null:
+				out.append(p)
+		return out
+
+
 	## True when this prospect has already been picked.
 	func is_picked(prospect_id: int) -> bool:
 		for pick in picks:
@@ -114,15 +126,15 @@ class Session:
 
 
 	## Runs AI picks until it is the user's turn again or the draft is done.
-	func advance_to_user_or_done(tuning: FranchiseTuning) -> void:
-		while ai_pick(tuning):
+	func advance_to_user_or_done(tuning: FranchiseTuning, existing_archetypes: Dictionary = {}) -> void:
+		while ai_pick(tuning, existing_archetypes):
 			pass
 
 
 	## One AI pick when an AI team is on the clock. Returns false on the user's
 	## turn, when done, or when the board is empty (a session always has at
 	## least one pick per slot: the tuning validates the pool sizes).
-	func ai_pick(tuning: FranchiseTuning) -> bool:
+	func ai_pick(tuning: FranchiseTuning, existing_archetypes: Dictionary = {}) -> bool:
 		if is_done() or is_user_turn():
 			return false
 		var board := unpicked()
@@ -131,15 +143,22 @@ class Session:
 		var rng := RandomNumberGenerator.new()
 		rng.seed = hash([seed_value, season, kind, "ai_pick", picks.size()])
 		var noise := maxi(tuning.draft_ai_noise, 0)
+		var dup_weight := maxi(tuning.draft_ai_duplicate_archetype_penalty, 0)
+		var team := current_team()
+		var prior: Dictionary = existing_archetypes.get(team, {})
+		var arch_counts: Dictionary = prior.duplicate()
+		for picked in team_picks(team):
+			arch_counts[picked.archetype] = int(arch_counts.get(picked.archetype, 0)) + 1
 		var best: FranchiseProspects.Prospect = null
 		var best_score := -1
 		for p in board:
-			var score: int = p.draft_score() + rng.randi_range(-noise, noise)
+			var dup_penalty := int(arch_counts.get(p.archetype, 0)) * dup_weight
+			var score: int = p.draft_score() - dup_penalty + rng.randi_range(-noise, noise)
 			if best == null or score > best_score:
 				best = p
 				best_score = score
 		picks.append({"round": picks.size() / maxi(teams.size(), 1),
-			"team": current_team(), "prospect_id": best.id})
+			"team": team, "prospect_id": best.id})
 		return true
 
 

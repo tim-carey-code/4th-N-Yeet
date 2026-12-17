@@ -30,6 +30,8 @@ var _last_play_clock_second := -1
 var _next_ok_s := {}
 ## A move beat just reported this contest; the whiff cue stays quiet for it.
 var _move_beat_this_contest := false
+## Teams in Yeet mode right now; the fire loop runs while any is (#925).
+var _yeet_teams := {}
 
 
 func _ready() -> void:
@@ -37,6 +39,7 @@ func _ready() -> void:
 	bus.match_phase_changed.connect(_on_phase_changed)
 	bus.match_scored.connect(_on_scored)
 	bus.yeet_meter_activated.connect(_on_yeet_activated)
+	bus.yeet_meter_ended.connect(_on_yeet_ended)
 
 
 func _exit_tree() -> void:
@@ -47,7 +50,10 @@ func _exit_tree() -> void:
 		bus.match_scored.disconnect(_on_scored)
 	if bus.yeet_meter_activated.is_connected(_on_yeet_activated):
 		bus.yeet_meter_activated.disconnect(_on_yeet_activated)
+	if bus.yeet_meter_ended.is_connected(_on_yeet_ended):
+		bus.yeet_meter_ended.disconnect(_on_yeet_ended)
 	_audio().stop_loop(&"crowd_bed")
+	_stop_yeet_loop()
 
 
 func _process(_delta: float) -> void:
@@ -154,10 +160,27 @@ func _on_phase_changed(phase: int, previous: int, _is_try: bool) -> void:
 			_cue(&"whistle")
 		Phase.GAME_END:
 			_audio().stop_loop(&"crowd_bed")
+			_stop_yeet_loop()
 
 
-func _on_yeet_activated(_team: int) -> void:
+func _on_yeet_activated(team: int) -> void:
 	_cue(&"yeet_cash_in")
+	# The fire loop burns under Yeet mode (#925); a second team joining keeps it going.
+	if _yeet_teams.is_empty():
+		_audio().start_loop(&"yeet_mode_loop")
+	_yeet_teams[team] = true
+
+
+func _on_yeet_ended(team: int) -> void:
+	_yeet_teams.erase(team)
+	if _yeet_teams.is_empty():
+		_audio().stop_loop(&"yeet_mode_loop")
+
+
+func _stop_yeet_loop() -> void:
+	if not _yeet_teams.is_empty():
+		_yeet_teams.clear()
+		_audio().stop_loop(&"yeet_mode_loop")
 
 
 func _on_scored(_team: int, kind: int, _points: int, _score_0: int, _score_1: int) -> void:

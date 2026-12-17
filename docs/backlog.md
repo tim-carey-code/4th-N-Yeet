@@ -15,6 +15,6 @@ Search the live list too: `gh issue list --label later --state open`.
 | Issues | What | Notes |
 | --- | --- | --- |
 | #782 (tracks #783 to #799, plus #250) | Haymaker: the arcade feel push. Low chase camera, harder contact, more speed and air, a real Yeet mode, big bulky bodies with no helmets, real audio and a UI redesign | Started by Tim on 2026-12-15. Check #782 before planning any feel, camera, HUD, menu, audio or character work |
-| #763, #589 | Character variants and the character art plan | Unparked on 2026-12-15. The new base body (#793) comes first |
+| #763 (split into #888 to #892), #589 | Different-looking players: body types, height scale, hair colour, skin tones, body shapes, heads, hair and headwear (caps, beanies, headbands, durags), roster looks | Started 2026-12-16 on the Iron Titan body, one PR per issue in order |
 | #752 to #758 | Animation batches 7 to 13 (carrier run, carrier moves, tackling, ball plays, wall bounce, style and celebrations, dead ball) | Nick takes these. Wall run, wall catches and backwards Style hurdle are Nick's too |
 | #759 to #762 | Animation cleanup passes 1 to 4 (transitions, contact and lefty clips, split `player_visual.gd`, playtest fixes) | Start after the batches merge |

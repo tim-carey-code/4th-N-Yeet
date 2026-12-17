@@ -8,7 +8,6 @@ const EventsScript := preload("res://scripts/autoload/events.gd")
 const CONFIG_FILE := "user://test_franchise_save_config.tres"
 const SAVE_DIR := "user://test_franchise_saves"
 const TUNING := "res://data/franchise/franchise_tuning.tres"
-const ROSTER := "res://data/teams/roster_wreckers.tres"
 const TEAMS: Array[String] = ["wreckers", "bandits", "t3", "t4", "t5", "t6", "t7", "t8"]
 
 var _service: Node
@@ -45,7 +44,7 @@ func _clear_dir() -> void:
 
 
 func _state() -> FranchiseState:
-	return FranchiseState.create(load(TUNING), TEAMS, "wreckers", load(ROSTER), "pro", 3)
+	return FranchiseState.create(load(TUNING), TEAMS, "wreckers", "pro", 3)
 
 
 func _json(s: FranchiseState) -> String:
