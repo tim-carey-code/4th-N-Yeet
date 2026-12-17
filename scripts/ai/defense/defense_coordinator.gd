@@ -103,7 +103,12 @@ func setup(p_play: Play, p_arena: ArenaData, p_tuning: DefenseAITuning,
 				brain = m
 			PlayAssignment.Kind.ZONE:
 				var z := ZoneAI.new()
-				z.landmark_yd = Formation.to_field(a.zone_landmark_yd, los_yd, dir, ball_x_yd)
+				var raw_mark := Formation.to_field(a.zone_landmark_yd, los_yd, dir, ball_x_yd)
+				var half_w := arena.field_width_yd / 2.0 + arena.apron_yd
+				z.landmark_yd = Vector2(
+					clampf(raw_mark.x, -half_w, half_w),
+					clampf(raw_mark.y, -arena.end_zone_depth_yd, arena.field_length_yd + arena.end_zone_depth_yd)
+				)
 				brain = z
 			_:
 				var b := BlitzAI.new()
@@ -288,12 +293,13 @@ func _try_tackles(offense: OffenseView, ctx: DefenseContext) -> void:
 			continue
 		if dist > tuning.dive_range_yd:
 			continue
+		var tackler_vel := b.body_velocity_yd if b.has_body_velocity else b.velocity_yd
 		var closing := 0.0
 		if dist > 1e-6:
-			closing = (b.velocity_yd - carrier_vel).dot(to_carrier / dist)
+			closing = (tackler_vel - carrier_vel).dot(to_carrier / dist)
 		var tackler := TackleParticipant.new()
 		tackler.mass_kg = b.mass_kg
-		tackler.speed_mps = b.velocity_yd.length() * ArenaData.YARDS_TO_METERS
+		tackler.speed_mps = tackler_vel.length() * ArenaData.YARDS_TO_METERS
 		tackler.tackling = b.tackling
 		tackler.hit_power = b.hit_power
 		if _wants_strip(b, dist, closing, carrier_pos, carrier_vel, to_carrier, ctx):

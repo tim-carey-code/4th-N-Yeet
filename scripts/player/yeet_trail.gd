@@ -60,12 +60,12 @@ func _exit_tree() -> void:
 
 ## Binds to the match phase bus so ghosts clear on WHISTLE and PRE_SNAP.
 func bind_events(bus: EventsBus) -> void:
-	var target: EventsBus = bus if bus != null else Events
-	if target == _connected_bus:
+	var target: EventsBus = bus if is_instance_valid(bus) else Events
+	if is_instance_valid(_connected_bus) and target == _connected_bus:
 		return
 	_disconnect_bus()
 	_connected_bus = target
-	if _connected_bus != null:
+	if is_instance_valid(_connected_bus):
 		_connected_bus.match_phase_changed.connect(_on_match_phase_changed)
 
 

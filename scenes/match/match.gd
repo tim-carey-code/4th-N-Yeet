@@ -133,6 +133,8 @@ var tackle: Tackle
 var blocking: Blocking
 ## Keeps bodies from standing inside each other (Haymaker).
 var body_spacing: BodySpacing
+## Hits squash and stretch the bodies (Haymaker).
+var contact_pop: ContactPop
 ## The Yeet Meter (#164).
 var yeet_meter: MatchYeetMeter
 var pass_wiring: IncomingPassWiring
@@ -857,6 +859,12 @@ func _build() -> void:
 	add_child(body_spacing)
 	body_spacing.set_physics_process(auto_run)
 
+	# Bodies squash and stretch on a hit and a burst flies off it (Haymaker). Looks only.
+	contact_pop = ContactPop.new()
+	contact_pop.name = "ContactPop"
+	add_child(contact_pop)
+	contact_pop.bind(tackle, blocking)
+
 	# One place decides what is a sack (#226); everything below listens to it.
 	sack_detector = SackDetector.new()
 	sack_detector.name = "SackDetector"
@@ -1084,6 +1092,10 @@ func _build() -> void:
 		world_popups.bind(tackle, ball, sack_detector)
 		# Big on-screen style callouts on the HUD instead of the small 3D popups (#790).
 		world_popups.screen_callouts = hud.get_style_callouts()
+		# The callouts already shout sacks, big hits, picks, wall catches and hotspots:
+		# the big centre banner skips those so one moment gets one word (Haymaker).
+		if juice != null and world_popups.screen_callouts != null:
+			juice.callouts_on_screen = true
 		# Wall hotspot hits (#516): the popup burst over the runner.
 		world_popups.bind_rosters(rosters)
 		if human_team >= 0:
@@ -2216,6 +2228,8 @@ func practice_reset_play(keep_plays: bool = true) -> void:
 	_human_calling = false
 	if picker != null:
 		picker.close()
+	if audible_strip != null:
+		audible_strip.close()
 	if offense_team >= 0 and offense_team < offense_drivers.size():
 		offense_drivers[offense_team].deactivate(ball, offense_team)
 	var def_team := 1 - offense_team
@@ -2225,6 +2239,7 @@ func practice_reset_play(keep_plays: bool = true) -> void:
 	los_field_yd = to_field_yd(_practice_spot_yd, offense_team)
 	_los_marker.global_position = LiveBallPort.yd_to_world(Vector2(0.0, los_field_yd), setup.arena)
 	_update_first_down_marker()
+	_update_scrimmage_marker()
 	_sync_practice_hud()
 	if keep_plays and offense_play != null and defense_play != null:
 		var dir := attack_dir_of(offense_team)

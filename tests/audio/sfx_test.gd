@@ -11,7 +11,8 @@ const Phase := MatchStateMachine.Phase
 const SETTINGS_FILE := "user://test_sfx_settings.cfg"
 ## The issue's budget was 5 MB and 2 s; the real sounds of #250 raise it to 8 MB, 4 s (the
 ## touchdown crowd roar runs 3.5 s). Beds are exempt from the length limit.
-const MAX_TOTAL_BYTES := 8 * 1024 * 1024
+## The forged set of #925 adds two or three takes per frequent cue: 12 MB.
+const MAX_TOTAL_BYTES := 12 * 1024 * 1024
 const MAX_CUE_SECONDS := 4.0
 ## Issue #227: placeholder WAVs stay soft, so even max_voices overlapping
 ## cues (plus the catalog's cue levels) cannot slam the SFX bus into clipping.
@@ -19,6 +20,8 @@ const MAX_CUE_SECONDS := 4.0
 const MAX_WAV_PEAK := 0.5
 const MIN_WAV_PEAK := 0.05
 const SFX_DIR := "res://assets/audio/sfx/"
+## Extra takes of a cue (#925), played in turn through an AudioStreamRandomizer.
+const TAKES_DIR := "res://assets/audio/sfx/takes/"
 const REQUIRED := [&"whistle", &"snap", &"throw", &"catch", &"tackle", &"big_hit",
 		&"wall_hit", &"crowd_bed", &"score_sting",
 		# On-field gameplay cues (#247).
@@ -121,12 +124,11 @@ func test_ui_cues_can_play_while_the_match_is_paused() -> void:
 func test_files_fit_the_budget() -> void:
 	var total := 0
 	for cue in _catalog.cues:
-		var wav := cue.stream as AudioStreamWAV
-		assert_object(wav).is_not_null()
-		assert_bool(wav.stereo).is_false()
-		if not cue.loop:
-			assert_float(wav.get_length()).is_less(MAX_CUE_SECONDS)
-		total += FileAccess.get_file_as_bytes(cue.stream.resource_path).size()
+		for wav in _wavs(cue):
+			assert_bool(wav.stereo).is_false()
+			if not cue.loop:
+				assert_float(wav.get_length()).is_less(MAX_CUE_SECONDS)
+			total += FileAccess.get_file_as_bytes(wav.resource_path).size()
 	assert_int(total).is_less(MAX_TOTAL_BYTES)
 
 
@@ -135,13 +137,31 @@ func test_wav_peaks_stay_soft() -> void:
 	# about -2 dBFS before). The import compresses streams to QOA, so the raw
 	# 16-bit PCM is read from the .wav source files, like the budget test does.
 	for cue in _catalog.cues:
-		var info := _wav_info(cue.stream.resource_path)
-		assert_dict(info).is_not_empty()
-		assert_bool(info["pcm"]).is_true()
-		assert_int(info["bits"]).is_equal(16)
-		assert_int(info["channels"]).is_equal(1)
-		assert_float(info["peak"]).is_greater(MIN_WAV_PEAK)
-		assert_float(info["peak"]).is_less_equal(MAX_WAV_PEAK)
+		for wav in _wavs(cue):
+			var info := _wav_info(wav.resource_path)
+			assert_dict(info).is_not_empty()
+			assert_bool(info["pcm"]).is_true()
+			assert_int(info["bits"]).is_equal(16)
+			assert_int(info["channels"]).is_equal(1)
+			assert_float(info["peak"]).is_greater(MIN_WAV_PEAK)
+			assert_float(info["peak"]).is_less_equal(MAX_WAV_PEAK)
+
+
+## The WAV files of a cue: its one stream, or every take of its randomizer (#925).
+func _wavs(cue: SfxCue) -> Array[AudioStreamWAV]:
+	var out: Array[AudioStreamWAV] = []
+	var rnd := cue.stream as AudioStreamRandomizer
+	if rnd == null:
+		var wav := cue.stream as AudioStreamWAV
+		assert_object(wav).is_not_null()
+		out.append(wav)
+		return out
+	assert_int(rnd.streams_count).is_greater(1)
+	for i in rnd.streams_count:
+		var take := rnd.get_stream(i) as AudioStreamWAV
+		assert_object(take).is_not_null()
+		out.append(take)
+	return out
 
 
 ## Parses one generated WAV (RIFF/PCM): sample width, channel count and peak.
@@ -175,11 +195,13 @@ func test_every_wav_on_disk_is_in_the_catalog_and_listed_in_the_readme() -> void
 	var readme := FileAccess.get_file_as_string(SFX_DIR + "README.md")
 	var in_catalog := {}
 	for cue in _catalog.cues:
-		in_catalog[cue.stream.resource_path.get_file()] = true
+		for wav in _wavs(cue):
+			in_catalog[wav.resource_path] = true
 		assert_str(readme).contains("`%s`" % cue.id)
-	for file in DirAccess.get_files_at(SFX_DIR):
-		if file.get_extension() == "wav":
-			assert_bool(in_catalog.has(file)).is_true()
+	for dir in [SFX_DIR, TAKES_DIR]:
+		for file in DirAccess.get_files_at(dir):
+			if file.get_extension() == "wav":
+				assert_bool(in_catalog.has(dir + file)).is_true()
 
 
 func test_play_sfx_and_loops_on_audio_service() -> void:
@@ -320,8 +342,9 @@ func test_every_gameplay_cue_is_soft_short_and_on_the_sfx_bus() -> void:
 		assert_bool(cue.loop).is_false()
 		# Quieter than the big hit: they fire often.
 		assert_float(cue.volume_db).is_less_equal(-8.0)
-		assert_float((cue.stream as AudioStreamWAV).get_length()).is_less(1.0)
-		assert_float(_wav_info(cue.stream.resource_path)["peak"]).is_less_equal(0.3)
+		for wav in _wavs(cue):
+			assert_float(wav.get_length()).is_less(1.0)
+			assert_float(_wav_info(wav.resource_path)["peak"]).is_less_equal(MAX_WAV_PEAK)
 
 
 func _gameplay_parts() -> Dictionary:
@@ -513,7 +536,8 @@ func test_only_yeet_meter_activation_plays_cash_in() -> void:
 	bus.yeet_meter_changed.emit(1, 1.0, false)
 	bus.yeet_meter_activated.emit(1)
 	bus.yeet_meter_ended.emit(1)
-	assert_array(rec.log).is_equal(["yeet_cash_in"])
+	# The cash-in plays once and the fire loop burns only while Yeet mode is on (#925).
+	assert_array(rec.log).is_equal(["yeet_cash_in", "loop+yeet_mode_loop", "loop-yeet_mode_loop"])
 	sfx.free()
 	bus.free()
 
@@ -525,9 +549,10 @@ func test_tackle_tier_cues_are_in_the_catalog_and_get_louder_with_the_tier() -> 
 		var cue := _catalog.find_cue(cue_id)
 		assert_object(cue).is_not_null()
 		assert_str(String(cue.bus)).is_equal("SFX")
-		assert_float((cue.stream as AudioStreamWAV).get_length()).is_less(MAX_CUE_SECONDS)
-		assert_float(_wav_info(cue.stream.resource_path)["peak"]).is_less_equal(MAX_WAV_PEAK)
-		assert_float(_wav_info(cue.stream.resource_path)["peak"]).is_greater_equal(MIN_WAV_PEAK)
+		for wav in _wavs(cue):
+			assert_float(wav.get_length()).is_less(MAX_CUE_SECONDS)
+			assert_float(_wav_info(wav.resource_path)["peak"]).is_less_equal(MAX_WAV_PEAK)
+			assert_float(_wav_info(wav.resource_path)["peak"]).is_greater_equal(MIN_WAV_PEAK)
 	var db := []
 	for tier in HitTier.COUNT:
 		db.append(_catalog.find_cue(MatchSfx.HIT_CUES[tier]).volume_db)

@@ -1120,6 +1120,18 @@ func throw_away() -> bool:
 	return _begin_throw({"kind": Throw.AWAY})
 
 
+## Immediately grounds a throw-away as an incomplete pass (used by LiveBallPort.flush_whistle, #832).
+func ground_throw_away() -> bool:
+	if not can_throw():
+		return false
+	_forward_pass_thrown = true
+	var landing := holder.global_position if is_instance_valid(holder) else global_position
+	holder = null
+	global_position = landing
+	_settle_thrown_away(landing)
+	return true
+
+
 func _release_away(from: Vector3, landing: Vector3, solution: PassSolution) -> void:
 	_forward_pass_thrown = true
 	if not solution.valid:
@@ -1264,11 +1276,13 @@ func accepts_lateral_input() -> bool:
 func _unhandled_input(event: InputEvent) -> void:
 	# The pump fake modifier (#113). On a pad it is LB, which is also the lateral:
 	# a QB's lateral press waits for the release, so LB + a receiver button fakes.
-	var pump := InputService.action_name(maxi(input_player_slot, 0), &"pump_fake")
+	var player_slot := maxi(input_player_slot, 0)
+	var pump := InputService.action_name(player_slot, &"pump_fake")
+	var lateral_action := InputService.action_name(player_slot, &"lateral")
 	if InputMap.has_action(pump) and (input_player_slot < 0 or InputService.is_event_for_slot(event, input_player_slot)):
 		if event.is_action_pressed(pump, false) and accepts_pass_input():
 			_pump_held = true
-			if InputMap.has_action(&"lateral") and event.is_action_pressed(&"lateral", false):
+			if InputMap.has_action(lateral_action) and event.is_action_pressed(lateral_action, false):
 				_lateral_pending = true
 				return
 		elif event.is_action_released(pump):
@@ -1279,14 +1293,14 @@ func _unhandled_input(event: InputEvent) -> void:
 					get_viewport().set_input_as_handled()
 				return
 	# LB / Tab also does other things, so only mark it handled when a pitch goes.
-	if InputMap.has_action(&"lateral") and event.is_action_pressed(&"lateral", false) \
+	if InputMap.has_action(lateral_action) and event.is_action_pressed(lateral_action, false) \
 			and accepts_lateral_input() \
 			and (input_player_slot < 0 or InputService.is_event_for_slot(event, input_player_slot)):
 		if lateral():
 			get_viewport().set_input_as_handled()
 			return
 	# The throw-away shares its button with nothing, but follows the same slot rule.
-	var away := InputService.action_name(maxi(input_player_slot, 0), &"throw_away")
+	var away := InputService.action_name(player_slot, &"throw_away")
 	if InputMap.has_action(away) and event.is_action_pressed(away, false) \
 			and accepts_throw_away_input() \
 			and (input_player_slot < 0 or InputService.is_event_for_slot(event, input_player_slot)):
@@ -1300,7 +1314,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	# Slots map to pass_1, pass_2, ..; an 11v11 layout only needs more actions in data.
 	for slot in receivers_by_slot.size():
-		var action := StringName("pass_%d" % (slot + 1))
+		var action := InputService.action_name(player_slot, StringName("pass_%d" % (slot + 1)))
 		if not InputMap.has_action(action):
 			continue
 		if event.is_action_pressed(action, false):

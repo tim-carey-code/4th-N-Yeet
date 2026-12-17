@@ -50,7 +50,8 @@ func before_test() -> void:
 
 func after_test() -> void:
 	if is_instance_valid(_juice):
-		remove_child(_juice)
+		if _juice.get_parent() == self:
+			remove_child(_juice)
 		_juice.free()
 	Engine.time_scale = 1.0
 	remove_child(_banner)
@@ -580,3 +581,14 @@ func test_the_style_flash_is_off_with_screen_shake_but_the_slow_mo_stays() -> vo
 	assert_float(_juice.wanted_time_scale()).is_less(1.0)
 	remove_child(meter)
 	meter.free()
+
+
+func test_with_callouts_on_screen_the_banner_skips_what_they_already_say() -> void:
+	_juice.callouts_on_screen = true
+	_hit(Tackle.Outcome.BIG_HIT, HitTier.Tier.HEAVY)
+	assert_bool(_banner.visible).is_false()
+	# The hit-stop still lands.
+	assert_float(Engine.time_scale).is_equal(_juice.tuning.hit_stop_time_scale)
+	# A touchdown is not a callout: its banner still shows.
+	_bus.match_scored.emit(0, MatchScore.Kind.TOUCHDOWN, 6, 6, 0)
+	assert_str(_banner.current_text()).is_equal("TOUCHDOWN")
