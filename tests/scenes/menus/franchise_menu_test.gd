@@ -1157,11 +1157,89 @@ func test_moving_off_an_armed_row_disarms_it() -> void:
 	assert_bool(_menu.session.state.active_draft().is_picked(ids[1])).is_false()
 
 
+func test_leaving_draft_cancels_armed_pick() -> void:
+	await _open()
+	_start_run()
+	var id := _menu.draft_row_ids()[0]
+	var row_name := "Preview%d" % id
+	var room := _menu.get_draft_room()
+	_press(row_name)
+	assert_int(room.armed_id).is_equal(id)
+	_gui_action(&"ui_cancel")
+	assert_int(_menu.tab).is_equal(FranchiseMenu.Tab.SCHEDULE)
+	assert_int(room.armed_id).is_equal(-1)
+	_menu.show_tab(FranchiseMenu.Tab.DRAFT)
+	_press(row_name)
+	assert_bool(_menu.session.state.active_draft().is_picked(id)).is_false()
+	assert_int(room.armed_id).is_equal(id)
+	# Browsing the tab strip also cancels a confirmation.
+	(_menu.get_tabs().get_child(FranchiseMenu.Tab.DRAFT) as Button).grab_focus()
+	assert_int(room.armed_id).is_equal(-1)
+	assert_array(room.get_prompts().get_texts()).contains(["DRAFT"])
+
+
+func test_draft_keyboard_tab_sorts_before_gui_focus_navigation() -> void:
+	await _open()
+	_start_run()
+	var room := _menu.get_draft_room()
+	var focus_name := get_viewport().gui_get_focus_owner().name
+	_key_press(KEY_TAB)
+	assert_int(room.sort).is_equal(FranchiseDraftRoom.Sort.AGE)
+	assert_str(String(get_viewport().gui_get_focus_owner().name)).is_equal(String(focus_name))
+	# Holding Tab must neither cycle the sort again nor move focus.
+	var repeat := InputEventKey.new()
+	repeat.keycode = KEY_TAB
+	repeat.pressed = true
+	repeat.echo = true
+	get_viewport().push_input(repeat)
+	assert_int(room.sort).is_equal(FranchiseDraftRoom.Sort.AGE)
+	assert_str(String(get_viewport().gui_get_focus_owner().name)).is_equal(String(focus_name))
+
+
+func test_empty_draft_filter_cannot_scout_hidden_prospect() -> void:
+	await _open()
+	_start_run()
+	var s := _menu.session.state
+	var p := s.active_draft().find_prospect(_menu.draft_row_ids()[0])
+	# Model a board with only defensive prospects remaining.
+	for prospect in s.active_draft().unpicked():
+		prospect.archetype = PlayerData.Archetype.BALLHAWK
+	var points := s.progress.scout_points
+	var scouted := p.scouted_points
+	_pad_press(JOY_BUTTON_RIGHT_SHOULDER)
+	var room := _menu.get_draft_room()
+	assert_array(_menu.draft_row_ids()).is_empty()
+	assert_bool(room.get_inspector().visible).is_false()
+	assert_int(room.preview_id).is_equal(-1)
+	_pad_press(JOY_BUTTON_X)
+	_key_press(KEY_R)
+	assert_int(s.progress.scout_points).is_equal(points)
+	assert_int(p.scouted_points).is_equal(scouted)
+	_pad_press(JOY_BUTTON_LEFT_SHOULDER)
+	assert_bool(room.get_inspector().visible).is_true()
+	assert_int(room.preview_id).is_greater_equal(0)
+	_pad_press(JOY_BUTTON_X)
+	assert_int(s.progress.scout_points).is_equal(points - s.tuning.scout_cost_per_step)
+
+
+func _key_press(key: Key) -> void:
+	var ev := InputEventKey.new()
+	ev.keycode = key
+	ev.pressed = true
+	get_viewport().push_input(ev)
+	ev = InputEventKey.new()
+	ev.keycode = key
+	get_viewport().push_input(ev)
+
+
 func _pad_press(button: JoyButton) -> void:
 	var ev := InputEventJoypadButton.new()
 	ev.button_index = button
 	ev.pressed = true
-	_menu._unhandled_input(ev)
+	get_viewport().push_input(ev)
+	ev = InputEventJoypadButton.new()
+	ev.button_index = button
+	get_viewport().push_input(ev)
 
 
 func test_draft_room_pad_shortcuts_scout_sort_filter_and_back() -> void:
@@ -1191,10 +1269,7 @@ func test_draft_room_pad_shortcuts_scout_sort_filter_and_back() -> void:
 	_pad_press(JOY_BUTTON_LEFT_SHOULDER)
 	assert_int(room.filter).is_equal(FranchiseDraftRoom.Filter.ALL)
 	assert_str(String(get_viewport().gui_get_focus_owner().name)).starts_with("Preview")
-	var back := InputEventAction.new()
-	back.action = &"ui_cancel"
-	back.pressed = true
-	_menu._unhandled_input(back)
+	_gui_action(&"ui_cancel")
 	assert_int(_menu.tab).is_equal(FranchiseMenu.Tab.SCHEDULE)
 	assert_bool(_menu.in_draft_room()).is_false()
 

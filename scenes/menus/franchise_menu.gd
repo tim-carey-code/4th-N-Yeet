@@ -388,6 +388,8 @@ func refresh() -> void:
 			_build_new_run()
 		View.HUB:
 			_build_hub()
+	if not _room.visible:
+		_room.armed_id = -1
 	_status.text = _message
 	_status.visible = _message != ""
 	# The draft room's broadcast bar replaces the title and header lines.
@@ -457,6 +459,7 @@ func _build_hub() -> void:
 			[Tab.PLAYOFFS, &"FR_TAB_PLAYOFFS"], [Tab.DRAFT, &"FR_TAB_DRAFT"], [Tab.ROSTER, &"FR_TAB_ROSTER"],
 			[Tab.DEPTH, &"FR_DEPTH_TITLE"], [Tab.FREE_AGENTS, &"FR_TAB_FREE_AGENTS"], [Tab.TROPHY, &"FR_TAB_TROPHY"]]:
 		var btn := _button(_tabs, "Tab%d" % t[0], _t(t[1]), show_tab.bind(t[0]))
+		btn.focus_entered.connect(_on_hub_tab_focused)
 		_mark_current(btn, t[0] == tab)
 	match tab:
 		Tab.SCHEDULE:
@@ -691,8 +694,18 @@ func _on_draft_row_focused(prospect_id: int) -> void:
 	_room.inspect(p)
 
 
-func _unhandled_input(event: InputEvent) -> void:
-	if not in_draft_room() or event.is_echo() or not event.is_pressed():
+func _on_hub_tab_focused() -> void:
+	if in_draft_room() and _room.armed_id >= 0:
+		_room.disarm(_draft_rows)
+
+
+func _input(event: InputEvent) -> void:
+	if not in_draft_room() or not event.is_pressed():
+		return
+	# Tab sorts the board. Consume repeats too, before GUI focus navigation.
+	if event.is_echo():
+		if event is InputEventKey and event.keycode == front_end.key_y:
+			get_viewport().set_input_as_handled()
 		return
 	var handled := true
 	if MenuPrompts.is_shortcut(event, &"x", front_end):
@@ -1248,6 +1261,8 @@ func _restore_focus(focus_name: StringName) -> void:
 	if in_draft_room():
 		if not _draft_rows.is_empty():
 			_draft_rows[0].grab_focus()
+		else:
+			(_tabs.get_node("Tab%d" % Tab.DRAFT) as Control).grab_focus()
 		return
 	# The hub starts on its next step; the slot and new-run screens on their list.
 	var order: Array = [_actions, _content, _tabs] if view == View.HUB \

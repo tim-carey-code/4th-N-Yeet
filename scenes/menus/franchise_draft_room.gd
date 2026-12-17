@@ -162,6 +162,8 @@ func show_draft(p_session: FranchiseSession) -> Array[Button]:
 	if shown != null:
 		inspect(shown)
 	else:
+		preview_id = -1
+		armed_id = -1
 		_inspector.hide()
 	_set_prompts()
 	apply_sizes(_k, _body_px)
@@ -251,6 +253,8 @@ func range_summary(p: FranchiseProspects.Prospect) -> Array[int]:
 ## stays where it is).
 func disarm(rows: Array[Button]) -> void:
 	armed_id = -1
+	_pick_button.text = _t(&"FR_PICK")
+	_set_prompts()
 	var pad := roundi(room.row_padding_px * _k)
 	var row_h := roundi(_body_px * room.row_height_lines)
 	for row in rows:
