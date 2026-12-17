@@ -586,6 +586,22 @@ func test_the_style_flash_is_off_with_screen_shake_but_the_slow_mo_stays() -> vo
 	meter.free()
 
 
+func test_a_grab_hits_when_the_arms_land_not_when_it_ends() -> void:
+	var carrier := CharacterBody3D.new()
+	var tackler := CharacterBody3D.new()
+	add_child(carrier)
+	add_child(tackler)
+	carrier.velocity = Vector3(0, 0, 6)
+	tackler.velocity = Vector3(0, 0, -6)
+	_tackle.grab_started.emit(carrier, tackler, 0.75)
+	assert_float(Engine.time_scale).is_equal(_juice.tuning.hit_stop_time_scale)
+	assert_float(_juice.current_shake_amplitude()).is_greater(0.0)
+	remove_child(carrier)
+	remove_child(tackler)
+	carrier.free()
+	tackler.free()
+
+
 func test_the_match_runs_at_game_speed_and_effects_go_lower() -> void:
 	var shipped: PresentationJuiceTuning = load("res://data/match/presentation_juice.tres")
 	assert_array(shipped.validate()).is_empty()

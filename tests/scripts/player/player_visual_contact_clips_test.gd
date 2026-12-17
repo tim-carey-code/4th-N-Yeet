@@ -132,6 +132,7 @@ func test_a_broken_tackle_with_contact_emits_the_signal_and_an_evaded_one_does_n
 	assert_bool(seen.has(true)).is_false()
 	# A strip that misses reports BROKEN_TACKLE too, with no contact.
 	seen.clear()
+	_tackle._release_hurdled()  # the broken tackles mowed the tackler down
 	var strips := 0
 	for i in 20:
 		if _tackle.attempt_strip(_carrier, p[0], _tackler, p[1]) == Tackle.Outcome.BROKEN_TACKLE:

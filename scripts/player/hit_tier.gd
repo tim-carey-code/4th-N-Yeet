@@ -40,3 +40,10 @@ static func closing_speed(carrier_node: Variant, tackler_node: Variant,
 		var rel := Vector2(b.velocity.x - a.velocity.x, b.velocity.z - a.velocity.z)
 		return rel.length()
 	return maxf(carrier_speed_mps, 0.0) + maxf(tackler_speed_mps, 0.0)
+
+
+## The tier of a grab's first contact (tackle feel): how hard the two bodies met
+## when the wrap grabbed him, read as a wrap. Juice and sound use it so the hit
+## lands when the arms do, not when the grab ends.
+static func grab_contact_tier(carrier_node: Variant, tackler_node: Variant, t: HitTierTuning) -> Tier:
+	return classify(closing_speed(carrier_node, tackler_node, 0.0, 0.0), 0.0, Tackle.Outcome.WRAP, t)

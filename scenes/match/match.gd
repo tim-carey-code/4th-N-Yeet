@@ -1198,6 +1198,7 @@ func _build() -> void:
 
 	if human_team >= 0:
 		human_control = HumanControl.new(human_team, setup.human_switch_margin_m)
+		human_control.switch_lock_m = setup.human_switch_lock_m
 
 	if not auto_run:
 		for n: Node in [ball, clock] + offense_drivers + defense_drivers:
@@ -1875,7 +1876,9 @@ func _human_tackles(chosen: PlayerController) -> void:
 					else (Tackle.Attempt.BIG_HIT if _gameplay_input.turbo else Tackle.Attempt.WRAP)
 			if not chosen.tackle_lunge_missed.is_connected(_on_human_tackle_lunge_missed):
 				chosen.tackle_lunge_missed.connect(_on_human_tackle_lunge_missed)
-			if chosen.start_tackle_lunge(carrier.global_position - chosen.global_position,
+			var aim := PlayerController.lunge_aim_dir(chosen.global_position, carrier.global_position,
+					carrier.velocity, tackle.tuning.lunge_speed_mps, tackle.tuning.human_lunge_lead_max_s)
+			if chosen.start_tackle_lunge(aim if aim != Vector3.ZERO else carrier.global_position - chosen.global_position,
 					carrier, tackle, setup.defense_ai, attempt, nearby):
 				_gameplay_input.clear()
 			return
