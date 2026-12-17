@@ -224,6 +224,8 @@ func test_with_gang_grabs_off_a_gang_tackle_or_dive_finishes_at_once() -> void:
 
 
 func test_a_dive_finishes_at_once() -> void:
+	# A dive adds whiff weight on an unseeded roll: take it out so it always wraps.
+	_tackle.tuning.dive_attempt_whiff_bonus = 0.0
 	var carrier := _body(0.0)
 	var tackler := _body(0.7)
 	var outcome := _tackle.attempt_tackle(carrier, TackleParticipant.create(95.0, 6.0),
