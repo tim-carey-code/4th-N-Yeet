@@ -64,6 +64,11 @@ run_out_s = 0.6
 turbo_fov_kick_deg = 8.0
 turbo_fov_in_s = 0.25
 turbo_fov_out_s = 0.5
+; GUESS (Haymaker): hide a player who walks right up to the lens (a team-mate
+; crossing the low celebration shot filled the frame).
+body_hide_m = 1.5
+body_hide_hysteresis_m = 0.3
+body_hide_height_m = 2.0
 ; GUESS (Haymaker): push in on a live grab or pile so the hold reads big.
 grab_strength = 1.0
 ; 6 m to 3.9 m behind the scrum.

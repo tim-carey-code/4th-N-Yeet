@@ -754,6 +754,15 @@ func to_field_yd(team_y: float, team: int) -> float:
 
 # --- Building ---
 
+## Every player body on the field, both teams.
+func _all_bodies() -> Array:
+	var out: Array = []
+	for roster: Variant in rosters:
+		if roster is Array:
+			out.append_array(roster)
+	return out
+
+
 func _build() -> void:
 	var bus := _bus()
 	weather = MatchWeather.new(setup.weather)
@@ -1034,6 +1043,7 @@ func _build() -> void:
 	camera = CAMERA_SCENE.instantiate() as MatchCamera
 	camera.name = "Camera"
 	camera.setup(ball, setup.arena, 1, _los_marker)
+	camera.bodies_source = _all_bodies
 	camera.tackle = tackle
 	add_child(camera)
 	camera.current = true
