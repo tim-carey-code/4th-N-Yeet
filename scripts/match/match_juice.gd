@@ -38,6 +38,12 @@ const SETTING_SECTION := &"gameplay"
 const SETTING_SHAKE := &"screen_shake"
 const SETTING_HIT_CAM := &"hit_cam"
 ## Banner priorities: a lower one never replaces a higher one still showing.
+## Banners the HUD style callouts already say near the play (#790). With the
+## callouts on screen the centre banner skips them: one moment, one word.
+const CALLOUT_COVERED: Array[StringName] = [&"HUD_BANNER_BIG_HIT", &"HUD_BANNER_SACK",
+		&"HUD_BANNER_INTERCEPTION", &"HUD_BANNER_WALL_CATCH", &"HUD_BANNER_HOTSPOT",
+		&"HUD_BANNER_HOTSPOT_JUKE", &"HUD_BANNER_HOTSPOT_SPIN", &"HUD_BANNER_HOTSPOT_STIFF_ARM",
+		&"HUD_BANNER_HOTSPOT_HURDLE", &"HUD_BANNER_HOTSPOT_TRUCK"]
 const BANNER_PRIORITY := {
 	&"HUD_BANNER_TOUCHDOWN": 3,
 	&"HUD_BANNER_SAFETY": 3,
@@ -75,6 +81,9 @@ var tint: ColorRect = null
 var now_sec: Callable = Callable()
 ## False in tests that only check the bookkeeping: never touch Engine.time_scale.
 var drive_engine_time_scale := true
+## True when the HUD style callouts are up (the Match sets it): the centre banner
+## then skips the moments they already call (CALLOUT_COVERED).
+var callouts_on_screen := false
 
 var _ball: Ball = null
 var _tackle: Tackle = null
@@ -510,6 +519,8 @@ func _apply_flash(alpha: float) -> void:
 
 
 func _show_banner(key: StringName) -> void:
+	if callouts_on_screen and CALLOUT_COVERED.has(key):
+		return
 	var priority: int = BANNER_PRIORITY.get(key, 1)
 	if _banner_priority > priority:
 		return

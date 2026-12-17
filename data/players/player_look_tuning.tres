@@ -17,3 +17,7 @@ body_type_by_archetype = Array[int]([0, 2, 3, 2, 1, 0, 3, 4, 1])
 big_man_min_weight_lb = 270
 ; Measured: mean linear luma of the HairMesh texels in base_player_texture_0.png.
 hair_detail_reference = 0.0628
+; Measured: printed by tools/art/bake_skin_mask.py (mean linear luma of the skin texels).
+skin_reference = 0.341
+; GUESS by eye (2026-12-16 lineup): light tones blew out to white at 1.0.
+light_skin_exposure = 0.7

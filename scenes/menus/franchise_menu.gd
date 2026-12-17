@@ -7,6 +7,11 @@
 #   tabs (Schedule with Heat per game, Standings, Playoffs, Draft, Roster) and
 #   the next step: play or sim the user's game, sim the other games, go to the
 #   draft or move to the next phase. Every change autosaves (FranchiseSession).
+# - Draft room (#895): while a draft is open the Draft tab is FranchiseDraftRoom
+#   (broadcast bar, prospect list, inspector card). Up and down move through
+#   the board, A arms a pick and A again drafts, X scouts, Y steps the sort,
+#   View flips the order, LB and RB filter offense and defense, B goes back to
+#   the Schedule tab.
 #
 # Playing a game launches the real match scene with both teams' kits, the
 # user's side, both rosters (the user's franchise players, ratings and all), the
@@ -22,9 +27,10 @@ extends Control
 
 enum View { SLOTS, NEW_RUN, HUB }
 enum Tab { SCHEDULE, STANDINGS, PLAYOFFS, DRAFT, ROSTER, FREE_AGENTS, TROPHY, DEPTH }
-enum DraftSort { OVERALL, AGE, ARCHETYPE, NAME }
 
 const DEFAULT_TUNING := preload("res://data/ui/end_of_game_tuning.tres")
+const DEFAULT_ROOM := preload("res://data/ui/draft_room_tuning.tres")
+const DEFAULT_FRONT_END := preload("res://data/ui/front_end_tuning.tres")
 const OVERALL_WEIGHTS := preload("res://data/players/overall_weights.tres")
 const MATCH_SCENE := preload("res://scenes/match/match.tscn")
 const MAIN_MENU_PATH := "res://scenes/menus/main_menu.tscn"
@@ -33,13 +39,14 @@ const FRANCHISE_PATH := "res://scenes/menus/franchise_menu.tscn"
 const TABLE_FONT_SHARE := 0.8
 ## Columns of the compact rating upgrade grid (#419).
 const UPGRADE_COLUMNS := 5
-const DRAFT_SORT_LABELS: Array[StringName] = [&"FR_DRAFT_SORT_OVERALL", &"FR_DRAFT_SORT_AGE",
-	&"FR_DRAFT_SORT_ARCHETYPE", &"FR_DRAFT_SORT_NAME"]
+
 
 ## Set before this scene loads to open that slot's hub (a match coming back).
 static var resume_slot := -1
 
 @export var tuning: EndOfGameTuning = DEFAULT_TUNING
+@export var room_tuning: DraftRoomTuning = DEFAULT_ROOM
+@export var front_end: FrontEndTuning = DEFAULT_FRONT_END
 ## The save store. Null means the SaveService autoload.
 var save_service: Node = null
 ## Called with the Match node instead of switching scenes (tests).
@@ -54,9 +61,6 @@ var view: View = View.SLOTS
 var tab: Tab = Tab.SCHEDULE
 ## Player shown on the Roster tab.
 var selected_player := 0
-var _draft_sort := DraftSort.OVERALL
-var _draft_sort_ascending := false
-var _draft_preview_id := -1
 var _depth_side := Formation.Side.OFFENSE
 var _depth_selection := -1
 
@@ -83,12 +87,9 @@ var _progress: Label
 var _tabs: HBoxContainer
 var _scroll: ScrollContainer
 var _content: VBoxContainer
-var _draft_preview: PanelContainer
-var _portrait: PlayerPortrait
-var _portrait_name: Label
-var _portrait_measurements: Label
-var _combine_results: Label
-var _combine_badge: Label
+var _room: FranchiseDraftRoom
+## The draft room's row buttons, top to bottom.
+var _draft_rows: Array[Button] = []
 var _status: Label
 var _actions: HBoxContainer
 
@@ -118,7 +119,8 @@ func _notification(what: int) -> void:
 
 func open_slots() -> void:
 	view = View.SLOTS
-	_draft_preview_id = -1
+	_room.preview_id = -1
+	_room.armed_id = -1
 	_armed_delete = -1
 	_armed_new = -1
 	_sim_choice_game_id = -1
@@ -341,7 +343,19 @@ func _build() -> void:
 	_content.name = "Content"
 	_content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_scroll.add_child(_content)
-	_build_draft_preview(main)
+	_room = FranchiseDraftRoom.new()
+	_room.tuning = tuning
+	_room.room = room_tuning
+	_room.hide()
+	_room.row_pressed.connect(_on_draft_row_pressed)
+	_room.row_focused.connect(_on_draft_row_focused)
+	_room.get_sort_criterion().stepped.connect(func(direction: int, _wrap: bool) -> void:
+		step_draft_sort(direction))
+	_room.get_sort_direction().pressed.connect(flip_draft_order)
+	_room.get_inspector().find_child("DraftScout", true, false).pressed.connect(draft_scout_focused)
+	_room.get_inspector().find_child("DraftPick", true, false).pressed.connect(func() -> void:
+		draft_pick(_room.preview_id))
+	main.add_child(_room)
 	_status = _label(&"Status")
 	_status.theme_type_variation = MoltenSteel.MOLTEN
 	_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -350,37 +364,6 @@ func _build() -> void:
 	_actions.name = "Actions"
 	_actions.alignment = BoxContainer.ALIGNMENT_CENTER
 	box.add_child(_actions)
-
-
-func _build_draft_preview(parent: Container) -> void:
-	_draft_preview = PanelContainer.new()
-	_draft_preview.name = "DraftPreview"
-	_draft_preview.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
-	_draft_preview.hide()
-	parent.add_child(_draft_preview)
-	var details := VBoxContainer.new()
-	_draft_preview.add_child(details)
-	_portrait = PlayerPortrait.new()
-	_portrait.name = "Portrait"
-	_portrait.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	details.add_child(_portrait)
-	_portrait_name = _label(&"ProspectName")
-	_portrait_name.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_portrait_name.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	details.add_child(_portrait_name)
-	_portrait_measurements = _label(&"Measurements")
-	_portrait_measurements.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	details.add_child(_portrait_measurements)
-	_combine_results = _label(&"CombineResults")
-	_combine_results.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_combine_results.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	details.add_child(_combine_results)
-	_combine_badge = _label(&"CombineBadge")
-	_combine_badge.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_combine_badge.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_combine_badge.theme_type_variation = MoltenSteel.MOLTEN
-	_combine_badge.hide()
-	details.add_child(_combine_badge)
 
 
 ## Rebuilds the screen for the current view, keeping focus on the same button
@@ -396,9 +379,8 @@ func refresh() -> void:
 			child.queue_free()
 	_header.text = ""
 	_progress.text = ""
-	_draft_preview.hide()
-	_portrait_name.text = ""
-	_portrait_measurements.text = ""
+	_room.hide()
+	_draft_rows = []
 	match view:
 		View.SLOTS:
 			_build_slots()
@@ -406,10 +388,16 @@ func refresh() -> void:
 			_build_new_run()
 		View.HUB:
 			_build_hub()
+	if not _room.visible:
+		_room.armed_id = -1
 	_status.text = _message
 	_status.visible = _message != ""
-	_header.visible = _header.text != ""
-	_progress.visible = _progress.text != ""
+	# The draft room's broadcast bar replaces the title and header lines.
+	_title.visible = not _room.visible
+	_header.visible = _header.text != "" and not _room.visible
+	_progress.visible = _progress.text != "" and not _room.visible
+	_scroll.visible = not _room.visible
+	_actions.visible = not _room.visible
 	_tabs.visible = _tabs.get_child_count() > 0
 	_apply_sizes()
 	_wrap_focus()
@@ -471,6 +459,7 @@ func _build_hub() -> void:
 			[Tab.PLAYOFFS, &"FR_TAB_PLAYOFFS"], [Tab.DRAFT, &"FR_TAB_DRAFT"], [Tab.ROSTER, &"FR_TAB_ROSTER"],
 			[Tab.DEPTH, &"FR_DEPTH_TITLE"], [Tab.FREE_AGENTS, &"FR_TAB_FREE_AGENTS"], [Tab.TROPHY, &"FR_TAB_TROPHY"]]:
 		var btn := _button(_tabs, "Tab%d" % t[0], _t(t[1]), show_tab.bind(t[0]))
+		btn.focus_entered.connect(_on_hub_tab_focused)
 		_mark_current(btn, t[0] == tab)
 	match tab:
 		Tab.SCHEDULE:
@@ -494,7 +483,8 @@ func _build_hub() -> void:
 			_build_free_agents()
 		Tab.TROPHY:
 			_build_trophy()
-	_build_hub_actions()
+	if not _room.visible:
+		_build_hub_actions()
 
 
 func _build_hub_actions() -> void:
@@ -606,95 +596,142 @@ func _build_draft() -> void:
 	if draft == null:
 		_text_line(_t(&"FR_DRAFT_NONE"))
 		return
-	var kind_key := &"FR_DRAFT_STREET" if draft.kind == FranchiseDraft.STREET else &"FR_DRAFT_ROOKIE"
-	_text_line(_t(kind_key).format({"pick": draft.picks.size() + 1, "total": draft.total_picks()}))
-	var full := s.roster.size() >= s.tuning.roster_cap
-	_text_line(_t(&"FR_DRAFT_NEED_CUT").format({"cap": s.tuning.roster_cap}) if full
-		else _t(&"FR_DRAFT_ON_CLOCK").format({"size": s.roster.size(), "cap": s.tuning.roster_cap}))
-	var sorting := _row(_content, "DraftSort")
-	var criterion := OptionRow.new()
-	criterion.name = "DraftSortCriterion"
-	sorting.add_child(criterion)
-	criterion.set_texts(_t(&"FR_DRAFT_SORT_BY"), _t(DRAFT_SORT_LABELS[_draft_sort]))
-	criterion.stepped.connect(func(direction: int, _wrap: bool) -> void:
-		_draft_sort = posmod(int(_draft_sort) + direction, DraftSort.size()) as DraftSort
-		refresh())
-	var direction_key := &"FR_DRAFT_SORT_ASC" if _draft_sort_ascending else &"FR_DRAFT_SORT_DESC"
-	_button(sorting, "DraftSortDirection", _t(direction_key), func() -> void:
-		_draft_sort_ascending = not _draft_sort_ascending
-		refresh())
-	var board := _draft_board(draft.unpicked())
-	var preview: FranchiseProspects.Prospect = null
-	for entry in board:
-		var p: FranchiseProspects.Prospect = entry["prospect"]
-		var row := _row(_content, "Prospect%d" % p.id)
-		var lo_hi: Array[int] = entry["range"]
-		var grade := p.estimated_grade_range(s.tuning)
-		var description := _t(&"FR_DRAFT_PROSPECT").format({"name": p.display_name(),
-			"arch": entry["archetype"], "age": p.age, "lo": lo_hi[0], "hi": lo_hi[1],
-			"grade": grade if grade != "" else _t(&"FR_GRADE_UNKNOWN")})
-		var show := _show_draft_prospect.bind(p)
-		var info := _button(row, "Preview%d" % p.id, description, show)
-		info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		info.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		info.focus_entered.connect(show)
-		var scout := _button(row, "Scout%d" % p.id, _t(&"FR_SCOUT").format({"cost": s.tuning.scout_cost_per_step}),
-			func() -> void: _after_change(session.draft_scout(p.id)))
-		scout.disabled = s.progress.scout_points < s.tuning.scout_cost_per_step or not p.can_scout(s.tuning)
-		scout.focus_entered.connect(show)
-		var pick := _button(row, "Pick%d" % p.id, _t(&"FR_PICK"),
-			func() -> void: _after_change(session.draft_pick(p.id)))
-		pick.disabled = full
-		pick.focus_entered.connect(show)
-		if preview == null or p.id == _draft_preview_id:
-			preview = p
-	if preview != null:
-		_show_draft_prospect(preview)
+	if s.roster.size() >= s.tuning.roster_cap and _message == "":
+		_message = _t(&"FR_DRAFT_NEED_CUT").format({"cap": s.tuning.roster_cap})
+	_room.show()
+	_draft_rows = _room.show_draft(session)
+	if not _draft_rows.is_empty():
+		var draft_tab := _tabs.get_node_or_null(NodePath("Tab%d" % Tab.DRAFT)) as Control
+		if draft_tab != null:
+			_draft_rows[0].focus_neighbor_top = _draft_rows[0].get_path_to(draft_tab)
+			var last_row := _draft_rows[_draft_rows.size() - 1]
+			for t in _tabs.get_children():
+				(t as Control).focus_neighbor_bottom = (t as Control).get_path_to(_draft_rows[0])
+				(t as Control).focus_neighbor_top = (t as Control).get_path_to(last_row)
 
 
-func _show_draft_prospect(prospect: FranchiseProspects.Prospect) -> void:
-	_draft_preview_id = prospect.id
-	_portrait_name.text = prospect.display_name().strip_edges()
-	_portrait_measurements.text = _t(&"FR_DRAFT_MEASUREMENTS").format({
-		"feet": floori(prospect.height_in / 12.0), "inches": prospect.height_in % 12,
-		"weight": prospect.weight_lb})
-	var combine_seed := session.state.seed_value if session != null and session.state != null else 1
-	var combine := DraftCombine.evaluate(prospect, combine_seed)
-	_combine_results.text = "\n".join([
-		_t(&"FR_COMBINE_DASH").format({"time": "%.2f" % combine["forty_s"]}),
-		_t(&"FR_COMBINE_VERTICAL").format({"height": "%.1f" % combine["vertical_in"]}),
-		_t(&"FR_COMBINE_SHUTTLE").format({"time": "%.2f" % combine["shuttle_s"]}),
-		_t(&"FR_COMBINE_BENCH").format({"reps": combine["bench_reps"]}),
-	])
-	var badge: StringName = combine["standout"]
-	_combine_badge.text = _t(&"FR_COMBINE_BADGE_%s" % badge) if badge != &"" else ""
-	_combine_badge.visible = badge != &""
-	_portrait.set_player(prospect.height_in, prospect.weight_lb, prospect.skin_tone, prospect.hair_style,
-		prospect.hair_color, prospect.wears_helmet, prospect.jersey)
-	_draft_preview.show()
+## True while the Draft tab shows the draft room.
+func in_draft_room() -> bool:
+	return _room != null and _room.visible
 
 
-## Order by information already shown on the board. Overall uses twice the
-## midpoint of the displayed rating range so half points compare exactly.
-func _draft_board(prospects: Array[FranchiseProspects.Prospect]) -> Array[Dictionary]:
-	var board: Array[Dictionary] = []
-	for p in prospects:
-		var rating_range := _range_summary(p)
-		var archetype := _t(&"FR_ARCH_%d" % p.archetype)
-		var player_name := p.display_name().to_lower()
-		var key: Variant = rating_range[0] + rating_range[1]
-		match _draft_sort:
-			DraftSort.AGE: key = p.age
-			DraftSort.ARCHETYPE: key = archetype.to_lower()
-			DraftSort.NAME: key = player_name
-		board.append({"prospect": p, "range": rating_range, "archetype": archetype,
-			"sort_key": key, "name": player_name, "id": p.id})
-	board.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
-		if a["sort_key"] != b["sort_key"]:
-			return a["sort_key"] < b["sort_key"] if _draft_sort_ascending else a["sort_key"] > b["sort_key"]
-		return a["name"] < b["name"] if a["name"] != b["name"] else a["id"] < b["id"])
-	return board
+## Drafts a prospect for the user. Returns false if the pick was refused.
+func draft_pick(prospect_id: int) -> bool:
+	_room.armed_id = -1
+	var s := session.state
+	if s.roster.size() >= s.tuning.roster_cap:
+		_message = _t(&"FR_DRAFT_NEED_CUT").format({"cap": s.tuning.roster_cap})
+		refresh()
+		return false
+	var ok := session.draft_pick(prospect_id)
+	_after_change(ok)
+	return ok
+
+
+## Scouts a prospect once (narrows its ranges). Returns false if refused.
+func draft_scout(prospect_id: int) -> bool:
+	var ok := session.draft_scout(prospect_id)
+	_after_change(ok)
+	return ok
+
+
+## X: scouts the prospect on the inspector card.
+func draft_scout_focused() -> bool:
+	return in_draft_room() and _room.preview_id >= 0 and draft_scout(_room.preview_id)
+
+
+## Y: the next sort column (the order stays).
+func step_draft_sort(direction: int = 1) -> void:
+	_room.sort = posmod(int(_room.sort) + direction, FranchiseDraftRoom.Sort.size()) as FranchiseDraftRoom.Sort
+	_room.armed_id = -1
+	refresh()
+
+
+## View: flips ascending and descending.
+func flip_draft_order() -> void:
+	_room.ascending = not _room.ascending
+	_room.armed_id = -1
+	refresh()
+
+
+## LB / RB: all, offense, defense.
+func step_draft_filter(direction: int) -> void:
+	_room.filter = posmod(int(_room.filter) + direction, FranchiseDraftRoom.Filter.size()) as FranchiseDraftRoom.Filter
+	_room.armed_id = -1
+	refresh()
+	if not _draft_rows.is_empty():
+		_draft_rows[0].grab_focus()
+
+
+## The prospect ids on the board, top to bottom.
+func draft_row_ids() -> Array[int]:
+	var out: Array[int] = []
+	for row in _draft_rows:
+		if is_instance_valid(row):
+			out.append(int(row.get_meta(&"prospect_id")))
+	return out
+
+
+func get_draft_room() -> FranchiseDraftRoom:
+	return _room
+
+
+## A on a row: the first press arms the pick, the second drafts.
+func _on_draft_row_pressed(prospect_id: int) -> void:
+	if _room.armed_id == prospect_id:
+		draft_pick(prospect_id)
+		return
+	_room.armed_id = prospect_id
+	refresh()
+
+
+func _on_draft_row_focused(prospect_id: int) -> void:
+	var p := session.state.active_draft().find_prospect(prospect_id) if session.state.active_draft() != null else null
+	if p == null:
+		return
+	if _room.armed_id >= 0 and _room.armed_id != prospect_id:
+		_room.disarm(_draft_rows)
+	_room.inspect(p)
+
+
+func _on_hub_tab_focused() -> void:
+	if in_draft_room() and _room.armed_id >= 0:
+		_room.disarm(_draft_rows)
+
+
+func _input(event: InputEvent) -> void:
+	if not in_draft_room() or not event.is_pressed():
+		return
+	# Tab sorts the board. Consume repeats too, before GUI focus navigation.
+	if event.is_echo():
+		if event is InputEventKey and event.keycode == front_end.key_y:
+			get_viewport().set_input_as_handled()
+		return
+	var handled := true
+	if MenuPrompts.is_shortcut(event, &"x", front_end):
+		draft_scout_focused()
+	elif MenuPrompts.is_shortcut(event, &"y", front_end):
+		step_draft_sort(1)
+	elif _is_pad_or_key(event, JOY_BUTTON_BACK, room_tuning.key_flip_order):
+		flip_draft_order()
+	elif _is_pad_or_key(event, JOY_BUTTON_LEFT_SHOULDER, room_tuning.key_filter_prev):
+		step_draft_filter(-1)
+	elif _is_pad_or_key(event, JOY_BUTTON_RIGHT_SHOULDER, room_tuning.key_filter_next):
+		step_draft_filter(1)
+	elif event.is_action_pressed(&"ui_cancel"):
+		show_tab(Tab.SCHEDULE)
+	else:
+		handled = false
+	if handled and is_inside_tree():
+		get_viewport().set_input_as_handled()
+
+
+static func _is_pad_or_key(event: InputEvent, pad_button: JoyButton, key: Key) -> bool:
+	if event is InputEventJoypadButton:
+		return (event as InputEventJoypadButton).button_index == pad_button
+	if event is InputEventKey:
+		return (event as InputEventKey).keycode == key
+	return false
 
 
 ## Roster detail sections, matching the PlayerData export groups (issue #301).
@@ -1062,17 +1099,6 @@ func _result_text(g: Dictionary) -> String:
 
 
 ## The mean low and high of a prospect's visible rating windows.
-func _range_summary(p: FranchiseProspects.Prospect) -> Array[int]:
-	var lo := 0
-	var hi := 0
-	var ranges := p.ranges(session.tuning)
-	for r in ranges:
-		lo += int(ranges[r][0])
-		hi += int(ranges[r][1])
-	var n := maxi(ranges.size(), 1)
-	return [roundi(float(lo) / n), roundi(float(hi) / n)]
-
-
 ## Pixels per screen-height unit, as the sizes below use it.
 func _screen_scale() -> float:
 	return maxf(get_viewport_rect().size.y, 1.0) / EndOfGameTuning.REFERENCE_HEIGHT_PX
@@ -1232,12 +1258,12 @@ func _restore_focus(focus_name: StringName) -> void:
 				and (again as Control).is_visible_in_tree() and not (again is BaseButton and again.disabled):
 			(again as Control).grab_focus()
 			return
-	if view == View.HUB and tab == Tab.DRAFT and session.state != null \
-			and session.state.active_draft() != null and String(focus_name).begins_with("Pick"):
-		var next_pick := _first_pick_button(_content)
-		if next_pick != null:
-			next_pick.grab_focus()
-			return
+	if in_draft_room():
+		if not _draft_rows.is_empty():
+			_draft_rows[0].grab_focus()
+		else:
+			(_tabs.get_node("Tab%d" % Tab.DRAFT) as Control).grab_focus()
+		return
 	# The hub starts on its next step; the slot and new-run screens on their list.
 	var order: Array = [_actions, _content, _tabs] if view == View.HUB \
 		else [_content, _actions, _tabs]
@@ -1258,20 +1284,6 @@ func _find_named(node: Node, wanted: StringName) -> Node:
 	return null
 
 
-func _first_pick_button(node: Node) -> Control:
-	for child in node.get_children():
-		if child.is_queued_for_deletion():
-			continue
-		if child is BaseButton and String(child.name).begins_with("Pick") \
-				and not (child as BaseButton).disabled and (child as Control).visible \
-				and (child as Control).focus_mode == Control.FOCUS_ALL:
-			return child
-		var found := _first_pick_button(child)
-		if found != null:
-			return found
-	return null
-
-
 func _first_focusable(node: Node) -> Control:
 	for child in node.get_children():
 		if child is BaseButton and not (child as BaseButton).disabled and (child as Control).visible \
@@ -1285,7 +1297,7 @@ func _first_focusable(node: Node) -> Control:
 
 func _collect_texts(node: Node, out: PackedStringArray) -> void:
 	for child in node.get_children():
-		if child.is_queued_for_deletion():
+		if child.is_queued_for_deletion() or (child == _room and not _room.visible):
 			continue
 		if child is Label and (child as Label).text != "":
 			out.append((child as Label).text)
@@ -1312,9 +1324,8 @@ func _apply_sizes() -> void:
 	var margin := get_node(^"Margin") as MarginContainer
 	for side in ["left", "right", "top", "bottom"]:
 		margin.add_theme_constant_override(&"margin_%s" % side, roundi(tuning.panel_padding_px.x * k * 0.5))
-	var preview_width := minf(224.0 * k, get_viewport_rect().size.x * 0.24)
-	_portrait.custom_minimum_size = Vector2(preview_width, preview_width * PlayerPortrait.CANVAS.y / PlayerPortrait.CANVAS.x)
-	_portrait_name.add_theme_font_size_override(&"font_size", roundi(body * 1.15))
+	if _room.visible:
+		_room.apply_sizes(k, body)
 
 
 ## The current tab or side reads as chrome (pressed), never molten: only the
@@ -1328,6 +1339,10 @@ func _mark_current(btn: Button, current: bool) -> void:
 ## left and right; up on the top of the screen goes to the bottom and back.
 func _wrap_focus() -> void:
 	FocusWrap.wrap_horizontal(_tabs.get_children())
+	if in_draft_room():
+		# Set by _build_draft: the board wraps on itself and its top row leads up
+		# to the Draft tab, every tab leads down to the board.
+		return
 	FocusWrap.wrap_horizontal(_actions.get_children())
 	var top: Array = _tabs.get_children() if _tabs.visible else _first_content_row()
 	var bottom: Array = _actions.get_children()

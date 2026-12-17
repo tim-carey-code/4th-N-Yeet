@@ -179,3 +179,41 @@ func test_feed_stops_listening_when_it_leaves_the_tree() -> void:
 	assert_int(after).is_equal(before - 1)
 	_match.stats_feed.free()
 	_match.stats_feed = null
+
+
+func test_human_throw_away_records_incomplete_pass_attempt_without_qb_rush() -> void:
+	await _make(3)
+	_match.start()
+	assert_bool(_run(60 * 60, func() -> bool: return _match.get_phase() == Phase.LIVE)).is_true()
+	var off := _match.offense_team
+	var qb_body := _match.ball.holder as PlayerController
+	assert_object(qb_body).is_not_null()
+	assert_bool(_match.ball.throw_away()).is_true()
+	assert_bool(_run(60 * 5, func() -> bool: return _match.get_phase() == Phase.WHISTLE)).is_true()
+	var stats := _match.stats_feed.stats
+	assert_int(stats.team_total(off, MatchStats.PASS_ATT)).is_equal(1)
+	assert_int(stats.team_total(off, MatchStats.PASS_COMP)).is_equal(0)
+	assert_int(stats.team_pass_yd(off)).is_equal(0)
+	assert_int(stats.team_total(off, MatchStats.RUSH_ATT)).is_equal(0)
+	assert_int(stats.team_rush_yd(off)).is_equal(0)
+
+
+func test_cpu_live_port_throw_away_emits_thrown_away_and_books_pass_attempt() -> void:
+	await _make(3)
+	_match.start()
+	assert_bool(_run(60 * 60, func() -> bool: return _match.get_phase() == Phase.LIVE)).is_true()
+	var off := _match.offense_team
+	var port := _match.offense_drivers[off].port
+	var signals := {"thrown_away": 0, "incomplete": 0}
+	_match.ball.thrown_away.connect(func(_at: Vector3) -> void: signals["thrown_away"] += 1)
+	_match.ball.incomplete.connect(func() -> void: signals["incomplete"] += 1)
+	assert_bool(port.throw_away()).is_true()
+	port.flush_whistle()
+	assert_int(signals["thrown_away"]).is_equal(1)
+	assert_int(signals["incomplete"]).is_equal(1)
+	assert_object(_match.ball.holder).is_null()
+	assert_int(_match.get_phase()).is_equal(Phase.WHISTLE)
+	var stats := _match.stats_feed.stats
+	assert_int(stats.team_total(off, MatchStats.PASS_ATT)).is_equal(1)
+	assert_int(stats.team_total(off, MatchStats.RUSH_ATT)).is_equal(0)
+	assert_int(stats.team_rush_yd(off)).is_equal(0)
