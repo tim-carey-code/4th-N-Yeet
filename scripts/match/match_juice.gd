@@ -81,6 +81,16 @@ var tint: ColorRect = null
 var now_sec: Callable = Callable()
 ## False in tests that only check the bookkeeping: never touch Engine.time_scale.
 var drive_engine_time_scale := true
+## Set on leaving the tree: time goes back to 1.0 for the menus.
+var _leaving := false
+## True while the pause menu is up: menus run at full speed. The Match sets it.
+var menu_paused := false
+## The match phase. The game speed applies only while bodies move on the field
+## (PRE_SNAP, LIVE, WHISTLE); the play call, breaks and the final whistle run at
+## full speed. -1 (no phase seen yet, e.g. tests) counts as on the field.
+var _phase := -1
+const _SLOW_PHASES: Array[int] = [-1, MatchStateMachine.Phase.PRE_SNAP,
+		MatchStateMachine.Phase.LIVE, MatchStateMachine.Phase.WHISTLE]
 ## True when the HUD style callouts are up (the Match sets it): the centre banner
 ## then skips the moments they already call (CALLOUT_COVERED).
 var callouts_on_screen := false
@@ -149,6 +159,7 @@ func _ready() -> void:
 
 
 func _exit_tree() -> void:
+	_leaving = true
 	cancel_effects()
 	if _bound_bus != null:
 		if _bound_bus.match_scored.is_connected(_on_scored):
@@ -325,6 +336,8 @@ func _on_scored(_team: int, kind: int, _points: int, _score_0: int, _score_1: in
 
 
 func _on_phase_changed(phase: int, _previous: int, _is_try: bool) -> void:
+	_phase = phase
+	_apply_time_scale()
 	match phase:
 		MatchStateMachine.Phase.WHISTLE:
 			# The slow-mo and lean of a wall catch end with the play.
@@ -530,7 +543,8 @@ func _show_banner(key: StringName) -> void:
 		banner.show_banner(key)
 
 
-## Engine.time_scale is the slowest running effect, or 1.0 with none.
+## Engine.time_scale is the slowest running effect, or the game speed with none
+## (1.0 while paused and once the match leaves the tree).
 func _apply_time_scale() -> void:
 	if not drive_engine_time_scale:
 		return
@@ -539,10 +553,19 @@ func _apply_time_scale() -> void:
 		Engine.time_scale = scale
 
 
+## The match's own pace with no effect running (Haymaker): tuning.game_speed
+## while bodies move on the field, 1.0 while paused or replaying (the tree is
+## paused), at the play call, in breaks, at the final whistle, or leaving.
+func base_time_scale() -> float:
+	if _leaving or menu_paused or tuning == null or _is_tree_paused() or not _SLOW_PHASES.has(_phase):
+		return 1.0
+	return tuning.game_speed
+
+
 ## Current time scale this node wants, for tests that do not drive the engine.
 ## Effects that have not started yet (the slow-mo behind a hit-stop) do not count.
 func wanted_time_scale() -> float:
-	var scale := 1.0
+	var scale := base_time_scale()
 	var now := _now()
 	for effect: Dictionary in _time_effects.values():
 		if now >= float(effect["start"]):
