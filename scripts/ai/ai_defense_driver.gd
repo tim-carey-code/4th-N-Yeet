@@ -95,6 +95,14 @@ func setup(p_play: Play, p_arena: ArenaData, p_tuning: DefenseAITuning, p_ball: 
 	return true
 
 
+static func _defense_ratings(pd: PlayerData) -> Dictionary:
+	return {
+		"tackling": float(pd.tackling),
+		"hit_power": float(pd.hit_power),
+		"mass_kg": pd.mass_kg(),
+	}
+
+
 ## This team has the ball now: stop and drop the play.
 func deactivate() -> void:
 	active = false
@@ -142,7 +150,8 @@ func prepare() -> bool:
 			push_error("AIDefenseDriver: no player for role %s" % slot.role)
 			return false
 	var coord := DefenseCoordinator.new()
-	if not coord.setup(play, arena, tuning, los_yd, offense_attack_dir, ball_x_yd, seed_value, ratings):
+	if not coord.setup(play, arena, tuning, los_yd, offense_attack_dir, ball_x_yd, seed_value,
+			AIOffenseDriver.build_role_ratings(players, ratings, _defense_ratings)):
 		push_error("AIDefenseDriver: invalid defense play or tuning")
 		return false
 	coord.tackle_resolver = _resolve_tackle

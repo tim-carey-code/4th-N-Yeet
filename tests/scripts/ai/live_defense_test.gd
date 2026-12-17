@@ -792,3 +792,64 @@ func test_a_ball_knocked_up_live_draws_the_nearest_players_of_both_teams() -> vo
 					< Vector2(nearest.global_position.x - spot.x, nearest.global_position.z - spot.z).length():
 				nearest = body
 		assert_float(_toward(nearest, spot).dot(nearest.move_command)).is_greater(0.99)
+
+
+func test_player_data_ratings_flow_to_coordinators_and_overrides_win() -> void:
+	_line_up(SLANT_FLAT, COVER_3)
+	var wr: PlayerController = _offense[&"WR1"]
+	var qb: PlayerController = _offense[&"QB"]
+	var cb: PlayerController = _defense[&"CB1"]
+	var lb: PlayerController = _defense[&"LB1"]
+
+	var wr_data := PlayerData.new()
+	wr_data.speed = 99
+	wr_data.catching = 93
+	wr_data.awareness = 88
+	wr.player_data = wr_data
+
+	var qb_data := PlayerData.new()
+	qb_data.throw_power = 95
+	qb_data.awareness = 91
+	qb.player_data = qb_data
+
+	var cb_data := PlayerData.new()
+	cb_data.speed = 99
+	cb_data.tackling = 84
+	cb_data.hit_power = 79
+	cb_data.weight_lb = 190
+	cb.player_data = cb_data
+
+	var lb_data := PlayerData.new()
+	lb_data.tackling = 72
+	lb_data.hit_power = 96
+	lb_data.weight_lb = 245
+	lb.player_data = lb_data
+
+	_offense_driver.ratings = {&"QB": {"awareness": 55.0}}
+	_defense_driver.ratings = {&"LB1": {"hit_power": 44.0}}
+	assert_bool(_offense_driver.prepare()).is_true()
+	assert_bool(_defense_driver.prepare()).is_true()
+
+	var wr_brain: PlayerBrain = _offense_driver.coordinator.brains[&"WR1"]
+	var expected_wr_speed := wr.rating_mapping.top_speed_mps(wr_data, wr.tuning.top_speed_mps) / ArenaData.YARDS_TO_METERS
+	assert_float(wr_brain.speed_yd_s).is_equal_approx(expected_wr_speed, 0.001)
+	assert_float(wr_brain.catching).is_equal_approx(93.0, 0.001)
+	assert_float(wr_brain.awareness).is_equal_approx(88.0, 0.001)
+	assert_int(_offense_driver.coordinator.qb_throw_power).is_equal(95)
+	assert_float(_offense_driver.coordinator.qb.awareness).is_equal_approx(55.0, 0.001)
+
+	var cb_brain: DefenderAI = null
+	var lb_brain: DefenderAI = null
+	for b in _defense_driver.coordinator.brains:
+		if b.role == &"CB1":
+			cb_brain = b
+		elif b.role == &"LB1":
+			lb_brain = b
+	var expected_cb_speed := cb.rating_mapping.top_speed_mps(cb_data, cb.tuning.top_speed_mps) / ArenaData.YARDS_TO_METERS
+	assert_float(cb_brain.speed_yd_s).is_equal_approx(expected_cb_speed, 0.001)
+	assert_float(cb_brain.tackling).is_equal_approx(84.0, 0.001)
+	assert_float(cb_brain.hit_power).is_equal_approx(79.0, 0.001)
+	assert_float(cb_brain.mass_kg).is_equal_approx(cb_data.mass_kg(), 0.001)
+	assert_float(lb_brain.tackling).is_equal_approx(72.0, 0.001)
+	assert_float(lb_brain.hit_power).is_equal_approx(44.0, 0.001)
+	assert_float(lb_brain.mass_kg).is_equal_approx(lb_data.mass_kg(), 0.001)
