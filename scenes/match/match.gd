@@ -2220,6 +2220,8 @@ func practice_reset_play(keep_plays: bool = true) -> void:
 	_human_calling = false
 	if picker != null:
 		picker.close()
+	if audible_strip != null:
+		audible_strip.close()
 	if offense_team >= 0 and offense_team < offense_drivers.size():
 		offense_drivers[offense_team].deactivate(ball, offense_team)
 	var def_team := 1 - offense_team
@@ -2229,6 +2231,7 @@ func practice_reset_play(keep_plays: bool = true) -> void:
 	los_field_yd = to_field_yd(_practice_spot_yd, offense_team)
 	_los_marker.global_position = LiveBallPort.yd_to_world(Vector2(0.0, los_field_yd), setup.arena)
 	_update_first_down_marker()
+	_update_scrimmage_marker()
 	_sync_practice_hud()
 	if keep_plays and offense_play != null and defense_play != null:
 		var dir := attack_dir_of(offense_team)
