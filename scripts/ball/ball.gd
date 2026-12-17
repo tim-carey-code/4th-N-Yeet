@@ -162,6 +162,8 @@ var input_player_slot: int = -1
 var arena: ArenaData = null
 
 var state: State = State.DEAD
+## Live state the ball was in when a non-ball whistle ended the play (#816).
+var ended_live_state: State = State.DEAD
 ## Who has the ball while HELD.
 var holder: Node3D = null
 
@@ -1794,13 +1796,17 @@ func _on_phase_changed(phase: int, previous: int, _is_try: bool) -> void:
 		_pump_fake_left_s = 0.0
 		_has_loose_origin = false
 	if phase == MatchStateMachine.Phase.PRE_SNAP:
+		ended_live_state = State.DEAD
 		_forward_pass_thrown = false
 		_ball_crossed_los = false
 		_press_slot = -1
 		_last_holding_team = -1
 		_reset_spike_draw()
+	elif phase == MatchStateMachine.Phase.LIVE:
+		ended_live_state = State.DEAD
 	if not _live and state in [State.IN_FLIGHT, State.LATERAL, State.LOOSE]:
 		# The play ended some other way while the ball was in the air or loose.
+		ended_live_state = state
 		_flight_target = null
 		_bank_active = false
 		_bank_bounced = false

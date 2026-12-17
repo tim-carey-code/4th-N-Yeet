@@ -285,7 +285,7 @@ static func count_nearby_defenders(carrier_node: Node3D, tackler_node: Node3D,
 func attempt_tackle(carrier_node: Node3D, carrier: TackleParticipant,
 		tackler_node: Node3D, tackler: TackleParticipant,
 		attempt: Attempt = Attempt.WRAP, nearby_defenders: int = 0) -> Outcome:
-	if not _live or _down_this_play or tuning == null:
+	if not _live or _down_this_play or tuning == null or not _holds_ball(carrier_node):
 		return Outcome.NONE
 	if is_grabbing(tackler_node):
 		return Outcome.NONE
@@ -561,7 +561,7 @@ static func strip_chance(carrier: TackleParticipant, tackler: TackleParticipant,
 ## or whistle. Carriers cannot evade it with moves. NONE when not a live play.
 func attempt_strip(carrier_node: Node3D, carrier: TackleParticipant,
 		tackler_node: Node3D, tackler: TackleParticipant) -> Outcome:
-	if not _live or _down_this_play or tuning == null:
+	if not _live or _down_this_play or tuning == null or not _holds_ball(carrier_node):
 		return Outcome.NONE
 	if blocking != null and blocking.blocks_tackle(tackler_node, carrier_node):
 		return Outcome.NONE
@@ -1366,3 +1366,12 @@ func _on_phase_changed(phase: int, _previous: int, _is_try: bool) -> void:
 
 func _bus() -> EventsBus:
 	return events if events != null else Events
+
+
+static func _holds_ball(node: Node3D) -> bool:
+	if not (node is PlayerController):
+		return true
+	var pc := node as PlayerController
+	if pc.ball == null or not is_instance_valid(pc.ball):
+		return true
+	return pc.is_carrier()

@@ -1022,6 +1022,11 @@ func _check_lunge_contact(speed_mps: float) -> bool:
 	if _lunge_resolved or _lunge_tackle == null or not is_instance_valid(_lunge_tackle) \
 			or _lunge_carrier == null or not is_instance_valid(_lunge_carrier):
 		return false
+	if _lunge_carrier is PlayerController:
+		var target_ctrl := _lunge_carrier as PlayerController
+		if target_ctrl.ball != null and is_instance_valid(target_ctrl.ball) and not target_ctrl.is_carrier():
+			_lunge_resolved = true
+			return false
 	var to_carrier := Vector3(_lunge_carrier.global_position.x - global_position.x, 0.0,
 			_lunge_carrier.global_position.z - global_position.z)
 	var dist := to_carrier.length()
