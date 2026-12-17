@@ -42,6 +42,9 @@ func after_test() -> void:
 
 func _make(quarter_s := 20.0, seed_value := 1, human_team := -1, with_hud := false,
 		team_rosters: Array[TeamRoster] = [], team_config: TeamConfig = null) -> Match:
+	if is_instance_valid(_match):
+		remove_child(_match)
+		_match.free()
 	_match = MATCH_SCENE.instantiate() as Match
 	_match.events = _bus
 	_match.auto_run = false
@@ -373,6 +376,60 @@ func test_a_pass_in_the_air_when_the_play_runs_too_long_is_incomplete_at_the_lin
 	assert_int(_spots.size()).is_equal(1)
 	assert_float(_spots[0][0]).is_equal_approx(los, 0.001)
 	assert_bool(_spots[0][1]).is_false()
+
+
+func test_max_play_s_spots_ball_on_the_whistle_frame_not_after_next_tick_drift() -> void:
+	await _make(180.0)
+	_match.start()
+	_run(200, _phase_is(Phase.LIVE))
+	for d in _match.offense_drivers + _match.defense_drivers:
+		d.active = false
+	var off := _match.offense_team
+	var carrier: PlayerController = _match.rosters[off][0]
+	var dir := Match.attack_dir_of(off)
+	var whistle_pos := LiveBallPort.yd_to_world(Vector2(0.0, _match.to_field_yd(25.0, off)), _match.setup.arena)
+	carrier.global_position = whistle_pos
+	_match.ball.give_to(carrier)
+	_match._phase_time = _match.setup.max_play_s - STEP * 0.5
+	_match.step(STEP)
+	assert_int(_match.get_phase()).is_equal(Phase.WHISTLE)
+	# Coasting after the whistle frame must not shift a max_play_s spot.
+	carrier.global_position = whistle_pos + Vector3(0.0, 0.0, 12.0 * dir)
+	assert_bool(_run(300, func() -> bool: return _spots.size() > 0)).is_true()
+	assert_float(_spots[0][0]).is_equal_approx(25.0, 0.05)
+
+
+func test_carrier_crossing_goal_line_and_tackled_same_frame_still_scores_td() -> void:
+	await _make(180.0)
+	_match.start()
+	_run(200, _phase_is(Phase.LIVE))
+	for d in _match.offense_drivers + _match.defense_drivers:
+		d.active = false
+	var off := _match.offense_team
+	var def := 1 - off
+	var scorer: PlayerController = _match.rosters[off][0]
+	var tackler: PlayerController = _match.rosters[def][0]
+	_match.tackle.blocking = null
+	_match.tackle.tuning = (_match.tackle.tuning as TackleTuning).duplicate() as TackleTuning
+	_match.tackle.tuning.wrap_base = 1.0
+	_match.tackle.tuning.broken_tackle_base = 0.0
+	_match.tackle.tuning.stumble_base = 0.0
+	_match.tackle.tuning.big_hit_base = 0.0
+	var dir := Match.attack_dir_of(off)
+	var goal_pos := LiveBallPort.yd_to_world(
+			Vector2(0.0, _match.to_field_yd(_match.setup.arena.field_length_yd + 0.3, off)),
+			_match.setup.arena)
+	scorer.global_position = goal_pos
+	tackler.global_position = goal_pos + Vector3(0.0, 0.0, 0.5 * dir)
+	_match.ball.give_to(scorer)
+
+	# Tackled in the same frame before _match.step checks _carrier_scored().
+	_match.tackle.attempt_tackle(scorer,
+			TackleParticipant.create(95.0, 6.0, 50.0, 50.0, 50.0, 50.0), tackler,
+			TackleParticipant.create(95.0, 7.0, 50.0, 50.0, 70.0, 70.0))
+	assert_bool(_run(300, _phase_is(Phase.PLAY_CALL))).is_true()
+	assert_int(_scores.size()).is_equal(1)
+	assert_float(_spots[0][0]).is_greater_equal(_match.setup.arena.field_length_yd)
 
 
 # --- Human control (#28) ---
