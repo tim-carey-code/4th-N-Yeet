@@ -110,6 +110,13 @@ func set_tackle(tackle: Tackle) -> void:
 		grab.tackle = tackle
 
 
+## Hands the grab prompt the defense drivers, so a jammed human receiver sees it too.
+func set_press_drivers(drivers: Array) -> void:
+	var grab := get_grab_prompt()
+	if grab != null:
+		grab.press_drivers = drivers
+
+
 func get_grab_prompt() -> GrabPrompt:
 	return get_node_or_null(^"GrabPrompt") as GrabPrompt
 
