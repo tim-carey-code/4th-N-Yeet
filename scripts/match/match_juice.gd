@@ -79,6 +79,12 @@ var drive_engine_time_scale := true
 var _leaving := false
 ## True while the pause menu is up: menus run at full speed. The Match sets it.
 var menu_paused := false
+## The match phase. The game speed applies only while bodies move on the field
+## (PRE_SNAP, LIVE, WHISTLE); the play call, breaks and the final whistle run at
+## full speed. -1 (no phase seen yet, e.g. tests) counts as on the field.
+var _phase := -1
+const _SLOW_PHASES: Array[int] = [-1, MatchStateMachine.Phase.PRE_SNAP,
+		MatchStateMachine.Phase.LIVE, MatchStateMachine.Phase.WHISTLE]
 
 var _ball: Ball = null
 var _tackle: Tackle = null
@@ -321,6 +327,8 @@ func _on_scored(_team: int, kind: int, _points: int, _score_0: int, _score_1: in
 
 
 func _on_phase_changed(phase: int, _previous: int, _is_try: bool) -> void:
+	_phase = phase
+	_apply_time_scale()
 	match phase:
 		MatchStateMachine.Phase.WHISTLE:
 			# The slow-mo and lean of a wall catch end with the play.
@@ -535,9 +543,10 @@ func _apply_time_scale() -> void:
 
 
 ## The match's own pace with no effect running (Haymaker): tuning.game_speed
-## while it plays, 1.0 while paused (menus run at full speed) or leaving.
+## while bodies move on the field, 1.0 while paused or replaying (the tree is
+## paused), at the play call, in breaks, at the final whistle, or leaving.
 func base_time_scale() -> float:
-	if _leaving or menu_paused or tuning == null or _is_tree_paused():
+	if _leaving or menu_paused or tuning == null or _is_tree_paused() or not _SLOW_PHASES.has(_phase):
 		return 1.0
 	return tuning.game_speed
 

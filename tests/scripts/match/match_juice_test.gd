@@ -596,6 +596,13 @@ func test_the_match_runs_at_game_speed_and_effects_go_lower() -> void:
 	assert_float(Engine.time_scale).is_equal(_juice.tuning.hit_stop_time_scale)
 	_advance(5.0)
 	assert_float(Engine.time_scale).is_equal_approx(0.8, 0.001)
+	# The play call and the final whistle run at full speed; the field is slow again.
+	_bus.match_phase_changed.emit(MatchStateMachine.Phase.PLAY_CALL, MatchStateMachine.Phase.WHISTLE, false)
+	assert_float(Engine.time_scale).is_equal(1.0)
+	_bus.match_phase_changed.emit(MatchStateMachine.Phase.PRE_SNAP, MatchStateMachine.Phase.PLAY_CALL, false)
+	assert_float(Engine.time_scale).is_equal_approx(0.8, 0.001)
+	_bus.match_phase_changed.emit(MatchStateMachine.Phase.GAME_END, MatchStateMachine.Phase.WHISTLE, false)
+	assert_float(Engine.time_scale).is_equal(1.0)
 	# Leaving the match puts the menus back at full speed.
 	remove_child(_juice)
 	assert_float(Engine.time_scale).is_equal(1.0)
