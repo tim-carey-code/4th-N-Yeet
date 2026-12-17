@@ -1107,6 +1107,18 @@ func throw_away() -> bool:
 	return _begin_throw({"kind": Throw.AWAY})
 
 
+## Immediately grounds a throw-away as an incomplete pass (used by LiveBallPort.flush_whistle, #832).
+func ground_throw_away() -> bool:
+	if not can_throw():
+		return false
+	_forward_pass_thrown = true
+	var landing := holder.global_position if is_instance_valid(holder) else global_position
+	holder = null
+	global_position = landing
+	_settle_thrown_away(landing)
+	return true
+
+
 func _release_away(from: Vector3, landing: Vector3, solution: PassSolution) -> void:
 	_forward_pass_thrown = true
 	if not solution.valid:
