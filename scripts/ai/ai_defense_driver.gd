@@ -384,6 +384,8 @@ func _sync_brains() -> void:
 		var body: PlayerController = players.get(b.role)
 		if body != null and is_instance_valid(body):
 			b.position_yd = LiveBallPort.world_to_yd(body.global_position, arena)
+			b.body_velocity_yd = Vector2(-body.velocity.x, body.velocity.z) / ArenaData.YARDS_TO_METERS
+			b.has_body_velocity = true
 
 
 ## The offense role holding the ball, or empty.

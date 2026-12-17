@@ -258,7 +258,7 @@ func step(delta: float) -> void:
 		# own laterals after a takeaway.
 		if ball != null and is_instance_valid(ball) and ball.human_team >= 0 \
 				and ball.team == ball.human_team and team != ball.human_team:
-			carrier_decision.step(delta, ball)
+			carrier_decision.step(delta, ball, tackle)
 			_step_carrier_moves(delta)
 		return
 	if coordinator == null or coordinator.status == OffenseCoordinator.PlayStatus.PRE_SNAP:
@@ -301,7 +301,7 @@ func step(delta: float) -> void:
 		_sync_qb_drop()
 		_step_handoff_turbo()
 	if not human_team:
-		carrier_decision.step(delta, ball)
+		carrier_decision.step(delta, ball, tackle)
 		_step_carrier_moves(delta)
 
 
@@ -386,7 +386,7 @@ func _run_scramble(delta: float) -> void:
 	_scramble.step(delta, ball, mine, team, TurnoverScramble.bodies_in_tree(get_tree(), team, true),
 			defense_tuning, tackle)
 	if not human_team:
-		carrier_decision.step(delta, ball)
+		carrier_decision.step(delta, ball, tackle)
 		_step_carrier_moves(delta)
 
 

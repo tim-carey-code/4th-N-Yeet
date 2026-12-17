@@ -45,3 +45,10 @@ The repo is public, so standard GitHub Actions runner minutes are free (Tim, 202
 - Superseded runs are cancelled. Jobs have a 15-minute timeout per shard.
 - Windows and Linux export builds never run on PRs or on every merge. When they are added, they run only by hand (`workflow_dispatch`) or on a release tag, unless Tim says otherwise.
 - Use `ubuntu-latest` runners. Free minutes apply to standard runners only; larger runners and any private repo are billed.
+
+## Game-dev skill pack
+The [awesome-gamedev-agent-skills](https://github.com/gamedev-skills/awesome-gamedev-agent-skills) pack (Apache-2.0, 82 skills) is installed in `.agents/skills/`, symlinked into `.claude/skills/` and pinned in `skills-lock.json`. Do not edit those files; update with `npx skills add gamedev-skills/awesome-gamedev-agent-skills -y`.
+
+For any game-development task, load the `router` skill first and follow the skill it points to.
+
+**Our own rules, the GDD (`docs/gdd/`), decision records, `studio/STUDIO.md` and the studio skills in `.claude/skills/` (the ones listed in `CLAUDE.md`) win on any conflict with the pack.** The pack has no sports genre and defaults to other engines and habits (C#, other engines, other test frameworks); here it is GDScript, gdUnit4 and the rules in this file. Role files list the pack skills that fit each role.
