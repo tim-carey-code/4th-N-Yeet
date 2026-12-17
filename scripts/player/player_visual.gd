@@ -50,6 +50,7 @@ signal anim_event(event: AnimEvent, world_pos: Vector3, speed_mps: float)
 enum Action { NONE, DIVE, TACKLE, BIG_HIT, DIVE_TACKLE, STRIP, HIT_REACT, BIG_HIT_REACT }
 
 const DEFAULT_TUNING := preload("res://data/players/player_visual_tuning.tres")
+const EventsBus := preload("res://scripts/autoload/events.gd")
 const DEFAULT_ANIM_EVENTS := preload("res://data/players/anim_event_table.tres")
 const DEFAULT_FLAIR := preload("res://data/players/flair_tuning.tres")
 const DEFAULT_FATIGUE := preload("res://data/players/fatigue_tuning.tres")
@@ -841,6 +842,7 @@ var _pitch_start_s := PITCH_CLIP_START_S
 var _dive_down_age_s := -1.0
 var _dive_was_style := false
 var _watched_blocking: Blocking = null
+var _watched_events: EventsBus = null
 ## Shadow/afterimage trail behind running user-controlled players in Yeet Mode (#450).
 var yeet_trail: YeetTrail = null
 ## Yeet mode look (#813): ribbons, ghost heat, sparks, embers, glow pool, rim heat.
@@ -874,9 +876,7 @@ func _ready() -> void:
 		controller.dive_landed.connect(_on_dive_landed)
 	# Dead-ball clips (issue #758): the phase decides the whistle and match-end
 	# loops, match_scored keeps the final scores for the win/loss pick.
-	if controller != null and controller.events != null:
-		controller.events.match_phase_changed.connect(_on_dead_ball_phase_changed)
-		controller.events.match_scored.connect(_on_dead_ball_scored)
+	_watch_events()
 	for e in anim_events.validate():
 		push_error("PlayerVisual: invalid anim event table: %s" % e)
 	event_clock.set_table(anim_events)
@@ -886,7 +886,8 @@ func _ready() -> void:
 	yeet_trail = YeetTrail.new()
 	yeet_trail.name = "YeetTrail"
 	add_child(yeet_trail)
-	yeet_trail.bind_events(controller.events if controller != null else null)
+	var trail_bus: EventsBus = controller.events if is_instance_valid(controller) and is_instance_valid(controller.events) else null
+	yeet_trail.bind_events(trail_bus)
 	for e in flair.validate():
 		push_error("PlayerVisual: invalid flair tuning: %s" % e)
 	if yeet_fx != null:
@@ -956,8 +957,25 @@ func _ready() -> void:
 	apply(0.0, false, false)
 
 
+func _watch_events() -> void:
+	var target: EventsBus = controller.events if is_instance_valid(controller) and is_instance_valid(controller.events) else null
+	if target == _watched_events and (target == null or is_instance_valid(_watched_events)):
+		return
+	if is_instance_valid(_watched_events):
+		if _watched_events.match_phase_changed.is_connected(_on_dead_ball_phase_changed):
+			_watched_events.match_phase_changed.disconnect(_on_dead_ball_phase_changed)
+		if _watched_events.match_scored.is_connected(_on_dead_ball_scored):
+			_watched_events.match_scored.disconnect(_on_dead_ball_scored)
+	_watched_events = target
+	if is_instance_valid(_watched_events):
+		_watched_events.match_phase_changed.connect(_on_dead_ball_phase_changed)
+		_watched_events.match_scored.connect(_on_dead_ball_scored)
+
+
 func _exit_tree() -> void:
-	if controller != null and is_instance_valid(controller):
+	if is_instance_valid(controller):
+		if controller.wall_jumped.is_connected(_on_wall_jumped):
+			controller.wall_jumped.disconnect(_on_wall_jumped)
 		if controller.wall_impact.is_connected(_on_wall_impact):
 			controller.wall_impact.disconnect(_on_wall_impact)
 		if controller.taunted.is_connected(_on_taunted):
@@ -976,10 +994,12 @@ func _exit_tree() -> void:
 			controller.wall_run_ended.disconnect(snap_air.off_wall)
 		if controller.dive_landed.is_connected(_on_dive_landed):
 			controller.dive_landed.disconnect(_on_dive_landed)
-	if controller != null and controller.events != null \
-			and controller.events.match_phase_changed.is_connected(_on_dead_ball_phase_changed):
-		controller.events.match_phase_changed.disconnect(_on_dead_ball_phase_changed)
-		controller.events.match_scored.disconnect(_on_dead_ball_scored)
+	if is_instance_valid(_watched_events):
+		if _watched_events.match_phase_changed.is_connected(_on_dead_ball_phase_changed):
+			_watched_events.match_phase_changed.disconnect(_on_dead_ball_phase_changed)
+		if _watched_events.match_scored.is_connected(_on_dead_ball_scored):
+			_watched_events.match_scored.disconnect(_on_dead_ball_scored)
+	_watched_events = null
 	if is_instance_valid(_watched_ball):
 		_watched_ball.throw_started.disconnect(_on_throw_started)
 		_watched_ball.throw_aimed.disconnect(_on_throw_aimed)
@@ -1007,12 +1027,13 @@ func _exit_tree() -> void:
 
 
 func _physics_process(delta: float) -> void:
-	if controller == null:
+	if not is_instance_valid(controller):
 		return
 	spring_age_s += delta
 	_watch_ball()
 	_watch_tackle()
 	_watch_blocking()
+	_watch_events()
 	_step_line(delta)
 	_step_hands(delta)
 	_step_throw(delta)
@@ -1089,7 +1110,8 @@ func _physics_process(delta: float) -> void:
 			down or is_in_action() or is_in_line_play() or is_in_flair() or tackle_active or _move_clip != &"" \
 			or backpedaling)
 	if yeet_trail != null and is_instance_valid(yeet_trail):
-		yeet_trail.bind_events(controller.events)
+		var bus_now: EventsBus = controller.events if is_instance_valid(controller.events) else null
+		yeet_trail.bind_events(bus_now)
 		yeet_trail.step(delta, controller, tuning, yeet_fx)
 
 
