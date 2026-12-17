@@ -214,6 +214,23 @@ extends Resource
 ## Seconds the thrower hoists the carrier before he launches: the release frame of
 ## the throw_player clips (frame 18 at 30 fps). 0 launches him at once.
 @export var grab_throw_release_s: float = 0.0
+## When in the grab window (shares of grab_window_s) a CPU grabber throws: early, so
+## the throw lands before a second defender piles on.
+@export_range(0.0, 1.0) var grab_cpu_throw_min_frac: float = 0.3
+@export_range(0.0, 1.0) var grab_cpu_throw_max_frac: float = 0.7
+## Gang grabs (Haymaker): a WRAP with teammates close by grabs too, instead of
+## downing the carrier at once. Off = only one-on-one wraps grab.
+@export var grab_gang_tackles: bool = false
+## Pile on (Haymaker): a defender who reaches a grabbed carrier joins the pile
+## instead of finishing the tackle at once. The pile drives on for
+## grab_pile_hold_s (from the first joiner), then everyone goes down together.
+## 0 = the old instant finish. At most grab_pile_max joiners.
+@export var grab_pile_hold_s: float = 0.0
+@export var grab_pile_max: int = 0
+## Extra mash presses a human carrier needs per defender on the pile.
+@export var grab_pile_extra_presses: int = 0
+## A CPU carrier's escape chance is multiplied by this per defender on the pile.
+@export_range(0.0, 1.0) var grab_pile_escape_scale: float = 1.0
 
 ## Broken-tackle knockback & stumble speed dip (issue #572).
 ## Flat knockback speed, in m/s, applied to the bounced defender on a broken tackle (0 disables).
@@ -304,6 +321,11 @@ func validate() -> PackedStringArray:
 		errors.append("grab window, escape knockback and throw release cannot be negative")
 	if grab_window_s > 0.0 and grab_presses_needed < 1:
 		errors.append("grab_presses_needed must be at least 1 when grabs are on")
+	if grab_cpu_throw_min_frac > grab_cpu_throw_max_frac:
+		errors.append("grab_cpu_throw_min_frac cannot be more than grab_cpu_throw_max_frac")
+	if not is_finite(grab_pile_hold_s) or grab_pile_hold_s < 0.0 or grab_pile_max < 0 \
+			or grab_pile_extra_presses < 0:
+		errors.append("grab pile values cannot be negative")
 	if not is_finite(big_hit_min_tackler_mps) or big_hit_min_tackler_mps < 0.0:
 		errors.append("big_hit_min_tackler_mps cannot be negative")
 	if not is_finite(broken_tackle_knockback_mps) or broken_tackle_knockback_mps < 0.0:

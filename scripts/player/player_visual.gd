@@ -1348,7 +1348,7 @@ func _grab_clip() -> StringName:
 		return &""
 	if tackle.is_grabbed(controller) and _has_move_clip(GRAB_STRUGGLE_CARRIER):
 		return GRAB_STRUGGLE_CARRIER
-	if tackle.is_grabbing(controller) and _has_move_clip(GRAB_HOLD_DEFENDER):
+	if (tackle.is_grabbing(controller) or tackle.is_piling(controller)) and _has_move_clip(GRAB_HOLD_DEFENDER):
 		return GRAB_HOLD_DEFENDER
 	return &""
 

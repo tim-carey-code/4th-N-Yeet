@@ -133,6 +133,8 @@ var tackle: Tackle
 var blocking: Blocking
 ## Keeps bodies from standing inside each other (Haymaker).
 var body_spacing: BodySpacing
+## Defenders dive on the pile after a tackle (Haymaker).
+var dogpile: Dogpile
 ## Hits squash and stretch the bodies (Haymaker).
 var contact_pop: ContactPop
 ## The Yeet Meter (#164).
@@ -491,11 +493,14 @@ func step(delta: float) -> void:
 		d.step(delta)
 	for d in defense_drivers:
 		d.step(delta)
+	dogpile.step(delta)
 	blocking.step_match(delta)
 	for roster: Array in rosters:
 		for body: PlayerController in roster:
 			body.physics_step(delta)
 	body_spacing.step_match()
+	tackle.step_grab(delta)
+	tackle.step_throw(delta)
 	ball.advance(delta)
 	clock.advance(delta)
 	camera.step_camera(delta)
@@ -518,6 +523,7 @@ func pause_game() -> bool:
 		return false
 	_game_paused = true
 	if juice != null:
+		juice.menu_paused = true
 		juice.cancel_effects()
 	if audible_strip != null:
 		audible_strip.close()
@@ -545,6 +551,9 @@ func resume_game() -> void:
 	options_menu.close_advanced_video()
 	options_menu.visible = false
 	_set_tree_paused(false)
+	if juice != null:
+		juice.menu_paused = false
+		juice.tick()
 	# The menu's confirm button is often the snap button: a press that began in
 	# the menu, still held on resume, must not snap the ball (#112).
 	_gameplay_input.clear()
@@ -825,6 +834,7 @@ func _build() -> void:
 	tackle.fumble_scatter_rng.seed = seed_value * 13 + 11
 	tackle.fumble_scale = weather.preset.fumble_scale
 	tackle.arena = setup.arena
+	tackle.manual_grab_step = not auto_run
 	# A tackle or a strip that knocks the ball loose (issue #120).
 	tackle.forced_fumble.connect(func(_carrier: Node3D, _tackler: Node3D, velocity: Vector3) -> void:
 		ball.fumble(velocity))
@@ -858,6 +868,14 @@ func _build() -> void:
 	body_spacing.tackle = tackle
 	add_child(body_spacing)
 	body_spacing.set_physics_process(auto_run)
+
+	# After the whistle, defenders close by dive on the pile (Haymaker).
+	dogpile = Dogpile.new()
+	dogpile.name = "Dogpile"
+	dogpile.events = events
+	dogpile.rng.seed = seed_value * 19 + 5
+	add_child(dogpile)
+	dogpile.set_physics_process(auto_run)
 
 	# Bodies squash and stretch on a hit and a burst flies off it (Haymaker). Looks only.
 	contact_pop = ContactPop.new()
@@ -975,6 +993,7 @@ func _build() -> void:
 	yeet_meter.bind_rosters(rosters)
 	blocking.bind(ball, rosters, offense_drivers)
 	body_spacing.bind(ball, rosters)
+	dogpile.bind(tackle, rosters)
 	# Records every live play for Instant Replay (#261); it only reads transforms.
 	replay_recorder = ReplayRecorder.new()
 	replay_recorder.bind(ball, rosters)
@@ -2169,6 +2188,10 @@ func _start_post_play_hold() -> void:
 		camera.set_whistle_shot(_whistle_target(), _whistle_point)
 	_post_play_hold_left_s = 0.0 if _whistle_reason == WhistleReason.SCORE \
 			else setup.post_play_hold_s
+	# A dogpile gets a beat longer so its dives land on camera.
+	if _post_play_hold_left_s > 0.0 and dogpile != null and dogpile.is_active() \
+			and dogpile.tuning != null:
+		_post_play_hold_left_s += dogpile.tuning.extra_hold_s
 
 
 ## The node the whistle shot follows (#679): the downed carrier, else the ball
