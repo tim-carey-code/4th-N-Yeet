@@ -479,3 +479,72 @@ func test_catch_chance_scale_zero_means_no_catches() -> void:
 	_ball.throw_to_slot(0, true)
 	_fly()
 	assert_array(_log.back()).is_equal(["incomplete"])
+
+
+func _slot_joy_button(action: StringName, device: int, pressed: bool) -> InputEventJoypadButton:
+	for ev in InputMap.action_get_events(action):
+		if ev is InputEventJoypadButton:
+			var btn := ev.duplicate() as InputEventJoypadButton
+			btn.device = device
+			btn.pressed = pressed
+			return btn
+	return null
+
+
+func test_player_2_slot_uses_p2_pass_and_lateral_actions_and_ignores_player_1() -> void:
+	var qb := _catcher(OFFENSE, Vector3(0, 0, -5))
+	var wr := _catcher(OFFENSE, Vector3(0, 0, 15))
+	var rb := _catcher(OFFENSE, Vector3(-4, 0, -6))
+	_ball.receivers_by_slot = [wr, rb]
+	InputService.assign_device(0, 10)
+	InputService.assign_device(1, 11)
+	_ball.input_player_slot = 1
+
+	# Slot 0 pass_1 on pad 10 must be ignored; p2_pass_1 on pad 11 throws to slot 0.
+	_bus.match_phase_changed.emit(MatchStateMachine.Phase.PRE_SNAP, MatchStateMachine.Phase.PLAY_CALL, false)
+	_ball.give_to(qb)
+	_bus.match_phase_changed.emit(MatchStateMachine.Phase.LIVE, MatchStateMachine.Phase.PRE_SNAP, false)
+	var p1_pass := _slot_joy_button(InputService.action_name(0, &"pass_1"), 10, true)
+	var p2_pass_press := _slot_joy_button(InputService.action_name(1, &"pass_1"), 11, true)
+	var p2_pass_release := _slot_joy_button(InputService.action_name(1, &"pass_1"), 11, false)
+	assert_object(p1_pass).is_not_null()
+	assert_object(p2_pass_press).is_not_null()
+	_ball._unhandled_input(p1_pass)
+	assert_int(_ball._press_slot).is_equal(-1)
+	_ball._unhandled_input(p2_pass_press)
+	assert_int(_ball._press_slot).is_equal(0)
+	_ball._unhandled_input(p2_pass_release)
+	assert_array(_log.back()).is_equal(["thrown", wr, true])
+	_fly()
+
+	# Behind LOS, p2_lateral shares LB with p2_pump_fake so release pitches to RB.
+	_bus.match_phase_changed.emit(MatchStateMachine.Phase.PRE_SNAP, MatchStateMachine.Phase.PLAY_CALL, false)
+	_ball.give_to(qb)
+	_bus.match_phase_changed.emit(MatchStateMachine.Phase.LIVE, MatchStateMachine.Phase.PRE_SNAP, false)
+	var p1_lat := _slot_joy_button(InputService.action_name(0, &"lateral"), 10, true)
+	var p2_lat_press := _slot_joy_button(InputService.action_name(1, &"lateral"), 11, true)
+	var p2_lat_release := _slot_joy_button(InputService.action_name(1, &"lateral"), 11, false)
+	assert_object(p1_lat).is_not_null()
+	assert_object(p2_lat_press).is_not_null()
+	_ball._unhandled_input(p1_lat)
+	assert_int(_ball.state).is_equal(Ball.State.HELD)
+	_ball._unhandled_input(p2_lat_press)
+	assert_int(_ball.state).is_equal(Ball.State.HELD)
+	_ball._unhandled_input(p2_lat_release)
+	assert_int(_ball.state).is_equal(Ball.State.LATERAL)
+	for i in 120:
+		if _ball.state != Ball.State.LATERAL:
+			break
+		_ball.advance(STEP)
+
+	# Past LOS (pump_fake disabled), p2_lateral pitches immediately on press.
+	_bus.match_phase_changed.emit(MatchStateMachine.Phase.PRE_SNAP, MatchStateMachine.Phase.PLAY_CALL, false)
+	qb.global_position = Vector3(0, 0, 5)
+	_ball.give_to(qb)
+	_bus.match_phase_changed.emit(MatchStateMachine.Phase.LIVE, MatchStateMachine.Phase.PRE_SNAP, false)
+	rb.global_position = Vector3(-4, 0, 4)
+	_ball._unhandled_input(p2_lat_press)
+	assert_int(_ball.state).is_equal(Ball.State.LATERAL)
+
+	InputService.unassign_slot(0)
+	InputService.unassign_slot(1)

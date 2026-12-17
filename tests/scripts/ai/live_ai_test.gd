@@ -468,10 +468,11 @@ func _live_with(carrier: Node3D) -> void:
 	_bus.match_phase_changed.emit(MatchStateMachine.Phase.LIVE, MatchStateMachine.Phase.PRE_SNAP, false)
 
 
-func _tick(decision: CarrierDecision, frames: int, stop_when_not_held := false) -> void:
+func _tick(decision: CarrierDecision, frames: int, stop_when_not_held := false,
+		tackle: Tackle = null) -> void:
 	for i in frames:
 		_ball.advance(STEP)
-		decision.step(STEP, _ball)
+		decision.step(STEP, _ball, tackle)
 		if stop_when_not_held and _ball.state != Ball.State.HELD:
 			return
 
@@ -510,6 +511,93 @@ func test_ai_carrier_pitches_when_a_tackler_closes_in() -> void:
 	assert_array(_events("lateraled")).has_size(1)
 	assert_object(_events("lateraled")[0][1]).is_same(carrier)
 	assert_object(_events("lateraled")[0][2]).is_same(back)
+
+
+## A Tackle that holds `carrier` in a grab (Haymaker), without the contest.
+func _grabbing(carrier: Node3D, tackler: Node3D) -> Tackle:
+	var t := Tackle.new()
+	add_child(t)
+	t.set_physics_process(false)
+	_nodes.append(t)
+	t._grab = {"carrier": carrier, "tackler": tackler, "left_s": 1.0, "presses": 0,
+			"closing": 0.0, "cpu_escape_at_s": -1.0, "cpu_throw_at_s": -1.0}
+	return t
+
+
+func _grab_pitch(chance: float) -> CarrierDecision:
+	var d := _always_pitch()
+	_ball.lateral_tuning.ai_lateral_chance = 0.0
+	_ball.lateral_tuning.ai_grab_lateral_chance = chance
+	return d
+
+
+func test_lateral_tuning_has_a_grabbed_pitch() -> void:
+	var t: LateralTuning = load("res://data/rules/lateral_tuning.tres")
+	assert_array(t.validate()).is_empty()
+	assert_float(t.ai_grab_lateral_chance).is_greater(0.0)
+	var bad := t.duplicate() as LateralTuning
+	bad.ai_grab_lateral_max_s = bad.ai_grab_lateral_min_s - 0.1
+	assert_array(bad.validate()).is_not_empty()
+
+
+func test_a_grabbed_cpu_carrier_pitches_to_a_trailing_teammate() -> void:
+	var d := _grab_pitch(1.0)
+	_ball.human_team = DEFENSE
+	var carrier := _c(OFFENSE, Vector3(0, 0, 10))
+	var back := _c(OFFENSE, Vector3(3, 0, 7))
+	var tackler := _c(DEFENSE, Vector3(0, 0, 10.7))
+	_live_with(carrier)
+	var t := _grabbing(carrier, tackler)
+	var frames := ceili(_ball.lateral_tuning.ai_grab_lateral_max_s / STEP) + 3
+	_tick(d, frames, true, t)
+	assert_array(_events("lateraled")).has_size(1)
+	assert_object(_events("lateraled")[0][2]).is_same(back)
+
+
+func test_a_grabbed_cpu_carrier_waits_a_beat_before_the_pitch() -> void:
+	var d := _grab_pitch(1.0)
+	_ball.human_team = DEFENSE
+	var carrier := _c(OFFENSE, Vector3(0, 0, 10))
+	_c(OFFENSE, Vector3(3, 0, 7))
+	var tackler := _c(DEFENSE, Vector3(0, 0, 10.7))
+	_live_with(carrier)
+	var t := _grabbing(carrier, tackler)
+	_tick(d, floori(_ball.lateral_tuning.ai_grab_lateral_min_s / STEP) - 1, true, t)
+	assert_array(_events("lateraled")).is_empty()
+
+
+func test_a_grabbed_cpu_carrier_who_rolls_no_holds_on() -> void:
+	var d := _grab_pitch(0.0)
+	_ball.human_team = DEFENSE
+	var carrier := _c(OFFENSE, Vector3(0, 0, 10))
+	_c(OFFENSE, Vector3(3, 0, 7))
+	var tackler := _c(DEFENSE, Vector3(0, 0, 10.7))
+	_live_with(carrier)
+	# The usual pitch under pressure is off while he is held, even at chance 1.
+	_ball.lateral_tuning.ai_lateral_chance = 1.0
+	_tick(d, 90, true, _grabbing(carrier, tackler))
+	assert_array(_events("lateraled")).is_empty()
+
+
+func test_a_grabbed_carrier_with_nobody_to_take_it_holds_on() -> void:
+	var d := _grab_pitch(1.0)
+	_ball.human_team = DEFENSE
+	var carrier := _c(OFFENSE, Vector3(0, 0, 10))
+	var tackler := _c(DEFENSE, Vector3(0, 0, 10.7))
+	_live_with(carrier)
+	_tick(d, 90, true, _grabbing(carrier, tackler))
+	assert_array(_events("lateraled")).is_empty()
+
+
+func test_a_grabbed_human_carrier_is_never_auto_pitched() -> void:
+	var d := _grab_pitch(1.0)
+	_ball.human_team = OFFENSE
+	var carrier := _c(OFFENSE, Vector3(0, 0, 10))
+	_c(OFFENSE, Vector3(3, 0, 7))
+	var tackler := _c(DEFENSE, Vector3(0, 0, 10.7))
+	_live_with(carrier)
+	_tick(d, 90, true, _grabbing(carrier, tackler))
+	assert_array(_events("lateraled")).is_empty()
 
 
 func test_human_carrier_is_never_auto_pitched() -> void:
