@@ -137,6 +137,9 @@ func flush_whistle() -> void:
 	if not _whistle_pending:
 		return
 	_whistle_pending = false
+	if is_instance_valid(ball) and ball.ground_throw_away():
+		refresh()
+		return
 	var bus: EventsBus = events if events != null else Events
 	bus.match_play_ended.emit()
 
