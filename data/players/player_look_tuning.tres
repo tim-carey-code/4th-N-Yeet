@@ -1,9 +1,10 @@
-[gd_resource type="Resource" script_class="PlayerLookTuning" load_steps=34 format=3]
+[gd_resource type="Resource" script_class="PlayerLookTuning" load_steps=35 format=3]
 
 [ext_resource type="Script" path="res://scripts/player/player_look_tuning.gd" id="1_look"]
 [ext_resource type="Script" path="res://scripts/player/head_piece.gd" id="1_piece"]
 [ext_resource type="PackedScene" path="res://assets/characters/looks/beanie.glb" id="2_beanie"]
 [ext_resource type="PackedScene" path="res://assets/characters/looks/cap.glb" id="3_cap"]
+[ext_resource type="PackedScene" path="res://assets/characters/looks/cap_backwards.glb" id="19_cap_back"]
 [ext_resource type="PackedScene" path="res://assets/characters/looks/durag.glb" id="4_durag"]
 [ext_resource type="PackedScene" path="res://assets/characters/looks/hair_afro.glb" id="5_hair_afro"]
 [ext_resource type="PackedScene" path="res://assets/characters/looks/hair_curly.glb" id="6_hair_curly"]
@@ -65,10 +66,9 @@ detail_reference = 0.6577
 
 [sub_resource type="Resource" id="wear_2"]
 script = ExtResource("1_piece")
-scene = ExtResource("3_cap")
+scene = ExtResource("19_cap_back")
 tint = 3
 detail_reference = 0.6577
-backwards = true
 
 [sub_resource type="Resource" id="wear_3"]
 script = ExtResource("1_piece")

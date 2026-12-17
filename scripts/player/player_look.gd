@@ -117,12 +117,7 @@ static func apply_head(model: Node, data: PlayerData, tuning: PlayerLookTuning =
 		var mesh := _mesh_of(piece)
 		if mesh == null:
 			continue
-		var place := Transform3D.IDENTITY
-		if piece.backwards:
-			var centre := mesh.get_aabb().get_center()
-			var turn := Basis(Vector3.UP, PI)
-			place = Transform3D(turn, centre - turn * centre)
-		mesh.transform = rest_inverse * place
+		mesh.transform = rest_inverse
 		slot.add_child(mesh)
 		mesh.set_meta(TINT_META, piece.tint)
 		_tint_piece(mesh, piece, data, colors, tuning)
