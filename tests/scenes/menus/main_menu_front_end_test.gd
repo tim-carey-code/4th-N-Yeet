@@ -152,6 +152,38 @@ func test_live_backdrop_has_the_field_two_players_in_kits_and_a_moving_camera() 
 	assert_float(a.distance_to(b)).is_greater(0.5)
 
 
+func _key(keycode: Key) -> InputEventKey:
+	var ev := InputEventKey.new()
+	ev.keycode = keycode
+	ev.pressed = true
+	return ev
+
+
+func test_tab_shortcut_swaps_sides_through_viewport_focus_and_ignores_subpages() -> void:
+	var menu := _menu([])
+	await get_tree().process_frame
+	var plates := menu.get_team_plates()
+	assert_bool(menu.get_play_now_button().has_focus()).is_true()
+	assert_bool(plates[0].is_you()).is_true()
+	# Tab must swap sides via _input before Viewport GUI focus consumes ui_focus_next (#854).
+	get_viewport().push_input(_key(menu.front_end.key_y))
+	await get_tree().process_frame
+	assert_bool(plates[0].is_you()).is_false()
+	assert_bool(plates[1].is_you()).is_true()
+	assert_bool(menu.get_play_now_button().has_focus()).is_true()
+	# Ignored while Options overlay is open or on the Training subpage.
+	menu.options.open()
+	get_viewport().push_input(_key(menu.front_end.key_y))
+	await get_tree().process_frame
+	assert_bool(plates[1].is_you()).is_true()
+	menu.options.close()
+	menu.get_training_button().pressed.emit()
+	assert_int(menu.page).is_equal(MainMenu.Page.TRAINING)
+	get_viewport().push_input(_key(menu.front_end.key_y))
+	await get_tree().process_frame
+	assert_bool(plates[1].is_you()).is_true()
+
+
 func test_menu_without_backdrop_still_works() -> void:
 	var menu := MENU_SCENE.instantiate() as MainMenu
 	menu.with_backdrop = false

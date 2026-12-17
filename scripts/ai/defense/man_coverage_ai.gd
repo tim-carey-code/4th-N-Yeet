@@ -15,7 +15,11 @@ func _goes_for_ball(ctx: DefenseContext, tuning: DefenseAITuning) -> bool:
 
 func _assignment(delta: float, ctx: DefenseContext, tuning: DefenseAITuning) -> void:
 	if not ctx.offense_positions.has(target_role):
-		velocity_yd = Vector2.ZERO
+		# Unmatched man defender: green-dog rush the QB instead of freezing (#830).
+		if ctx.offense_positions.has(ctx.qb_role):
+			_move_to(ctx.offense_positions[ctx.qb_role], delta, ctx)
+		else:
+			velocity_yd = Vector2.ZERO
 		return
 	_move_to(cover_spot(target_role, ctx, tuning), delta, ctx)
 

@@ -457,3 +457,20 @@ func test_tale_of_the_tape_shows_edge_and_star_players_and_updates_on_change() -
 	_menu.step(&"visitor", 1, true)
 	var after: Dictionary = _menu.last_matchup_preview
 	assert_str(stars[1].text).contains(String(after["away"]["star_name"]))
+
+
+func test_tab_shortcut_toggles_more_options_through_viewport_focus() -> void:
+	await get_tree().process_frame
+	assert_bool(_menu.get_start_button().has_focus()).is_true()
+	assert_bool(_menu.expanded).is_false()
+	var tab := InputEventKey.new()
+	tab.keycode = _menu.front_end.key_y
+	tab.pressed = true
+	# Tab must toggle More Options via _input before Viewport GUI focus consumes ui_focus_next (#854).
+	get_viewport().push_input(tab)
+	await get_tree().process_frame
+	assert_bool(_menu.expanded).is_true()
+	assert_bool(_menu.get_start_button().has_focus()).is_true()
+	get_viewport().push_input(tab)
+	await get_tree().process_frame
+	assert_bool(_menu.expanded).is_false()

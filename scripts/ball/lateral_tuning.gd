@@ -75,6 +75,12 @@ const MAX_LEVEL_TOLERANCE_M := 0.5
 @export_range(0.0, 1.0) var ai_lateral_chance: float = 0.35
 ## Seconds between an AI carrier's lateral decisions.
 @export var ai_decision_interval_s: float = 0.5
+## Haymaker: a CPU carrier held in a grab pitches with this chance (once per grab),
+## between ai_grab_lateral_min_s and ai_grab_lateral_max_s into the grab, when a
+## teammate can take it.
+@export_range(0.0, 1.0) var ai_grab_lateral_chance: float = 0.0
+@export var ai_grab_lateral_min_s: float = 0.15
+@export var ai_grab_lateral_max_s: float = 0.45
 
 @export_group("Designed Toss")
 ## GUESS (game-designer to confirm, #384): every number in this group is a first pass.
@@ -108,6 +114,8 @@ func validate() -> PackedStringArray:
 			"recover_height_m", "ai_threat_radius_m", "ai_decision_interval_s"]:
 		if float(get(key)) <= 0.0:
 			errors.append("%s must be positive" % key)
+	if ai_grab_lateral_min_s < 0.0 or ai_grab_lateral_max_s < ai_grab_lateral_min_s:
+		errors.append("ai_grab_lateral_min_s must be >= 0 and not above ai_grab_lateral_max_s")
 	for key: String in ["loose_linear_damp", "loose_angular_damp", "loose_rest_speed_mps",
 			"loose_bounce_gate_mps", "oblong_bounce_kick_mps"]:
 		var v := float(get(key))
