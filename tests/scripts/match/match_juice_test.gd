@@ -50,7 +50,8 @@ func before_test() -> void:
 
 func after_test() -> void:
 	if is_instance_valid(_juice):
-		remove_child(_juice)
+		if _juice.get_parent() == self:
+			remove_child(_juice)
 		_juice.free()
 	Engine.time_scale = 1.0
 	remove_child(_banner)
