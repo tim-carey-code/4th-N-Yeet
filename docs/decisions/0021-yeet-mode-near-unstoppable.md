@@ -1,6 +1,6 @@
 # 0021: A cashed-in Yeet Meter is close to unstoppable for the drive
 
-**Status:** proposed (Dec 2026). Issue #783, part of Haymaker (#782). Tim decided this on 2026-12-15; Nick to confirm. Supersedes the "Cash-in effects" paragraph of `docs/gdd/03-rules-of-the-game.md`. `0004` (the name) and `0016` (how the meter fills, style risk and taunts) stay as they are.
+**Status:** proposed (Dec 2026). Issue #783, part of Haymaker (#782). Tim decided this on 2026-12-15; Nick to confirm. Supersedes the "Cash-in effects" paragraph of `docs/gdd/03-rules-of-the-game.md`. `0004` (the name) and `0016` (how the meter fills, style risk and taunts) stay as they are. **Partly superseded by `0023`** (one play, one shrugged tackle).
 
 **Decision:** Cashing in a full Yeet Meter starts **Yeet mode**, a short stretch where that team is close to unstoppable and everyone watching can see it.
 

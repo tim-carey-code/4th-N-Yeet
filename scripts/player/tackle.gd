@@ -160,6 +160,8 @@ var _armor_carrier: Node3D = null
 ## Tackles the carrier broke by contact this play (broken_tackle_repeat_scale).
 var _contest_breaks_this_play := 0
 var _contest_breaks_carrier: Node3D = null
+## One-on-one tackles Yeet mode has bounced this play (yeet_breaks_per_play).
+var _yeet_breaks_this_play := 0
 var _armor_charges_left := 0
 var _connected_bus: EventsBus = null
 
@@ -298,7 +300,7 @@ static func count_nearby_defenders(carrier_node: Node3D, tackler_node: Node3D,
 func attempt_tackle(carrier_node: Node3D, carrier: TackleParticipant,
 		tackler_node: Node3D, tackler: TackleParticipant,
 		attempt: Attempt = Attempt.WRAP, nearby_defenders: int = 0) -> Outcome:
-	if not _live or _down_this_play or tuning == null:
+	if not _live or _down_this_play or tuning == null or not _holds_ball(carrier_node):
 		return Outcome.NONE
 	if is_grabbing(tackler_node):
 		return Outcome.NONE
@@ -354,7 +356,9 @@ func attempt_tackle(carrier_node: Node3D, carrier: TackleParticipant,
 				# tackler is thrown back as with the armor. It replaces the older
 				# one-charge armor and the one unstoppable tackle below.
 				if yeet != null and yeet_breaks_tackle(yeet.is_active(carrier_team),
-						yeet.is_active(_team_of(tackler_node)), nearby_defenders, tuning):
+						yeet.is_active(_team_of(tackler_node)), nearby_defenders, tuning) \
+						and (tuning.yeet_breaks_per_play <= 0 or _yeet_breaks_this_play < tuning.yeet_breaks_per_play):
+					_yeet_breaks_this_play += 1
 					_knock_back_defender(carrier_node, tackler_node, tuning.yeet_armor_knockback_mps)
 					broken_tackle_contact.emit(carrier_node, tackler_node, true)
 					armor_bounced = true
@@ -587,7 +591,7 @@ static func strip_chance(carrier: TackleParticipant, tackler: TackleParticipant,
 ## or whistle. Carriers cannot evade it with moves. NONE when not a live play.
 func attempt_strip(carrier_node: Node3D, carrier: TackleParticipant,
 		tackler_node: Node3D, tackler: TackleParticipant) -> Outcome:
-	if not _live or _down_this_play or tuning == null:
+	if not _live or _down_this_play or tuning == null or not _holds_ball(carrier_node):
 		return Outcome.NONE
 	if blocking != null and blocking.blocks_tackle(tackler_node, carrier_node):
 		return Outcome.NONE
@@ -975,6 +979,13 @@ func _toss(carrier_node: Node3D, tackler_node: Node3D, t: CarrierMoveTuning) -> 
 	v.y = t.style_stiff_arm_toss_pop_mps
 	tackler_node.call(&"apply_knockback", v)
 	tackler_tossed.emit(carrier_node, tackler_node)
+
+
+## True once Yeet mode has bounced its yeet_breaks_per_play one-on-one tackles
+## this play (decision 0023): the next one lands. The glow dims to show it.
+func yeet_shrug_spent() -> bool:
+	return tuning != null and tuning.yeet_break_every_one_on_one and tuning.yeet_breaks_per_play > 0 \
+			and _yeet_breaks_this_play >= tuning.yeet_breaks_per_play
 
 
 ## Yeet mode on offense (#789, decision 0021): true when a down outcome should
@@ -1415,6 +1426,7 @@ func _on_phase_changed(phase: int, _previous: int, _is_try: bool) -> void:
 		_down_this_play = false
 		_contest_breaks_this_play = 0
 		_contest_breaks_carrier = null
+		_yeet_breaks_this_play = 0
 		_armor_carrier = null
 		_armor_charges_left = 0
 		break_wall_pin()
@@ -1426,3 +1438,12 @@ func _on_phase_changed(phase: int, _previous: int, _is_try: bool) -> void:
 
 func _bus() -> EventsBus:
 	return events if events != null else Events
+
+
+static func _holds_ball(node: Node3D) -> bool:
+	if not (node is PlayerController):
+		return true
+	var pc := node as PlayerController
+	if pc.ball == null or not is_instance_valid(pc.ball):
+		return true
+	return pc.is_carrier()

@@ -127,10 +127,11 @@ func _enter_tree() -> void:
 
 
 func _exit_tree() -> void:
-	if _connected_bus == null:
-		return
-	_connected_bus.match_phase_changed.disconnect(_on_phase_changed)
-	_connected_bus.match_ball_spotted.disconnect(spot_ball)
+	if is_instance_valid(_connected_bus):
+		if _connected_bus.match_phase_changed.is_connected(_on_phase_changed):
+			_connected_bus.match_phase_changed.disconnect(_on_phase_changed)
+		if _connected_bus.match_ball_spotted.is_connected(spot_ball):
+			_connected_bus.match_ball_spotted.disconnect(spot_ball)
 	_connected_bus = null
 
 

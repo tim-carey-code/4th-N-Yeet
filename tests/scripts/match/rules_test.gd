@@ -382,3 +382,13 @@ func test_new_match_resets_the_score() -> void:
 	_machine.start_match()
 	assert_int(_rules.get_score(0)).is_equal(0)
 	_assert_ball(0, 1, 10.0, 20.0)
+
+
+func test_freeing_events_bus_before_rules_exits_tree_cleanly() -> void:
+	var bus := EventsScript.new()
+	var rules := MatchRules.new()
+	rules.events = bus
+	add_child(rules)
+	bus.free()
+	remove_child(rules)
+	rules.free()

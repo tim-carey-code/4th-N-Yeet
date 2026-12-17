@@ -161,7 +161,7 @@ func _ready() -> void:
 func _exit_tree() -> void:
 	_leaving = true
 	cancel_effects()
-	if _bound_bus != null:
+	if is_instance_valid(_bound_bus):
 		if _bound_bus.match_scored.is_connected(_on_scored):
 			_bound_bus.match_scored.disconnect(_on_scored)
 		if _bound_bus.match_phase_changed.is_connected(_on_phase_changed):
@@ -171,7 +171,7 @@ func _exit_tree() -> void:
 				[_bound_bus.yeet_meter_clashed, _on_yeet_clashed]]:
 			if (pair[0] as Signal).is_connected(pair[1]):
 				(pair[0] as Signal).disconnect(pair[1])
-		_bound_bus = null
+	_bound_bus = null
 	if _ball != null and is_instance_valid(_ball):
 		if _ball.intercepted.is_connected(_on_intercepted):
 			_ball.intercepted.disconnect(_on_intercepted)

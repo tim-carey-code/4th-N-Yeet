@@ -841,7 +841,7 @@ func _build() -> void:
 	tackle.knockout_drop.connect(func(_carrier: Node3D, _tackler: Node3D) -> void:
 		_incomplete = true
 		if ball != null:
-			ball.holder = null)
+			ball.knockout_drop())
 	tackle.carrier_down.connect(func(carrier: Node3D, outcome: int) -> void:
 		if outcome == Tackle.Outcome.BIG_HIT:
 			_mark_drive_play(DriveLog.FLAG_BIG_HIT)
@@ -2005,12 +2005,16 @@ func _capture_spot() -> void:
 	var defense_has_ball := false
 	var oc := offense_drivers[offense_team].coordinator
 	var thrown_away := oc != null and oc.status == OffenseCoordinator.PlayStatus.THROW_AWAY
-	if _incomplete or thrown_away or _whistled_in_flight:
+	var ended_in_flight := _whistled_in_flight or (ball != null
+			and (ball.state == Ball.State.IN_FLIGHT or ball.ended_live_state == Ball.State.IN_FLIGHT))
+	var ended_loose := ball != null and (ball.state in [Ball.State.LOOSE, Ball.State.LATERAL]
+			or ball.ended_live_state in [Ball.State.LOOSE, Ball.State.LATERAL])
+	if _incomplete or thrown_away or ended_in_flight:
 		_whistle_reason = WhistleReason.INCOMPLETE
 	else:
 		var at: Vector3 = ball.holder.global_position if ball.holder != null and is_instance_valid(ball.holder) \
 				else ball.global_position
-		if _has_down_spot:
+		if _has_down_spot and not ended_loose:
 			if is_instance_valid(_down_carrier) and _down_carrier is PlayerController \
 					and (_down_carrier as PlayerController).is_tackle_sliding():
 				_down_spot = _down_carrier.global_position
@@ -2019,7 +2023,8 @@ func _capture_spot() -> void:
 		else:
 			_whistle_reason = WhistleReason.OTHER
 		spot = to_team_yd(LiveBallPort.world_to_yd(at, setup.arena).y, offense_team)
-		defense_has_ball = (ball.holder != null or _fumbled_out_of_bounds) and ball.holding_team() != offense_team
+		defense_has_ball = (ball.holder != null or _fumbled_out_of_bounds or ended_loose) \
+				and ball.holding_team() != offense_team
 	# A score, decided the same way _record_drive_play() decides a touchdown.
 	if (defense_has_ball and spot <= 0.0) or (not defense_has_ball and spot >= setup.arena.field_length_yd):
 		_whistle_reason = WhistleReason.SCORE

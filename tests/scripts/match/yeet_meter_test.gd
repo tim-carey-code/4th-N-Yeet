@@ -356,6 +356,10 @@ func test_tier2_validation_catches_invalid_values() -> void:
 
 
 func test_holding_past_100_reaches_tier2_and_activates_super_yeet() -> void:
+	# The shipped caps are one play each (Tim, 2026-12-16); this checks the
+	# longer Super Yeet cap still works when the data asks for it.
+	_tuning.max_active_plays = 8
+	_tuning.tier2_max_active_plays = 12
 	_meter.set_offense(0)
 	_fill(0)
 	assert_bool(_meter.is_ready(0)).is_true()
@@ -375,7 +379,7 @@ func test_holding_past_100_reaches_tier2_and_activates_super_yeet() -> void:
 	assert_float(_meter.human_speed_scale(0)).is_equal_approx(1.0 + _tuning.tier2_human_speed_bonus, 0.0001)
 	assert_array(_log).is_equal([["activated", 0], ["super_activated", 0]])
 
-	# Super Yeet lasts tier2_max_active_plays (12), longer than Tier 1 (8).
+	# Super Yeet lasts tier2_max_active_plays (12 here), longer than Tier 1 (8).
 	for i in _tuning.max_active_plays:
 		_meter.end_play()
 	assert_bool(_meter.is_super_active(0)).is_true()
@@ -538,3 +542,9 @@ func test_style_share_never_lowers_the_plain_active_share() -> void:
 	_tuning.active_fill_share = 0.8
 	_tuning.style_active_fill_share = 0.2
 	assert_float(_meter.active_share(true)).is_equal_approx(0.8, 0.0001)
+
+
+func test_shipped_yeet_mode_lasts_one_play() -> void:
+	var shipped := load("res://data/rules/yeet_meter_tuning.tres") as YeetMeterTuning
+	assert_int(shipped.max_active_plays).is_equal(1)
+	assert_int(shipped.tier2_max_active_plays).is_equal(1)

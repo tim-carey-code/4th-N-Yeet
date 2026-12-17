@@ -84,13 +84,17 @@ func _exit_tree() -> void:
 	# Requests queued during an announcement are dropped with the connections, so
 	# nothing runs against a machine that is no longer listening.
 	_pending.clear()
-	if _connected_bus == null:
-		return
-	_connected_bus.match_play_calls_locked.disconnect(lock_play_calls)
-	_connected_bus.match_ball_snapped.disconnect(snap_ball)
-	_connected_bus.match_play_ended.disconnect(end_play)
-	_connected_bus.match_play_outcome_decided.disconnect(decide_outcome)
-	_connected_bus.match_period_continued.disconnect(continue_match)
+	if is_instance_valid(_connected_bus):
+		if _connected_bus.match_play_calls_locked.is_connected(lock_play_calls):
+			_connected_bus.match_play_calls_locked.disconnect(lock_play_calls)
+		if _connected_bus.match_ball_snapped.is_connected(snap_ball):
+			_connected_bus.match_ball_snapped.disconnect(snap_ball)
+		if _connected_bus.match_play_ended.is_connected(end_play):
+			_connected_bus.match_play_ended.disconnect(end_play)
+		if _connected_bus.match_play_outcome_decided.is_connected(decide_outcome):
+			_connected_bus.match_play_outcome_decided.disconnect(decide_outcome)
+		if _connected_bus.match_period_continued.is_connected(continue_match):
+			_connected_bus.match_period_continued.disconnect(continue_match)
 	_connected_bus = null
 
 

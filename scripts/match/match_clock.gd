@@ -77,10 +77,11 @@ func _enter_tree() -> void:
 
 
 func _exit_tree() -> void:
-	if _connected_bus == null:
-		return
-	_connected_bus.match_phase_changed.disconnect(_on_phase_changed)
-	_connected_bus.match_timeout_requested.disconnect(call_timeout)
+	if is_instance_valid(_connected_bus):
+		if _connected_bus.match_phase_changed.is_connected(_on_phase_changed):
+			_connected_bus.match_phase_changed.disconnect(_on_phase_changed)
+		if _connected_bus.match_timeout_requested.is_connected(call_timeout):
+			_connected_bus.match_timeout_requested.disconnect(call_timeout)
 	_connected_bus = null
 
 
