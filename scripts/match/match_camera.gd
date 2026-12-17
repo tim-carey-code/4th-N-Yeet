@@ -495,7 +495,8 @@ func desired_position() -> Vector3:
 		# the mash and any pile read big.
 		back *= lerpf(1.0, tuning.grab_back_scale, g)
 		height *= lerpf(1.0, tuning.grab_height_scale, g)
-	var raw := Vector3(focus.x, maxf((height + extra_lift) * k, tuning.min_height_m),
+	var lens_x := focus.x * (1.0 - tuning.sideline_pull)
+	var raw := Vector3(lens_x, maxf((height + extra_lift) * k, tuning.min_height_m),
 			focus.z - dir * (back + extra_back) * k)
 	var swing := smoothstep(0.0, 1.0, _wall_swing) * tuning.wall_swing_strength
 	if swing > 0.0 and _wall_normal.length_squared() > 0.0001:
@@ -508,7 +509,7 @@ func desired_position() -> Vector3:
 		# pile (#679); whistle_strength 0 keeps today's framing.
 		var w_back := (back if not flying else tuning.flight_back_m) * tuning.whistle_back_scale
 		var w_height := (height if not flying else tuning.flight_height_m) * tuning.whistle_height_scale
-		var whistle := Vector3(focus.x, maxf((w_height + extra_lift) * k, tuning.min_height_m),
+		var whistle := Vector3(lens_x, maxf((w_height + extra_lift) * k, tuning.min_height_m),
 				focus.z - dir * (w_back + extra_back) * k)
 		raw = raw.lerp(whistle, smoothstep(0.0, 1.0, _whistle) * tuning.whistle_strength)
 	if _celebrating():

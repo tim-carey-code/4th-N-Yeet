@@ -64,6 +64,9 @@ run_out_s = 0.6
 turbo_fov_kick_deg = 8.0
 turbo_fov_in_s = 0.25
 turbo_fov_out_s = 0.5
+; GUESS (Haymaker): near a side wall the lens sits a quarter of the way back toward
+; the middle and looks across, so the wall padding stops filling half the frame.
+sideline_pull = 0.25
 ; GUESS (Haymaker): push in on a live grab or pile so the hold reads big.
 grab_strength = 1.0
 ; 6 m to 3.9 m behind the scrum.
