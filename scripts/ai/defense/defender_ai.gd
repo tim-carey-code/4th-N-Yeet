@@ -27,6 +27,9 @@ var strip_cooldown_left_s: float = 0.0
 ## Defender IQ: he read the carrier's current juke or spin, so he does not lunge
 ## into it and tracks where the carrier really is until the move is over.
 var reads_move: bool = false
+## Actual physics body velocity in field yards/s, synced by AIDefenseDriver when live bodies exist (#826).
+var body_velocity_yd: Vector2 = Vector2.ZERO
+var has_body_velocity: bool = false
 
 
 func step_defender(delta: float, ctx: DefenseContext, tuning: DefenseAITuning) -> void:

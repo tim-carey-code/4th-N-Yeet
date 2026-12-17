@@ -133,6 +133,10 @@ var tackle: Tackle
 var blocking: Blocking
 ## Keeps bodies from standing inside each other (Haymaker).
 var body_spacing: BodySpacing
+## Defenders dive on the pile after a tackle (Haymaker).
+var dogpile: Dogpile
+## Hits squash and stretch the bodies (Haymaker).
+var contact_pop: ContactPop
 ## The Yeet Meter (#164).
 var yeet_meter: MatchYeetMeter
 var pass_wiring: IncomingPassWiring
@@ -489,11 +493,14 @@ func step(delta: float) -> void:
 		d.step(delta)
 	for d in defense_drivers:
 		d.step(delta)
+	dogpile.step(delta)
 	blocking.step_match(delta)
 	for roster: Array in rosters:
 		for body: PlayerController in roster:
 			body.physics_step(delta)
 	body_spacing.step_match()
+	tackle.step_grab(delta)
+	tackle.step_throw(delta)
 	ball.advance(delta)
 	clock.advance(delta)
 	camera.step_camera(delta)
@@ -516,6 +523,7 @@ func pause_game() -> bool:
 		return false
 	_game_paused = true
 	if juice != null:
+		juice.menu_paused = true
 		juice.cancel_effects()
 	if audible_strip != null:
 		audible_strip.close()
@@ -543,6 +551,9 @@ func resume_game() -> void:
 	options_menu.close_advanced_video()
 	options_menu.visible = false
 	_set_tree_paused(false)
+	if juice != null:
+		juice.menu_paused = false
+		juice.tick()
 	# The menu's confirm button is often the snap button: a press that began in
 	# the menu, still held on resume, must not snap the ball (#112).
 	_gameplay_input.clear()
@@ -823,13 +834,14 @@ func _build() -> void:
 	tackle.fumble_scatter_rng.seed = seed_value * 13 + 11
 	tackle.fumble_scale = weather.preset.fumble_scale
 	tackle.arena = setup.arena
+	tackle.manual_grab_step = not auto_run
 	# A tackle or a strip that knocks the ball loose (issue #120).
 	tackle.forced_fumble.connect(func(_carrier: Node3D, _tackler: Node3D, velocity: Vector3) -> void:
 		ball.fumble(velocity))
 	tackle.knockout_drop.connect(func(_carrier: Node3D, _tackler: Node3D) -> void:
 		_incomplete = true
 		if ball != null:
-			ball.holder = null)
+			ball.knockout_drop())
 	tackle.carrier_down.connect(func(carrier: Node3D, outcome: int) -> void:
 		if outcome == Tackle.Outcome.BIG_HIT:
 			_mark_drive_play(DriveLog.FLAG_BIG_HIT)
@@ -856,6 +868,20 @@ func _build() -> void:
 	body_spacing.tackle = tackle
 	add_child(body_spacing)
 	body_spacing.set_physics_process(auto_run)
+
+	# After the whistle, defenders close by dive on the pile (Haymaker).
+	dogpile = Dogpile.new()
+	dogpile.name = "Dogpile"
+	dogpile.events = events
+	dogpile.rng.seed = seed_value * 19 + 5
+	add_child(dogpile)
+	dogpile.set_physics_process(auto_run)
+
+	# Bodies squash and stretch on a hit and a burst flies off it (Haymaker). Looks only.
+	contact_pop = ContactPop.new()
+	contact_pop.name = "ContactPop"
+	add_child(contact_pop)
+	contact_pop.bind(tackle, blocking)
 
 	# One place decides what is a sack (#226); everything below listens to it.
 	sack_detector = SackDetector.new()
@@ -967,6 +993,7 @@ func _build() -> void:
 	yeet_meter.bind_rosters(rosters)
 	blocking.bind(ball, rosters, offense_drivers)
 	body_spacing.bind(ball, rosters)
+	dogpile.bind(tackle, rosters)
 	# Records every live play for Instant Replay (#261); it only reads transforms.
 	replay_recorder = ReplayRecorder.new()
 	replay_recorder.bind(ball, rosters)
@@ -1085,6 +1112,10 @@ func _build() -> void:
 		world_popups.bind(tackle, ball, sack_detector)
 		# Big on-screen style callouts on the HUD instead of the small 3D popups (#790).
 		world_popups.screen_callouts = hud.get_style_callouts()
+		# The callouts already shout sacks, big hits, picks, wall catches and hotspots:
+		# the big centre banner skips those so one moment gets one word (Haymaker).
+		if juice != null and world_popups.screen_callouts != null:
+			juice.callouts_on_screen = true
 		# Wall hotspot hits (#516): the popup burst over the runner.
 		world_popups.bind_rosters(rosters)
 		if human_team >= 0:
@@ -1972,12 +2003,16 @@ func _capture_spot() -> void:
 	var defense_has_ball := false
 	var oc := offense_drivers[offense_team].coordinator
 	var thrown_away := oc != null and oc.status == OffenseCoordinator.PlayStatus.THROW_AWAY
-	if _incomplete or thrown_away or _whistled_in_flight:
+	var ended_in_flight := _whistled_in_flight or (ball != null
+			and (ball.state == Ball.State.IN_FLIGHT or ball.ended_live_state == Ball.State.IN_FLIGHT))
+	var ended_loose := ball != null and (ball.state in [Ball.State.LOOSE, Ball.State.LATERAL]
+			or ball.ended_live_state in [Ball.State.LOOSE, Ball.State.LATERAL])
+	if _incomplete or thrown_away or ended_in_flight:
 		_whistle_reason = WhistleReason.INCOMPLETE
 	else:
 		var at: Vector3 = ball.holder.global_position if ball.holder != null and is_instance_valid(ball.holder) \
 				else ball.global_position
-		if _has_down_spot:
+		if _has_down_spot and not ended_loose:
 			if is_instance_valid(_down_carrier) and _down_carrier is PlayerController \
 					and (_down_carrier as PlayerController).is_tackle_sliding():
 				_down_spot = _down_carrier.global_position
@@ -1986,7 +2021,8 @@ func _capture_spot() -> void:
 		else:
 			_whistle_reason = WhistleReason.OTHER
 		spot = to_team_yd(LiveBallPort.world_to_yd(at, setup.arena).y, offense_team)
-		defense_has_ball = (ball.holder != null or _fumbled_out_of_bounds) and ball.holding_team() != offense_team
+		defense_has_ball = (ball.holder != null or _fumbled_out_of_bounds or ended_loose) \
+				and ball.holding_team() != offense_team
 	# A score, decided the same way _record_drive_play() decides a touchdown.
 	if (defense_has_ball and spot <= 0.0) or (not defense_has_ball and spot >= setup.arena.field_length_yd):
 		_whistle_reason = WhistleReason.SCORE
@@ -2155,6 +2191,10 @@ func _start_post_play_hold() -> void:
 		camera.set_whistle_shot(_whistle_target(), _whistle_point)
 	_post_play_hold_left_s = 0.0 if _whistle_reason == WhistleReason.SCORE \
 			else setup.post_play_hold_s
+	# A dogpile gets a beat longer so its dives land on camera.
+	if _post_play_hold_left_s > 0.0 and dogpile != null and dogpile.is_active() \
+			and dogpile.tuning != null:
+		_post_play_hold_left_s += dogpile.tuning.extra_hold_s
 
 
 ## The node the whistle shot follows (#679): the downed carrier, else the ball
@@ -2217,6 +2257,8 @@ func practice_reset_play(keep_plays: bool = true) -> void:
 	_human_calling = false
 	if picker != null:
 		picker.close()
+	if audible_strip != null:
+		audible_strip.close()
 	if offense_team >= 0 and offense_team < offense_drivers.size():
 		offense_drivers[offense_team].deactivate(ball, offense_team)
 	var def_team := 1 - offense_team
@@ -2226,6 +2268,7 @@ func practice_reset_play(keep_plays: bool = true) -> void:
 	los_field_yd = to_field_yd(_practice_spot_yd, offense_team)
 	_los_marker.global_position = LiveBallPort.yd_to_world(Vector2(0.0, los_field_yd), setup.arena)
 	_update_first_down_marker()
+	_update_scrimmage_marker()
 	_sync_practice_hud()
 	if keep_plays and offense_play != null and defense_play != null:
 		var dir := attack_dir_of(offense_team)

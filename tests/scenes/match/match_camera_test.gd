@@ -892,3 +892,12 @@ func test_a_tackle_with_no_grab_keeps_the_grab_shot_out() -> void:
 	for i in 30:
 		cam.step_camera(DT)
 	assert_float(cam.grab_amount()).is_equal(0.0)
+
+
+func test_exiting_tree_disconnects_events_setting_changed() -> void:
+	var cam := _make_camera()
+	var on_changed := Callable(cam, &"_on_setting_changed")
+	assert_bool(Events.setting_changed.is_connected(on_changed)).is_true()
+	remove_child(cam)
+	assert_bool(Events.setting_changed.is_connected(on_changed)).is_false()
+	cam.free()

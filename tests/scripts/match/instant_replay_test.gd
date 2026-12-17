@@ -366,3 +366,19 @@ func test_the_replay_bar_fits_1280x800_and_1280x720_with_readable_text() -> void
 	for line: Label in [replay.get_hint(), replay.get_hint_keys()]:
 		assert_str(line.text).is_not_empty()
 		assert_bool(line.text.begins_with("HUD_")).is_false()
+
+
+func test_freeing_match_during_open_replay_closes_cleanly() -> void:
+	await _live_paused()
+	var vp := _match.get_viewport()
+	var replay := _open_replay()
+	var on_resize := Callable(replay, &"_on_viewport_resized")
+	assert_bool(vp.size_changed.is_connected(on_resize)).is_true()
+	var saved_frame := ReplayRecorder.snapshot(_match.ball, _match.rosters)
+	# Remove and free the match while replay is active: _exit_tree -> close() disconnects viewport size_changed.
+	remove_child(_match)
+	assert_bool(vp.size_changed.is_connected(on_resize)).is_false()
+	assert_bool(replay.is_active()).is_false()
+	ReplayRecorder.apply(saved_frame, _match.ball, _match.rosters)
+	_match.free()
+	_match = null

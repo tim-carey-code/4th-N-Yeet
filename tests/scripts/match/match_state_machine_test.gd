@@ -361,3 +361,13 @@ func test_reset_to_game_end_from_play_resolved_is_not_overwritten() -> void:
 	_machine.decide_outcome(Outcome.NORMAL)
 	assert_int(_machine.get_phase()).is_equal(Phase.GAME_END)
 	assert_array(_log).contains_exactly(["resolved:NORMAL", "phase:WHISTLE>GAME_END"])
+
+
+func test_freeing_events_bus_before_state_machine_exits_tree_cleanly() -> void:
+	var bus := EventsScript.new()
+	var machine := MatchStateMachine.new()
+	machine.events = bus
+	add_child(machine)
+	bus.free()
+	remove_child(machine)
+	machine.free()

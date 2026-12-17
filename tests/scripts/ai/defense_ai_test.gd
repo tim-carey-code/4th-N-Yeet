@@ -1032,3 +1032,66 @@ func test_wall_run_sides_follow_the_arena_walls() -> void:
 	chain.wall_surfaces = PackedInt32Array([0, 0, ArenaData.WallSurface.CHAINLINK, ArenaData.WallSurface.CONCRETE])
 	assert_array(DefenseCoordinator.wall_run_sides_of(chain)).contains_exactly([1])
 	assert_array(DefenseCoordinator.wall_run_sides_of(null)).is_empty()
+
+
+func test_unmatched_man_defender_rushes_qb_instead_of_freezing() -> void:
+	var t := _tuning()
+	var ctx := _ctx({&"QB": Vector2(0.0, 15.0), &"WR1": Vector2(-10.0, 25.0)})
+	var d := _defender(ManCoverageAI, Vector2(6.0, 28.0)) as ManCoverageAI
+	d.target_role = &""  # unmatched leftover man defender (#830)
+	var start_dist := d.position_yd.distance_to(ctx.offense_positions[&"QB"])
+	d.step_defender(STEP, ctx, t)
+	assert_float(d.velocity_yd.length()).is_greater(0.0)
+	assert_float(d.position_yd.distance_to(ctx.offense_positions[&"QB"])).is_less(start_dist)
+
+
+func test_zone_landmarks_stay_clamped_inside_field_on_wide_ball_spot() -> void:
+	var arena := load(ARENA_7V7) as ArenaData
+	var play := load("res://data/plays/defense/cover_2_sink.tres") as Play
+	var dt := _tuning()
+	var coord := DefenseCoordinator.new()
+	var half_w := arena.field_width_yd / 2.0 + arena.apron_yd
+	assert_bool(coord.setup(play, arena, dt, 30.0, 1, half_w - 0.5, 1)).is_true()
+	var found_zone := false
+	for b in coord.brains:
+		if b is ZoneAI:
+			found_zone = true
+			var mark := (b as ZoneAI).landmark_yd
+			assert_float(absf(mark.x)).is_less_equal(half_w + 0.0001)
+			assert_float(mark.y).is_greater_equal(-arena.end_zone_depth_yd - 0.0001)
+			assert_float(mark.y).is_less_equal(arena.field_length_yd + arena.end_zone_depth_yd + 0.0001)
+	assert_bool(found_zone).is_true()
+
+
+func test_tackle_uses_actual_body_velocity_when_available_over_planned_velocity() -> void:
+	var arena := load(ARENA_7V7) as ArenaData
+	var play := load("res://data/plays/defense/cover_1_man.tres") as Play
+	var dt := _tuning()
+	var coord := DefenseCoordinator.new()
+	assert_bool(coord.setup(play, arena, dt, 25.0, 1, 0.0, 1)).is_true()
+	coord.status = DefenseCoordinator.Status.LIVE
+	coord.elapsed_s = 1.0
+	var b := coord.brains[0]
+	b.position_yd = Vector2(0.0, 26.0)
+	b.velocity_yd = Vector2(0.0, -9.0)  # high planned brain speed
+	b.body_velocity_yd = Vector2.ZERO   # blocked body at rest (#826)
+	b.has_body_velocity = true
+	var recorded_speeds: Array[float] = []
+	coord.tackle_resolver = func(_role: StringName, _c: TackleParticipant, tackler: TackleParticipant, _att: Tackle.Attempt) -> Tackle.Outcome:
+		recorded_speeds.append(tackler.speed_mps)
+		return Tackle.Outcome.WRAP
+	var view := OffenseView.new()
+	view.carrier_role = &"HB"
+	view.qb_role = &"QB"
+	view.positions[&"HB"] = Vector2(0.0, 25.6)
+	view.velocities[&"HB"] = Vector2.ZERO
+	var ctx := _ctx({&"HB": Vector2(0.0, 25.6)})
+	ctx.carrier_role = &"HB"
+	coord._try_tackles(view, ctx)
+	assert_int(recorded_speeds.size()).is_equal(1)
+	assert_float(recorded_speeds[0]).is_equal_approx(0.0, 0.0001)
+	# Headless fallback (no live physics body) still uses b.velocity_yd.
+	b.has_body_velocity = false
+	coord._try_tackles(view, ctx)
+	assert_int(recorded_speeds.size()).is_equal(2)
+	assert_float(recorded_speeds[1]).is_greater(7.0)
