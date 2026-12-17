@@ -176,7 +176,8 @@ static func velocity_at(velocity: Vector3, gravity: float, t: float, air_drag: f
 ## `x = wall_x` (scaled by `1 / bank_pass_restitution` on the post-bounce normal
 ## travel so the bounced trajectory arrives at the exact lead spot and time).
 static func solve_bank_pass(from: Vector3, target_pos: Vector3, target_vel: Vector3,
-		wall_x: float, speed: float, tuning: PassTuning, throw_power: int) -> PassSolution:
+		wall_x: float, speed: float, tuning: PassTuning, throw_power: int,
+		wall_height_m: float = INF) -> PassSolution:
 	if tuning == null or speed <= 0.0:
 		return PassSolution.invalid(target_pos)
 	var restitution := tuning.bank_pass_restitution
@@ -226,6 +227,8 @@ static func solve_bank_pass(from: Vector3, target_pos: Vector3, target_vel: Vect
 
 	var bounce_pos := position_at(from, sol.velocity, g, bounce_t, tuning.air_drag)
 	bounce_pos.x = wall_x
+	if bounce_pos.y < 0.0 or bounce_pos.y > wall_height_m:
+		return PassSolution.invalid(sol.target)
 	var v_at_bounce := velocity_at(sol.velocity, g, bounce_t, tuning.air_drag)
 	sol.is_bank = true
 	sol.bounce_time = bounce_t

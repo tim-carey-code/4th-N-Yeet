@@ -1242,3 +1242,158 @@ func test_a_missed_read_is_looked_at_again_after_the_look_interval() -> void:
 			threw = true
 			break
 	assert_bool(threw).is_true()
+
+
+func test_qb_draw_fakes_drop_then_runs_designed_draw_with_avoidance() -> void:
+	var play := load(OFFENSE_PLAYS_DIR + "/qb_draw.tres") as Play
+	var arena := load(ARENA_7V7) as ArenaData
+	var t := _tuning()
+	var coord := OffenseCoordinator.new()
+	assert_bool(coord.setup(play, arena, t, 20.0, 1, 0.0, 1)).is_true()
+	assert_bool(coord.qb.is_qb_run).is_true()
+	coord.snap()
+
+	var start_y := coord.qb.position_yd.y
+	var min_y := start_y
+	var max_y := start_y
+	var saw_scramble := false
+	# Place a defender right on the middle draw lane ahead of the LOS so QB must sidestep.
+	var defender := Vector2(0.0, 22.0)
+	for _i in 90:
+		coord.step(STEP, [defender])
+		min_y = minf(min_y, coord.qb.position_yd.y)
+		max_y = maxf(max_y, coord.qb.position_yd.y)
+		if coord.qb.last_decision == QBAI.Decision.SCRAMBLE:
+			saw_scramble = true
+			assert_int(coord.status).is_equal(OffenseCoordinator.PlayStatus.QB_SCRAMBLING)
+		assert_int(coord.qb.last_decision).is_not_equal(QBAI.Decision.THROW)
+		assert_int(coord.qb.last_decision).is_not_equal(QBAI.Decision.THROW_AWAY)
+	# First faked backward drop before advancing past LOS.
+	assert_float(min_y).is_less(start_y - 1.0)
+	assert_bool(saw_scramble).is_true()
+	assert_float(max_y).is_greater(20.0 + 1.0)
+	assert_float(absf(coord.qb.position_yd.x)).is_greater(0.1)
+
+
+func test_live_ball_port_tracks_lateral_pitch_in_flight_and_carrier_reacts() -> void:
+	var bus := preload("res://scripts/autoload/events.gd").new()
+	var arena := load(ARENA_7V7) as ArenaData
+	var ball := (load("res://scenes/match/ball.tscn") as PackedScene).instantiate() as Ball
+	ball.events = bus
+	ball.arena = arena
+	ball.team = 0
+	ball.human_team = -1
+	ball.line_of_scrimmage_z = 0.0
+	add_child(ball)
+	ball.set_physics_process(false)
+	ball.set_process(false)
+
+	var qb := BallCatcher.new()
+	qb.team = 0
+	add_child(qb)
+	qb.global_position = LiveBallPort.yd_to_world(Vector2(0.0, 15.0), arena)
+	var sl := BallCatcher.new()
+	sl.team = 0
+	add_child(sl)
+	sl.global_position = LiveBallPort.yd_to_world(Vector2(4.0, 13.0), arena)
+
+	var port := LiveBallPort.new(ball, arena, {&"QB": qb, &"SL": sl}, 0, bus)
+	port.reset(&"QB")
+	bus.match_phase_changed.emit(MatchStateMachine.Phase.PRE_SNAP, MatchStateMachine.Phase.PLAY_CALL, false)
+	ball.give_to(qb)
+	bus.match_phase_changed.emit(MatchStateMachine.Phase.LIVE, MatchStateMachine.Phase.PRE_SNAP, false)
+
+	assert_bool(ball.pitch_designed_toss(sl)).is_true()
+	assert_int(ball.state).is_equal(Ball.State.LATERAL)
+	assert_bool(port.in_flight).is_true()
+	assert_that(port.target_role).is_equal(&"SL")
+	assert_float(port.flight_left_s).is_greater(0.0)
+
+	var t := _tuning()
+	var ctx := _ctx()
+	ctx.ball_in_flight = port.in_flight
+	ctx.ball_target_role = port.target_role
+	ctx.ball_landing_yd = port.landing_yd
+	ctx.ball_time_left_s = port.flight_left_s
+	var carrier := CarrierAI.new()
+	carrier.role = &"SL"
+	carrier.position_yd = Vector2(-2.0, 13.0)
+	carrier.speed_yd_s = t.default_player_speed_yd_s
+	carrier.waypoints_yd = PackedVector2Array([Vector2(-20.0, 30.0)])
+	carrier.step_carrier(STEP, ctx, t)
+	assert_int(carrier.state).is_equal(PlayerBrain.State.REACT_TO_BALL)
+	assert_float(carrier.velocity_yd.x).is_greater(0.0)
+
+	port.disconnect_ball()
+	for n: Node in [sl, qb, ball]:
+		remove_child(n)
+		n.free()
+	bus.free()
+
+
+func test_jet_sweep_designed_toss_stays_legal_and_sl_tracks_and_catches() -> void:
+	var bus := preload("res://scripts/autoload/events.gd").new()
+	var arena := load(ARENA_7V7) as ArenaData
+	var play := load("res://data/plays/offense/jet_sweep.tres") as Play
+	var ball := (load("res://scenes/match/ball.tscn") as PackedScene).instantiate() as Ball
+	ball.events = bus
+	ball.arena = arena
+	ball.team = 0
+	ball.human_team = -1
+	add_child(ball)
+	ball.set_physics_process(false)
+	ball.set_process(false)
+
+	var t := _tuning()
+	var coord := OffenseCoordinator.new()
+	assert_bool(coord.setup(play, arena, t, 20.0, 1, 0.0, 1)).is_true()
+
+	var bodies: Dictionary[StringName, CharacterBody3D] = {}
+	var catchers: Dictionary[StringName, BallCatcher] = {}
+	for role: StringName in coord.brains:
+		var body := CharacterBody3D.new()
+		var catcher := BallCatcher.new()
+		catcher.team = 0
+		catcher.catching = 100
+		body.add_child(catcher)
+		add_child(body)
+		body.global_position = LiveBallPort.yd_to_world(coord.brains[role].position_yd, arena)
+		bodies[role] = body
+		catchers[role] = catcher
+
+	var port := LiveBallPort.new(ball, arena, catchers, 0, bus)
+	coord.set_port(port)
+	ball.line_of_scrimmage_z = LiveBallPort.yd_to_world(Vector2(0.0, 20.0), arena).z
+	bus.match_phase_changed.emit(MatchStateMachine.Phase.PRE_SNAP, MatchStateMachine.Phase.PLAY_CALL, false)
+	ball.give_to(catchers[&"QB"])
+	bus.match_phase_changed.emit(MatchStateMachine.Phase.LIVE, MatchStateMachine.Phase.PRE_SNAP, false)
+	coord.snap()
+
+	var saw_lateral := false
+	var caught_by_sl := false
+	var dt := 1.0 / 60.0
+	for _i in 180:
+		coord.step(dt, [])
+		for role: StringName in coord.brains:
+			var b: PlayerBrain = coord.brains[role]
+			bodies[role].global_position = LiveBallPort.yd_to_world(b.position_yd, arena)
+			bodies[role].velocity = LiveBallPort.yd_dir_to_world(b.velocity_yd) * ArenaData.YARDS_TO_METERS
+		ball.advance(dt)
+		coord._apply_outcomes()
+		if ball.state == Ball.State.LATERAL:
+			saw_lateral = true
+			assert_that(coord.ball_target_role).is_equal(&"SL")
+		if saw_lateral and ball.state == Ball.State.HELD and ball.holder == catchers[&"SL"]:
+			caught_by_sl = true
+			break
+		assert_int(coord.status).is_not_equal(OffenseCoordinator.PlayStatus.LOOSE_BALL)
+	assert_bool(saw_lateral).is_true()
+	assert_bool(caught_by_sl).is_true()
+
+	port.disconnect_ball()
+	for role: StringName in bodies:
+		remove_child(bodies[role])
+		bodies[role].free()
+	remove_child(ball)
+	ball.free()
+	bus.free()

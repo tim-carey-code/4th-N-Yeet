@@ -523,3 +523,14 @@ func test_clock_numbers_all_come_from_the_rules() -> void:
 	assert_float(_clock.get_game_clock_sec()).is_equal(50.0)
 	_full_play(50.0)
 	assert_int(_machine.get_phase()).is_equal(Phase.HALF_END)
+
+
+func test_freeing_events_bus_before_clock_exits_tree_cleanly() -> void:
+	var bus := EventsScript.new()
+	var clock := MatchClock.new()
+	clock.events = bus
+	clock.auto_advance = false
+	add_child(clock)
+	bus.free()
+	remove_child(clock)
+	clock.free()

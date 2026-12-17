@@ -193,3 +193,46 @@ func test_defenders_chase_once_no_forward_pass_can_be_thrown() -> void:
 	defender.physics_step(STEP)
 	assert_float(defender.movement.role_speed_cap).is_equal_approx(
 			defender.mode_tuning.pursuit_speed_cap, 0.001)
+
+
+func test_dive_landing_only_ends_play_while_still_holding_ball() -> void:
+	var pair := _live_ball_and_defender()
+	var ball := pair[0] as Ball
+	var carrier := _body(func(x: PlayerController) -> void:
+		x.ball = ball
+		var c := BallCatcher.new()
+		c.team = 0
+		x.add_child(c))
+	var teammate := _body(func(x: PlayerController) -> void:
+		x.ball = ball
+		var c := BallCatcher.new()
+		c.team = 0
+		x.add_child(c))
+	_bus.match_phase_changed.emit(MatchStateMachine.Phase.LIVE, MatchStateMachine.Phase.PRE_SNAP, false)
+	ball.give_to(carrier)
+
+	var landed := [0]
+	var ended := [0]
+	carrier.dive_landed.connect(func() -> void: landed[0] += 1)
+	_bus.match_play_ended.connect(func() -> void: ended[0] += 1)
+
+	carrier.carrier_moves.start_dive(Vector3.BACK)
+	# Lose the ball mid-dive before landing: landing must not whistle the play dead.
+	ball.give_to(teammate)
+	for i in 120:
+		carrier.physics_step(STEP)
+		if landed[0] > 0:
+			break
+	assert_int(landed[0]).is_equal(1)
+	assert_int(ended[0]).is_equal(0)
+
+	# Keep the ball through landing: landing DOES whistle the play dead.
+	carrier.carrier_moves.reset()
+	ball.give_to(carrier)
+	carrier.carrier_moves.start_dive(Vector3.BACK)
+	for i in 120:
+		carrier.physics_step(STEP)
+		if landed[0] > 1:
+			break
+	assert_int(landed[0]).is_equal(2)
+	assert_int(ended[0]).is_equal(1)

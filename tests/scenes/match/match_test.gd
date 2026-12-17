@@ -1609,6 +1609,7 @@ func _forced_fumble_velocity() -> Vector3:
 	var carrier: PlayerController = _match.rosters[_match.offense_team][0]
 	var tackler: PlayerController = _match.rosters[1 - _match.offense_team][0]
 	carrier.global_position = Vector3(0.0, 0.0, 10.0)
+	_match.ball.give_to(carrier)
 	tackler.global_position = Vector3(0.0, 0.0, 8.0)
 	carrier.velocity = Vector3.ZERO
 	tackler.velocity = Vector3(6.0, 0.0, 0.0)

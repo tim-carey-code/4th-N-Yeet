@@ -120,6 +120,9 @@ func test_wrap_tackle_plays_blender_clips_and_holds_grounded_pose() -> void:
 
 
 func test_dive_tackle_extends_head_first_with_outstretched_arms_and_lands_flat() -> void:
+	# The procedural dive-down is the fallback for a model without tackle_whiff_land.
+	_tackler_vis._move_clips_ready[PlayerVisual.TACKLE_WHIFF_LAND] = false
+	_step_both(FRAME)
 	_tackle.tackle_attempted.emit(_carrier, _tackler, Tackle.Attempt.DIVE)
 	_tackle.tackle_resolved.emit(_carrier, _tackler, Tackle.Outcome.WRAP)
 
@@ -148,6 +151,25 @@ func test_dive_tackle_extends_head_first_with_outstretched_arms_and_lands_flat()
 	assert_int(cm.phase).is_equal(Phase.DOWNED)
 	assert_float(tm.current[Channel.BODY].x).is_greater(75.0)
 	assert_float(tm.current[Channel.SHIFT].y).is_less(-0.5)
+
+
+func test_a_dive_that_connects_lands_on_the_turf_in_the_landing_clip() -> void:
+	_tackle.tackle_attempted.emit(_carrier, _tackler, Tackle.Attempt.DIVE)
+	_tackle.tackle_resolved.emit(_carrier, _tackler, Tackle.Outcome.WRAP)
+	var tm := _tackler_vis.tackle_motion
+	assert_bool(tm.dive_lands_on_clip()).is_true()
+	_step_both(FRAME * 2)
+	assert_str(String(_tackler_vis.active_move_clip())).is_equal("tackle_whiff_land")
+	# No procedural pose on top: it hung him at hip height on the carrier.
+	assert_bool(tm.body_transform(1.0).is_equal_approx(Transform3D.IDENTITY)).is_true()
+	# He stays down in it, held where the slide stops.
+	_step_both(_tuning.wrap_clip_s + 0.5)
+	assert_int(tm.phase).is_equal(Phase.DOWNED)
+	assert_str(String(_tackler_vis.active_move_clip())).is_equal("tackle_whiff_land")
+	assert_float(_tackler_vis._clip_scale(PlayerVisual.TACKLE_WHIFF_LAND)).is_equal(0.0)
+	# A new play stands him up.
+	_bus.match_phase_changed.emit(MatchStateMachine.Phase.PRE_SNAP, MatchStateMachine.Phase.WHISTLE, false)
+	assert_bool(tm.dive_lands_on_clip()).is_false()
 
 
 func test_big_hit_skips_struggle_and_knocks_carrier_straight_back_flat() -> void:

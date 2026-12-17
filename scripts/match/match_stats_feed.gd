@@ -57,6 +57,7 @@ func bind(p_ball: Ball, p_tackle: Tackle, p_rosters: Array, p_arena: ArenaData,
 	_connect(bus.match_phase_changed, _on_phase_changed)
 	_connect(bus.match_scored, _on_scored)
 	_connect(_ball.thrown, _on_thrown)
+	_connect(_ball.thrown_away, _on_thrown_away)
 	_connect(_ball.caught, _on_caught)
 	_connect(_ball.wall_caught, _on_wall_caught)
 	_connect(_ball.intercepted, _on_intercepted)
@@ -64,6 +65,7 @@ func bind(p_ball: Ball, p_tackle: Tackle, p_rosters: Array, p_arena: ArenaData,
 	_connect(_tackle.tackle_resolved, _on_tackle_resolved)
 	_connect(_tackle.wall_pinned, _on_wall_pinned)
 	_connect(_tackle.carrier_down, _on_carrier_down)
+	_connect(_tackle.knockout_drop, _on_knockout_drop)
 	_connect(_tackle.forced_fumble, _on_forced_fumble)
 	_connect(_sacks.sacked, _on_sacked)
 
@@ -157,6 +159,27 @@ func _on_intercepted(catcher: BallCatcher) -> void:
 
 func _on_incomplete() -> void:
 	_incomplete = true
+
+
+func _on_knockout_drop(_carrier: Node3D, _tackler: Node3D) -> void:
+	if not _active:
+		return
+	_incomplete = true
+	if _catcher.x >= 0:
+		stats.record(_catcher.x, _catcher.y, MatchStats.REC, -1)
+		_catcher = Vector2i(-1, -1)
+	if _passer.x >= 0:
+		stats.record(_passer.x, _passer.y, MatchStats.PASS_COMP, -1)
+
+
+func _on_thrown_away(_landing: Vector3) -> void:
+	if not _active:
+		return
+	_thrown = true
+	_incomplete = true
+	_passer = _slot_of(_last_holder)
+	if _passer.x >= 0:
+		stats.record(_passer.x, _passer.y, MatchStats.PASS_ATT)
 
 
 func _on_tackle_resolved(_carrier: Node3D, tackler: Node3D, outcome: int) -> void:

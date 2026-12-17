@@ -48,6 +48,329 @@
 [ext_resource type="AudioStream" path="res://assets/audio/sfx/ankle_break.wav" id="s43"]
 [ext_resource type="AudioStream" path="res://assets/audio/sfx/bark_taunt.wav" id="s44"]
 [ext_resource type="AudioStream" path="res://assets/audio/sfx/bark_celebrate.wav" id="s45"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/yeet_mode_loop.wav" id="s46"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/takes/snap_2.wav" id="f50"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/takes/snap_3.wav" id="f51"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/takes/throw_2.wav" id="f52"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/takes/throw_3.wav" id="f53"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/takes/catch_2.wav" id="f54"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/takes/catch_3.wav" id="f55"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/takes/tackle_2.wav" id="f56"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/takes/tackle_3.wav" id="f57"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/takes/big_hit_2.wav" id="f58"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/takes/big_hit_3.wav" id="f59"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/takes/wall_hit_2.wav" id="f60"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/takes/wall_hit_3.wav" id="f61"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/takes/fumble_2.wav" id="f62"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/takes/fumble_3.wav" id="f63"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/takes/incomplete_2.wav" id="f64"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/takes/incomplete_3.wav" id="f65"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/takes/lateral_2.wav" id="f66"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/takes/lateral_3.wav" id="f67"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/takes/block_hit_2.wav" id="f68"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/takes/block_hit_3.wav" id="f69"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/takes/move_beat_2.wav" id="f70"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/takes/move_beat_3.wav" id="f71"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/takes/juke_2.wav" id="f72"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/takes/juke_3.wav" id="f73"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/takes/spin_2.wav" id="f74"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/takes/spin_3.wav" id="f75"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/takes/dive_2.wav" id="f76"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/takes/dive_3.wav" id="f77"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/takes/hurdle_2.wav" id="f78"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/takes/hurdle_3.wav" id="f79"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/takes/wall_jump_2.wav" id="f80"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/takes/wall_jump_3.wav" id="f81"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/takes/fence_bounce_2.wav" id="f82"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/takes/fence_bounce_3.wav" id="f83"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/takes/tackle_light_2.wav" id="f84"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/takes/tackle_light_3.wav" id="f85"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/takes/big_hit_monster_2.wav" id="f86"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/takes/big_hit_monster_3.wav" id="f87"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/takes/stumble_2.wav" id="f88"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/takes/stumble_3.wav" id="f89"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/takes/tackle_whiff_2.wav" id="f90"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/takes/tackle_whiff_3.wav" id="f91"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/takes/footstep_turf_2.wav" id="f92"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/takes/footstep_turf_3.wav" id="f93"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/takes/footstep_turf_4.wav" id="f94"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/takes/land_turf_2.wav" id="f95"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/takes/land_turf_3.wav" id="f96"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/takes/wall_touch_2.wav" id="f97"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/takes/wall_touch_3.wav" id="f98"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/takes/jump_2.wav" id="f99"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/takes/jump_3.wav" id="f100"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/takes/swat_2.wav" id="f101"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/takes/swat_3.wav" id="f102"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/takes/stiff_arm_2.wav" id="f103"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/takes/stiff_arm_3.wav" id="f104"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/takes/truck_2.wav" id="f105"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/takes/truck_3.wav" id="f106"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/takes/ankle_break_2.wav" id="f107"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/takes/ankle_break_3.wav" id="f108"]
+
+[sub_resource type="AudioStreamRandomizer" id="rand_snap"]
+streams_count = 3
+stream_0/stream = ExtResource("s1")
+stream_0/weight = 1.0
+stream_1/stream = ExtResource("f50")
+stream_1/weight = 1.0
+stream_2/stream = ExtResource("f51")
+stream_2/weight = 1.0
+
+[sub_resource type="AudioStreamRandomizer" id="rand_throw"]
+streams_count = 3
+stream_0/stream = ExtResource("s2")
+stream_0/weight = 1.0
+stream_1/stream = ExtResource("f52")
+stream_1/weight = 1.0
+stream_2/stream = ExtResource("f53")
+stream_2/weight = 1.0
+
+[sub_resource type="AudioStreamRandomizer" id="rand_catch"]
+streams_count = 3
+stream_0/stream = ExtResource("s3")
+stream_0/weight = 1.0
+stream_1/stream = ExtResource("f54")
+stream_1/weight = 1.0
+stream_2/stream = ExtResource("f55")
+stream_2/weight = 1.0
+
+[sub_resource type="AudioStreamRandomizer" id="rand_tackle"]
+streams_count = 3
+stream_0/stream = ExtResource("s4")
+stream_0/weight = 1.0
+stream_1/stream = ExtResource("f56")
+stream_1/weight = 1.0
+stream_2/stream = ExtResource("f57")
+stream_2/weight = 1.0
+
+[sub_resource type="AudioStreamRandomizer" id="rand_big_hit"]
+streams_count = 3
+stream_0/stream = ExtResource("s5")
+stream_0/weight = 1.0
+stream_1/stream = ExtResource("f58")
+stream_1/weight = 1.0
+stream_2/stream = ExtResource("f59")
+stream_2/weight = 1.0
+
+[sub_resource type="AudioStreamRandomizer" id="rand_wall_hit"]
+streams_count = 3
+stream_0/stream = ExtResource("s6")
+stream_0/weight = 1.0
+stream_1/stream = ExtResource("f60")
+stream_1/weight = 1.0
+stream_2/stream = ExtResource("f61")
+stream_2/weight = 1.0
+
+[sub_resource type="AudioStreamRandomizer" id="rand_fumble"]
+streams_count = 3
+stream_0/stream = ExtResource("s15")
+stream_0/weight = 1.0
+stream_1/stream = ExtResource("f62")
+stream_1/weight = 1.0
+stream_2/stream = ExtResource("f63")
+stream_2/weight = 1.0
+
+[sub_resource type="AudioStreamRandomizer" id="rand_incomplete"]
+streams_count = 3
+stream_0/stream = ExtResource("s16")
+stream_0/weight = 1.0
+stream_1/stream = ExtResource("f64")
+stream_1/weight = 1.0
+stream_2/stream = ExtResource("f65")
+stream_2/weight = 1.0
+
+[sub_resource type="AudioStreamRandomizer" id="rand_lateral"]
+streams_count = 3
+stream_0/stream = ExtResource("s17")
+stream_0/weight = 1.0
+stream_1/stream = ExtResource("f66")
+stream_1/weight = 1.0
+stream_2/stream = ExtResource("f67")
+stream_2/weight = 1.0
+
+[sub_resource type="AudioStreamRandomizer" id="rand_block_hit"]
+streams_count = 3
+stream_0/stream = ExtResource("s18")
+stream_0/weight = 1.0
+stream_1/stream = ExtResource("f68")
+stream_1/weight = 1.0
+stream_2/stream = ExtResource("f69")
+stream_2/weight = 1.0
+
+[sub_resource type="AudioStreamRandomizer" id="rand_move_beat"]
+streams_count = 3
+stream_0/stream = ExtResource("s19")
+stream_0/weight = 1.0
+stream_1/stream = ExtResource("f70")
+stream_1/weight = 1.0
+stream_2/stream = ExtResource("f71")
+stream_2/weight = 1.0
+
+[sub_resource type="AudioStreamRandomizer" id="rand_juke"]
+streams_count = 3
+stream_0/stream = ExtResource("s20")
+stream_0/weight = 1.0
+stream_1/stream = ExtResource("f72")
+stream_1/weight = 1.0
+stream_2/stream = ExtResource("f73")
+stream_2/weight = 1.0
+
+[sub_resource type="AudioStreamRandomizer" id="rand_spin"]
+streams_count = 3
+stream_0/stream = ExtResource("s21")
+stream_0/weight = 1.0
+stream_1/stream = ExtResource("f74")
+stream_1/weight = 1.0
+stream_2/stream = ExtResource("f75")
+stream_2/weight = 1.0
+
+[sub_resource type="AudioStreamRandomizer" id="rand_dive"]
+streams_count = 3
+stream_0/stream = ExtResource("s22")
+stream_0/weight = 1.0
+stream_1/stream = ExtResource("f76")
+stream_1/weight = 1.0
+stream_2/stream = ExtResource("f77")
+stream_2/weight = 1.0
+
+[sub_resource type="AudioStreamRandomizer" id="rand_hurdle"]
+streams_count = 3
+stream_0/stream = ExtResource("s23")
+stream_0/weight = 1.0
+stream_1/stream = ExtResource("f78")
+stream_1/weight = 1.0
+stream_2/stream = ExtResource("f79")
+stream_2/weight = 1.0
+
+[sub_resource type="AudioStreamRandomizer" id="rand_wall_jump"]
+streams_count = 3
+stream_0/stream = ExtResource("s24")
+stream_0/weight = 1.0
+stream_1/stream = ExtResource("f80")
+stream_1/weight = 1.0
+stream_2/stream = ExtResource("f81")
+stream_2/weight = 1.0
+
+[sub_resource type="AudioStreamRandomizer" id="rand_fence_bounce"]
+streams_count = 3
+stream_0/stream = ExtResource("s25")
+stream_0/weight = 1.0
+stream_1/stream = ExtResource("f82")
+stream_1/weight = 1.0
+stream_2/stream = ExtResource("f83")
+stream_2/weight = 1.0
+
+[sub_resource type="AudioStreamRandomizer" id="rand_tackle_light"]
+streams_count = 3
+stream_0/stream = ExtResource("s29")
+stream_0/weight = 1.0
+stream_1/stream = ExtResource("f84")
+stream_1/weight = 1.0
+stream_2/stream = ExtResource("f85")
+stream_2/weight = 1.0
+
+[sub_resource type="AudioStreamRandomizer" id="rand_big_hit_monster"]
+streams_count = 3
+stream_0/stream = ExtResource("s30")
+stream_0/weight = 1.0
+stream_1/stream = ExtResource("f86")
+stream_1/weight = 1.0
+stream_2/stream = ExtResource("f87")
+stream_2/weight = 1.0
+
+[sub_resource type="AudioStreamRandomizer" id="rand_stumble"]
+streams_count = 3
+stream_0/stream = ExtResource("s32")
+stream_0/weight = 1.0
+stream_1/stream = ExtResource("f88")
+stream_1/weight = 1.0
+stream_2/stream = ExtResource("f89")
+stream_2/weight = 1.0
+
+[sub_resource type="AudioStreamRandomizer" id="rand_tackle_whiff"]
+streams_count = 3
+stream_0/stream = ExtResource("s33")
+stream_0/weight = 1.0
+stream_1/stream = ExtResource("f90")
+stream_1/weight = 1.0
+stream_2/stream = ExtResource("f91")
+stream_2/weight = 1.0
+
+[sub_resource type="AudioStreamRandomizer" id="rand_footstep_turf"]
+streams_count = 4
+stream_0/stream = ExtResource("s34")
+stream_0/weight = 1.0
+stream_1/stream = ExtResource("f92")
+stream_1/weight = 1.0
+stream_2/stream = ExtResource("f93")
+stream_2/weight = 1.0
+stream_3/stream = ExtResource("f94")
+stream_3/weight = 1.0
+
+[sub_resource type="AudioStreamRandomizer" id="rand_land_turf"]
+streams_count = 3
+stream_0/stream = ExtResource("s35")
+stream_0/weight = 1.0
+stream_1/stream = ExtResource("f95")
+stream_1/weight = 1.0
+stream_2/stream = ExtResource("f96")
+stream_2/weight = 1.0
+
+[sub_resource type="AudioStreamRandomizer" id="rand_wall_touch"]
+streams_count = 3
+stream_0/stream = ExtResource("s36")
+stream_0/weight = 1.0
+stream_1/stream = ExtResource("f97")
+stream_1/weight = 1.0
+stream_2/stream = ExtResource("f98")
+stream_2/weight = 1.0
+
+[sub_resource type="AudioStreamRandomizer" id="rand_jump"]
+streams_count = 3
+stream_0/stream = ExtResource("s39")
+stream_0/weight = 1.0
+stream_1/stream = ExtResource("f99")
+stream_1/weight = 1.0
+stream_2/stream = ExtResource("f100")
+stream_2/weight = 1.0
+
+[sub_resource type="AudioStreamRandomizer" id="rand_swat"]
+streams_count = 3
+stream_0/stream = ExtResource("s40")
+stream_0/weight = 1.0
+stream_1/stream = ExtResource("f101")
+stream_1/weight = 1.0
+stream_2/stream = ExtResource("f102")
+stream_2/weight = 1.0
+
+[sub_resource type="AudioStreamRandomizer" id="rand_stiff_arm"]
+streams_count = 3
+stream_0/stream = ExtResource("s41")
+stream_0/weight = 1.0
+stream_1/stream = ExtResource("f103")
+stream_1/weight = 1.0
+stream_2/stream = ExtResource("f104")
+stream_2/weight = 1.0
+
+[sub_resource type="AudioStreamRandomizer" id="rand_truck"]
+streams_count = 3
+stream_0/stream = ExtResource("s42")
+stream_0/weight = 1.0
+stream_1/stream = ExtResource("f105")
+stream_1/weight = 1.0
+stream_2/stream = ExtResource("f106")
+stream_2/weight = 1.0
+
+[sub_resource type="AudioStreamRandomizer" id="rand_ankle_break"]
+streams_count = 3
+stream_0/stream = ExtResource("s43")
+stream_0/weight = 1.0
+stream_1/stream = ExtResource("f107")
+stream_1/weight = 1.0
+stream_2/stream = ExtResource("f108")
+stream_2/weight = 1.0
 
 [sub_resource type="Resource" id="cue0"]
 script = ExtResource("2_cue")
@@ -61,54 +384,54 @@ loop = false
 [sub_resource type="Resource" id="cue1"]
 script = ExtResource("2_cue")
 id = &"snap"
-stream = ExtResource("s1")
+stream = SubResource("rand_snap")
 bus = &"SFX"
-volume_db = -4.0
+volume_db = -4.4
 pitch_jitter = 0.05
 loop = false
 
 [sub_resource type="Resource" id="cue2"]
 script = ExtResource("2_cue")
 id = &"throw"
-stream = ExtResource("s2")
+stream = SubResource("rand_throw")
 bus = &"SFX"
-volume_db = -6.0
+volume_db = -4.0
 pitch_jitter = 0.08
 loop = false
 
 [sub_resource type="Resource" id="cue3"]
 script = ExtResource("2_cue")
 id = &"catch"
-stream = ExtResource("s3")
+stream = SubResource("rand_catch")
 bus = &"SFX"
-volume_db = -4.0
+volume_db = -1.8
 pitch_jitter = 0.06
 loop = false
 
 [sub_resource type="Resource" id="cue4"]
 script = ExtResource("2_cue")
 id = &"tackle"
-stream = ExtResource("s4")
+stream = SubResource("rand_tackle")
 bus = &"SFX"
-volume_db = -5.0
+volume_db = -1.3
 pitch_jitter = 0.08
 loop = false
 
 [sub_resource type="Resource" id="cue5"]
 script = ExtResource("2_cue")
 id = &"big_hit"
-stream = ExtResource("s5")
+stream = SubResource("rand_big_hit")
 bus = &"SFX"
-volume_db = -3.0
+volume_db = 3.4
 pitch_jitter = 0.05
 loop = false
 
 [sub_resource type="Resource" id="cue6"]
 script = ExtResource("2_cue")
 id = &"wall_hit"
-stream = ExtResource("s6")
+stream = SubResource("rand_wall_hit")
 bus = &"SFX"
-volume_db = -4.0
+volume_db = -0.6
 pitch_jitter = 0.06
 loop = false
 
@@ -117,7 +440,7 @@ script = ExtResource("2_cue")
 id = &"score_sting"
 stream = ExtResource("s7")
 bus = &"SFX"
-volume_db = -6.0
+volume_db = -4.2
 pitch_jitter = 0.0
 loop = false
 
@@ -180,14 +503,14 @@ script = ExtResource("2_cue")
 id = &"yeet_cash_in"
 stream = ExtResource("s14")
 bus = &"UI"
-volume_db = -5.0
+volume_db = -0.3
 pitch_jitter = 0.0
 loop = false
 
 [sub_resource type="Resource" id="cue15"]
 script = ExtResource("2_cue")
 id = &"fumble"
-stream = ExtResource("s15")
+stream = SubResource("rand_fumble")
 bus = &"SFX"
 volume_db = -8.0
 pitch_jitter = 0.06
@@ -196,90 +519,90 @@ loop = false
 [sub_resource type="Resource" id="cue16"]
 script = ExtResource("2_cue")
 id = &"incomplete"
-stream = ExtResource("s16")
+stream = SubResource("rand_incomplete")
 bus = &"SFX"
-volume_db = -10.0
+volume_db = -8.0
 pitch_jitter = 0.06
 loop = false
 
 [sub_resource type="Resource" id="cue17"]
 script = ExtResource("2_cue")
 id = &"lateral"
-stream = ExtResource("s17")
+stream = SubResource("rand_lateral")
 bus = &"SFX"
-volume_db = -10.0
+volume_db = -8.0
 pitch_jitter = 0.06
 loop = false
 
 [sub_resource type="Resource" id="cue18"]
 script = ExtResource("2_cue")
 id = &"block_hit"
-stream = ExtResource("s18")
+stream = SubResource("rand_block_hit")
 bus = &"SFX"
-volume_db = -9.0
+volume_db = -8.0
 pitch_jitter = 0.08
 loop = false
 
 [sub_resource type="Resource" id="cue19"]
 script = ExtResource("2_cue")
 id = &"move_beat"
-stream = ExtResource("s19")
+stream = SubResource("rand_move_beat")
 bus = &"SFX"
-volume_db = -10.0
+volume_db = -8.9
 pitch_jitter = 0.05
 loop = false
 
 [sub_resource type="Resource" id="cue20"]
 script = ExtResource("2_cue")
 id = &"juke"
-stream = ExtResource("s20")
+stream = SubResource("rand_juke")
 bus = &"SFX"
-volume_db = -11.0
+volume_db = -8.9
 pitch_jitter = 0.08
 loop = false
 
 [sub_resource type="Resource" id="cue21"]
 script = ExtResource("2_cue")
 id = &"spin"
-stream = ExtResource("s21")
+stream = SubResource("rand_spin")
 bus = &"SFX"
-volume_db = -11.0
+volume_db = -8.0
 pitch_jitter = 0.05
 loop = false
 
 [sub_resource type="Resource" id="cue22"]
 script = ExtResource("2_cue")
 id = &"dive"
-stream = ExtResource("s22")
+stream = SubResource("rand_dive")
 bus = &"SFX"
-volume_db = -9.0
+volume_db = -8.0
 pitch_jitter = 0.05
 loop = false
 
 [sub_resource type="Resource" id="cue23"]
 script = ExtResource("2_cue")
 id = &"hurdle"
-stream = ExtResource("s23")
+stream = SubResource("rand_hurdle")
 bus = &"SFX"
-volume_db = -11.0
+volume_db = -8.0
 pitch_jitter = 0.05
 loop = false
 
 [sub_resource type="Resource" id="cue24"]
 script = ExtResource("2_cue")
 id = &"wall_jump"
-stream = ExtResource("s24")
+stream = SubResource("rand_wall_jump")
 bus = &"SFX"
-volume_db = -9.0
+volume_db = -8.0
 pitch_jitter = 0.06
 loop = false
 
 [sub_resource type="Resource" id="cue25"]
 script = ExtResource("2_cue")
 id = &"fence_bounce"
-stream = ExtResource("s25")
+stream = SubResource("rand_fence_bounce")
 bus = &"SFX"
-volume_db = -10.0
+volume_db = -8.0
 pitch_jitter = 0.06
 loop = false
 
@@ -313,18 +636,18 @@ loop = false
 [sub_resource type="Resource" id="cue29"]
 script = ExtResource("2_cue")
 id = &"tackle_light"
-stream = ExtResource("s29")
+stream = SubResource("rand_tackle_light")
 bus = &"SFX"
-volume_db = -6.0
+volume_db = -2.2
 pitch_jitter = 0.08
 loop = false
 
 [sub_resource type="Resource" id="cue30"]
 script = ExtResource("2_cue")
 id = &"big_hit_monster"
-stream = ExtResource("s30")
+stream = SubResource("rand_big_hit_monster")
 bus = &"SFX"
-volume_db = -1.0
+volume_db = 4.0
 pitch_jitter = 0.04
 loop = false
 
@@ -333,52 +656,52 @@ script = ExtResource("2_cue")
 id = &"hit_thud"
 stream = ExtResource("s31")
 bus = &"SFX"
-volume_db = -5.0
+volume_db = 1.1
 pitch_jitter = 0.03
 loop = false
 
 [sub_resource type="Resource" id="cue32"]
 script = ExtResource("2_cue")
 id = &"stumble"
-stream = ExtResource("s32")
+stream = SubResource("rand_stumble")
 bus = &"SFX"
-volume_db = -10.0
+volume_db = -9.4
 pitch_jitter = 0.08
 loop = false
 
 [sub_resource type="Resource" id="cue33"]
 script = ExtResource("2_cue")
 id = &"tackle_whiff"
-stream = ExtResource("s33")
+stream = SubResource("rand_tackle_whiff")
 bus = &"SFX"
-volume_db = -10.0
+volume_db = -8.0
 pitch_jitter = 0.08
 loop = false
 
 [sub_resource type="Resource" id="cue34"]
 script = ExtResource("2_cue")
 id = &"footstep_turf"
-stream = ExtResource("s34")
+stream = SubResource("rand_footstep_turf")
 bus = &"SFX"
-volume_db = -20.0
+volume_db = -10.8
 pitch_jitter = 0.12
 loop = false
 
 [sub_resource type="Resource" id="cue35"]
 script = ExtResource("2_cue")
 id = &"land_turf"
-stream = ExtResource("s35")
+stream = SubResource("rand_land_turf")
 bus = &"SFX"
-volume_db = -12.0
+volume_db = -5.1
 pitch_jitter = 0.08
 loop = false
 
 [sub_resource type="Resource" id="cue36"]
 script = ExtResource("2_cue")
 id = &"wall_touch"
-stream = ExtResource("s36")
+stream = SubResource("rand_wall_touch")
 bus = &"SFX"
-volume_db = -12.0
+volume_db = -1.9
 pitch_jitter = 0.08
 loop = false
 
@@ -403,45 +726,45 @@ loop = false
 [sub_resource type="Resource" id="cue39"]
 script = ExtResource("2_cue")
 id = &"jump"
-stream = ExtResource("s39")
+stream = SubResource("rand_jump")
 bus = &"SFX"
-volume_db = -10.0
+volume_db = -7.8
 pitch_jitter = 0.06
 loop = false
 
 [sub_resource type="Resource" id="cue40"]
 script = ExtResource("2_cue")
 id = &"swat"
-stream = ExtResource("s40")
+stream = SubResource("rand_swat")
 bus = &"SFX"
-volume_db = -8.0
+volume_db = -5.0
 pitch_jitter = 0.06
 loop = false
 
 [sub_resource type="Resource" id="cue41"]
 script = ExtResource("2_cue")
 id = &"stiff_arm"
-stream = ExtResource("s41")
+stream = SubResource("rand_stiff_arm")
 bus = &"SFX"
-volume_db = -8.0
+volume_db = -4.6
 pitch_jitter = 0.06
 loop = false
 
 [sub_resource type="Resource" id="cue42"]
 script = ExtResource("2_cue")
 id = &"truck"
-stream = ExtResource("s42")
+stream = SubResource("rand_truck")
 bus = &"SFX"
-volume_db = -6.0
+volume_db = 0.8
 pitch_jitter = 0.05
 loop = false
 
 [sub_resource type="Resource" id="cue43"]
 script = ExtResource("2_cue")
 id = &"ankle_break"
-stream = ExtResource("s43")
+stream = SubResource("rand_ankle_break")
 bus = &"SFX"
-volume_db = -6.0
+volume_db = -3.4
 pitch_jitter = 0.05
 loop = false
 
@@ -463,7 +786,16 @@ volume_db = -6.0
 pitch_jitter = 0.05
 loop = false
 
+[sub_resource type="Resource" id="cue46"]
+script = ExtResource("2_cue")
+id = &"yeet_mode_loop"
+stream = ExtResource("s46")
+bus = &"SFX"
+volume_db = -3.9
+pitch_jitter = 0.0
+loop = true
+
 [resource]
 script = ExtResource("1_cat")
-cues = Array[ExtResource("2_cue")]([SubResource("cue0"), SubResource("cue1"), SubResource("cue2"), SubResource("cue3"), SubResource("cue4"), SubResource("cue5"), SubResource("cue6"), SubResource("cue7"), SubResource("cue8"), SubResource("cue9"), SubResource("cue10"), SubResource("cue11"), SubResource("cue12"), SubResource("cue13"), SubResource("cue14"), SubResource("cue15"), SubResource("cue16"), SubResource("cue17"), SubResource("cue18"), SubResource("cue19"), SubResource("cue20"), SubResource("cue21"), SubResource("cue22"), SubResource("cue23"), SubResource("cue24"), SubResource("cue25"), SubResource("cue26"), SubResource("cue27"), SubResource("cue28"), SubResource("cue29"), SubResource("cue30"), SubResource("cue31"), SubResource("cue32"), SubResource("cue33"), SubResource("cue34"), SubResource("cue35"), SubResource("cue36"), SubResource("cue37"), SubResource("cue38"), SubResource("cue39"), SubResource("cue40"), SubResource("cue41"), SubResource("cue42"), SubResource("cue43"), SubResource("cue44"), SubResource("cue45")])
+cues = Array[ExtResource("2_cue")]([SubResource("cue0"), SubResource("cue1"), SubResource("cue2"), SubResource("cue3"), SubResource("cue4"), SubResource("cue5"), SubResource("cue6"), SubResource("cue7"), SubResource("cue8"), SubResource("cue9"), SubResource("cue10"), SubResource("cue11"), SubResource("cue12"), SubResource("cue13"), SubResource("cue14"), SubResource("cue15"), SubResource("cue16"), SubResource("cue17"), SubResource("cue18"), SubResource("cue19"), SubResource("cue20"), SubResource("cue21"), SubResource("cue22"), SubResource("cue23"), SubResource("cue24"), SubResource("cue25"), SubResource("cue26"), SubResource("cue27"), SubResource("cue28"), SubResource("cue29"), SubResource("cue30"), SubResource("cue31"), SubResource("cue32"), SubResource("cue33"), SubResource("cue34"), SubResource("cue35"), SubResource("cue36"), SubResource("cue37"), SubResource("cue38"), SubResource("cue39"), SubResource("cue40"), SubResource("cue41"), SubResource("cue42"), SubResource("cue43"), SubResource("cue44"), SubResource("cue45"), SubResource("cue46")])
 max_voices = 8
