@@ -1,0 +1,24 @@
+[gd_resource type="Resource" script_class="ContactPopTuning" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/match/contact_pop_tuning.gd" id="1_pop"]
+
+[resource]
+script = ExtResource("1_pop")
+; GUESSES (Haymaker, exaggerated contact): every number is a first try for Tim's playtest.
+enabled = true
+; Hit body: LIGHT 16%, SOLID 22%, HEAVY 28%, MONSTER 34% shorter and wider.
+; Light and solid were 8% and 14%: too small to read at the normal camera distance.
+squash = Array[float]([0.16, 0.22, 0.28, 0.34])
+; Hitter: stretches tall as he drives through.
+stretch = Array[float]([0.1, 0.12, 0.15, 0.18])
+; Longer spring back so the squash stays on screen (was 0.18 / 0.22 / 0.28 / 0.34).
+spring_s = Array[float]([0.28, 0.32, 0.36, 0.4])
+block_scale = 0.6
+grab_scale = 1.0
+broken_tackle_pop = 0.15
+burst_amount = Array[int]([10, 14, 18, 24])
+burst_speed_mps = Array[float]([3.0, 4.0, 5.0, 6.5])
+burst_height_m = 1.0
+burst_lifetime_s = 0.45
+burst_size_m = 0.18
+burst_color = Color(1, 0.95, 0.8, 0.9)

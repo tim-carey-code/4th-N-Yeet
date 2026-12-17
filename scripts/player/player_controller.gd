@@ -348,7 +348,7 @@ var _tackle_anchor_elapsed_s := 0.0
 ## assist, issue #179): ratings feed speed, acceleration and catching again,
 ## starting from the movement tuning the body was built with.
 ## Stands the body wider or slimmer by the player's weight (#793), sizes it by his height and
-## tints his hair (#888).
+## tints his hair (#888) and skin (#889).
 func _apply_build() -> void:
 	var visual := get_node_or_null("Visual")  # untyped: PlayerVisual and this class name each other
 	if visual != null and visual.has_method("set_build"):
@@ -356,6 +356,7 @@ func _apply_build() -> void:
 				PlayerLook.scale_for(player_data) if player_data != null else 1.0)
 	if visual != null and player_data != null:
 		PlayerLook.apply_hair(visual, player_data)
+		PlayerLook.apply_skin(visual, player_data)
 
 
 func set_player_data(data: PlayerData) -> void:
@@ -627,7 +628,7 @@ func _phase_land() -> void:
 		movement.sync_velocity(velocity - carrier_moves.last_extra - _yac_extra)
 	if carrier_moves.consume_dive_landing():
 		dive_landed.emit()
-		if _live:
+		if _live and is_carrier():
 			_bus().match_play_ended.emit()
 	if carrier_moves.consume_taunt_completed():
 		taunt_completed.emit()

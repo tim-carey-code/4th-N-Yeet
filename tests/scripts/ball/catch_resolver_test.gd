@@ -293,3 +293,15 @@ func test_sure_hands_off_when_the_radius_is_zero() -> void:
 	_tuning.clean_catch_radius_m = 0.0
 	var stone := _catcher(OFFENSE, Vector3.ZERO, 0)
 	assert_float(_rate(CatchResolver.Result.CATCH, Vector3(0.3, 1.5, 0), [stone])).is_equal_approx(_tuning.catch_base, 0.03)
+
+
+func test_contested_catch_chance_never_exceeds_open_catch_chance() -> void:
+	for rating: float in [40.0, 60.0, 80.0, 99.0]:
+		var open_chance := CatchResolver.catch_chance_for(rating, false, _tuning)
+		for edge: float in [-1.0, -0.5, 0.0, 0.5, 1.0]:
+			var contested := CatchResolver.catch_chance_for(rating, true, _tuning, edge)
+			assert_float(contested).is_less_equal(open_chance + 0.0001)
+	assert_float(CatchResolver.catch_chance_for(60.0, true, _tuning, 0.0)) \
+			.is_equal_approx(CatchResolver.catch_chance_for(60.0, false, _tuning) - _tuning.contested_catch_penalty, 0.0001)
+	assert_float(CatchResolver.catch_chance_for(60.0, true, _tuning, -1.0)) \
+			.is_greater(CatchResolver.catch_chance_for(60.0, true, _tuning, 1.0))

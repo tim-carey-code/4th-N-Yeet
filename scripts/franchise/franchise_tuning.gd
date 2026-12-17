@@ -123,7 +123,7 @@ extends Resource
 @export var free_agent_potential_max: int = 0
 
 @export_group("Scouting (GDD 09: scout points narrow ranges)")
-## Scout points a new franchise starts with (guess).
+## Scout points a new franchise starts with (Nick set 20, 2026-12-16; was 5).
 @export var scout_points_start: int = 0
 ## Scout points earned per win, playoff win on top, and completed challenge.
 @export var scout_points_per_win: int = 0

@@ -2,6 +2,7 @@
 # Checks that studio/STUDIO.md matches the repo (issue #657).
 #   `@role`  must be a file in studio/agents/ and a wrapper in .claude/agents/
 #   `/skill` must be a folder in .claude/skills/ with a SKILL.md
+# (symlinked folders are the third-party gamedev pack, skills-lock.json, and are not studio skills)
 # and every role and skill must be named in STUDIO.md, and every role file must link back to it.
 # Plain bash and grep, so it runs in a second and needs no setup. Run from the repo root.
 set -u
@@ -28,6 +29,7 @@ for f in studio/agents/*.md; do
   grep -q 'STUDIO.md' "$f" || err "$f does not link back to STUDIO.md"
 done
 for d in .claude/skills/*/; do
+  [ -L "${d%/}" ] && continue  # symlinks are the installed gamedev pack (.agents/skills), not studio skills
   s=$(basename "$d")
   echo "$used_skills" | grep -qx "$s" || err "skill $s exists but STUDIO.md never names /$s"
 done

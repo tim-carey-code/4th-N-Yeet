@@ -221,3 +221,35 @@ func test_practice_bindings_share_no_key_or_button_with_other_actions() -> void:
 			for binding: String in entry.get(device, PackedStringArray()):
 				assert_bool(owner.has(binding)).override_failure_message(
 						"%s shares %s with %s" % [action, binding, owner.get(binding)]).is_false()
+
+
+func test_practice_reset_and_spot_move_update_los_and_close_audibles() -> void:
+	var m := _spawn_match(PRACTICE_MODE, true)
+	await get_tree().process_frame
+	m.start()
+	m.step(0.016)
+	m.picker.play_selected.emit(m.setup.offense_playbook[0], false, -1)
+	assert_int(m.get_phase()).is_equal(Phase.PRE_SNAP)
+
+	# Spot and nudge update the rendered blue LOS marker immediately.
+	m.practice_spot_ball(40.0)
+	assert_bool(m.field.scrimmage_marker.visible).is_true()
+	assert_float(float(m.field.scrimmage_marker.get_meta(&"yards_from_home_goal"))) \
+			.is_equal_approx(m.los_field_yd, 0.001)
+	m.practice_nudge_spot(5.0)
+	assert_float(float(m.field.scrimmage_marker.get_meta(&"yards_from_home_goal"))) \
+			.is_equal_approx(m.los_field_yd, 0.001)
+
+	# Reset after opening the audible strip closes it instead of leaving it stuck open.
+	assert_bool(m.open_audibles()).is_true()
+	assert_bool(m.is_audible_open()).is_true()
+	m.practice_reset_play(true)
+	assert_bool(m.is_audible_open()).is_false()
+	assert_float(float(m.field.scrimmage_marker.get_meta(&"yards_from_home_goal"))) \
+			.is_equal_approx(m.los_field_yd, 0.001)
+
+	# Same when resetting back to PLAY_CALL (keep_plays=false).
+	m.picker.play_selected.emit(m.setup.offense_playbook[0], false, -1)
+	assert_bool(m.open_audibles()).is_true()
+	m.practice_reset_play(false)
+	assert_bool(m.is_audible_open()).is_false()
