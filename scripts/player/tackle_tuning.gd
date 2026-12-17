@@ -129,6 +129,9 @@ extends Resource
 ## defender within gang_tackle_radius_m, when gang_tackle_bypass_armor is on),
 ## going out of bounds, or a defense that is in Yeet mode too still stops him.
 @export var yeet_break_every_one_on_one: bool = false
+## How many one-on-one tackles a Yeet mode carrier shrugs off in one play (Tim,
+## 2026-12-16): the next one lands. 0 = every one, as decision 0021 first had it.
+@export var yeet_breaks_per_play: int = 0
 ## Multiplies tackle fumble and strip chances when the defense is in Yeet mode
 ## and the offense is not (#789). 1.0 = no change.
 @export var yeet_defense_fumble_scale: float = 1.0
@@ -306,6 +309,8 @@ func validate() -> PackedStringArray:
 		errors.append("big_hit_min_tackler_mps cannot be negative")
 	if not is_finite(broken_tackle_knockback_mps) or broken_tackle_knockback_mps < 0.0:
 		errors.append("broken tackle knockback must be finite and not negative")
+	if yeet_breaks_per_play < 0:
+		errors.append("yeet breaks per play cannot be negative")
 	if not is_finite(stumble_recover_s) or stumble_recover_s < 0.0:
 		errors.append("stumble recover duration must be finite and not negative")
 	if not is_finite(stumble_speed_scale) or stumble_speed_scale < 0.0 or stumble_speed_scale > 1.0:

@@ -101,6 +101,12 @@ extends Resource
 @export var glow_pulse_share: float = 0.0
 ## Heat bands that climb the body: share of brightness, spacing in meters and speed.
 @export var glow_band_share: float = 0.0
+## Glow brightness share once the play's Yeet shrug is spent (decision 0023):
+## the next one-on-one tackle lands, so the glow dims and stops pulsing to say so.
+## 1 = no change. GUESS.
+@export var glow_spent_share: float = 1.0
+## Once the shrug is spent, stop the afterimages, ribbons and ground effects too.
+@export var trail_off_when_spent: bool = false
 @export var glow_band_spacing_m: float = 1.0
 @export var glow_band_speed_mps: float = 0.0
 
@@ -153,6 +159,8 @@ func validate() -> PackedStringArray:
 		errors.append("glow_fill must be 0..1")
 	if glow_band_spacing_m <= 0.0:
 		errors.append("glow_band_spacing_m must be above 0")
+	if not is_finite(glow_spent_share) or glow_spent_share < 0.0 or glow_spent_share > 1.0:
+		errors.append("glow_spent_share must be 0..1")
 	return errors
 
 

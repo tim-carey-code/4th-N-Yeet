@@ -217,7 +217,7 @@ func _completed_taunt(carrier: PlayerController) -> void:
 	carrier.move_recorded.emit(_record(CarrierMoves.State.TAUNT, CarrierMoveRecord.Result.COMPLETED, true))
 
 
-func test_an_active_carrier_shrugs_off_every_one_on_one_tackle() -> void:
+func test_an_active_carrier_shrugs_off_the_first_one_on_one_tackle_only() -> void:
 	_fill(0)
 	_node.meter.activate(0)
 	_live()
@@ -230,17 +230,13 @@ func test_an_active_carrier_shrugs_off_every_one_on_one_tackle() -> void:
 	_tackle.tuning.big_hit_base = 0.0
 	_tackle.tuning.wrap_base = 1.0
 	_tackle.tuning.wrap_fumble_chance = 0.0
+	_tackle.grab_enabled = false
 	var first := _tackle.attempt_tackle(carrier, TackleParticipant.create(95.0, 8.0),
 			tackler, TackleParticipant.create(95.0, 8.0, 50.0, 50.0, 90.0, 90.0))
 	assert_int(first).is_equal(Tackle.Outcome.BROKEN_TACKLE)
-	# Yeet mode (#789): the second, third and later ones bounce off too.
-	for i in 3:
-		assert_int(_tackle.attempt_tackle(carrier, TackleParticipant.create(95.0, 8.0),
-				tackler, TackleParticipant.create(95.0, 8.0, 50.0, 50.0, 90.0, 90.0))) \
-				.is_equal(Tackle.Outcome.BROKEN_TACKLE)
-	# A gang tackle still brings him down.
+	# Tim (2026-12-16): only the first one of the play bounces; the next lands.
 	assert_int(_tackle.attempt_tackle(carrier, TackleParticipant.create(95.0, 8.0),
-			tackler, TackleParticipant.create(95.0, 8.0, 50.0, 50.0, 90.0, 90.0), Tackle.Attempt.WRAP, 1)) \
+			tackler, TackleParticipant.create(95.0, 8.0, 50.0, 50.0, 90.0, 90.0))) \
 			.is_equal(Tackle.Outcome.WRAP)
 
 

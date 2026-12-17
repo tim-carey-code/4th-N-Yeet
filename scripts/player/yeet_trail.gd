@@ -40,6 +40,7 @@ var _skeleton: Skeleton3D = null
 ## True when the ghosts come from a style flare, so they fade out when it ends
 ## instead of being cleared at once (decision 0022).
 var _flare_fading := false
+var _spent := false
 
 
 func _ready() -> void:
@@ -91,6 +92,7 @@ func step(delta: float, controller: PlayerController, tuning: PlayerVisualTuning
 	_flare_fading = flare
 	if yeet:
 		_set_glow(controller, tuning, tuning.yeet_glow_strength > 0.0, fx)
+		_dim_if_spent(controller, tuning, fx)
 	else:
 		_set_glow(controller, tuning, false)
 	_age_ghosts(delta, tuning, fx)
@@ -104,6 +106,10 @@ func step(delta: float, controller: PlayerController, tuning: PlayerVisualTuning
 		return
 
 	var trails := controller.human_controlled or (tuning.yeet_trail_carrier and controller.is_carrier())
+	# The play's shrug is spent (decision 0023): the trail goes out with the glow,
+	# so the carrier no longer looks fully lit.
+	if _spent and fx.trail_off_when_spent:
+		trails = false
 	_step_ribbon(delta, controller, fx, trails)
 	if ground_fx != null:
 		ground_fx.step(delta, controller, fx, trails, tuning.yeet_glow_color)
@@ -154,6 +160,7 @@ func is_glowing() -> bool:
 func _set_glow(controller: PlayerController, tuning: PlayerVisualTuning, on: bool,
 		fx: YeetFxTuning = null) -> void:
 	if not on:
+		_spent = false
 		for mi in _glowing:
 			if is_instance_valid(mi) and mi.material_overlay == _glow_material:
 				mi.material_overlay = null
@@ -179,6 +186,23 @@ func _set_glow(controller: PlayerController, tuning: PlayerVisualTuning, on: boo
 		if mi.material_overlay == null:
 			mi.material_overlay = _glow_material
 			_glowing.append(mi)
+
+
+## The play's Yeet shrug is spent (decision 0023): dim the glow and stop its pulse.
+func _dim_if_spent(controller: PlayerController, tuning: PlayerVisualTuning, fx: YeetFxTuning) -> void:
+	if _glow_material == null or _glowing.is_empty():
+		return
+	var spent := controller.tackle != null and is_instance_valid(controller.tackle) \
+			and controller.tackle.yeet_shrug_spent()
+	var share := fx.glow_spent_share if spent else 1.0
+	_glow_material.set_shader_parameter(&"strength", tuning.yeet_glow_strength * share)
+	_glow_material.set_shader_parameter(&"pulse_share", fx.glow_pulse_share * (share if spent else 1.0))
+	_spent = spent
+
+
+## True while the glow is dimmed because the play's Yeet shrug is spent (tests).
+func is_spent() -> bool:
+	return _spent
 
 
 ## Active ghost count (for deterministic unit tests).
