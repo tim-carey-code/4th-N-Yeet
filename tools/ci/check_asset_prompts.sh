@@ -8,8 +8,12 @@
 #   - its file name appears in art/prompts/ (logs often list sibling files by name)
 #   - it matches a line (an exact path or a folder prefix) in tools/ci/asset_prompt_allowlist.txt
 #
+# Added, modified and renamed/moved files are all checked (a moved asset must have its log updated to the new path).
+#
 # Usage (run from anywhere in the repo):
-#   tools/ci/check_asset_prompts.sh              files changed by HEAD vs its first parent (what CI checks)
+#   tools/ci/check_asset_prompts.sh              files changed by HEAD vs its first parent (what CI checks;
+#                                                on a manual workflow_dispatch run there is no merge commit,
+#                                                so this is only the last commit on the branch)
 #   tools/ci/check_asset_prompts.sh origin/main  files changed on this branch since origin/main
 #   tools/ci/check_asset_prompts.sh --all        audit every file under assets/ (not run in CI)
 set -euo pipefail
@@ -21,7 +25,7 @@ allowlist=tools/ci/asset_prompt_allowlist.txt
 if [ "${1:-}" = "--all" ]; then
   files=$(git ls-files assets)
 else
-  files=$(git diff --name-only --diff-filter=AM "${1:-HEAD^1}"...HEAD -- assets)
+  files=$(git diff --name-only --diff-filter=AMR "${1:-HEAD^1}"...HEAD -- assets)
 fi
 
 allowed=$(grep -vE '^\s*(#|$)' "$allowlist" 2>/dev/null || true)
