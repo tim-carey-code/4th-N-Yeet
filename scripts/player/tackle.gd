@@ -1072,6 +1072,9 @@ static func drive_through_velocity(carrier_pos: Vector3, tackler_pos: Vector3,
 	var dir := line.normalized() if line.length() >= 0.05 \
 			else (run.normalized() if run.length_squared() > 0.0001 else Vector3.BACK)
 	var speed := maxf(run.length() * t.big_hit_drive_through_share, t.big_hit_drive_through_min_mps)
+	if t.big_hit_drive_through_max_m > 0.0:
+		# v^2 / (2 decel) is how far the slide goes: cap it so the planted clip is not skated across.
+		speed = minf(speed, sqrt(2.0 * t.big_hit_drive_through_decel_mps2 * t.big_hit_drive_through_max_m))
 	return dir * speed
 
 

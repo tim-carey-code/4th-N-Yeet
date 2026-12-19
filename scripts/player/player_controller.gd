@@ -1011,12 +1011,23 @@ func _step_tackle_lunge(dir: Vector3, held: bool, delta: float) -> Vector3:
 					_reset_tackle_lunge()
 		LungePhase.RECOVER:
 			var run := movement.step(dir, held, delta)
-			var cap := tuning.top_speed_mps * _lunge_tuning.lunge_whiff_speed_scale
+			var cap := tuning.top_speed_mps * _lunge_tuning.lunge_whiff_speed_scale \
+					* recover_taper(_lunge_time_left_s, _lunge_tuning)
 			flat = run.limit_length(cap)
 			_lunge_time_left_s -= delta
 			if _lunge_time_left_s <= 0.0001:
 				_reset_tackle_lunge()
 	return Vector3(flat.x, fall, flat.z)
+
+
+## Share of the whiff speed cap left with `time_left_s` of the recovery to go: 1 at its
+## start, tapering to lunge_whiff_end_speed_scale at its end, so the stumble clip's
+## planted feet are not dragged along. Pure.
+static func recover_taper(time_left_s: float, t: TackleTuning) -> float:
+	if t == null or t.lunge_whiff_recover_s <= 0.0:
+		return 1.0
+	var left := clampf(time_left_s / t.lunge_whiff_recover_s, 0.0, 1.0)
+	return lerpf(t.lunge_whiff_end_speed_scale, 1.0, left)
 
 
 ## Human aim assist: turns the lunge toward where the carrier will be when the
@@ -1095,6 +1106,16 @@ func _check_lunge_contact(speed_mps: float) -> bool:
 		_lunge_connected_down = true
 		_reset_tackle_lunge()
 		return true
+	# A grab holds the carrier: the lunge's burst ends at contact, so the grab-hold clip is
+	# not skated across the turf for the rest of the lunge.
+	if lunge_phase == LungePhase.ACTIVE and lunge_tuning != null \
+			and lunge_tuning.lunge_whiff_recover_s > 0.0 and is_instance_valid(t_node) \
+			and t_node.is_grabbing(self):
+		lunge_phase = LungePhase.RECOVER
+		_lunge_time_left_s = lunge_tuning.lunge_whiff_recover_s
+		_lunge_miss_notified = true
+		movement.sync_velocity(Vector3(_lunge_dir.x, 0.0, _lunge_dir.z) * lunge_tuning.lunge_speed_mps \
+				* lunge_tuning.lunge_whiff_speed_scale)
 	# A broken tackle knocks this defender back (#575), and apply_knockback()
 	# cancels the lunge. A lunge that failed to bring the carrier down must
 	# still end in RECOVER (#574), so put it back, keep the knockback velocity.

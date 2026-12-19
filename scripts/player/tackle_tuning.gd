@@ -187,6 +187,10 @@ extends Resource
 @export var lunge_whiff_recover_s: float = 0.0
 ## Speed multiplier during wind-up telegraph and post-whiff recovery (0 to 1).
 @export var lunge_whiff_speed_scale: float = 1.0
+## Share of that whiff speed still left at the end of the recovery (0 to 1). The speed
+## tapers from the full cap down to this over the recovery, so the stumble clip's planted
+## feet are not dragged along (skating). 1 = no taper.
+@export var lunge_whiff_end_speed_scale: float = 1.0
 ## Forward reach in meters in front of the tackler during the active lunge.
 @export var lunge_reach_m: float = 0.0
 ## Human lunge aim assist (tackle feel): a human defender's lunge turns toward the
@@ -254,6 +258,9 @@ extends Resource
 @export var big_hit_drive_through_min_mps: float = 0.0
 ## How fast the drive-through slides to a stop, in m/s per second.
 @export var big_hit_drive_through_decel_mps2: float = 12.0
+## The longest drive-through, in metres (0 = no limit). The tackler plays the planted
+## big-hit clip while he slides, so a long slide reads as skating.
+@export var big_hit_drive_through_max_m: float = 0.0
 ## Seconds of movement speed dip applied to the carrier after a STUMBLE outcome (0 disables).
 @export var stumble_recover_s: float = 0.0
 ## Share of top speed kept while recovering from a stumble (0 to 1).
@@ -317,6 +324,11 @@ func validate() -> PackedStringArray:
 			human_lunge_homing_deg_s, human_lunge_lead_max_s]:
 		if not is_finite(l) or l < 0.0:
 			errors.append("tackle lunge values must be finite and not negative")
+	if not is_finite(lunge_whiff_end_speed_scale) or lunge_whiff_end_speed_scale < 0.0 \
+			or lunge_whiff_end_speed_scale > 1.0:
+		errors.append("lunge_whiff_end_speed_scale must be between 0 and 1")
+	if not is_finite(big_hit_drive_through_max_m) or big_hit_drive_through_max_m < 0.0:
+		errors.append("big_hit_drive_through_max_m must be finite and not negative")
 	if not is_finite(lunge_whiff_speed_scale) or lunge_whiff_speed_scale < 0.0 or lunge_whiff_speed_scale > 1.0:
 		errors.append("lunge whiff speed scale must be between 0 and 1")
 

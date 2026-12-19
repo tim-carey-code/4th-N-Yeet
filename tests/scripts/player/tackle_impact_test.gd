@@ -87,6 +87,31 @@ func test_drive_through_follows_the_hit_line_at_a_share_of_his_speed() -> void:
 	assert_vector(v.normalized()).is_equal_approx(Vector3(1, 0, 0), Vector3.ONE * 0.001)
 
 
+func test_drive_through_distance_is_capped() -> void:
+	var t := TackleTuning.new()
+	t.big_hit_drive_through_share = 1.0
+	t.big_hit_drive_through_min_mps = 4.0
+	t.big_hit_drive_through_decel_mps2 = 14.0
+	t.big_hit_drive_through_max_m = 0.5
+	var v := Tackle.drive_through_velocity(Vector3(0, 0, 3), Vector3.ZERO, Vector3(0, 0, 12), t)
+	# v^2 / (2 decel) is the slide's length: it stops inside the cap.
+	assert_float(v.length() * v.length() / (2.0 * 14.0)).is_less_equal(0.5001)
+	t.big_hit_drive_through_max_m = 0.0
+	v = Tackle.drive_through_velocity(Vector3(0, 0, 3), Vector3.ZERO, Vector3(0, 0, 12), t)
+	assert_float(v.length()).is_equal_approx(12.0, 0.001)
+
+
+func test_whiff_recovery_speed_tapers_to_the_end_scale() -> void:
+	var t := TackleTuning.new()
+	t.lunge_whiff_recover_s = 0.5
+	t.lunge_whiff_end_speed_scale = 0.1
+	assert_float(PlayerController.recover_taper(0.5, t)).is_equal_approx(1.0, 0.001)
+	assert_float(PlayerController.recover_taper(0.0, t)).is_equal_approx(0.1, 0.001)
+	assert_float(PlayerController.recover_taper(0.25, t)).is_equal_approx(0.55, 0.001)
+	t.lunge_whiff_end_speed_scale = 1.0
+	assert_float(PlayerController.recover_taper(0.1, t)).is_equal_approx(1.0, 0.001)
+
+
 func test_a_big_hit_drives_the_tackler_through_the_spot() -> void:
 	_always(Tackle.Outcome.BIG_HIT)
 	_defender.velocity = Vector3(0, 0, 8)
