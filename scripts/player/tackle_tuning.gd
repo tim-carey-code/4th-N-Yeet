@@ -187,8 +187,19 @@ extends Resource
 @export var lunge_whiff_recover_s: float = 0.0
 ## Speed multiplier during wind-up telegraph and post-whiff recovery (0 to 1).
 @export var lunge_whiff_speed_scale: float = 1.0
+## Share of that whiff speed still left at the end of the recovery (0 to 1). The speed
+## tapers from the full cap down to this over the recovery, so the stumble clip's planted
+## feet are not dragged along (skating). 1 = no taper.
+@export var lunge_whiff_end_speed_scale: float = 1.0
 ## Forward reach in meters in front of the tackler during the active lunge.
 @export var lunge_reach_m: float = 0.0
+## Human lunge aim assist (tackle feel): a human defender's lunge turns toward the
+## carrier's lead point at up to this many degrees a second through the wind-up
+## and the lunge (0 = the lunge keeps the direction of the press). CPU lunges never home.
+@export var human_lunge_homing_deg_s: float = 0.0
+## How far ahead the human's lunge aims, in seconds of the carrier's run (capped
+## here; the real lead is the time the lunge needs to reach him).
+@export var human_lunge_lead_max_s: float = 0.0
 
 ## Grab and break free (Haymaker). A one-on-one WRAP first grabs the carrier for
 ## grab_window_s instead of downing him: he is slowed to grab_speed_scale, a human
@@ -231,6 +242,25 @@ extends Resource
 ## Broken-tackle knockback & stumble speed dip (issue #572).
 ## Flat knockback speed, in m/s, applied to the bounced defender on a broken tackle (0 disables).
 @export var broken_tackle_knockback_mps: float = 0.0
+## Tackle feel: a broken tackle that made contact (not an evade or Yeet armor)
+## also staggers the carrier, with the STUMBLE speed dip below.
+@export var broken_tackle_stumbles_carrier := false
+## Tackle feel (Tim, 2026-12-16): a broken tackle with contact is a stiff arm or
+## truck that puts the tackler on the turf (the hurdle knockdown times).
+@export var broken_tackle_knocks_down := false
+## Each tackle the carrier already broke by contact this play multiplies his
+## next broken-tackle weight by this (1 = no limit), so he can't mow down everyone.
+@export var broken_tackle_repeat_scale: float = 1.0
+## Tackle feel: a big hit's tackler drives on through the carrier's spot at this
+## share of his speed (0 = he stops where he hit).
+@export var big_hit_drive_through_share: float = 0.0
+## The slowest drive-through, in m/s.
+@export var big_hit_drive_through_min_mps: float = 0.0
+## How fast the drive-through slides to a stop, in m/s per second.
+@export var big_hit_drive_through_decel_mps2: float = 12.0
+## The longest drive-through, in metres (0 = no limit). The tackler plays the planted
+## big-hit clip while he slides, so a long slide reads as skating.
+@export var big_hit_drive_through_max_m: float = 0.0
 ## Seconds of movement speed dip applied to the carrier after a STUMBLE outcome (0 disables).
 @export var stumble_recover_s: float = 0.0
 ## Share of top speed kept while recovering from a stumble (0 to 1).
@@ -290,9 +320,15 @@ func validate() -> PackedStringArray:
 			errors.append("dive tackle cooldown and recovery values must be finite and not negative")
 	if dive_recover_speed_scale > 1.0:
 		errors.append("dive recover speed scale cannot be more than 1")
-	for l: float in [lunge_windup_s, lunge_active_s, lunge_speed_mps, lunge_whiff_recover_s, lunge_reach_m]:
+	for l: float in [lunge_windup_s, lunge_active_s, lunge_speed_mps, lunge_whiff_recover_s, lunge_reach_m,
+			human_lunge_homing_deg_s, human_lunge_lead_max_s]:
 		if not is_finite(l) or l < 0.0:
 			errors.append("tackle lunge values must be finite and not negative")
+	if not is_finite(lunge_whiff_end_speed_scale) or lunge_whiff_end_speed_scale < 0.0 \
+			or lunge_whiff_end_speed_scale > 1.0:
+		errors.append("lunge_whiff_end_speed_scale must be between 0 and 1")
+	if not is_finite(big_hit_drive_through_max_m) or big_hit_drive_through_max_m < 0.0:
+		errors.append("big_hit_drive_through_max_m must be finite and not negative")
 	if not is_finite(lunge_whiff_speed_scale) or lunge_whiff_speed_scale < 0.0 or lunge_whiff_speed_scale > 1.0:
 		errors.append("lunge whiff speed scale must be between 0 and 1")
 
@@ -309,6 +345,14 @@ func validate() -> PackedStringArray:
 		errors.append("big_hit_min_tackler_mps cannot be negative")
 	if not is_finite(broken_tackle_knockback_mps) or broken_tackle_knockback_mps < 0.0:
 		errors.append("broken tackle knockback must be finite and not negative")
+	if not is_finite(broken_tackle_repeat_scale) or broken_tackle_repeat_scale < 0.0 \
+			or broken_tackle_repeat_scale > 1.0:
+		errors.append("broken tackle repeat scale must be between 0 and 1")
+	if not is_finite(big_hit_drive_through_share) or big_hit_drive_through_share < 0.0 \
+			or big_hit_drive_through_share > 1.5 or not is_finite(big_hit_drive_through_min_mps) \
+			or big_hit_drive_through_min_mps < 0.0 or not is_finite(big_hit_drive_through_decel_mps2) \
+			or big_hit_drive_through_decel_mps2 <= 0.0:
+		errors.append("big hit drive-through values must be finite, share 0 to 1.5, decel above 0")
 	if yeet_breaks_per_play < 0:
 		errors.append("yeet breaks per play cannot be negative")
 	if not is_finite(stumble_recover_s) or stumble_recover_s < 0.0:

@@ -976,6 +976,8 @@ func _step_tackle_lunge(dir: Vector3, held: bool, delta: float) -> Vector3:
 		_reset_tackle_lunge()
 		return Vector3(0.0, fall, 0.0)
 	var flat := Vector3.ZERO
+	if lunge_phase == LungePhase.WINDUP or lunge_phase == LungePhase.ACTIVE:
+		_home_lunge(delta)
 	match lunge_phase:
 		LungePhase.WINDUP:
 			_lunge_time_left_s -= delta
@@ -1009,12 +1011,55 @@ func _step_tackle_lunge(dir: Vector3, held: bool, delta: float) -> Vector3:
 					_reset_tackle_lunge()
 		LungePhase.RECOVER:
 			var run := movement.step(dir, held, delta)
-			var cap := tuning.top_speed_mps * _lunge_tuning.lunge_whiff_speed_scale
+			var cap := tuning.top_speed_mps * _lunge_tuning.lunge_whiff_speed_scale \
+					* recover_taper(_lunge_time_left_s, _lunge_tuning)
 			flat = run.limit_length(cap)
 			_lunge_time_left_s -= delta
 			if _lunge_time_left_s <= 0.0001:
 				_reset_tackle_lunge()
 	return Vector3(flat.x, fall, flat.z)
+
+
+## Share of the whiff speed cap left with `time_left_s` of the recovery to go: 1 at its
+## start, tapering to lunge_whiff_end_speed_scale at its end, so the stumble clip's
+## planted feet are not dragged along. Pure.
+static func recover_taper(time_left_s: float, t: TackleTuning) -> float:
+	if t == null or t.lunge_whiff_recover_s <= 0.0:
+		return 1.0
+	var left := clampf(time_left_s / t.lunge_whiff_recover_s, 0.0, 1.0)
+	return lerpf(t.lunge_whiff_end_speed_scale, 1.0, left)
+
+
+## Human aim assist: turns the lunge toward where the carrier will be when the
+## lunge reaches him, at most human_lunge_homing_deg_s a second. CPU lunges and a
+## lunge with no live carrier keep their direction.
+func _home_lunge(delta: float) -> void:
+	if not human_controlled or _lunge_tuning == null or _lunge_tuning.human_lunge_homing_deg_s <= 0.0 \
+			or _lunge_carrier == null or not is_instance_valid(_lunge_carrier):
+		return
+	var want := lunge_aim_dir(global_position, _lunge_carrier.global_position,
+			(_lunge_carrier as CharacterBody3D).velocity if _lunge_carrier is CharacterBody3D else Vector3.ZERO,
+			_lunge_tuning.lunge_speed_mps, _lunge_tuning.human_lunge_lead_max_s)
+	if want == Vector3.ZERO:
+		return
+	var angle := _lunge_dir.signed_angle_to(want, Vector3.UP)
+	var step := deg_to_rad(_lunge_tuning.human_lunge_homing_deg_s) * delta
+	_lunge_dir = _lunge_dir.rotated(Vector3.UP, clampf(angle, -step, step)).normalized()
+
+
+## The flat direction a lunge from `from` should take to meet a carrier at `at`
+## running at `carrier_velocity`: aimed at his position lead_s ahead, where lead_s
+## is the lunge's travel time, capped at max_lead_s. ZERO when on top of him. Pure.
+static func lunge_aim_dir(from: Vector3, at: Vector3, carrier_velocity: Vector3,
+		lunge_speed_mps: float, max_lead_s: float) -> Vector3:
+	var to := Vector3(at.x - from.x, 0.0, at.z - from.z)
+	if to.length_squared() < 0.0001:
+		return Vector3.ZERO
+	var lead_s := 0.0
+	if lunge_speed_mps > 0.0 and max_lead_s > 0.0:
+		lead_s = minf(to.length() / lunge_speed_mps, max_lead_s)
+	var aim := to + Vector3(carrier_velocity.x, 0.0, carrier_velocity.z) * lead_s
+	return aim.normalized() if aim.length_squared() > 0.0001 else to.normalized()
 
 
 ## Checks the lunge's reach and resolves the tackle on contact. Returns true
@@ -1061,6 +1106,16 @@ func _check_lunge_contact(speed_mps: float) -> bool:
 		_lunge_connected_down = true
 		_reset_tackle_lunge()
 		return true
+	# A grab holds the carrier: the lunge's burst ends at contact, so the grab-hold clip is
+	# not skated across the turf for the rest of the lunge.
+	if lunge_phase == LungePhase.ACTIVE and lunge_tuning != null \
+			and lunge_tuning.lunge_whiff_recover_s > 0.0 and is_instance_valid(t_node) \
+			and t_node.is_grabbing(self):
+		lunge_phase = LungePhase.RECOVER
+		_lunge_time_left_s = lunge_tuning.lunge_whiff_recover_s
+		_lunge_miss_notified = true
+		movement.sync_velocity(Vector3(_lunge_dir.x, 0.0, _lunge_dir.z) * lunge_tuning.lunge_speed_mps \
+				* lunge_tuning.lunge_whiff_speed_scale)
 	# A broken tackle knocks this defender back (#575), and apply_knockback()
 	# cancels the lunge. A lunge that failed to bring the carrier down must
 	# still end in RECOVER (#574), so put it back, keep the knockback velocity.

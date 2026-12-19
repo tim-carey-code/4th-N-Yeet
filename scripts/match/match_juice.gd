@@ -188,6 +188,8 @@ func _exit_tree() -> void:
 			_tackle.contact_made.disconnect(_on_contact_made)
 		if _tackle.hit_landed.is_connected(_on_hit_landed):
 			_tackle.hit_landed.disconnect(_on_hit_landed)
+		if _tackle.grab_started.is_connected(_on_grab_started):
+			_tackle.grab_started.disconnect(_on_grab_started)
 	if _sacks != null and is_instance_valid(_sacks) and _sacks.sacked.is_connected(_on_sacked):
 		_sacks.sacked.disconnect(_on_sacked)
 	_unbind_rosters()
@@ -217,6 +219,7 @@ func bind_tackle(tackle: Tackle) -> void:
 	tackle.wall_slam_tackle.connect(_on_wall_slam_tackle)
 	tackle.contact_made.connect(_on_contact_made)
 	tackle.hit_landed.connect(_on_hit_landed)
+	tackle.grab_started.connect(_on_grab_started)
 
 
 func bind_sacks(sacks: SackDetector) -> void:
@@ -400,6 +403,14 @@ func _on_contact_made(event: ContactEvent) -> void:
 		return
 	_hit_juice(event.tier)
 	_hit_cam(event.tier)
+
+
+## A grab's first contact gets its hit-stop, shake and flash at once (tackle
+## feel): before, a grab stayed silent until it ended 0.75 s later.
+func _on_grab_started(carrier: Node3D, tackler: Node3D, _window_s: float) -> void:
+	var tiers: HitTierTuning = _tackle.hit_tier_tuning if _tackle != null and is_instance_valid(_tackle) \
+			else hit_tiers
+	_hit_juice(HitTier.grab_contact_tier(carrier, tackler, tiers))
 
 
 func _on_sacked(_passer: Node3D, tackler: Node3D, _loss_yd: float) -> void:

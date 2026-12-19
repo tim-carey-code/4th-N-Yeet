@@ -294,3 +294,53 @@ func test_reset_clears_a_pending_handoff() -> void:
 	hc.handoff_pending = true
 	hc.reset()
 	assert_bool(hc.handoff_pending).is_false()
+
+
+## An opponent carrier holding the ball at x (not one of the human's bodies).
+func _opponent_carrier_at(x: float) -> PlayerController:
+	var c := PlayerController.new()
+	c.human_controlled = false
+	c.add_child(BallCatcher.new())
+	add_child(c)
+	c.global_position = Vector3(x, 0, 0)
+	_ball.give_to(c)
+	return c
+
+
+func test_auto_switch_keeps_a_defender_lining_up_a_hit() -> void:
+	var c := _opponent_carrier_at(7.0)
+	var hc := HumanControl.new(0, 2.0)
+	hc.switch_lock_m = 4.0
+	hc.current = _bodies[0]
+	# Body 0 is 7 m away: no lock, so body 1 (3 m away, 4 m better) takes over.
+	assert_object(hc.choose(_ball, _bodies)).is_same(_bodies[1])
+	# Body 1 is 3.5 m away, inside the lock: body 2, half a meter away, does not
+	# take over even though it is clearly closer.
+	c.global_position = Vector3(13.0, 0, 0)
+	hc.current = _bodies[1]
+	(_bodies[1] as PlayerController).global_position = Vector3(9.5, 0, 0)
+	_bodies[2].global_position = Vector3(13.0, 0, 0.5)
+	assert_object(hc.choose(_ball, _bodies)).is_same(_bodies[1])
+	c.get_parent().remove_child(c)
+	c.free()
+
+
+func test_a_manual_switch_still_works_inside_the_lock() -> void:
+	var c := _opponent_carrier_at(11.0)
+	var hc := HumanControl.new(0, 2.0)
+	hc.switch_lock_m = 4.0
+	hc.current = _bodies[1]
+	assert_object(hc.choose(_ball, _bodies, true)).is_same(_bodies[2])
+	c.get_parent().remove_child(c)
+	c.free()
+
+
+func test_no_lock_by_default() -> void:
+	var c := _opponent_carrier_at(13.0)
+	var hc := HumanControl.new(0, 2.0)
+	hc.current = _bodies[1]
+	(_bodies[1] as PlayerController).global_position = Vector3(9.5, 0, 0)
+	_bodies[2].global_position = Vector3(13.0, 0, 0.5)
+	assert_object(hc.choose(_ball, _bodies)).is_same(_bodies[2])
+	c.get_parent().remove_child(c)
+	c.free()

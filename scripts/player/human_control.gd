@@ -13,7 +13,9 @@
 # - A loose ball or an opponent's pitch on auto: the teammate nearest the ball.
 # - Otherwise (the other team has the ball): the teammate nearest the ball,
 #   and he is kept until someone else is closer by switch_margin_m, so control
-#   does not flicker between two defenders. The switch_defender action jumps
+#   does not flicker between two defenders. Auto-switch never takes the stick
+#   from a defender in a tackle lunge or within switch_lock_m of the ball (he is
+#   lining up a hit). The switch_defender action jumps
 #   to the nearest other defender at once. With auto_switch off (the player's
 #   option, issue #120) the defender stays put until that button is pressed.
 # - Pre-snap on defense: switch_defender cycles to the next defender (cycle()).
@@ -31,6 +33,9 @@ var team := 0
 var input_slot := 0
 ## How much closer another defender must be before control moves to him.
 var switch_margin_m := 0.0
+## Auto-switch leaves the human's defender alone while he lunges, or while he is
+## this close to the ball (0 = no lock): the stick never jumps mid-tackle.
+var switch_lock_m := 0.0
 ## Option gameplay/auto_switch: on defense, control follows the ball by itself.
 ## Off: it moves only when the human presses switch_defender.
 var auto_switch := true
@@ -77,6 +82,8 @@ func choose(ball: Ball, roster: Array, manual_switch := false) -> PlayerControll
 	var at := ball.position_in(ball.flight_time_left()) if ball.state == Ball.State.IN_FLIGHT \
 			else ball.global_position
 	var nearest := _nearest(bodies, at, null)
+	if not manual_switch and _locked_on(bodies, at):
+		return current
 	if manual_switch:
 		current = _nearest(bodies, at, current)
 	elif current == null or not bodies.has(current) or ball.state in [Ball.State.IN_FLIGHT, Ball.State.LATERAL, Ball.State.LOOSE]:
@@ -84,6 +91,17 @@ func choose(ball: Ball, roster: Array, manual_switch := false) -> PlayerControll
 	elif _flat_distance(nearest, at) + switch_margin_m < _flat_distance(current, at):
 		current = nearest
 	return current
+
+
+## True while the current defender is in a tackle lunge, or within switch_lock_m
+## of the held ball: auto-switch must not take him away mid-tackle.
+func _locked_on(bodies: Array[PlayerController], at: Vector3) -> bool:
+	if current == null or not bodies.has(current) or _ball == null \
+			or _ball.state != Ball.State.HELD or not _on_defense(_ball):
+		return false
+	if current.is_in_tackle_lunge():
+		return true
+	return switch_lock_m > 0.0 and _flat_distance(current, at) <= switch_lock_m
 
 
 func _flight_choice(ball: Ball, bodies: Array[PlayerController]) -> PlayerController:

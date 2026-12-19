@@ -32,6 +32,10 @@ signal contact_made(event: ContactEvent)
 ## truck); `move` is CarrierMoves.State. For the shove, the SFX and the HUD. The
 ## style scorer reads the move's own record instead (#636).
 signal move_beat_tackle(carrier: Node3D, tackler: Node3D, move: int)
+## A broken tackle with contact mowed the tackler down (tackle feel, Tim
+## 2026-12-16): the carrier stiff-arms or trucks through, the tackler hits the
+## turf. For the carrier's stiff arm and the tackler's fall.
+signal tackler_mowed_down(carrier: Node3D, tackler: Node3D)
 ## A style stiff arm beat the tackler and tossed them aside (#391).
 signal tackler_tossed(carrier: Node3D, tackler: Node3D)
 ## A broken tackle made contact (#737): the carrier ran through it and the defender was
@@ -153,6 +157,9 @@ var _down_this_play := false
 var _pin_carrier: Node3D = null
 var _pin_elapsed_s := 0.0
 var _armor_carrier: Node3D = null
+## Tackles the carrier broke by contact this play (broken_tackle_repeat_scale).
+var _contest_breaks_this_play := 0
+var _contest_breaks_carrier: Node3D = null
 ## One-on-one tackles Yeet mode has bounced this play (yeet_breaks_per_play).
 var _yeet_breaks_this_play := 0
 var _armor_charges_left := 0
@@ -198,13 +205,19 @@ static func tackler_advantage(carrier: TackleParticipant, tackler: TacklePartici
 
 
 ## Outcome probabilities [BROKEN_TACKLE, STUMBLE, WRAP, BIG_HIT], summing to 1.0.
+## prior_breaks: tackles this carrier already broke by contact this play; each
+## one scales the broken-tackle weight by t.broken_tackle_repeat_scale, so he
+## can't mow down everyone.
 static func outcome_probabilities(carrier: TackleParticipant, tackler: TackleParticipant,
-		t: TackleTuning, attempt: Attempt = Attempt.WRAP, nearby_defenders: int = 0) -> Dictionary:
+		t: TackleTuning, attempt: Attempt = Attempt.WRAP, nearby_defenders: int = 0,
+		prior_breaks: int = 0) -> Dictionary:
 	var adv := tackler_advantage(carrier, tackler, t)
 	var w_broken := maxf(0.0, t.broken_tackle_base - adv * t.broken_tackle_shift)
 	var w_stumble := maxf(0.0, t.stumble_base - adv * t.stumble_shift)
 	var w_wrap := maxf(0.0, t.wrap_base + adv * t.wrap_shift)
 	var w_big := maxf(0.0, t.big_hit_base + adv * t.big_hit_shift)
+	if prior_breaks > 0 and t.broken_tackle_repeat_scale < 1.0:
+		w_broken *= pow(maxf(t.broken_tackle_repeat_scale, 0.0), prior_breaks)
 	match attempt:
 		Attempt.BIG_HIT:
 			w_big += t.big_hit_attempt_big_hit_bonus
@@ -238,8 +251,8 @@ static func outcome_probabilities(carrier: TackleParticipant, tackler: TacklePar
 ## Pure seeded contest resolution: picks BROKEN_TACKLE, STUMBLE, WRAP or BIG_HIT.
 static func resolve_contest(carrier: TackleParticipant, tackler: TackleParticipant,
 		t: TackleTuning, random: RandomNumberGenerator, attempt: Attempt = Attempt.WRAP,
-		nearby_defenders: int = 0) -> Outcome:
-	var probs := outcome_probabilities(carrier, tackler, t, attempt, nearby_defenders)
+		nearby_defenders: int = 0, prior_breaks: int = 0) -> Outcome:
+	var probs := outcome_probabilities(carrier, tackler, t, attempt, nearby_defenders, prior_breaks)
 	var roll := random.randf()
 	var cursor: float = probs[Outcome.BROKEN_TACKLE]
 	if roll < cursor:
@@ -334,7 +347,8 @@ func attempt_tackle(carrier_node: Node3D, carrier: TackleParticipant,
 	var evaded := _evaded_by_move(carrier_node, tackler_node, attempt, contest_carrier, tackler)
 	var armor_bounced := false
 	if not evaded:
-		outcome = resolve_contest(contest_carrier, tackler, tuning, rng, attempt, nearby_defenders)
+		outcome = resolve_contest(contest_carrier, tackler, tuning, rng, attempt, nearby_defenders,
+				_contest_breaks_this_play if _contest_breaks_carrier == carrier_node else 0)
 		if is_down_outcome(outcome):
 			var gang_bypass := nearby_defenders > 0 and tuning.gang_tackle_bypass_armor
 			if tuning.yeet_break_every_one_on_one:
@@ -431,9 +445,21 @@ func attempt_tackle(carrier_node: Node3D, carrier: TackleParticipant,
 		_mark_down(carrier_node, outcome)
 		if outcome == Outcome.BIG_HIT:
 			_knock_back(carrier_node, tackler_node, slammed)
+			_drive_through(carrier_node, tackler_node)
 	else:
 		if outcome == Outcome.BROKEN_TACKLE and not evaded and not armor_bounced:
 			_knock_back_defender(carrier_node, tackler_node, tuning.broken_tackle_knockback_mps)
+			if tuning.broken_tackle_stumbles_carrier:
+				# The hit still cost him: he staggers through it (tackle feel).
+				_start_stumble(carrier_node)
+			if _contest_breaks_carrier != carrier_node:
+				_contest_breaks_carrier = carrier_node
+				_contest_breaks_this_play = 0
+			_contest_breaks_this_play += 1
+			if tuning.broken_tackle_knocks_down:
+				# He stiff-arms or trucks through and the tackler hits the turf.
+				tackler_mowed_down.emit(carrier_node, tackler_node)
+				_knock_down(carrier_node, tackler_node, false)
 			broken_tackle_contact.emit(carrier_node, tackler_node, false)
 		elif outcome == Outcome.STUMBLE:
 			_start_stumble(carrier_node)
@@ -760,7 +786,7 @@ func hurdle_hold_scale(body: Variant) -> float:
 
 
 ## A hurdle beat this tackler: down for hurdle_knockdown_s, then slowly up.
-func _knock_down(carrier_node: Node3D, tackler_node: Node3D) -> void:
+func _knock_down(carrier_node: Node3D, tackler_node: Node3D, report_hurdle := true) -> void:
 	if tuning.hurdle_knockdown_s <= 0.0 or tackler_node == null \
 			or not is_instance_valid(tackler_node) or is_getting_up_from_hurdle(tackler_node):
 		return
@@ -770,7 +796,8 @@ func _knock_down(carrier_node: Node3D, tackler_node: Node3D) -> void:
 	}
 	_set_hold(tackler_node, 0.0)
 	set_physics_process(true)
-	tackler_hurdled.emit(carrier_node, tackler_node)
+	if report_hurdle:
+		tackler_hurdled.emit(carrier_node, tackler_node)
 
 
 func _physics_process(delta: float) -> void:
@@ -1015,6 +1042,40 @@ func _knock_back_defender(carrier_node: Node3D, tackler_node: Node3D, speed_mps:
 		away = carrier_node.global_basis.x if carrier_node != null and is_instance_valid(carrier_node) else Vector3.BACK
 	var v := away.normalized() * speed_mps
 	tackler_node.call(&"apply_knockback", v)
+
+
+## A big hit's tackler drives on through the spot where the carrier was (tackle
+## feel): he slides on along the hit line at big_hit_drive_through_share of his
+## speed (at least big_hit_drive_through_min_mps), steering off, until the
+## next snap stops the slide. 0 share leaves him as he was.
+func _drive_through(carrier_node: Node3D, tackler_node: Node3D) -> void:
+	if tuning.big_hit_drive_through_share <= 0.0 or not (tackler_node is PlayerController) \
+			or carrier_node == null or not is_instance_valid(carrier_node):
+		return
+	var tackler := tackler_node as PlayerController
+	if tackler.is_tackle_sliding():
+		return
+	var wall := tackler.get(&"wall_moves") as WallMoves
+	if wall != null and wall.state != WallMoves.State.NONE:
+		return
+	tackler.start_tackle_slide(drive_through_velocity(carrier_node.global_position,
+			tackler.global_position, tackler.velocity, tuning), tuning.big_hit_drive_through_decel_mps2)
+
+
+## The tackler's follow-through after a big hit: along the tackler-to-carrier
+## line (his own run when the bodies overlap) at share x his flat speed, never
+## under the minimum. Pure.
+static func drive_through_velocity(carrier_pos: Vector3, tackler_pos: Vector3,
+		tackler_velocity: Vector3, t: TackleTuning) -> Vector3:
+	var run := Vector3(tackler_velocity.x, 0.0, tackler_velocity.z)
+	var line := Vector3(carrier_pos.x - tackler_pos.x, 0.0, carrier_pos.z - tackler_pos.z)
+	var dir := line.normalized() if line.length() >= 0.05 \
+			else (run.normalized() if run.length_squared() > 0.0001 else Vector3.BACK)
+	var speed := maxf(run.length() * t.big_hit_drive_through_share, t.big_hit_drive_through_min_mps)
+	if t.big_hit_drive_through_max_m > 0.0:
+		# v^2 / (2 decel) is how far the slide goes: cap it so the planted clip is not skated across.
+		speed = minf(speed, sqrt(2.0 * t.big_hit_drive_through_decel_mps2 * t.big_hit_drive_through_max_m))
+	return dir * speed
 
 
 ## A big hit sends the carrier flying along the hit (issue #277): away from the
@@ -1366,6 +1427,8 @@ func _on_phase_changed(phase: int, _previous: int, _is_try: bool) -> void:
 	_release_hurdled()
 	if phase == MatchStateMachine.Phase.PRE_SNAP or phase == MatchStateMachine.Phase.LIVE:
 		_down_this_play = false
+		_contest_breaks_this_play = 0
+		_contest_breaks_carrier = null
 		_yeet_breaks_this_play = 0
 		_armor_carrier = null
 		_armor_charges_left = 0

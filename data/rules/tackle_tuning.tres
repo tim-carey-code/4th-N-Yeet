@@ -10,7 +10,9 @@ momentum_weight = 0.5
 rating_weight = 0.5
 tackling_rating_share = 0.6
 break_tackle_rating_share = 0.6
-broken_tackle_base = 0.25
+; GUESS (tackle feel, 2026-12-16, was 0.25): a tackle that makes contact breaks less often.
+; Defense probe, CPU-only Pro defense with the Yeet Meter off: TDs from the 25 26% -> 19%.
+broken_tackle_base = 0.15
 stumble_base = 0.1
 wrap_base = 0.3
 big_hit_base = 0.35
@@ -82,9 +84,30 @@ lunge_active_s = 0.25
 lunge_speed_mps = 11.0
 lunge_whiff_recover_s = 0.5
 lunge_whiff_speed_scale = 0.35
+; GUESS (PR 901, skating): the stumble clip's feet are planted, so the whiff speed tapers to
+; 10% over the recovery instead of drifting at a steady 3 m/s.
+lunge_whiff_end_speed_scale = 0.1
 ; GUESS (Haymaker, was 1.6): arms reach the carrier, no tackles from 1.6 m away.
 lunge_reach_m = 1.1
+; GUESS (tackle feel, 2026-12-16): a human's lunge homes on the carrier (the probe saw
+; half of human lunges whiff because they kept the press-time direction).
+human_lunge_homing_deg_s = 540.0
+human_lunge_lead_max_s = 0.35
 broken_tackle_knockback_mps = 6.0
+; GUESSES (tackle feel, 2026-12-16): a broken tackle staggers the carrier too, and a
+; big hit's tackler drives on through at 70% of his speed (at least 4 m/s), sliding
+; to a stop in about half a second.
+broken_tackle_stumbles_carrier = true
+; Tim (2026-12-16): a broken tackle should be a stiff arm/truck that mows the tackler down,
+; but he can't mow down everyone. GUESS: each break this play leaves 40% of the next one's odds.
+broken_tackle_knocks_down = true
+broken_tackle_repeat_scale = 0.4
+big_hit_drive_through_share = 0.7
+big_hit_drive_through_min_mps = 4.0
+big_hit_drive_through_decel_mps2 = 14.0
+; GUESS (PR 901, skating): the tackler plays the planted big-hit clip while he slides, so the
+; slide is capped at 0.6 m (a step through, not a skate).
+big_hit_drive_through_max_m = 0.6
 stumble_recover_s = 0.35
 stumble_speed_scale = 0.6
 wall_slam_knockback_pop_mps = 6.5

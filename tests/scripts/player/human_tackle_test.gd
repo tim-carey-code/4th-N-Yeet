@@ -17,6 +17,8 @@ func before_test() -> void:
 	_tackle = Tackle.new()
 	_tackle.events = _bus
 	_tackle.tuning = (_tackle.tuning as TackleTuning).duplicate()
+	# These suites test the miss/retry path: keep a bounced tackler on his feet.
+	_tackle.tuning.broken_tackle_knocks_down = false
 	add_child(_tackle)
 	_bus.match_phase_changed.emit(MatchStateMachine.Phase.LIVE, MatchStateMachine.Phase.PRE_SNAP, false)
 	_tuning = load("res://data/difficulty/defense_ai_default.tres")

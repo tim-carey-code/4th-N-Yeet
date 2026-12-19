@@ -138,6 +138,9 @@ extends Resource
 @export var zone_shade_radius_yd: float = 0.0
 ## ...by up to this many yards (times iq_level), never more than halfway.
 @export var zone_shade_yd: float = 0.0
+## A CPU tackle lunge aims where the carrier will be when it reaches him, up to
+## this many seconds (times iq_level) of his run ahead. 0 = at where he is now.
+@export var lunge_lead_max_s: float = 0.0
 
 @export_group("Default ratings")
 ## Until player data (#8) arrives; setup() can override per role.
@@ -184,7 +187,7 @@ func validate() -> PackedStringArray:
 			"strip_max_closing_yd_s", "strip_attempts_per_s", "strip_cooldown_s", "contain_edge_min_x_yd",
 			"contain_outside_yd", "contain_release_depth_yd", "wall_entry_yd", "wall_cutoff_lead_yd",
 			"pursuit_turbo_range_yd", "qb_run_read_yd", "qb_run_read_speed_yd_s", "coverage_lead_s",
-			"zone_shade_radius_yd", "zone_shade_yd"]:
+			"zone_shade_radius_yd", "zone_shade_yd", "lunge_lead_max_s"]:
 		var v := float(get(key))
 		if not is_finite(v) or v < 0.0:
 			errors.append("%s must be finite and 0 or more" % key)
