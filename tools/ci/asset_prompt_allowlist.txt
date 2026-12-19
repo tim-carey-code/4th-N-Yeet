@@ -1,0 +1,12 @@
+# Files under assets/ that need no prompt log, for tools/ci/check_asset_prompts.sh (issue #603).
+# One repo path or folder prefix per line. Use this only for assets that are NOT AI-generated
+# (hand-made, procedural, CC0 or licensed). Anything AI-generated needs a log in art/prompts/.
+
+# Move clips are built by tools/blender/moves/clips.py (docs/tools/animation-workflow.md), not AI-generated.
+assets/animations/
+
+# Fonts are third-party OFL downloads (assets/ui/fonts/README.md), not AI-generated.
+assets/ui/fonts/
+
+# The jersey digit atlas is traced from the OFL fonts Anton and Bungee (jersey_digits_license.txt).
+assets/characters/jersey_digits

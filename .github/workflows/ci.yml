@@ -65,6 +65,11 @@ jobs:
       - name: Check every test folder is in a CI shard
         run: tools/ci/check_shards.sh
 
+      # Added or changed files under assets/ need a log in art/prompts/ (Steam AI disclosure), or an allow-list entry.
+      # Needs the base commit, so it lives here (fetch-depth 2) and compares HEAD with its first parent.
+      - name: Check new assets have a prompt log
+        run: tools/ci/check_asset_prompts.sh
+
       # Docs-only PRs skip the shards, so the required check still reports green.
       - name: Check for non-docs changes
         id: changes
